@@ -1,9 +1,9 @@
 use crate::production::state::GlobalProductionState;
 use crate::production::{inventory_update_event, production_runner, production_started_event};
 use bevy::app::{App, Plugin};
-use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, in_state};
+use bevy::prelude::{FixedUpdate, IntoScheduleConfigs};
 use common::events::InventoryUpdateForProductionMessage;
-use common::states::SimulationState;
+use common::system_sets::SimulationSystems;
 
 /// Handles everything production related.
 pub struct ProductionPlugin;
@@ -16,10 +16,11 @@ impl Plugin for ProductionPlugin {
                 FixedUpdate,
                 (
                     production_runner::check_if_production_is_finished_and_start_new_one,
-                    production_started_event::on_production_started,
                     inventory_update_event::handle_inventory_updates,
+                    production_started_event::on_production_started,
                 )
-                    .run_if(in_state(SimulationState::Running)),
+                    .chain()
+                    .in_set(SimulationSystems::Production),
             );
     }
 }

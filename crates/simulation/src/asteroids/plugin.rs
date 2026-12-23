@@ -4,7 +4,7 @@ use bevy::app::{App, Plugin};
 use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, Update, in_state, on_message};
 use common::events::asteroid_was_fully_mined_event::AsteroidWasFullyMinedEvent;
 use common::states::SimulationState;
-use common::system_sets::CustomSystemSets;
+use common::system_sets::SimulationSystems;
 
 /// ### General Idea
 /// Every Sector may have asteroids inside it, defined by its [SectorAsteroidData].
@@ -24,20 +24,18 @@ impl Plugin for AsteroidPlugin {
             .add_systems(
                 FixedUpdate,
                 (
-                    despawning::make_asteroids_disappear_when_they_leave_sector,
                     despawning::on_asteroid_was_fully_mined
                         .run_if(on_message::<AsteroidWasFullyMinedEvent>),
-                    respawning::respawn_asteroids.in_set(CustomSystemSets::RespawnAsteroids),
-                    //draw_asteroid_debug_gizmos,
+                    despawning::make_asteroids_disappear_when_they_leave_sector,
+                    fading::despawn_faded_out_asteroids,
+                    respawning::respawn_asteroids,
                 )
-                    .run_if(in_state(SimulationState::Running)),
+                    .chain()
+                    .in_set(SimulationSystems::Asteroids),
             )
             .add_systems(
                 Update,
-                (
-                    fading::fade_asteroids_out_and_despawn_entities,
-                    fading::fade_asteroids_in,
-                )
+                (fading::fade_asteroids_out, fading::fade_asteroids_in)
                     .run_if(in_state(SimulationState::Running)),
             );
     }

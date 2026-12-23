@@ -1,9 +1,65 @@
-use bevy::prelude::SystemSet;
+use crate::states::SimulationState;
+use bevy::app::{App, FixedUpdate, Plugin};
+use bevy::prelude::{IntoScheduleConfigs, SystemSet, in_state};
 
-/// System sets for system scheduling.
-/// This allows us to avoid circular dependencies between different crates which need to have their systems run in a specific order.
-/// (Not sure if this is a smell right now, gotta figure that out over time)
-#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
-pub enum CustomSystemSets {
-    RespawnAsteroids,
+/// The individual steps of a single simulation tick, all of which are part of the [FixedUpdate] schedule.
+///
+/// They are always executed in the order in which they are defined here, no matter which crate they come from.
+/// Anything that influences the simulation should be part of one of these sets, as the outcome of a tick would
+/// otherwise depend on thread timings.
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SimulationSystems {
+    /// Construction sites consume materials and progress. Might complete tasks.
+    Construction,
+    /// Ships work on their active task.
+    TaskUpdate,
+    /// Completed tasks are wrapped up and replaced by the next task in the queue.
+    TaskCompletion,
+    /// Stations react to everything which changed their inventories.
+    Production,
+    /// Asteroids are despawned and respawned.
+    Asteroids,
+    /// Idle ships decide what they want to do next.
+    Behaviors,
+    /// Requests to cancel tasks remove them from their queues.
+    TaskCancellationRequests,
+    /// New tasks are added to the queues.
+    TaskCreation,
+    /// Cleanup for all tasks which have been cancelled or interrupted.
+    TaskCancellation,
+    /// Initialization for all tasks which will be updated for the first time during the next tick.
+    TaskStart,
+}
+
+/// Configures the order in which [SimulationSystems] are executed.
+pub struct SimulationSystemsPlugin;
+impl SimulationSystemsPlugin {
+    /// Adds this plugin in case it hasn't been added by another crate yet.
+    pub fn ensure_is_added(app: &mut App) {
+        if !app.is_plugin_added::<Self>() {
+            app.add_plugins(Self);
+        }
+    }
+}
+
+impl Plugin for SimulationSystemsPlugin {
+    fn build(&self, app: &mut App) {
+        app.configure_sets(
+            FixedUpdate,
+            (
+                SimulationSystems::Construction,
+                SimulationSystems::TaskUpdate,
+                SimulationSystems::TaskCompletion,
+                SimulationSystems::Production,
+                SimulationSystems::Asteroids,
+                SimulationSystems::Behaviors,
+                SimulationSystems::TaskCancellationRequests,
+                SimulationSystems::TaskCreation,
+                SimulationSystems::TaskCancellation,
+                SimulationSystems::TaskStart,
+            )
+                .chain()
+                .run_if(in_state(SimulationState::Running)),
+        );
+    }
 }

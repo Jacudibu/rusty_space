@@ -32,6 +32,7 @@ struct ShipSpawnDataBundle {
     simulation_scale: SimulationScale,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_ship(
     commands: &mut Commands,
     id: PersistentShipId,

@@ -66,7 +66,14 @@ impl SectorWithAsteroids {
         };
 
         let spawned = asteroids.len();
-        let despawned = self.asteroid_respawns.len();
+        let despawned = self
+            .asteroid_respawns
+            .get(requested_material)
+            .map_or(0, |x| x.len());
+
+        if spawned == 0 {
+            return 0.0;
+        }
 
         spawned as f32 / (spawned + despawned) as f32
     }

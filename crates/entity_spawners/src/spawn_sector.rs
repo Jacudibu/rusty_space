@@ -12,6 +12,7 @@ use common::types::sprite_handles::SpriteHandles;
 use hexx::{Hex, HexLayout};
 use persistence::data::SectorFeatureSaveData;
 
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_sector(
     commands: &mut Commands,
     layout: &HexLayout,

@@ -1,7 +1,7 @@
-use bevy::prelude::{Entity, Query};
+use bevy::prelude::{Entity, Query, With};
 use common::components::{BuyOrders, InSector, Inventory, SellOrders, TradeOrder};
 use common::game_data::{ItemId, ItemManifest};
-use common::types::entity_wrappers::{SectorEntity, TypedEntity};
+use common::types::entity_wrappers::TypedEntity;
 
 /// Describes a complete trade run - first we buy cheap, then we sell high!
 pub struct TradePlan {
@@ -13,26 +13,22 @@ pub struct TradePlan {
     pub profit: u32,
     /// The entity that's going to sell us their good.
     pub seller: TypedEntity,
-    /// The sector in which the seller resides.
-    pub seller_sector: SectorEntity,
     /// The entity that's going to buy our goods.
     pub buyer: TypedEntity,
-    /// The sector in which our buyer resides.
-    pub buyer_sector: SectorEntity,
 }
 
 impl TradePlan {
     #[must_use]
     pub fn search_for_trade_run(
         inventory: &Inventory,
-        buy_orders: &Query<(Entity, &BuyOrders, &InSector)>,
-        sell_orders: &Query<(Entity, &SellOrders, &InSector)>,
+        buy_orders: &Query<(Entity, &BuyOrders), With<InSector>>,
+        sell_orders: &Query<(Entity, &SellOrders), With<InSector>>,
         item_manifest: &ItemManifest,
     ) -> Option<Self> {
         let mut best_offer: Option<TradePlan> = None;
 
-        for (buyer, buy_orders, buyer_sector) in buy_orders.iter() {
-            for (seller, sell_orders, seller_sector) in sell_orders.iter() {
+        for (buyer, buy_orders) in buy_orders.iter() {
+            for (seller, sell_orders) in sell_orders.iter() {
                 if buyer == seller {
                     continue;
                 }
@@ -66,9 +62,7 @@ impl TradePlan {
                                 amount,
                                 profit,
                                 seller: TypedEntity::AnyWithInventory(seller),
-                                seller_sector: seller_sector.get(),
                                 buyer: TypedEntity::AnyWithInventory(buyer),
-                                buyer_sector: buyer_sector.get(),
                             });
                         }
                     }
@@ -81,13 +75,12 @@ impl TradePlan {
 
     pub fn sell_anything_from_inventory(
         seller: Entity,
-        seller_sector: &InSector,
         inventory: &Inventory,
-        buy_orders: &Query<(Entity, &mut BuyOrders, &InSector)>,
+        buy_orders: &Query<(Entity, &BuyOrders), With<InSector>>,
     ) -> Option<Self> {
         let mut best_offer: Option<TradePlan> = None;
 
-        for (buyer, buy_orders, buyer_sector) in buy_orders.iter() {
+        for (buyer, buy_orders) in buy_orders.iter() {
             if seller == buyer {
                 continue;
             }
@@ -113,9 +106,7 @@ impl TradePlan {
                             amount,
                             profit,
                             seller: TypedEntity::AnyWithInventory(seller),
-                            seller_sector: seller_sector.get(),
                             buyer: TypedEntity::AnyWithInventory(buyer),
-                            buyer_sector: buyer_sector.get(),
                         });
                     }
                 }

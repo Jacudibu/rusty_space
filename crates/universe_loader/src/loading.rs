@@ -2,22 +2,22 @@ use crate::LoadingState;
 use bevy::ecs::system::SystemParam;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{Commands, NextState, Query, Res, ResMut, State};
-use common::components::celestials::Celestial;
 use common::components::production_facility::{
     ProductionFacility, ProductionModule, ProductionQueueElement, RunningProductionQueueElement,
 };
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard, ShipyardModule};
-use common::components::{BuyOrders, Faction, Sector, SectorWithCelestials};
+use common::components::{Sector, SectorWithCelestials};
 use common::game_data::{
-    AsteroidManifest, ItemManifest, ProductionModuleId, RecipeManifest, ShipyardModuleId,
+    AsteroidManifest, ConstructableModules, ItemManifest, ProductionModuleId, RecipeManifest,
+    ShipyardModuleId,
 };
 use common::session_data::ShipConfigurationManifest;
 use common::types::auto_mine_state::AutoMineState;
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_id_map::{
-    AsteroidIdMap, CelestialIdMap, ConstructionSiteIdMap, FactionIdMap, GateIdMap, SectorIdMap,
-    ShipIdMap, StationIdMap,
+    AsteroidIdMap, CelestialIdMap, ConstructionSiteIdMap, GateIdMap, SectorIdMap, ShipIdMap,
+    StationIdMap,
 };
 use common::types::map_layout::MapLayout;
 use common::types::sector_position::SectorPosition;
@@ -76,7 +76,6 @@ pub(crate) struct SpawnAllGatesArgs<'w, 's> {
     commands: Commands<'w, 's>,
     sprites: Res<'w, SpriteHandles>,
     sectors: Query<'w, 's, (&'static mut Sector, Option<&'static SectorWithCelestials>)>,
-    celestials: Query<'w, 's, &'static Celestial>,
 
     sector_id_map: ResMut<'w, SectorIdMap>,
     gate_id_map: ResMut<'w, GateIdMap>,
@@ -114,7 +113,7 @@ pub(crate) struct SpawnAllStationsArgs<'w, 's> {
     sector_id_map: Res<'w, SectorIdMap>,
     items: Res<'w, ItemManifest>,
     recipes: Res<'w, RecipeManifest>,
-    celestials: Query<'w, 's, &'static Celestial>,
+    constructable_modules: ConstructableModules<'w>,
 
     station_id_map: ResMut<'w, StationIdMap>,
     construction_site_id_map: ResMut<'w, ConstructionSiteIdMap>,
@@ -166,8 +165,12 @@ pub(crate) fn spawn_all_stations(
         buys,
         sells,
         construction_site: next.construction_site.clone().map(|x| {
-            ConstructionSiteSpawnData::new(x.queue, BuyOrders::default()) // TODO
-                .with_progress(x.current_progress)
+            ConstructionSiteSpawnData::new(
+                x.queue,
+                x.current_progress,
+                &args.constructable_modules,
+                &args.items,
+            )
         }),
     };
 
@@ -191,9 +194,6 @@ pub(crate) struct SpawnAllShipsArgs<'w, 's> {
     ship_configurations: Res<'w, ShipConfigurationManifest>,
 
     ship_id_map: ResMut<'w, ShipIdMap>,
-
-    factions: Query<'w, 's, &'static Faction>,
-    faction_id_map: Res<'w, FactionIdMap>,
 }
 
 pub(crate) fn spawn_all_ships(

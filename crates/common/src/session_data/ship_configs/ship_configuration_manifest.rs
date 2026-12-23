@@ -64,6 +64,7 @@ impl ShipConfigurationManifest {
     }
 
     #[must_use]
+    #[allow(clippy::type_complexity)]
     pub fn mock_data(world: &mut World) -> Self {
         let mut system_state: SystemState<(
             ResMut<Assets<Image>>,

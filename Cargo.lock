@@ -5048,7 +5048,11 @@ dependencies = [
  "bevy",
  "common",
  "entity_spawners",
+ "hexx",
+ "persistence",
+ "ship_ai",
  "test_utils",
+ "universe_builder",
 ]
 
 [[package]]

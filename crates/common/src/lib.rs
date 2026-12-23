@@ -1,5 +1,6 @@
 use crate::simulation_time::SimulationTimePlugin;
 use crate::simulation_transform::plugin::SimulationTransformPlugin;
+use crate::system_sets::SimulationSystemsPlugin;
 use crate::types::map_layout::MapLayout;
 use bevy::app::{App, Plugin};
 use bevy::prelude::AppExtStates;
@@ -29,6 +30,7 @@ impl Plugin for CommonPlugin {
 
         app.init_resource::<MapLayout>();
 
+        SimulationSystemsPlugin::ensure_is_added(app);
         app.add_plugins(SimulationTimePlugin);
         app.add_plugins(SimulationTransformPlugin);
     }

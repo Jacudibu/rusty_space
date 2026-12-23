@@ -6,11 +6,13 @@ use bevy::prelude::{
 use bevy::time::Fixed;
 use common::constants;
 use common::states::{ApplicationState, SimulationState};
+use common::system_sets::SimulationSystemsPlugin;
 use common::types::precomputed_orbit_directions::PrecomputedOrbitDirections;
 
 pub struct SimulationPlugin;
 impl Plugin for SimulationPlugin {
     fn build(&self, app: &mut App) {
+        SimulationSystemsPlugin::ensure_is_added(app);
         app.init_resource::<PrecomputedOrbitDirections>();
         app.insert_resource(Time::<Fixed>::from_hz(constants::TICKS_PER_SECOND));
         app.add_plugins((

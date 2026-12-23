@@ -3,11 +3,12 @@ use bevy::asset::{AssetApp, AssetPlugin};
 use bevy::image::Image;
 use bevy::prelude::{App, AppExtStates, Resource, State};
 use bevy::state::app::StatesPlugin;
+use bevy::time::TimePlugin;
+use common::CommonPlugin;
 use common::game_data::GameData;
 use common::session_data::SessionData;
 use common::states::ApplicationState;
 use common::types::entity_id_map::{FactionIdMap, PlayerIdMap};
-use common::types::map_layout::MapLayout;
 use common::types::precomputed_orbit_directions::PrecomputedOrbitDirections;
 use common::types::sprite_handles::SpriteHandles;
 use universe_builder::gate_builder::GatePairBuilder;
@@ -15,6 +16,8 @@ use universe_builder::sector_builder::SectorBuilder;
 use universe_builder::ship_builder::ShipBuilder;
 use universe_builder::station_builder::StationBuilder;
 use universe_loader::UniverseLoadingPlugin;
+
+type AppSetup = Box<dyn FnOnce(&mut App)>;
 
 /// Helps us to quickly build a barebones bevy [App] within tests.
 /// TODO: This is more for integration test-stuff. Maybe we need two test crates, one for common stuff and one for simulation+?
@@ -25,6 +28,7 @@ pub struct TestApp {
     pub gate_pairs: GatePairBuilder,
     pub stations: StationBuilder,
     pub ships: ShipBuilder,
+    setups: Vec<AppSetup>,
 }
 
 impl TestApp {
@@ -46,6 +50,13 @@ impl TestApp {
         self
     }
 
+    /// Registers a function which will be executed once everything required by the simulation has been set up,
+    /// right before the universe is loaded. Use this to add plugins which depend on states or time.
+    pub fn with_setup(mut self, setup: impl FnOnce(&mut App) + 'static) -> Self {
+        self.setups.push(Box::new(setup));
+        self
+    }
+
     pub fn add_plugins<M>(&mut self, plugins: impl Plugins<M>) -> &mut Self {
         self.app.add_plugins(plugins);
         self
@@ -58,13 +69,14 @@ impl TestApp {
 
     /// Transforms the TestApp into a Bevy app, including the minimal set of resources and plugins necessary to run logic.
     pub fn build(mut self) -> App {
-        self.app.init_resource::<MapLayout>();
         self.app.insert_resource(create_empty_sprite_handles());
         self.app.init_resource::<PrecomputedOrbitDirections>();
 
         // all of these are required to get GameData::from_world working
         self.app.add_plugins(TaskPoolPlugin::default());
         self.app.add_plugins(StatesPlugin);
+        self.app.add_plugins(TimePlugin);
+        self.app.add_plugins(CommonPlugin);
         self.app.add_plugins(AssetPlugin {
             // file_path: "../assets/".into(),
             ..Default::default()
@@ -83,6 +95,9 @@ impl TestApp {
         self.app.insert_resource(self.ships.build());
 
         self.app.add_plugins(UniverseLoadingPlugin);
+        for setup in self.setups {
+            setup(&mut self.app);
+        }
         self.app.insert_state(ApplicationState::LoadingUniverse);
 
         self.app.finish();

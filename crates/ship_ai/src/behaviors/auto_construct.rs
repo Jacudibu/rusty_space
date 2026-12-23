@@ -26,10 +26,12 @@ pub fn handle_idle_ships(
         .iter_mut()
         .filter(|(_, behavior, _)| now.has_passed(behavior.next_idle_update))
         .for_each(|(ship_entity, mut behavior, in_sector)| {
+            // Avoids trying the same thing again every single tick in case it cannot be done
+            behavior.next_idle_update =
+                now.add_seconds(constants::SECONDS_BETWEEN_SHIP_BEHAVIOR_IDLE_UPDATES);
+
             let Some(build_site) = find_nearby_sector_with_build_site(&all_sectors, in_sector)
             else {
-                behavior.next_idle_update =
-                    now.add_seconds(constants::SECONDS_BETWEEN_SHIP_BEHAVIOR_IDLE_UPDATES);
                 return;
             };
 

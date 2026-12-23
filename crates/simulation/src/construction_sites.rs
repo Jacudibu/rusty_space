@@ -1,37 +1,36 @@
 use bevy::platform::collections::HashSet;
 use bevy::prelude::{
     App, Commands, Entity, FixedUpdate, IntoScheduleConfigs, Message, MessageReader, MessageWriter,
-    Plugin, Query, Res, Time, error, in_state,
+    Plugin, Query, Res, ResMut, Time, error,
 };
 use common::components::production_facility::{ProductionFacility, ProductionModule};
 use common::components::shipyard::{Shipyard, ShipyardModule};
 use common::components::{
     BuyOrders, ConstructionSite, ConstructionSiteStatus, InSector, Inventory, Sector, Station,
+    TradeOrder,
 };
-use common::events::task_events::TaskCompletedEvent;
+use common::events::InventoryUpdateForProductionMessage;
 use common::game_data::{
-    Constructable, ConstructableModuleId, ItemId, ItemManifest, ProductionModuleManifest,
-    ShipyardModuleManifest,
+    ConstructableModuleId, ConstructableModules, ConstructableSiteData, ItemId, ItemManifest,
 };
-use common::states::SimulationState;
+use common::system_sets::SimulationSystems;
+use common::types::entity_id_map::ConstructionSiteIdMap;
 use common::types::entity_wrappers::ConstructionSiteEntity;
-use common::types::ship_tasks::Construct;
-use std::ops::Not;
 
 pub struct ConstructionSiteUpdaterPlugin;
 
 impl Plugin for ConstructionSiteUpdaterPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<ConstructionFinishedEvent>();
-        app.add_systems(
+        app.add_message::<ConstructionFinishedEvent>().add_systems(
             FixedUpdate,
             (construction_site_updater, construction_site_finisher)
                 .chain()
-                .run_if(in_state(SimulationState::Running)),
+                .in_set(SimulationSystems::Construction),
         );
     }
 }
 
+/// Sent whenever the first module within the build order of a construction site has been completed.
 #[derive(Message)]
 pub struct ConstructionFinishedEvent {
     pub entity: ConstructionSiteEntity,
@@ -45,89 +44,102 @@ fn construction_site_updater(
         &mut Inventory,
         &mut BuyOrders,
     )>,
-    production_modules: Res<ProductionModuleManifest>,
-    shipyard_modules: Res<ShipyardModuleManifest>,
+    modules: ConstructableModules,
     item_manifest: Res<ItemManifest>,
     mut event_writer: MessageWriter<ConstructionFinishedEvent>,
 ) {
     let delta = time.delta_secs();
 
-    all_construction_sites.iter_mut().for_each(
-        |(entity, mut site, mut inventory, mut buy_orders)| {
-            let module = site.build_order.first().unwrap();
-            // TODO: construction site data should be available through a sub-struct on each constructable
-            let constructable_data = match module {
-                ConstructableModuleId::ProductionModule(id) => production_modules
-                    .get_by_ref(id)
-                    .unwrap()
-                    .get_constructable_data(),
-                ConstructableModuleId::ShipyardModule(id) => shipyard_modules
-                    .get_by_ref(id)
-                    .unwrap()
-                    .get_constructable_data(),
-            };
+    for (entity, mut site, mut inventory, mut buy_orders) in all_construction_sites.iter_mut() {
+        let Some(constructable_data) = site.build_order.first().and_then(|x| modules.get(x)) else {
+            error!("Construction Site {entity:?} doesn't have anything valid to build!");
+            continue;
+        };
 
-            if site.progress_until_next_step <= site.current_build_progress {
-                let mut missing_materials = HashSet::new();
-                let ingredients_for_step =
-                    &constructable_data.required_materials_per_step[site.next_construction_step];
-                for ingredient in ingredients_for_step {
-                    let Some(inventory_element) = inventory.get(&ingredient.item_id) else {
-                        missing_materials.insert(ingredient.item_id);
-                        continue;
-                    };
+        let is_finished = progress_construction(
+            &mut site,
+            &mut inventory,
+            &mut buy_orders,
+            constructable_data,
+            &item_manifest,
+            delta,
+        );
 
-                    if inventory_element.available_right_now() < ingredient.amount {
-                        missing_materials.insert(ingredient.item_id);
-                        continue;
-                    }
-                }
+        if is_finished {
+            event_writer.write(ConstructionFinishedEvent {
+                entity: entity.into(),
+            });
+        }
+    }
+}
 
-                if missing_materials.is_empty().not() {
-                    let mut missing_items = missing_materials.into_iter().collect::<Vec<ItemId>>();
-                    missing_items.sort();
-                    site.status = ConstructionSiteStatus::MissingMaterials(missing_items);
-                    return;
-                }
+/// Consumes materials and applies build power.
+///
+/// # Returns
+/// true if the first module in the build order has been completed.
+fn progress_construction(
+    site: &mut ConstructionSite,
+    inventory: &mut Inventory,
+    buy_orders: &mut BuyOrders,
+    constructable_data: &ConstructableSiteData,
+    item_manifest: &ItemManifest,
+    delta_seconds: f32,
+) -> bool {
+    if site.construction_ships.is_empty() {
+        // There's no need to consume any materials for as long as nobody is there to use them.
+        site.status = ConstructionSiteStatus::MissingBuilders;
+        return false;
+    }
 
-                // TODO: Maybe move the rest below the point where we set the state to missing builders so resources are only consumed when building actually happens
-                for ingredient in ingredients_for_step {
-                    buy_orders
-                        .orders
-                        .get_mut(&ingredient.item_id)
-                        .unwrap()
-                        .amount -= ingredient.amount;
-                    inventory.remove_item(ingredient.item_id, ingredient.amount, &item_manifest);
-                }
+    if site.progress_until_next_step <= site.current_build_progress
+        && let Some(materials) = constructable_data
+            .required_materials_per_step
+            .get(site.next_construction_step)
+    {
+        let mut missing_materials: Vec<ItemId> = materials
+            .iter()
+            .filter(|x| {
+                inventory
+                    .get(&x.item_id)
+                    .is_none_or(|element| element.available_right_now() < x.amount)
+            })
+            .map(|x| x.item_id)
+            .collect();
 
-                site.next_construction_step += 1;
-                if site.next_construction_step
-                    == constructable_data.required_materials_per_step.len()
-                {
-                    // Final step, all necessary materials have been consumed, no need to check this ever again. Also allows overflowing build power into next module.
-                    site.progress_until_next_step = f32::MAX;
-                } else {
-                    site.progress_until_next_step += constructable_data.progress_per_step;
-                }
+        if !missing_materials.is_empty() {
+            missing_materials.sort();
+            site.status = ConstructionSiteStatus::MissingMaterials(missing_materials);
+            return false;
+        }
+
+        for material in materials {
+            inventory.remove_item(material.item_id, material.amount, item_manifest);
+            if let Some(order) = buy_orders.orders.get_mut(&material.item_id) {
+                order.buy_up_to = order.buy_up_to.saturating_sub(material.amount);
             }
+        }
+        buy_orders.update(inventory, item_manifest);
 
-            if site.construction_ships.is_empty() {
-                site.status = ConstructionSiteStatus::MissingBuilders;
-            }
+        site.next_construction_step += 1;
+        site.progress_until_next_step =
+            constructable_data.progress_required_for_step(site.next_construction_step);
+    }
 
-            let now_progress =
-                site.current_build_progress + site.total_build_power_of_ships as f32 * delta;
-            site.current_build_progress = site.progress_until_next_step.min(now_progress);
-            site.status = ConstructionSiteStatus::Ok;
+    let new_progress =
+        site.current_build_progress + site.total_build_power_of_ships as f32 * delta_seconds;
+    site.current_build_progress = new_progress.min(site.progress_until_next_step);
+    site.status = ConstructionSiteStatus::Ok;
 
-            if site.current_build_progress as u32 >= constructable_data.required_build_power {
-                site.current_build_progress -= constructable_data.required_build_power as f32;
-                event_writer.write(ConstructionFinishedEvent {
-                    entity: entity.into(),
-                });
-            }
-        },
-    );
+    let required_build_power = constructable_data.required_build_power as f32;
+    if site.current_build_progress < required_build_power {
+        return false;
+    }
+
+    // Excess build power overflows into the next module, which starts from scratch otherwise.
+    site.current_build_progress -= required_build_power;
+    site.next_construction_step = 0;
+    site.progress_until_next_step = 0.0;
+    true
 }
 
 fn construction_site_finisher(
@@ -139,83 +151,103 @@ fn construction_site_finisher(
         Option<&mut ProductionFacility>,
         Option<&mut Shipyard>,
     )>,
-    mut task_finished_event_writer: MessageWriter<TaskCompletedEvent<Construct>>,
     mut all_sectors: Query<&mut Sector>,
+    mut construction_site_id_map: ResMut<ConstructionSiteIdMap>,
+    mut inventory_update_writer: MessageWriter<InventoryUpdateForProductionMessage>,
 ) {
-    for event in events.read() {
-        let (mut construction_site, in_sector) =
-            all_construction_sites.get_mut(event.entity.into()).unwrap();
-        let (mut station, production, shipyards) = all_stations
-            .get_mut(construction_site.station.into())
-            .unwrap();
+    let mut despawned_sites = HashSet::new();
 
-        let Some(finished_thing) = construction_site.build_order.pop() else {
+    for event in events.read() {
+        if despawned_sites.contains(&event.entity) {
+            continue;
+        }
+
+        let Ok((mut construction_site, in_sector)) =
+            all_construction_sites.get_mut(event.entity.into())
+        else {
+            error!("Finished Construction Site {:?} is gone!", event.entity);
+            continue;
+        };
+
+        if construction_site.build_order.is_empty() {
             error!(
                 "Construction Site {:?} didn't contain any construction modules!",
                 event.entity
             );
             continue;
-        };
-        match finished_thing {
-            ConstructableModuleId::ProductionModule(id) => {
-                if let Some(mut production) = production {
-                    match production.modules.get_mut(&id) {
-                        None => {
-                            production.modules.insert(id, ProductionModule::default());
-                        }
-                        Some(module) => {
-                            module.amount += 1;
-                            // TODO: Send some "New Production module ready" event so stations start using it immediately
-                        }
-                    }
-                } else {
-                    let component = ProductionFacility {
-                        modules: [(id, ProductionModule::default())].into(),
-                    };
+        }
+        let finished_module = construction_site.build_order.remove(0);
+        let station_entity = Entity::from(construction_site.station);
 
-                    commands
-                        .entity(construction_site.station.into())
-                        .insert(component);
+        match all_stations.get_mut(station_entity) {
+            Ok((mut station, production, shipyard)) => {
+                add_module_to_station(
+                    &mut commands,
+                    station_entity,
+                    production.map(|x| x.into_inner()),
+                    shipyard.map(|x| x.into_inner()),
+                    finished_module,
+                );
+                // The new module might be able to start right away
+                inventory_update_writer
+                    .write(InventoryUpdateForProductionMessage::new(station_entity));
+
+                if construction_site.build_order.is_empty() {
+                    station.construction_site = None;
                 }
             }
-            ConstructableModuleId::ShipyardModule(id) => {
-                if let Some(mut shipyards) = shipyards {
-                    match shipyards.modules.get_mut(&id) {
-                        None => {
-                            shipyards.modules.insert(id, ShipyardModule::default());
-                        }
-                        Some(module) => {
-                            module.amount += 1;
-                            // TODO: Send some "New Shipyard module ready" event so shipyards can queue an additional ship
-                        }
-                    }
-                } else {
-                    let component = Shipyard {
-                        modules: [(id, ShipyardModule::default())].into(),
-                        queue: Default::default(),
-                    };
-
-                    commands
-                        .entity(construction_site.station.into())
-                        .insert(component);
-                }
+            Err(_) => {
+                error!("Construction Site {:?} lost its station!", event.entity);
+                construction_site.build_order.clear();
             }
         }
 
         if construction_site.build_order.is_empty() {
-            // TODO: This should probably also be handled as an event?
-            station.construction_site = None;
-            task_finished_event_writer.write_batch(
-                construction_site
-                    .construction_ships
-                    .iter()
-                    .map(|x| TaskCompletedEvent::new(*x.0)),
-            );
-            all_sectors
-                .get_mut(in_sector.into())
-                .unwrap()
-                .remove_construction_site(event.entity);
+            // Ships which are still working on this will notice that it's gone.
+            if let Ok(mut sector) = all_sectors.get_mut(in_sector.into()) {
+                sector.remove_construction_site(event.entity);
+            }
+            construction_site_id_map.remove_by_entity(&event.entity);
             commands.entity(event.entity.into()).despawn();
+            despawned_sites.insert(event.entity);
+        }
+    }
+}
+
+fn add_module_to_station(
+    commands: &mut Commands,
+    station: Entity,
+    production: Option<&mut ProductionFacility>,
+    shipyard: Option<&mut Shipyard>,
+    module: ConstructableModuleId,
+) {
+    match module {
+        ConstructableModuleId::ProductionModule(id) => {
+            if let Some(production) = production {
+                production
+                    .modules
+                    .entry(id)
+                    .and_modify(|x| x.amount += 1)
+                    .or_insert_with(ProductionModule::default);
+            } else {
+                commands.entity(station).insert(ProductionFacility {
+                    modules: [(id, ProductionModule::default())].into(),
+                });
+            }
+        }
+        ConstructableModuleId::ShipyardModule(id) => {
+            if let Some(shipyard) = shipyard {
+                shipyard
+                    .modules
+                    .entry(id)
+                    .and_modify(|x| x.amount += 1)
+                    .or_insert_with(ShipyardModule::default);
+            } else {
+                commands.entity(station).insert(Shipyard {
+                    modules: [(id, ShipyardModule::default())].into(),
+                    queue: Default::default(),
+                });
+            }
         }
     }
 }

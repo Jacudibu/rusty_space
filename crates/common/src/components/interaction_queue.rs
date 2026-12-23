@@ -54,21 +54,32 @@ impl InteractionQueue {
     ///
     /// Needs to be called whenever something stops interacting with the respective object!
     pub fn finish_interaction(&mut self, event_writer: &mut MessageWriter<SendSignalEvent>) {
-        self.currently_interacting -= 1;
-        if self.currently_interacting <= self.maximum_simultaneous_interactions {
-            if let Some(next) = self.waiting_queue.pop_front() {
-                self.currently_interacting += 1;
-                event_writer.write(SendSignalEvent { entity: next });
-            }
+        debug_assert!(
+            self.currently_interacting > 0,
+            "Finished an interaction which was never started!"
+        );
+        self.currently_interacting = self.currently_interacting.saturating_sub(1);
+
+        if self.currently_interacting < self.maximum_simultaneous_interactions
+            && let Some(next) = self.waiting_queue.pop_front()
+        {
+            self.currently_interacting += 1;
+            event_writer.write(SendSignalEvent { entity: next });
         }
     }
 
-    /// Removes the provided entity from the queue.
+    /// Makes the entity leave the queue, or frees up its spot if it has already received the signal to proceed.
     ///
     /// Needs to be called whenever an [AwaitingSignal] task gets cancelled.
-    pub fn remove_from_queue(&mut self, entity: ShipEntity) {
+    pub fn cancel_access(
+        &mut self,
+        entity: ShipEntity,
+        event_writer: &mut MessageWriter<SendSignalEvent>,
+    ) {
         if let Some(position) = self.waiting_queue.iter().position(|x| x == &entity) {
             self.waiting_queue.remove(position);
+        } else {
+            self.finish_interaction(event_writer);
         }
     }
 }

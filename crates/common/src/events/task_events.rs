@@ -12,22 +12,12 @@ use std::marker::PhantomData;
 pub mod event_kind {
     pub struct Started;
     pub struct Completed;
-    pub struct CanceledWhileActive;
-    pub struct CanceledWhileInQueue;
 }
 
 /// Indicates that a new active Task was just started.
 pub type TaskStartedEvent<T> = TaskEvent<T, event_kind::Started>;
 /// Indicates that an active Task was just completed.
 pub type TaskCompletedEvent<T> = TaskEvent<T, event_kind::Completed>;
-
-/// Indicates that an active Task was aborted during execution.
-/// This usually happens due to entity destruction or user interaction.
-pub type TaskCanceledWhileActiveEvent<T> = TaskEventWithData<T, event_kind::CanceledWhileActive>;
-
-/// Indicates that a Task inside the TaskQueue was canceled.
-/// This usually happens due to entity destruction or user interaction.
-pub type TaskCanceledWhileInQueueEvent<T> = TaskEventWithData<T, event_kind::CanceledWhileInQueue>;
 
 /// Generic base class for all task-related events which don't require to contain a copy of the task data.
 /// Use [TaskStartedEvent], [TaskCompletedEvent] for better readability.
@@ -51,26 +41,25 @@ impl<Task: ShipTaskData, Kind> TaskEvent<Task, Kind> {
     }
 }
 
-/// Generic base class for all task-related events which require task data.
-/// Use [TaskCanceledWhileActiveEvent] and [TaskCanceledWhileInQueueEvent] for better readability.
-#[derive(Message, Copy, Clone)]
-pub struct TaskEventWithData<TaskData: ShipTaskData, Kind> {
-    /// See [event_kind] for the various kinds of TaskEvents we got.
-    kind: PhantomData<Kind>,
+/// What was the state of a task when it got cancelled?
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum CancelledTaskState {
+    /// The task was being executed. This also happens if it was merely interrupted and is going to be resumed later on.
+    Active,
+    /// The task was waiting inside the [TaskQueue].
+    Queued,
+}
+
+/// Indicates that a Task has been removed from an entity without being completed.
+/// This usually happens due to entity destruction or user interaction.
+#[derive(Message, Clone)]
+pub struct TaskCancelledEvent<Task: ShipTaskData> {
     /// The entity connected to this task.
     pub entity: ShipEntity,
     /// The type of [ShipTask].
-    pub task_data: TaskData,
-}
-
-impl<TaskData: ShipTaskData, Kind> TaskEventWithData<TaskData, Kind> {
-    pub fn new(entity: ShipEntity, task_data: TaskData) -> Self {
-        Self {
-            entity,
-            task_data,
-            kind: PhantomData,
-        }
-    }
+    pub task_data: Task,
+    /// Was this task already being executed?
+    pub state: CancelledTaskState,
 }
 
 /// Event to add a series of new tasks into a [TaskQueue] in order to execute the provided task.
@@ -92,7 +81,8 @@ pub struct InsertTaskIntoQueueCommand<Task: ShipTaskData> {
 pub enum TaskInsertionMode {
     /// Appends the tasks to the end of the list
     Append,
-    /// Prepends the tasks to the start of the list
+    /// Prepends the tasks to the start of the list.
+    /// Interrupts the active task if possible, which is then resumed after the new tasks have been completed.
     Prepend,
     // TODO: Implementing Replace is a headache I don't want to go through right now
     // /// Clears the entire task queue before adding this new task.
@@ -120,37 +110,19 @@ macro_rules! impl_task_events {
             }
         }
 
-        /// A [SystemParam] collection of all [TaskCanceledWhileInQueueEvent] MessageWriters.
-        /// These are called after a task was removed from the task queue.
+        /// A [SystemParam] collection of all [TaskCancelledEvent] MessageWriters.
+        /// These are called after a task was removed from an entity or its task queue.
         #[derive(SystemParam)]
         pub struct AllTaskCancelledMessageWriters<'w> {
-            $(pub $snake_case_variant: MessageWriter<'w, TaskCanceledWhileInQueueEvent<$variant>>),*
+            $(pub $snake_case_variant: MessageWriter<'w, TaskCancelledEvent<$variant>>),*
         }
 
         impl<'w> AllTaskCancelledMessageWriters<'w> {
-            /// Writes a [TaskCanceledWhileInQueueEvent] into the respective [MessageWriter].
-            pub fn write_event(&mut self, entity: ShipEntity, task: TaskKind) {
+            /// Writes a [TaskCancelledEvent] into the respective [MessageWriter].
+            pub fn write_event(&mut self, entity: ShipEntity, task: TaskKind, state: CancelledTaskState) {
                 match task {
                     $(TaskKind::$variant { data } => {
-                        self.$snake_case_variant.write(TaskCanceledWhileInQueueEvent::new(entity, data));
-                    }),*
-                }
-            }
-        }
-
-        /// A [SystemParam] collection of all [TaskCanceledWhileActiveEvent] MessageWriters.
-        /// These are called after a task was removed from the task queue.
-        #[derive(SystemParam)]
-        pub struct AllTaskAbortedMessageWriters<'w> {
-            $(pub $snake_case_variant: MessageWriter<'w, TaskCanceledWhileActiveEvent<$variant>>),*
-        }
-
-        impl<'w> AllTaskAbortedMessageWriters<'w> {
-            /// Writes a [TaskCanceledWhileInQueueEvent] into the respective [MessageWriter].
-            pub fn write_event(&mut self, entity: ShipEntity, task: TaskKind) {
-                match task {
-                    $(TaskKind::$variant { data } => {
-                        self.$snake_case_variant.write(TaskCanceledWhileActiveEvent::new(entity, data));
+                        self.$snake_case_variant.write(TaskCancelledEvent { entity, task_data: data, state });
                     }),*
                 }
             }

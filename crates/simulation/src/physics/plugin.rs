@@ -1,3 +1,4 @@
+use crate::physics::gate_curves::update_transit_curves;
 use crate::physics::orbit_system::orbit_system;
 use bevy::prelude::{
     App, FixedPostUpdate, IntoScheduleConfigs, Plugin, Query, Res, Time, With, Without, in_state,
@@ -14,12 +15,19 @@ impl Plugin for PhysicsPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             FixedPostUpdate,
-            (move_ships, move_constant_stuff, orbit_system)
+            (
+                move_ships,
+                move_constant_stuff,
+                orbit_system,
+                update_transit_curves,
+            )
+                .chain()
                 .run_if(in_state(SimulationState::Running)),
         );
     }
 }
 
+#[allow(clippy::type_complexity)]
 fn move_ships(
     time: Res<Time>,
     mut ships: Query<

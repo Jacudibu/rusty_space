@@ -151,13 +151,12 @@ impl IndividualStationBuilder {
         self
     }
 
-    #[deprecated(note = "Needs fixing")]
     pub fn with_construction_site(
         &mut self,
         queue: Vec<ConstructableModuleId>,
         current_progress: f32,
     ) -> &mut Self {
-        // TODO: Buy orders are currently not persisted properly
+        // There's no need to persist any buy orders, they are derived from whatever still needs to be built.
         self.construction_site = Some(ConstructionSiteSaveData {
             queue,
             current_progress,

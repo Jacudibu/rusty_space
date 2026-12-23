@@ -49,7 +49,7 @@ impl SellOrders {
                 .map(|item| {
                     let capacity =
                         constants::MOCK_STATION_INVENTORY_SIZE / sharing_count / item.size;
-                    inventory.set_purchase_reservation(&item.id, capacity, item_manifest);
+                    inventory.add_purchase_reservation(&item.id, capacity, item_manifest);
                     let mut order = SellOrderData {
                         amount: capacity,
                         keep_at_least: 0,

@@ -1,8 +1,8 @@
 use crate::components::InSector;
 use crate::types::celestial_mass::CelestialMass;
 use crate::types::entity_wrappers::{CelestialEntity, SectorEntity};
+use bevy::platform::collections::HashSet;
 use bevy::prelude::{Commands, Component};
-use std::collections::HashSet;
 
 /// Marker Component for a [Sector] featuring celestials and orbit mechanics.
 #[derive(Component)]

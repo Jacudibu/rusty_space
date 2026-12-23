@@ -86,6 +86,28 @@ impl GameData<'_> {
     }
 }
 
+/// Provides access to everything that can be built by construction ships.
+#[derive(SystemParam)]
+pub struct ConstructableModules<'w> {
+    production_modules: Res<'w, ProductionModuleManifest>,
+    shipyard_modules: Res<'w, ShipyardModuleManifest>,
+}
+
+impl ConstructableModules<'_> {
+    pub fn get(&self, id: &ConstructableModuleId) -> Option<&ConstructableSiteData> {
+        match id {
+            ConstructableModuleId::ProductionModule(id) => self
+                .production_modules
+                .get_by_ref(id)
+                .map(Constructable::get_constructable_data),
+            ConstructableModuleId::ShipyardModule(id) => self
+                .shipyard_modules
+                .get_by_ref(id)
+                .map(Constructable::get_constructable_data),
+        }
+    }
+}
+
 pub trait Constructable {
     fn get_constructable_data(&self) -> &ConstructableSiteData;
 }
@@ -106,18 +128,20 @@ pub struct ConstructableSiteData {
 impl ConstructableSiteData {
     pub fn new(required_build_power: u32, required_materials: Vec<RecipeElement>) -> Self {
         let step_count = 10; // TODO: Dynamically set step count depending on required build power
-        let mut required_materials_per_step = Vec::default();
-        for _ in 0..step_count {
-            let mut step_materials = Vec::default();
-            for ingredient in &required_materials {
-                step_materials.push(RecipeElement {
-                    item_id: ingredient.item_id,
-                    amount: ingredient.amount / step_count, // TODO: handle fractions, right now every value needs to be divisible by step_count
-                })
-            }
-
-            required_materials_per_step.push(step_materials);
-        }
+        let required_materials_per_step = (0..step_count)
+            .map(|step| {
+                required_materials
+                    .iter()
+                    .map(|ingredient| RecipeElement {
+                        item_id: ingredient.item_id,
+                        // Spreads the remainder across all steps if the amount isn't divisible by the step count
+                        amount: ingredient.amount * (step + 1) / step_count
+                            - ingredient.amount * step / step_count,
+                    })
+                    .filter(|x| x.amount > 0)
+                    .collect()
+            })
+            .collect();
 
         Self {
             required_build_power,
@@ -125,5 +149,68 @@ impl ConstructableSiteData {
             required_materials_per_step,
             progress_per_step: required_build_power as f32 / step_count as f32,
         }
+    }
+
+    /// The progress at which the materials for the provided step are getting consumed.
+    /// Once the materials for all steps have been consumed, there's no need to stop anymore.
+    pub fn progress_required_for_step(&self, step: usize) -> f32 {
+        if step >= self.required_materials_per_step.len() {
+            f32::MAX
+        } else {
+            self.progress_per_step * step as f32
+        }
+    }
+
+    /// Returns the index of the first step whose materials haven't been consumed yet at the given progress.
+    pub fn next_step_at_progress(&self, progress: f32) -> usize {
+        ((progress / self.progress_per_step).ceil() as usize)
+            .min(self.required_materials_per_step.len())
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use rstest::rstest;
+
+    #[test]
+    fn materials_are_spread_across_all_steps_without_losing_any() {
+        let data = ConstructableSiteData::new(
+            1000,
+            vec![RecipeElement {
+                item_id: SILICA_ITEM_ID,
+                amount: 42,
+            }],
+        );
+
+        let total: u32 = data
+            .required_materials_per_step
+            .iter()
+            .flatten()
+            .map(|x| x.amount)
+            .sum();
+        assert_eq!(42, total);
+    }
+
+    #[rstest]
+    #[case(0.0, 0, 0.0)]
+    #[case(1.0, 1, 100.0)]
+    #[case(100.0, 1, 100.0)]
+    #[case(150.0, 2, 200.0)]
+    #[case(900.0, 9, 900.0)]
+    #[case(950.0, 10, f32::MAX)]
+    fn next_step_depends_on_progress(
+        #[case] progress: f32,
+        #[case] expected_step: usize,
+        #[case] expected_required_progress: f32,
+    ) {
+        let data = ConstructableSiteData::new(1000, Vec::new());
+        let step = data.next_step_at_progress(progress);
+
+        assert_eq!(expected_step, step);
+        assert_eq!(
+            expected_required_progress,
+            data.progress_required_for_step(step)
+        );
     }
 }

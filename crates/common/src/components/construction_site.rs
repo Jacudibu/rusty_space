@@ -2,7 +2,7 @@ use crate::game_data::{ConstructableModuleId, ItemId};
 use crate::types::entity_wrappers::{ShipEntity, StationEntity};
 use crate::types::persistent_entity_id::PersistentConstructionSiteId;
 use bevy::prelude::Component;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// Marker component for ConstructionSites.
 /// These are always directly owned by a station, but have their own inventory and buy orders.
@@ -31,7 +31,7 @@ pub struct ConstructionSite {
     pub status: ConstructionSiteStatus,
 
     /// The construction ships which are currently actively working on this site and their individual strength.
-    pub construction_ships: HashMap<ShipEntity, u32>,
+    pub construction_ships: BTreeMap<ShipEntity, u32>,
 
     /// The total construction power of all construction ships currently working on this site.
     /// A higher construction ship count means less of this will be applied due to inefficiencies.

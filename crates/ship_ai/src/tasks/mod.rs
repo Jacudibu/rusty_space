@@ -1,6 +1,3 @@
-use bevy::ecs::system::EntityCommands;
-use bevy::prelude::{Entity, MessageWriter, Query};
-
 mod awaiting_signal;
 mod construct;
 mod dock_at_entity;
@@ -15,12 +12,16 @@ mod undock;
 mod use_gate;
 
 use crate::task_kind_extension::TaskKindExtInternal;
-use common::components::interaction_queue::InteractionQueue;
+use bevy::ecs::system::EntityCommands;
+use bevy::math::Vec2;
+use bevy::prelude::{Entity, Query};
+use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
-use common::constants::BevyResult;
-use common::events::send_signal_event::SendSignalEvent;
+use common::constants;
 use common::events::task_events::AllTaskStartedMessageWriters;
-use common::types::entity_wrappers::ShipEntity;
+use common::simulation_transform::SimulationTransform;
+use common::types::entity_wrappers::{ShipEntity, TypedEntity};
+use common::types::ship_tasks::MoveToEntity;
 
 /// Applies the next task in the queue to be the new active task, or sets it to None if the queue is empty.
 pub fn apply_next_task(
@@ -29,25 +30,30 @@ pub fn apply_next_task(
     entity_commands: &mut EntityCommands,
     task_started_event_writers: &mut AllTaskStartedMessageWriters,
 ) {
-    task_queue.active_task = task_queue.queue.pop_front();
-    let Some(next_task) = &task_queue.active_task else {
-        return;
-    };
-
-    next_task.add_task_to_entity(entity_commands);
-    task_started_event_writers.write_event(entity, next_task);
+    if let Some(next_task) = task_queue.advance() {
+        next_task.add_task_to_entity(entity_commands);
+        task_started_event_writers.write_event(entity, next_task);
+    }
 }
 
-/// Notify an [InteractionQueue] that the interaction has been finished, if it still exists.
-#[inline]
-pub fn finish_interaction(
-    queue_entity: Entity,
-    interaction_queues: &mut Query<&mut InteractionQueue>,
-    signal_writer: &mut MessageWriter<SendSignalEvent>,
-) -> BevyResult {
-    let mut queue_entity = interaction_queues.get_mut(queue_entity)?;
-    queue_entity.finish_interaction(signal_writer);
-    Ok(())
+fn entity_position(
+    all_transforms: &Query<&SimulationTransform>,
+    entity: impl Into<Entity>,
+) -> Option<Vec2> {
+    all_transforms
+        .get(entity.into())
+        .ok()
+        .map(|x| x.translation)
+}
+
+/// Used to resume tasks which require the ship to be close to their target.
+fn move_next_to(target: impl Into<TypedEntity>) -> TaskKind {
+    MoveToEntity {
+        target: target.into(),
+        stop_at_target: true,
+        desired_distance_to_target: constants::DOCKING_DISTANCE_TO_STATION,
+    }
+    .into()
 }
 
 #[cfg(test)]
@@ -55,7 +61,7 @@ mod test {
     use crate::tasks::apply_next_task;
     use bevy::app::App;
     use bevy::ecs::system::RunSystemOnce;
-    use bevy::prelude::{BevyError, Commands, Entity, Query};
+    use bevy::prelude::{BevyError, Commands, Query};
     use common::components::task_kind::TaskKind;
     use common::components::task_queue::TaskQueue;
     use common::events::task_events::AllTaskStartedMessageWriters;
@@ -96,32 +102,33 @@ mod test {
             .query::<&mut TaskQueue>()
             .single(app.world_mut())?;
 
-        Ok(TaskQueue {
-            active_task: result.active_task.clone(),
-            queue: result.queue.clone(),
-        })
+        Ok(TaskQueue::new(
+            result.active_task().cloned(),
+            result.queue.clone(),
+        ))
     }
 
     #[test]
     fn applying_empty_queue_should_set_active_task_to_none() -> Result<(), BevyError> {
-        let to_test = apply_task_queue(TaskQueue {
-            queue: VecDeque::default(),
-            active_task: Some(TaskKind::Undock {
+        let to_test = apply_task_queue(TaskQueue::new(
+            Some(TaskKind::Undock {
                 data: Undock {
                     start_position: None,
                     from: TypedEntity::Station(test_utils::mock_entity_id(1)),
                 },
             }),
-        })?;
+            VecDeque::default(),
+        ))?;
 
-        assert!(to_test.active_task.is_none());
+        assert!(to_test.active_task().is_none());
         Ok(())
     }
 
     #[test]
     fn applying_filled_queue_should_set_active_task_to_first() -> Result<(), BevyError> {
-        let to_test = apply_task_queue(TaskQueue {
-            queue: vec![
+        let to_test = apply_task_queue(TaskQueue::new(
+            None,
+            vec![
                 TaskKind::Undock {
                     data: Undock {
                         start_position: None,
@@ -137,10 +144,12 @@ mod test {
                 },
             ]
             .into(),
-            active_task: None,
-        })?;
+        ))?;
 
-        assert!(matches!(to_test.active_task, Some(TaskKind::Undock { .. })));
+        assert!(matches!(
+            to_test.active_task(),
+            Some(TaskKind::Undock { .. })
+        ));
         assert!(matches!(
             to_test.queue.front(),
             Some(TaskKind::MoveToEntity { .. })

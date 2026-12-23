@@ -1,35 +1,20 @@
 use crate::TaskKindExt;
-use crate::task_lifecycle_traits::task_cancellation_active::TaskCancellationForActiveTaskEventHandler;
-use crate::task_lifecycle_traits::task_cancellation_in_queue::TaskCancellationForTaskInQueueEventHandler;
-use crate::task_lifecycle_traits::task_completed::TaskCompletedEventHandler;
-use crate::task_lifecycle_traits::task_creation::{
-    GeneralPathfindingArgs, TaskCreationEventHandler,
-};
-use crate::task_lifecycle_traits::task_started::TaskStartedEventHandler;
-use crate::task_lifecycle_traits::task_update_runner::TaskUpdateRunner;
-use crate::task_metadata::TaskMetaData;
+use crate::task_lifecycle::TaskLifecycle;
 use crate::tasks::dock_at_entity;
 use crate::utility::ship_task::ShipTask;
-use crate::utility::task_result::TaskResult;
-use bevy::ecs::system::{StaticSystemParam, SystemParam};
-use bevy::math::Vec2;
-use bevy::prelude::{
-    BevyError, Commands, Entity, MessageWriter, Query, Res, Rot2, Time, Visibility,
-};
+use crate::utility::task_result::{ParallelTaskResults, TaskResult};
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::{Commands, Entity, MessageWriter, Query, Res, Rot2, Time, Visibility};
 use common::components::ship_velocity::ShipVelocity;
-use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{DockingBay, Engine, IsDocked};
 use common::constants;
+use common::constants::BevyResult;
 use common::events::send_signal_event::SendSignalEvent;
-use common::events::task_events::TaskCompletedEvent;
-use common::events::task_events::{InsertTaskIntoQueueCommand, TaskStartedEvent};
 use common::simulation_transform::{SimulationScale, SimulationTransform};
+use common::types::entity_wrappers::ShipEntity;
 use common::types::ship_tasks::Undock;
-use std::collections::VecDeque;
 use std::f32::consts::FRAC_PI_2;
-use std::ops::{Deref, DerefMut};
-use std::sync::{Arc, Mutex};
 
 fn run(
     task: &ShipTask<Undock>,
@@ -40,29 +25,36 @@ fn run(
     delta_seconds: f32,
 ) -> TaskResult {
     velocity.accelerate(engine, delta_seconds);
-    if let Some(start_position) = task.start_position {
-        let ratio = start_position.distance_squared(transform.translation)
-            / constants::DOCKING_DISTANCE_TO_STATION_SQUARED;
-        if ratio > 1.0 {
-            scale.scale = 1.0;
-            TaskResult::Finished
-        } else {
-            dock_at_entity::scale_based_on_docking_distance(scale, ratio);
-            TaskResult::Ongoing
-        }
-    } else {
+
+    let Some(start_position) = task.start_position else {
         // We just started and aren't even initialized yet
+        return TaskResult::Ongoing;
+    };
+
+    let ratio = start_position.distance_squared(transform.translation)
+        / constants::DOCKING_DISTANCE_TO_STATION_SQUARED;
+    if ratio > 1.0 {
+        scale.scale = 1.0;
+        TaskResult::Finished
+    } else {
+        dock_at_entity::scale_based_on_docking_distance(scale, ratio);
         TaskResult::Ongoing
     }
 }
 
 #[derive(SystemParam)]
-pub struct TaskUpdateRunnerArgs<'w> {
-    time: Res<'w, Time>,
+pub struct StartParams<'w, 's> {
+    commands: Commands<'w, 's>,
+    task_queues: Query<'w, 's, &'static TaskQueue>,
+    docking_bays: Query<'w, 's, &'static mut DockingBay>,
+    visibilities: Query<'w, 's, &'static mut Visibility>,
+    all_transforms: Query<'w, 's, &'static mut SimulationTransform>,
 }
 
 #[derive(SystemParam)]
-pub struct TaskUpdateRunnerArgsMut<'w, 's> {
+#[allow(clippy::type_complexity)]
+pub struct UpdateParams<'w, 's> {
+    time: Res<'w, Time>,
     ships: Query<
         'w,
         's,
@@ -77,183 +69,79 @@ pub struct TaskUpdateRunnerArgsMut<'w, 's> {
     >,
 }
 
-impl<'w, 's> TaskUpdateRunner<'w, 's, Self> for Undock {
-    type Args = TaskUpdateRunnerArgs<'w>;
-    type ArgsMut = TaskUpdateRunnerArgsMut<'w, 's>;
+#[derive(SystemParam)]
+pub struct CompletionParams<'w, 's> {
+    signal_writer: MessageWriter<'w, SendSignalEvent>,
+    docking_bays: Query<'w, 's, &'static mut DockingBay>,
+}
 
-    fn run_all_tasks(
-        args: StaticSystemParam<Self::Args>,
-        mut args_mut: StaticSystemParam<Self::ArgsMut>,
-    ) -> Result<Arc<Mutex<Vec<TaskCompletedEvent<Undock>>>>, BevyError> {
-        let args = args.deref();
-        let args_mut = args_mut.deref_mut();
+impl TaskLifecycle for Undock {
+    type CreationParams = ();
+    type StartParams = StartParams<'static, 'static>;
+    type UpdateParams = UpdateParams<'static, 'static>;
+    type CompletionParams = CompletionParams<'static, 'static>;
+    type CancellationParams = ();
 
-        let task_completions = Arc::new(Mutex::new(Vec::<TaskCompletedEvent<Undock>>::new()));
-        let delta_seconds = args.time.delta_secs();
+    fn on_started(ship: ShipEntity, task: &mut Self, params: &mut StartParams) -> BevyResult {
+        let task_queue = params.task_queues.get(ship.into())?;
 
-        args_mut.ships.par_iter_mut().for_each(
-            |(entity, task, transform, mut scale, engine, mut velocity)| match run(
-                task,
-                transform,
-                &mut scale,
-                &mut velocity,
-                engine,
-                delta_seconds,
-            ) {
-                TaskResult::Ongoing => {}
-                TaskResult::Finished | TaskResult::Aborted => task_completions
-                    .lock()
-                    .unwrap()
-                    .push(TaskCompletedEvent::<Undock>::new(entity.into())),
+        let origin = match params.all_transforms.get(task.from.into()) {
+            Ok(transform) => transform.translation,
+            // Whatever we were docked at doesn't exist anymore, but that shouldn't stop us from leaving
+            Err(_) => params.all_transforms.get(ship.into())?.translation,
+        };
+
+        let all_transforms = params.all_transforms.as_readonly();
+        let target_position = task_queue
+            .queue
+            .iter()
+            .find_map(|x| x.task_target_position(&all_transforms));
+
+        // Leave towards wherever we need to go next, or away from the center of the universe
+        let direction = target_position.map_or(origin, |x| x - origin);
+        let mut transform = params.all_transforms.get_mut(ship.into())?;
+        transform.translation = origin;
+        transform.rotation = Rot2::radians(direction.to_angle() - FRAC_PI_2);
+        task.start_position = Some(origin);
+
+        *params.visibilities.get_mut(ship.into())? = Visibility::Inherited;
+        params.commands.entity(ship.into()).remove::<IsDocked>();
+
+        if let Ok(mut docking_bay) = params.docking_bays.get_mut(task.from.into()) {
+            docking_bay.start_undocking(ship);
+        }
+
+        Ok(())
+    }
+
+    fn update(mut params: UpdateParams) -> Vec<(ShipEntity, TaskResult)> {
+        let results = ParallelTaskResults::default();
+        let delta_seconds = params.time.delta_secs();
+
+        params.ships.par_iter_mut().for_each(
+            |(entity, task, transform, mut scale, engine, mut velocity)| {
+                results.add(
+                    entity,
+                    run(
+                        task,
+                        transform,
+                        &mut scale,
+                        &mut velocity,
+                        engine,
+                        delta_seconds,
+                    ),
+                );
             },
         );
 
-        Ok(task_completions)
+        results.into_sorted()
     }
-}
 
-impl<'w, 's> TaskCreationEventHandler<'w, 's, Self> for Undock {
-    type Args = ();
-    type ArgsMut = ();
-
-    fn create_tasks_for_command(
-        _event: &InsertTaskIntoQueueCommand<Undock>,
-        _task_queue: &TaskQueue,
-        _general_pathfinding_args: &GeneralPathfindingArgs,
-        _args: &StaticSystemParam<Self::Args>,
-        _args_mut: &mut StaticSystemParam<Self::ArgsMut>,
-    ) -> Result<VecDeque<TaskKind>, BevyError> {
-        todo!()
-    }
-}
-
-#[derive(SystemParam)]
-pub struct TaskStartedArgs<'w, 's> {
-    all_task_queues: Query<'w, 's, &'static TaskQueue>,
-}
-
-#[derive(SystemParam)]
-pub struct TaskStartedArgsMut<'w, 's> {
-    commands: Commands<'w, 's>,
-    docking_bays: Query<'w, 's, &'static mut DockingBay>,
-    all_ships_with_task: Query<
-        'w,
-        's,
-        (
-            Entity,
-            &'static mut ShipTask<Undock>,
-            &'static mut Visibility,
-        ),
-    >,
-    all_transforms: Query<'w, 's, &'static mut SimulationTransform>,
-}
-
-impl<'w, 's> TaskStartedEventHandler<'w, 's, Self> for Undock {
-    type Args = TaskStartedArgs<'w, 's>;
-    type ArgsMut = TaskStartedArgsMut<'w, 's>;
-
-    fn on_task_started(
-        event: &TaskStartedEvent<Undock>,
-        args: &StaticSystemParam<Self::Args>,
-        args_mut: &mut StaticSystemParam<Self::ArgsMut>,
-    ) -> Result<(), BevyError> {
-        let args_mut = args_mut.deref_mut();
-
-        let (entity, mut task, mut visibility) =
-            args_mut.all_ships_with_task.get_mut(event.entity.into())?;
-        let task_queue = args.all_task_queues.get(entity)?;
-
-        let undocking_origin_pos = args_mut.all_transforms.get(task.from.into())?.translation;
-
-        let target_rotation = {
-            if let Some(target_pos) = get_target_position_for_next_task_in_queue(
-                task_queue,
-                &args_mut.all_transforms.as_readonly(),
-            ) {
-                let delta_pos = target_pos - undocking_origin_pos;
-                let rotation_in_radians = delta_pos.y.atan2(delta_pos.x);
-                Rot2::radians(rotation_in_radians - FRAC_PI_2)
-            } else {
-                let rotation_in_radians = undocking_origin_pos.y.atan2(undocking_origin_pos.x);
-                Rot2::radians(-rotation_in_radians + FRAC_PI_2)
-            }
-        };
-
-        let mut entity_transform = args_mut.all_transforms.get_mut(entity)?;
-        entity_transform.translation = undocking_origin_pos;
-        entity_transform.rotation = target_rotation;
-
-        *visibility = Visibility::Inherited;
-        task.start_position = Some(entity_transform.translation);
-        args_mut.commands.entity(entity).remove::<IsDocked>();
-        args_mut
-            .docking_bays
-            .get_mut(task.from.into())?
-            .start_undocking(entity.into());
-
-        Ok(())
-    }
-}
-
-/// Iterates through the provided [TaskQueue] in an attempt to find a target position for one of them.
-fn get_target_position_for_next_task_in_queue(
-    task_queue: &TaskQueue,
-    all_transforms: &Query<&SimulationTransform>,
-) -> Option<Vec2> {
-    for x in &task_queue.queue {
-        if let Some(target_pos) = x.task_target_position(all_transforms) {
-            return Some(target_pos);
+    fn on_completed(ship: ShipEntity, task: &Self, params: &mut CompletionParams) -> BevyResult {
+        if let Ok(mut docking_bay) = params.docking_bays.get_mut(task.from.into()) {
+            docking_bay.finish_undocking(ship, &mut params.signal_writer);
         }
-    }
-
-    None
-}
-
-impl<'w, 's> TaskCancellationForTaskInQueueEventHandler<'w, 's, Self> for Undock {
-    type Args = ();
-    type ArgsMut = ();
-
-    fn skip_cancelled_in_queue() -> bool {
-        true
-    }
-}
-
-impl<'w, 's> TaskCancellationForActiveTaskEventHandler<'w, 's, Self> for Undock {
-    type Args = ();
-    type ArgsMut = ();
-}
-
-#[derive(SystemParam)]
-pub struct TaskRunnerArgs<'w, 's> {
-    all_ships_with_task: Query<'w, 's, &'static ShipTask<Undock>>,
-}
-#[derive(SystemParam)]
-pub struct TaskRunnerArgsMut<'w, 's> {
-    send_signal_event_writer: MessageWriter<'w, SendSignalEvent>,
-    docking_bays: Query<'w, 's, &'static mut DockingBay>,
-}
-
-impl<'w, 's> TaskCompletedEventHandler<'w, 's, Self> for Undock {
-    type Args = TaskRunnerArgs<'w, 's>;
-    type ArgsMut = TaskRunnerArgsMut<'w, 's>;
-
-    fn on_task_completed(
-        event: &TaskCompletedEvent<Undock>,
-        args: &StaticSystemParam<Self::Args>,
-        args_mut: &mut StaticSystemParam<Self::ArgsMut>,
-    ) -> Result<(), BevyError> {
-        let args = args.deref();
-        let args_mut = args_mut.deref_mut();
-
-        let task = args.all_ships_with_task.get(event.entity.into())?;
-        let mut docking_bay = args_mut.docking_bays.get_mut(task.from.into())?;
-        docking_bay.finish_undocking(&event.entity, &mut args_mut.send_signal_event_writer);
 
         Ok(())
-    }
-}
-impl<'w, 's> TaskMetaData<'w, 's, Self> for Undock {
-    fn task_target_position(&self, _all_transforms: &Query<&SimulationTransform>) -> Option<Vec2> {
-        None
     }
 }

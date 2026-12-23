@@ -1,14 +1,18 @@
+use bevy::log::error;
 use bevy::math::Vec2;
+use bevy::platform::collections::HashMap;
 use bevy::prelude::{Commands, Name, Query, Sprite, Transform, Vec3};
 use bevy::sprite::Anchor;
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::{
-    BuyOrders, ConstantOrbit, ConstructionSite, ConstructionSiteStatus, DockingBay, Inventory,
-    Owner, Sector, SectorWithCelestials, SelectableEntity, SellOrders, Station,
+    BuyOrderData, BuyOrders, ConstantOrbit, ConstructionSite, ConstructionSiteStatus, DockingBay,
+    Inventory, Owner, Sector, SectorWithCelestials, SelectableEntity, SellOrders, Station,
 };
 use common::constants;
-use common::game_data::{ConstructableModuleId, ItemId, ItemManifest, RecipeManifest};
+use common::game_data::{
+    ConstructableModuleId, ConstructableModules, ItemId, ItemManifest, RecipeManifest,
+};
 use common::simulation_transform::SimulationScale;
 use common::simulation_transform::SimulationTransform;
 use common::types::celestial_mass::CelestialMass;
@@ -18,6 +22,7 @@ use common::types::persistent_entity_id::{
     PersistentConstructionSiteId, PersistentFactionId, PersistentStationId,
 };
 use common::types::polar_coordinates::PolarCoordinates;
+use common::types::price_setting::PriceSetting;
 use common::types::sector_position::SectorPosition;
 use common::types::sprite_handles::SpriteHandles;
 use std::ops::Not;
@@ -76,38 +81,97 @@ pub struct ConstructionSiteSpawnData {
     pub current_progress: f32,
     /// The materials required to build this construction site.
     pub buys: BuyOrders,
-    /// Calculated depending on current_progress. Defaults to 0.
+    /// Calculated depending on current_progress.
     pub next_construction_step: usize,
-    /// Calculated depending on current_progress. Defaults to 0.
+    /// Calculated depending on current_progress.
     pub progress_until_next_step: f32,
 }
 
 impl ConstructionSiteSpawnData {
-    pub fn with_progress(mut self, value: f32) -> Self {
-        self.current_progress = value;
-
-        // TODO: set next_construction_step and progress_until_next_step
-
-        self
-    }
-}
-
-impl ConstructionSiteSpawnData {
-    /// Validates the provided arguments and returns a new instance of [ConstructionSiteSpawnData] with defaults for all values which should only be set when loading save games.
-    pub fn new(build_order: Vec<ConstructableModuleId>, buy_orders: BuyOrders) -> Self {
+    /// Validates the provided arguments and returns a new instance of [ConstructionSiteSpawnData].
+    /// The current progress should only be above 0 when loading save games.
+    pub fn new(
+        build_order: Vec<ConstructableModuleId>,
+        current_progress: f32,
+        modules: &ConstructableModules,
+        item_manifest: &ItemManifest,
+    ) -> Self {
         debug_assert!(
             build_order.is_empty().not(),
             "New ConstructionSite build_order should never be empty!"
         );
 
+        let (next_construction_step, progress_until_next_step) = build_order
+            .first()
+            .and_then(|x| modules.get(x))
+            .map_or((0, 0.0), |x| {
+                let step = x.next_step_at_progress(current_progress);
+                (step, x.progress_required_for_step(step))
+            });
+
+        let buys = create_buy_orders_for_remaining_materials(
+            &build_order,
+            next_construction_step,
+            modules,
+            item_manifest,
+        );
+
         Self {
             id: PersistentConstructionSiteId::next(),
             build_order,
-            current_progress: 0.0,
-            buys: buy_orders,
-            next_construction_step: 0,
-            progress_until_next_step: 0.0,
+            current_progress,
+            buys,
+            next_construction_step,
+            progress_until_next_step,
         }
+    }
+}
+
+fn create_buy_orders_for_remaining_materials(
+    build_order: &[ConstructableModuleId],
+    next_construction_step: usize,
+    modules: &ConstructableModules,
+    item_manifest: &ItemManifest,
+) -> BuyOrders {
+    let mut remaining_materials = HashMap::<ItemId, u32>::new();
+    for (index, module) in build_order.iter().enumerate() {
+        let Some(module) = modules.get(module) else {
+            error!("Unable to find module data for {module:?}!");
+            continue;
+        };
+
+        // Construction always happens in order, so only the first one might already be in progress
+        let consumed_steps = if index == 0 {
+            next_construction_step
+        } else {
+            0
+        };
+        for material in module
+            .required_materials_per_step
+            .iter()
+            .skip(consumed_steps)
+            .flatten()
+        {
+            *remaining_materials.entry(material.item_id).or_default() += material.amount;
+        }
+    }
+
+    BuyOrders {
+        orders: remaining_materials
+            .into_iter()
+            .map(|(id, amount)| {
+                let price = item_manifest[id].price.max;
+                (
+                    id,
+                    BuyOrderData {
+                        amount,
+                        price,
+                        buy_up_to: amount,
+                        price_setting: PriceSetting::Fixed(price),
+                    },
+                )
+            })
+            .collect(),
     }
 }
 
@@ -248,7 +312,7 @@ pub fn spawn_station(
                         / buy_sell_and_production_count
                         / item.size;
 
-                    inventory.set_production_reservation(&x.item_id, amount, item_manifest);
+                    inventory.add_production_reservation(&x.item_id, amount, item_manifest);
                 }
             }
         }
@@ -328,7 +392,6 @@ fn spawn_construction_site(
     let simulation_transform =
         SimulationTransform::from_translation(sector_position.local_position + sector.world_pos);
 
-    // TODO: implement proper construction site... constructing
     let construction_site = ConstructionSite {
         id: data.id,
         station: station_entity,

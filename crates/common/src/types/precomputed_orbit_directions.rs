@@ -10,20 +10,15 @@ pub struct PrecomputedOrbitDirections {
 
 impl Default for PrecomputedOrbitDirections {
     fn default() -> Self {
-        let mut result = Self {
-            directions: [Dir2::Y; 360],
-        };
-
-        for i in 0..360 {
-            let angle = (i as f32).to_radians();
-
-            result.directions[i] = Dir2::new_unchecked(Vec2 {
-                x: angle.cos(),
-                y: angle.sin(),
-            });
+        Self {
+            directions: std::array::from_fn(|i| {
+                let angle = (i as f32).to_radians();
+                Dir2::new_unchecked(Vec2 {
+                    x: angle.cos(),
+                    y: angle.sin(),
+                })
+            }),
         }
-
-        result
     }
 }
 

@@ -8,7 +8,7 @@ mod engine;
 mod gate;
 mod gate_connection;
 pub mod interaction_queue;
-mod inventory;
+pub mod inventory;
 mod is_docked;
 mod owner;
 pub mod production_facility;

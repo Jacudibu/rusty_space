@@ -74,3 +74,17 @@ macro_rules! impl_all_task_kinds {
 }
 
 pub use impl_all_task_kinds;
+
+macro_rules! impl_from_task_data {
+    ($(($variant:ident, $snake_case_variant:ident)),*) => {
+        $(
+            impl From<$variant> for TaskKind {
+                fn from(data: $variant) -> Self {
+                    Self::$variant { data }
+                }
+            }
+        )*
+    };
+}
+
+impl_all_task_kinds!(impl_from_task_data);

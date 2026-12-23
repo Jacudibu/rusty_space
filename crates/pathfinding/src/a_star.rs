@@ -38,42 +38,41 @@ pub fn a_star(
     // <Next, Previous> - used to reconstruct the optimal path later
     let mut came_from: HashMap<PathElement, PathElement> = HashMap::new();
 
-    let mut visit_neighbors =
-        |open: &mut BinaryHeap<SearchNode>,
-         came_from: &mut HashMap<PathElement, PathElement>,
-         sector: SectorEntity,
-         position: Vec2,
-         previous: Option<(PathElement, u32)>| {
-            let Ok(sector) = sectors.get(sector.into()) else {
-                return;
+    let mut visit_neighbors = |open: &mut BinaryHeap<SearchNode>,
+                               came_from: &mut HashMap<PathElement, PathElement>,
+                               sector: SectorEntity,
+                               position: Vec2,
+                               previous: Option<(PathElement, u32)>| {
+        let Ok(sector) = sectors.get(sector.into()) else {
+            return;
+        };
+
+        for (next_sector, gate_pair) in &sector.gates {
+            let Some(cost) = cost(
+                gate_positions,
+                position,
+                gate_pair,
+                (*next_sector == to).then_some(to_position).flatten(),
+            ) else {
+                continue;
             };
 
-            for (next_sector, gate_pair) in &sector.gates {
-                let Some(cost) = cost(
-                    gate_positions,
-                    position,
-                    gate_pair,
-                    (*next_sector == to).then_some(to_position).flatten(),
-                ) else {
-                    continue;
-                };
+            let neighbor = PathElement::new(*next_sector, *gate_pair);
+            let total_cost = previous.map_or(0, |(_, previous_cost)| previous_cost) + cost;
 
-                let neighbor = PathElement::new(*next_sector, *gate_pair);
-                let total_cost = previous.map_or(0, |(_, previous_cost)| previous_cost) + cost;
-
-                if costs.get(&neighbor).is_none_or(|x| *x > total_cost) {
-                    costs.insert(neighbor, total_cost);
-                    if let Some((previous, _)) = previous {
-                        came_from.insert(neighbor, previous);
-                    }
-                    open.push(SearchNode {
-                        sector: neighbor.exit_sector,
-                        gate_pair: neighbor.gate_pair,
-                        cost: total_cost,
-                    });
+            if costs.get(&neighbor).is_none_or(|x| *x > total_cost) {
+                costs.insert(neighbor, total_cost);
+                if let Some((previous, _)) = previous {
+                    came_from.insert(neighbor, previous);
                 }
+                open.push(SearchNode {
+                    sector: neighbor.exit_sector,
+                    gate_pair: neighbor.gate_pair,
+                    cost: total_cost,
+                });
             }
-        };
+        }
+    };
 
     visit_neighbors(&mut open, &mut came_from, from, from_position, None);
 

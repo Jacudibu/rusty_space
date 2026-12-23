@@ -19,6 +19,7 @@ impl PriceRange {
     ///
     /// self.max for percentage == 0.0 (storage is empty -> maximum price )
     pub fn calculate(&self, percentage: f32) -> u32 {
+        let percentage = percentage.clamp(0.0, 1.0);
         let result = percentage * self.min as f32 + (1.0 - percentage) * self.max as f32;
         result.round() as u32
     }
@@ -35,5 +36,13 @@ mod test {
         assert_eq!(range.calculate(0.0), 100);
         assert_eq!(range.calculate(0.5), 50);
         assert_eq!(range.calculate(1.0), 0);
+    }
+
+    #[test]
+    fn calculate_never_leaves_range() {
+        let range = PriceRange::new(10, 100);
+
+        assert_eq!(range.calculate(-1.0), 100);
+        assert_eq!(range.calculate(2.0), 10);
     }
 }

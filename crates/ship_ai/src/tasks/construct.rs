@@ -1,39 +1,25 @@
-use crate::task_lifecycle_traits::task_cancellation_active::TaskCancellationForActiveTaskEventHandler;
-use crate::task_lifecycle_traits::task_cancellation_in_queue::TaskCancellationForTaskInQueueEventHandler;
-use crate::task_lifecycle_traits::task_completed::TaskCompletedEventHandler;
-use crate::task_lifecycle_traits::task_creation::{
-    GeneralPathfindingArgs, TaskCreationEventHandler,
-};
-use crate::task_lifecycle_traits::task_started::TaskStartedEventHandler;
-use crate::task_lifecycle_traits::task_update_runner::TaskUpdateRunner;
-use crate::task_metadata;
-use crate::task_metadata::TaskMetaData;
+use crate::task_lifecycle::TaskLifecycle;
+use crate::task_plan::TaskPlan;
+use crate::tasks::move_next_to;
 use crate::utility::ship_task::ShipTask;
-use crate::utility::task_preconditions::create_preconditions_and_move_to_entity;
-use bevy::ecs::system::{StaticSystemParam, SystemParam};
+use crate::utility::task_result::TaskResult;
+use bevy::ecs::system::SystemParam;
 use bevy::math::Vec2;
-use bevy::prelude::{BevyError, MessageWriter, Query, Res, error};
+use bevy::prelude::{Entity, Query, Res, With};
 use common::components::task_kind::TaskKind;
-use common::components::task_queue::TaskQueue;
 use common::components::{ConstructionSite, Ship};
 use common::constants::BevyResult;
-use common::events::task_events::{
-    InsertTaskIntoQueueCommand, TaskCanceledWhileActiveEvent, TaskCompletedEvent, TaskStartedEvent,
-};
+use common::events::task_events::{CancelledTaskState, InsertTaskIntoQueueCommand};
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_transform::SimulationTransform;
 use common::types::entity_wrappers::ShipEntity;
 use common::types::ship_tasks::Construct;
-use std::collections::VecDeque;
-use std::ops::DerefMut;
-use std::sync::{Arc, Mutex};
 
 /// Registers a ship as an active worker for the provided [ConstructionSite].
 pub fn register_ship(site: &mut ConstructionSite, entity: ShipEntity, build_power: u32) {
+    deregister_ship(site, entity);
+    site.construction_ships.insert(entity, build_power);
     site.total_build_power_of_ships += build_power;
-    if let Some(old_value) = site.construction_ships.insert(entity, build_power) {
-        site.total_build_power_of_ships -= old_value;
-    }
 }
 
 /// Removes a ship registration from the provided [ConstructionSite]
@@ -43,144 +29,93 @@ pub fn deregister_ship(site: &mut ConstructionSite, entity: ShipEntity) {
     }
 }
 
-impl<'w, 's> TaskUpdateRunner<'w, 's, Self> for Construct {
-    type Args = ();
-    type ArgsMut = ();
-
-    fn run_all_tasks(
-        _args: StaticSystemParam<Self::Args>,
-        _args_mut: StaticSystemParam<Self::ArgsMut>,
-    ) -> Result<Arc<Mutex<Vec<TaskCompletedEvent<Self>>>>, BevyError> {
-        panic!("This should never be called")
-    }
-
-    fn update(
-        _event_writer: MessageWriter<TaskCompletedEvent<Self>>,
-        _args: StaticSystemParam<Self::Args>,
-        _args_mut: StaticSystemParam<Self::ArgsMut>,
-    ) -> BevyResult {
-        Ok(())
-    }
-}
-
-impl<'w, 's> TaskCreationEventHandler<'w, 's, Self> for Construct {
-    type Args = ();
-    type ArgsMut = ();
-
-    fn create_tasks_for_command(
-        event: &InsertTaskIntoQueueCommand<Construct>,
-        task_queue: &TaskQueue,
-        general_pathfinding_args: &GeneralPathfindingArgs,
-        _args: &StaticSystemParam<Self::Args>,
-        _args_mut: &mut StaticSystemParam<Self::ArgsMut>,
-    ) -> Result<VecDeque<TaskKind>, BevyError> {
-        // let args = args.deref_mut();
-
-        let mut new_tasks = create_preconditions_and_move_to_entity(
-            event.entity,
-            event.task_data.target.into(),
-            task_queue,
-            general_pathfinding_args,
-        )?;
-
-        new_tasks.push_back(TaskKind::Construct {
-            data: event.task_data.clone(),
-        });
-
-        Ok(new_tasks)
-    }
-}
-
 #[derive(SystemParam)]
-pub struct TaskStartedArgsMut<'w, 's> {
-    construction_tasks: Query<'w, 's, (&'static ShipTask<Construct>, &'static Ship)>,
+pub struct StartParams<'w, 's> {
+    ships: Query<'w, 's, &'static Ship>,
     construction_sites: Query<'w, 's, &'static mut ConstructionSite>,
     ship_configurations: Res<'w, ShipConfigurationManifest>,
 }
 
-impl<'w, 's> TaskStartedEventHandler<'w, 's, Self> for Construct {
-    type Args = ();
-    type ArgsMut = TaskStartedArgsMut<'w, 's>;
-
-    fn on_task_started(
-        event: &TaskStartedEvent<Self>,
-        _args: &StaticSystemParam<Self::Args>,
-        args_mut: &mut StaticSystemParam<Self::ArgsMut>,
-    ) -> Result<(), BevyError> {
-        let args_mut = args_mut.deref_mut();
-
-        let (task, ship) = args_mut.construction_tasks.get(event.entity.into())?;
-        let mut construction_site = args_mut.construction_sites.get_mut(task.target.into())?;
-
-        let Some(ship_config) = args_mut.ship_configurations.get_by_id(&ship.config_id()) else {
-            error!(
-                "Attempted to start construction task on ship without existing configuration: {:?}",
-                event.entity
-            );
-            return Ok(());
-        };
-
-        let Some(build_power) = ship_config.computed_stats.build_power else {
-            error!(
-                "Attempted to start construction task on ship without build power: {:?}",
-                event.entity
-            );
-            return Ok(());
-        };
-
-        register_ship(&mut construction_site, event.entity, build_power);
-        Ok(())
-    }
-}
-impl<'w, 's> TaskCancellationForTaskInQueueEventHandler<'w, 's, Self> for Construct {
-    type Args = ();
-    type ArgsMut = ();
-
-    fn skip_cancelled_in_queue() -> bool {
-        true
-    }
-}
-
 #[derive(SystemParam)]
-pub struct TaskCancellationForActiveTaskArgsMut<'w, 's> {
-    construction_sites: Query<'w, 's, &'static mut ConstructionSite>,
+pub struct UpdateParams<'w, 's> {
+    ships: Query<'w, 's, (Entity, &'static ShipTask<Construct>)>,
+    construction_sites: Query<'w, 's, (), With<ConstructionSite>>,
 }
 
-impl<'w, 's> TaskCancellationForActiveTaskEventHandler<'w, 's, Self> for Construct {
-    type Args = ();
-    type ArgsMut = TaskCancellationForActiveTaskArgsMut<'w, 's>;
+impl TaskLifecycle for Construct {
+    type CreationParams = ();
+    type StartParams = StartParams<'static, 'static>;
+    type UpdateParams = UpdateParams<'static, 'static>;
+    type CompletionParams = ();
+    type CancellationParams = Query<'static, 'static, &'static mut ConstructionSite>;
 
-    fn can_task_be_cancelled_while_active() -> bool {
-        true
-    }
+    const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = true;
 
-    fn on_task_cancellation_while_in_active(
-        event: &TaskCanceledWhileActiveEvent<Self>,
-        _args: &StaticSystemParam<Self::Args>,
-        args_mut: &mut StaticSystemParam<Self::ArgsMut>,
-    ) -> Result<(), BevyError> {
-        let args_mut = args_mut.deref_mut();
-        let mut site = args_mut
-            .construction_sites
-            .get_mut(event.task_data.target.into())?;
-
-        deregister_ship(&mut site, event.entity);
+    fn create_tasks(
+        command: &InsertTaskIntoQueueCommand<Self>,
+        plan: &mut TaskPlan,
+        _params: &mut (),
+    ) -> BevyResult {
+        plan.move_to_entity(command.task_data.target.into())?;
+        plan.push(command.task_data.clone());
         Ok(())
     }
-}
 
-impl<'w, 's> TaskCompletedEventHandler<'w, 's, Self> for Construct {
-    type Args = ();
-    type ArgsMut = ();
+    fn on_started(ship: ShipEntity, task: &mut Self, params: &mut StartParams) -> BevyResult {
+        let Ok(mut construction_site) = params.construction_sites.get_mut(task.target.into())
+        else {
+            // It has been completed while we were on our way. The next update is going to finish this task.
+            return Ok(());
+        };
 
-    fn skip_completed() -> bool {
-        true
+        let config_id = params.ships.get(ship.into())?.config_id();
+        let build_power = params
+            .ship_configurations
+            .get_by_id(&config_id)
+            .ok_or("Ship configuration doesn't exist")?
+            .computed_stats
+            .build_power
+            .ok_or("Ship doesn't have any build power")?;
+
+        register_ship(&mut construction_site, ship, build_power);
+        Ok(())
+    }
+
+    /// Construction progress is handled by the construction site itself, which despawns once everything has been built.
+    fn update(params: UpdateParams) -> Vec<(ShipEntity, TaskResult)> {
+        params
+            .ships
+            .iter()
+            .filter(|(_, task)| !params.construction_sites.contains(task.target.into()))
+            .map(|(entity, _)| (entity.into(), TaskResult::Finished))
+            .collect()
+    }
+
+    fn on_cancelled(
+        ship: ShipEntity,
+        task: &Self,
+        _state: CancelledTaskState,
+        construction_sites: &mut Query<&mut ConstructionSite>,
+    ) -> BevyResult {
+        if let Ok(mut site) = construction_sites.get_mut(task.target.into()) {
+            deregister_ship(&mut site, ship);
+        }
+        Ok(())
+    }
+
+    fn create_tasks_to_resume(self) -> Vec<TaskKind> {
+        vec![move_next_to(self.target), self.into()]
+    }
+
+    fn target_position(&self, all_transforms: &Query<&SimulationTransform>) -> Option<Vec2> {
+        super::entity_position(all_transforms, self.target)
     }
 }
 
 #[cfg(test)]
 mod test {
-    use crate::task_lifecycle_traits::task_started::TaskStartedEventHandler;
+    use crate::task_cancellation::AbortTasksRequest;
+    use crate::task_lifecycle::start_tasks;
     use crate::utility::ship_task::ShipTask;
     use bevy::prelude::{Entity, Update, With};
     use common::components::{ConstructionSite, Ship};
@@ -235,7 +170,8 @@ mod test {
             .build();
 
         app.add_message::<TaskStartedEvent<Construct>>();
-        app.add_systems(Update, Construct::task_started_event_listener);
+        app.add_message::<AbortTasksRequest>();
+        app.add_systems(Update, start_tasks::<Construct>);
         app.finish();
 
         let construction_site = app
@@ -256,7 +192,7 @@ mod test {
             }));
 
         app.world_mut()
-            .send_event(TaskStartedEvent::<Construct>::new(ship.into()));
+            .write_message(TaskStartedEvent::<Construct>::new(ship.into()));
 
         app.update();
 
@@ -279,11 +215,5 @@ mod test {
         assert_eq!(expected_build_power, *build_power);
 
         Ok(())
-    }
-}
-
-impl<'w, 's> TaskMetaData<'w, 's, Self> for Construct {
-    fn task_target_position(&self, all_transforms: &Query<&SimulationTransform>) -> Option<Vec2> {
-        task_metadata::get_entity_global_position(all_transforms, self.target.into())
     }
 }

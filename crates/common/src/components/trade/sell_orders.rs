@@ -30,7 +30,19 @@ impl TradeOrder<SellOrderData> for SellOrders {
 }
 
 impl OrderData for SellOrderData {
-    fn update_price(&mut self, item_capacity: u32, inventory_element: Option<&InventoryElement>) {
+    fn update_price(
+        &mut self,
+        remaining_capacity: u32,
+        inventory_element: Option<&InventoryElement>,
+    ) {
+        // Prices depend on how much of the space we've reserved for this item is currently filled up.
+        let item_capacity = match inventory_element {
+            Some(element) if element.reserved_production > 0 => element.reserved_production,
+            Some(element) if element.reserved_buying > 0 => element.reserved_buying,
+            Some(element) => element.current + remaining_capacity,
+            None => remaining_capacity,
+        };
+
         let stored_amount = if let Some(inventory_element) = inventory_element {
             inventory_element.current - inventory_element.planned_selling
         } else {
@@ -42,7 +54,6 @@ impl OrderData for SellOrderData {
             self.price = u32::MAX;
         } else {
             self.amount = stored_amount - self.keep_at_least;
-            // TODO: Capacity is weird here. Would be better to have a fixed inventory reservation for these and use that here.
             self.price = self
                 .price_setting
                 .calculate_price(stored_amount, item_capacity);

@@ -62,6 +62,19 @@ impl InventoryElement {
     pub fn reserved(&self) -> u32 {
         self.reserved_buying.max(self.reserved_production)
     }
+
+    /// The amount of storage space (in items) that's blocked by this item.
+    /// Stored and incoming items fill up the space that's reserved for them before they need any additional space.
+    #[inline]
+    pub fn occupied(&self) -> u32 {
+        (self.current + self.planned_incoming).max(self.reserved())
+    }
+
+    /// How many additional items would fit into the space that's reserved for this item.
+    #[inline]
+    pub fn unused_reservation(&self) -> u32 {
+        self.occupied() - (self.current + self.planned_incoming)
+    }
 }
 
 #[cfg(test)]

@@ -74,6 +74,12 @@ impl IndividualSectorBuilder {
     }
 }
 
+impl Default for SectorAsteroidBuilder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SectorAsteroidBuilder {
     pub fn new() -> Self {
         Self {

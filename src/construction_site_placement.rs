@@ -2,7 +2,6 @@ use bevy::app::{App, Plugin};
 use bevy::ecs::query::QueryFilter;
 use bevy::input::ButtonInput;
 use bevy::log::warn;
-use bevy::platform::collections::HashMap;
 use bevy::prelude::{
     AppExtStates, AppGizmoBuilder, BevyError, Commands, Component, Entity, GizmoConfig,
     GizmoConfigGroup, GizmoLineConfig, GizmoLineStyle, Gizmos, IntoScheduleConfigs, Isometry2d,
@@ -12,17 +11,16 @@ use bevy::prelude::{
 use bevy::sprite::Sprite;
 use common::components::celestials::{Celestial, Planet, Star};
 use common::components::{
-    BuyOrderData, BuyOrders, ConstantOrbit, Gate, LocalPlayerFaction, Sector, SectorWithCelestials,
-    Station,
+    ConstantOrbit, Gate, LocalPlayerFaction, Sector, SectorWithCelestials, Station,
 };
 use common::game_data::{
-    Constructable, ConstructableModuleId, ItemId, ItemManifest, ProductionModuleManifest,
-    RecipeManifest, SILICA_PRODUCTION_MODULE_ID, ShipyardModuleManifest,
+    ConstructableModuleId, ConstructableModules, ItemManifest, RecipeManifest,
+    SILICA_PRODUCTION_MODULE_ID,
 };
+use common::states::MouseCursorOverUiState;
 use common::types::entity_id_map::{ConstructionSiteIdMap, StationIdMap};
 use common::types::map_layout::MapLayout;
 use common::types::polar_coordinates::PolarCoordinates;
-use common::types::price_setting::PriceSetting;
 use common::types::sector_position::SectorPosition;
 use common::types::sprite_handles::SpriteHandles;
 use common::{constants, geometry};
@@ -61,7 +59,9 @@ impl Plugin for ConstructionSitePlacementPlugin {
                 (
                     update_target_position,
                     update_preview_entity.after(update_target_position),
-                    spawn_construction_site_on_mouse_click.after(update_target_position),
+                    spawn_construction_site_on_mouse_click
+                        .after(update_target_position)
+                        .run_if(in_state(MouseCursorOverUiState::NotOverUI)),
                 )
                     .run_if(in_state(ConstructionMode::On)),
             ),
@@ -256,8 +256,7 @@ fn spawn_construction_site_on_mouse_click(
     mut station_id_map: ResMut<StationIdMap>,
     mut construction_site_id_map: ResMut<ConstructionSiteIdMap>,
     sprites: Res<SpriteHandles>,
-    production_module_manifest: Res<ProductionModuleManifest>,
-    shipyard_module_manifest: Res<ShipyardModuleManifest>,
+    constructable_modules: ConstructableModules,
     item_manifest: Res<ItemManifest>,
     recipe_manifest: Res<RecipeManifest>,
     local_player_faction: Res<LocalPlayerFaction>,
@@ -282,53 +281,12 @@ fn spawn_construction_site_on_mouse_click(
         SILICA_PRODUCTION_MODULE_ID,
     )];
 
-    let mut total_materials = HashMap::<ItemId, u32>::new();
-    for x in &planned_modules {
-        let materials = match x {
-            ConstructableModuleId::ProductionModule(id) => {
-                &production_module_manifest
-                    .get_by_ref(id)
-                    .unwrap()
-                    .get_constructable_data()
-                    .required_materials
-            }
-            ConstructableModuleId::ShipyardModule(id) => {
-                &shipyard_module_manifest
-                    .get_by_ref(id)
-                    .unwrap()
-                    .get_constructable_data()
-                    .required_materials
-            }
-        };
-
-        for x in materials {
-            if let Some(existing_amount) = total_materials.get_mut(&x.item_id) {
-                *existing_amount += x.amount;
-            } else {
-                total_materials.insert(x.item_id, x.amount);
-            }
-        }
-    }
-
-    let buy_orders = BuyOrders {
-        orders: total_materials
-            .into_iter()
-            .map(|(id, amount)| {
-                let price = item_manifest.get_by_ref(&id).unwrap().price.max;
-                (
-                    id,
-                    BuyOrderData {
-                        amount,
-                        price,
-                        buy_up_to: amount,
-                        price_setting: PriceSetting::Fixed(price),
-                    },
-                )
-            })
-            .collect(),
-    };
-
-    let construction_spawn_data = ConstructionSiteSpawnData::new(planned_modules, buy_orders);
+    let construction_spawn_data = ConstructionSiteSpawnData::new(
+        planned_modules,
+        0.0,
+        &constructable_modules,
+        &item_manifest,
+    );
     let station_data = StationSpawnData::new(
         "Fancy Station",
         local_player_faction.faction_id,

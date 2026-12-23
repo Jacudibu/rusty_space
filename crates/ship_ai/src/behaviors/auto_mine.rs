@@ -1,8 +1,9 @@
 use crate::utility::task_filters::ShipIsIdleFilter;
 use crate::utility::trade_plan::TradePlan;
-use bevy::prelude::{Entity, MessageWriter, Mut, Query, Res, Vec2};
+use bevy::prelude::{Entity, MessageWriter, Query, Res, Vec2, With};
 use common::components::ship_behavior::ShipBehavior;
 use common::components::{BuyOrders, InSector, Inventory, Sector, SectorWithAsteroids};
+use common::constants;
 use common::events::task_events::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::game_data::{ItemId, ItemManifest};
 use common::simulation_time::SimulationTime;
@@ -17,8 +18,8 @@ use common::types::ship_tasks::{ExchangeWares, MineAsteroid, MoveToSector};
 pub fn handle_idle_ships(
     simulation_time: Res<SimulationTime>,
     mut ships: Query<(Entity, &mut ShipBehavior<AutoMineBehavior>, &InSector), ShipIsIdleFilter>,
-    buy_orders: Query<(Entity, &mut BuyOrders, &InSector)>,
-    mut inventories: Query<&mut Inventory>,
+    buy_orders: Query<(Entity, &BuyOrders), With<InSector>>,
+    inventories: Query<&Inventory>,
     all_sectors_with_asteroids: Query<&SectorWithAsteroids>,
     all_sectors: Query<&Sector>,
     all_transforms: Query<&SimulationTransform>,
@@ -37,7 +38,11 @@ pub fn handle_idle_ships(
         .iter_mut()
         .filter(|(_, behavior, _)| now.has_passed(behavior.next_idle_update))
         .for_each(|(ship_entity, mut behavior, in_sector)| {
-            let ship_inventory = inventories.get_mut(ship_entity).unwrap();
+            // Avoids trying the same thing again every single tick in case it cannot be done
+            behavior.next_idle_update =
+                now.add_seconds(constants::SECONDS_BETWEEN_SHIP_BEHAVIOR_IDLE_UPDATES);
+
+            let ship_inventory = inventories.get(ship_entity).unwrap();
             let used_space = ship_inventory.total_used_space();
             let remaining_space =
                 ship_inventory.remaining_space_for(&behavior.mined_ore, &item_manifest);
@@ -82,10 +87,7 @@ pub fn handle_idle_ships(
                         &behavior.mined_ore,
                     ) {
                         Some(value) => value,
-                        None => {
-                            behavior.next_idle_update = now.add_milliseconds(2000);
-                            return;
-                        }
+                        None => return,
                     };
 
                     move_to_sector_event_writer.write(InsertTaskIntoQueueCommand {
@@ -97,17 +99,12 @@ pub fn handle_idle_ships(
                     });
                 }
                 AutoMineState::Trading => {
-                    if try_sell_everything_in_inventory(
+                    try_sell_everything_in_inventory(
                         &buy_orders,
                         &mut exchange_wares_event_writer,
                         ship_entity,
-                        in_sector,
-                        &ship_inventory,
-                    )
-                    .is_err()
-                    {
-                        behavior.next_idle_update = now.add_milliseconds(2000);
-                    }
+                        ship_inventory,
+                    );
                 }
             }
         });
@@ -115,20 +112,16 @@ pub fn handle_idle_ships(
 
 /// Tries to create tasks to sell stuff from this entities' inventory.
 /// Right now this will only sell one thing at a time, so the name might be a tad misleading. :)
-///
-/// # Returns
-/// Ok if new tasks where created, Err otherwise.
 pub fn try_sell_everything_in_inventory(
-    buy_orders: &Query<(Entity, &mut BuyOrders, &InSector)>,
+    buy_orders: &Query<(Entity, &BuyOrders), With<InSector>>,
     exchange_wares_event_writer: &mut MessageWriter<InsertTaskIntoQueueCommand<ExchangeWares>>,
     ship_entity: Entity,
-    in_sector: &InSector,
-    ship_inventory: &Mut<Inventory>,
-) -> Result<(), ()> {
+    ship_inventory: &Inventory,
+) {
     let Some(plan) =
-        TradePlan::sell_anything_from_inventory(ship_entity, in_sector, ship_inventory, buy_orders)
+        TradePlan::sell_anything_from_inventory(ship_entity, ship_inventory, buy_orders)
     else {
-        return Err(());
+        return;
     };
 
     exchange_wares_event_writer.write(InsertTaskIntoQueueCommand {
@@ -139,8 +132,6 @@ pub fn try_sell_everything_in_inventory(
             ExchangeWareData::Sell(plan.item_id, plan.amount),
         ),
     });
-
-    Ok(())
 }
 
 #[must_use]
@@ -157,19 +148,19 @@ fn find_nearby_sector_with_asteroids(
             1,
             u8::MAX, // TODO: Should be limited
             all_sectors_with_asteroids,
-            |_| true,
+            |x| x.asteroid_types().contains(requested_material),
         );
 
     let target_sector = nearby_sectors_with_asteroids.iter().min_by_key(|item| {
         let asteroid_data = all_sectors_with_asteroids.get(item.sector.into()).unwrap();
 
         let health = asteroid_data.remaining_percentage(requested_material);
+        let distance = item.distance as u32;
 
         if health > 0.4 {
-            item.distance as u16
+            distance
         } else {
-            (item.distance * 10) as u16 * item.distance as u16
-                + ((1.0 - health.powi(2)) * 100.0) as u16
+            distance * 10 * distance + ((1.0 - health.powi(2)) * 100.0) as u32
         }
     })?;
 

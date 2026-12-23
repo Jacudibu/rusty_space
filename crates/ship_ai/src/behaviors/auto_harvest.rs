@@ -1,9 +1,10 @@
 use crate::behaviors::auto_mine;
 use crate::utility::task_filters::ShipIsIdleFilter;
-use bevy::prelude::{Entity, MessageWriter, Query, Res};
+use bevy::prelude::{Entity, MessageWriter, Query, Res, With};
 use common::components::celestials::GasGiant;
 use common::components::ship_behavior::ShipBehavior;
 use common::components::{BuyOrders, InSector, Inventory, Sector, SectorWithCelestials};
+use common::constants;
 use common::events::task_events::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::game_data::{ItemId, ItemManifest};
 use common::simulation_time::SimulationTime;
@@ -17,8 +18,8 @@ use common::types::ship_tasks::{ExchangeWares, HarvestGas, MoveToSector};
 pub fn handle_idle_ships(
     simulation_time: Res<SimulationTime>,
     mut ships: Query<(Entity, &mut ShipBehavior<AutoHarvestBehavior>, &InSector), ShipIsIdleFilter>,
-    buy_orders: Query<(Entity, &mut BuyOrders, &InSector)>,
-    mut inventories: Query<&mut Inventory>,
+    buy_orders: Query<(Entity, &BuyOrders), With<InSector>>,
+    inventories: Query<&Inventory>,
     all_sectors_with_gas_giants: Query<&SectorWithCelestials>,
     all_sectors: Query<&Sector>,
     all_gas_giants: Query<&GasGiant>,
@@ -33,7 +34,11 @@ pub fn handle_idle_ships(
         .iter_mut()
         .filter(|(_, behavior, _)| now.has_passed(behavior.next_idle_update))
         .for_each(|(ship_entity, mut behavior, in_sector)| {
-            let ship_inventory = inventories.get_mut(ship_entity).unwrap();
+            // Avoids trying the same thing again every single tick in case it cannot be done
+            behavior.next_idle_update =
+                now.add_seconds(constants::SECONDS_BETWEEN_SHIP_BEHAVIOR_IDLE_UPDATES);
+
+            let ship_inventory = inventories.get(ship_entity).unwrap();
             let used_space = ship_inventory.total_used_space();
             let remaining_space =
                 ship_inventory.remaining_space_for(&behavior.harvested_gas, &item_manifest);
@@ -52,7 +57,11 @@ pub fn handle_idle_ships(
                         if let Some(closest_planet) = sector_planets
                             .gas_giants
                             .iter()
-                            .filter(|&x| all_gas_giants.get(x.into()).is_ok())
+                            .filter(|&x| {
+                                all_gas_giants
+                                    .get(x.into())
+                                    .is_ok_and(|x| x.resources.contains(&behavior.harvested_gas))
+                            })
                             .min_by_key(|&planet| {
                                 auto_mine::entity_distance_to_ship_squared(
                                     &all_transforms,
@@ -79,10 +88,7 @@ pub fn handle_idle_ships(
                         &behavior.harvested_gas,
                     ) {
                         Some(value) => value,
-                        None => {
-                            behavior.next_idle_update = now.add_milliseconds(2000);
-                            return;
-                        }
+                        None => return,
                     };
 
                     move_to_sector_event_writer.write(InsertTaskIntoQueueCommand {
@@ -94,17 +100,12 @@ pub fn handle_idle_ships(
                     });
                 }
                 auto_mine_state::AutoMineState::Trading => {
-                    if auto_mine::try_sell_everything_in_inventory(
+                    auto_mine::try_sell_everything_in_inventory(
                         &buy_orders,
                         &mut exchange_wares_event_writer,
                         ship_entity,
-                        in_sector,
-                        &ship_inventory,
-                    )
-                    .is_err()
-                    {
-                        behavior.next_idle_update = now.add_milliseconds(2000);
-                    }
+                        ship_inventory,
+                    );
                 }
             }
         });
@@ -127,11 +128,9 @@ fn find_nearby_sector_with_gas_giants(
             all_sectors_with_celestials,
             |sector_with_celestials| {
                 sector_with_celestials.gas_giants.iter().any(|x| {
-                    if let Ok(gas_giant) = all_gas_giants.get(x.into()) {
-                        gas_giant.resources.contains(gas)
-                    } else {
-                        false
-                    }
+                    all_gas_giants
+                        .get(x.into())
+                        .is_ok_and(|x| x.resources.contains(gas))
                 })
             },
         );
