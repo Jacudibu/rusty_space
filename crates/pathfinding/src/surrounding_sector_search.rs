@@ -43,39 +43,42 @@ where
     TSearchQueryData: QueryData + ReadOnlyQueryData,
     TSearchFunction: Fn(TSearchQueryData::Item<'a, '_>) -> bool,
 {
-    let mut visited = HashSet::<&SectorEntity, FixedHasher>::default();
-    let mut next = vec![&from];
+    // Sectors are marked as visited once they are queued up, as they might be reachable through multiple neighbors.
+    let mut visited = HashSet::<SectorEntity, FixedHasher>::from_iter([from]);
+    let mut next = vec![from];
     let mut result = Vec::new();
 
     let mut current_depth = 0;
     while current_depth <= max_range && next.is_empty().not() {
         let mut next_next = Vec::new();
-        for sector_entity in next.into_iter() {
-            visited.insert(sector_entity);
+        for sector_entity in next {
+            let Ok(sector) = all_sectors.get(sector_entity.into()) else {
+                continue;
+            };
 
-            let sector = all_sectors.get(sector_entity.into()).unwrap();
-
-            if current_depth >= min_range {
-                if let Ok(search_components) = sector_search_query.get(sector_entity.into()) {
-                    // TODO: TSearchFunction could return an Option<T>, which could be persisted in SearchResult<T>
-                    if search_fn(search_components) {
-                        result.push(SearchResult {
-                            distance: current_depth,
-                            sector: *sector_entity,
-                        });
-                    }
-                }
+            // TODO: TSearchFunction could return an Option<T>, which could be persisted in SearchResult<T>
+            if current_depth >= min_range
+                && let Ok(search_components) = sector_search_query.get(sector_entity.into())
+                && search_fn(search_components)
+            {
+                result.push(SearchResult {
+                    distance: current_depth,
+                    sector: sector_entity,
+                });
             }
 
-            for (to_sector, _) in &sector.gates {
-                if !visited.contains(to_sector) {
-                    next_next.push(to_sector);
+            for to_sector in sector.gates.keys() {
+                if visited.insert(*to_sector) {
+                    next_next.push(*to_sector);
                 }
             }
         }
 
         next = next_next;
-        current_depth += 1;
+        let Some(next_depth) = current_depth.checked_add(1) else {
+            break;
+        };
+        current_depth = next_depth;
     }
 
     result
@@ -238,5 +241,29 @@ mod test {
         let world = app.world_mut();
 
         test_breadth_search(world, LEFT, 0, 1, vec![]);
+    }
+
+    #[test]
+    fn sectors_reachable_through_multiple_neighbors_are_only_returned_once() {
+        const TOP: Hex = Hex::new(0, 1);
+        const BOTTOM: Hex = Hex::new(0, -1);
+
+        let mut test_app = TestApp::default();
+        test_app.sectors.add(LEFT);
+        test_app.sectors.add(TOP);
+        test_app.sectors.add(BOTTOM);
+        test_app
+            .sectors
+            .add(RIGHT)
+            .with_asteroids(SectorAsteroidBuilder::new());
+        for (from, to) in [(LEFT, TOP), (LEFT, BOTTOM), (TOP, RIGHT), (BOTTOM, RIGHT)] {
+            test_app.gate_pairs.add(
+                LocalHexPosition::new(from, Vec2::X),
+                LocalHexPosition::new(to, Vec2::NEG_X),
+            );
+        }
+
+        let mut app = test_app.build();
+        test_breadth_search(app.world_mut(), LEFT, 0, 5, vec![(2, RIGHT)]);
     }
 }
