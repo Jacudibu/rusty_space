@@ -2,7 +2,7 @@ use crate::camera_settings::CameraSettings;
 use crate::main_camera::MainCamera;
 use bevy::input::ButtonInput;
 use bevy::math::Vec3;
-use bevy::prelude::{Component, KeyCode, Projection, Query, Real, Res, Time, Transform, With};
+use bevy::prelude::{Component, KeyCode, Projection, Real, Res, Single, Time, Transform, With};
 use common::constants::BevyResult;
 
 /// How quickly the camera movement should come to a halt.
@@ -12,7 +12,7 @@ pub fn pan_camera(
     settings: Res<CameraSettings>,
     keys: Res<ButtonInput<KeyCode>>,
     time: Res<Time<Real>>,
-    mut query: Query<(&mut SmoothPanning, &Projection), With<MainCamera>>,
+    camera: Single<(&mut SmoothPanning, &Projection), With<MainCamera>>,
 ) -> BevyResult {
     let mut dir = Vec3::ZERO;
 
@@ -33,7 +33,7 @@ pub fn pan_camera(
         return Ok(());
     }
 
-    let (mut smooth_moving, projection) = query.single_mut()?;
+    let (mut smooth_moving, projection) = camera.into_inner();
     let Projection::Orthographic(projection) = projection else {
         return Err("Cannot move cameras without Orthographic projections!".into());
     };
@@ -45,12 +45,12 @@ pub fn pan_camera(
 
 pub fn animate_smooth_camera_panning(
     time: Res<Time<Real>>,
-    mut query: Query<(&mut Transform, &SmoothPanning), With<MainCamera>>,
-) -> BevyResult {
-    let (mut transform, smooth_move) = query.single_mut()?;
+    camera: Single<(&mut Transform, &SmoothPanning), With<MainCamera>>,
+) {
+    let (mut transform, smooth_move) = camera.into_inner();
     if smooth_move.is_not_needed_this_frame(transform.translation) {
         transform.translation = smooth_move.target;
-        return Ok(());
+        return;
     }
 
     let t = time.delta_secs() * MOVEMENT_SLOWDOWN;
@@ -60,8 +60,6 @@ pub fn animate_smooth_camera_panning(
         // Disable smoothing if we got long frame times
         smooth_move.target
     };
-
-    Ok(())
 }
 
 #[derive(Component, Default)]

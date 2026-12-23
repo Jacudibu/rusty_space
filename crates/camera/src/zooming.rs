@@ -5,8 +5,8 @@ use bevy::input::ButtonInput;
 use bevy::input::mouse::MouseWheel;
 use bevy::math::VectorSpace;
 use bevy::prelude::{
-    Camera, Component, GlobalTransform, KeyCode, MessageReader, Projection, Query, Real, Res, Time,
-    Transform, Vec2, Window, With,
+    Camera, Component, GlobalTransform, KeyCode, MessageReader, Projection, Real, Res, Single,
+    Time, Transform, Vec2, Window, With,
 };
 use common::constants::BevyResult;
 
@@ -25,7 +25,7 @@ pub fn zoom_camera_with_buttons(
     settings: Res<CameraSettings>,
     keys: Res<ButtonInput<KeyCode>>,
     time: Res<Time<Real>>,
-    mut query: Query<&mut SmoothZooming, With<MainCamera>>,
+    mut zoom_factor: Single<&mut SmoothZooming, With<MainCamera>>,
 ) {
     let mut dir: f32 = 0.0;
     if keys.pressed(KeyCode::KeyR) {
@@ -39,8 +39,6 @@ pub fn zoom_camera_with_buttons(
         return;
     }
 
-    let mut zoom_factor = query.single_mut().unwrap();
-
     zoom_factor.target += dir * time.delta_secs() * settings.zoom_speed_keyboard;
     zoom_factor.target = zoom_factor.target.clamp(MIN_ZOOM, MAX_ZOOM);
 }
@@ -48,10 +46,9 @@ pub fn zoom_camera_with_buttons(
 pub fn zoom_camera_with_scroll_wheel(
     settings: Res<CameraSettings>,
     mut scroll_event: MessageReader<MouseWheel>,
-    mut query: Query<&mut SmoothZooming, With<MainCamera>>,
+    mut zoom_factor: Single<&mut SmoothZooming, With<MainCamera>>,
 ) {
     for event in scroll_event.read() {
-        let mut zoom_factor = query.single_mut().unwrap();
         zoom_factor.target += -event.y * settings.zoom_speed_mouse;
         zoom_factor.target = zoom_factor.target.clamp(MIN_ZOOM, MAX_ZOOM);
     }
@@ -60,8 +57,8 @@ pub fn zoom_camera_with_scroll_wheel(
 #[allow(clippy::type_complexity)]
 pub fn animate_smooth_camera_zoom(
     time: Res<Time<Real>>,
-    windows: Query<&Window>,
-    mut query: Query<
+    window: Single<&Window>,
+    camera: Single<
         (
             &Camera,
             &mut Transform,
@@ -80,15 +77,13 @@ pub fn animate_smooth_camera_zoom(
         mut projection,
         mut smooth_pan,
         smooth_zoom,
-    ) = query.single_mut()?;
+    ) = camera.into_inner();
     let Projection::Orthographic(ref mut projection) = *projection else {
         return Err("Zooming non-orthographic projections is not supported!".into());
     };
     if smooth_zoom.is_not_needed_this_frame(projection.scale) {
         return Ok(());
     }
-
-    let window = windows.single()?;
 
     // Don't pan to cursor while we the camera is being moved through other means, that feels weird
     let pan_to_mouse = smooth_pan.is_not_needed_this_frame(camera_transform.translation);

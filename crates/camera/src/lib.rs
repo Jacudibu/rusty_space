@@ -1,6 +1,6 @@
 use bevy::prelude::{
-    App, Camera2d, Commands, Entity, IntoScheduleConfigs, Name, OnEnter, OnExit, Plugin, Query,
-    Update, With, in_state,
+    App, Camera2d, Commands, DespawnOnExit, IntoScheduleConfigs, Name, OnEnter, Plugin, Update,
+    in_state,
 };
 
 mod camera_settings;
@@ -20,7 +20,6 @@ impl Plugin for CameraPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CameraSettings>();
         app.add_systems(OnEnter(ApplicationState::InGame), spawn_camera);
-        app.add_systems(OnExit(ApplicationState::InGame), despawn_camera);
         app.add_systems(
             Update,
             (
@@ -39,11 +38,10 @@ impl Plugin for CameraPlugin {
 }
 
 fn spawn_camera(mut commands: Commands) {
-    commands.spawn((Name::new("Main Camera"), Camera2d, MainCamera));
-}
-
-fn despawn_camera(mut commands: Commands, camera: Query<Entity, With<MainCamera>>) {
-    for x in camera {
-        commands.entity(x).despawn();
-    }
+    commands.spawn((
+        Name::new("Main Camera"),
+        Camera2d,
+        MainCamera,
+        DespawnOnExit(ApplicationState::InGame),
+    ));
 }

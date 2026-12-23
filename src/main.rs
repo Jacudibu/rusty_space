@@ -56,7 +56,7 @@ fn create_app<M>(
 ) -> Result<App, GameDataError> {
     let mut app = App::new();
     if !cfg!(debug_assertions) {
-        // By default, any error returned by a system crashes the game.
+        // By default, any error returned by a system and any panic within one crashes the game.
         // That's great to notice them during development, but players should be able to keep playing (and saving).
         app.set_error_handler(bevy::ecs::error::error);
     }

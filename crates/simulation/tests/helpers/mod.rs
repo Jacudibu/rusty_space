@@ -1,8 +1,11 @@
 #![allow(dead_code)] // Each test file is its own crate and doesn't necessarily need everything in here
 
 use bevy::ecs::query::QueryFilter;
+use bevy::ecs::schedule::{ScheduleBuildSettings, ScheduleLabel};
 use bevy::input::ButtonInput;
-use bevy::prelude::{App, Component, Entity, KeyCode, Name, With};
+use bevy::prelude::{
+    App, Component, Entity, FixedPostUpdate, FixedPreUpdate, FixedUpdate, KeyCode, Name, With,
+};
 use bevy::time::TimeUpdateStrategy;
 use common::components::task_queue::TaskQueue;
 use common::components::{ConstructionSite, Ship};
@@ -56,21 +59,57 @@ impl TestUniverse {
 
     /// Every [App::update] will execute exactly one simulation tick.
     pub fn build(self) -> App {
-        let mut app = TestApp::default()
+        self.build_with(|_| {})
+    }
+
+    /// Same as [Self::build], but with some additional setup before anything is executed.
+    pub fn build_with(self, setup: impl FnOnce(&mut App) + 'static) -> App {
+        TestApp::default()
             .with_sectors(self.sectors)
             .gate_pairs(self.gates)
             .with_stations(self.stations)
             .with_ships(self.ships)
             .with_setup(|app| {
+                // Loading already advances the time, so doing this any later would result in a random amount of ticks.
+                app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+                    100,
+                )));
                 app.init_resource::<ButtonInput<KeyCode>>();
                 app.add_plugins((SimulationPlugin, ShipAiPlugin));
             })
-            .build();
-        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
-            100,
-        )));
-        app
+            .with_setup(setup)
+            .build()
     }
+}
+
+/// The names of all simulation systems in the order in which they are executed.
+/// Systems without an explicit order are shuffled if there's a seed.
+pub fn simulation_system_order(shuffle_seed: Option<u64>) -> Vec<String> {
+    let schedules = [
+        FixedPreUpdate.intern(),
+        FixedUpdate.intern(),
+        FixedPostUpdate.intern(),
+    ];
+
+    let mut app = TestUniverse::default().build_with(move |app| {
+        // Changing this has no effect on schedules which already ran.
+        for label in schedules {
+            app.edit_schedule(label, |schedule| {
+                schedule.set_build_settings(ScheduleBuildSettings {
+                    shuffle_seed,
+                    ..Default::default()
+                });
+            });
+        }
+    });
+    run_ticks(&mut app, 1);
+
+    schedules
+        .iter()
+        .flat_map(|x| app.get_schedule(*x).unwrap().systems().unwrap())
+        .map(|(_, x)| x.name().to_string())
+        .filter(|x| !x.starts_with("bevy_ecs::")) // Bevy's own systems don't influence the simulation
+        .collect()
 }
 
 pub fn run_ticks(app: &mut App, ticks: usize) {

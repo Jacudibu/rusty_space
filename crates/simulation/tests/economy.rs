@@ -246,5 +246,21 @@ fn simulation_is_deterministic() {
             .collect()
     }
 
-    assert_eq!(simulate(), simulate());
+    // Running them at the same time makes it more likely to end up with different timings.
+    let simulations = [(); 3].map(|_| std::thread::spawn(simulate));
+    let [first, second, third] = simulations.map(|x| x.join().unwrap());
+    assert_eq!(first, second);
+    assert_eq!(first, third);
+}
+
+/// If this fails, there's a new system which isn't part of an ordered [common::system_sets::SimulationSystems] set.
+#[test]
+fn all_simulation_systems_have_an_explicit_order() {
+    let expected = simulation_system_order(None);
+    assert!(expected.len() > 50);
+
+    // Systems without an explicit order are shuffled, so they would end up somewhere else.
+    for seed in 0..5 {
+        assert_eq!(expected, simulation_system_order(Some(seed)));
+    }
 }

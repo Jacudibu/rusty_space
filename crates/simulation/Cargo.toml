@@ -13,7 +13,7 @@ game_data = { workspace = true }
 entity_spawners = { workspace = true }
 
 [dev-dependencies]
-bevy = { workspace = true }
+bevy = { workspace = true, features = ["debug"] } # required to shuffle systems
 hexx = { workspace = true }
 persistence = { workspace = true }
 ship_ai = { workspace = true }
