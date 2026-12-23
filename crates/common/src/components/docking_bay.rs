@@ -1,3 +1,4 @@
+use crate::components::DockingCapacity;
 use crate::components::interaction_queue::InteractionQueueResult;
 use crate::events::send_signal_event::SendSignalEvent;
 use crate::types::entity_wrappers::ShipEntity;
@@ -172,6 +173,17 @@ impl DockingBay {
         self.notify_next_ships_in_queue(event_writer);
     }
 
+    /// Changes how many ships are able to use this at once, and lets waiting ships know in case there's more room for them now.
+    pub fn set_capacity(
+        &mut self,
+        capacity: DockingCapacity,
+        event_writer: &mut MessageWriter<SendSignalEvent>,
+    ) {
+        self.capacity = capacity.ships;
+        self.simultaneous_inbound_and_outbound_capacity = capacity.simultaneous_interactions;
+        self.notify_next_ships_in_queue(event_writer);
+    }
+
     fn notify_next_ships_in_queue(&mut self, event_writer: &mut MessageWriter<SendSignalEvent>) {
         while self.can_support_more_inbound_or_outbound_ships() {
             let next = if let Some(next) = self.undock_queue.pop_front() {
@@ -262,5 +274,23 @@ mod test {
         });
 
         assert_eq!(vec![ship(3)], signals);
+    }
+
+    #[test]
+    fn additional_capacity_is_used_right_away() {
+        let signals = run(DockingBay::new(2, 1), |bay, writer| {
+            for i in 1..=5 {
+                bay.try_dock(ship(i));
+            }
+            bay.set_capacity(
+                DockingCapacity {
+                    ships: 3,
+                    simultaneous_interactions: 10,
+                },
+                writer,
+            );
+        });
+
+        assert_eq!(vec![ship(2), ship(3)], signals, "There's no room for more");
     }
 }

@@ -81,3 +81,15 @@ fn missing_files_are_rejected() {
     let result = GameData::load(Path::new("does/not/exist"), create_app().world_mut());
     assert!(matches!(result, Err(GameDataError::UnableToRead(_, _))));
 }
+
+#[test]
+fn useless_modules_are_rejected() {
+    let error = load_modified(
+        "useless_modules",
+        "storage_modules.ron",
+        "capacity: 25000",
+        "capacity: 0",
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("Storage"), "{error}");
+}

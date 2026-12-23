@@ -40,6 +40,9 @@ impl StockPlanner<'_> {
                     flows.add_production(&recipes, 1);
                 }
                 ConstructableModuleId::ShipyardModule(_) => has_shipyard = true,
+                // These don't need anything to work
+                ConstructableModuleId::StorageModule(_)
+                | ConstructableModuleId::DockingModule(_) => {}
             }
         }
 

@@ -15,7 +15,7 @@ use common::components::task_queue::TaskQueue;
 use common::components::{
     Asteroid, AutomaticTradeOrders, ConstantOrbit, ConstructionSite, DockingBay, Faction, Gate,
     GateConnection, InSector, IsDocked, LocalPlayerFaction, Owner, Player, RespawningAsteroidData,
-    Sector, SectorWithAsteroids, SectorWithCelestials, Ship, Station,
+    Sector, SectorWithAsteroids, SectorWithCelestials, Ship, Station, StationExtensions,
 };
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
 use common::simulation_transform::{SimulationScale, SimulationTransform};
@@ -384,7 +384,7 @@ struct StationParams<'w, 's> {
             &'static Name,
             &'static Owner,
             &'static Inventory,
-            &'static DockingBay,
+            (&'static DockingBay, &'static StationExtensions),
             (
                 Option<&'static ProductionFacility>,
                 Option<&'static Shipyard>,
@@ -416,7 +416,7 @@ impl StationParams<'_, '_> {
                     name,
                     owner,
                     inventory,
-                    docking_bay,
+                    (docking_bay, extensions),
                     (production, shipyard),
                     (buy_orders, sell_orders),
                     has_automatic_orders,
@@ -425,11 +425,21 @@ impl StationParams<'_, '_> {
                     name: name.to_string(),
                     owner: owner.faction_id,
                     position: positions.get(entity),
-                    inventory_size: inventory.capacity(),
+                    inventory_size: extensions.base_storage_capacity,
                     inventory: Some(collect_inventory(inventory)),
                     docking_bay: collect_docking_bay(docking_bay, ids),
                     production_modules: production.map(collect_production),
                     shipyard_modules: shipyard.map(collect_shipyard),
+                    storage_modules: extensions
+                        .storage_modules
+                        .iter()
+                        .map(|(id, amount)| (*id, *amount))
+                        .collect(),
+                    docking_modules: extensions
+                        .docking_modules
+                        .iter()
+                        .map(|(id, amount)| (*id, *amount))
+                        .collect(),
                     buy_orders: (!has_automatic_orders).then(|| collect_buy_orders(buy_orders)),
                     sell_orders: (!has_automatic_orders).then(|| collect_sell_orders(sell_orders)),
                     construction_site: station

@@ -70,6 +70,15 @@ impl StockPlan {
         })
     }
 
+    /// Limits how much of each item gets stored. Limits from previous plans are replaced.
+    pub fn limit_storage(&self, inventory: &mut Inventory, items: &ItemManifest) {
+        let limits = self
+            .items()
+            .map(|(id, _)| (id, self.storage_share(&id, inventory.capacity(), items)))
+            .collect();
+        inventory.set_storage_limits(&limits);
+    }
+
     /// Limits how much of each item gets stored, and creates the orders for everything that's traded.
     /// Limits from previous plans are replaced.
     pub fn apply(
@@ -79,7 +88,6 @@ impl StockPlan {
     ) -> (BuyOrders, SellOrders) {
         let mut buys = Vec::new();
         let mut sells = Vec::new();
-        let mut limits = BTreeMap::new();
 
         for (item_id, usage) in self.items() {
             let share = self.storage_share(&item_id, inventory.capacity(), items);
@@ -94,7 +102,6 @@ impl StockPlan {
                 StockUsage::Internal => (None, None),
             };
 
-            limits.insert(item_id, share);
             if let Some(buy_up_to) = buy_up_to {
                 buys.push((item_id, BuyOrderData::new(buy_up_to, price_setting)));
             }
@@ -103,7 +110,7 @@ impl StockPlan {
             }
         }
 
-        inventory.set_storage_limits(&limits);
+        self.limit_storage(inventory, items);
 
         let mut buys = BuyOrders::from_vec(buys);
         let mut sells = SellOrders::from_vec(sells);

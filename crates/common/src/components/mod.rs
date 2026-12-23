@@ -21,11 +21,12 @@ pub mod ship_task;
 pub mod ship_velocity;
 pub mod shipyard;
 mod station;
+mod station_extensions;
 pub mod task_kind;
 pub mod task_queue;
 
 pub use {
     asteroid::*, automatic_trade_orders::*, constant_orbit::*, construction_site::*,
     docking_bay::*, engine::Engine, gate::*, gate_connection::*, is_docked::*, owner::*, sector::*,
-    selectable_entity::*, ship::*, ship_subcomponents::*, station::*,
+    selectable_entity::*, ship::*, ship_subcomponents::*, station::*, station_extensions::*,
 };

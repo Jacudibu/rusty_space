@@ -7,7 +7,7 @@ use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::{
     AutomaticTradeOrders, ConstantOrbit, ConstructionSite, ConstructionSiteStatus, DockingBay,
-    Owner, Sector, SectorWithCelestials, SelectableEntity, Station,
+    Owner, Sector, SectorWithCelestials, SelectableEntity, Station, StationExtensions,
 };
 use common::constants;
 use common::simulation_transform::SimulationScale;
@@ -37,8 +37,8 @@ pub struct StationSpawnData {
     pub sector_position: SectorPosition,
     /// Unless we are loading a save file, new stations should always spawn with a construction site.
     pub construction_site: Option<ConstructionSiteSpawnData>,
-    /// The storage capacity of this station.
-    pub inventory_size: u32,
+    /// Determines how much this station is able to store, and how many ships can dock at it.
+    pub extensions: StationExtensions,
     /// What's already stored in this station. If there's nothing specified, it will be filled with some mock data.
     pub inventory: Option<Vec<(ItemId, u32)>>,
     /// What this station should trade. If there's nothing specified, that depends on the modules it consists of.
@@ -58,7 +58,7 @@ impl StationSpawnData {
         owner: PersistentFactionId,
         construction_site: ConstructionSiteSpawnData,
         sector_position: SectorPosition,
-        inventory_size: u32,
+        base_storage_capacity: u32,
     ) -> Self {
         Self {
             id: PersistentStationId::next(),
@@ -66,7 +66,7 @@ impl StationSpawnData {
             owner,
             sector_position,
             construction_site: construction_site.into(),
-            inventory_size,
+            extensions: StationExtensions::new(base_storage_capacity),
             inventory: Default::default(),
             manual_trades: Default::default(),
             production: Default::default(),
@@ -215,6 +215,7 @@ pub fn spawn_station(
     construction_site_id_map: &mut ConstructionSiteIdMap,
     sprites: &SpriteHandles,
     stock_planner: &StockPlanner,
+    modules: &ConstructableModules,
     data: StationSpawnData,
 ) -> StationEntity {
     let (mut sector, sector_with_celestials) = sector_query
@@ -269,10 +270,7 @@ pub fn spawn_station(
             Sprite::from_image(sprites.station.clone()),
             simulation_transform.as_bevy_transform(constants::z_layers::STATION),
             simulation_transform,
-            DockingBay::new(
-                constants::STATION_SHIP_CAPACITY,
-                constants::SIMULTANEOUS_STATION_INTERACTIONS,
-            ),
+            DockingBay::from(data.extensions.docking_capacity(modules)),
             SimulationScale::default(),
             Owner {
                 faction_id: data.owner,
@@ -300,12 +298,13 @@ pub fn spawn_station(
     entity_commands.add_child(icon_entity);
     entity_commands.insert(Station::new(data.id, construction_site));
 
-    let mut inventory = Inventory::new(data.inventory_size);
+    let storage_capacity = data.extensions.storage_capacity(modules);
+    let mut inventory = Inventory::new(storage_capacity);
 
     let stock = data.inventory.unwrap_or_else(|| {
         // TODO: Remove mock data
         stock_plan
-            .mock_stock(data.inventory_size, &stock_planner.items)
+            .mock_stock(storage_capacity, &stock_planner.items)
             .collect()
     });
     for (item, amount) in stock {
@@ -335,7 +334,7 @@ pub fn spawn_station(
         ));
     }
 
-    entity_commands.insert(inventory);
+    entity_commands.insert((inventory, data.extensions));
     station_id_map.insert(data.id, entity.into());
     entity.into()
 }

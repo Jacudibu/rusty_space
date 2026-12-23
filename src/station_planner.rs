@@ -1,8 +1,10 @@
 use crate::construction_site_placement::ConstructionMode;
 use crate::gui::create_scroll_area;
+use crate::settings::Settings;
 use bevy::prelude::{App, IntoScheduleConfigs, Plugin, Res, ResMut, Resource, in_state};
 use bevy_egui::egui::{Align2, Ui};
 use bevy_egui::{EguiContexts, EguiPrimaryContextPass, egui};
+use common::components::StationExtensions;
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::constants::BevyResult;
@@ -61,6 +63,7 @@ fn draw_station_planner(
     mut planned_station: ResMut<PlannedStation>,
     modules: ConstructableModules,
     stock_planner: StockPlanner,
+    settings: Res<Settings>,
 ) -> BevyResult {
     egui::Window::new("Station Planner")
         .anchor(Align2::RIGHT_CENTER, egui::Vec2::ZERO)
@@ -92,7 +95,15 @@ fn draw_station_planner(
                     &stock_planner.items,
                     &planned_station.build_order,
                 );
-                draw_expected_trades(ui, &stock_planner, None, None, &planned_station.build_order);
+                draw_expected_result(
+                    ui,
+                    &stock_planner,
+                    &modules,
+                    None,
+                    None,
+                    &StationExtensions::new(settings.station_inventory_size),
+                    &planned_station.build_order,
+                );
                 ui.separator();
                 ui.label("Click on the map to place it, press V to cancel.");
             });
@@ -159,15 +170,26 @@ fn draw_required_materials(
     }
 }
 
-/// Lists everything that's going to be traded once all planned modules have been built.
-pub fn draw_expected_trades(
+/// Describes what the station is going to be capable of once all planned modules have been built.
+pub fn draw_expected_result(
     ui: &mut Ui,
     stock_planner: &StockPlanner,
+    modules: &ConstructableModules,
     production: Option<&ProductionFacility>,
     shipyard: Option<&Shipyard>,
+    extensions: &StationExtensions,
     build_order: &[ConstructableModuleId],
 ) {
     ui.strong("Once everything is built");
+
+    let extensions = extensions.clone().with_modules(build_order);
+    ui.label(format!("Storage: {}", extensions.storage_capacity(modules)));
+    let docking = extensions.docking_capacity(modules);
+    ui.label(format!(
+        "Docking: {} ships, {} at once",
+        docking.ships, docking.simultaneous_interactions
+    ));
+
     let plan = stock_planner.create_plan(production, shipyard, build_order);
     for (item, usage) in plan.items() {
         let description = match usage {

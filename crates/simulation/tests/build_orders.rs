@@ -4,18 +4,25 @@ mod helpers;
 
 use bevy::prelude::{App, Entity};
 use common::components::production_facility::ProductionFacility;
+use common::components::ship_task::ShipTask;
 use common::components::shipyard::Shipyard;
-use common::components::{ConstructionSite, Sector, Station};
+use common::components::{ConstructionSite, DockingBay, IsDocked, Sector, Station};
+use common::constants;
 use common::events::BuildOrderChange::{Add, MoveForward, Remove};
+use common::events::task_events::TaskInsertionMode;
 use common::events::{BuildOrderChange, ChangeBuildOrderMessage};
-use common::session_data::ship_configs::MOCK_CONSTRUCTION_SHIP_CONFIG_ID;
+use common::session_data::ship_configs::{
+    MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
+};
 use common::simulation_transform::SimulationTransform;
+use common::types::entity_wrappers::TypedEntity;
 use common::types::persistent_entity_id::PersistentFactionId;
-use economy::{BuyOrders, TradeOrder};
+use common::types::ship_tasks::{AwaitingSignal, ExchangeWares};
+use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders, TradeOrder};
 use game_data::{
-    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, IRON_ORE_ITEM_ID, ItemId, MOCK_SHIPYARD_MODULE_ID,
-    REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID, REFINED_METALS_RECIPE_ID,
-    SILICA_PRODUCTION_MODULE_ID,
+    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_ID, IRON_ORE_ITEM_ID, ItemId,
+    MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID,
+    REFINED_METALS_RECIPE_ID, SILICA_ITEM_ID, SILICA_PRODUCTION_MODULE_ID, STORAGE_MODULE_ID,
 };
 use helpers::*;
 use persistence::data::ShipBehaviorSaveData;
@@ -26,6 +33,9 @@ const SILICA: ConstructableModuleId =
     ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_ID);
 const SHIPYARD: ConstructableModuleId =
     ConstructableModuleId::ShipyardModule(MOCK_SHIPYARD_MODULE_ID);
+
+const STORAGE: ConstructableModuleId = ConstructableModuleId::StorageModule(STORAGE_MODULE_ID);
+const DOCKING: ConstructableModuleId = ConstructableModuleId::DockingModule(DOCKING_MODULE_ID);
 
 /// Creates a station and a ship which builds everything on its own, for as long as there are materials.
 fn create_app(build_order: Vec<ConstructableModuleId>) -> (App, Entity) {
@@ -190,4 +200,141 @@ fn changes_without_any_effect_do_not_create_construction_sites() {
     let (mut app, station) = create_app(vec![]);
     change(&mut app, station, &[Remove(0), Add(SILICA), Remove(0)]);
     assert_eq!(None, site(&app, station));
+}
+
+/// Delivers all materials and waits until there's nothing left to do.
+fn build(app: &mut App, station: Entity) {
+    let construction_site = site(app, station).unwrap();
+    for item in [REFINED_METALS_ITEM_ID, SILICA_ITEM_ID] {
+        let amount = requested(app, station, item);
+        give(app, construction_site, item, amount);
+    }
+    run_until(app, 5000, "everything to be built", |app| {
+        site(app, station).is_none()
+    });
+}
+
+#[test]
+fn storage_modules_make_room_for_more_items() {
+    let (mut app, station) = create_app(vec![STORAGE, STORAGE]);
+    let capacity = |app: &App| get::<Inventory>(app, station).capacity();
+    let ore = |app: &App| get::<BuyOrders>(app, station).orders()[&IRON_ORE_ITEM_ID].buy_up_to;
+    assert_eq!(constants::DEFAULT_STATION_INVENTORY_SIZE, capacity(&app));
+    let ore_before = ore(&app);
+
+    build(&mut app, station);
+
+    assert_eq!(
+        constants::DEFAULT_STATION_INVENTORY_SIZE * 2,
+        capacity(&app),
+        "Two modules should be as big as the station itself"
+    );
+    assert_eq!(ore_before * 2, ore(&app));
+}
+
+/// Players know best how much they want to buy, but they'd still expect to have more space afterwards.
+#[test]
+fn storage_modules_do_not_change_manual_orders() {
+    let mut universe = create_test_app();
+    universe.sectors.add(LEFT_SECTOR);
+    universe
+        .stations
+        .add(left(100.0, 50.0), "Station", PersistentFactionId::next())
+        .with_buys(vec![IRON_ORE_ITEM_ID])
+        .with_sells(vec![CRYSTAL_ORE_ITEM_ID])
+        .with_construction_site(vec![STORAGE, STORAGE], 0.0);
+    universe.add_ship(
+        MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
+        left(0.0, 0.0),
+        "Builder",
+        ShipBehaviorSaveData::AutoConstruct,
+    );
+    let mut app = universe.build();
+    let station = find_by_name(&mut app, "Station");
+
+    let limit = |app: &App| {
+        let inventory = get::<Inventory>(app, station);
+        inventory.get(&IRON_ORE_ITEM_ID).unwrap().storage_limit
+    };
+    let buy_up_to =
+        |app: &App| get::<BuyOrders>(app, station).orders()[&IRON_ORE_ITEM_ID].buy_up_to;
+    let selling_for =
+        |app: &App| get::<SellOrders>(app, station).orders()[&CRYSTAL_ORE_ITEM_ID].price;
+    let (limit_before, buy_up_to_before) = (limit(&app).unwrap(), buy_up_to(&app));
+    let price_before = selling_for(&app);
+
+    build(&mut app, station);
+
+    assert_eq!(Some(limit_before * 2), limit(&app));
+    assert_eq!(buy_up_to_before, buy_up_to(&app));
+    assert!(
+        selling_for(&app) > price_before,
+        "The same amount takes up a smaller part of the storage, so it's worth more"
+    );
+}
+
+#[test]
+fn docking_modules_let_waiting_ships_in() {
+    const SHIPS: usize = 30;
+    let mut universe = create_test_app();
+    universe.sectors.add(LEFT_SECTOR);
+    universe
+        .stations
+        .add(left(100.0, 50.0), "Station", PersistentFactionId::next())
+        .with_buys(vec![SILICA_ITEM_ID])
+        .with_sells(vec![IRON_ORE_ITEM_ID])
+        .with_construction_site(vec![DOCKING], 0.0);
+    universe.add_ship(
+        MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
+        left(0.0, 0.0),
+        "Builder",
+        ShipBehaviorSaveData::AutoConstruct,
+    );
+    for i in 0..SHIPS {
+        universe.add_ship(
+            MOCK_TRANSPORT_SHIP_CONFIG_ID,
+            left(80.0, i as f32),
+            &format!("Ship {i}"),
+            ShipBehaviorSaveData::HoldPosition,
+        );
+    }
+    let mut app = universe.build();
+    let station = find_by_name(&mut app, "Station");
+    let bay = |app: &App| {
+        let bay = get::<DockingBay>(app, station);
+        (bay.docked().len(), bay.dock_queue().count())
+    };
+
+    // They all want to buy something, and nobody has a reason to leave afterwards.
+    for i in 0..SHIPS {
+        let ship = find_by_name(&mut app, &format!("Ship {i}"));
+        command(
+            &mut app,
+            ship,
+            ExchangeWares::new(
+                TypedEntity::Station(station.into()),
+                ExchangeWareData::Buy(IRON_ORE_ITEM_ID, 1),
+            ),
+            TaskInsertionMode::Append,
+        );
+    }
+    let capacity = constants::STATION_SHIP_CAPACITY as usize;
+    run_until(&mut app, 5000, "the station to be full", |app| {
+        bay(app) == (capacity, SHIPS - capacity)
+    });
+
+    build(&mut app, station);
+    run_until(&mut app, 1000, "everyone to dock", |app| {
+        bay(app) == (SHIPS, 0)
+    });
+    assert_eq!(SHIPS, count::<bevy::prelude::With<IsDocked>>(&mut app));
+    assert_eq!(
+        0,
+        count::<bevy::prelude::With<ShipTask<AwaitingSignal>>>(&mut app)
+    );
+    let bay = get::<DockingBay>(&app, station);
+    assert!(
+        bay.simultaneous_inbound_and_outbound_capacity
+            > constants::SIMULTANEOUS_STATION_INTERACTIONS
+    );
 }

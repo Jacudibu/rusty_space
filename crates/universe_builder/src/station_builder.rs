@@ -4,7 +4,10 @@ use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
     PersistentConstructionSiteId, PersistentFactionId, PersistentStationId,
 };
-use game_data::{ConstructableModuleId, ItemId, ProductionModuleId, RecipeId, ShipyardModuleId};
+use game_data::{
+    ConstructableModuleId, DockingModuleId, ItemId, ProductionModuleId, RecipeId, ShipyardModuleId,
+    StorageModuleId,
+};
 use persistence::data::{
     ConstructionSiteSaveData, InventorySaveData, ProductionModuleQueueElementSaveData,
     ProductionModuleSaveData, ProductionSaveData, SaveDataCollection, SerializedBuyOrder,
@@ -57,6 +60,8 @@ impl IndividualStationBuilder {
                 sell_orders: None,
                 production_modules: None,
                 shipyard_modules: None,
+                storage_modules: Vec::new(),
+                docking_modules: Vec::new(),
                 inventory_size: constants::DEFAULT_STATION_INVENTORY_SIZE,
                 inventory: None,
                 docking_bay: Default::default(),
@@ -151,6 +156,16 @@ impl IndividualStationBuilder {
             });
         }
 
+        self
+    }
+
+    pub fn with_storage(&mut self, amount: u32, module_id: StorageModuleId) -> &mut Self {
+        self.storage_modules.push((module_id, amount));
+        self
+    }
+
+    pub fn with_docking(&mut self, amount: u32, module_id: DockingModuleId) -> &mut Self {
+        self.docking_modules.push((module_id, amount));
         self
     }
 

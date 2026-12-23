@@ -8,7 +8,7 @@ use common::components::production_facility::{
 };
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard, ShipyardModule};
-use common::components::{Sector, SectorWithCelestials};
+use common::components::{Sector, SectorWithCelestials, StationExtensions};
 use common::session_data::ShipConfigurationManifest;
 use common::stock_planner::StockPlanner;
 use common::types::auto_mine_state::AutoMineState;
@@ -182,7 +182,11 @@ pub(crate) fn spawn_all_stations(
             sector: *sector_entity,
             local_position: next.position.local_position,
         },
-        inventory_size: next.inventory_size,
+        extensions: StationExtensions {
+            base_storage_capacity: next.inventory_size,
+            storage_modules: next.storage_modules.into_iter().collect(),
+            docking_modules: next.docking_modules.into_iter().collect(),
+        },
         inventory: next.inventory.map(|x| x.items),
         shipyard,
         production,
@@ -214,6 +218,7 @@ pub(crate) fn spawn_all_stations(
         &mut args.construction_site_id_map,
         &args.sprites,
         &args.stock_planner,
+        &args.constructable_modules,
         next,
     );
 }

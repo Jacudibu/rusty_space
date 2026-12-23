@@ -1,4 +1,4 @@
-use crate::station_planner::{draw_build_order_editor, draw_expected_trades};
+use crate::station_planner::{draw_build_order_editor, draw_expected_result};
 use bevy::app::App;
 use bevy::camera::visibility::RenderLayers;
 use bevy::ecs::query::QueryData;
@@ -25,7 +25,7 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
     Asteroid, ConstructionSite, ConstructionSiteStatus, DockingBay, Gate, InSector,
-    LocalPlayerFaction, Owner, SelectableEntity, Ship, Station,
+    LocalPlayerFaction, Owner, SelectableEntity, Ship, Station, StationExtensions,
 };
 use common::constants::BevyResult;
 use common::events::{ChangeBuildOrderMessage, DestroyShipMessage};
@@ -376,6 +376,7 @@ struct SelectableComponents {
     buy_orders: Option<&'static BuyOrders>,
     sell_orders: Option<&'static SellOrders>,
     station: Option<&'static Station>,
+    extensions: Option<&'static StationExtensions>,
     owner: Option<&'static Owner>,
     production: Option<&'static ProductionFacility>,
     shipyard: Option<&'static Shipyard>,
@@ -445,6 +446,14 @@ fn list_selection_details(
                         .default_open(true)
                         .id_salt("docking_bay")
                         .show(ui, |ui| {
+                            ui.label(format!(
+                                "{}/{} slots in use, {} waiting",
+                                docking_bay.inbound_ships().len()
+                                    + docking_bay.outbound_ships().len(),
+                                docking_bay.simultaneous_inbound_and_outbound_capacity,
+                                docking_bay.dock_queue().count()
+                                    + docking_bay.undock_queue().count(),
+                            ));
                             for x in docking_bay.docked().iter() {
                                 ui.label(get_name(&names, x));
                             }
@@ -453,6 +462,11 @@ fn list_selection_details(
 
                     if let Some(inventory) = item.inventory {
                         ui.heading("Inventory");
+                        ui.label(format!(
+                            "{}/{} used",
+                            inventory.total_used_space(),
+                            inventory.capacity()
+                        ));
                         let inventory = inventory.inventory();
                         if inventory.is_empty() {
                             ui.label("Empty");
@@ -484,6 +498,23 @@ fn list_selection_details(
                         ));
 
                         ui.label(format!("Amount: {}", asteroid.ore_remaining,));
+                    }
+
+                    if let Some(extensions) = item.extensions
+                        && !(extensions.storage_modules.is_empty()
+                            && extensions.docking_modules.is_empty())
+                    {
+                        ui.heading("Extensions");
+                        for (amount, module) in
+                            extensions.installed_storage_modules(&constructable_modules)
+                        {
+                            ui.label(format!("  {amount}x {}", module.name));
+                        }
+                        for (amount, module) in
+                            extensions.installed_docking_modules(&constructable_modules)
+                        {
+                            ui.label(format!("  {amount}x {}", module.name));
+                        }
                     }
 
                     if let Some(production) = item.production {
@@ -721,12 +752,16 @@ impl BuildOrderParams<'_> {
                         change,
                     });
                 }
-                if !build_order.is_empty() {
-                    draw_expected_trades(
+                if !build_order.is_empty()
+                    && let Some(extensions) = item.extensions
+                {
+                    draw_expected_result(
                         ui,
                         &self.stock_planner,
+                        modules,
                         item.production,
                         item.shipyard,
+                        extensions,
                         build_order,
                     );
                 }

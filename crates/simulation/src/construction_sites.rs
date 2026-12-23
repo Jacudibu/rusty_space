@@ -1,14 +1,17 @@
 use crate::build_orders::change_build_orders;
+use bevy::ecs::query::QueryData;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::{
-    App, Commands, Entity, FixedUpdate, IntoScheduleConfigs, Message, MessageReader, MessageWriter,
-    Plugin, Query, Res, ResMut, Time, With, Without, error,
+    App, Commands, Entity, FixedUpdate, Has, IntoScheduleConfigs, Message, MessageReader,
+    MessageWriter, Plugin, Query, Res, ResMut, Time, Without, error,
 };
 use common::components::production_facility::{ProductionFacility, ProductionModule};
 use common::components::shipyard::{Shipyard, ShipyardModule};
 use common::components::{
-    AutomaticTradeOrders, ConstructionSite, ConstructionSiteStatus, InSector, Sector, Station,
+    AutomaticTradeOrders, ConstructionSite, ConstructionSiteStatus, DockingBay, InSector, Sector,
+    Station, StationExtensions,
 };
+use common::events::send_signal_event::SendSignalEvent;
 use common::events::{
     ChangeBuildOrderMessage, InventoryUpdateForProductionMessage, StationModulesChangedMessage,
 };
@@ -16,7 +19,7 @@ use common::stock_planner::StockPlanner;
 use common::system_sets::SimulationSystems;
 use common::types::entity_id_map::ConstructionSiteIdMap;
 use common::types::entity_wrappers::ConstructionSiteEntity;
-use economy::{BuyOrders, Inventory, TradeOrder};
+use economy::{BuyOrders, Inventory, SellOrders, StockPlan, TradeOrder};
 use game_data::{
     ConstructableModuleId, ConstructableModules, ConstructableSiteData, ItemId, ItemManifest,
     ProductionModuleManifest,
@@ -27,6 +30,7 @@ pub struct ConstructionSiteUpdaterPlugin;
 impl Plugin for ConstructionSiteUpdaterPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<ConstructionFinishedEvent>()
+            .add_message::<SendSignalEvent>()
             .add_message::<StationModulesChangedMessage>()
             .add_message::<ChangeBuildOrderMessage>()
             .add_systems(
@@ -35,7 +39,7 @@ impl Plugin for ConstructionSiteUpdaterPlugin {
                     change_build_orders,
                     construction_site_updater,
                     construction_site_finisher,
-                    update_automatic_trade_orders,
+                    update_trade_orders,
                 )
                     .chain()
                     .in_set(SimulationSystems::Construction),
@@ -155,6 +159,19 @@ fn progress_construction(
     true
 }
 
+/// Everything about a station that may be changed by its modules.
+#[derive(QueryData)]
+#[query_data(mutable)]
+struct StationComponents {
+    entity: Entity,
+    station: &'static mut Station,
+    extensions: &'static mut StationExtensions,
+    inventory: &'static mut Inventory,
+    docking_bay: &'static mut DockingBay,
+    production: Option<&'static mut ProductionFacility>,
+    shipyard: Option<&'static mut Shipyard>,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn construction_site_finisher(
     mut commands: Commands,
@@ -163,16 +180,13 @@ fn construction_site_finisher(
         (&mut ConstructionSite, &InSector, &Inventory),
         Without<Station>,
     >,
-    mut all_stations: Query<(
-        &mut Station,
-        Option<&mut ProductionFacility>,
-        Option<&mut Shipyard>,
-        &mut Inventory,
-    )>,
+    mut all_stations: Query<StationComponents>,
     mut all_sectors: Query<&mut Sector>,
     mut construction_site_id_map: ResMut<ConstructionSiteIdMap>,
     mut modules_changed_writer: MessageWriter<StationModulesChangedMessage>,
+    mut signal_writer: MessageWriter<SendSignalEvent>,
     production_modules: Res<ProductionModuleManifest>,
+    modules: ConstructableModules,
     item_manifest: Res<ItemManifest>,
 ) {
     let mut despawned_sites = HashSet::new();
@@ -200,21 +214,21 @@ fn construction_site_finisher(
         let station_entity = Entity::from(construction_site.station);
 
         match all_stations.get_mut(station_entity) {
-            Ok((mut station, production, shipyard, mut station_inventory)) => {
+            Ok(mut station) => {
                 add_module_to_station(
                     &mut commands,
-                    station_entity,
-                    production.map(|x| x.into_inner()),
-                    shipyard.map(|x| x.into_inner()),
+                    &mut station,
                     finished_module,
                     &production_modules,
+                    &modules,
+                    &mut signal_writer,
                 );
                 modules_changed_writer.write(StationModulesChangedMessage {
                     station: construction_site.station,
                 });
 
                 if construction_site.build_order.is_empty() {
-                    station.construction_site = None;
+                    station.station.construction_site = None;
 
                     // Ships which are still working on this will notice that it's gone.
                     if let Ok(mut sector) = all_sectors.get_mut(in_sector.into()) {
@@ -224,7 +238,7 @@ fn construction_site_finisher(
                             &mut construction_site_id_map,
                             event.entity,
                             site_inventory,
-                            &mut station_inventory,
+                            &mut station.inventory,
                             &item_manifest,
                         );
                     }
@@ -267,72 +281,95 @@ pub(crate) fn remove_construction_site(
 
 fn add_module_to_station(
     commands: &mut Commands,
-    station: Entity,
-    production: Option<&mut ProductionFacility>,
-    shipyard: Option<&mut Shipyard>,
+    station: &mut StationComponentsItem,
     module: ConstructableModuleId,
     production_modules: &ProductionModuleManifest,
+    modules: &ConstructableModules,
+    signal_writer: &mut MessageWriter<SendSignalEvent>,
 ) {
+    let entity = station.entity;
     match module {
         ConstructableModuleId::ProductionModule(id) => {
             let Some(definition) = production_modules.get_by_ref(&id) else {
-                error!("Station {station} was supposed to receive an unknown module: {id:?}");
+                error!("Station {entity} was supposed to receive an unknown module: {id:?}");
                 return;
             };
 
-            if let Some(production) = production {
+            if let Some(production) = &mut station.production {
                 production
                     .modules
                     .entry(id)
                     .and_modify(|x| x.amount += 1)
                     .or_insert_with(|| ProductionModule::new(definition));
             } else {
-                commands.entity(station).insert(ProductionFacility {
+                commands.entity(entity).insert(ProductionFacility {
                     modules: [(id, ProductionModule::new(definition))].into(),
                 });
             }
         }
         ConstructableModuleId::ShipyardModule(id) => {
-            if let Some(shipyard) = shipyard {
+            if let Some(shipyard) = &mut station.shipyard {
                 shipyard
                     .modules
                     .entry(id)
                     .and_modify(|x| x.amount += 1)
                     .or_insert_with(ShipyardModule::default);
             } else {
-                commands.entity(station).insert(Shipyard {
+                commands.entity(entity).insert(Shipyard {
                     modules: [(id, ShipyardModule::default())].into(),
                     queue: Default::default(),
                 });
             }
+        }
+        ConstructableModuleId::StorageModule(id) => {
+            station.extensions.add_storage_module(id);
+            let capacity = station.extensions.storage_capacity(modules);
+            station.inventory.set_capacity(capacity);
+        }
+        ConstructableModuleId::DockingModule(id) => {
+            station.extensions.add_docking_module(id);
+            let capacity = station.extensions.docking_capacity(modules);
+            station.docking_bay.set_capacity(capacity, signal_writer);
         }
     }
 }
 
 /// Stations start to buy and sell whatever is required to keep their current set of modules running.
 #[allow(clippy::type_complexity)]
-fn update_automatic_trade_orders(
-    mut commands: Commands,
+fn update_trade_orders(
     mut changed_stations: MessageReader<StationModulesChangedMessage>,
-    mut stations: Query<
-        (
-            Option<&ProductionFacility>,
-            Option<&Shipyard>,
-            &mut Inventory,
-        ),
-        With<AutomaticTradeOrders>,
-    >,
+    mut stations: Query<(
+        Option<&ProductionFacility>,
+        Option<&Shipyard>,
+        &mut Inventory,
+        &mut BuyOrders,
+        &mut SellOrders,
+        Has<AutomaticTradeOrders>,
+    )>,
     stock_planner: StockPlanner,
     mut inventory_update_writer: MessageWriter<InventoryUpdateForProductionMessage>,
 ) {
     for message in changed_stations.read() {
         let station = Entity::from(message.station);
 
-        if let Ok((production, shipyard, mut inventory)) = stations.get_mut(station) {
-            let orders = stock_planner
-                .create_plan(production, shipyard, &[])
-                .apply(&mut inventory, &stock_planner.items);
-            commands.entity(station).insert(orders);
+        if let Ok((production, shipyard, mut inventory, mut buys, mut sells, is_automatic)) =
+            stations.get_mut(station)
+        {
+            let items = &stock_planner.items;
+            if is_automatic {
+                (*buys, *sells) = stock_planner
+                    .create_plan(production, shipyard, &[])
+                    .apply(&mut inventory, items);
+            } else {
+                // Someone decided what should be traded, so this may only change how much space there is for it.
+                let trades = (
+                    buys.orders().keys().copied(),
+                    sells.orders().keys().copied(),
+                );
+                StockPlan::from_trades(trades.0, trades.1).limit_storage(&mut inventory, items);
+                buys.update(&inventory, items);
+                sells.update(&inventory, items);
+            }
         }
 
         // New modules might be able to start right away

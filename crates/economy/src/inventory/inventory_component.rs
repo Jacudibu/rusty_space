@@ -44,6 +44,12 @@ impl Inventory {
         self.capacity
     }
 
+    /// Changes the total amount of storage space. Doesn't affect any items, even if there's not enough space for them anymore.
+    /// Trade orders and storage limits depend on this, so they need to be updated afterwards.
+    pub fn set_capacity(&mut self, capacity: u32) {
+        self.capacity = capacity;
+    }
+
     /// The space taken up by stored and incoming items.
     #[inline]
     pub fn total_used_space(&self) -> u32 {

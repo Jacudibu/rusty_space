@@ -1,0 +1,11 @@
+[
+    (
+        id: "storage_module",
+        name: "Storage",
+        capacity: 25000,
+        construction: (
+            required_build_power: 1000,
+            required_materials: [(item: "refined_metals_item", amount: 200)],
+        ),
+    ),
+]

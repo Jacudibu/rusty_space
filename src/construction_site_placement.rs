@@ -290,6 +290,7 @@ fn spawn_construction_site_on_mouse_click(
         &mut construction_site_id_map,
         &sprites,
         &stock_planner,
+        &constructable_modules,
         station_data,
     );
 }

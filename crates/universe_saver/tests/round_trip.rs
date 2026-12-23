@@ -16,9 +16,9 @@ use common::types::celestial_mass::{CelestialMass, SolarMass};
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
 use economy::{Inventory, PriceSetting};
 use game_data::{
-    ConstructableModuleId, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID,
+    ConstructableModuleId, DOCKING_MODULE_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID,
     MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID,
-    REFINED_METALS_RECIPE_ID, SILICA_ITEM_ID, WAFER_ITEM_ID,
+    REFINED_METALS_RECIPE_ID, SILICA_ITEM_ID, STORAGE_MODULE_ID, WAFER_ITEM_ID,
 };
 use persistence::data::*;
 use ship_ai::ShipAiPlugin;
@@ -190,7 +190,9 @@ fn create_busy_universe() -> App {
     let shipyard = universe
         .stations
         .add(left(-150.0, 0.0), "Shipyard", faction)
-        .with_shipyard(2, MOCK_SHIPYARD_MODULE_ID);
+        .with_shipyard(2, MOCK_SHIPYARD_MODULE_ID)
+        .with_storage(2, STORAGE_MODULE_ID)
+        .with_docking(3, DOCKING_MODULE_ID);
     shipyard.shipyard_modules.as_mut().unwrap().queue = vec![MOCK_TRANSPORT_SHIP_CONFIG_ID; 5];
 
     for i in 0..15 {
@@ -371,6 +373,27 @@ fn nothing_changes_by_saving_and_loading() {
         count::<bevy::prelude::With<Ship>>(&mut app) > 15 * 4 + 2,
         "The shipyard should have built something"
     );
+}
+
+/// These aren't part of the save data, as they depend on the modules of a station.
+#[test]
+fn storage_and_docking_capacities_are_restored() {
+    let mut app = create_busy_universe();
+    let capacities = |app: &mut App| {
+        let station = find_by_name(app, "Shipyard");
+        let bay = get::<DockingBay>(app, station);
+        (
+            get::<Inventory>(app, station).capacity(),
+            bay.capacity,
+            bay.simultaneous_inbound_and_outbound_capacity,
+        )
+    };
+    let expected = (50_000 + 2 * 25_000, 20 + 3 * 10, 4 + 3 * 2);
+    assert_eq!(expected, capacities(&mut app));
+
+    let data = create_snapshot(app.world_mut());
+    load(&mut app, data);
+    assert_eq!(expected, capacities(&mut app));
 }
 
 /// Signals are sent during one tick and received in the next one.

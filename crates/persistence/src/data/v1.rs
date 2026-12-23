@@ -10,7 +10,8 @@ use common::types::persistent_entity_id::{
 };
 use economy::PriceSetting;
 use game_data::{
-    AsteroidDataId, ConstructableModuleId, ItemId, ProductionModuleId, RecipeId, ShipyardModuleId,
+    AsteroidDataId, ConstructableModuleId, DockingModuleId, ItemId, ProductionModuleId, RecipeId,
+    ShipyardModuleId, StorageModuleId,
 };
 use hexx::Hex;
 use serde::{Deserialize, Serialize};
@@ -289,12 +290,17 @@ pub struct StationSaveData {
     pub name: String,
     pub owner: PersistentFactionId,
     pub position: LocalHexPosition,
+    /// The storage space without any modules.
     pub inventory_size: u32,
     /// If there's nothing specified, the station will be filled with some mock data.
     pub inventory: Option<InventorySaveData>,
     pub docking_bay: DockingBaySaveData,
     pub production_modules: Option<ProductionSaveData>,
     pub shipyard_modules: Option<ShipyardSaveData>,
+    /// The amount of modules for each kind.
+    pub storage_modules: Vec<(StorageModuleId, u32)>,
+    /// The amount of modules for each kind.
+    pub docking_modules: Vec<(DockingModuleId, u32)>,
     /// If there are neither buy nor sell orders, what's traded depends on the modules of the station.
     pub buy_orders: Option<SerializedBuyOrder>,
     pub sell_orders: Option<SerializedSellOrder>,

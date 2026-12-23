@@ -1,6 +1,7 @@
 use crate::{
-    AsteroidManifest, ConstructableSiteData, ItemManifest, ProductionModuleManifest, RecipeElement,
-    RecipeManifest, ShipHullManifest, ShipWeaponManifest, ShipyardModuleManifest,
+    AsteroidManifest, ConstructableSiteData, DockingModuleManifest, ItemManifest,
+    ProductionModuleManifest, RecipeElement, RecipeManifest, ShipHullManifest, ShipWeaponManifest,
+    ShipyardModuleManifest, StorageModuleManifest,
 };
 use bevy::platform::collections::HashMap;
 use bevy::prelude::World;
@@ -106,6 +107,8 @@ pub(crate) struct ManifestReferences<'a> {
     pub ship_hulls: &'a ShipHullManifest,
     pub ship_weapons: &'a ShipWeaponManifest,
     pub shipyard_modules: &'a ShipyardModuleManifest,
+    pub storage_modules: &'a StorageModuleManifest,
+    pub docking_modules: &'a DockingModuleManifest,
     pub asteroids: &'a AsteroidManifest,
 }
 
@@ -141,6 +144,30 @@ impl ManifestReferences<'_> {
             self.check_construction::<ShipyardModuleManifest>(
                 &module.name,
                 &module.constructable_data,
+            )?;
+        }
+
+        for (_, module) in self.storage_modules.iter() {
+            self.check_construction::<StorageModuleManifest>(
+                &module.name,
+                &module.constructable_data,
+            )?;
+            check::<StorageModuleManifest>(
+                &module.name,
+                module.capacity > 0,
+                "It doesn't provide any storage space",
+            )?;
+        }
+
+        for (_, module) in self.docking_modules.iter() {
+            self.check_construction::<DockingModuleManifest>(
+                &module.name,
+                &module.constructable_data,
+            )?;
+            check::<DockingModuleManifest>(
+                &module.name,
+                module.ship_capacity > 0 || module.simultaneous_interactions > 0,
+                "It doesn't make room for any additional ships",
             )?;
         }
 
