@@ -34,7 +34,6 @@ fn main() {
         camera::CameraPlugin,
         construction_site_placement::ConstructionSitePlacementPlugin,
         common::CommonPlugin,
-        // diagnostics::DiagnosticsPlugin,
         entity_selection::plugin::EntitySelectionPlugin,
         gizmos::GizmoPlugin,
         gui::GUIPlugin,

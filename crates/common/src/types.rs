@@ -19,5 +19,4 @@ pub mod ship_size;
 pub mod ship_tasks;
 pub mod sprite_handles;
 pub mod trade_intent;
-pub mod transaction;
 pub mod universe_seed;

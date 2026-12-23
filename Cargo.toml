@@ -36,7 +36,6 @@ universe_loader = { path = "crates/universe_loader" }
 bevy = { workspace = true }
 bevy_egui = { workspace = true }
 hexx = { workspace = true }
-iyes_perf_ui = "0.5.0"
 
 # Internal dependencies
 camera = { workspace = true }
@@ -53,6 +52,4 @@ universe_loader = { workspace = true }
 [dev-dependencies]
 test_utils = { path = "crates/test_utils" }
 
-[patch.crates-io]
-#iyes_perf_ui = { git = "https://github.com/olekspickle/iyes_perf_ui.git" }#, rev = "0ff2fe342e30857980746070ead95706d03036e1" }
 
