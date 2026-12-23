@@ -8,11 +8,8 @@ use crate::session_data::ship_configs::{
 };
 use crate::session_data::{ShipConfigId, ShipConfiguration, ShipConfigurationVersions};
 use bevy::asset::Asset;
-use bevy::ecs::system::SystemState;
 use bevy::platform::collections::HashMap;
-use bevy::prelude::{
-    Assets, Image, Message, MessageWriter, Res, ResMut, Resource, TypePath, World,
-};
+use bevy::prelude::{Assets, Image, Message, MessageWriter, Mut, Resource, TypePath, World};
 use game_data::{
     CONSTRUCTION_TOOL_ID, GAS_COLLECTOR_ID, ORE_MINING_LASER_ID, SHIP_HULL_MINER_ID,
     SHIP_HULL_TRANSPORT_ID, ShipHullManifest, ShipWeaponManifest,
@@ -64,16 +61,23 @@ impl ShipConfigurationManifest {
     }
 
     #[must_use]
-    #[allow(clippy::type_complexity)]
     pub fn mock_data(world: &mut World) -> Self {
-        let mut system_state: SystemState<(
-            ResMut<Assets<Image>>,
-            Res<ShipHullManifest>,
-            Res<ShipWeaponManifest>,
-        )> = SystemState::new(world);
+        let mock_data = world.resource_scope(|world, mut image_assets: Mut<Assets<Image>>| {
+            Self::create_mock_data(
+                &mut image_assets,
+                world.resource::<ShipHullManifest>(),
+                world.resource::<ShipWeaponManifest>(),
+            )
+        });
 
-        let (mut image_assets, hulls, weapons) = system_state.get_mut(world);
+        Self::from_raw_manifest(mock_data, world).unwrap()
+    }
 
+    fn create_mock_data(
+        image_assets: &mut Assets<Image>,
+        hulls: &ShipHullManifest,
+        weapons: &ShipWeaponManifest,
+    ) -> Self {
         let mut mock_data = HashMap::new();
         mock_data.insert(
             VersionedId::from_name(MOCK_TRANSPORT_SHIP_CONFIG_NAME).id,
@@ -84,9 +88,9 @@ impl ShipConfigurationManifest {
                     hull: SHIP_HULL_TRANSPORT_ID,
                     weapons: vec![],
                 },
-                &hulls,
-                &weapons,
-                &mut image_assets,
+                hulls,
+                weapons,
+                image_assets,
             )),
         );
 
@@ -99,9 +103,9 @@ impl ShipConfigurationManifest {
                     hull: SHIP_HULL_MINER_ID,
                     weapons: vec![ORE_MINING_LASER_ID, ORE_MINING_LASER_ID],
                 },
-                &hulls,
-                &weapons,
-                &mut image_assets,
+                hulls,
+                weapons,
+                image_assets,
             )),
         );
 
@@ -114,9 +118,9 @@ impl ShipConfigurationManifest {
                     hull: SHIP_HULL_MINER_ID,
                     weapons: vec![GAS_COLLECTOR_ID, GAS_COLLECTOR_ID],
                 },
-                &hulls,
-                &weapons,
-                &mut image_assets,
+                hulls,
+                weapons,
+                image_assets,
             )),
         );
 
@@ -129,13 +133,13 @@ impl ShipConfigurationManifest {
                     hull: SHIP_HULL_MINER_ID,
                     weapons: vec![CONSTRUCTION_TOOL_ID, CONSTRUCTION_TOOL_ID],
                 },
-                &hulls,
-                &weapons,
-                &mut image_assets,
+                hulls,
+                weapons,
+                image_assets,
             )),
         );
 
-        Self::from_raw_manifest(ShipConfigurationManifest { items: mock_data }, world).unwrap()
+        Self { items: mock_data }
     }
 }
 

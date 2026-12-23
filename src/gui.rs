@@ -6,7 +6,7 @@ use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::{
     AppExtStates, AssetId, AssetServer, Camera, Camera2d, Commands, Entity, Image,
     IntoScheduleConfigs, MessageReader, MessageWriter, Name, NextState, Plugin, PreUpdate, Query,
-    Res, ResMut, Resource, Startup, State, With, on_message,
+    Res, ResMut, Resource, Startup, With, on_message,
 };
 use bevy_egui::egui::load::SizedTexture;
 use bevy_egui::egui::{Align2, Shadow, Ui};
@@ -196,7 +196,7 @@ fn initialize(
 ) -> BevyResult {
     contexts
         .ctx_mut()?
-        .style_mut(|style| style.visuals.window_shadow = Shadow::NONE);
+        .all_styles_mut(|style| style.visuals.window_shadow = Shadow::NONE);
 
     let awaiting_signal = EguiTextureHandle::Weak(
         asset_server
@@ -826,16 +826,13 @@ fn draw_ship_config_stats(ui: &mut Ui, config: &ShipConfiguration) {
 
 pub fn detect_mouse_cursor_over_ui(
     mut egui: EguiContexts,
-    current_mouse_state: Res<State<MouseCursorOverUiState>>,
     mut next_state: ResMut<NextState<MouseCursorOverUiState>>,
 ) -> BevyResult {
-    if egui.ctx_mut()?.is_pointer_over_area() {
-        if current_mouse_state.get() != &MouseCursorOverUiState::OverUI {
-            next_state.set(MouseCursorOverUiState::OverUI);
-        }
-    } else if current_mouse_state.get() != &MouseCursorOverUiState::NotOverUI {
-        next_state.set(MouseCursorOverUiState::NotOverUI);
-    }
+    next_state.set_if_different(if egui.ctx_mut()?.is_pointer_over_egui() {
+        MouseCursorOverUiState::OverUI
+    } else {
+        MouseCursorOverUiState::NotOverUI
+    });
 
     Ok(())
 }

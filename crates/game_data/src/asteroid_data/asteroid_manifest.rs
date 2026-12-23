@@ -6,9 +6,8 @@ use crate::generic_manifest::GenericManifest;
 use crate::image_generator;
 use crate::loading::{DuplicateIdError, ManifestFile, collect_unique};
 use bevy::asset::Assets;
-use bevy::ecs::system::SystemState;
 use bevy::image::Image;
-use bevy::prelude::{AssetServer, Res, ResMut, World};
+use bevy::prelude::{AssetServer, World};
 use leafwing_manifest::identifier::Id;
 use leafwing_manifest::manifest::{Manifest, ManifestFormat};
 
@@ -30,10 +29,8 @@ impl Manifest for AsteroidManifest {
         raw_manifest: Self::RawManifest,
         world: &mut World,
     ) -> Result<Self, Self::ConversionError> {
-        let mut system_state: SystemState<(ResMut<Assets<Image>>, Res<AssetServer>)> =
-            SystemState::new(world);
-
-        let (mut image_assets, asset_server) = system_state.get_mut(world);
+        let asset_server = world.resource::<AssetServer>().clone();
+        let mut image_assets = world.resource_mut::<Assets<Image>>();
 
         let entries = raw_manifest.raw_data.into_iter().map(|raw_item| {
             let id = AsteroidDataId::from_name(&raw_item.name);

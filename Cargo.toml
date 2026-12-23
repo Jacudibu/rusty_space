@@ -7,15 +7,21 @@ edition = "2024"
 members = ["crates/*"]
 
 [workspace.dependencies]
-bevy = { version = "0.17.2", features = ["trace"] }
-bevy_egui = "0.37.0"
+# The default features also contain everything related to 3D, UI and audio, none of which we are using.
+bevy = { version = "0.20", default-features = false, features = ["2d", "trace"] }
+bevy_egui = { version = "0.43", default-features = false, features = [
+    "default_fonts",
+    "manage_clipboard",
+    "open_url",
+    "render",
+] }
 image = "0.25.8"
-hexx = { version = "0.21.0", features = ["serde"] }
-leafwing_manifest = { version = "0.5.0", features = [] }
+hexx = { version = "0.26", features = ["serde"] }
+leafwing_manifest = { version = "0.8", features = [] }
 paste = "1.0.15"
-rand = "0.9.2"
-ron = "0.10.1"
-rstest = "0.26.1"
+rand = "0.10"
+ron = "0.12"
+rstest = "0.29"
 serde = { version = "1.0.228", features = ["derive"] }
 #serde_json = "1.0.145"
 
@@ -37,7 +43,12 @@ universe_loader = { path = "crates/universe_loader" }
 
 [dependencies]
 bevy = { workspace = true }
-bevy_egui = { workspace = true }
+bevy_egui = { version = "0.43", default-features = false, features = [
+    "default_fonts",
+    "manage_clipboard",
+    "open_url",
+    "render",
+] }
 hexx = { workspace = true }
 
 # Internal dependencies

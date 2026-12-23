@@ -56,7 +56,7 @@ fn create_app<M>(
 ) -> Result<App, GameDataError> {
     let mut app = App::new();
     if !cfg!(debug_assertions) {
-        // By default, any error returned by a system crashes the game.
+        // By default, any error returned by a system and any panic within one crashes the game.
         // That's great to notice them during development, but players should be able to keep playing (and saving).
         app.set_error_handler(bevy::ecs::error::error);
     }
@@ -137,18 +137,20 @@ pub fn initialize_data(
 mod test {
     use super::*;
     use bevy::asset::AssetMode;
-    use bevy::ecs::error::{BevyError, DefaultErrorHandler, ErrorContext};
+    use bevy::ecs::error::{BevyError, ErrorContext, FallbackErrorHandler};
     use bevy::log::LogPlugin;
-    use bevy::prelude::{AssetPlugin, Entity, Resource, State, With};
+    use bevy::prelude::{
+        AssetPlugin, Entity, IntoScheduleConfigs, PreUpdate, Query, Resource, State, With,
+    };
     use bevy::render::RenderPlugin;
     use bevy::render::settings::{RenderCreation, WgpuSettings};
     use bevy::time::TimeUpdateStrategy;
     use bevy::window::ExitCondition;
     use bevy::winit::WinitPlugin;
-    use bevy_egui::EguiPrimaryContextPass;
+    use bevy_egui::{EguiContext, EguiInput, EguiPreUpdateSet, EguiPrimaryContextPass, egui};
     use common::components::task_queue::TaskQueue;
     use common::components::{SelectableEntity, Ship};
-    use common::states::ApplicationState;
+    use common::states::{ApplicationState, MouseCursorOverUiState};
     use entity_selection::components::EntityIsSelected;
     use std::time::Duration;
 
@@ -176,10 +178,10 @@ mod test {
                     ..Default::default()
                 })
                 .set(RenderPlugin {
-                    render_creation: RenderCreation::Automatic(WgpuSettings {
+                    render_creation: RenderCreation::Automatic(Box::new(WgpuSettings {
                         backends: None,
                         ..Default::default()
-                    }),
+                    })),
                     ..Default::default()
                 })
                 .set(AssetPlugin {
@@ -190,11 +192,17 @@ mod test {
                 .disable::<LogPlugin>(),
         )
         .unwrap();
-        app.insert_resource(DefaultErrorHandler(panic_unless_window_is_required));
+        app.insert_resource(FallbackErrorHandler(panic_unless_window_is_required));
         app.init_resource::<DrawnUiFrames>();
         app.add_systems(
             EguiPrimaryContextPass,
             |mut frames: ResMut<DrawnUiFrames>| frames.0 += 1,
+        );
+        app.add_systems(
+            PreUpdate,
+            move_pointer
+                .after(EguiPreUpdateSet::ProcessInput)
+                .before(EguiPreUpdateSet::BeginPass),
         );
         app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
             100,
@@ -242,5 +250,45 @@ mod test {
             .count();
         assert!(busy_ships > 0);
         assert!(app.world().resource::<DrawnUiFrames>().0 > 300);
+
+        // Everything is selected, so there has to be a window which displays that.
+        let ui_window = app
+            .world_mut()
+            .query::<&mut EguiContext>()
+            .single_mut(app.world_mut())
+            .unwrap()
+            .get_mut()
+            .memory(|x| x.area_rect(egui::Id::new(Some("Selection Icons and Counts"))))
+            .unwrap();
+        assert_eq!(
+            MouseCursorOverUiState::OverUI,
+            hover(&mut app, ui_window.center())
+        );
+        assert_eq!(
+            MouseCursorOverUiState::NotOverUI,
+            hover(&mut app, ui_window.right_top() + egui::vec2(50.0, -50.0))
+        );
+    }
+
+    /// Moves the mouse to the given position within the UI.
+    fn hover(app: &mut App, position: egui::Pos2) -> MouseCursorOverUiState {
+        app.insert_resource(PointerPosition(position));
+        for _ in 0..3 {
+            app.update();
+        }
+        *app.world()
+            .resource::<State<MouseCursorOverUiState>>()
+            .get()
+    }
+
+    #[derive(Resource)]
+    struct PointerPosition(egui::Pos2);
+
+    fn move_pointer(position: Option<Res<PointerPosition>>, mut inputs: Query<&mut EguiInput>) {
+        if let Some(position) = position {
+            for mut input in &mut inputs {
+                input.events.push(egui::Event::PointerMoved(position.0));
+            }
+        }
     }
 }

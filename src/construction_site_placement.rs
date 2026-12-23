@@ -4,10 +4,10 @@ use bevy::ecs::query::QueryFilter;
 use bevy::input::ButtonInput;
 use bevy::log::warn;
 use bevy::prelude::{
-    AppExtStates, AppGizmoBuilder, BevyError, Commands, Component, Entity, GizmoConfig,
-    GizmoConfigGroup, GizmoLineConfig, GizmoLineStyle, Gizmos, IntoScheduleConfigs, Isometry2d,
-    KeyCode, MouseButton, Name, NextState, OnEnter, OnExit, Or, Query, Reflect, Res, ResMut,
-    Resource, State, States, Transform, Update, Vec2, Visibility, With, Without, in_state,
+    AppExtStates, AppGizmoBuilder, BevyError, Commands, Component, DespawnOnExit, Entity,
+    GizmoConfig, GizmoConfigGroup, GizmoLineConfig, GizmoLineStyle, Gizmos, IntoScheduleConfigs,
+    Isometry2d, KeyCode, MouseButton, Name, NextState, OnEnter, OnExit, Or, Query, Reflect, Res,
+    ResMut, Resource, State, States, Transform, Update, Vec2, Visibility, With, Without, in_state,
 };
 use bevy::sprite::Sprite;
 use common::components::celestials::{Celestial, Planet, Star};
@@ -49,10 +49,7 @@ impl Plugin for ConstructionSitePlacementPlugin {
             OnEnter(ConstructionMode::On),
             spawn_construction_preview_entity,
         );
-        app.add_systems(
-            OnExit(ConstructionMode::On),
-            despawn_construction_preview_entity,
-        );
+        app.add_systems(OnExit(ConstructionMode::On), remove_preview_target_position);
         app.add_systems(
             Update,
             (
@@ -114,6 +111,7 @@ fn spawn_construction_preview_entity(mut commands: Commands, sprites: Res<Sprite
     commands.spawn((
         Name::new("Construction Site Preview"),
         ConstructionSitePreviewEntity {},
+        DespawnOnExit(ConstructionMode::On),
         Sprite {
             image: sprites.station.clone(),
             color: constants::colors::INVALID_PREVIEW_COLOR,
@@ -124,15 +122,7 @@ fn spawn_construction_preview_entity(mut commands: Commands, sprites: Res<Sprite
     commands.insert_resource(PreviewTargetPosition::default());
 }
 
-/// Despawns all entities marked with a [ConstructionSitePreviewEntity]
-fn despawn_construction_preview_entity(
-    mut commands: Commands,
-    query: Query<Entity, With<ConstructionSitePreviewEntity>>,
-) {
-    for x in query.iter() {
-        commands.entity(x).despawn();
-    }
-
+fn remove_preview_target_position(mut commands: Commands) {
     commands.remove_resource::<PreviewTargetPosition>()
 }
 
