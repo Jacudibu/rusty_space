@@ -15,6 +15,7 @@ use common::components::{
     ConstantOrbit, Gate, LocalPlayerFaction, Sector, SectorWithCelestials, Station,
 };
 use common::states::MouseCursorOverUiState;
+use common::stock_planner::StockPlanner;
 use common::types::entity_id_map::{ConstructionSiteIdMap, StationIdMap};
 use common::types::map_layout::MapLayout;
 use common::types::polar_coordinates::PolarCoordinates;
@@ -23,10 +24,7 @@ use common::types::sprite_handles::SpriteHandles;
 use common::{constants, geometry};
 use entity_selection::mouse_cursor::MouseCursor;
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
-use game_data::{
-    ConstructableModuleId, ConstructableModules, ItemManifest, RecipeManifest,
-    SILICA_PRODUCTION_MODULE_ID,
-};
+use game_data::{ConstructableModuleId, ConstructableModules, SILICA_PRODUCTION_MODULE_ID};
 
 /// Plugin for placing new Construction Sites.
 pub struct ConstructionSitePlacementPlugin;
@@ -248,8 +246,7 @@ fn spawn_construction_site_on_mouse_click(
     mut construction_site_id_map: ResMut<ConstructionSiteIdMap>,
     sprites: Res<SpriteHandles>,
     constructable_modules: ConstructableModules,
-    item_manifest: Res<ItemManifest>,
-    recipe_manifest: Res<RecipeManifest>,
+    stock_planner: StockPlanner,
     local_player_faction: Res<LocalPlayerFaction>,
     mouse: Res<ButtonInput<MouseButton>>,
     preview_target: Res<PreviewTargetPosition>,
@@ -277,7 +274,7 @@ fn spawn_construction_site_on_mouse_click(
         planned_modules,
         0.0,
         &constructable_modules,
-        &item_manifest,
+        &stock_planner.items,
     );
     let station_data = StationSpawnData::new(
         "Fancy Station",
@@ -293,8 +290,7 @@ fn spawn_construction_site_on_mouse_click(
         &mut station_id_map,
         &mut construction_site_id_map,
         &sprites,
-        &item_manifest,
-        &recipe_manifest,
+        &stock_planner,
         station_data,
     );
 }

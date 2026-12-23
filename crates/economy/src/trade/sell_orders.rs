@@ -19,6 +19,18 @@ pub struct SellOrderData {
     pub price_setting: PriceSetting,
 }
 
+impl SellOrderData {
+    /// Amount and price depend on the inventory, so they'll need to be [updated](TradeOrder::update) before this can be used.
+    pub fn new(keep_at_least: u32, price_setting: PriceSetting) -> Self {
+        Self {
+            amount: 0,
+            price: 0,
+            keep_at_least,
+            price_setting,
+        }
+    }
+}
+
 impl TradeOrder<SellOrderData> for SellOrders {
     fn orders(&self) -> &HashMap<ItemId, SellOrderData> {
         &self.orders
@@ -38,7 +50,6 @@ impl OrderData for SellOrderData {
         // Prices depend on how much of the space we've reserved for this item is currently filled up.
         let item_capacity = match inventory_element {
             Some(element) if element.reserved_production > 0 => element.reserved_production,
-            Some(element) if element.reserved_buying > 0 => element.reserved_buying,
             Some(element) => element.current + remaining_capacity,
             None => remaining_capacity,
         };

@@ -69,6 +69,7 @@ impl IndividualStationBuilder {
         self
     }
 
+    /// Disables automatic trade orders: This station will only trade the specified items, no matter which modules it has.
     pub fn with_buys(&mut self, buys: Vec<ItemId>) -> &mut Self {
         if self.buy_orders.is_none() {
             self.buy_orders = Some(SerializedBuyOrder { orders: Vec::new() })
@@ -89,6 +90,7 @@ impl IndividualStationBuilder {
         self
     }
 
+    /// Disables automatic trade orders: This station will only trade the specified items, no matter which modules it has.
     pub fn with_sells(&mut self, buys: Vec<ItemId>) -> &mut Self {
         if self.sell_orders.is_none() {
             self.sell_orders = Some(SerializedSellOrder { orders: Vec::new() })

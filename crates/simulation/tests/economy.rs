@@ -3,16 +3,22 @@
 mod helpers;
 
 use bevy::prelude::{App, Entity, Vec2};
+use common::components::ConstructionSite;
 use common::components::production_facility::ProductionFacility;
+use common::components::shipyard::Shipyard;
 use common::components::task_queue::TaskQueue;
 use common::events::task_events::TaskInsertionMode;
-use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
+use common::session_data::ship_configs::{
+    MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
+};
 use common::simulation_transform::SimulationTransform;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::PersistentFactionId;
+use economy::{BuyOrders, PriceSetting, SellOrders, TradeOrder};
 use game_data::{
-    IRON_ORE_ITEM_ID, ItemId, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID,
-    REFINED_METALS_RECIPE_ID,
+    ConstructableModuleId, IRON_ORE_ITEM_ID, ItemId, MOCK_SHIPYARD_MODULE_ID,
+    REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID, REFINED_METALS_RECIPE_ID,
+    SILICA_ITEM_ID, WAFER_ITEM_ID,
 };
 use helpers::*;
 use persistence::data::ShipBehaviorSaveData;
@@ -50,9 +56,7 @@ fn create_economy() -> App {
             5,
             REFINED_METALS_PRODUCTION_MODULE_ID,
             REFINED_METALS_RECIPE_ID,
-        )
-        .with_buys(vec![IRON_ORE_ITEM_ID])
-        .with_sells(vec![REFINED_METALS_ITEM_ID]);
+        );
     universe
         .stations
         .add(
@@ -201,6 +205,139 @@ fn total_planned_by_ships(app: &App, ships: &[Entity], item: ItemId) -> u32 {
         .filter_map(|x| get::<economy::Inventory>(app, *x).get(&item))
         .map(|x| x.planned_incoming + x.planned_selling)
         .sum()
+}
+
+/// Even if nobody is there to trade with them.
+#[test]
+fn stations_start_producing_whatever_they_have_materials_for() {
+    let mut universe = create_test_app();
+    universe.sectors.add(LEFT_SECTOR);
+    universe
+        .stations
+        .add(left(0.0, 0.0), "Forge", PersistentFactionId::next())
+        .with_production(
+            2,
+            REFINED_METALS_PRODUCTION_MODULE_ID,
+            REFINED_METALS_RECIPE_ID,
+        );
+    let mut app = universe.build();
+    let forge = find_by_name(&mut app, "Forge");
+    let metals_before = stored(&app, forge, REFINED_METALS_ITEM_ID);
+
+    run_until(&mut app, 210, "two production runs", |app| {
+        stored(app, forge, REFINED_METALS_ITEM_ID) == metals_before + 2 * 13
+    });
+}
+
+/// A station with nothing but a construction site, and everything it takes to turn that into a running business.
+fn create_construction_economy(modules: Vec<ConstructableModuleId>) -> App {
+    let mut universe = create_test_app();
+    universe.sectors.add(LEFT_SECTOR);
+    let faction = PersistentFactionId::next();
+    universe
+        .stations
+        .add(left(0.0, 150.0), "Mine", faction)
+        .with_sells(vec![IRON_ORE_ITEM_ID]);
+    universe
+        .stations
+        .add(left(0.0, -150.0), "Consumer", faction)
+        .with_buys(vec![REFINED_METALS_ITEM_ID]);
+    universe
+        .stations
+        .add(left(150.0, 0.0), "New Station", faction)
+        .with_construction_site(modules, 0.0);
+
+    universe.add_ship(
+        MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
+        left(100.0, 0.0),
+        "Builder",
+        ShipBehaviorSaveData::AutoConstruct,
+    );
+    for i in 0..3 {
+        universe.add_ship(
+            MOCK_TRANSPORT_SHIP_CONFIG_ID,
+            left(i as f32 * 10.0, 0.0),
+            &format!("Ship {i}"),
+            ShipBehaviorSaveData::AutoTrade,
+        );
+    }
+    universe.build()
+}
+
+#[test]
+fn newly_built_stations_run_their_own_business() {
+    let mut app = create_construction_economy(vec![ConstructableModuleId::ProductionModule(
+        REFINED_METALS_PRODUCTION_MODULE_ID,
+    )]);
+    let station = find_by_name(&mut app, "New Station");
+    let consumer = find_by_name(&mut app, "Consumer");
+    let consumer_stock_before = stored(&app, consumer, REFINED_METALS_ITEM_ID);
+    assert!(get::<BuyOrders>(&app, station).is_empty());
+    assert!(get::<SellOrders>(&app, station).is_empty());
+
+    // Prices start out high for as long as there's not much in stock, so this avoids waiting for them to drop.
+    let mut consumer_orders = app.world_mut().get_mut::<BuyOrders>(consumer).unwrap();
+    let order = consumer_orders.orders.get_mut(&REFINED_METALS_ITEM_ID);
+    let order = order.unwrap();
+    order.price_setting = PriceSetting::Fixed(10_000);
+    order.price = 10_000;
+
+    run_until(&mut app, 20_000, "the station to be built", |app| {
+        app.world().get::<ProductionFacility>(station).is_some()
+    });
+    run_ticks(&mut app, 1);
+    let buys = get::<BuyOrders>(&app, station).orders();
+    assert_eq!(1, buys.len());
+    assert!(buys[&IRON_ORE_ITEM_ID].amount > 0);
+    let sells = get::<SellOrders>(&app, station).orders();
+    assert_eq!(1, sells.len());
+    assert!(sells.contains_key(&REFINED_METALS_ITEM_ID));
+
+    run_until(&mut app, 20_000, "ore to be delivered", |app| {
+        stored(app, station, IRON_ORE_ITEM_ID) > 0
+    });
+    run_until(&mut app, 20_000, "metals to be produced", |app| {
+        stored(app, station, REFINED_METALS_ITEM_ID) > 0
+    });
+    run_until(&mut app, 20_000, "metals to be sold", |app| {
+        stored(app, consumer, REFINED_METALS_ITEM_ID) > consumer_stock_before
+    });
+}
+
+/// Shipyards are neither producing nor consuming anything regularly, but the metals they require are produced on their own.
+#[test]
+fn additional_modules_update_the_orders() {
+    let mut app = create_construction_economy(vec![
+        ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_ID),
+        ConstructableModuleId::ShipyardModule(MOCK_SHIPYARD_MODULE_ID),
+    ]);
+    let station = find_by_name(&mut app, "New Station");
+    let site = single::<ConstructionSite>(&mut app);
+    for item in [REFINED_METALS_ITEM_ID, WAFER_ITEM_ID, SILICA_ITEM_ID] {
+        give(&mut app, site, item, 1000);
+    }
+
+    run_until(&mut app, 20_000, "the first module", |app| {
+        app.world().get::<ProductionFacility>(station).is_some()
+    });
+    let ore_before = get::<BuyOrders>(&app, station).orders()[&IRON_ORE_ITEM_ID].buy_up_to;
+    run_until(&mut app, 20_000, "the second module", |app| {
+        app.world().get::<Shipyard>(station).is_some()
+    });
+
+    let buys = get::<BuyOrders>(&app, station).orders();
+    assert_eq!(2, buys.len());
+    assert!(buys.contains_key(&WAFER_ITEM_ID));
+    assert_eq!(
+        ore_before * 2 / 3,
+        buys[&IRON_ORE_ITEM_ID].buy_up_to,
+        "The storage is now shared by three instead of two items"
+    );
+    let metals = &get::<SellOrders>(&app, station).orders()[&REFINED_METALS_ITEM_ID];
+    assert!(
+        metals.keep_at_least > 0,
+        "The shipyard needs some of the metals"
+    );
 }
 
 /// The outcome of a tick may never depend on thread timings, as multiplayer would be impossible otherwise.

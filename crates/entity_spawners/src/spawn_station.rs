@@ -6,12 +6,13 @@ use bevy::sprite::Anchor;
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::{
-    ConstantOrbit, ConstructionSite, ConstructionSiteStatus, DockingBay, Owner, Sector,
-    SectorWithCelestials, SelectableEntity, Station,
+    AutomaticTradeOrders, ConstantOrbit, ConstructionSite, ConstructionSiteStatus, DockingBay,
+    Owner, Sector, SectorWithCelestials, SelectableEntity, Station,
 };
 use common::constants;
 use common::simulation_transform::SimulationScale;
 use common::simulation_transform::SimulationTransform;
+use common::stock_planner::StockPlanner;
 use common::types::celestial_mass::CelestialMass;
 use common::types::entity_id_map::{ConstructionSiteIdMap, StationIdMap};
 use common::types::entity_wrappers::{ConstructionSiteEntity, StationEntity};
@@ -22,10 +23,8 @@ use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_position::SectorPosition;
 use common::types::sprite_handles::SpriteHandles;
 use economy::PriceSetting;
-use economy::{BuyOrderData, BuyOrders, Inventory, SellOrders};
-use game_data::{
-    ConstructableModuleId, ConstructableModules, ItemId, ItemManifest, RecipeManifest,
-};
+use economy::{BuyOrderData, BuyOrders, Inventory, StockPlan, StockUsage};
+use game_data::{ConstructableModuleId, ConstructableModules, ItemId, ItemManifest};
 use std::ops::Not;
 
 /// Spawn Data for new Stations.
@@ -40,10 +39,8 @@ pub struct StationSpawnData {
     pub construction_site: Option<ConstructionSiteSpawnData>,
     /// The storage capacity of this station.
     pub inventory_size: u32,
-    /// Buy data for this Station.
-    pub buys: Vec<ItemId>,
-    /// Sell data for this Station.
-    pub sells: Vec<ItemId>,
+    /// What this station should trade. If there's nothing specified, that depends on the modules it consists of.
+    pub manual_trades: Option<StockPlan>,
     /// Production data for this Station.
     pub production: Option<ProductionFacility>,
     /// The shipyard component for this station.
@@ -68,8 +65,7 @@ impl StationSpawnData {
             sector_position,
             construction_site: construction_site.into(),
             inventory_size,
-            buys: Default::default(),
-            sells: Default::default(),
+            manual_trades: Default::default(),
             production: Default::default(),
             shipyard: Default::default(),
         }
@@ -191,16 +187,23 @@ pub fn spawn_station(
     station_id_map: &mut StationIdMap,
     construction_site_id_map: &mut ConstructionSiteIdMap,
     sprites: &SpriteHandles,
-    item_manifest: &ItemManifest,
-    recipe_manifest: &RecipeManifest,
+    stock_planner: &StockPlanner,
     data: StationSpawnData,
 ) -> StationEntity {
     let (mut sector, sector_with_celestials) = sector_query
         .get_mut(data.sector_position.sector.into())
         .unwrap();
 
+    let has_manual_trades = data.manual_trades.is_some();
+    let stock_plan = data.manual_trades.unwrap_or_else(|| {
+        stock_planner.create_plan(data.production.as_ref(), data.shipyard.as_ref())
+    });
+
     // TODO: Station Icon should be part of spawn data
-    let icon_sprite = match data.sells.first() {
+    let sold_item = stock_plan
+        .items()
+        .find(|(_, usage)| matches!(usage, StockUsage::Sell | StockUsage::SellSurplus));
+    let icon_sprite = match sold_item {
         None => {
             if data.shipyard.is_some() {
                 sprites.icon_ship.clone()
@@ -208,7 +211,7 @@ pub fn spawn_station(
                 sprites.icon_unknown.clone()
             }
         }
-        Some(item) => item_manifest.get_by_ref(item).unwrap().icon.clone(),
+        Some((item, _)) => stock_planner.items[item].icon.clone(),
     };
 
     let simulation_transform = SimulationTransform::from_translation(
@@ -262,96 +265,18 @@ pub fn spawn_station(
     entity_commands.add_child(icon_entity);
     entity_commands.insert(Station::new(data.id, construction_site));
 
-    let buy_sell_and_production_count = {
-        // This doesn't yet account for duplicates in case we ever want to copy this somewhere after the mock-data era is over
-        // (so items which are produced, sold *and* purchased will count twice or thrice)
-        let mut buy_sell_and_production_count = (data.buys.len() + data.sells.len()) as u32;
-        if let Some(production) = &data.production {
-            for (_, module) in &production.modules {
-                for element in &module.queued_recipes {
-                    let recipe = recipe_manifest.get_by_ref(&element.recipe).unwrap();
-                    buy_sell_and_production_count += recipe.output.len() as u32;
-                }
-            }
-        }
-
-        buy_sell_and_production_count
-    };
-
     let mut inventory = Inventory::new(data.inventory_size);
 
-    let fill_ratio = 2;
     // TODO: Remove mock data
-    for sold_item in &data.sells {
-        inventory.add_item(
-            *sold_item,
-            data.inventory_size
-                / buy_sell_and_production_count
-                / item_manifest.get_by_ref(sold_item).unwrap().size
-                / fill_ratio,
-            item_manifest,
-        )
+    for (item, _) in stock_plan.items() {
+        let share = stock_plan.storage_share(&item, data.inventory_size, &stock_planner.items);
+        inventory.add_item(item, share / 2, &stock_planner.items);
     }
 
-    // TODO: Remove mock data
-    for purchased_item in &data.buys {
-        inventory.add_item(
-            *purchased_item,
-            data.inventory_size
-                / buy_sell_and_production_count
-                / item_manifest.get_by_ref(purchased_item).unwrap().size
-                / fill_ratio,
-            item_manifest,
-        )
-    }
-
-    // Reserve storage space for products
-    if let Some(production) = &data.production {
-        for (_, module) in &production.modules {
-            for element in &module.queued_recipes {
-                let recipe = recipe_manifest.get_by_ref(&element.recipe).unwrap();
-                // TODO: This probably doesn't work once we have something with multiple recipes
-                for x in &recipe.output {
-                    let item = item_manifest.get_by_ref(&x.item_id).unwrap();
-                    let amount = data.inventory_size / buy_sell_and_production_count / item.size;
-
-                    inventory.add_production_reservation(&x.item_id, amount, item_manifest);
-                }
-            }
-        }
-    }
-
-    if !data.buys.is_empty() {
-        entity_commands.insert(BuyOrders::mock(
-            &data
-                .buys
-                .iter()
-                .map(|x| item_manifest.get_by_ref(x).unwrap())
-                .collect::<Vec<_>>(),
-            &data
-                .sells
-                .iter()
-                .map(|x| item_manifest.get_by_ref(x).unwrap())
-                .collect::<Vec<_>>(),
-            data.inventory_size,
-        ));
-    }
-    if !data.sells.is_empty() {
-        entity_commands.insert(SellOrders::mock(
-            &data
-                .buys
-                .iter()
-                .map(|x| item_manifest.get_by_ref(x).unwrap())
-                .collect::<Vec<_>>(),
-            &data
-                .sells
-                .iter()
-                .map(|x| item_manifest.get_by_ref(x).unwrap())
-                .collect::<Vec<_>>(),
-            data.inventory_size,
-            &mut inventory,
-            item_manifest,
-        ));
+    let (buy_orders, sell_orders) = stock_plan.apply(&mut inventory, &stock_planner.items);
+    entity_commands.insert((buy_orders, sell_orders));
+    if !has_manual_trades {
+        entity_commands.insert(AutomaticTradeOrders);
     }
 
     if let Some(production) = data.production {

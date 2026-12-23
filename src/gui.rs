@@ -450,7 +450,7 @@ fn list_selection_details(
                                 amount.current,
                                 amount.planned_incoming,
                                 amount.planned_selling,
-                                amount.reserved()
+                                amount.reserved_production
                             ));
                         }
                     }

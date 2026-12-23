@@ -4,6 +4,7 @@ use bevy::log::error;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{Component, warn};
 use game_data::{ItemId, ItemManifest, RecipeData};
+use std::collections::BTreeMap;
 
 /// A component for storing all kinds of items.
 #[derive(Component)]
@@ -35,6 +36,12 @@ impl Inventory {
     #[inline]
     pub fn inventory(&self) -> &HashMap<ItemId, InventoryElement> {
         &self.inventory
+    }
+
+    /// The total amount of storage space, no matter whether it's in use.
+    #[inline]
+    pub fn capacity(&self) -> u32 {
+        self.capacity
     }
 
     /// The space taken up by stored items, incoming items and storage reservations.
@@ -183,28 +190,26 @@ impl Inventory {
         self.inventory.get(item_id).map_or(0, |x| x.total)
     }
 
-    /// Permanently reserves additional storage space for something that's produced by the owner of this inventory.
-    pub fn add_production_reservation(
+    /// Permanently reserves storage space for everything that's produced by the owner of this inventory.
+    /// Replaces all previous reservations.
+    pub fn set_production_reservations(
         &mut self,
-        item_id: &ItemId,
-        amount: u32,
+        reservations: &BTreeMap<ItemId, u32>,
         item_manifest: &ItemManifest,
     ) {
-        self.modify(*item_id, item_manifest, |element| {
-            element.reserved_production += amount
-        });
-    }
+        let outdated: Vec<ItemId> = self
+            .inventory
+            .iter()
+            .filter(|(id, x)| x.reserved_production > 0 && !reservations.contains_key(*id))
+            .map(|(id, _)| *id)
+            .collect();
+        for item_id in outdated {
+            self.modify(item_id, item_manifest, |x| x.reserved_production = 0);
+        }
 
-    /// Permanently reserves additional storage space for something that's traded by the owner of this inventory.
-    pub fn add_purchase_reservation(
-        &mut self,
-        item_id: &ItemId,
-        amount: u32,
-        item_manifest: &ItemManifest,
-    ) {
-        self.modify(*item_id, item_manifest, |element| {
-            element.reserved_buying += amount
-        });
+        for (item_id, amount) in reservations {
+            self.modify(*item_id, item_manifest, |x| x.reserved_production = *amount);
+        }
     }
 
     /// Adds an item to the inventory, creating a new entry if one didn't already exist.
@@ -271,51 +276,9 @@ impl Inventory {
 #[cfg(test)]
 mod test {
     use super::*;
-    use bevy::MinimalPlugins;
-    use bevy::app::App;
-    use bevy::prelude::{AssetApp, AssetPlugin, Image};
-    use game_data::create_id_constants;
-    use game_data::{RawItemData, RawItemManifest, RecipeElement, RecipeId};
-    use leafwing_manifest::manifest::Manifest;
-    use rstest::{fixture, rstest};
-
-    create_id_constants!(ItemId, ITEM_WITH_SIZE_1);
-    create_id_constants!(ItemId, ITEM_WITH_SIZE_2);
-    create_id_constants!(ItemId, ITEM_WITH_SIZE_25);
-    create_id_constants!(ItemId, ITEM_WITH_SIZE_26);
-
-    fn create_item(name: &str, size: u32) -> RawItemData {
-        RawItemData {
-            name: name.into(),
-            icon: Default::default(),
-            price_min: 10,
-            price_max: 20,
-            size,
-        }
-    }
-
-    #[fixture]
-    #[once]
-    fn item_manifest() -> ItemManifest {
-        let mut app = App::new();
-        app.add_plugins(MinimalPlugins);
-        app.add_plugins(AssetPlugin::default());
-        app.init_asset::<Image>();
-
-        let world = app.world_mut();
-        ItemManifest::from_raw_manifest(
-            RawItemManifest {
-                items: vec![
-                    create_item(ITEM_WITH_SIZE_1_NAME, 1),
-                    create_item(ITEM_WITH_SIZE_2_NAME, 2),
-                    create_item(ITEM_WITH_SIZE_25_NAME, 25),
-                    create_item(ITEM_WITH_SIZE_26_NAME, 26),
-                ],
-            },
-            world,
-        )
-        .unwrap()
-    }
+    use crate::test_helpers::*;
+    use game_data::{RecipeElement, RecipeId};
+    use rstest::rstest;
 
     #[rstest]
     fn add_item(item_manifest: &ItemManifest) {
@@ -382,7 +345,7 @@ mod test {
     #[rstest]
     fn stored_items_fill_up_their_reservation(item_manifest: &ItemManifest) {
         let mut inventory = Inventory::new(25);
-        inventory.add_production_reservation(&ITEM_WITH_SIZE_2_ID, 10, item_manifest);
+        inventory.set_production_reservations(&[(ITEM_WITH_SIZE_2_ID, 10)].into(), item_manifest);
         assert_eq!(20, inventory.total_used_space());
         assert_eq!(
             5,
@@ -405,7 +368,7 @@ mod test {
     fn yields_may_not_exceed_their_reservation(item_manifest: &ItemManifest) {
         let recipe = recipe(ITEM_WITH_SIZE_2_ID, 5);
         let mut inventory = Inventory::new(1000);
-        inventory.add_production_reservation(&ITEM_WITH_SIZE_2_ID, 9, item_manifest);
+        inventory.set_production_reservations(&[(ITEM_WITH_SIZE_2_ID, 9)].into(), item_manifest);
 
         assert!(inventory.has_enough_storage_for_yields(&recipe, item_manifest));
         inventory.reserve_storage_space_for_production_yield(&recipe, item_manifest);

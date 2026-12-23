@@ -11,9 +11,6 @@ pub struct InventoryElement {
     /// Amount of items which are right now getting delivered to this inventory, either by production runs or ships.
     pub planned_incoming: u32,
 
-    /// Reserved inventory space by WTB orders. Technically duplicates data inside buy orders, but is useful to have here in order to quickly calculate capacity requirements.
-    pub reserved_buying: u32,
-
     /// Permanently reserved space for goods which are produced by this entity.
     pub reserved_production: u32,
 
@@ -57,17 +54,11 @@ impl InventoryElement {
         self.current - self.planned_selling
     }
 
-    /// Returns the highest amount of space that's reserved for this item.
-    #[inline]
-    pub fn reserved(&self) -> u32 {
-        self.reserved_buying.max(self.reserved_production)
-    }
-
     /// The amount of storage space (in items) that's blocked by this item.
     /// Stored and incoming items fill up the space that's reserved for them before they need any additional space.
     #[inline]
     pub fn occupied(&self) -> u32 {
-        (self.current + self.planned_incoming).max(self.reserved())
+        (self.current + self.planned_incoming).max(self.reserved_production)
     }
 
     /// How many additional items would fit into the space that's reserved for this item.

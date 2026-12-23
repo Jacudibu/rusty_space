@@ -3,7 +3,7 @@ use crate::production::production_started_event::ProductionStartedEvent;
 use crate::production::update_orders::update_orders;
 use bevy::ecs::entity::EntityHashSet;
 use bevy::log::error;
-use bevy::prelude::{Entity, MessageReader, MessageWriter, Or, Query, Res, With};
+use bevy::prelude::{Added, Entity, MessageReader, MessageWriter, Or, Query, Res, With};
 use common::components::production_facility::{ProductionFacility, RunningProductionQueueElement};
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard};
 use common::events::InventoryUpdateForProductionMessage;
@@ -11,6 +11,17 @@ use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
 use economy::{BuyOrders, Inventory, SellOrders};
 use game_data::{ItemManifest, RecipeElement, RecipeManifest};
+
+/// Nobody might ever touch the inventory of a new station, yet it could already contain everything that's needed.
+#[allow(clippy::type_complexity)]
+pub fn start_production_in_new_facilities(
+    new_facilities: Query<Entity, Or<(Added<ProductionFacility>, Added<Shipyard>)>>,
+    mut inventory_update_writer: MessageWriter<InventoryUpdateForProductionMessage>,
+) {
+    for entity in &new_facilities {
+        inventory_update_writer.write(InventoryUpdateForProductionMessage::new(entity));
+    }
+}
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn handle_inventory_updates(

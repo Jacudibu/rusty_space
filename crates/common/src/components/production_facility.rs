@@ -1,7 +1,7 @@
 use crate::simulation_time::SimulationTimestamp;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::Component;
-use game_data::{ProductionModuleId, RecipeId};
+use game_data::{ProductionModuleData, ProductionModuleId, RecipeId};
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
@@ -25,11 +25,19 @@ pub struct ProductionModule {
     pub running_recipes: BinaryHeap<RunningProductionQueueElement>,
 }
 
-impl Default for ProductionModule {
-    fn default() -> Self {
+impl ProductionModule {
+    /// Creates a single module that's going to keep on producing all the recipes it supports.
+    pub fn new(definition: &ProductionModuleData) -> Self {
         Self {
             amount: 1,
-            queued_recipes: Default::default(),
+            queued_recipes: definition
+                .available_recipes
+                .iter()
+                .map(|recipe| ProductionQueueElement {
+                    recipe: *recipe,
+                    is_repeating: true,
+                })
+                .collect(),
             running_recipes: Default::default(),
         }
     }

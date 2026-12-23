@@ -6470,6 +6470,7 @@ dependencies = [
  "bevy",
  "bevy_egui",
  "common",
+ "economy",
  "entity_spawners",
  "game_data",
  "persistence",

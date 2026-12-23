@@ -1,4 +1,5 @@
 mod asteroid;
+mod automatic_trade_orders;
 pub mod celestials;
 mod constant_orbit;
 pub mod constant_velocity;
@@ -23,7 +24,7 @@ pub mod task_kind;
 pub mod task_queue;
 
 pub use {
-    asteroid::*, constant_orbit::*, construction_site::*, docking_bay::*, engine::Engine, gate::*,
-    gate_connection::*, is_docked::*, owner::*, sector::*, selectable_entity::*, ship::*,
-    ship_subcomponents::*, station::*,
+    asteroid::*, automatic_trade_orders::*, constant_orbit::*, construction_site::*,
+    docking_bay::*, engine::Engine, gate::*, gate_connection::*, is_docked::*, owner::*, sector::*,
+    selectable_entity::*, ship::*, ship_subcomponents::*, station::*,
 };

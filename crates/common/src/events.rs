@@ -1,6 +1,8 @@
 pub mod asteroid_was_fully_mined_event;
 mod inventory_update_for_production_message;
+mod station_modules_changed_message;
 pub use inventory_update_for_production_message::InventoryUpdateForProductionMessage;
+pub use station_modules_changed_message::StationModulesChangedMessage;
 
 pub mod send_signal_event;
 pub mod task_events;

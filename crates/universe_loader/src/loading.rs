@@ -9,6 +9,7 @@ use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard, ShipyardModule};
 use common::components::{Sector, SectorWithCelestials};
 use common::session_data::ShipConfigurationManifest;
+use common::stock_planner::StockPlanner;
 use common::types::auto_mine_state::AutoMineState;
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_id_map::{
@@ -18,14 +19,12 @@ use common::types::entity_id_map::{
 use common::types::map_layout::MapLayout;
 use common::types::sector_position::SectorPosition;
 use common::types::sprite_handles::SpriteHandles;
+use economy::StockPlan;
 use entity_spawners::spawn_gates::spawn_gate_pair;
 use entity_spawners::spawn_sector::spawn_sector;
 use entity_spawners::spawn_ship::spawn_ship;
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
-use game_data::{
-    AsteroidManifest, ConstructableModules, ItemManifest, ProductionModuleId, RecipeManifest,
-    ShipyardModuleId,
-};
+use game_data::{AsteroidManifest, ConstructableModules, ProductionModuleId, ShipyardModuleId};
 use persistence::data::{
     ActiveShipyardOrderSaveData, AutoMineStateSaveData, GatePairSaveData, ProductionModuleSaveData,
     ProductionSaveData, SaveDataCollection, SectorSaveData, ShipBehaviorSaveData, ShipSaveData,
@@ -111,8 +110,7 @@ pub(crate) struct SpawnAllStationsArgs<'w, 's> {
     sprites: Res<'w, SpriteHandles>,
     sectors: Query<'w, 's, (&'static mut Sector, Option<&'static SectorWithCelestials>)>,
     sector_id_map: Res<'w, SectorIdMap>,
-    items: Res<'w, ItemManifest>,
-    recipes: Res<'w, RecipeManifest>,
+    stock_planner: StockPlanner<'w>,
     constructable_modules: ConstructableModules<'w>,
 
     station_id_map: ResMut<'w, StationIdMap>,
@@ -137,14 +135,11 @@ pub(crate) fn spawn_all_stations(
         .unwrap();
 
     // TODO: All custom trade data is lost right now
-    let buys = next
-        .buy_orders
-        .clone()
-        .map_or_else(Vec::new, |x| x.orders.iter().map(|x| x.item_id).collect());
-    let sells = next
-        .sell_orders
-        .clone()
-        .map_or_else(Vec::new, |x| x.orders.iter().map(|x| x.item_id).collect());
+    let manual_trades = (next.buy_orders.is_some() || next.sell_orders.is_some()).then(|| {
+        let buys = next.buy_orders.iter().flat_map(|x| &x.orders);
+        let sells = next.sell_orders.iter().flat_map(|x| &x.orders);
+        StockPlan::from_trades(buys.map(|x| x.item_id), sells.map(|x| x.item_id))
+    });
 
     let production = next
         .production_modules
@@ -163,14 +158,13 @@ pub(crate) fn spawn_all_stations(
         inventory_size: next.inventory_size,
         shipyard,
         production,
-        buys,
-        sells,
+        manual_trades,
         construction_site: next.construction_site.clone().map(|x| {
             ConstructionSiteSpawnData::new(
                 x.queue,
                 x.current_progress,
                 &args.constructable_modules,
-                &args.items,
+                &args.stock_planner.items,
             )
         }),
     };
@@ -181,8 +175,7 @@ pub(crate) fn spawn_all_stations(
         &mut args.station_id_map,
         &mut args.construction_site_id_map,
         &args.sprites,
-        &args.items,
-        &args.recipes,
+        &args.stock_planner,
         next,
     );
 }

@@ -19,6 +19,18 @@ pub struct BuyOrderData {
     pub price_setting: PriceSetting,
 }
 
+impl BuyOrderData {
+    /// Amount and price depend on the inventory, so they'll need to be [updated](TradeOrder::update) before this can be used.
+    pub fn new(buy_up_to: u32, price_setting: PriceSetting) -> Self {
+        Self {
+            amount: 0,
+            price: 0,
+            buy_up_to,
+            price_setting,
+        }
+    }
+}
+
 impl TradeOrder<BuyOrderData> for BuyOrders {
     fn orders(&self) -> &HashMap<ItemId, BuyOrderData> {
         &self.orders

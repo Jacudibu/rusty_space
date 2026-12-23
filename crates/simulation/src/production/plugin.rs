@@ -16,6 +16,7 @@ impl Plugin for ProductionPlugin {
                 FixedUpdate,
                 (
                     production_runner::check_if_production_is_finished_and_start_new_one,
+                    inventory_update_event::start_production_in_new_facilities,
                     inventory_update_event::handle_inventory_updates,
                     production_started_event::on_production_started,
                 )
