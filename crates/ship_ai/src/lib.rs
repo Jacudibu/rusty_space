@@ -6,6 +6,8 @@ mod task_kind_extension;
 mod task_lifecycle;
 mod task_plan;
 mod tasks;
+#[cfg(test)]
+mod test_helpers;
 mod utility;
 
 pub use plugin::ShipAiPlugin;

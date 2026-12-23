@@ -59,6 +59,7 @@ fn move_next_to(target: impl Into<TypedEntity>) -> TaskKind {
 #[cfg(test)]
 mod test {
     use crate::tasks::apply_next_task;
+    use crate::test_helpers::*;
     use bevy::app::App;
     use bevy::ecs::system::RunSystemOnce;
     use bevy::prelude::{BevyError, Commands, Query};
@@ -66,7 +67,9 @@ mod test {
     use common::components::task_queue::TaskQueue;
     use common::events::task_events::AllTaskStartedMessageWriters;
     use common::types::entity_wrappers::TypedEntity;
-    use common::types::ship_tasks::{MoveToEntity, Undock};
+    use common::types::ship_tasks::{
+        AwaitingSignal, MoveToEntity, RequestAccess, RequestAccessGoal, Undock, UseGate,
+    };
     use std::collections::VecDeque;
 
     fn apply_task_queue(task_queue: TaskQueue) -> Result<TaskQueue, BevyError> {
@@ -155,5 +158,29 @@ mod test {
             Some(TaskKind::MoveToEntity { .. })
         ));
         Ok(())
+    }
+
+    /// These only ever make sense as a part of something else.
+    #[test]
+    fn internal_tasks_can_not_be_requested() {
+        let (mut app, station, [ship]) = create_app_with_station();
+        let target = TypedEntity::Station(station.into());
+        let goal = RequestAccessGoal::Undocking;
+        let sector = sector_of(&app, ship);
+
+        let tasks = [
+            plan(&mut app, ship, AwaitingSignal { from: target, goal }),
+            plan(&mut app, ship, RequestAccess { target, goal }),
+            plan(
+                &mut app,
+                ship,
+                Undock {
+                    start_position: None,
+                    from: target,
+                },
+            ),
+            plan(&mut app, ship, UseGate::new(station.into(), sector.into())),
+        ];
+        assert!(tasks.iter().all(|x| x.is_empty()), "{tasks:?}");
     }
 }

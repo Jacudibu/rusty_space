@@ -3,15 +3,20 @@ use bevy::asset::{AssetApp, AssetPlugin};
 use bevy::image::Image;
 use bevy::prelude::{App, AppExtStates, Resource, State};
 use bevy::state::app::StatesPlugin;
-use bevy::time::TimePlugin;
+use bevy::time::{TimePlugin, TimeUpdateStrategy};
 use common::CommonPlugin;
-use common::session_data::SessionData;
+use common::constants;
+use common::session_data::{SessionData, ShipConfigId};
 use common::states::ApplicationState;
 use common::types::entity_id_map::{FactionIdMap, PlayerIdMap};
+use common::types::local_hex_position::LocalHexPosition;
+use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::precomputed_orbit_directions::PrecomputedOrbitDirections;
 use common::types::sprite_handles::SpriteHandles;
 use game_data::GameData;
+use persistence::data::ShipBehaviorSaveData;
 use std::path::Path;
+use std::time::Duration;
 use universe_builder::gate_builder::GatePairBuilder;
 use universe_builder::sector_builder::SectorBuilder;
 use universe_builder::ship_builder::ShipBuilder;
@@ -52,6 +57,34 @@ impl TestApp {
     pub fn gate_pairs(mut self, gate_pairs: GatePairBuilder) -> Self {
         self.gate_pairs = gate_pairs;
         self
+    }
+
+    /// Adds a single ship which isn't rotated and belongs to its own faction.
+    pub fn add_ship(
+        &mut self,
+        config: ShipConfigId,
+        position: LocalHexPosition,
+        name: &str,
+        behavior: ShipBehaviorSaveData,
+    ) {
+        self.ships.add(
+            config,
+            position,
+            0.0,
+            name,
+            behavior,
+            PersistentFactionId::next(),
+        );
+    }
+
+    /// Every [App::update] will execute exactly one simulation tick, no matter how much time has actually passed.
+    pub fn with_one_tick_per_update(self) -> Self {
+        // Loading already advances the time, so doing this any later would result in a random amount of ticks.
+        self.with_setup(|app| {
+            app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+                1.0 / constants::TICKS_PER_SECOND,
+            )));
+        })
     }
 
     /// Registers a function which will be executed once everything required by the simulation has been set up,

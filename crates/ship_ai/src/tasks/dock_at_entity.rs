@@ -149,3 +149,142 @@ impl TaskLifecycle for DockAtEntity {
         super::entity_position(all_transforms, self.target)
     }
 }
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::test_helpers::*;
+    use bevy::prelude::App;
+    use common::types::entity_wrappers::TypedEntity;
+    use common::types::ship_tasks::RequestAccessGoal;
+
+    fn dock_at(station: Entity) -> DockAtEntity {
+        DockAtEntity {
+            target: TypedEntity::Station(station.into()),
+        }
+    }
+
+    fn scale(app: &App, ship: Entity) -> f32 {
+        get::<SimulationScale>(app, ship).scale
+    }
+
+    #[test]
+    fn creation_adds_everything_that_is_necessary_to_dock() {
+        let (mut app, station, [ship]) = create_app_with_station();
+
+        assert_eq!(
+            vec!["MoveToEntity", "RequestAccess", "DockAtEntity"],
+            plan(&mut app, ship, dock_at(station))
+        );
+    }
+
+    #[test]
+    fn creation_does_nothing_if_already_docked() {
+        let (mut app, station, [ship]) = create_app_with_station();
+        dock(&mut app, ship, station);
+
+        assert!(plan(&mut app, ship, dock_at(station)).is_empty());
+        assert!(app.world().get::<IsDocked>(ship).is_some());
+    }
+
+    #[test]
+    fn creation_fails_if_the_target_does_not_exist() {
+        let (mut app, station, [ship]) = create_app_with_station();
+        app.world_mut().entity_mut(station).despawn();
+
+        assert!(plan(&mut app, ship, dock_at(station)).is_empty());
+    }
+
+    #[test]
+    fn ships_vanish_inside_the_station() {
+        let (mut app, station, [ship]) = create_app_with_station();
+        execute(&mut app, ship, [dock_at(station).into()]);
+
+        let mut previous_scale = 1.0;
+        run_while_executing::<DockAtEntity>(&mut app, ship, |app| {
+            assert_eq!(Visibility::Inherited, *get::<Visibility>(app, ship));
+            assert!(app.world().get::<IsDocked>(ship).is_none());
+            assert!(scale(app, ship) <= previous_scale);
+            previous_scale = scale(app, ship);
+        });
+
+        assert!(is_idle(&app, ship));
+        assert_eq!(0.0, scale(&app, ship));
+        assert_eq!(Visibility::Hidden, *get::<Visibility>(&app, ship));
+        assert_eq!(0.0, get::<ShipVelocity>(&app, ship).forward);
+        assert!(get::<IsDocked>(&app, ship).at == TypedEntity::Station(station.into()));
+        assert!(
+            get::<DockingBay>(&app, station)
+                .docked()
+                .contains(&ShipEntity::from(ship))
+        );
+    }
+
+    #[test]
+    fn completion_makes_room_for_the_next_ship() {
+        let goal = RequestAccessGoal::Docking;
+        let (mut app, station, [first, second]) = create_app_with_station();
+        limit_access_to_one_ship(&mut app, station);
+        assert!(request_access(&mut app, first, station, goal));
+        wait_for_access(&mut app, second, station, goal);
+
+        execute(&mut app, first, [dock_at(station).into()]);
+        run_until(&mut app, 1000, "the ship to dock", |app| {
+            let is_docked = app.world().get::<IsDocked>(first).is_some();
+            assert!(is_docked || !is_idle(app, second));
+            is_docked
+        });
+        run_ticks(&mut app, 2);
+
+        assert!(is_idle(&app, second));
+    }
+
+    #[test]
+    fn can_not_be_cancelled_while_active() {
+        let (mut app, station, [ship]) = create_app_with_station();
+        execute(&mut app, ship, [dock_at(station).into(), wait(ship)]);
+
+        cancel(&mut app, ship);
+        assert_eq!(
+            vec!["DockAtEntity", "AwaitingSignal"],
+            planned_tasks(&app, ship)
+        );
+    }
+
+    #[test]
+    fn aborting_reverts_everything() {
+        let goal = RequestAccessGoal::Docking;
+        let (mut app, station, [first, second]) = create_app_with_station();
+        limit_access_to_one_ship(&mut app, station);
+        assert!(request_access(&mut app, first, station, goal));
+        wait_for_access(&mut app, second, station, goal);
+        execute(&mut app, first, [dock_at(station).into()]);
+        run_until(&mut app, 1000, "the ship to shrink", |app| {
+            scale(app, first) < 0.9
+        });
+
+        abort(&mut app, first);
+        run_ticks(&mut app, 2);
+
+        assert!(is_idle(&app, first));
+        assert_eq!(1.0, scale(&app, first));
+        assert!(app.world().get::<IsDocked>(first).is_none());
+        assert!(is_idle(&app, second), "It should have been its turn");
+    }
+
+    #[test]
+    fn aborts_if_the_target_is_destroyed() {
+        let (mut app, station, [ship]) = create_app_with_station();
+        execute(&mut app, ship, [dock_at(station).into(), wait(ship)]);
+        run_until(&mut app, 1000, "the ship to shrink", |app| {
+            scale(app, ship) < 0.9
+        });
+
+        app.world_mut().entity_mut(station).despawn();
+        app.update();
+
+        assert!(is_idle(&app, ship));
+        assert_eq!(1.0, scale(&app, ship));
+        assert_eq!(Visibility::Inherited, *get::<Visibility>(&app, ship));
+    }
+}

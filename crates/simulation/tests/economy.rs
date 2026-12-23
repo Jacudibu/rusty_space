@@ -10,8 +10,6 @@ use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
 use common::simulation_transform::SimulationTransform;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::PersistentFactionId;
-use common::types::sector_position::SectorPosition;
-use common::types::ship_tasks::MoveToPosition;
 use game_data::{
     IRON_ORE_ITEM_ID, ItemId, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID,
     REFINED_METALS_RECIPE_ID,
@@ -24,10 +22,10 @@ const SHIP_COUNT: usize = 8;
 
 /// A mine sells ore to a forge in another sector, which sells metals to a consumer in the first sector.
 fn create_economy() -> App {
-    let mut universe = TestUniverse::default();
+    let mut universe = create_test_app();
     universe.sectors.add(LEFT_SECTOR);
     universe.sectors.add(RIGHT_SECTOR);
-    universe.gates.add(
+    universe.gate_pairs.add(
         LocalHexPosition::new(LEFT_SECTOR, Vec2::new(250.0, 0.0)),
         LocalHexPosition::new(RIGHT_SECTOR, Vec2::new(-250.0, 0.0)),
     );
@@ -142,11 +140,8 @@ fn interrupting_ships_neither_loses_goods_nor_leaks_reservations() {
                     });
             }
             _ => {
-                let sector = common::types::entity_wrappers::SectorEntity::from(find_sector(
-                    &mut app,
-                    i % 2,
-                ));
-                let position = sector_position(&app, sector.into(), Vec2::new(-100.0, 20.0));
+                let sector = find_sector(&mut app, [LEFT_SECTOR, RIGHT_SECTOR][i % 2]);
+                let position = move_to(&app, sector, Vec2::new(-100.0, 20.0));
                 command(&mut app, ship, position, TaskInsertionMode::Prepend);
             }
         }
@@ -206,26 +201,6 @@ fn total_planned_by_ships(app: &App, ships: &[Entity], item: ItemId) -> u32 {
         .filter_map(|x| get::<economy::Inventory>(app, *x).get(&item))
         .map(|x| x.planned_incoming + x.planned_selling)
         .sum()
-}
-
-fn find_sector(app: &mut App, index: usize) -> Entity {
-    let coordinate = [LEFT_SECTOR, RIGHT_SECTOR][index];
-    app.world_mut()
-        .query::<(Entity, &common::components::Sector)>()
-        .iter(app.world())
-        .find(|(_, x)| x.coordinate == coordinate)
-        .unwrap()
-        .0
-}
-
-fn sector_position(app: &App, sector: Entity, local_position: Vec2) -> MoveToPosition {
-    MoveToPosition {
-        sector_position: SectorPosition {
-            sector: sector.into(),
-            local_position,
-        },
-        global_position: get::<common::components::Sector>(app, sector).world_pos + local_position,
-    }
 }
 
 /// The outcome of a tick may never depend on thread timings, as multiplayer would be impossible otherwise.

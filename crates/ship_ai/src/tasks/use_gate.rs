@@ -176,3 +176,126 @@ impl TaskLifecycle for UseGate {
         super::entity_position(all_transforms, self.enter_gate)
     }
 }
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::test_helpers::*;
+
+    /// Returns the task that's required to get from left to right.
+    fn use_gate(universe: &ConnectedSectors) -> UseGate {
+        UseGate::new(universe.gates().0.into(), universe.right_sector.into())
+    }
+
+    fn is_registered(universe: &ConnectedSectors, sector: Entity) -> bool {
+        get::<Sector>(&universe.app, sector)
+            .ships
+            .contains(&ShipEntity::from(universe.ship))
+    }
+
+    fn assert_is_inside_right_sector(universe: &ConnectedSectors) {
+        assert_eq!(
+            universe.right_sector,
+            sector_of(&universe.app, universe.ship)
+        );
+        assert!(is_registered(universe, universe.right_sector));
+        assert!(!is_registered(universe, universe.left_sector));
+    }
+
+    #[test]
+    fn travelling_ships_are_not_inside_any_sector() {
+        let mut universe = ConnectedSectors::new();
+        let ship = universe.ship;
+        assert!(is_registered(&universe, universe.left_sector));
+
+        let task = use_gate(&universe);
+        execute(&mut universe.app, ship, [task.into()]);
+        let (left_sector, right_sector) = (universe.left_sector, universe.right_sector);
+        run_while_executing::<UseGate>(&mut universe.app, ship, |app| {
+            assert!(app.world().get::<InSector>(ship).is_none());
+            assert!(get::<Sector>(app, left_sector).ships.is_empty());
+            assert!(get::<Sector>(app, right_sector).ships.is_empty());
+        });
+
+        assert_is_inside_right_sector(&universe);
+    }
+
+    #[test]
+    fn ships_leave_through_the_other_gate() {
+        let mut universe = ConnectedSectors::new();
+        let ship = universe.ship;
+        let (enter_gate, exit_gate) = universe.gates();
+        let app = &universe.app;
+        let enter_position = get::<SimulationTransform>(app, enter_gate).translation;
+        let exit_position = get::<SimulationTransform>(app, exit_gate).translation;
+
+        let task = use_gate(&universe);
+        let app = &mut universe.app;
+        app.world_mut()
+            .get_mut::<SimulationTransform>(ship)
+            .unwrap()
+            .translation = enter_position;
+        execute(app, ship, [task.into(), wait(ship)]);
+        app.world_mut()
+            .get_mut::<ShipVelocity>(ship)
+            .unwrap()
+            .forward = 10.0;
+
+        assert!(distance(app, ship, exit_position) > 100.0);
+        let ticks = run_until(app, 1000, "the ship to arrive", |app| {
+            !is_executing::<UseGate>(app, ship)
+        });
+
+        let expected_ticks =
+            constants::SECONDS_TO_TRAVEL_THROUGH_GATE * constants::TICKS_PER_SECOND as f32;
+        assert!((ticks as f32 - expected_ticks).abs() <= 1.0);
+        assert_eq!(5.0, get::<ShipVelocity>(app, ship).forward);
+        let remaining_distance = distance(app, ship, exit_position);
+        assert!(remaining_distance < 10.0, "Off by {remaining_distance}");
+    }
+
+    #[test]
+    fn can_not_be_cancelled_while_active() {
+        let mut universe = ConnectedSectors::new();
+        let ship = universe.ship;
+        let task = use_gate(&universe);
+        execute(&mut universe.app, ship, [task.into(), wait(ship)]);
+
+        cancel(&mut universe.app, ship);
+        assert_eq!(
+            vec!["UseGate", "AwaitingSignal"],
+            planned_tasks(&universe.app, ship)
+        );
+    }
+
+    #[test]
+    fn ships_end_up_in_the_next_sector_if_the_gate_is_destroyed() {
+        let mut universe = ConnectedSectors::new();
+        let ship = universe.ship;
+        let task = use_gate(&universe);
+        execute(&mut universe.app, ship, [task.into(), wait(ship)]);
+        run_ticks(&mut universe.app, 5);
+
+        let (enter_gate, _) = universe.gates();
+        universe.app.world_mut().entity_mut(enter_gate).despawn();
+        universe.app.update();
+
+        assert!(is_idle(&universe.app, ship));
+        assert_is_inside_right_sector(&universe);
+    }
+
+    #[test]
+    fn cancelling_a_queued_task_does_not_move_the_ship() {
+        let mut universe = ConnectedSectors::new();
+        let ship = universe.ship;
+        let task = use_gate(&universe);
+        execute(&mut universe.app, ship, [wait(ship), task.into()]);
+
+        cancel(&mut universe.app, ship);
+
+        assert!(is_idle(&universe.app, ship));
+        assert_eq!(universe.left_sector, sector_of(&universe.app, ship));
+        assert!(is_registered(&universe, universe.left_sector));
+        assert!(!is_registered(&universe, universe.right_sector));
+    }
+}
