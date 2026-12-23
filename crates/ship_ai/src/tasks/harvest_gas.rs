@@ -171,3 +171,178 @@ impl TaskLifecycle for HarvestGas {
         super::entity_position(all_transforms, self.target)
     }
 }
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::test_helpers::*;
+    use bevy::prelude::App;
+    use common::components::celestials::GasGiant;
+    use common::events::task_events::TaskInsertionMode;
+    use common::session_data::ship_configs::MOCK_HARVESTING_SHIP_CONFIG_ID;
+    use common::types::celestial_mass::{CelestialMass, SolarMass};
+    use game_data::HYDROGEN_ITEM_ID as HYDROGEN;
+    use persistence::data::CelestialKindSaveData;
+    use universe_builder::celestial_builder::SectorCelestialBuilder;
+
+    const TICKS_PER_SECOND: usize = constants::TICKS_PER_SECOND as usize;
+
+    /// The ships have way more storage space than they'll ever need.
+    fn create_app<const SHIPS: usize>() -> (App, Entity, [Entity; SHIPS]) {
+        let mut universe = create_test_app();
+        universe
+            .sectors
+            .add(LEFT_SECTOR)
+            // Planets need something to orbit around
+            .with_celestial(
+                SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
+                    .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0))),
+            )
+            .with_celestial(SectorCelestialBuilder::new(
+                CelestialKindSaveData::GasGiant {
+                    resources: vec![HYDROGEN],
+                },
+                Vec2::new(0.0, 100.0),
+            ));
+        add_ships(&mut universe, MOCK_HARVESTING_SHIP_CONFIG_ID, SHIPS);
+
+        let mut app = universe.build();
+        let planet = single::<GasGiant>(&mut app);
+        let ships = find_ships(&mut app);
+        for ship in ships {
+            set_storage_space(&mut app, ship, HYDROGEN, 10_000);
+        }
+        (app, planet, ships)
+    }
+
+    fn harvest_from(planet: Entity) -> HarvestGas {
+        HarvestGas::new(planet.into(), HYDROGEN)
+    }
+
+    fn amount_per_second(app: &App, ship: Entity) -> u32 {
+        get::<GasHarvester>(app, ship).amount_per_second
+    }
+
+    fn ships_in_orbit(app: &App, planet: Entity) -> u32 {
+        get::<InteractionQueue>(app, planet).currently_interacting()
+    }
+
+    #[test]
+    fn creation_adds_everything_that_is_necessary_to_enter_the_orbit() {
+        let (mut app, planet, [ship]) = create_app();
+
+        assert_eq!(
+            vec!["MoveToEntity", "RequestAccess", "HarvestGas"],
+            plan(&mut app, ship, harvest_from(planet))
+        );
+    }
+
+    #[test]
+    fn gas_is_collected_once_per_second() {
+        let (mut app, planet, [ship]) = create_app();
+        let amount_per_second = amount_per_second(&app, ship);
+        execute(&mut app, ship, [harvest_from(planet).into()]);
+
+        for seconds in 0..5 {
+            run_ticks(&mut app, TICKS_PER_SECOND - 1);
+            assert_eq!(seconds * amount_per_second, stored(&app, ship, HYDROGEN));
+            app.update();
+            assert_eq!(
+                (seconds + 1) * amount_per_second,
+                stored(&app, ship, HYDROGEN)
+            );
+        }
+        assert!(is_executing::<HarvestGas>(&app, ship));
+    }
+
+    #[test]
+    fn full_ships_make_room_for_the_next_one() {
+        let goal = RequestAccessGoal::PlanetOrbit;
+        let (mut app, planet, [first, second]) = create_app();
+        limit_access_to_one_ship(&mut app, planet);
+        assert!(request_access(&mut app, first, planet, goal));
+        wait_for_access(&mut app, second, planet, goal);
+
+        // There's only space for a single item left during the last cycle
+        let storage_space = amount_per_second(&app, first) * 2 + 1;
+        set_storage_space(&mut app, first, HYDROGEN, storage_space);
+        execute(&mut app, first, [harvest_from(planet).into()]);
+
+        run_ticks(&mut app, TICKS_PER_SECOND * 3 - 1);
+        assert!(is_executing::<HarvestGas>(&app, first));
+        assert!(!is_idle(&app, second));
+
+        run_ticks(&mut app, 2);
+        assert!(is_idle(&app, first));
+        assert_eq!(storage_space, stored(&app, first, HYDROGEN));
+        assert!(is_idle(&app, second), "It should have been its turn");
+        assert_eq!(1, ships_in_orbit(&app, planet));
+    }
+
+    #[test]
+    fn cancelling_leaves_the_orbit_but_keeps_the_gas() {
+        let (mut app, planet, [ship]) = create_app();
+        let goal = RequestAccessGoal::PlanetOrbit;
+        assert!(request_access(&mut app, ship, planet, goal));
+        execute(&mut app, ship, [harvest_from(planet).into()]);
+        run_ticks(&mut app, TICKS_PER_SECOND);
+
+        cancel(&mut app, ship);
+        run_ticks(&mut app, TICKS_PER_SECOND * 2);
+
+        assert!(is_idle(&app, ship));
+        assert_eq!(0, ships_in_orbit(&app, planet));
+        assert_eq!(amount_per_second(&app, ship), stored(&app, ship, HYDROGEN));
+    }
+
+    #[test]
+    fn cancelling_a_queued_task_does_not_free_the_spot_of_another_ship() {
+        let (mut app, planet, [first, second]) = create_app();
+        let goal = RequestAccessGoal::PlanetOrbit;
+        assert!(request_access(&mut app, first, planet, goal));
+        execute(
+            &mut app,
+            second,
+            [wait(second), harvest_from(planet).into()],
+        );
+
+        abort(&mut app, second);
+        app.update();
+
+        assert!(is_idle(&app, second));
+        assert_eq!(1, ships_in_orbit(&app, planet));
+    }
+
+    #[test]
+    fn needs_to_enter_the_orbit_again_after_an_interruption() {
+        let (mut app, planet, [ship]) = create_app();
+        let goal = RequestAccessGoal::PlanetOrbit;
+        assert!(request_access(&mut app, ship, planet, goal));
+        execute(&mut app, ship, [harvest_from(planet).into()]);
+        run_ticks(&mut app, TICKS_PER_SECOND / 2);
+
+        let sector = sector_of(&app, ship);
+        let detour = move_to(&app, sector, Vec2::new(0.0, -100.0));
+        command(&mut app, ship, detour, TaskInsertionMode::Prepend);
+        app.update();
+
+        assert_eq!(
+            vec![
+                "MoveToPosition",
+                "MoveToEntity",
+                "RequestAccess",
+                "HarvestGas"
+            ],
+            planned_tasks(&app, ship)
+        );
+        assert_eq!(0, ships_in_orbit(&app, planet));
+
+        run_until(&mut app, 2000, "the ship to continue", |app| {
+            is_executing::<HarvestGas>(app, ship)
+        });
+        assert_eq!(1, ships_in_orbit(&app, planet));
+        assert_eq!(0, stored(&app, ship, HYDROGEN));
+        run_ticks(&mut app, TICKS_PER_SECOND);
+        assert_eq!(amount_per_second(&app, ship), stored(&app, ship, HYDROGEN));
+    }
+}

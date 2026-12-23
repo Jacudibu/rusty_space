@@ -80,3 +80,109 @@ impl TaskLifecycle for RequestAccess {
         results
     }
 }
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::test_helpers::*;
+    use bevy::prelude::Vec2;
+    use common::types::entity_wrappers::TypedEntity;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case(RequestAccessGoal::Docking)]
+    #[case(RequestAccessGoal::Undocking)]
+    #[case(RequestAccessGoal::PlanetOrbit)]
+    fn only_waits_if_there_is_no_space(#[case] goal: RequestAccessGoal) {
+        let (mut app, station, [first, second]) = create_app_with_station();
+        limit_access_to_one_ship(&mut app, station);
+        let target = TypedEntity::Station(station.into());
+
+        for ship in [first, second] {
+            // Something that finishes on its own, so it's easy to tell apart from waiting for access
+            let sector = sector_of(&app, ship);
+            let next_task = move_to(&app, sector, Vec2::new(0.0, -300.0)).into();
+            execute(
+                &mut app,
+                ship,
+                [RequestAccess { target, goal }.into(), next_task],
+            );
+            app.update();
+        }
+
+        assert_eq!(vec!["MoveToPosition"], planned_tasks(&app, first));
+        assert_eq!(
+            vec!["AwaitingSignal", "MoveToPosition"],
+            planned_tasks(&app, second)
+        );
+        let waiting = active::<AwaitingSignal>(&app, second).unwrap();
+        assert_eq!(target, waiting.from);
+        assert_eq!(goal, waiting.goal);
+    }
+
+    #[test]
+    fn allowed_ships_occupy_a_spot() {
+        let (mut app, station, [ship]) = create_app_with_station();
+        app.world_mut()
+            .entity_mut(station)
+            .insert(InteractionQueue::new(3));
+
+        let task = RequestAccess {
+            target: TypedEntity::Station(station.into()),
+            goal: RequestAccessGoal::PlanetOrbit,
+        };
+        execute(&mut app, ship, [task.into()]);
+        assert_eq!(
+            0,
+            get::<InteractionQueue>(&app, station).currently_interacting()
+        );
+        app.update();
+
+        assert!(is_idle(&app, ship));
+        assert_eq!(
+            1,
+            get::<InteractionQueue>(&app, station).currently_interacting()
+        );
+    }
+
+    #[test]
+    fn full_stations_only_allow_undocking() {
+        let (mut app, station, [docked_ship, other_ship]) = create_app_with_station();
+        app.world_mut()
+            .entity_mut(station)
+            .insert(DockingBay::new(1, 4));
+        dock(&mut app, docked_ship, station);
+
+        for (ship, goal) in [
+            (other_ship, RequestAccessGoal::Docking),
+            (docked_ship, RequestAccessGoal::Undocking),
+        ] {
+            let target = TypedEntity::Station(station.into());
+            execute(&mut app, ship, [RequestAccess { target, goal }.into()]);
+            app.update();
+        }
+
+        assert_eq!(vec!["AwaitingSignal"], planned_tasks(&app, other_ship));
+        assert!(is_idle(&app, docked_ship));
+    }
+
+    #[rstest]
+    #[case(RequestAccessGoal::Docking, &[])]
+    #[case(RequestAccessGoal::PlanetOrbit, &[])]
+    // Nothing is able to hold us back anymore
+    #[case(RequestAccessGoal::Undocking, &["AwaitingSignal"])]
+    fn only_undocking_is_possible_if_the_target_no_longer_exists(
+        #[case] goal: RequestAccessGoal,
+        #[case] expected: &[&str],
+    ) {
+        let (mut app, station, [ship]) = create_app_with_station();
+        let target = TypedEntity::Station(station.into());
+        app.world_mut().entity_mut(station).despawn();
+
+        let task = RequestAccess { target, goal };
+        execute(&mut app, ship, [task.into(), wait(ship)]);
+        app.update();
+
+        assert_eq!(expected, planned_tasks(&app, ship));
+    }
+}

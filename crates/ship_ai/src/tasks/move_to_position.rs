@@ -77,3 +77,81 @@ impl TaskLifecycle for MoveToPosition {
         Some(self.global_position)
     }
 }
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::test_helpers::*;
+    use rstest::rstest;
+
+    #[test]
+    fn creation_only_adds_the_task_itself_within_the_same_sector() {
+        let ConnectedSectors {
+            mut app,
+            ship,
+            left_sector,
+            ..
+        } = ConnectedSectors::new();
+
+        let task = move_to(&app, left_sector, Vec2::new(50.0, 0.0));
+        assert_eq!(vec!["MoveToPosition"], plan(&mut app, ship, task));
+    }
+
+    #[test]
+    fn creation_uses_gates_to_reach_other_sectors() {
+        let ConnectedSectors {
+            mut app,
+            ship,
+            left_sector,
+            right_sector,
+            ..
+        } = ConnectedSectors::new();
+
+        let task = move_to(&app, right_sector, Vec2::ZERO);
+        assert_eq!(
+            vec!["MoveToEntity", "UseGate", "MoveToPosition"],
+            plan(&mut app, ship, task)
+        );
+
+        // The ship is going to be in the other sector by then, so it needs to use the gate again
+        let task = move_to(&app, left_sector, Vec2::ZERO);
+        assert_eq!(
+            vec!["MoveToEntity", "UseGate", "MoveToPosition"],
+            plan(&mut app, ship, task).split_off(3)
+        );
+    }
+
+    #[rstest]
+    #[case(Vec2::new(0.0, 300.0))]
+    #[case(Vec2::new(0.0, -300.0))]
+    #[case(Vec2::new(300.0, 0.0))]
+    #[case(Vec2::new(-300.0, 0.0))]
+    #[case(Vec2::new(-200.0, -200.0))]
+    #[case(Vec2::new(3.0, 12.0))]
+    fn ships_stop_at_the_target(#[case] target: Vec2) {
+        let (mut app, _, [ship]) = create_app_with_station();
+        let sector = sector_of(&app, ship);
+        let task = move_to(&app, sector, target);
+        let target = task.global_position;
+
+        execute(&mut app, ship, [task.into(), wait(ship)]);
+        run_until(&mut app, 1000, "the ship to arrive", |app| {
+            !is_executing::<MoveToPosition>(app, ship)
+        });
+
+        assert!(distance(&app, ship, target) < 10.0);
+        assert_eq!(0.0, get::<ShipVelocity>(&app, ship).forward);
+        assert_eq!(0.0, get::<ShipVelocity>(&app, ship).angular);
+    }
+
+    #[test]
+    fn can_be_cancelled_while_active() {
+        let (mut app, _, [ship]) = create_app_with_station();
+        let sector = sector_of(&app, ship);
+        let task = move_to(&app, sector, Vec2::new(0.0, -300.0));
+        execute(&mut app, ship, [task.into(), wait(ship)]);
+
+        cancel(&mut app, ship);
+        assert!(is_idle(&app, ship));
+    }
+}

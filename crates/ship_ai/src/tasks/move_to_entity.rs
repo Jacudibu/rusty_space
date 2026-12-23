@@ -202,3 +202,153 @@ impl TaskLifecycle for MoveToEntity {
         super::entity_position(all_transforms, self.target)
     }
 }
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::test_helpers::*;
+    use bevy::prelude::App;
+    use common::types::entity_wrappers::TypedEntity;
+    use rstest::rstest;
+
+    fn move_to_station(station: Entity, stop_at_target: bool, distance: f32) -> MoveToEntity {
+        MoveToEntity {
+            target: TypedEntity::Station(station.into()),
+            stop_at_target,
+            desired_distance_to_target: distance,
+        }
+    }
+
+    fn position(app: &App, entity: Entity) -> Vec2 {
+        get::<SimulationTransform>(app, entity).translation
+    }
+
+    fn set_position(app: &mut App, entity: Entity, position: Vec2) {
+        app.world_mut()
+            .get_mut::<SimulationTransform>(entity)
+            .unwrap()
+            .translation = position;
+    }
+
+    #[test]
+    fn creation_only_adds_the_task_itself_within_the_same_sector() {
+        let (mut app, station, [ship]) = create_app_with_station();
+
+        assert_eq!(
+            vec!["MoveToEntity"],
+            plan(&mut app, ship, move_to_station(station, true, 0.0))
+        );
+    }
+
+    #[test]
+    fn creation_uses_gates_to_reach_other_sectors() {
+        let mut universe = ConnectedSectors::new();
+        let (_, gate_in_right_sector) = universe.gates();
+        let task = MoveToEntity {
+            target: TypedEntity::Gate(gate_in_right_sector.into()),
+            stop_at_target: true,
+            desired_distance_to_target: 0.0,
+        };
+
+        assert_eq!(
+            vec!["MoveToEntity", "UseGate", "MoveToEntity"],
+            plan(&mut universe.app, universe.ship, task)
+        );
+    }
+
+    #[test]
+    fn creation_fails_if_the_target_does_not_exist() {
+        let (mut app, station, [ship]) = create_app_with_station();
+        app.world_mut().entity_mut(station).despawn();
+
+        assert!(plan(&mut app, ship, move_to_station(station, true, 0.0)).is_empty());
+    }
+
+    #[rstest]
+    fn ships_stop_at_the_desired_distance(
+        #[values(0.0, 24.0, 100.0)] desired_distance: f32,
+        #[values(
+            Vec2::new(0.0, 300.0),
+            Vec2::new(0.0, -300.0),
+            Vec2::new(300.0, 0.0),
+            Vec2::new(-200.0, -200.0)
+        )]
+        offset: Vec2,
+    ) {
+        let (mut app, station, [ship]) = create_app_with_station();
+        let target = position(&app, station);
+        set_position(&mut app, ship, target + offset);
+
+        let task = move_to_station(station, true, desired_distance);
+        execute(&mut app, ship, [task.into(), wait(ship)]);
+        run_until(&mut app, 1000, "the ship to arrive", |app| {
+            !is_executing::<MoveToEntity>(app, ship)
+        });
+
+        let deviation = distance(&app, ship, target) - desired_distance;
+        assert!(deviation.abs() < 10.0, "Off by {deviation}");
+        assert_eq!(0.0, get::<ShipVelocity>(&app, ship).forward);
+        assert_eq!(0.0, get::<ShipVelocity>(&app, ship).angular);
+    }
+
+    #[test]
+    fn ships_do_not_slow_down_if_they_are_not_supposed_to_stop() {
+        let (mut app, station, [ship]) = create_app_with_station();
+        let target = position(&app, station);
+        set_position(&mut app, ship, target - Vec2::new(0.0, 300.0));
+
+        let task = move_to_station(station, false, 0.0);
+        execute(&mut app, ship, [task.into(), wait(ship)]);
+        let mut previous_velocity = 0.0;
+        run_while_executing::<MoveToEntity>(&mut app, ship, |app| {
+            let velocity = get::<ShipVelocity>(app, ship).forward;
+            assert!(velocity > 0.0 && velocity >= previous_velocity);
+            previous_velocity = velocity;
+        });
+
+        assert!(get::<ShipVelocity>(&app, ship).forward >= previous_velocity);
+        assert!(distance(&app, ship, target) < 10.0);
+    }
+
+    #[test]
+    fn ships_follow_moving_targets() {
+        let (mut app, station, [ship]) = create_app_with_station();
+        let task = move_to_station(station, true, 0.0);
+        execute(&mut app, ship, [task.into()]);
+        run_ticks(&mut app, 10);
+
+        let new_position = position(&app, station) + Vec2::new(300.0, -200.0);
+        set_position(&mut app, station, new_position);
+        run_until(&mut app, 1000, "the ship to arrive", |app| {
+            is_idle(app, ship)
+        });
+
+        assert!(distance(&app, ship, new_position) < 10.0);
+    }
+
+    #[test]
+    fn aborts_if_the_target_is_destroyed() {
+        let (mut app, station, [ship]) = create_app_with_station();
+        let task = move_to_station(station, true, 0.0);
+        execute(&mut app, ship, [task.into(), wait(ship)]);
+        run_ticks(&mut app, 10);
+        assert!(get::<ShipVelocity>(&app, ship).forward > 0.0);
+
+        app.world_mut().entity_mut(station).despawn();
+        app.update();
+        assert!(is_idle(&app, ship));
+
+        run_ticks(&mut app, 100);
+        assert_eq!(0.0, get::<ShipVelocity>(&app, ship).forward);
+    }
+
+    #[test]
+    fn can_be_cancelled_while_active() {
+        let (mut app, station, [ship]) = create_app_with_station();
+        let task = move_to_station(station, true, 0.0);
+        execute(&mut app, ship, [task.into(), wait(ship)]);
+
+        cancel(&mut app, ship);
+        assert!(is_idle(&app, ship));
+    }
+}

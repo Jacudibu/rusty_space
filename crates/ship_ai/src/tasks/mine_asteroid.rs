@@ -159,3 +159,165 @@ impl TaskLifecycle for MineAsteroid {
         super::entity_position(all_transforms, self.target)
     }
 }
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::test_helpers::*;
+    use bevy::ecs::message::Messages;
+    use bevy::prelude::App;
+    use common::session_data::ship_configs::MOCK_MINING_SHIP_CONFIG_ID;
+    use game_data::IRON_ORE_ITEM_ID as IRON;
+
+    const TICKS_PER_SECOND: usize = constants::TICKS_PER_SECOND as usize;
+
+    /// The ship has way more storage space than it'll ever need.
+    fn create_app(ore: u32) -> (App, Entity, Entity) {
+        let mut universe = create_test_app();
+        universe
+            .sectors
+            .add(LEFT_SECTOR)
+            .with_asteroids(stationary_iron_asteroid(ore, Vec2::new(0.0, 100.0)));
+        add_ships(&mut universe, MOCK_MINING_SHIP_CONFIG_ID, 1);
+
+        let mut app = universe.build();
+        let asteroid = single::<Asteroid>(&mut app);
+        let [ship] = find_ships(&mut app);
+        set_storage_space(&mut app, ship, IRON, 10_000);
+        (app, asteroid, ship)
+    }
+
+    fn mine_from(asteroid: Entity) -> MineAsteroid {
+        MineAsteroid::new(asteroid.into())
+    }
+
+    fn amount_per_second(app: &App, ship: Entity) -> u32 {
+        get::<AsteroidMiner>(app, ship).amount_per_second
+    }
+
+    fn fully_mined_asteroids(app: &App) -> Vec<Entity> {
+        let messages = app
+            .world()
+            .resource::<Messages<AsteroidWasFullyMinedEvent>>();
+        messages
+            .get_cursor()
+            .read(messages)
+            .map(|x| x.asteroid.into())
+            .collect()
+    }
+
+    #[test]
+    fn creation_moves_to_the_asteroid_first() {
+        let (mut app, asteroid, ship) = create_app(100);
+
+        assert_eq!(
+            vec!["MoveToEntity", "MineAsteroid"],
+            plan(&mut app, ship, mine_from(asteroid))
+        );
+    }
+
+    #[test]
+    fn ore_is_transferred_once_per_second() {
+        let (mut app, asteroid, ship) = create_app(400);
+        let amount_per_second = amount_per_second(&app, ship);
+        execute(&mut app, ship, [mine_from(asteroid).into()]);
+
+        for seconds in 0..5 {
+            run_ticks(&mut app, TICKS_PER_SECOND - 1);
+            assert_eq!(seconds * amount_per_second, stored(&app, ship, IRON));
+            let previous_scale = get::<SimulationScale>(&app, asteroid).scale;
+
+            app.update();
+            let expected = (seconds + 1) * amount_per_second;
+            assert_eq!(expected, stored(&app, ship, IRON));
+            assert_eq!(
+                400 - expected,
+                get::<Asteroid>(&app, asteroid).ore_remaining
+            );
+            assert!(get::<SimulationScale>(&app, asteroid).scale < previous_scale);
+        }
+        assert!(is_executing::<MineAsteroid>(&app, ship));
+        assert!(fully_mined_asteroids(&app).is_empty());
+    }
+
+    #[test]
+    fn finishes_once_the_ship_is_full() {
+        let (mut app, asteroid, ship) = create_app(400);
+        // There's only space for a single item left during the last cycle
+        let storage_space = amount_per_second(&app, ship) * 2 + 1;
+        set_storage_space(&mut app, ship, IRON, storage_space);
+        execute(&mut app, ship, [mine_from(asteroid).into(), wait(ship)]);
+
+        run_ticks(&mut app, TICKS_PER_SECOND * 3 - 1);
+        assert!(is_executing::<MineAsteroid>(&app, ship));
+        app.update();
+
+        assert_eq!(vec!["AwaitingSignal"], planned_tasks(&app, ship));
+        assert_eq!(storage_space, stored(&app, ship, IRON));
+        assert_eq!(
+            400 - storage_space,
+            get::<Asteroid>(&app, asteroid).ore_remaining
+        );
+    }
+
+    #[test]
+    fn finishes_once_the_asteroid_is_empty() {
+        let (mut app, asteroid, ship) = create_app(1);
+        let ore = amount_per_second(&app, ship) + 1;
+        app.world_mut()
+            .get_mut::<Asteroid>(asteroid)
+            .unwrap()
+            .ore_remaining = ore;
+        execute(&mut app, ship, [mine_from(asteroid).into(), wait(ship)]);
+
+        run_ticks(&mut app, TICKS_PER_SECOND * 2 - 1);
+        assert!(is_executing::<MineAsteroid>(&app, ship));
+        assert!(fully_mined_asteroids(&app).is_empty());
+        app.update();
+
+        assert_eq!(vec!["AwaitingSignal"], planned_tasks(&app, ship));
+        assert_eq!(ore, stored(&app, ship, IRON));
+        assert_eq!(vec![asteroid], fully_mined_asteroids(&app));
+    }
+
+    /// Asteroids regularly leave their sector, so ships should just carry on with whatever they've got.
+    #[test]
+    fn finishes_if_the_asteroid_has_despawned() {
+        let (mut app, asteroid, ship) = create_app(400);
+        execute(&mut app, ship, [mine_from(asteroid).into(), wait(ship)]);
+        run_ticks(&mut app, TICKS_PER_SECOND);
+
+        app.world_mut().entity_mut(asteroid).despawn();
+        app.update();
+
+        assert_eq!(vec!["AwaitingSignal"], planned_tasks(&app, ship));
+        assert_eq!(amount_per_second(&app, ship), stored(&app, ship, IRON));
+    }
+
+    #[test]
+    fn cancelling_keeps_the_ore() {
+        let (mut app, asteroid, ship) = create_app(400);
+        execute(&mut app, ship, [mine_from(asteroid).into()]);
+        run_ticks(&mut app, TICKS_PER_SECOND);
+
+        cancel(&mut app, ship);
+        run_ticks(&mut app, TICKS_PER_SECOND * 2);
+
+        assert!(is_idle(&app, ship));
+        assert_eq!(amount_per_second(&app, ship), stored(&app, ship, IRON));
+    }
+
+    #[test]
+    fn needs_to_return_to_the_asteroid_after_an_interruption() {
+        let mut task = mine_from(Entity::PLACEHOLDER);
+        task.next_update = Some(1234.into());
+        let tasks = task.create_tasks_to_resume();
+
+        assert_eq!(vec!["MoveToEntity", "MineAsteroid"], names(&tasks));
+        // Otherwise, the time it took to get back there would yield ore as well
+        assert!(matches!(
+            tasks.last(),
+            Some(TaskKind::MineAsteroid { data }) if data.next_update.is_none()
+        ));
+    }
+}

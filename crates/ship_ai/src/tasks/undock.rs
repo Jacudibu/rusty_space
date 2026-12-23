@@ -145,3 +145,178 @@ impl TaskLifecycle for Undock {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::test_helpers::*;
+    use bevy::prelude::{App, Vec2};
+    use common::types::entity_wrappers::TypedEntity;
+    use common::types::ship_tasks::{DockAtEntity, RequestAccessGoal};
+    use rstest::rstest;
+
+    fn undock_from(station: Entity) -> Undock {
+        Undock {
+            from: TypedEntity::Station(station.into()),
+            start_position: None,
+        }
+    }
+
+    fn position(app: &App, entity: Entity) -> Vec2 {
+        get::<SimulationTransform>(app, entity).translation
+    }
+
+    #[rstest]
+    #[case(Vec2::new(200.0, 0.0))]
+    #[case(Vec2::new(-200.0, 0.0))]
+    #[case(Vec2::new(0.0, 200.0))]
+    #[case(Vec2::new(0.0, -200.0))]
+    #[case(Vec2::new(-100.0, 100.0))]
+    fn ships_leave_towards_their_next_target(#[case] offset: Vec2) {
+        let (mut app, station, [ship]) = create_app_with_station();
+        dock(&mut app, ship, station);
+
+        let station_position = position(&app, station);
+        let sector = sector_of(&app, ship);
+        let mut next_task = move_to(&app, sector, Vec2::ZERO);
+        next_task.global_position = station_position + offset;
+        let tasks = [undock_from(station).into(), next_task.into()];
+        execute(&mut app, ship, tasks);
+
+        assert!(app.world().get::<IsDocked>(ship).is_none());
+        assert_eq!(Visibility::Inherited, *get::<Visibility>(&app, ship));
+        assert!(get::<DockingBay>(&app, station).docked().is_empty());
+        assert_eq!(
+            Some(station_position),
+            active::<Undock>(&app, ship).unwrap().start_position
+        );
+        assert_eq!(0.0, distance(&app, ship, station_position));
+
+        run_until(&mut app, 1000, "the ship to undock", |app| {
+            !is_executing::<Undock>(app, ship)
+        });
+        let direction = (position(&app, ship) - station_position).normalize();
+        assert!(direction.distance(offset.normalize()) < 0.05);
+    }
+
+    #[test]
+    fn ships_reappear_whilst_leaving() {
+        let (mut app, station, [ship]) = create_app_with_station();
+        dock(&mut app, ship, station);
+        execute(&mut app, ship, [undock_from(station).into(), wait(ship)]);
+
+        let scale = |app: &App| get::<SimulationScale>(app, ship).scale;
+        let mut previous_scale = scale(&app);
+        assert_eq!(0.0, previous_scale);
+
+        let station_position = position(&app, station);
+        run_while_executing::<Undock>(&mut app, ship, |app| {
+            assert!(scale(app) >= previous_scale);
+            previous_scale = scale(app);
+        });
+
+        assert_eq!(1.0, scale(&app));
+        assert!(distance(&app, ship, station_position) >= constants::DOCKING_DISTANCE_TO_STATION);
+    }
+
+    #[test]
+    fn ships_reappear_even_if_they_leave_within_a_single_tick() {
+        let (mut app, station, [ship]) = create_app_with_station();
+        dock(&mut app, ship, station);
+        app.world_mut().entity_mut(ship).insert(Engine {
+            max_speed: 10_000.0,
+            acceleration: 100_000.0,
+            deceleration: 100_000.0,
+            max_angular_speed: 1.0,
+            angular_acceleration: 1.0,
+        });
+
+        execute(&mut app, ship, [undock_from(station).into(), wait(ship)]);
+        run_ticks(&mut app, 2);
+
+        assert!(!is_executing::<Undock>(&app, ship));
+        assert_eq!(1.0, get::<SimulationScale>(&app, ship).scale);
+    }
+
+    #[test]
+    fn completion_makes_room_for_the_next_ship() {
+        let (mut app, station, [first, second]) = create_app_with_station();
+        dock(&mut app, first, station);
+        limit_access_to_one_ship(&mut app, station);
+        assert!(request_access(
+            &mut app,
+            first,
+            station,
+            RequestAccessGoal::Undocking
+        ));
+        wait_for_access(&mut app, second, station, RequestAccessGoal::Docking);
+
+        execute(&mut app, first, [undock_from(station).into()]);
+        run_until(&mut app, 1000, "the ship to undock", |app| {
+            let is_done = is_idle(app, first);
+            assert!(is_done || !is_idle(app, second));
+            is_done
+        });
+        run_ticks(&mut app, 2);
+
+        assert!(is_idle(&app, second));
+    }
+
+    #[test]
+    fn ships_are_able_to_leave_destroyed_stations() {
+        let (mut app, station, [ship]) = create_app_with_station();
+        dock(&mut app, ship, station);
+        let last_position = position(&app, ship);
+        app.world_mut().entity_mut(station).despawn();
+
+        execute(&mut app, ship, [undock_from(station).into(), wait(ship)]);
+        assert_eq!(0.0, distance(&app, ship, last_position));
+        run_until(&mut app, 1000, "the ship to undock", |app| {
+            !is_executing::<Undock>(app, ship)
+        });
+
+        assert_eq!(vec!["AwaitingSignal"], planned_tasks(&app, ship));
+        assert!(app.world().get::<IsDocked>(ship).is_none());
+        assert_eq!(1.0, get::<SimulationScale>(&app, ship).scale);
+        assert_eq!(Visibility::Inherited, *get::<Visibility>(&app, ship));
+    }
+
+    #[test]
+    fn can_not_be_cancelled_while_active() {
+        let (mut app, station, [ship]) = create_app_with_station();
+        dock(&mut app, ship, station);
+        execute(&mut app, ship, [undock_from(station).into(), wait(ship)]);
+
+        cancel(&mut app, ship);
+        assert_eq!(vec!["Undock", "AwaitingSignal"], planned_tasks(&app, ship));
+    }
+
+    #[test]
+    fn docked_ships_undock_before_doing_anything_else() {
+        let (mut app, station, [ship]) = create_app_with_station();
+        dock(&mut app, ship, station);
+
+        let sector = sector_of(&app, ship);
+        let task = move_to(&app, sector, Vec2::ZERO);
+        assert_eq!(
+            vec!["RequestAccess", "Undock", "MoveToPosition"],
+            plan(&mut app, ship, task)
+        );
+
+        // It's going to be somewhere else at that point, so it needs to dock again.
+        // Access to undock has already been granted in the meantime.
+        let task = DockAtEntity {
+            target: TypedEntity::Station(station.into()),
+        };
+        assert_eq!(
+            vec![
+                "Undock",
+                "MoveToPosition",
+                "MoveToEntity",
+                "RequestAccess",
+                "DockAtEntity"
+            ],
+            plan(&mut app, ship, task)
+        );
+    }
+}
