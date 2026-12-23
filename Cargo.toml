@@ -7,13 +7,13 @@ edition = "2024"
 members = ["crates/*"]
 
 [workspace.dependencies]
-bevy = { version = "0.18", features = ["trace"] }
-bevy_egui = "0.39"
+bevy = { version = "0.19", features = ["trace"] }
+bevy_egui = "0.42"
 image = "0.25.8"
-hexx = { version = "0.24", features = ["serde"] }
-leafwing_manifest = { version = "0.6", features = [] }
+hexx = { version = "0.25", features = ["serde"] }
+leafwing_manifest = { version = "0.7", features = [] }
 paste = "1.0.15"
-rand = "0.9.2"
+rand = "0.10"
 ron = "0.10.1"
 rstest = "0.26.1"
 serde = { version = "1.0.228", features = ["derive"] }
@@ -37,7 +37,7 @@ universe_loader = { path = "crates/universe_loader" }
 
 [dependencies]
 bevy = { workspace = true }
-bevy_egui = { workspace = true }
+bevy_egui = "0.42"
 hexx = { workspace = true }
 
 # Internal dependencies

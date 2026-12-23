@@ -1,6 +1,6 @@
 use bevy::app::{App, Plugin, Update};
 use bevy::prelude::{
-    AppExtStates, Commands, IntoScheduleConfigs, NextState, Res, ResMut, Resource, State, StateSet,
+    AppExtStates, Commands, IntoScheduleConfigs, NextState, Res, ResMut, Resource, State,
     SystemCondition,
 };
 use bevy::prelude::{SubStates, in_state};
@@ -63,8 +63,10 @@ impl Plugin for UniverseLoadingPlugin {
         app.add_systems(
             EguiPrimaryContextPass,
             loading_gui::display_loading_information.run_if(
-                in_state(LoadingState::Sectors).or(in_state(LoadingState::Gates)
-                    .or(in_state(LoadingState::Stations).or(in_state(LoadingState::Ships)))),
+                in_state(LoadingState::Sectors)
+                    .or_else(in_state(LoadingState::Gates))
+                    .or_else(in_state(LoadingState::Stations))
+                    .or_else(in_state(LoadingState::Ships)),
             ),
         );
     }

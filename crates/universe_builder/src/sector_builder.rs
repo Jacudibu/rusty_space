@@ -13,7 +13,7 @@ use persistence::data::{
     AsteroidSaveData, SaveDataCollection, SectorAsteroidSaveData, SectorCelestialsSaveData,
     SectorFeatureSaveData, SectorSaveData,
 };
-use rand::Rng;
+use rand::RngExt;
 use rand::prelude::Distribution;
 
 #[derive(Deref, DerefMut, Default)]

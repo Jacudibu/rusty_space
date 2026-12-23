@@ -196,7 +196,7 @@ fn initialize(
 ) -> BevyResult {
     contexts
         .ctx_mut()?
-        .style_mut(|style| style.visuals.window_shadow = Shadow::NONE);
+        .all_styles_mut(|style| style.visuals.window_shadow = Shadow::NONE);
 
     let awaiting_signal = EguiTextureHandle::Weak(
         asset_server
@@ -828,7 +828,7 @@ pub fn detect_mouse_cursor_over_ui(
     mut egui: EguiContexts,
     mut next_state: ResMut<NextState<MouseCursorOverUiState>>,
 ) -> BevyResult {
-    next_state.set_if_neq(if egui.ctx_mut()?.is_pointer_over_area() {
+    next_state.set_if_neq(if egui.ctx_mut()?.is_pointer_over_egui() {
         MouseCursorOverUiState::OverUI
     } else {
         MouseCursorOverUiState::NotOverUI
