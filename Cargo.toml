@@ -7,11 +7,11 @@ edition = "2024"
 members = ["crates/*"]
 
 [workspace.dependencies]
-bevy = { version = "0.17.2", features = ["trace"] }
-bevy_egui = "0.37.0"
+bevy = { version = "0.18", features = ["trace"] }
+bevy_egui = "0.39"
 image = "0.25.8"
-hexx = { version = "0.21.0", features = ["serde"] }
-leafwing_manifest = { version = "0.5.0", features = [] }
+hexx = { version = "0.24", features = ["serde"] }
+leafwing_manifest = { version = "0.6", features = [] }
 paste = "1.0.15"
 rand = "0.9.2"
 ron = "0.10.1"

@@ -5,7 +5,6 @@ use bevy::prelude::{
 };
 use common::components::task_queue::TaskQueue;
 use common::events::task_events::{InsertTaskIntoQueueCommand, TaskInsertionMode};
-use common::hexx_convert::HexxConvert;
 use common::types::map_layout::MapLayout;
 use common::types::ship_tasks::MoveToPosition;
 use entity_selection::components::EntityIsSelected;
@@ -38,10 +37,7 @@ pub(crate) fn send_move_command(
     };
 
     let global_position = position.sector_position.local_position
-        + map_layout
-            .hex_layout
-            .hex_to_world_pos(position.coordinates)
-            .convert();
+        + map_layout.hex_layout.hex_to_world_pos(position.coordinates);
 
     event_writer.write_batch(
         selected_ships

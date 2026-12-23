@@ -1,5 +1,4 @@
 use crate::constants;
-use crate::hexx_convert::{HexxConvert, HexxConvertBack};
 use bevy::prelude::{Resource, Vec2};
 use hexx::{Hex, HexLayout, HexOrientation};
 
@@ -11,26 +10,18 @@ pub struct MapLayout {
 
 impl Default for MapLayout {
     fn default() -> Self {
-        let layout = HexLayout {
+        let hex_layout = HexLayout {
             orientation: HexOrientation::Pointy,
-            scale: Vec2::splat(constants::SECTOR_SIZE).convert(),
-            origin: Vec2::ZERO.convert(),
+            scale: Vec2::splat(constants::SECTOR_SIZE),
+            ..Default::default()
         };
 
-        let mut outline_layout = layout.clone();
+        let mut outline_layout = hex_layout.clone();
         outline_layout.scale *= constants::SECTOR_AREA_PERCENTAGE;
 
-        let hex_edge_vertices = outline_layout
-            .all_edge_coordinates(Hex::ZERO)
-            .map(|x| x.map(|x| x.convert()));
-
         MapLayout {
-            hex_layout: HexLayout {
-                orientation: HexOrientation::Pointy,
-                scale: hexx::Vec2::splat(constants::SECTOR_SIZE),
-                ..Default::default()
-            },
-            hex_edge_vertices,
+            hex_edge_vertices: outline_layout.all_edge_coordinates(Hex::ZERO),
+            hex_layout,
         }
     }
 }

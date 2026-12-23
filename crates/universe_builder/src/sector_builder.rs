@@ -1,7 +1,6 @@
 use crate::celestial_builder::SectorCelestialBuilder;
 use bevy::prelude::{Circle, Deref, DerefMut, ShapeSample, Vec2};
 use common::constants;
-use common::hexx_convert::HexxConvert;
 use common::shared_logic::calculate_milliseconds_until_asteroid_leaves_hexagon;
 use common::simulation_time::SimulationTimestamp;
 use common::types::map_layout::MapLayout;
@@ -110,7 +109,7 @@ impl SectorAsteroidBuilder {
         let position_rng = universe_seed.for_sector(sector_hex, "positions");
         let mut inner_rng = universe_seed.for_sector(sector_hex, "everything_else");
 
-        let sector_pos = map_layout.hex_layout.hex_to_world_pos(sector_hex).convert();
+        let sector_pos = map_layout.hex_layout.hex_to_world_pos(sector_hex);
 
         let manifest = asteroid_manifest.get(asteroid_data_id).unwrap();
         if !self.asteroid_materials.contains(&manifest.material) {
