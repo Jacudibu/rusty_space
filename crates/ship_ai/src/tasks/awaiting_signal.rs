@@ -1,8 +1,9 @@
 use crate::task_lifecycle::TaskLifecycle;
 use crate::utility::ship_task::ShipTask;
 use crate::utility::task_result::TaskResult;
+use bevy::ecs::entity::EntityHashSet;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{MessageReader, MessageWriter, Query, With};
+use bevy::prelude::{Entity, MessageReader, MessageWriter, Query};
 use common::components::DockingBay;
 use common::components::interaction_queue::InteractionQueue;
 use common::components::task_kind::TaskKind;
@@ -16,7 +17,8 @@ use common::types::ship_tasks::{AwaitingSignal, MoveToEntity, RequestAccess, Req
 #[derive(SystemParam)]
 pub struct UpdateParams<'w, 's> {
     signal_reader: MessageReader<'w, 's, SendSignalEvent>,
-    waiting_ships: Query<'w, 's, (), With<ShipTask<AwaitingSignal>>>,
+    waiting_ships: Query<'w, 's, (Entity, &'static ShipTask<AwaitingSignal>)>,
+    all_entities: Query<'w, 's, ()>,
 }
 
 #[derive(SystemParam)]
@@ -36,11 +38,31 @@ impl TaskLifecycle for AwaitingSignal {
     const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = true;
 
     fn update(mut params: UpdateParams) -> Vec<(ShipEntity, TaskResult)> {
-        params
+        let signals: EntityHashSet = params
             .signal_reader
             .read()
-            .filter(|signal| params.waiting_ships.contains(signal.entity.into()))
-            .map(|signal| (signal.entity, TaskResult::Finished))
+            .map(|signal| signal.entity.into())
+            .collect();
+
+        params
+            .waiting_ships
+            .iter()
+            .filter_map(|(ship, task)| {
+                let result = if signals.contains(&ship) {
+                    TaskResult::Finished
+                } else if params.all_entities.contains(task.from.into()) {
+                    return None;
+                } else {
+                    // Nobody is left to send us a signal
+                    match task.goal {
+                        RequestAccessGoal::Undocking => TaskResult::Finished,
+                        RequestAccessGoal::Docking | RequestAccessGoal::PlanetOrbit => {
+                            TaskResult::Aborted
+                        }
+                    }
+                };
+                Some((ship.into(), result))
+            })
             .collect()
     }
 
@@ -97,7 +119,7 @@ impl TaskLifecycle for AwaitingSignal {
 mod test {
     use super::*;
     use crate::test_helpers::*;
-    use bevy::prelude::{App, Entity, Vec2};
+    use bevy::prelude::{App, Vec2};
     use common::types::entity_wrappers::TypedEntity;
     use rstest::rstest;
 
@@ -181,6 +203,29 @@ mod test {
 
         assert!(is_idle(&app, third));
         assert!(!is_idle(&app, second), "The spot is still in use");
+    }
+
+    #[rstest]
+    #[case(RequestAccessGoal::Docking, &[])]
+    #[case(RequestAccessGoal::PlanetOrbit, &[])]
+    // Nothing is able to hold us back anymore
+    #[case(RequestAccessGoal::Undocking, &["MoveToPosition"])]
+    fn does_not_wait_for_something_that_no_longer_exists(
+        #[case] goal: RequestAccessGoal,
+        #[case] expected: &[&str],
+    ) {
+        let (mut app, station, [ship]) = create_app_with_station();
+        let from = TypedEntity::Station(station.into());
+        let sector = sector_of(&app, ship);
+        let next_task = move_to(&app, sector, Vec2::new(0.0, -300.0));
+        let tasks = [AwaitingSignal { from, goal }.into(), next_task.into()];
+        execute(&mut app, ship, tasks);
+        run_ticks(&mut app, 10);
+        assert!(is_executing::<AwaitingSignal>(&app, ship));
+
+        app.world_mut().entity_mut(station).despawn();
+        app.update();
+        assert_eq!(expected, planned_tasks(&app, ship));
     }
 
     #[rstest]
