@@ -47,15 +47,6 @@ Ideally, one day it will just construct the bevy App through plugins.
 
 Have a look at the readme files in the individual crate subfolders for more details.
 
-## License
-[
-![License: CC BY-NC-SA 4.0](https://mirrors.creativecommons.org/presskit/buttons/88x31/svg/by-nc-sa.svg)
-](https://creativecommons.org/licenses/by-nc-sa/4.0/)
-
-This project is licensed under the **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License (CC BY-NC-SA 4.0)**.
-
-If you find anything that might be useful enough to be upstreamed into any of the crates this project is using as dependencies under one of the more permissive licenses, just create an issue and I will gladly support you in doing so! The same goes for generic functionality which could be extracted into external crates with MIT/Apache Dual Licenses to be useful for other projects in the bevy ecosystem. :)
-
 ### Contributing
 
 Right now a lot of things are still changing constantly - my vision for this game isn't set in stone yet, and I'm mostly just "following the fun" whilst learning more about rust and bevy. Once things are more ironed out and set in stone, I might get more open to people contributing stuff, but for now... please don't. :')
