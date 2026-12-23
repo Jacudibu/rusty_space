@@ -57,15 +57,29 @@ pub fn handle_inventory_updates(
         };
 
         if let Some(mut production) = production {
-            start_item_production(
-                event.entity,
-                &mut production,
-                &mut inventory,
-                &recipes,
-                &item_manifest,
-                now,
-                &mut production_start_event_writer,
-            );
+            loop {
+                store_finished_yields(
+                    &mut production,
+                    &mut inventory,
+                    &recipes,
+                    &item_manifest,
+                    now,
+                );
+
+                let has_started_anything = start_item_production(
+                    event.entity,
+                    &mut production,
+                    &mut inventory,
+                    &recipes,
+                    &item_manifest,
+                    now,
+                    &mut production_start_event_writer,
+                );
+                if !has_started_anything {
+                    break;
+                }
+                // That has used up some materials, so there might be enough space for further yields now.
+            }
         }
 
         if let Some(mut shipyard) = shipyard {
@@ -84,7 +98,40 @@ pub fn handle_inventory_updates(
     }
 }
 
+/// Moves the yields of finished production runs into the inventory.
+/// If there isn't enough storage space, they have to wait and keep on blocking their module.
+fn store_finished_yields(
+    production: &mut ProductionFacility,
+    inventory: &mut Inventory,
+    recipes: &RecipeManifest,
+    item_manifest: &ItemManifest,
+    now: CurrentSimulationTimestamp,
+) {
+    for module in production.modules.values_mut() {
+        module.running_recipes.retain(|run| {
+            if now.has_not_passed(run.finished_at) {
+                return true;
+            }
+            let Some(recipe) = recipes.get_by_ref(&run.recipe) else {
+                error!("Removing a finished production run with an unknown recipe!");
+                return false;
+            };
+            if !inventory.has_enough_storage_for_yields(recipe, item_manifest) {
+                return true;
+            }
+
+            for output in &recipe.output {
+                inventory.add_item(output.item_id, output.amount, item_manifest);
+            }
+            false
+        });
+    }
+}
+
 /// Starts as many production runs as there are idle modules and materials.
+///
+/// # Returns
+/// Whether anything has been started.
 fn start_item_production(
     entity: Entity,
     production: &mut ProductionFacility,
@@ -93,7 +140,8 @@ fn start_item_production(
     item_manifest: &ItemManifest,
     now: CurrentSimulationTimestamp,
     production_start_event_writer: &mut MessageWriter<ProductionStartedEvent>,
-) {
+) -> bool {
+    let mut has_started_anything = false;
     for (id, module) in production.modules.iter_mut() {
         while module.running_recipes.len() < module.amount as usize {
             let Some(next_queue_element) = module.queued_recipes.first() else {
@@ -105,15 +153,12 @@ fn start_item_production(
                 continue;
             };
 
-            if !has_all_required_materials(inventory, &recipe.input)
-                || !inventory.has_enough_storage_for_yields(recipe, item_manifest)
-            {
+            if !has_all_required_materials(inventory, &recipe.input) {
                 // TODO: Set some kind of status flag that we are missing ingredients
                 break;
             }
 
             remove_materials(inventory, &recipe.input, item_manifest);
-            inventory.reserve_storage_space_for_production_yield(recipe, item_manifest);
 
             let finished_at = now.add_milliseconds(recipe.duration);
             module.running_recipes.push(RunningProductionQueueElement {
@@ -131,8 +176,10 @@ fn start_item_production(
                 ProductionKind::Item(*id),
                 finished_at,
             ));
+            has_started_anything = true;
         }
     }
+    has_started_anything
 }
 
 /// Starts building as many queued ships as there are idle modules and materials.

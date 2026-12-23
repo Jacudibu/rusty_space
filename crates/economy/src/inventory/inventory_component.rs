@@ -16,7 +16,7 @@ pub struct Inventory {
     used_space: u32,
 
     /// Space that isn't available for other items: The sum of [InventoryElement::occupied] * size for all items.
-    /// Unlike [Self::used_space], this includes incoming goods and unused storage reservations.
+    /// Unlike [Self::used_space], this includes incoming goods.
     occupied_space: u32,
 
     /// Collection containing all items in this inventory.
@@ -44,25 +44,25 @@ impl Inventory {
         self.capacity
     }
 
-    /// The space taken up by stored items, incoming items and storage reservations.
+    /// The space taken up by stored and incoming items.
     #[inline]
     pub fn total_used_space(&self) -> u32 {
         self.occupied_space
     }
 
     /// Calculates how many items with the size of the provided [item_id] still fit into this inventory.
-    /// Takes free space which is already reserved for this specific item into account.
+    /// Never exceeds the storage limit of that item, if there is one.
     #[inline]
     pub fn remaining_space_for(&self, item_id: &ItemId, item_manifest: &ItemManifest) -> u32 {
-        let unused_reservation = self
+        let remaining_until_limit = self
             .inventory
             .get(item_id)
-            .map_or(0, InventoryElement::unused_reservation);
+            .map_or(u32::MAX, InventoryElement::remaining_until_limit);
 
-        self.remaining_space() / item_manifest[item_id].size + unused_reservation
+        (self.remaining_space() / item_manifest[item_id].size).min(remaining_until_limit)
     }
 
-    /// The space that's neither used nor reserved for anything.
+    /// The space that's neither used nor needed for incoming items.
     #[inline]
     pub fn remaining_space(&self) -> u32 {
         self.capacity.saturating_sub(self.occupied_space)
@@ -190,25 +190,14 @@ impl Inventory {
         self.inventory.get(item_id).map_or(0, |x| x.total)
     }
 
-    /// Permanently reserves storage space for everything that's produced by the owner of this inventory.
-    /// Replaces all previous reservations.
-    pub fn set_production_reservations(
-        &mut self,
-        reservations: &BTreeMap<ItemId, u32>,
-        item_manifest: &ItemManifest,
-    ) {
-        let outdated: Vec<ItemId> = self
-            .inventory
-            .iter()
-            .filter(|(id, x)| x.reserved_production > 0 && !reservations.contains_key(*id))
-            .map(|(id, _)| *id)
-            .collect();
-        for item_id in outdated {
-            self.modify(item_id, item_manifest, |x| x.reserved_production = 0);
+    /// Defines how much of each item should be stored in here at most. Replaces all previous limits.
+    /// Items which are already stored or on their way aren't affected.
+    pub fn set_storage_limits(&mut self, limits: &BTreeMap<ItemId, u32>) {
+        for (item_id, element) in &mut self.inventory {
+            element.storage_limit = limits.get(item_id).copied();
         }
-
-        for (item_id, amount) in reservations {
-            self.modify(*item_id, item_manifest, |x| x.reserved_production = *amount);
+        for (item_id, limit) in limits {
+            self.inventory.entry(*item_id).or_default().storage_limit = Some(*limit);
         }
     }
 
@@ -232,44 +221,22 @@ impl Inventory {
     }
 
     /// Tests whether there is enough storage space for all yields of a production run.
-    /// Products with a production reservation may never exceed it, otherwise they'd block the storage for the ingredients.
     pub fn has_enough_storage_for_yields(
         &self,
-        item_recipe: &RecipeData,
+        recipe: &RecipeData,
         item_manifest: &ItemManifest,
     ) -> bool {
-        item_recipe.output.iter().all(|output| {
-            let is_within_reservation = self.inventory.get(&output.item_id).is_none_or(|x| {
-                x.reserved_production == 0
-                    || x.current + x.planned_incoming + output.amount <= x.reserved_production
-            });
+        let required_space: u32 = recipe
+            .output
+            .iter()
+            .map(|x| x.amount * item_manifest[x.item_id].size)
+            .sum();
 
-            is_within_reservation
-                && self.remaining_space_for(&output.item_id, item_manifest) >= output.amount
-        })
-    }
-
-    /// Reserves storage space for queued production yields.
-    pub fn reserve_storage_space_for_production_yield(
-        &mut self,
-        item_recipe: &RecipeData,
-        item_manifest: &ItemManifest,
-    ) {
-        for output in &item_recipe.output {
-            self.modify(output.item_id, item_manifest, |element| {
-                element.add_incoming(output.amount)
-            });
-        }
-    }
-
-    /// Adds the output materials for a recipe to this inventory and removes their storage reservation.
-    pub fn finish_production(&mut self, item_recipe: &RecipeData, item_manifest: &ItemManifest) {
-        for output in &item_recipe.output {
-            self.modify(output.item_id, item_manifest, |element| {
-                element.current += output.amount;
-                element.planned_incoming -= output.amount;
-            });
-        }
+        required_space <= self.remaining_space()
+            && recipe
+                .output
+                .iter()
+                .all(|x| self.remaining_space_for(&x.item_id, item_manifest) >= x.amount)
     }
 }
 
@@ -313,66 +280,91 @@ mod test {
         );
     }
 
-    fn recipe(item_id: ItemId, amount: u32) -> RecipeData {
+    fn recipe(output: &[(ItemId, u32)]) -> RecipeData {
         RecipeData {
             id: RecipeId::from_name("test"),
             name: "test".into(),
             duration: 1,
             input: Vec::new(),
-            output: vec![RecipeElement { item_id, amount }],
+            output: output
+                .iter()
+                .map(|(item_id, amount)| RecipeElement {
+                    item_id: *item_id,
+                    amount: *amount,
+                })
+                .collect(),
         }
     }
 
     #[rstest]
-    fn production_yields_use_storage_space(item_manifest: &ItemManifest) {
-        let recipe = recipe(ITEM_WITH_SIZE_2_ID, 5);
-        let mut inventory = Inventory::new(25);
+    #[case::enough_space(25, None, true)]
+    #[case::not_enough_space(9, None, false)]
+    #[case::below_limit(25, Some(5), true)]
+    #[case::exceeding_limit(25, Some(4), false)]
+    fn has_enough_storage_for_yields(
+        item_manifest: &ItemManifest,
+        #[case] capacity: u32,
+        #[case] limit: Option<u32>,
+        #[case] expected: bool,
+    ) {
+        let mut inventory = Inventory::new(capacity);
+        if let Some(limit) = limit {
+            inventory.set_storage_limits(&[(ITEM_WITH_SIZE_2_ID, limit)].into());
+        }
 
-        inventory.reserve_storage_space_for_production_yield(&recipe, item_manifest);
-        assert_eq!(0, inventory.used_space);
-        assert_eq!(10, inventory.total_used_space());
+        let recipe = recipe(&[(ITEM_WITH_SIZE_2_ID, 5)]);
+        assert_eq!(
+            expected,
+            inventory.has_enough_storage_for_yields(&recipe, item_manifest)
+        );
+    }
 
-        inventory.finish_production(&recipe, item_manifest);
-        assert_eq!(10, inventory.used_space);
-        assert_eq!(10, inventory.total_used_space());
-
-        // This used to underflow, as finishing production never increased the used space.
-        inventory.remove_item(ITEM_WITH_SIZE_2_ID, 5, item_manifest);
-        assert_eq!(0, inventory.used_space);
-        assert_eq!(0, inventory.total_used_space());
+    /// Both yields would fit on their own.
+    #[rstest]
+    fn yields_share_the_available_space(item_manifest: &ItemManifest) {
+        let recipe = recipe(&[(ITEM_WITH_SIZE_1_ID, 6), (ITEM_WITH_SIZE_2_ID, 3)]);
+        assert!(!Inventory::new(11).has_enough_storage_for_yields(&recipe, item_manifest));
+        assert!(Inventory::new(12).has_enough_storage_for_yields(&recipe, item_manifest));
     }
 
     #[rstest]
-    fn stored_items_fill_up_their_reservation(item_manifest: &ItemManifest) {
+    fn storage_limits_do_not_block_any_space(item_manifest: &ItemManifest) {
         let mut inventory = Inventory::new(25);
-        inventory.set_production_reservations(&[(ITEM_WITH_SIZE_2_ID, 10)].into(), item_manifest);
-        assert_eq!(20, inventory.total_used_space());
+        inventory.set_storage_limits(&[(ITEM_WITH_SIZE_2_ID, 10)].into());
+        assert_eq!(0, inventory.total_used_space());
         assert_eq!(
-            5,
+            25,
             inventory.remaining_space_for(&ITEM_WITH_SIZE_1_ID, item_manifest)
         );
+
+        inventory.add_item(ITEM_WITH_SIZE_2_ID, 4, item_manifest);
         assert_eq!(
-            12,
+            6,
             inventory.remaining_space_for(&ITEM_WITH_SIZE_2_ID, item_manifest)
         );
 
-        inventory.add_item(ITEM_WITH_SIZE_2_ID, 10, item_manifest);
-        assert_eq!(20, inventory.total_used_space());
+        inventory.create_order(ITEM_WITH_SIZE_2_ID, TradeIntent::Buy, 6, item_manifest);
         assert_eq!(
-            2,
+            0,
             inventory.remaining_space_for(&ITEM_WITH_SIZE_2_ID, item_manifest)
         );
     }
 
     #[rstest]
-    fn yields_may_not_exceed_their_reservation(item_manifest: &ItemManifest) {
-        let recipe = recipe(ITEM_WITH_SIZE_2_ID, 5);
-        let mut inventory = Inventory::new(1000);
-        inventory.set_production_reservations(&[(ITEM_WITH_SIZE_2_ID, 9)].into(), item_manifest);
+    fn new_storage_limits_replace_previous_ones(item_manifest: &ItemManifest) {
+        let mut inventory = Inventory::new(25);
+        inventory.add_item(ITEM_WITH_SIZE_1_ID, 5, item_manifest);
+        inventory.set_storage_limits(&[(ITEM_WITH_SIZE_1_ID, 3)].into());
+        assert_eq!(
+            0,
+            inventory.remaining_space_for(&ITEM_WITH_SIZE_1_ID, item_manifest)
+        );
 
-        assert!(inventory.has_enough_storage_for_yields(&recipe, item_manifest));
-        inventory.reserve_storage_space_for_production_yield(&recipe, item_manifest);
-        assert!(!inventory.has_enough_storage_for_yields(&recipe, item_manifest));
+        inventory.set_storage_limits(&[(ITEM_WITH_SIZE_2_ID, 3)].into());
+        assert_eq!(
+            20,
+            inventory.remaining_space_for(&ITEM_WITH_SIZE_1_ID, item_manifest)
+        );
     }
 
     #[rstest]

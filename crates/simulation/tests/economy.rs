@@ -7,6 +7,7 @@ use common::components::ConstructionSite;
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::task_queue::TaskQueue;
+use common::events::InventoryUpdateForProductionMessage;
 use common::events::task_events::TaskInsertionMode;
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
@@ -14,9 +15,9 @@ use common::session_data::ship_configs::{
 use common::simulation_transform::SimulationTransform;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::PersistentFactionId;
-use economy::{BuyOrders, PriceSetting, SellOrders, TradeOrder};
+use economy::{BuyOrders, Inventory, PriceSetting, SellOrders, TradeOrder};
 use game_data::{
-    ConstructableModuleId, IRON_ORE_ITEM_ID, ItemId, MOCK_SHIPYARD_MODULE_ID,
+    ConstructableModuleId, IRON_ORE_ITEM_ID, ItemId, ItemManifest, MOCK_SHIPYARD_MODULE_ID,
     REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID, REFINED_METALS_RECIPE_ID,
     SILICA_ITEM_ID, WAFER_ITEM_ID,
 };
@@ -249,7 +250,7 @@ fn interrupting_ships_neither_loses_goods_nor_leaks_reservations() {
 fn total_planned_by_ships(app: &App, ships: &[Entity], item: ItemId) -> u32 {
     ships
         .iter()
-        .filter_map(|x| get::<economy::Inventory>(app, *x).get(&item))
+        .filter_map(|x| get::<Inventory>(app, *x).get(&item))
         .map(|x| x.planned_incoming + x.planned_selling)
         .sum()
 }
@@ -274,6 +275,62 @@ fn stations_start_producing_whatever_they_have_materials_for() {
     run_until(&mut app, 210, "two production runs", |app| {
         stored(app, forge, REFINED_METALS_ITEM_ID) == metals_before + 2 * 13
     });
+}
+
+#[test]
+fn finished_production_runs_wait_for_storage_space() {
+    let mut universe = create_test_app();
+    universe.sectors.add(LEFT_SECTOR);
+    universe
+        .stations
+        .add(left(0.0, 0.0), "Forge", PersistentFactionId::next())
+        .with_inventory_size(2000)
+        .with_production(
+            2,
+            REFINED_METALS_PRODUCTION_MODULE_ID,
+            REFINED_METALS_RECIPE_ID,
+        );
+    let mut app = universe.build();
+    let forge = find_by_name(&mut app, "Forge");
+    let running = |app: &App| {
+        get::<ProductionFacility>(app, forge).modules[&REFINED_METALS_PRODUCTION_MODULE_ID]
+            .running_recipes
+            .len()
+    };
+    // There are already 75 metals and 12 ore
+    give(&mut app, forge, IRON_ORE_ITEM_ID, 13);
+    take(&mut app, forge, REFINED_METALS_ITEM_ID, 25);
+    assert_eq!(50, stored(&app, forge, REFINED_METALS_ITEM_ID));
+
+    // There's enough ore for five runs, but only the yields of three of them fit into the space for 100 metals.
+    run_ticks(&mut app, 1000);
+    assert_eq!(50 + 3 * 13, stored(&app, forge, REFINED_METALS_ITEM_ID));
+    assert_eq!(0, stored(&app, forge, IRON_ORE_ITEM_ID));
+    assert_eq!(2, running(&app));
+
+    // Just enough for one of them
+    take(&mut app, forge, REFINED_METALS_ITEM_ID, 2);
+    run_ticks(&mut app, 1);
+    assert_eq!(100, stored(&app, forge, REFINED_METALS_ITEM_ID));
+    assert_eq!(1, running(&app));
+
+    take(&mut app, forge, REFINED_METALS_ITEM_ID, 50);
+    run_ticks(&mut app, 1);
+    assert_eq!(50 + 13, stored(&app, forge, REFINED_METALS_ITEM_ID));
+    assert_eq!(0, running(&app));
+}
+
+/// Removes items from an inventory, just like someone who bought them.
+fn take(app: &mut App, entity: Entity, item: ItemId, amount: u32) {
+    app.world_mut()
+        .resource_scope::<ItemManifest, _>(|world, items| {
+            world
+                .get_mut::<Inventory>(entity)
+                .unwrap()
+                .remove_item(item, amount, &items);
+        });
+    app.world_mut()
+        .write_message(InventoryUpdateForProductionMessage::new(entity));
 }
 
 /// A station with nothing but a construction site, and everything it takes to turn that into a running business.

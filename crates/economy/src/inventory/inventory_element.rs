@@ -8,11 +8,11 @@ pub struct InventoryElement {
     /// Reserved goods for upcoming sales from an already existing sell order.
     pub planned_selling: u32,
 
-    /// Amount of items which are right now getting delivered to this inventory, either by production runs or ships.
+    /// Amount of items which are right now getting delivered to this inventory by ships.
     pub planned_incoming: u32,
 
-    /// Permanently reserved space for goods which are produced by this entity.
-    pub reserved_production: u32,
+    /// The maximum amount of this item that should be stored in here, so it doesn't block the space for everything else.
+    pub storage_limit: Option<u32>,
 
     /// Current + Buying + Selling + Producing
     pub total: u32,
@@ -54,17 +54,17 @@ impl InventoryElement {
         self.current - self.planned_selling
     }
 
-    /// The amount of storage space (in items) that's blocked by this item.
-    /// Stored and incoming items fill up the space that's reserved for them before they need any additional space.
+    /// The amount of storage space (in items) that's used by this item, including everything that's on its way.
     #[inline]
     pub fn occupied(&self) -> u32 {
-        (self.current + self.planned_incoming).max(self.reserved_production)
+        self.current + self.planned_incoming
     }
 
-    /// How many additional items would fit into the space that's reserved for this item.
+    /// How many additional items may be stored before the [storage limit](Self::storage_limit) is reached.
     #[inline]
-    pub fn unused_reservation(&self) -> u32 {
-        self.occupied() - (self.current + self.planned_incoming)
+    pub fn remaining_until_limit(&self) -> u32 {
+        self.storage_limit
+            .map_or(u32::MAX, |x| x.saturating_sub(self.occupied()))
     }
 }
 
@@ -79,7 +79,7 @@ mod test {
         assert_eq!(10, element.total);
         assert_eq!(0, element.planned_incoming);
         assert_eq!(0, element.planned_selling);
-        assert_eq!(0, element.reserved_production);
+        assert_eq!(None, element.storage_limit);
     }
 
     #[test]
@@ -91,7 +91,7 @@ mod test {
         assert_eq!(8, element.total);
         assert_eq!(0, element.planned_incoming);
         assert_eq!(0, element.planned_selling);
-        assert_eq!(0, element.reserved_production);
+        assert_eq!(None, element.storage_limit);
     }
 
     #[test]
@@ -103,6 +103,6 @@ mod test {
         assert_eq!(2, element.total);
         assert_eq!(0, element.planned_incoming);
         assert_eq!(0, element.planned_selling);
-        assert_eq!(0, element.reserved_production);
+        assert_eq!(None, element.storage_limit);
     }
 }

@@ -47,12 +47,10 @@ impl OrderData for SellOrderData {
         remaining_capacity: u32,
         inventory_element: Option<&InventoryElement>,
     ) {
-        // Prices depend on how much of the space we've reserved for this item is currently filled up.
-        let item_capacity = match inventory_element {
-            Some(element) if element.reserved_production > 0 => element.reserved_production,
-            Some(element) => element.current + remaining_capacity,
-            None => remaining_capacity,
-        };
+        // Prices depend on how much of the space that's available for this item is currently filled up.
+        let item_capacity = inventory_element.map_or(remaining_capacity, |x| {
+            x.storage_limit.unwrap_or(x.current + remaining_capacity)
+        });
 
         let stored_amount = if let Some(inventory_element) = inventory_element {
             inventory_element.current - inventory_element.planned_selling

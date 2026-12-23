@@ -444,13 +444,15 @@ fn list_selection_details(
                     } else {
                         for (item_id, amount) in inventory {
                             let item = game_data.items.get_by_ref(item_id).unwrap();
+                            let limit = amount
+                                .storage_limit
+                                .map_or(String::new(), |x| format!(" [{x} max]"));
                             ui.label(format!(
-                                "{} x {} (+{}, -{}) [{} max]",
+                                "{} x {} (+{}, -{}){limit}",
                                 item.name,
                                 amount.current,
                                 amount.planned_incoming,
                                 amount.planned_selling,
-                                amount.reserved_production
                             ));
                         }
                     }
@@ -477,11 +479,18 @@ fn list_selection_details(
                         for running in &module.running_recipes {
                             let recipe =
                                 game_data.item_recipes.get_by_ref(&running.recipe).unwrap();
-                            ui.label(format!(
-                                "    -> {} in {}",
-                                recipe.name,
-                                now.remaining_time(running.finished_at).as_secs() + 1
-                            ));
+                            if now.has_passed(running.finished_at) {
+                                ui.label(format!(
+                                    "    -> {} is waiting for storage space",
+                                    recipe.name
+                                ));
+                            } else {
+                                ui.label(format!(
+                                    "    -> {} in {}",
+                                    recipe.name,
+                                    now.remaining_time(running.finished_at).as_secs() + 1
+                                ));
+                            }
                         }
                         for queued in &module.queued_recipes {
                             let recipe = game_data.item_recipes.get_by_ref(&queued.recipe).unwrap();

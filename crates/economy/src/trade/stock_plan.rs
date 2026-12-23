@@ -70,8 +70,8 @@ impl StockPlan {
         })
     }
 
-    /// Reserves storage space for everything that's produced and creates the orders for everything that's traded.
-    /// Reservations from previous plans are replaced.
+    /// Limits how much of each item gets stored, and creates the orders for everything that's traded.
+    /// Limits from previous plans are replaced.
     pub fn apply(
         &self,
         inventory: &mut Inventory,
@@ -79,7 +79,7 @@ impl StockPlan {
     ) -> (BuyOrders, SellOrders) {
         let mut buys = Vec::new();
         let mut sells = Vec::new();
-        let mut reservations = BTreeMap::new();
+        let mut limits = BTreeMap::new();
 
         for (item_id, usage) in self.items() {
             let share = self.storage_share(&item_id, inventory.capacity(), items);
@@ -94,9 +94,7 @@ impl StockPlan {
                 StockUsage::Internal => (None, None),
             };
 
-            if usage != StockUsage::Buy {
-                reservations.insert(item_id, share);
-            }
+            limits.insert(item_id, share);
             if let Some(buy_up_to) = buy_up_to {
                 buys.push((item_id, BuyOrderData::new(buy_up_to, price_setting)));
             }
@@ -105,7 +103,7 @@ impl StockPlan {
             }
         }
 
-        inventory.set_production_reservations(&reservations, items);
+        inventory.set_storage_limits(&limits);
 
         let mut buys = BuyOrders::from_vec(buys);
         let mut sells = SellOrders::from_vec(sells);
@@ -300,8 +298,14 @@ mod test {
         assert_eq!(50 - 10, buys.orders()[&ITEM_WITH_SIZE_1_ID].amount);
         assert_eq!(1, sells.orders().len());
         assert_eq!(10, sells.orders()[&ITEM_WITH_SIZE_2_ID].amount);
-        // Only products have some space reserved for them
-        assert_eq!(10 + 25 * 2, inventory.total_used_space());
+        assert_eq!(
+            40,
+            inventory.remaining_space_for(&ITEM_WITH_SIZE_1_ID, item_manifest)
+        );
+        assert_eq!(
+            15,
+            inventory.remaining_space_for(&ITEM_WITH_SIZE_2_ID, item_manifest)
+        );
     }
 
     #[rstest]
@@ -332,15 +336,21 @@ mod test {
     }
 
     #[rstest]
-    fn new_plans_replace_previous_reservations(item_manifest: &ItemManifest) {
+    fn new_plans_replace_previous_limits(item_manifest: &ItemManifest) {
         let mut inventory = Inventory::new(100);
 
         StockPlan::from_trades([], [ITEM_WITH_SIZE_1_ID]).apply(&mut inventory, item_manifest);
-        assert_eq!(100, inventory.total_used_space());
+        assert_eq!(
+            100,
+            inventory.remaining_space_for(&ITEM_WITH_SIZE_1_ID, item_manifest)
+        );
 
         StockPlan::from_trades([ITEM_WITH_SIZE_1_ID], [ITEM_WITH_SIZE_2_ID])
             .apply(&mut inventory, item_manifest);
-        assert_eq!(50, inventory.total_used_space());
+        assert_eq!(
+            50,
+            inventory.remaining_space_for(&ITEM_WITH_SIZE_1_ID, item_manifest)
+        );
     }
 
     #[rstest]
