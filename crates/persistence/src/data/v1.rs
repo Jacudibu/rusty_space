@@ -290,8 +290,6 @@ pub struct StationSaveData {
     pub name: String,
     pub owner: PersistentFactionId,
     pub position: LocalHexPosition,
-    /// The storage space without any modules.
-    pub inventory_size: u32,
     /// If there's nothing specified, the station will be filled with some mock data.
     pub inventory: Option<InventorySaveData>,
     pub docking_bay: DockingBaySaveData,

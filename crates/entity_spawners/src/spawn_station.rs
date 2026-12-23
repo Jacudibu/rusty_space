@@ -58,7 +58,6 @@ impl StationSpawnData {
         owner: PersistentFactionId,
         construction_site: ConstructionSiteSpawnData,
         sector_position: SectorPosition,
-        base_storage_capacity: u32,
     ) -> Self {
         Self {
             id: PersistentStationId::next(),
@@ -66,7 +65,7 @@ impl StationSpawnData {
             owner,
             sector_position,
             construction_site: construction_site.into(),
-            extensions: StationExtensions::new(base_storage_capacity),
+            extensions: StationExtensions::default(),
             inventory: Default::default(),
             manual_trades: Default::default(),
             production: Default::default(),
@@ -270,7 +269,6 @@ pub fn spawn_station(
             Sprite::from_image(sprites.station.clone()),
             simulation_transform.as_bevy_transform(constants::z_layers::STATION),
             simulation_transform,
-            DockingBay::from(data.extensions.docking_capacity(modules)),
             SimulationScale::default(),
             Owner {
                 faction_id: data.owner,
@@ -297,6 +295,10 @@ pub fn spawn_station(
     let mut entity_commands = commands.entity(entity);
     entity_commands.add_child(icon_entity);
     entity_commands.insert(Station::new(data.id, construction_site));
+
+    if let Some(docking_capacity) = data.extensions.docking_capacity(modules) {
+        entity_commands.insert(DockingBay::from(docking_capacity));
+    }
 
     let storage_capacity = data.extensions.storage_capacity(modules);
     let mut inventory = Inventory::new(storage_capacity);
@@ -391,8 +393,8 @@ pub fn spawn_construction_site(
             data.buys,
             // TODO: We don't really want to "dock" at construction sites, so this is not truly necessary
             DockingBay::new(
-                constants::STATION_SHIP_CAPACITY,
-                constants::SIMULTANEOUS_STATION_INTERACTIONS,
+                constants::CONSTRUCTION_SITE_SHIP_CAPACITY,
+                constants::SIMULTANEOUS_CONSTRUCTION_SITE_INTERACTIONS,
             ),
         ))
         .id();

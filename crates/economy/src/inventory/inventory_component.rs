@@ -74,8 +74,11 @@ impl Inventory {
         self.capacity.saturating_sub(self.occupied_space)
     }
 
-    /// The percentage of used storage space.
+    /// The percentage of used storage space. If there isn't any, it's considered to be full.
     pub fn ratio(&self) -> f32 {
+        if self.capacity == 0 {
+            return 1.0;
+        }
         self.total_used_space() as f32 / self.capacity as f32
     }
 

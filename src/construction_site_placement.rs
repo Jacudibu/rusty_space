@@ -1,4 +1,3 @@
-use crate::settings::Settings;
 use crate::station_planner::{PlannedStation, is_anything_planned};
 use bevy::app::{App, Plugin};
 use bevy::ecs::query::QueryFilter;
@@ -253,7 +252,6 @@ fn spawn_construction_site_on_mouse_click(
     local_player_faction: Res<LocalPlayerFaction>,
     mouse: Res<ButtonInput<MouseButton>>,
     preview_target: Res<PreviewTargetPosition>,
-    settings: Res<Settings>,
     planned_station: Res<PlannedStation>,
 ) {
     if preview_target.position_state.is_err() {
@@ -280,7 +278,6 @@ fn spawn_construction_site_on_mouse_click(
         local_player_faction.faction_id,
         construction_spawn_data,
         *sector_pos,
-        settings.station_inventory_size,
     );
 
     spawn_station(

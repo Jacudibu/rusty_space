@@ -1,8 +1,7 @@
 use crate::construction_site_placement::ConstructionMode;
 use crate::gui::create_scroll_area;
-use crate::settings::Settings;
 use bevy::prelude::{App, IntoScheduleConfigs, Plugin, Res, ResMut, Resource, in_state};
-use bevy_egui::egui::{Align2, Ui};
+use bevy_egui::egui::{Align2, Color32, Ui};
 use bevy_egui::{EguiContexts, EguiPrimaryContextPass, egui};
 use common::components::StationExtensions;
 use common::components::production_facility::ProductionFacility;
@@ -12,9 +11,12 @@ use common::events::BuildOrderChange;
 use common::stock_planner::StockPlanner;
 use economy::StockUsage;
 use game_data::{
-    ConstructableModuleId, ConstructableModules, ItemManifest, SILICA_PRODUCTION_MODULE_ID,
+    ConstructableModuleId, ConstructableModules, DOCKING_MODULE_ID, ItemManifest,
+    SILICA_PRODUCTION_MODULE_ID, STORAGE_MODULE_ID,
 };
 use std::ops::Not;
+
+const WARNING_COLOR: Color32 = Color32::ORANGE;
 
 /// Provides a UI to choose the modules of new stations.
 pub struct StationPlannerPlugin;
@@ -38,9 +40,11 @@ impl Default for PlannedStation {
     fn default() -> Self {
         Self {
             name: Self::DEFAULT_NAME.into(),
-            build_order: vec![ConstructableModuleId::ProductionModule(
-                SILICA_PRODUCTION_MODULE_ID,
-            )],
+            build_order: vec![
+                ConstructableModuleId::StorageModule(STORAGE_MODULE_ID),
+                ConstructableModuleId::DockingModule(DOCKING_MODULE_ID),
+                ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_ID),
+            ],
         }
     }
 }
@@ -63,7 +67,6 @@ fn draw_station_planner(
     mut planned_station: ResMut<PlannedStation>,
     modules: ConstructableModules,
     stock_planner: StockPlanner,
-    settings: Res<Settings>,
 ) -> BevyResult {
     egui::Window::new("Station Planner")
         .anchor(Align2::RIGHT_CENTER, egui::Vec2::ZERO)
@@ -101,7 +104,7 @@ fn draw_station_planner(
                     &modules,
                     None,
                     None,
-                    &StationExtensions::new(settings.station_inventory_size),
+                    &StationExtensions::default(),
                     &planned_station.build_order,
                 );
                 ui.separator();
@@ -183,12 +186,20 @@ pub fn draw_expected_result(
     ui.strong("Once everything is built");
 
     let extensions = extensions.clone().with_modules(build_order);
-    ui.label(format!("Storage: {}", extensions.storage_capacity(modules)));
-    let docking = extensions.docking_capacity(modules);
-    ui.label(format!(
-        "Docking: {} ships, {} at once",
-        docking.ships, docking.simultaneous_interactions
-    ));
+    match extensions.storage_capacity(modules) {
+        0 => ui.colored_label(
+            WARNING_COLOR,
+            "No storage, so it can't produce or trade anything",
+        ),
+        capacity => ui.label(format!("Storage: {capacity}")),
+    };
+    match extensions.docking_capacity(modules) {
+        None => ui.colored_label(WARNING_COLOR, "No docking bay, so ships can't trade here"),
+        Some(docking) => ui.label(format!(
+            "Docking: {} ships, {} at once",
+            docking.ships, docking.simultaneous_interactions
+        )),
+    };
 
     let plan = stock_planner.create_plan(production, shipyard, build_order);
     for (item, usage) in plan.items() {

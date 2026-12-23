@@ -38,6 +38,7 @@ pub(crate) enum TaskCreationErrorReason {
     CreationOfThisTaskIsNotSupported,
     OwnEntityNotFound,
     TargetNotFound,
+    TargetHasNoDockingBay,
     NoPathToTarget,
     NothingToExchange,
 }

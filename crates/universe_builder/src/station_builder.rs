@@ -1,12 +1,11 @@
 use bevy::prelude::{Deref, DerefMut};
-use common::constants;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
     PersistentConstructionSiteId, PersistentFactionId, PersistentStationId,
 };
 use game_data::{
-    ConstructableModuleId, DockingModuleId, ItemId, ProductionModuleId, RecipeId, ShipyardModuleId,
-    StorageModuleId,
+    ConstructableModuleId, DOCKING_MODULE_ID, DockingModuleId, ItemId, ProductionModuleId,
+    RecipeId, STORAGE_MODULE_ID, ShipyardModuleId, StorageModuleId,
 };
 use persistence::data::{
     ConstructionSiteSaveData, InventorySaveData, ProductionModuleQueueElementSaveData,
@@ -62,7 +61,6 @@ impl IndividualStationBuilder {
                 shipyard_modules: None,
                 storage_modules: Vec::new(),
                 docking_modules: Vec::new(),
-                inventory_size: constants::DEFAULT_STATION_INVENTORY_SIZE,
                 inventory: None,
                 docking_bay: Default::default(),
                 construction_site: None,
@@ -70,9 +68,10 @@ impl IndividualStationBuilder {
         }
     }
 
-    pub fn with_inventory_size(&mut self, inventory_size: u32) -> &mut Self {
-        self.inventory_size = inventory_size;
-        self
+    /// Adds some storage and docking modules, as stations aren't able to do anything without those.
+    pub fn with_basic_modules(&mut self) -> &mut Self {
+        self.with_storage(2, STORAGE_MODULE_ID)
+            .with_docking(2, DOCKING_MODULE_ID)
     }
 
     /// Disables automatic trade orders: This station will only trade the specified items, no matter which modules it has.

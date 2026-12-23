@@ -167,7 +167,7 @@ struct StationComponents {
     station: &'static mut Station,
     extensions: &'static mut StationExtensions,
     inventory: &'static mut Inventory,
-    docking_bay: &'static mut DockingBay,
+    docking_bay: Option<&'static mut DockingBay>,
     production: Option<&'static mut ProductionFacility>,
     shipyard: Option<&'static mut Shipyard>,
 }
@@ -328,8 +328,15 @@ fn add_module_to_station(
         }
         ConstructableModuleId::DockingModule(id) => {
             station.extensions.add_docking_module(id);
-            let capacity = station.extensions.docking_capacity(modules);
-            station.docking_bay.set_capacity(capacity, signal_writer);
+            let Some(capacity) = station.extensions.docking_capacity(modules) else {
+                error!("Station {entity} was supposed to receive an unknown module: {id:?}");
+                return;
+            };
+            if let Some(docking_bay) = &mut station.docking_bay {
+                docking_bay.set_capacity(capacity, signal_writer);
+            } else {
+                commands.entity(entity).insert(DockingBay::from(capacity));
+            }
         }
     }
 }

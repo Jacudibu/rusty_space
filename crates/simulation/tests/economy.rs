@@ -17,9 +17,10 @@ use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::PersistentFactionId;
 use economy::{BuyOrders, Inventory, PriceSetting, SellOrders, TradeOrder};
 use game_data::{
-    ConstructableModuleId, IRON_ORE_ITEM_ID, ItemId, ItemManifest, MOCK_SHIPYARD_MODULE_ID,
-    REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID, REFINED_METALS_RECIPE_ID,
-    SILICA_ITEM_ID, WAFER_ITEM_ID,
+    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_ID, IRON_ORE_ITEM_ID, ItemId,
+    ItemManifest, MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_ITEM_ID,
+    REFINED_METALS_PRODUCTION_MODULE_ID, REFINED_METALS_RECIPE_ID, SILICA_ITEM_ID,
+    STORAGE_MODULE_ID, WAFER_ITEM_ID,
 };
 use helpers::*;
 use persistence::data::ShipBehaviorSaveData;
@@ -45,6 +46,7 @@ fn create_economy() -> App {
             "Mine",
             faction,
         )
+        .with_basic_modules()
         .with_sells(vec![IRON_ORE_ITEM_ID]);
     universe
         .stations
@@ -53,6 +55,7 @@ fn create_economy() -> App {
             "Forge",
             faction,
         )
+        .with_basic_modules()
         .with_production(
             5,
             REFINED_METALS_PRODUCTION_MODULE_ID,
@@ -65,6 +68,7 @@ fn create_economy() -> App {
             "Consumer",
             faction,
         )
+        .with_basic_modules()
         .with_buys(vec![REFINED_METALS_ITEM_ID]);
 
     for i in 0..SHIP_COUNT {
@@ -134,7 +138,8 @@ fn ships_start_trading_right_away() {
             "Mine",
             faction,
         )
-        .with_inventory_size(39_000_000)
+        .with_storage(1_560, STORAGE_MODULE_ID)
+        .with_docking(2, DOCKING_MODULE_ID)
         .with_sells(vec![IRON_ORE_ITEM_ID]);
     universe
         .stations
@@ -143,7 +148,8 @@ fn ships_start_trading_right_away() {
             "Forge",
             faction,
         )
-        .with_inventory_size(39_000_000)
+        .with_storage(1_560, STORAGE_MODULE_ID)
+        .with_docking(2, DOCKING_MODULE_ID)
         .with_production(
             5,
             REFINED_METALS_PRODUCTION_MODULE_ID,
@@ -263,6 +269,7 @@ fn stations_start_producing_whatever_they_have_materials_for() {
     universe
         .stations
         .add(left(0.0, 0.0), "Forge", PersistentFactionId::next())
+        .with_basic_modules()
         .with_production(
             2,
             REFINED_METALS_PRODUCTION_MODULE_ID,
@@ -284,7 +291,7 @@ fn finished_production_runs_wait_for_storage_space() {
     universe
         .stations
         .add(left(0.0, 0.0), "Forge", PersistentFactionId::next())
-        .with_inventory_size(2000)
+        .with_basic_modules()
         .with_production(
             2,
             REFINED_METALS_PRODUCTION_MODULE_ID,
@@ -297,26 +304,35 @@ fn finished_production_runs_wait_for_storage_space() {
             .running_recipes
             .len()
     };
-    // There are already 75 metals and 12 ore
-    give(&mut app, forge, IRON_ORE_ITEM_ID, 13);
-    take(&mut app, forge, REFINED_METALS_ITEM_ID, 25);
-    assert_eq!(50, stored(&app, forge, REFINED_METALS_ITEM_ID));
+    // Leave some space for exactly 50 metals
+    let limit = get::<Inventory>(&app, forge)
+        .get(&REFINED_METALS_ITEM_ID)
+        .and_then(|x| x.storage_limit)
+        .unwrap();
+    let metals = stored(&app, forge, REFINED_METALS_ITEM_ID);
+    give(&mut app, forge, REFINED_METALS_ITEM_ID, limit - 50 - metals);
+    let ore = stored(&app, forge, IRON_ORE_ITEM_ID);
+    take(&mut app, forge, IRON_ORE_ITEM_ID, ore - 15);
+    assert_eq!(2, running(&app));
 
-    // There's enough ore for five runs, but only the yields of three of them fit into the space for 100 metals.
+    // There's enough ore for three more runs, but only the yields of three out of all five fit in there.
     run_ticks(&mut app, 1000);
-    assert_eq!(50 + 3 * 13, stored(&app, forge, REFINED_METALS_ITEM_ID));
+    assert_eq!(
+        limit - 50 + 3 * 13,
+        stored(&app, forge, REFINED_METALS_ITEM_ID)
+    );
     assert_eq!(0, stored(&app, forge, IRON_ORE_ITEM_ID));
     assert_eq!(2, running(&app));
 
     // Just enough for one of them
     take(&mut app, forge, REFINED_METALS_ITEM_ID, 2);
     run_ticks(&mut app, 1);
-    assert_eq!(100, stored(&app, forge, REFINED_METALS_ITEM_ID));
+    assert_eq!(limit, stored(&app, forge, REFINED_METALS_ITEM_ID));
     assert_eq!(1, running(&app));
 
     take(&mut app, forge, REFINED_METALS_ITEM_ID, 50);
     run_ticks(&mut app, 1);
-    assert_eq!(50 + 13, stored(&app, forge, REFINED_METALS_ITEM_ID));
+    assert_eq!(limit - 50 + 13, stored(&app, forge, REFINED_METALS_ITEM_ID));
     assert_eq!(0, running(&app));
 }
 
@@ -334,17 +350,25 @@ fn take(app: &mut App, entity: Entity, item: ItemId, amount: u32) {
 }
 
 /// A station with nothing but a construction site, and everything it takes to turn that into a running business.
-fn create_construction_economy(modules: Vec<ConstructableModuleId>) -> App {
+fn create_construction_economy(additional_modules: Vec<ConstructableModuleId>) -> App {
+    let mut modules = vec![
+        ConstructableModuleId::StorageModule(STORAGE_MODULE_ID),
+        ConstructableModuleId::DockingModule(DOCKING_MODULE_ID),
+    ];
+    modules.extend(additional_modules);
+
     let mut universe = create_test_app();
     universe.sectors.add(LEFT_SECTOR);
     let faction = PersistentFactionId::next();
     universe
         .stations
         .add(left(0.0, 150.0), "Mine", faction)
-        .with_sells(vec![IRON_ORE_ITEM_ID]);
+        .with_basic_modules()
+        .with_sells(vec![IRON_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID]);
     universe
         .stations
         .add(left(0.0, -150.0), "Consumer", faction)
+        .with_basic_modules()
         .with_buys(vec![REFINED_METALS_ITEM_ID]);
     universe
         .stations

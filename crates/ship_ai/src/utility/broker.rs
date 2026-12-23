@@ -5,7 +5,7 @@ use crate::tasks::exchange_wares::InventoryParams;
 use crate::utility::market::Market;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Or, Query, With};
-use common::components::InSector;
+use common::components::{DockingBay, InSector};
 use common::constants::BevyResult;
 use common::events::task_events::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::types::entity_wrappers::TypedEntity;
@@ -20,7 +20,17 @@ use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders};
 #[derive(SystemParam)]
 #[allow(clippy::type_complexity)]
 pub(crate) struct Broker<'w, 's> {
-    traders: Query<'w, 's, Entity, (With<InSector>, Or<(With<BuyOrders>, With<SellOrders>)>)>,
+    /// There's no way to trade with someone if we can't dock there.
+    traders: Query<
+        'w,
+        's,
+        Entity,
+        (
+            With<InSector>,
+            With<DockingBay>,
+            Or<(With<BuyOrders>, With<SellOrders>)>,
+        ),
+    >,
     planner: TaskPlanner<'w, 's>,
     pub inventories: InventoryParams<'w, 's>,
     queue_params: TaskQueueParams<'w, 's>,
@@ -138,7 +148,9 @@ mod test {
     };
     use common::types::persistent_entity_id::PersistentFactionId;
     use economy::TradeOrder;
-    use game_data::{HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, ItemId};
+    use game_data::{
+        DOCKING_MODULE_ID, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, ItemId, STORAGE_MODULE_ID,
+    };
     use persistence::data::{AutoMineStateSaveData, InventorySaveData, ShipBehaviorSaveData};
     use rstest::rstest;
 
@@ -174,7 +186,10 @@ mod test {
             let station = universe
                 .stations
                 .add(position, name, PersistentFactionId::next());
-            station.with_inventory_size(1000).with_buys(vec![item]);
+            station
+                .with_storage(1, STORAGE_MODULE_ID)
+                .with_docking(1, DOCKING_MODULE_ID)
+                .with_buys(vec![item]);
             station.inventory = Some(InventorySaveData::default());
         }
 

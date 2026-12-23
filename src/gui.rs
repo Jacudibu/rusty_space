@@ -460,6 +460,10 @@ fn list_selection_details(
                         });
                     }
 
+                    if item.station.is_some() && item.docking_bay.is_none() {
+                        ui.label("No Docking Bay");
+                    }
+
                     if let Some(inventory) = item.inventory {
                         ui.heading("Inventory");
                         ui.label(format!(

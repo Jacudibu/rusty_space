@@ -169,6 +169,7 @@ fn create_busy_universe() -> App {
     universe
         .stations
         .add(left(0.0, 150.0), "Forge", faction)
+        .with_basic_modules()
         .with_production(
             5,
             REFINED_METALS_PRODUCTION_MODULE_ID,
@@ -184,8 +185,13 @@ fn create_busy_universe() -> App {
     universe
         .stations
         .add(right(0.0, 180.0), "Trader", faction)
+        .with_basic_modules()
         .with_sells(vec![SILICA_ITEM_ID, WAFER_ITEM_ID, IRON_ORE_ITEM_ID])
         .with_buys(vec![HYDROGEN_ITEM_ID, REFINED_METALS_ITEM_ID]);
+
+    universe
+        .stations
+        .add(left(200.0, 200.0), "Outpost", faction);
 
     let shipyard = universe
         .stations
@@ -388,12 +394,16 @@ fn storage_and_docking_capacities_are_restored() {
             bay.simultaneous_inbound_and_outbound_capacity,
         )
     };
-    let expected = (50_000 + 2 * 25_000, 20 + 3 * 10, 4 + 3 * 2);
+    let expected = (2 * 25_000, 3 * 10, 3 * 2);
     assert_eq!(expected, capacities(&mut app));
 
     let data = create_snapshot(app.world_mut());
     load(&mut app, data);
     assert_eq!(expected, capacities(&mut app));
+
+    let outpost = find_by_name(&mut app, "Outpost");
+    assert!(app.world().get::<DockingBay>(outpost).is_none());
+    assert_eq!(0, get::<Inventory>(&app, outpost).capacity());
 }
 
 /// Signals are sent during one tick and received in the next one.
@@ -578,10 +588,12 @@ fn the_economy_keeps_running_after_loading() {
     universe
         .stations
         .add(left(0.0, 150.0), "Mine", faction)
+        .with_basic_modules()
         .with_sells(vec![IRON_ORE_ITEM_ID]);
     universe
         .stations
         .add(right(0.0, 150.0), "Forge", faction)
+        .with_basic_modules()
         .with_production(
             5,
             REFINED_METALS_PRODUCTION_MODULE_ID,
@@ -590,6 +602,7 @@ fn the_economy_keeps_running_after_loading() {
     universe
         .stations
         .add(left(0.0, -150.0), "Consumer", faction)
+        .with_basic_modules()
         .with_buys(vec![REFINED_METALS_ITEM_ID]);
     for i in 0..SHIPS {
         universe.add_ship(

@@ -1,5 +1,4 @@
 use bevy::prelude::Resource;
-use common::constants;
 
 pub const USAGE: &str = "Usage: rusty_space [--stress-test] [--<setting> <value>]...
 
@@ -9,7 +8,7 @@ Settings:
     --harvesting-ships <amount>
     --construction-ships <amount>
     --asteroids-per-sector <amount>
-    --station-inventory-size <amount>
+    --storage-modules <amount>          per station
 
     --stress-test                       Lots of ships, best used with a release build.
                                         Settings after this one take precedence.";
@@ -22,9 +21,9 @@ pub struct Settings {
     pub harvesting_ships: u32,
     pub construction_ships: u32,
     pub asteroids_per_sector: usize,
-    /// Lower values here mean ships will spread out more when buying / selling things, but also come to a halt much sooner,
+    /// Per station. Lower values here mean ships will spread out more when buying / selling things, but also come to a halt much sooner,
     /// as prices reach an equilibrium and resource consumption just isn't high enough yet.
-    pub station_inventory_size: u32,
+    pub storage_modules: u32,
 }
 
 impl Default for Settings {
@@ -35,7 +34,7 @@ impl Default for Settings {
             harvesting_ships: 20,
             construction_ships: 20,
             asteroids_per_sector: 400,
-            station_inventory_size: constants::DEFAULT_STATION_INVENTORY_SIZE,
+            storage_modules: 2,
         }
     }
 }
@@ -44,7 +43,7 @@ impl Settings {
     fn stress_test() -> Self {
         Self {
             trade_ships: 200_000,
-            station_inventory_size: 39_000_000,
+            storage_modules: 1_560,
             ..Default::default()
         }
     }
@@ -77,7 +76,7 @@ impl Settings {
                 "--harvesting-ships" => result.harvesting_ships = parse_value()?,
                 "--construction-ships" => result.construction_ships = parse_value()?,
                 "--asteroids-per-sector" => result.asteroids_per_sector = parse_value()? as usize,
-                "--station-inventory-size" => result.station_inventory_size = parse_value()?,
+                "--storage-modules" => result.storage_modules = parse_value()?,
                 _ => return Err(format!("Unknown setting: {name}")),
             }
         }
@@ -113,8 +112,8 @@ mod test {
         let settings = parse(&["--stress-test", "--trade-ships", "1000"]).unwrap();
         assert_eq!(1000, settings.trade_ships);
         assert_eq!(
-            Settings::stress_test().station_inventory_size,
-            settings.station_inventory_size
+            Settings::stress_test().storage_modules,
+            settings.storage_modules
         );
     }
 

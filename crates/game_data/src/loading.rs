@@ -166,8 +166,8 @@ impl ManifestReferences<'_> {
             )?;
             check::<DockingModuleManifest>(
                 &module.name,
-                module.ship_capacity > 0 || module.simultaneous_interactions > 0,
-                "It doesn't make room for any additional ships",
+                module.ship_capacity > 0 && module.simultaneous_interactions > 0,
+                "Ships wouldn't be able to dock at a station which only has this module",
             )?;
         }
 

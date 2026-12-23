@@ -384,7 +384,7 @@ struct StationParams<'w, 's> {
             &'static Name,
             &'static Owner,
             &'static Inventory,
-            (&'static DockingBay, &'static StationExtensions),
+            (Option<&'static DockingBay>, &'static StationExtensions),
             (
                 Option<&'static ProductionFacility>,
                 Option<&'static Shipyard>,
@@ -425,9 +425,10 @@ impl StationParams<'_, '_> {
                     name: name.to_string(),
                     owner: owner.faction_id,
                     position: positions.get(entity),
-                    inventory_size: extensions.base_storage_capacity,
                     inventory: Some(collect_inventory(inventory)),
-                    docking_bay: collect_docking_bay(docking_bay, ids),
+                    docking_bay: docking_bay
+                        .map(|x| collect_docking_bay(x, ids))
+                        .unwrap_or_default(),
                     production_modules: production.map(collect_production),
                     shipyard_modules: shipyard.map(collect_shipyard),
                     storage_modules: extensions

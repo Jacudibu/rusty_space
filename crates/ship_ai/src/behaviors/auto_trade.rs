@@ -35,11 +35,11 @@ mod test {
     use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
     use common::types::persistent_entity_id::PersistentFactionId;
     use economy::{SellOrders, TradeOrder};
-    use game_data::IRON_ORE_ITEM_ID as IRON;
+    use game_data::{DOCKING_MODULE_ID, IRON_ORE_ITEM_ID as IRON, STORAGE_MODULE_ID};
     use persistence::data::{InventorySaveData, ShipBehaviorSaveData};
 
     /// Stations are described by a name and the amount of iron in there.
-    /// None of them has enough space for more than 100, and each ship is able to carry a few of them.
+    /// None of them has enough space for more than 1250, and each ship is able to carry 25 of them.
     fn create_app(sellers: &[(&str, u32)], buyers: &[(&str, u32)], ships: usize) -> App {
         let mut universe = create_test_app();
         universe.sectors.add(LEFT_SECTOR);
@@ -54,7 +54,9 @@ mod test {
                 universe
                     .stations
                     .add(left(-300.0 + i as f32 * 100.0, 200.0), *name, faction);
-            station.with_inventory_size(2000);
+            station
+                .with_storage(1, STORAGE_MODULE_ID)
+                .with_docking(1, DOCKING_MODULE_ID);
             station.inventory = Some(InventorySaveData {
                 items: vec![(IRON, *iron)],
             });
@@ -102,7 +104,7 @@ mod test {
     #[test]
     fn ships_only_trade_what_is_still_available() {
         const SHIPS: usize = 100;
-        let mut app = create_app(&[("Seller", 80)], &[("Buyer", 0)], SHIPS);
+        let mut app = create_app(&[("Seller", 1000)], &[("Buyer", 0)], SHIPS);
         run_ticks(&mut app, 2);
 
         let busy = busy_ships(&mut app, SHIPS);
@@ -111,7 +113,7 @@ mod test {
 
         // Nobody bought anything without being able to sell it
         let sold = planned_selling(&mut app, "Seller");
-        assert!(sold > 0 && sold <= 80);
+        assert!(sold > 0 && sold <= 1000);
         assert_eq!(sold, planned_incoming(&mut app, "Buyer"));
         for i in 0..SHIPS {
             let name = format!("Ship {i}");
@@ -126,8 +128,8 @@ mod test {
     fn ships_react_to_the_decisions_of_other_ships() {
         const SHIPS: usize = 100;
         let mut app = create_app(
-            &[("Seller", 90), ("Other Seller", 85)],
-            &[("Buyer", 10), ("Other Buyer", 15)],
+            &[("Seller", 1125), ("Other Seller", 1060)],
+            &[("Buyer", 125), ("Other Buyer", 190)],
             SHIPS,
         );
         run_ticks(&mut app, 2);
@@ -142,7 +144,10 @@ mod test {
         // All of them settle for a similar price, at which point there's no more profit to be made
         assert!(busy_ships(&mut app, SHIPS) < SHIPS);
         let sold = planned_selling(&mut app, "Seller") + planned_selling(&mut app, "Other Seller");
-        assert!(sold < 90 + 85, "Nobody should trade without making profit");
+        assert!(
+            sold < 1125 + 1060,
+            "Nobody should trade without making profit"
+        );
     }
 
     #[test]
@@ -156,7 +161,7 @@ mod test {
             .resource_scope::<game_data::ItemManifest, _>(|world, items| {
                 let mut seller = world.entity_mut(seller);
                 let mut inventory = seller.get_mut::<economy::Inventory>().unwrap();
-                inventory.add_item(IRON, 90, &items);
+                inventory.add_item(IRON, 1125, &items);
                 let (mut sells, inventory) = seller
                     .get_components_mut::<(&mut SellOrders, &economy::Inventory)>()
                     .unwrap();

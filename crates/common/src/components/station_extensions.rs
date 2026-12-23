@@ -1,5 +1,4 @@
 use crate::components::DockingBay;
-use crate::constants;
 use bevy::prelude::Component;
 use game_data::{
     ConstructableModuleId, ConstructableModules, DockingModuleData, DockingModuleId,
@@ -9,11 +8,10 @@ use std::collections::BTreeMap;
 
 /// Keeps track of all modules which only improve the station itself, unlike those which are working on something.
 ///
-/// The [Inventory](economy::Inventory) and [DockingBay] always need to match what's in here.
+/// The [Inventory](economy::Inventory) and [DockingBay] always need to match what's in here:
+/// There's no storage space without storage modules, and no docking bay without docking modules.
 #[derive(Component, Clone, Debug, Default)]
 pub struct StationExtensions {
-    /// The storage space of the station without any modules.
-    pub base_storage_capacity: u32,
     /// How many modules of each kind there are.
     pub storage_modules: BTreeMap<StorageModuleId, u32>,
     /// How many modules of each kind there are.
@@ -36,13 +34,6 @@ impl From<DockingCapacity> for DockingBay {
 }
 
 impl StationExtensions {
-    pub fn new(base_storage_capacity: u32) -> Self {
-        Self {
-            base_storage_capacity,
-            ..Default::default()
-        }
-    }
-
     /// Adds all storage and docking modules, and ignores everything else.
     pub fn with_modules(mut self, modules: &[ConstructableModuleId]) -> Self {
         for module in modules {
@@ -66,22 +57,22 @@ impl StationExtensions {
 
     pub fn storage_capacity(&self, modules: &ConstructableModules) -> u32 {
         self.installed_storage_modules(modules)
-            .fold(self.base_storage_capacity, |sum, (amount, module)| {
+            .fold(0u32, |sum, (amount, module)| {
                 sum.saturating_add(module.capacity.saturating_mul(amount))
             })
     }
 
-    pub fn docking_capacity(&self, modules: &ConstructableModules) -> DockingCapacity {
-        let base = DockingCapacity {
-            ships: constants::STATION_SHIP_CAPACITY,
-            simultaneous_interactions: constants::SIMULTANEOUS_STATION_INTERACTIONS,
-        };
-
+    /// Returns None if ships aren't able to dock at all.
+    pub fn docking_capacity(&self, modules: &ConstructableModules) -> Option<DockingCapacity> {
         self.installed_docking_modules(modules)
-            .fold(base, |sum, (amount, module)| DockingCapacity {
-                ships: sum.ships + module.ship_capacity * amount,
-                simultaneous_interactions: sum.simultaneous_interactions
-                    + module.simultaneous_interactions * amount,
+            .map(|(amount, module)| DockingCapacity {
+                ships: module.ship_capacity * amount,
+                simultaneous_interactions: module.simultaneous_interactions * amount,
+            })
+            .reduce(|a, b| DockingCapacity {
+                ships: a.ships + b.ships,
+                simultaneous_interactions: a.simultaneous_interactions
+                    + b.simultaneous_interactions,
             })
     }
 

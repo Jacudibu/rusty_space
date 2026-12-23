@@ -48,10 +48,12 @@ fn create_universe(ship_config: ShipConfigId, ships: usize) -> TestApp {
     universe
         .stations
         .add(left(0.0, 150.0), "Seller", faction)
+        .with_basic_modules()
         .with_sells(vec![IRON_ORE_ITEM_ID]);
     universe
         .stations
         .add(right(0.0, 150.0), "Buyer", faction)
+        .with_basic_modules()
         .with_buys(vec![IRON_ORE_ITEM_ID]);
 
     for i in 0..ships {

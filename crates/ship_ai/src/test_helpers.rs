@@ -69,6 +69,7 @@ pub fn create_app_with_station<const SHIPS: usize>() -> (App, Entity, [Entity; S
     universe
         .stations
         .add(left(0.0, 100.0), "Station", PersistentFactionId::next())
+        .with_basic_modules()
         .with_sells(vec![IRON_ORE_ITEM_ID]);
     add_ships(&mut universe, MOCK_TRANSPORT_SHIP_CONFIG_ID, SHIPS);
 

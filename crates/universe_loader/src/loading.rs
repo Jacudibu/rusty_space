@@ -183,7 +183,6 @@ pub(crate) fn spawn_all_stations(
             local_position: next.position.local_position,
         },
         extensions: StationExtensions {
-            base_storage_capacity: next.inventory_size,
             storage_modules: next.storage_modules.into_iter().collect(),
             docking_modules: next.docking_modules.into_iter().collect(),
         },
