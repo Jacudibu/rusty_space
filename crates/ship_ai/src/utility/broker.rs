@@ -1,0 +1,252 @@
+use crate::task_creation::{TaskQueueParams, create_tasks_for_command};
+use crate::task_lifecycle::warn_about_error;
+use crate::task_plan::TaskPlanner;
+use crate::tasks::exchange_wares::InventoryParams;
+use crate::utility::market::Market;
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::{Entity, Or, Query, With};
+use common::components::InSector;
+use common::constants::BevyResult;
+use common::events::task_events::{InsertTaskIntoQueueCommand, TaskInsertionMode};
+use common::types::entity_wrappers::TypedEntity;
+use common::types::ship_tasks::ExchangeWares;
+use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders};
+
+/// Finds the best deals for ships, and makes sure that they are going to fulfill them.
+///
+/// Every trade influences which deals are available for the next ship.
+/// That's why ships need to be processed one after another, and why their tasks are created right away instead of sending
+/// an [InsertTaskIntoQueueCommand], which would only be processed once all of them have already made their decision.
+#[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
+pub(crate) struct Broker<'w, 's> {
+    traders: Query<'w, 's, Entity, (With<InSector>, Or<(With<BuyOrders>, With<SellOrders>)>)>,
+    planner: TaskPlanner<'w, 's>,
+    pub inventories: InventoryParams<'w, 's>,
+    queue_params: TaskQueueParams<'w, 's>,
+}
+
+impl Broker<'_, '_> {
+    /// Collects all offers which are available right now.
+    ///
+    /// Production and other ships influence prices all the time, so there's no point in keeping this in between ticks.
+    /// It's also rather expensive, so it shouldn't be done unless there's a ship that wants to trade.
+    #[must_use]
+    pub fn create_market(&self) -> Market {
+        let mut market = Market::default();
+        for entity in &self.traders {
+            self.update_market(&mut market, entity);
+        }
+        market
+    }
+
+    /// Makes the ship buy something in order to sell it somewhere else, if there's any profit in doing so.
+    pub fn buy_and_sell(&mut self, market: &mut Market, ship: Entity) {
+        let Some(plan) = self
+            .inventory(ship)
+            .and_then(|x| market.find_best_trade_run(x, &self.inventories.item_manifest))
+        else {
+            return;
+        };
+
+        let buy = ExchangeWareData::Buy(plan.item_id, plan.amount);
+        let sell = ExchangeWareData::Sell(plan.item_id, plan.amount);
+        let result = self
+            .exchange_wares(ship, plan.seller, buy)
+            .and_then(|_| self.exchange_wares(ship, plan.buyer, sell));
+
+        self.finish_trade(market, ship, [plan.seller, plan.buyer], result);
+    }
+
+    /// Makes the ship sell whatever is the most valuable thing inside its inventory.
+    ///
+    /// This only takes care of a single item and buyer, so there might still be something left afterwards.
+    pub fn sell_cargo(&mut self, market: &mut Market, ship: Entity) {
+        let Some(sale) = self
+            .inventory(ship)
+            .and_then(|x| market.find_best_sale(ship, x))
+        else {
+            return;
+        };
+
+        let sell = ExchangeWareData::Sell(sale.item_id, sale.amount);
+        let result = self.exchange_wares(ship, sale.buyer, sell);
+
+        self.finish_trade(market, ship, [sale.buyer], result);
+    }
+
+    fn inventory(&self, entity: Entity) -> Option<&Inventory> {
+        self.inventories.inventories.get(entity).ok()
+    }
+
+    fn exchange_wares(
+        &mut self,
+        ship: Entity,
+        target: TypedEntity,
+        exchange_data: ExchangeWareData,
+    ) -> BevyResult {
+        create_tasks_for_command(
+            &InsertTaskIntoQueueCommand {
+                entity: ship,
+                task_data: ExchangeWares::new(target, exchange_data),
+                insertion_mode: TaskInsertionMode::Append,
+            },
+            &self.planner,
+            &mut self.inventories,
+            &mut self.queue_params,
+        )
+    }
+
+    /// The next ship needs to know about the prices and amounts that are left over by this one.
+    fn finish_trade<const N: usize>(
+        &self,
+        market: &mut Market,
+        ship: Entity,
+        trading_partners: [TypedEntity; N],
+        result: BevyResult,
+    ) {
+        if let Err(error) = result {
+            warn_about_error::<ExchangeWares>("creating", ship, error);
+        }
+
+        for entity in trading_partners {
+            self.update_market(market, entity.into());
+        }
+    }
+
+    fn update_market(&self, market: &mut Market, entity: Entity) {
+        if let Some(inventory) = self.inventory(entity) {
+            market.update(
+                entity,
+                inventory,
+                self.inventories.buy_orders.get(entity).ok(),
+                self.inventories.sell_orders.get(entity).ok(),
+                &self.inventories.item_manifest,
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::test_helpers::*;
+    use bevy::prelude::App;
+    use common::session_data::ShipConfigId;
+    use common::session_data::ship_configs::{
+        MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
+    };
+    use common::types::persistent_entity_id::PersistentFactionId;
+    use economy::TradeOrder;
+    use game_data::{HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, ItemId};
+    use persistence::data::{AutoMineStateSaveData, InventorySaveData, ShipBehaviorSaveData};
+    use rstest::rstest;
+
+    const CARGO: u32 = 3;
+    const BUYERS: [&str; 2] = ["Buyer", "Other Buyer"];
+
+    fn miner() -> (ItemId, ShipConfigId, ShipBehaviorSaveData) {
+        let behavior = ShipBehaviorSaveData::AutoMine {
+            mined_ore: IRON_ORE_ITEM_ID,
+            state: AutoMineStateSaveData::Trading,
+        };
+        (IRON_ORE_ITEM_ID, MOCK_MINING_SHIP_CONFIG_ID, behavior)
+    }
+
+    fn harvester() -> (ItemId, ShipConfigId, ShipBehaviorSaveData) {
+        let behavior = ShipBehaviorSaveData::AutoHarvest {
+            harvested_gas: HYDROGEN_ITEM_ID,
+            state: AutoMineStateSaveData::Trading,
+        };
+        (HYDROGEN_ITEM_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, behavior)
+    }
+
+    /// Two empty stations in need of the same item, and a bunch of ships which want to get rid of it.
+    fn create_app(
+        (item, config, behavior): (ItemId, ShipConfigId, ShipBehaviorSaveData),
+        ships: usize,
+    ) -> App {
+        let mut universe = create_test_app();
+        universe.sectors.add(LEFT_SECTOR);
+
+        for (i, name) in BUYERS.into_iter().enumerate() {
+            let position = left(i as f32 * 100.0, 200.0);
+            let station = universe
+                .stations
+                .add(position, name, PersistentFactionId::next());
+            station.with_inventory_size(1000).with_buys(vec![item]);
+            station.inventory = Some(InventorySaveData::default());
+        }
+
+        for i in 0..ships {
+            universe
+                .ships
+                .add(
+                    config,
+                    left(i as f32, 0.0),
+                    0.0,
+                    format!("Ship {i}"),
+                    behavior,
+                    PersistentFactionId::next(),
+                )
+                .inventory = InventorySaveData {
+                items: vec![(item, CARGO)],
+            };
+        }
+        universe.build()
+    }
+
+    /// The amount each of the buyers is going to receive.
+    fn planned_deliveries(app: &mut App, item: ItemId) -> [u32; 2] {
+        BUYERS.map(|name| {
+            let entity = find_by_name(app, name);
+            get::<Inventory>(app, entity)
+                .get(&item)
+                .map_or(0, |x| x.planned_incoming)
+        })
+    }
+
+    #[rstest]
+    #[case::miner(miner())]
+    #[case::harvester(harvester())]
+    fn ships_spread_out_when_selling_their_cargo(
+        #[case] ship: (ItemId, ShipConfigId, ShipBehaviorSaveData),
+    ) {
+        let item = ship.0;
+        let mut app = create_app(ship, 6);
+        run_ticks(&mut app, 2);
+
+        assert_eq!([3 * CARGO, 3 * CARGO], planned_deliveries(&mut app, item));
+    }
+
+    #[rstest]
+    #[case::miner(miner())]
+    #[case::harvester(harvester())]
+    fn ships_do_not_sell_more_than_requested(
+        #[case] ship: (ItemId, ShipConfigId, ShipBehaviorSaveData),
+    ) {
+        const SHIPS: usize = 1000;
+        let item = ship.0;
+        let mut app = create_app(ship, SHIPS);
+        run_ticks(&mut app, 2);
+
+        for name in BUYERS {
+            let buyer = find_by_name(&mut app, name);
+            let order = &get::<BuyOrders>(&app, buyer).orders()[&item];
+            assert_eq!(0, order.amount, "{name} should be fully supplied");
+            assert!(get::<Inventory>(&app, buyer).ratio() <= 1.0);
+        }
+
+        let deliveries: u32 = planned_deliveries(&mut app, item).iter().sum();
+        assert_eq!(2 * deliveries, total_planned(&mut app, item));
+
+        let busy_ships = (0..SHIPS)
+            .filter(|i| {
+                let ship = find_by_name(&mut app, &format!("Ship {i}"));
+                !is_idle(&app, ship)
+            })
+            .count() as u32;
+        assert!(busy_ships >= deliveries.div_ceil(CARGO));
+        assert!(busy_ships < SHIPS as u32);
+    }
+}

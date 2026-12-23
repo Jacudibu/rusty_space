@@ -1,102 +1,30 @@
-use crate::task_creation::{TaskQueueParams, create_tasks_for_command};
-use crate::task_lifecycle::warn_about_error;
-use crate::task_plan::TaskPlanner;
-use crate::tasks::exchange_wares::InventoryParams;
-use crate::utility::market::Market;
+use crate::utility::broker::Broker;
 use crate::utility::task_filters::ShipIsIdleFilter;
-use bevy::prelude::{Entity, Or, Query, Res, With};
-use common::components::InSector;
+use bevy::prelude::{Entity, Query, Res};
 use common::components::ship_behavior::ShipBehavior;
 use common::constants;
-use common::constants::BevyResult;
-use common::events::task_events::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::simulation_time::SimulationTime;
-use common::types::entity_wrappers::TypedEntity;
 use common::types::ship_behaviors::AutoTradeBehavior;
-use common::types::ship_tasks::ExchangeWares;
-use economy::{BuyOrders, ExchangeWareData, SellOrders};
 
-/// Every trade influences which deals are available for the next ship.
-///
-/// That's why ships are processed one after another, and why their tasks are created right away instead of sending an
-/// [InsertTaskIntoQueueCommand], which would only be processed once all of them have already made their decision.
-#[allow(clippy::type_complexity)]
 pub fn handle_idle_ships(
     simulation_time: Res<SimulationTime>,
     mut ships: Query<(Entity, &mut ShipBehavior<AutoTradeBehavior>), ShipIsIdleFilter>,
-    traders: Query<Entity, (With<InSector>, Or<(With<BuyOrders>, With<SellOrders>)>)>,
-    planner: TaskPlanner,
-    mut inventories: InventoryParams,
-    mut queue_params: TaskQueueParams,
+    mut broker: Broker,
 ) {
     let now = simulation_time.now();
+    let mut market = None;
 
-    let mut idle_ships = ships
+    ships
         .iter_mut()
         .filter(|(_, behavior)| now.has_passed(behavior.next_idle_update))
-        .peekable();
-    if idle_ships.peek().is_none() {
-        return;
-    }
+        .for_each(|(ship, mut behavior)| {
+            // Avoids trying the same thing again every single tick in case it cannot be done
+            behavior.next_idle_update =
+                now.add_seconds(constants::SECONDS_BETWEEN_SHIP_BEHAVIOR_IDLE_UPDATES);
 
-    // Production and other ships influence prices all the time, so there's no point in keeping this in between ticks.
-    let mut market = Market::default();
-    for entity in &traders {
-        update_market(&mut market, entity, &inventories);
-    }
-
-    for (ship, mut behavior) in idle_ships {
-        // Avoids trying the same thing again every single tick in case it cannot be done
-        behavior.next_idle_update =
-            now.add_seconds(constants::SECONDS_BETWEEN_SHIP_BEHAVIOR_IDLE_UPDATES);
-
-        let inventory = inventories.inventories.get(ship).unwrap();
-        let Some(plan) = market.find_best_trade_run(inventory, &inventories.item_manifest) else {
-            continue;
-        };
-
-        let mut trade = |target: TypedEntity, exchange_data: ExchangeWareData| -> BevyResult {
-            create_tasks_for_command(
-                &InsertTaskIntoQueueCommand {
-                    entity: ship,
-                    task_data: ExchangeWares::new(target, exchange_data),
-                    insertion_mode: TaskInsertionMode::Append,
-                },
-                &planner,
-                &mut inventories,
-                &mut queue_params,
-            )
-        };
-        let result = trade(
-            plan.seller,
-            ExchangeWareData::Buy(plan.item_id, plan.amount),
-        )
-        .and_then(|_| {
-            trade(
-                plan.buyer,
-                ExchangeWareData::Sell(plan.item_id, plan.amount),
-            )
+            let market = market.get_or_insert_with(|| broker.create_market());
+            broker.buy_and_sell(market, ship);
         });
-        if let Err(error) = result {
-            warn_about_error::<ExchangeWares>("creating", ship, error);
-        }
-
-        for entity in [plan.seller, plan.buyer] {
-            update_market(&mut market, entity.into(), &inventories);
-        }
-    }
-}
-
-fn update_market(market: &mut Market, entity: Entity, inventories: &InventoryParams) {
-    if let Ok(inventory) = inventories.inventories.get(entity) {
-        market.update(
-            entity,
-            inventory,
-            inventories.buy_orders.get(entity).ok(),
-            inventories.sell_orders.get(entity).ok(),
-            &inventories.item_manifest,
-        );
-    }
 }
 
 #[cfg(test)]
@@ -106,7 +34,7 @@ mod test {
     use bevy::prelude::App;
     use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
     use common::types::persistent_entity_id::PersistentFactionId;
-    use economy::TradeOrder;
+    use economy::{SellOrders, TradeOrder};
     use game_data::IRON_ORE_ITEM_ID as IRON;
     use persistence::data::{InventorySaveData, ShipBehaviorSaveData};
 

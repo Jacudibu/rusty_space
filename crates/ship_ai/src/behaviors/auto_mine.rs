@@ -1,6 +1,6 @@
+use crate::utility::broker::Broker;
 use crate::utility::task_filters::ShipIsIdleFilter;
-use crate::utility::trade_plan::TradePlan;
-use bevy::prelude::{Entity, MessageWriter, Query, Res, Vec2, With};
+use bevy::prelude::{Entity, MessageWriter, Query, Res, Vec2};
 use common::components::ship_behavior::ShipBehavior;
 use common::components::{InSector, Sector, SectorWithAsteroids};
 use common::constants;
@@ -10,26 +10,22 @@ use common::simulation_transform::SimulationTransform;
 use common::types::auto_mine_state::AutoMineState;
 use common::types::entity_wrappers::SectorEntity;
 use common::types::ship_behaviors::AutoMineBehavior;
-use common::types::ship_tasks::{ExchangeWares, MineAsteroid, MoveToSector};
-use economy::ExchangeWareData;
-use economy::{BuyOrders, Inventory};
-use game_data::{ItemId, ItemManifest};
+use common::types::ship_tasks::{MineAsteroid, MoveToSector};
+use game_data::ItemId;
 
 #[allow(clippy::too_many_arguments)]
 pub fn handle_idle_ships(
     simulation_time: Res<SimulationTime>,
     mut ships: Query<(Entity, &mut ShipBehavior<AutoMineBehavior>, &InSector), ShipIsIdleFilter>,
-    buy_orders: Query<(Entity, &BuyOrders), With<InSector>>,
-    inventories: Query<&Inventory>,
     all_sectors_with_asteroids: Query<&SectorWithAsteroids>,
     all_sectors: Query<&Sector>,
     all_transforms: Query<&SimulationTransform>,
-    item_manifest: Res<ItemManifest>,
+    mut broker: Broker,
     mut mine_asteroid_event_writer: MessageWriter<InsertTaskIntoQueueCommand<MineAsteroid>>,
-    mut exchange_wares_event_writer: MessageWriter<InsertTaskIntoQueueCommand<ExchangeWares>>,
     mut move_to_sector_event_writer: MessageWriter<InsertTaskIntoQueueCommand<MoveToSector>>,
 ) {
     let now = simulation_time.now();
+    let mut market = None;
 
     // Avoids selecting an asteroid which is close to leaving the sector
     let max_asteroid_age = now.add_milliseconds(15000);
@@ -43,10 +39,10 @@ pub fn handle_idle_ships(
             behavior.next_idle_update =
                 now.add_seconds(constants::SECONDS_BETWEEN_SHIP_BEHAVIOR_IDLE_UPDATES);
 
-            let ship_inventory = inventories.get(ship_entity).unwrap();
+            let ship_inventory = broker.inventories.inventories.get(ship_entity).unwrap();
             let used_space = ship_inventory.total_used_space();
-            let remaining_space =
-                ship_inventory.remaining_space_for(&behavior.mined_ore, &item_manifest);
+            let remaining_space = ship_inventory
+                .remaining_space_for(&behavior.mined_ore, &broker.inventories.item_manifest);
 
             behavior
                 .state
@@ -100,39 +96,11 @@ pub fn handle_idle_ships(
                     });
                 }
                 AutoMineState::Trading => {
-                    try_sell_everything_in_inventory(
-                        &buy_orders,
-                        &mut exchange_wares_event_writer,
-                        ship_entity,
-                        ship_inventory,
-                    );
+                    let market = market.get_or_insert_with(|| broker.create_market());
+                    broker.sell_cargo(market, ship_entity);
                 }
             }
         });
-}
-
-/// Tries to create tasks to sell stuff from this entities' inventory.
-/// Right now this will only sell one thing at a time, so the name might be a tad misleading. :)
-pub fn try_sell_everything_in_inventory(
-    buy_orders: &Query<(Entity, &BuyOrders), With<InSector>>,
-    exchange_wares_event_writer: &mut MessageWriter<InsertTaskIntoQueueCommand<ExchangeWares>>,
-    ship_entity: Entity,
-    ship_inventory: &Inventory,
-) {
-    let Some(plan) =
-        TradePlan::sell_anything_from_inventory(ship_entity, ship_inventory, buy_orders)
-    else {
-        return;
-    };
-
-    exchange_wares_event_writer.write(InsertTaskIntoQueueCommand {
-        entity: ship_entity,
-        insertion_mode: TaskInsertionMode::Append,
-        task_data: ExchangeWares::new(
-            plan.buyer,
-            ExchangeWareData::Sell(plan.item_id, plan.amount),
-        ),
-    });
 }
 
 #[must_use]

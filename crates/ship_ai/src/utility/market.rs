@@ -1,4 +1,4 @@
-use crate::utility::trade_plan::TradePlan;
+use crate::utility::trade_plan::{SalePlan, TradePlan};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::Entity;
 use common::types::entity_wrappers::TypedEntity;
@@ -112,6 +112,22 @@ impl Market {
 
         best_plan
     }
+
+    /// Finds out where the ship is able to earn the most by selling a single item from the provided inventory.
+    #[must_use]
+    pub fn find_best_sale(&self, ship: Entity, inventory: &Inventory) -> Option<SalePlan> {
+        let mut best_plan: Option<SalePlan> = None;
+
+        for (item_id, offers) in &self.items {
+            let available = inventory.amount_available_for_sale(item_id);
+            let min_revenue = best_plan.as_ref().map_or(0, |x| x.revenue);
+            if let Some(plan) = offers.find_best_sale(*item_id, ship, available, min_revenue) {
+                best_plan = Some(plan);
+            }
+        }
+
+        best_plan
+    }
 }
 
 /// Entities with the same priority remain in the order in which they've been inserted.
@@ -166,6 +182,43 @@ impl ItemOffers {
                         buyer: TypedEntity::AnyWithInventory(buyer.entity),
                     });
                 }
+            }
+        }
+
+        best_plan
+    }
+
+    /// Returns None if there's nothing that exceeds the `min_revenue`.
+    ///
+    /// Just like above, there's no need to look at the remaining buyers once their price is too low.
+    fn find_best_sale(
+        &self,
+        item_id: ItemId,
+        ship: Entity,
+        available: u32,
+        min_revenue: u64,
+    ) -> Option<SalePlan> {
+        let mut best_revenue = min_revenue;
+        let mut best_plan = None;
+
+        for buyer in &self.buyers {
+            if buyer.price as u64 * available as u64 <= best_revenue {
+                break;
+            }
+            if buyer.entity == ship {
+                continue;
+            }
+
+            let amount = available.min(buyer.amount);
+            let revenue = buyer.price as u64 * amount as u64;
+            if revenue > best_revenue {
+                best_revenue = revenue;
+                best_plan = Some(SalePlan {
+                    item_id,
+                    amount,
+                    revenue,
+                    buyer: TypedEntity::AnyWithInventory(buyer.entity),
+                });
             }
         }
 
@@ -285,7 +338,27 @@ mod test {
 
             assert_eq!(expected, actual, "{space}: {buyers:?} {sellers:?}");
             profitable += expected.is_some() as u32;
+
+            let expected = buyers
+                .iter()
+                .map(|buyer| buyer.0 as u64 * space.min(buyer.1) as u64)
+                .max()
+                .filter(|x| *x > 0);
+            let actual = create_offers(&buyers, &[])
+                .find_best_sale(IRON_ORE_ITEM_ID, Entity::PLACEHOLDER, space, 0)
+                .map(|x| x.revenue);
+            assert_eq!(expected, actual, "{space}: {buyers:?}");
         }
         assert!(profitable > 1000);
+    }
+
+    #[test]
+    fn nobody_sells_to_themselves() {
+        let offers = create_offers(&[(100, 10), (60, 10)], &[]);
+        let sale = offers
+            .find_best_sale(IRON_ORE_ITEM_ID, offers.buyers[0].entity, 5, 0)
+            .unwrap();
+        assert_eq!(60 * 5, sale.revenue);
+        assert_eq!(offers.buyers[1].entity, Entity::from(sale.buyer));
     }
 }
