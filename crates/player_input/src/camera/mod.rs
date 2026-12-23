@@ -10,8 +10,8 @@ mod zooming;
 
 pub use camera_settings::CameraSettings;
 
-pub use crate::main_camera::MainCamera;
 use common::states::{ApplicationState, MouseCursorOverUiState};
+pub use main_camera::MainCamera;
 
 /// Inserts the main camera and offers ways to control it.
 /// May be configured by editing [CameraSettings].

@@ -1,14 +1,14 @@
-use crate::DOUBLE_CLICK_TIME;
-use crate::components::EntityIsSelected;
-use crate::mouse_cursor::MouseCursor;
-use crate::mouse_interaction::{LastMouseInteraction, MouseInteraction};
+use crate::camera::MainCamera;
+use crate::entity_selection::DOUBLE_CLICK_TIME;
+use crate::entity_selection::components::EntityIsSelected;
+use crate::entity_selection::mouse_cursor::MouseCursor;
+use crate::entity_selection::mouse_interaction::{LastMouseInteraction, MouseInteraction};
 use bevy::input::ButtonState;
 use bevy::input::mouse::MouseButtonInput;
 use bevy::prelude::{
     Camera, Commands, Entity, GlobalTransform, InheritedVisibility, MessageReader, MouseButton,
     Query, Real, Res, ResMut, Single, State, Time, Vec3, With, Without,
 };
-use camera::MainCamera;
 use common::components::{RADIUS_CURSOR, SelectableEntity};
 use common::constants::BevyResult;
 use common::geometry;

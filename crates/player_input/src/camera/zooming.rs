@@ -1,6 +1,6 @@
-use crate::camera_settings::CameraSettings;
-use crate::main_camera::MainCamera;
-use crate::panning::SmoothPanning;
+use crate::camera::camera_settings::CameraSettings;
+use crate::camera::main_camera::MainCamera;
+use crate::camera::panning::SmoothPanning;
 use bevy::input::ButtonInput;
 use bevy::input::mouse::MouseWheel;
 use bevy::math::VectorSpace;

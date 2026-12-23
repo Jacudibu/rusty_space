@@ -22,9 +22,9 @@ use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_position::SectorPosition;
 use common::types::sprite_handles::SpriteHandles;
 use common::{constants, geometry};
-use entity_selection::mouse_cursor::MouseCursor;
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
 use game_data::ConstructableModules;
+use player_input::MouseCursor;
 
 /// Plugin for placing new Construction Sites.
 pub struct ConstructionSitePlacementPlugin;

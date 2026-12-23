@@ -1,4 +1,4 @@
-use crate::components::EntityIsSelected;
+use crate::entity_selection::components::EntityIsSelected;
 use bevy::prelude::{Added, Entity, Query, RemovedComponents, Res, Sprite};
 use common::components::SelectableEntity;
 use common::session_data::ShipConfigurationManifest;

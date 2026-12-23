@@ -1,4 +1,4 @@
-use crate::CLICK_TIME;
+use crate::entity_selection::CLICK_TIME;
 use bevy::math::Vec2;
 use bevy::prelude::Resource;
 use std::time::Duration;

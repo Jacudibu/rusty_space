@@ -7,7 +7,7 @@ use bevy::prelude::{
 use common::components::Gate;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
-use entity_selection::components::EntityIsSelected;
+use player_input::EntityIsSelected;
 
 pub struct ShipTaskGizmoPlugin;
 impl Plugin for ShipTaskGizmoPlugin {

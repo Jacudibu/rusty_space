@@ -39,11 +39,10 @@ use common::stock_planner::StockPlanner;
 use common::types::sprite_handles::SpriteHandles;
 use economy::ExchangeWareData;
 use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
-use entity_selection::components::EntityIsSelected;
-use entity_selection::mouse_cursor::MouseCursor;
 use game_data::{
     AsteroidDataId, AsteroidManifest, ConstructableModules, GameData, IRON_ASTEROID_ID,
 };
+use player_input::{EntityIsSelected, MouseCursor};
 use ship_ai::{
     TaskCancellationWhileActiveRequest, TaskCancellationWhileInQueueRequest, TaskKindExt,
 };

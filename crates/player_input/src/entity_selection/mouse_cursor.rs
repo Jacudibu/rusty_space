@@ -1,5 +1,5 @@
+use crate::camera::MainCamera;
 use bevy::prelude::{Camera, GlobalTransform, Res, ResMut, Resource, Single, Vec2, Window, With};
-use camera::MainCamera;
 use common::constants::BevyResult;
 use common::types::entity_id_map::SectorIdMap;
 use common::types::map_layout::MapLayout;

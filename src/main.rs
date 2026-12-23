@@ -73,16 +73,14 @@ fn create_app<M>(
 
     app.add_plugins((
         bevy_egui::EguiPlugin::default(),
-        camera::CameraPlugin,
         construction_site_placement::ConstructionSitePlacementPlugin,
         common::CommonPlugin,
-        entity_selection::plugin::EntitySelectionPlugin,
         gizmos::GizmoPlugin,
         gui::GUIPlugin,
         save_menu::SaveMenuPlugin,
         session_data::SessionDataPlugin,
         ship_ai::ShipAiPlugin,
-        ship_user_controller::ShipControllerPlugin,
+        player_input::PlayerInputPlugin,
         simulation::plugin::SimulationPlugin,
         station_planner::StationPlannerPlugin,
         (
@@ -163,7 +161,7 @@ mod test {
     use common::components::task_queue::TaskQueue;
     use common::components::{Gate, GateConnection, Sector, SelectableEntity, Ship, Station};
     use common::states::{ApplicationState, MouseCursorOverUiState};
-    use entity_selection::components::EntityIsSelected;
+    use player_input::EntityIsSelected;
     use std::time::Duration;
     use universe_saver::SaveFileStatus;
 

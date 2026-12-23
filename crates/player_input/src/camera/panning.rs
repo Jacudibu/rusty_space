@@ -1,5 +1,5 @@
-use crate::camera_settings::CameraSettings;
-use crate::main_camera::MainCamera;
+use crate::camera::camera_settings::CameraSettings;
+use crate::camera::main_camera::MainCamera;
 use bevy::input::ButtonInput;
 use bevy::math::Vec3;
 use bevy::prelude::{Component, KeyCode, Projection, Real, Res, Single, Time, Transform, With};

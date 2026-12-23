@@ -22,13 +22,11 @@ flowchart BT
     economy --> game_data
     common --> economy
 
-    camera --> common
     persistence --> common
     pathfinding --> common
+    player_input --> common
 
-    entity_selection --> camera
     entity_spawners --> persistence
-    ship_user_controller --> entity_selection
 
     ship_ai --> pathfinding
     universe_builder --> entity_spawners
@@ -40,7 +38,7 @@ flowchart BT
     main --> universe_saver
     main --> simulation
     main --> ship_ai
-    main --> ship_user_controller
+    main --> player_input
 ```
 
 There is also `test_utils` which uses `universe_builder` to help build a `TestApp` which may be used by any crates' test dependencies.

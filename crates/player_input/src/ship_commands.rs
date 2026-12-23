@@ -1,3 +1,5 @@
+use crate::EntityIsSelected;
+use crate::MouseCursor;
 use bevy::app::App;
 use bevy::input::ButtonInput;
 use bevy::prelude::{
@@ -7,13 +9,11 @@ use common::components::task_queue::TaskQueue;
 use common::events::task_events::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::types::map_layout::MapLayout;
 use common::types::ship_tasks::MoveToPosition;
-use entity_selection::components::EntityIsSelected;
-use entity_selection::mouse_cursor::MouseCursor;
 
 /// Adds ways through which the user can send command-events to control ships manually.
 /// The same events may be used by AI.
-pub struct ShipControllerPlugin;
-impl Plugin for ShipControllerPlugin {
+pub struct ShipCommandsPlugin;
+impl Plugin for ShipCommandsPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Update, send_move_command);
     }
@@ -60,18 +60,18 @@ pub(crate) fn send_move_command(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::EntityIsSelected;
+    use crate::{MouseCursor, MouseSectorPosition};
     use bevy::input::ButtonInput;
     use bevy::prelude::{MouseButton, Vec2};
     use common::types::entity_wrappers::SectorEntity;
     use common::types::sector_position::SectorPosition;
-    use entity_selection::components::EntityIsSelected;
-    use entity_selection::mouse_cursor::{MouseCursor, MouseSectorPosition};
     use hexx::Hex;
     use test_utils::test_events;
 
     fn build_test_app() -> App {
         let mut app = App::new();
-        app.add_plugins(ShipControllerPlugin);
+        app.add_plugins(ShipCommandsPlugin);
         app.add_message::<InsertTaskIntoQueueCommand<MoveToPosition>>();
         app.insert_resource(ButtonInput::<MouseButton>::default());
         app.insert_resource(ButtonInput::<KeyCode>::default());

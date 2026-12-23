@@ -5,7 +5,7 @@ use bevy::prelude::{
 
 use common::components::{ConstantOrbit, InSector, Sector};
 use common::constants;
-use entity_selection::components::EntityIsSelected;
+use player_input::EntityIsSelected;
 
 pub(crate) struct OrbitGizmoPlugin;
 impl Plugin for OrbitGizmoPlugin {
