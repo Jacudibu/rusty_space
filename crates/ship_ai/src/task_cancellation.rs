@@ -92,7 +92,7 @@ pub(crate) fn handle_task_cancellation_while_active_requests(
 
 /// Tasks might depend on the outcome of the tasks before them, e.g. selling something that needs to be bought first.
 /// That's why they always need to be cancelled in reverse order.
-fn clear_task_queue(
+pub(crate) fn clear_task_queue(
     commands: &mut Commands,
     entity: ShipEntity,
     queue: &mut TaskQueue,

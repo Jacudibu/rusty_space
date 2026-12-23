@@ -28,7 +28,7 @@ use common::components::{
     LocalPlayerFaction, Owner, SelectableEntity, Ship, Station,
 };
 use common::constants::BevyResult;
-use common::events::ChangeBuildOrderMessage;
+use common::events::{ChangeBuildOrderMessage, DestroyShipMessage};
 use common::session_data::ship_configs::ShipConfigurationAddedEvent;
 use common::session_data::{
     SessionData, ShipConfigId, ShipConfiguration, ShipConfigurationManifest,
@@ -401,6 +401,7 @@ fn list_selection_details(
     names: Query<&Name>,
     mut cancellation_writers: TaskCancellationWriters,
     mut build_order_params: BuildOrderParams,
+    mut destroy_ship_writer: MessageWriter<DestroyShipMessage>,
 ) -> BevyResult {
     let counts = selected.iter().fold(
         SelectableCount::new(&game_data.asteroids, &gui_data),
@@ -645,6 +646,18 @@ fn list_selection_details(
                             }
                         }
                     }
+
+                    if item.ship.is_some() && build_order_params.is_ours(&item) {
+                        ui.separator();
+                        // The button is inside a menu, so nobody will press it by accident.
+                        ui.menu_button("Self-Destruct", |ui| {
+                            if ui.button("Destroy this ship and its cargo").clicked() {
+                                destroy_ship_writer.write(DestroyShipMessage {
+                                    ship: item.entity.into(),
+                                });
+                            }
+                        });
+                    }
                 });
             });
 
@@ -675,6 +688,11 @@ struct BuildOrderParams<'w> {
 }
 
 impl BuildOrderParams<'_> {
+    fn is_ours(&self, item: &SelectableComponentsItem) -> bool {
+        item.owner
+            .is_some_and(|x| x.faction_id == self.player_faction.faction_id)
+    }
+
     fn draw(
         &mut self,
         ui: &mut Ui,
@@ -682,10 +700,7 @@ impl BuildOrderParams<'_> {
         construction_sites: &Query<&ConstructionSite>,
         modules: &ConstructableModules,
     ) {
-        let is_ours = item
-            .owner
-            .is_some_and(|x| x.faction_id == self.player_faction.faction_id);
-        let Some(station) = item.station.filter(|_| is_ours) else {
+        let Some(station) = item.station.filter(|_| self.is_ours(item)) else {
             return;
         };
 

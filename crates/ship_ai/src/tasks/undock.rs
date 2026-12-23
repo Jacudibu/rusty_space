@@ -11,6 +11,7 @@ use common::components::{DockingBay, Engine, IsDocked};
 use common::constants;
 use common::constants::BevyResult;
 use common::events::send_signal_event::SendSignalEvent;
+use common::events::task_events::CancelledTaskState;
 use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::types::entity_wrappers::ShipEntity;
 use common::types::ship_tasks::Undock;
@@ -70,7 +71,7 @@ pub struct UpdateParams<'w, 's> {
 }
 
 #[derive(SystemParam)]
-pub struct CompletionParams<'w, 's> {
+pub struct FreeSlotParams<'w, 's> {
     signal_writer: MessageWriter<'w, SendSignalEvent>,
     docking_bays: Query<'w, 's, &'static mut DockingBay>,
 }
@@ -79,8 +80,8 @@ impl TaskLifecycle for Undock {
     type CreationParams = ();
     type StartParams = StartParams<'static, 'static>;
     type UpdateParams = UpdateParams<'static, 'static>;
-    type CompletionParams = CompletionParams<'static, 'static>;
-    type CancellationParams = ();
+    type CompletionParams = FreeSlotParams<'static, 'static>;
+    type CancellationParams = FreeSlotParams<'static, 'static>;
 
     fn on_started(ship: ShipEntity, task: &mut Self, params: &mut StartParams) -> BevyResult {
         let task_queue = params.task_queues.get(ship.into())?;
@@ -137,12 +138,25 @@ impl TaskLifecycle for Undock {
         results.into_sorted()
     }
 
-    fn on_completed(ship: ShipEntity, task: &Self, params: &mut CompletionParams) -> BevyResult {
+    fn on_completed(ship: ShipEntity, task: &Self, params: &mut FreeSlotParams) -> BevyResult {
         if let Ok(mut docking_bay) = params.docking_bays.get_mut(task.from.into()) {
             docking_bay.finish_undocking(ship, &mut params.signal_writer);
         }
 
         Ok(())
+    }
+
+    fn on_cancelled(
+        ship: ShipEntity,
+        task: &Self,
+        state: CancelledTaskState,
+        params: &mut FreeSlotParams,
+    ) -> BevyResult {
+        match state {
+            CancelledTaskState::Active => Self::on_completed(ship, task, params),
+            // We don't have access yet
+            CancelledTaskState::Queued => Ok(()),
+        }
     }
 }
 

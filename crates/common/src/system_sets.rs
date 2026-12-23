@@ -27,6 +27,8 @@ pub enum SimulationSystems {
     TaskCreation,
     /// Cleanup for all tasks which have been cancelled or interrupted.
     TaskCancellation,
+    /// Destroyed ships are removed. All of their tasks have already been cancelled at this point.
+    ShipDestruction,
     /// Initialization for all tasks which will be updated for the first time during the next tick.
     TaskStart,
 }
@@ -56,6 +58,7 @@ impl Plugin for SimulationSystemsPlugin {
                 SimulationSystems::TaskCancellationRequests,
                 SimulationSystems::TaskCreation,
                 SimulationSystems::TaskCancellation,
+                SimulationSystems::ShipDestruction,
                 SimulationSystems::TaskStart,
             )
                 .chain()

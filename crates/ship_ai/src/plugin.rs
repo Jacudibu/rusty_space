@@ -2,9 +2,10 @@ use crate::task_cancellation::{
     AbortTasksRequest, TaskCancellationWhileActiveRequest, TaskCancellationWhileInQueueRequest,
 };
 use crate::utility::stop_idle_ships;
-use crate::{behaviors, task_cancellation, task_lifecycle};
+use crate::{behaviors, ship_destruction, task_cancellation, task_lifecycle};
 use bevy::app::App;
 use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, Plugin};
+use common::events::DestroyShipMessage;
 use common::events::send_signal_event::SendSignalEvent;
 use common::system_sets::{SimulationSystems, SimulationSystemsPlugin};
 
@@ -14,6 +15,7 @@ impl Plugin for ShipAiPlugin {
         SimulationSystemsPlugin::ensure_is_added(app);
 
         app.add_message::<SendSignalEvent>();
+        app.add_message::<DestroyShipMessage>();
         app.add_message::<AbortTasksRequest>();
         app.add_message::<TaskCancellationWhileActiveRequest>();
         app.add_message::<TaskCancellationWhileInQueueRequest>();
@@ -36,9 +38,12 @@ impl Plugin for ShipAiPlugin {
                     task_cancellation::handle_abort_requests,
                     task_cancellation::handle_task_cancellation_while_in_queue_requests,
                     task_cancellation::handle_task_cancellation_while_active_requests,
+                    ship_destruction::cancel_tasks_of_destroyed_ships,
                 )
                     .chain()
                     .in_set(SimulationSystems::TaskCancellationRequests),
+                ship_destruction::despawn_destroyed_ships
+                    .in_set(SimulationSystems::ShipDestruction),
             ),
         );
     }

@@ -98,6 +98,16 @@ impl DockingBay {
         self.docked.remove(&entity);
     }
 
+    /// Makes room for the next ship after a docked one has been destroyed.
+    pub fn remove_docked_ship(
+        &mut self,
+        ship: ShipEntity,
+        event_writer: &mut MessageWriter<SendSignalEvent>,
+    ) {
+        self.docked.remove(&ship);
+        self.notify_next_ships_in_queue(event_writer);
+    }
+
     /// Frees up the interaction slot, then notifies the next waiting entities within the queue, if there are any.
     pub fn finish_undocking(
         &mut self,

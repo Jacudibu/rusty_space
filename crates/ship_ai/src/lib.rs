@@ -1,5 +1,6 @@
 mod behaviors;
 mod plugin;
+mod ship_destruction;
 mod task_cancellation;
 mod task_creation;
 mod task_kind_extension;

@@ -4,11 +4,14 @@ mod helpers;
 
 use bevy::prelude::{App, Entity, Vec2};
 use common::components::celestials::GasGiant;
-use common::components::interaction_queue::InteractionQueue;
+use common::components::interaction_queue::{InteractionQueue, InteractionQueueResult};
 use common::components::production_facility::ProductionFacility;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
-use common::components::{Asteroid, ConstructionSite, DockingBay, InSector, IsDocked, Station};
+use common::components::{
+    Asteroid, ConstructionSite, DockingBay, InSector, IsDocked, Sector, Station,
+};
+use common::events::DestroyShipMessage;
 use common::events::task_events::TaskInsertionMode;
 use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::{
@@ -496,4 +499,49 @@ fn docking_bays_are_empty_after_everyone_left() {
         ships.iter().all(|x| is_idle(app, *x))
     });
     assert!(get::<DockingBay>(&app, seller).docked().is_empty());
+}
+
+/// Ships are destroyed one after another, so that's going to happen during all steps of a trade run.
+#[test]
+fn destroyed_ships_do_not_leave_anything_behind() {
+    const SHIPS: usize = 120;
+    let mut app = create_universe(MOCK_TRANSPORT_SHIP_CONFIG_ID, SHIPS).build();
+    let ships: Vec<Entity> = (0..SHIPS)
+        .map(|i| find_by_name(&mut app, &format!("Ship {i}")))
+        .collect();
+    for ship in &ships {
+        order_trade_run(&mut app, *ship, 1);
+    }
+
+    let mut interrupted_tasks = std::collections::HashSet::new();
+    for ship in ships {
+        run_ticks(&mut app, 9);
+        if let Some(task) = active_task(&app, ship) {
+            interrupted_tasks.insert(std::mem::discriminant(task));
+        }
+        app.world_mut()
+            .write_message(DestroyShipMessage { ship: ship.into() });
+    }
+    run_ticks(&mut app, 2);
+    assert!(interrupted_tasks.len() >= 6, "{}", interrupted_tasks.len());
+
+    assert_eq!(0, count::<IsShip>(&mut app));
+    assert_eq!(0, total_planned(&mut app, IRON_ORE_ITEM_ID));
+    for sector in app.world_mut().query::<&Sector>().iter(app.world()) {
+        assert!(sector.ships.is_empty());
+    }
+    for mut bay in app
+        .world_mut()
+        .query::<&mut DockingBay>()
+        .iter_mut(app.world_mut())
+    {
+        assert!(bay.docked().is_empty());
+        for i in 0..bay.simultaneous_inbound_and_outbound_capacity {
+            let ship = Entity::from_raw_u32(1_000_000 + i).unwrap().into();
+            assert_eq!(
+                InteractionQueueResult::ProceedImmediately,
+                bay.try_dock(ship)
+            );
+        }
+    }
 }

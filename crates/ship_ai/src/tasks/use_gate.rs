@@ -2,7 +2,7 @@ use crate::task_lifecycle::TaskLifecycle;
 use crate::utility::ship_task::ShipTask;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Commands, CubicCurve, Entity, Query, Res, Time, Vec2};
+use bevy::prelude::{Commands, CubicCurve, Entity, Query, Res, Time, Vec2, With};
 use common::components::ship_velocity::ShipVelocity;
 use common::components::{Gate, InSector, Sector};
 use common::constants::BevyResult;
@@ -102,6 +102,7 @@ pub struct EnterSectorParams<'w, 's> {
     commands: Commands<'w, 's>,
     velocities: Query<'w, 's, &'static mut ShipVelocity>,
     all_sectors: Query<'w, 's, &'static mut Sector>,
+    in_sector: Query<'w, 's, (), With<InSector>>,
 }
 
 impl EnterSectorParams<'_, '_> {
@@ -167,6 +168,8 @@ impl TaskLifecycle for UseGate {
         params: &mut EnterSectorParams,
     ) -> BevyResult {
         match state {
+            // We didn't even get to enter the gate
+            CancelledTaskState::Active if params.in_sector.contains(ship.into()) => Ok(()),
             CancelledTaskState::Active => params.enter_sector(ship, task),
             CancelledTaskState::Queued => Ok(()),
         }
