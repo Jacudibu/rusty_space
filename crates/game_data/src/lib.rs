@@ -2,6 +2,7 @@
 
 mod asteroid_data;
 mod create_id_constants;
+mod docking_module_data;
 mod generic_manifest;
 mod generic_manifest_without_raw_data;
 pub mod image_generator;
@@ -15,6 +16,7 @@ mod ship_hull_data;
 mod ship_size;
 mod ship_weapon_data;
 mod shipyard_module_data;
+mod storage_module_data;
 
 use crate::loading::{ManifestReferences, load_manifest};
 use bevy::ecs::system::SystemParam;
@@ -31,10 +33,14 @@ pub use paste;
 pub type Milliseconds = u64;
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::Path;
 #[allow(unused)]
 pub use {
     asteroid_data::{AsteroidDataId, AsteroidManifest, CRYSTAL_ASTEROID_ID, IRON_ASTEROID_ID},
+    docking_module_data::{
+        DOCKING_MODULE_ID, DockingModuleData, DockingModuleId, DockingModuleManifest,
+    },
     item_data::{
         CRYSTAL_ORE_ITEM_ID, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, ItemData, ItemId, ItemManifest,
         REFINED_METALS_ITEM_ID, SILICA_ITEM_ID, WAFER_ITEM_ID,
@@ -58,6 +64,9 @@ pub use {
     shipyard_module_data::{
         MOCK_SHIPYARD_MODULE_ID, ShipyardModuleData, ShipyardModuleId, ShipyardModuleManifest,
     },
+    storage_module_data::{
+        STORAGE_MODULE_ID, StorageModuleData, StorageModuleId, StorageModuleManifest,
+    },
 };
 
 pub use item_data::{RawItemData, RawItemManifest};
@@ -67,6 +76,8 @@ pub use item_data::{RawItemData, RawItemManifest};
 pub enum ConstructableModuleId {
     ProductionModule(ProductionModuleId),
     ShipyardModule(ShipyardModuleId),
+    StorageModule(StorageModuleId),
+    DockingModule(DockingModuleId),
 }
 
 /// A collection of all constant game data
@@ -79,6 +90,8 @@ pub struct GameData<'w> {
     pub ship_hulls: Res<'w, ShipHullManifest>,
     pub ship_weapons: Res<'w, ShipWeaponManifest>,
     pub shipyard_modules: Res<'w, ShipyardModuleManifest>,
+    pub storage_modules: Res<'w, StorageModuleManifest>,
+    pub docking_modules: Res<'w, DockingModuleManifest>,
     pub asteroids: Res<'w, AsteroidManifest>,
 }
 
@@ -92,6 +105,8 @@ impl GameData<'_> {
         let ship_hulls: ShipHullManifest = load_manifest(directory, world)?;
         let ship_weapons: ShipWeaponManifest = load_manifest(directory, world)?;
         let shipyard_modules: ShipyardModuleManifest = load_manifest(directory, world)?;
+        let storage_modules: StorageModuleManifest = load_manifest(directory, world)?;
+        let docking_modules: DockingModuleManifest = load_manifest(directory, world)?;
         let asteroids: AsteroidManifest = load_manifest(directory, world)?;
 
         ManifestReferences {
@@ -101,6 +116,8 @@ impl GameData<'_> {
             ship_hulls: &ship_hulls,
             ship_weapons: &ship_weapons,
             shipyard_modules: &shipyard_modules,
+            storage_modules: &storage_modules,
+            docking_modules: &docking_modules,
             asteroids: &asteroids,
         }
         .validate()?;
@@ -111,6 +128,8 @@ impl GameData<'_> {
         world.insert_resource(ship_hulls);
         world.insert_resource(ship_weapons);
         world.insert_resource(shipyard_modules);
+        world.insert_resource(storage_modules);
+        world.insert_resource(docking_modules);
         world.insert_resource(asteroids);
 
         Ok(())
@@ -122,9 +141,60 @@ impl GameData<'_> {
 pub struct ConstructableModules<'w> {
     production_modules: Res<'w, ProductionModuleManifest>,
     shipyard_modules: Res<'w, ShipyardModuleManifest>,
+    pub storage_modules: Res<'w, StorageModuleManifest>,
+    pub docking_modules: Res<'w, DockingModuleManifest>,
 }
 
 impl ConstructableModules<'_> {
+    /// Everything that can be built and their names, in alphabetical order.
+    pub fn all(&self) -> Vec<(ConstructableModuleId, &str)> {
+        let production = self.production_modules.iter();
+        let shipyards = self.shipyard_modules.iter();
+        let storage = self.storage_modules.iter();
+        let docking = self.docking_modules.iter();
+
+        let mut result: Vec<_> = production
+            .map(|(id, x)| (ConstructableModuleId::ProductionModule(*id), &x.name))
+            .chain(shipyards.map(|(id, x)| (ConstructableModuleId::ShipyardModule(*id), &x.name)))
+            .chain(storage.map(|(id, x)| (ConstructableModuleId::StorageModule(*id), &x.name)))
+            .chain(docking.map(|(id, x)| (ConstructableModuleId::DockingModule(*id), &x.name)))
+            .map(|(id, name)| (id, name.as_str()))
+            .collect();
+        result.sort_by_key(|(_, name)| *name);
+        result
+    }
+
+    pub fn name(&self, id: &ConstructableModuleId) -> &str {
+        match id {
+            ConstructableModuleId::ProductionModule(id) => {
+                self.production_modules.get_by_ref(id).map(|x| &x.name)
+            }
+            ConstructableModuleId::ShipyardModule(id) => {
+                self.shipyard_modules.get_by_ref(id).map(|x| &x.name)
+            }
+            ConstructableModuleId::StorageModule(id) => {
+                self.storage_modules.get_by_ref(id).map(|x| &x.name)
+            }
+            ConstructableModuleId::DockingModule(id) => {
+                self.docking_modules.get_by_ref(id).map(|x| &x.name)
+            }
+        }
+        .map_or("[Unknown]", |x| x.as_str())
+    }
+
+    /// All the materials it takes to build the provided modules.
+    pub fn required_materials(&self, modules: &[ConstructableModuleId]) -> BTreeMap<ItemId, u32> {
+        let mut result = BTreeMap::new();
+        for material in modules
+            .iter()
+            .filter_map(|x| self.get(x))
+            .flat_map(|x| &x.required_materials)
+        {
+            *result.entry(material.item_id).or_default() += material.amount;
+        }
+        result
+    }
+
     pub fn get(&self, id: &ConstructableModuleId) -> Option<&ConstructableSiteData> {
         match id {
             ConstructableModuleId::ProductionModule(id) => self
@@ -133,6 +203,14 @@ impl ConstructableModules<'_> {
                 .map(Constructable::get_constructable_data),
             ConstructableModuleId::ShipyardModule(id) => self
                 .shipyard_modules
+                .get_by_ref(id)
+                .map(Constructable::get_constructable_data),
+            ConstructableModuleId::StorageModule(id) => self
+                .storage_modules
+                .get_by_ref(id)
+                .map(Constructable::get_constructable_data),
+            ConstructableModuleId::DockingModule(id) => self
+                .docking_modules
                 .get_by_ref(id)
                 .map(Constructable::get_constructable_data),
         }

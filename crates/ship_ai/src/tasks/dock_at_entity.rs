@@ -1,11 +1,11 @@
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::tasks::move_to_entity::{MovementTarget, move_ship};
-use crate::utility::ship_task::ShipTask;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
 use bevy::math::Vec2;
 use bevy::prelude::{Commands, Entity, FloatExt, MessageWriter, Query, Res, Time, Visibility};
+use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::{DockingBay, Engine, IsDocked};
 use common::constants;

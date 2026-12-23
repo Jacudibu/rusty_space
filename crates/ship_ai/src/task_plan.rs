@@ -1,9 +1,9 @@
 use crate::task_creation::{TaskCreationError, TaskCreationErrorReason};
 use bevy::ecs::system::SystemParam;
 use bevy::math::Vec2;
-use bevy::prelude::{BevyError, Entity, Query};
+use bevy::prelude::{BevyError, Entity, Query, With};
 use common::components::task_kind::TaskKind;
-use common::components::{InSector, IsDocked, Sector};
+use common::components::{DockingBay, InSector, IsDocked, Sector};
 use common::constants;
 use common::constants::BevyResult;
 use common::simulation_transform::SimulationTransform;
@@ -37,6 +37,7 @@ pub(crate) struct TaskPlanner<'w, 's> {
     is_docked: Query<'w, 's, &'static IsDocked>,
     all_sectors: Query<'w, 's, &'static Sector>,
     all_transforms: Query<'w, 's, &'static SimulationTransform>,
+    docking_bays: Query<'w, 's, (), With<DockingBay>>,
 }
 
 impl TaskPlanner<'_, '_> {
@@ -171,6 +172,9 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
         if self.state.is_docked_at(target) {
             // Nothing to do, yay!
             return Ok(());
+        }
+        if !self.planner.docking_bays.contains(target.into()) {
+            return Err(self.error(TaskCreationErrorReason::TargetHasNoDockingBay));
         }
 
         self.move_to_entity(target)?;

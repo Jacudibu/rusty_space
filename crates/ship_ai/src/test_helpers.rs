@@ -5,12 +5,12 @@ use crate::task_cancellation::{
     AbortTasksRequest, TaskCancellationWhileActiveRequest, TaskCancellationWhileInQueueRequest,
 };
 use crate::tasks::apply_next_task;
-use crate::utility::ship_task::ShipTask;
 use bevy::input::ButtonInput;
 use bevy::prelude::{
     App, Commands, Entity, FixedUpdate, IntoScheduleConfigs, KeyCode, Message, MessageReader, Query,
 };
 use common::components::interaction_queue::{InteractionQueue, InteractionQueueResult};
+use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{DockingBay, IsDocked, Sector};
@@ -69,6 +69,7 @@ pub fn create_app_with_station<const SHIPS: usize>() -> (App, Entity, [Entity; S
     universe
         .stations
         .add(left(0.0, 100.0), "Station", PersistentFactionId::next())
+        .with_basic_modules()
         .with_sells(vec![IRON_ORE_ITEM_ID]);
     add_ships(&mut universe, MOCK_TRANSPORT_SHIP_CONFIG_ID, SHIPS);
 

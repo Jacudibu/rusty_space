@@ -1,0 +1,427 @@
+//! Players may change what's being built at any time.
+
+mod helpers;
+
+use bevy::prelude::{App, Entity};
+use common::components::production_facility::ProductionFacility;
+use common::components::ship_task::ShipTask;
+use common::components::shipyard::Shipyard;
+use common::components::{ConstructionSite, DockingBay, IsDocked, Sector, Station};
+use common::events::BuildOrderChange::{Add, MoveForward, Remove};
+use common::events::task_events::TaskInsertionMode;
+use common::events::{BuildOrderChange, ChangeBuildOrderMessage};
+use common::session_data::ship_configs::{
+    MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
+};
+use common::simulation_transform::SimulationTransform;
+use common::types::entity_wrappers::TypedEntity;
+use common::types::persistent_entity_id::PersistentFactionId;
+use common::types::ship_tasks::{AwaitingSignal, ExchangeWares};
+use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders, TradeOrder};
+use game_data::{
+    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_ID, IRON_ORE_ITEM_ID, ItemId,
+    MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID,
+    REFINED_METALS_RECIPE_ID, SILICA_ITEM_ID, SILICA_PRODUCTION_MODULE_ID, STORAGE_MODULE_ID,
+};
+use helpers::*;
+use persistence::data::ShipBehaviorSaveData;
+
+const METALS: ConstructableModuleId =
+    ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_ID);
+const SILICA: ConstructableModuleId =
+    ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_ID);
+const SHIPYARD: ConstructableModuleId =
+    ConstructableModuleId::ShipyardModule(MOCK_SHIPYARD_MODULE_ID);
+
+const STORAGE: ConstructableModuleId = ConstructableModuleId::StorageModule(STORAGE_MODULE_ID);
+const DOCKING: ConstructableModuleId = ConstructableModuleId::DockingModule(DOCKING_MODULE_ID);
+
+/// Creates a station and a ship which builds everything on its own, for as long as there are materials.
+fn create_app(build_order: Vec<ConstructableModuleId>) -> (App, Entity) {
+    let mut universe = create_test_app();
+    universe.sectors.add(LEFT_SECTOR);
+    let station = universe
+        .stations
+        .add(left(100.0, 50.0), "Station", PersistentFactionId::next())
+        .with_basic_modules()
+        .with_production(
+            1,
+            REFINED_METALS_PRODUCTION_MODULE_ID,
+            REFINED_METALS_RECIPE_ID,
+        );
+    if !build_order.is_empty() {
+        station.with_construction_site(build_order, 0.0);
+    }
+    universe.add_ship(
+        MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
+        left(0.0, 0.0),
+        "Builder",
+        ShipBehaviorSaveData::AutoConstruct,
+    );
+
+    let mut app = universe.build();
+    let station = find_by_name(&mut app, "Station");
+    (app, station)
+}
+
+fn change(app: &mut App, station: Entity, changes: &[BuildOrderChange]) {
+    for change in changes {
+        app.world_mut().write_message(ChangeBuildOrderMessage {
+            station: station.into(),
+            change: *change,
+        });
+    }
+    run_ticks(app, 1);
+}
+
+fn site(app: &App, station: Entity) -> Option<Entity> {
+    get::<Station>(app, station)
+        .construction_site
+        .map(Entity::from)
+}
+
+fn build_order(app: &App, station: Entity) -> Vec<ConstructableModuleId> {
+    site(app, station).map_or(Vec::new(), |x| {
+        get::<ConstructionSite>(app, x).build_order.clone()
+    })
+}
+
+fn requested(app: &App, station: Entity, item: ItemId) -> u32 {
+    get::<BuyOrders>(app, site(app, station).unwrap())
+        .orders()
+        .get(&item)
+        .map_or(0, |x| x.amount)
+}
+
+#[test]
+fn finished_stations_can_be_expanded() {
+    let (mut app, station) = create_app(vec![]);
+    assert_eq!(None, site(&app, station));
+
+    // These arrive at the same time, but there still should be just a single construction site
+    change(&mut app, station, &[Add(SHIPYARD), Add(METALS)]);
+    assert_eq!(1, count::<IsConstructionSite>(&mut app));
+    assert_eq!(vec![SHIPYARD, METALS], build_order(&app, station));
+    assert_eq!(500, requested(&app, station, REFINED_METALS_ITEM_ID));
+    assert_eq!(100, requested(&app, station, IRON_ORE_ITEM_ID));
+
+    let construction_site = site(&app, station).unwrap();
+    assert_eq!(
+        get::<SimulationTransform>(&app, station).translation,
+        get::<SimulationTransform>(&app, construction_site).translation
+    );
+
+    give(&mut app, construction_site, REFINED_METALS_ITEM_ID, 500);
+    give(&mut app, construction_site, IRON_ORE_ITEM_ID, 100);
+    run_until(&mut app, 5000, "everything to be built", |app| {
+        site(app, station).is_none()
+    });
+    run_ticks(&mut app, 1);
+
+    assert_eq!(0, count::<IsConstructionSite>(&mut app));
+    assert_eq!(1, get::<Shipyard>(&app, station).modules.len());
+    let production = get::<ProductionFacility>(&app, station);
+    assert_eq!(
+        2,
+        production.modules[&REFINED_METALS_PRODUCTION_MODULE_ID].amount
+    );
+}
+
+#[test]
+fn changes_update_the_required_materials() {
+    let (mut app, station) = create_app(vec![METALS, SILICA]);
+    assert_eq!(100, requested(&app, station, IRON_ORE_ITEM_ID));
+    assert_eq!(100, requested(&app, station, CRYSTAL_ORE_ITEM_ID));
+
+    change(&mut app, station, &[Add(SILICA), Remove(0), Add(SHIPYARD)]);
+    assert_eq!(vec![SILICA, SILICA, SHIPYARD], build_order(&app, station));
+    assert_eq!(0, requested(&app, station, IRON_ORE_ITEM_ID));
+    assert_eq!(200, requested(&app, station, CRYSTAL_ORE_ITEM_ID));
+    assert_eq!(500, requested(&app, station, REFINED_METALS_ITEM_ID));
+
+    // Whatever has already been delivered isn't needed anymore
+    let construction_site = site(&app, station).unwrap();
+    give(&mut app, construction_site, CRYSTAL_ORE_ITEM_ID, 30);
+    change(&mut app, station, &[MoveForward(2)]);
+    assert_eq!(vec![SILICA, SHIPYARD, SILICA], build_order(&app, station));
+    assert_eq!(170, requested(&app, station, CRYSTAL_ORE_ITEM_ID));
+}
+
+#[test]
+fn modules_in_progress_stay_at_the_front() {
+    let (mut app, station) = create_app(vec![METALS, SILICA]);
+    let construction_site = site(&app, station).unwrap();
+    give(&mut app, construction_site, IRON_ORE_ITEM_ID, 20);
+    run_until(&mut app, 2000, "some materials to be used", |app| {
+        stored(app, construction_site, IRON_ORE_ITEM_ID) == 0
+    });
+    let requested_before = requested(&app, station, IRON_ORE_ITEM_ID);
+    assert_eq!(80, requested_before);
+
+    change(&mut app, station, &[Remove(0), MoveForward(1)]);
+    assert_eq!(vec![METALS, SILICA], build_order(&app, station));
+    assert_eq!(requested_before, requested(&app, station, IRON_ORE_ITEM_ID));
+
+    change(&mut app, station, &[Remove(1)]);
+    assert_eq!(vec![METALS], build_order(&app, station));
+    assert_eq!(requested_before, requested(&app, station, IRON_ORE_ITEM_ID));
+}
+
+#[test]
+fn removing_all_modules_cancels_construction_without_losing_any_materials() {
+    let (mut app, station) = create_app(vec![SILICA]);
+    let builder = find_by_name(&mut app, "Builder");
+    let construction_site = site(&app, station).unwrap();
+    // Not enough to get started, as each step requires 10
+    give(&mut app, construction_site, CRYSTAL_ORE_ITEM_ID, 9);
+    run_until(&mut app, 2000, "the builder to arrive", |app| {
+        let site = get::<ConstructionSite>(app, construction_site);
+        !site.construction_ships.is_empty()
+    });
+
+    change(&mut app, station, &[Remove(0)]);
+
+    assert_eq!(None, site(&app, station));
+    assert_eq!(0, count::<IsConstructionSite>(&mut app));
+    let sector = find_sector(&mut app, LEFT_SECTOR);
+    assert!(get::<Sector>(&app, sector).construction_sites.is_empty());
+    assert_eq!(9, stored(&app, station, CRYSTAL_ORE_ITEM_ID));
+    run_ticks(&mut app, 2);
+    assert!(is_idle(&app, builder));
+
+    // Starting over should work just fine
+    change(&mut app, station, &[Add(SILICA)]);
+    assert_eq!(vec![SILICA], build_order(&app, station));
+}
+
+/// There's nothing to do, so there shouldn't be an empty construction site.
+#[test]
+fn changes_without_any_effect_do_not_create_construction_sites() {
+    let (mut app, station) = create_app(vec![]);
+    change(&mut app, station, &[Remove(0), Add(SILICA), Remove(0)]);
+    assert_eq!(None, site(&app, station));
+}
+
+/// Delivers all materials and waits until there's nothing left to do.
+fn build(app: &mut App, station: Entity) {
+    let construction_site = site(app, station).unwrap();
+    for item in [IRON_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID] {
+        let amount = requested(app, station, item);
+        give(app, construction_site, item, amount);
+    }
+    run_until(app, 5000, "everything to be built", |app| {
+        site(app, station).is_none()
+    });
+}
+
+#[test]
+fn storage_modules_make_room_for_more_items() {
+    let (mut app, station) = create_app(vec![STORAGE, STORAGE]);
+    let capacity = |app: &App| get::<Inventory>(app, station).capacity();
+    let ore = |app: &App| get::<BuyOrders>(app, station).orders()[&IRON_ORE_ITEM_ID].buy_up_to;
+    let capacity_before = capacity(&app);
+    let ore_before = ore(&app);
+
+    build(&mut app, station);
+
+    assert_eq!(
+        capacity_before * 2,
+        capacity(&app),
+        "There were already two of them"
+    );
+    assert_eq!(ore_before * 2, ore(&app));
+}
+
+/// Players know best how much they want to buy, but they'd still expect to have more space afterwards.
+#[test]
+fn storage_modules_do_not_change_manual_orders() {
+    let mut universe = create_test_app();
+    universe.sectors.add(LEFT_SECTOR);
+    universe
+        .stations
+        .add(left(100.0, 50.0), "Station", PersistentFactionId::next())
+        .with_basic_modules()
+        .with_buys(vec![IRON_ORE_ITEM_ID])
+        .with_sells(vec![CRYSTAL_ORE_ITEM_ID])
+        .with_construction_site(vec![STORAGE, STORAGE], 0.0);
+    universe.add_ship(
+        MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
+        left(0.0, 0.0),
+        "Builder",
+        ShipBehaviorSaveData::AutoConstruct,
+    );
+    let mut app = universe.build();
+    let station = find_by_name(&mut app, "Station");
+
+    let limit = |app: &App| {
+        let inventory = get::<Inventory>(app, station);
+        inventory.get(&IRON_ORE_ITEM_ID).unwrap().storage_limit
+    };
+    let buy_up_to =
+        |app: &App| get::<BuyOrders>(app, station).orders()[&IRON_ORE_ITEM_ID].buy_up_to;
+    let selling_for =
+        |app: &App| get::<SellOrders>(app, station).orders()[&CRYSTAL_ORE_ITEM_ID].price;
+    let (limit_before, buy_up_to_before) = (limit(&app).unwrap(), buy_up_to(&app));
+    let price_before = selling_for(&app);
+
+    build(&mut app, station);
+
+    assert_eq!(Some(limit_before * 2), limit(&app));
+    assert_eq!(buy_up_to_before, buy_up_to(&app));
+    assert!(
+        selling_for(&app) > price_before,
+        "The same amount takes up a smaller part of the storage, so it's worth more"
+    );
+}
+
+#[test]
+fn docking_modules_let_waiting_ships_in() {
+    const SHIPS: usize = 30;
+    let mut universe = create_test_app();
+    universe.sectors.add(LEFT_SECTOR);
+    universe
+        .stations
+        .add(left(100.0, 50.0), "Station", PersistentFactionId::next())
+        .with_basic_modules()
+        .with_buys(vec![SILICA_ITEM_ID])
+        .with_sells(vec![IRON_ORE_ITEM_ID])
+        .with_construction_site(vec![DOCKING], 0.0);
+    universe.add_ship(
+        MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
+        left(0.0, 0.0),
+        "Builder",
+        ShipBehaviorSaveData::AutoConstruct,
+    );
+    for i in 0..SHIPS {
+        universe.add_ship(
+            MOCK_TRANSPORT_SHIP_CONFIG_ID,
+            left(80.0, i as f32),
+            &format!("Ship {i}"),
+            ShipBehaviorSaveData::HoldPosition,
+        );
+    }
+    let mut app = universe.build();
+    let station = find_by_name(&mut app, "Station");
+    let bay = |app: &App| {
+        let bay = get::<DockingBay>(app, station);
+        (bay.docked().len(), bay.dock_queue().count())
+    };
+
+    // They all want to buy something, and nobody has a reason to leave afterwards.
+    for i in 0..SHIPS {
+        let ship = find_by_name(&mut app, &format!("Ship {i}"));
+        command(
+            &mut app,
+            ship,
+            ExchangeWares::new(
+                TypedEntity::Station(station.into()),
+                ExchangeWareData::Buy(IRON_ORE_ITEM_ID, 1),
+            ),
+            TaskInsertionMode::Append,
+        );
+    }
+    let capacity = get::<DockingBay>(&app, station).capacity as usize;
+    let slots = get::<DockingBay>(&app, station).simultaneous_inbound_and_outbound_capacity;
+    assert!(capacity < SHIPS);
+    run_until(&mut app, 5000, "the station to be full", |app| {
+        bay(app) == (capacity, SHIPS - capacity)
+    });
+
+    build(&mut app, station);
+    run_until(&mut app, 1000, "everyone to dock", |app| {
+        bay(app) == (SHIPS, 0)
+    });
+    assert_eq!(SHIPS, count::<bevy::prelude::With<IsDocked>>(&mut app));
+    assert_eq!(
+        0,
+        count::<bevy::prelude::With<ShipTask<AwaitingSignal>>>(&mut app)
+    );
+    let bay = get::<DockingBay>(&app, station);
+    assert!(bay.simultaneous_inbound_and_outbound_capacity > slots);
+}
+
+#[test]
+fn stations_without_docking_modules_cannot_be_docked_at() {
+    let mut universe = create_test_app();
+    universe.sectors.add(LEFT_SECTOR);
+    universe
+        .stations
+        .add(left(100.0, 50.0), "Station", PersistentFactionId::next())
+        .with_storage(1, STORAGE_MODULE_ID)
+        .with_sells(vec![IRON_ORE_ITEM_ID])
+        .with_construction_site(vec![DOCKING], 0.0);
+    universe
+        .stations
+        .add(left(-100.0, 50.0), "Buyer", PersistentFactionId::next())
+        .with_basic_modules()
+        .with_buys(vec![IRON_ORE_ITEM_ID]);
+    for (config, name, behavior) in [
+        (
+            MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
+            "Builder",
+            ShipBehaviorSaveData::AutoConstruct,
+        ),
+        (
+            MOCK_TRANSPORT_SHIP_CONFIG_ID,
+            "Trader",
+            ShipBehaviorSaveData::AutoTrade,
+        ),
+        (
+            MOCK_TRANSPORT_SHIP_CONFIG_ID,
+            "Idler",
+            ShipBehaviorSaveData::HoldPosition,
+        ),
+    ] {
+        universe.add_ship(config, left(0.0, 0.0), name, behavior);
+    }
+    let mut app = universe.build();
+    let station = find_by_name(&mut app, "Station");
+    let trader = find_by_name(&mut app, "Trader");
+    let idler = find_by_name(&mut app, "Idler");
+    assert!(app.world().get::<DockingBay>(station).is_none());
+
+    // The station has got some iron to offer, but neither behaviors nor players are able to buy it
+    let buy_iron = |app: &mut App| {
+        command(
+            app,
+            idler,
+            ExchangeWares::new(
+                TypedEntity::Station(station.into()),
+                ExchangeWareData::Buy(IRON_ORE_ITEM_ID, 1),
+            ),
+            TaskInsertionMode::Append,
+        );
+        run_ticks(app, 1);
+    };
+    assert!(get::<SellOrders>(&app, station).orders()[&IRON_ORE_ITEM_ID].amount > 0);
+    buy_iron(&mut app);
+    run_ticks(&mut app, 50);
+    assert!(is_idle(&app, idler));
+    assert!(is_idle(&app, trader));
+    assert_eq!(0, total_planned(&mut app, IRON_ORE_ITEM_ID));
+
+    build(&mut app, station);
+    run_ticks(&mut app, 1);
+    buy_iron(&mut app);
+    assert!(!is_idle(&app, idler));
+    run_until(&mut app, 100, "the trader to notice", |app| {
+        !is_idle(app, trader)
+    });
+}
+
+/// Nobody would be able to produce anything without storage, so there wouldn't be a way to get started otherwise.
+#[test]
+fn essential_modules_only_require_raw_materials() {
+    let (mut app, station) = create_app(vec![]);
+    change(&mut app, station, &[Add(STORAGE), Add(DOCKING)]);
+    let site = site(&app, station).unwrap();
+    let mut items: Vec<_> = get::<BuyOrders>(&app, site)
+        .orders()
+        .keys()
+        .copied()
+        .collect();
+    items.sort();
+    let mut expected = vec![IRON_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID];
+    expected.sort();
+    assert_eq!(expected, items);
+}

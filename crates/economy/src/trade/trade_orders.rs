@@ -18,6 +18,10 @@ pub trait TradeOrder<TOrderData: OrderData>: Default + Component {
         }
     }
 
+    fn is_empty(&self) -> bool {
+        self.orders().is_empty()
+    }
+
     fn from_vec(vec: Vec<(ItemId, TOrderData)>) -> Self {
         let mut result = Self::default();
         let orders = result.orders_mut();

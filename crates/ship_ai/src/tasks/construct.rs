@@ -1,11 +1,11 @@
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::tasks::move_next_to;
-use crate::utility::ship_task::ShipTask;
 use crate::utility::task_result::TaskResult;
 use bevy::ecs::system::SystemParam;
 use bevy::math::Vec2;
 use bevy::prelude::{Entity, Query, Res, With};
+use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::components::{ConstructionSite, Ship};
 use common::constants::BevyResult;
@@ -14,20 +14,6 @@ use common::session_data::ShipConfigurationManifest;
 use common::simulation_transform::SimulationTransform;
 use common::types::entity_wrappers::ShipEntity;
 use common::types::ship_tasks::Construct;
-
-/// Registers a ship as an active worker for the provided [ConstructionSite].
-pub fn register_ship(site: &mut ConstructionSite, entity: ShipEntity, build_power: u32) {
-    deregister_ship(site, entity);
-    site.construction_ships.insert(entity, build_power);
-    site.total_build_power_of_ships += build_power;
-}
-
-/// Removes a ship registration from the provided [ConstructionSite]
-pub fn deregister_ship(site: &mut ConstructionSite, entity: ShipEntity) {
-    if let Some(build_power) = site.construction_ships.remove(&entity) {
-        site.total_build_power_of_ships -= build_power;
-    }
-}
 
 #[derive(SystemParam)]
 pub struct StartParams<'w, 's> {
@@ -77,7 +63,7 @@ impl TaskLifecycle for Construct {
             .build_power
             .ok_or("Ship doesn't have any build power")?;
 
-        register_ship(&mut construction_site, ship, build_power);
+        construction_site.register_ship(ship, build_power);
         Ok(())
     }
 
@@ -98,7 +84,7 @@ impl TaskLifecycle for Construct {
         construction_sites: &mut Query<&mut ConstructionSite>,
     ) -> BevyResult {
         if let Ok(mut site) = construction_sites.get_mut(task.target.into()) {
-            deregister_ship(&mut site, ship);
+            site.deregister_ship(ship);
         }
         Ok(())
     }
@@ -212,8 +198,8 @@ mod test {
         let build_power = build_power_of_a_single_ship(&app);
 
         let mut construction_site = app.world_mut().get_mut::<ConstructionSite>(site).unwrap();
-        register_ship(&mut construction_site, ship.into(), build_power);
-        register_ship(&mut construction_site, ship.into(), build_power);
+        construction_site.register_ship(ship.into(), build_power);
+        construction_site.register_ship(ship.into(), build_power);
         assert_workers(&app, site, &[ship]);
     }
 

@@ -10,10 +10,6 @@ use std::ops::Range;
 /// Wrapper for [bevy::prelude::Result] to avoid confusion with rust's built-in [Result] type.
 pub type BevyResult = bevy::prelude::Result;
 
-/// Lower values here mean ships will spread out more when buying / selling things, but also come to a halt much sooner,
-/// as prices reach an equilibrium and resource consumption just isn't high enough yet.
-pub const DEFAULT_STATION_INVENTORY_SIZE: u32 = 50000;
-
 pub const SECONDS_TO_TRAVEL_THROUGH_GATE: f32 = 2.0;
 
 pub const ASTEROID_ORE_RANGE: Range<u32> = 200..500;
@@ -39,8 +35,8 @@ pub const ASTEROID_RESPAWN_TIME: Milliseconds = 5000;
 /// Basically a multiplier for orbit speeds
 pub const GRAVITATIONAL_CONSTANT: f32 = 0.066743;
 
-pub const SIMULTANEOUS_STATION_INTERACTIONS: u32 = 4;
-pub const STATION_SHIP_CAPACITY: u32 = 20;
+pub const SIMULTANEOUS_CONSTRUCTION_SITE_INTERACTIONS: u32 = 4;
+pub const CONSTRUCTION_SITE_SHIP_CAPACITY: u32 = 20;
 pub const SIMULTANEOUS_PLANET_INTERACTIONS: u32 = 8;
 pub const DOCKING_DISTANCE_TO_STATION: f32 = 24.0;
 pub const DOCKING_DISTANCE_TO_STATION_SQUARED: f32 =

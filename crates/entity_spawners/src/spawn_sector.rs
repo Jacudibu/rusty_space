@@ -1,7 +1,9 @@
 use crate::spawn_asteroid::spawn_asteroid;
 use crate::spawn_celestial::spawn_celestial;
 use bevy::prelude::{Commands, Name, Vec2};
-use common::components::{Owner, Sector, SectorWithAsteroids, SectorWithCelestials};
+use common::components::{
+    Owner, RespawningAsteroidData, Sector, SectorWithAsteroids, SectorWithCelestials,
+};
 use common::simulation_transform::SimulationTransform;
 use common::types::entity_id_map::{AsteroidIdMap, CelestialIdMap};
 use common::types::entity_wrappers::SectorEntity;
@@ -52,6 +54,7 @@ pub fn spawn_sector(
             spawn_asteroid(
                 commands,
                 asteroid_id_map,
+                x.id,
                 x.manifest_id,
                 asteroid_manifest,
                 x.position,
@@ -60,10 +63,25 @@ pub fn spawn_sector(
                 x.velocity,
                 x.ore_current,
                 x.ore_max,
-                x.rotation_degrees,
+                x.rotation,
                 x.angular_velocity,
                 x.lifetime,
                 false,
+            );
+        }
+
+        for x in &asteroids.respawning_asteroids {
+            component.add_respawning_asteroid(
+                asteroid_manifest[x.manifest_id].material,
+                RespawningAsteroidData {
+                    id: x.id,
+                    item_id: x.manifest_id,
+                    ore_max: x.ore_max,
+                    local_respawn_position: x.position,
+                    velocity: x.velocity,
+                    angular_velocity: x.angular_velocity,
+                    timestamp: x.timestamp,
+                },
             );
         }
 

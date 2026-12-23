@@ -1,0 +1,22 @@
+[package]
+name = "universe_saver"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bevy = { workspace = true }
+hexx = { workspace = true }
+
+# internal dependencies
+common = { workspace = true }
+economy = { workspace = true }
+game_data = { workspace = true }
+persistence = { workspace = true }
+universe_loader = { workspace = true }
+
+[dev-dependencies]
+ron = { workspace = true }
+ship_ai = { workspace = true }
+simulation = { workspace = true }
+test_utils = { workspace = true }
+universe_builder = { workspace = true }

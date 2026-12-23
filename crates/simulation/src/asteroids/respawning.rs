@@ -9,6 +9,7 @@ use common::shared_logic::{
 use common::simulation_time::SimulationTime;
 use common::types::entity_id_map::AsteroidIdMap;
 use common::types::map_layout::MapLayout;
+use common::types::persistent_entity_id::PersistentAsteroidId;
 use entity_spawners::spawn_asteroid::spawn_asteroid;
 use game_data::AsteroidManifest;
 
@@ -48,6 +49,7 @@ pub fn respawn_asteroids(
                 let asteroid_entity = spawn_asteroid(
                     &mut commands,
                     &mut asteroid_id_map,
+                    PersistentAsteroidId::next(),
                     next.item_id,
                     &asteroid_manifest,
                     next.local_respawn_position + sector.world_pos,

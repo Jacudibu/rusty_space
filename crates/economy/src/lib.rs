@@ -3,6 +3,8 @@
 mod exchange_ware_data;
 mod inventory;
 mod price_setting;
+#[cfg(test)]
+mod test_helpers;
 mod trade;
 mod trade_intent;
 

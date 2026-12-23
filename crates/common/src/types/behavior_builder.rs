@@ -1,4 +1,5 @@
 use crate::components::ship_behavior::ShipBehavior;
+use crate::simulation_time::SimulationTimestamp;
 use crate::types::auto_mine_state::AutoMineState;
 use crate::types::ship_behaviors::{
     AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior, AutoTradeBehavior,
@@ -27,28 +28,43 @@ impl BehaviorBuilder {
     // if we ever need to use something similar at multiple locations, there is an example
     // on how to generically implement this as an EntityCommands trait over at
     // the end of https://github.com/bevyengine/bevy/discussions/11409
-    pub fn build_and_add_default_component(self, mut entity_commands: EntityCommands) {
+    /// See [ShipBehavior::new] for `next_idle_update`.
+    pub fn build_and_add_component(
+        self,
+        mut entity_commands: EntityCommands,
+        next_idle_update: SimulationTimestamp,
+    ) {
         match self {
             BehaviorBuilder::AutoTrade => {
-                entity_commands.insert(ShipBehavior::new(AutoTradeBehavior {}));
+                entity_commands.insert(ShipBehavior::new(AutoTradeBehavior {}, next_idle_update));
             }
             BehaviorBuilder::AutoConstruct => {
-                entity_commands.insert(ShipBehavior::new(AutoConstructBehavior {}));
+                entity_commands.insert(ShipBehavior::new(
+                    AutoConstructBehavior {},
+                    next_idle_update,
+                ));
             }
             BehaviorBuilder::AutoMine { mined_ore, state } => {
-                entity_commands.insert(ShipBehavior::new(AutoMineBehavior { mined_ore, state }));
+                entity_commands.insert(ShipBehavior::new(
+                    AutoMineBehavior { mined_ore, state },
+                    next_idle_update,
+                ));
             }
             BehaviorBuilder::AutoHarvest {
                 state,
                 harvested_gas,
             } => {
-                entity_commands.insert(ShipBehavior::new(AutoHarvestBehavior {
-                    state,
-                    harvested_gas,
-                }));
+                entity_commands.insert(ShipBehavior::new(
+                    AutoHarvestBehavior {
+                        state,
+                        harvested_gas,
+                    },
+                    next_idle_update,
+                ));
             }
             BehaviorBuilder::HoldPosition => {
-                entity_commands.insert(ShipBehavior::new(HoldPositionBehavior {}));
+                entity_commands
+                    .insert(ShipBehavior::new(HoldPositionBehavior {}, next_idle_update));
             }
         };
     }

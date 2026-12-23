@@ -1,9 +1,9 @@
 use crate::asteroids::fading::{FadingAsteroidsIn, FadingAsteroidsOut};
 use crate::asteroids::{despawning, fading, respawning};
 use bevy::app::{App, Plugin};
-use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, Update, in_state, on_message};
+use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, OnExit, Update, in_state, on_message};
 use common::events::asteroid_was_fully_mined_event::AsteroidWasFullyMinedEvent;
-use common::states::SimulationState;
+use common::states::{ApplicationState, SimulationState};
 use common::system_sets::SimulationSystems;
 
 /// ### General Idea
@@ -32,6 +32,10 @@ impl Plugin for AsteroidPlugin {
                 )
                     .chain()
                     .in_set(SimulationSystems::Asteroids),
+            )
+            .add_systems(
+                OnExit(ApplicationState::InGame),
+                fading::reset_fading_asteroids,
             )
             .add_systems(
                 Update,

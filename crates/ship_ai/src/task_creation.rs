@@ -38,6 +38,7 @@ pub(crate) enum TaskCreationErrorReason {
     CreationOfThisTaskIsNotSupported,
     OwnEntityNotFound,
     TargetNotFound,
+    TargetHasNoDockingBay,
     NoPathToTarget,
     NothingToExchange,
 }
@@ -67,13 +68,16 @@ pub(crate) fn create_tasks<Task: TaskLifecycle>(
     }
 }
 
-fn create_tasks_for_command<Task: TaskLifecycle>(
+pub(crate) fn create_tasks_for_command<Task: TaskLifecycle>(
     command: &InsertTaskIntoQueueCommand<Task>,
     planner: &TaskPlanner,
     params: &mut SystemParamItem<Task::CreationParams>,
     queue_params: &mut TaskQueueParams,
 ) -> BevyResult {
-    let mut queue = queue_params.task_queues.get_mut(command.entity)?;
+    let Ok(mut queue) = queue_params.task_queues.get_mut(command.entity) else {
+        // The ship has been destroyed
+        return Ok(());
+    };
 
     match command.insertion_mode {
         TaskInsertionMode::Append => {

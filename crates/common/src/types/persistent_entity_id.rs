@@ -102,6 +102,40 @@ impl_typed_persistent_entity_id!(Faction, NEXT_FACTION_ID);
 
 impl_traits!(Hex, Sector);
 
+macro_rules! impl_next_persistent_ids {
+    ($(($field:ident, $name:ident)),*) => {
+        /// The ids which will be assigned to the next entities. Needs to be persisted, so ids are never used twice.
+        #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+        pub struct NextPersistentIds {
+            $($field: u32),*
+        }
+
+        impl NextPersistentIds {
+            pub fn current() -> Self {
+                Self {
+                    $($field: $name.load(Ordering::Relaxed)),*
+                }
+            }
+
+            /// Makes sure that none of the ids which have already been in use at this point will be used again.
+            pub fn restore(&self) {
+                $($name.fetch_max(self.$field, Ordering::Relaxed);)*
+            }
+        }
+    };
+}
+
+impl_next_persistent_ids!(
+    (asteroid, NEXT_ASTEROID_ID),
+    (gate, NEXT_GATE_ID),
+    (celestial, NEXT_PLANET_ID),
+    (ship, NEXT_SHIP_ID),
+    (station, NEXT_STATION_ID),
+    (construction_site, NEXT_CONSTRUCTION_SITE_ID),
+    (player, NEXT_PLAYER_ID),
+    (faction, NEXT_FACTION_ID)
+);
+
 impl<T: Component> Copy for TypedPersistentEntityId<T> {}
 impl<T: Component> Clone for TypedPersistentEntityId<T> {
     fn clone(&self) -> Self {

@@ -1,71 +1,177 @@
-use bevy::prelude::{Entity, MessageWriter, Query, Res, With};
-
+use crate::utility::broker::Broker;
 use crate::utility::task_filters::ShipIsIdleFilter;
-use crate::utility::trade_plan::TradePlan;
-use common::components::InSector;
+use bevy::prelude::{Entity, Query, Res};
 use common::components::ship_behavior::ShipBehavior;
 use common::constants;
-use common::events::task_events::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::simulation_time::SimulationTime;
 use common::types::ship_behaviors::AutoTradeBehavior;
-use common::types::ship_tasks::ExchangeWares;
-use economy::ExchangeWareData;
-use economy::{BuyOrders, Inventory, SellOrders};
-use game_data::ItemManifest;
 
-#[allow(clippy::too_many_arguments)]
 pub fn handle_idle_ships(
     simulation_time: Res<SimulationTime>,
     mut ships: Query<(Entity, &mut ShipBehavior<AutoTradeBehavior>), ShipIsIdleFilter>,
-    buy_orders: Query<(Entity, &BuyOrders), With<InSector>>,
-    sell_orders: Query<(Entity, &SellOrders), With<InSector>>,
-    inventories: Query<&Inventory>,
-    item_manifest: Res<ItemManifest>,
-    mut event_writer: MessageWriter<InsertTaskIntoQueueCommand<ExchangeWares>>,
+    mut broker: Broker,
 ) {
     let now = simulation_time.now();
+    let mut market = None;
 
-    // TODO: We should collect the best deals for each system in between simulation ticks and then just work on that list
-    //       Maintaining it between ticks might be inefficient since production changes will shift everything around
-    //       ...until then, we can only handle one ship per simulation run, now that orders are manipulated through events! Oops.
-
-    let Some((ship_entity, mut behavior)) = ships
+    ships
         .iter_mut()
-        .find(|(_, behavior)| now.has_passed(behavior.next_idle_update))
-    else {
-        return;
-    };
+        .filter(|(_, behavior)| now.has_passed(behavior.next_idle_update))
+        .for_each(|(ship, mut behavior)| {
+            // Avoids trying the same thing again every single tick in case it cannot be done
+            behavior.next_idle_update =
+                now.add_seconds(constants::SECONDS_BETWEEN_SHIP_BEHAVIOR_IDLE_UPDATES);
 
-    // Avoids trying the same thing again every single tick in case it cannot be done
-    behavior.next_idle_update =
-        now.add_seconds(constants::SECONDS_BETWEEN_SHIP_BEHAVIOR_IDLE_UPDATES);
+            let market = market.get_or_insert_with(|| broker.create_market());
+            broker.buy_and_sell(market, ship);
+        });
+}
 
-    let inventory = inventories.get(ship_entity).unwrap();
-    let plan =
-        TradePlan::search_for_trade_run(inventory, &buy_orders, &sell_orders, &item_manifest);
-    let Some(plan) = plan else {
-        return;
-    };
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::test_helpers::*;
+    use bevy::prelude::App;
+    use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
+    use common::types::persistent_entity_id::PersistentFactionId;
+    use economy::{SellOrders, TradeOrder};
+    use game_data::{DOCKING_MODULE_ID, IRON_ORE_ITEM_ID as IRON, STORAGE_MODULE_ID};
+    use persistence::data::{InventorySaveData, ShipBehaviorSaveData};
 
-    let purchase = ExchangeWares::new(
-        plan.seller,
-        ExchangeWareData::Buy(plan.item_id, plan.amount),
-    );
+    /// Stations are described by a name and the amount of iron in there.
+    /// None of them has enough space for more than 1250, and each ship is able to carry 25 of them.
+    fn create_app(sellers: &[(&str, u32)], buyers: &[(&str, u32)], ships: usize) -> App {
+        let mut universe = create_test_app();
+        universe.sectors.add(LEFT_SECTOR);
 
-    let sale = ExchangeWares::new(
-        plan.buyer,
-        ExchangeWareData::Sell(plan.item_id, plan.amount),
-    );
+        let faction = PersistentFactionId::next();
+        let stations = sellers
+            .iter()
+            .map(|x| (x, true))
+            .chain(buyers.iter().map(|x| (x, false)));
+        for (i, ((name, iron), is_seller)) in stations.enumerate() {
+            let station =
+                universe
+                    .stations
+                    .add(left(-300.0 + i as f32 * 100.0, 200.0), *name, faction);
+            station
+                .with_storage(1, STORAGE_MODULE_ID)
+                .with_docking(1, DOCKING_MODULE_ID);
+            station.inventory = Some(InventorySaveData {
+                items: vec![(IRON, *iron)],
+            });
+            if is_seller {
+                station.with_sells(vec![IRON]);
+            } else {
+                station.with_buys(vec![IRON]);
+            }
+        }
 
-    // This depends on events being read synchronously in sequence. Let's hope that never changes?
-    event_writer.write(InsertTaskIntoQueueCommand {
-        entity: ship_entity,
-        task_data: purchase,
-        insertion_mode: TaskInsertionMode::Append,
-    });
-    event_writer.write(InsertTaskIntoQueueCommand {
-        entity: ship_entity,
-        task_data: sale,
-        insertion_mode: TaskInsertionMode::Append,
-    });
+        for i in 0..ships {
+            universe.add_ship(
+                MOCK_TRANSPORT_SHIP_CONFIG_ID,
+                left(i as f32, 0.0),
+                &format!("Ship {i}"),
+                ShipBehaviorSaveData::AutoTrade,
+            );
+        }
+        universe.build()
+    }
+
+    fn planned_incoming(app: &mut App, name: &str) -> u32 {
+        let entity = find_by_name(app, name);
+        get::<economy::Inventory>(app, entity)
+            .get(&IRON)
+            .map_or(0, |x| x.planned_incoming)
+    }
+
+    fn planned_selling(app: &mut App, name: &str) -> u32 {
+        let entity = find_by_name(app, name);
+        get::<economy::Inventory>(app, entity)
+            .get(&IRON)
+            .map_or(0, |x| x.planned_selling)
+    }
+
+    fn busy_ships(app: &mut App, ships: usize) -> usize {
+        (0..ships)
+            .filter(|i| {
+                let ship = find_by_name(app, &format!("Ship {i}"));
+                !is_idle(app, ship)
+            })
+            .count()
+    }
+
+    #[test]
+    fn ships_only_trade_what_is_still_available() {
+        const SHIPS: usize = 100;
+        let mut app = create_app(&[("Seller", 1000)], &[("Buyer", 0)], SHIPS);
+        run_ticks(&mut app, 2);
+
+        let busy = busy_ships(&mut app, SHIPS);
+        assert!(busy > 1, "There's more than a single ship is able to carry");
+        assert!(busy < SHIPS, "There isn't enough for everyone");
+
+        // Nobody bought anything without being able to sell it
+        let sold = planned_selling(&mut app, "Seller");
+        assert!(sold > 0 && sold <= 1000);
+        assert_eq!(sold, planned_incoming(&mut app, "Buyer"));
+        for i in 0..SHIPS {
+            let name = format!("Ship {i}");
+            assert_eq!(
+                planned_incoming(&mut app, &name),
+                planned_selling(&mut app, &name)
+            );
+        }
+    }
+
+    #[test]
+    fn ships_react_to_the_decisions_of_other_ships() {
+        const SHIPS: usize = 100;
+        let mut app = create_app(
+            &[("Seller", 1125), ("Other Seller", 1060)],
+            &[("Buyer", 125), ("Other Buyer", 190)],
+            SHIPS,
+        );
+        run_ticks(&mut app, 2);
+
+        for seller in ["Seller", "Other Seller"] {
+            assert!(planned_selling(&mut app, seller) > 0, "{seller}");
+        }
+        for buyer in ["Buyer", "Other Buyer"] {
+            assert!(planned_incoming(&mut app, buyer) > 0, "{buyer}");
+        }
+
+        // All of them settle for a similar price, at which point there's no more profit to be made
+        assert!(busy_ships(&mut app, SHIPS) < SHIPS);
+        let sold = planned_selling(&mut app, "Seller") + planned_selling(&mut app, "Other Seller");
+        assert!(
+            sold < 1125 + 1060,
+            "Nobody should trade without making profit"
+        );
+    }
+
+    #[test]
+    fn ships_try_again_once_there_is_something_to_trade() {
+        let mut app = create_app(&[("Seller", 0)], &[("Buyer", 0)], 10);
+        run_ticks(&mut app, 5);
+        assert_eq!(0, busy_ships(&mut app, 10));
+
+        let seller = find_by_name(&mut app, "Seller");
+        app.world_mut()
+            .resource_scope::<game_data::ItemManifest, _>(|world, items| {
+                let mut seller = world.entity_mut(seller);
+                let mut inventory = seller.get_mut::<economy::Inventory>().unwrap();
+                inventory.add_item(IRON, 1125, &items);
+                let (mut sells, inventory) = seller
+                    .get_components_mut::<(&mut SellOrders, &economy::Inventory)>()
+                    .unwrap();
+                sells.update(inventory, &items);
+            });
+
+        run_ticks(
+            &mut app,
+            constants::SECONDS_BETWEEN_SHIP_BEHAVIOR_IDLE_UPDATES as usize * 10 + 1,
+        );
+        assert!(busy_ships(&mut app, 10) > 1);
+    }
 }

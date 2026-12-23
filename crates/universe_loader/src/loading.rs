@@ -1,4 +1,5 @@
 use crate::LoadingState;
+use crate::references::{PendingReferences, PendingShip, PendingTrades};
 use bevy::ecs::system::SystemParam;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{Commands, NextState, Query, Res, ResMut, State};
@@ -7,8 +8,9 @@ use common::components::production_facility::{
 };
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard, ShipyardModule};
-use common::components::{Sector, SectorWithCelestials};
+use common::components::{Sector, SectorWithCelestials, StationExtensions};
 use common::session_data::ShipConfigurationManifest;
+use common::stock_planner::StockPlanner;
 use common::types::auto_mine_state::AutoMineState;
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_id_map::{
@@ -16,16 +18,15 @@ use common::types::entity_id_map::{
     StationIdMap,
 };
 use common::types::map_layout::MapLayout;
+use common::types::persistent_entity_id::PersistentEntityId;
 use common::types::sector_position::SectorPosition;
 use common::types::sprite_handles::SpriteHandles;
+use economy::StockPlan;
 use entity_spawners::spawn_gates::spawn_gate_pair;
 use entity_spawners::spawn_sector::spawn_sector;
 use entity_spawners::spawn_ship::spawn_ship;
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
-use game_data::{
-    AsteroidManifest, ConstructableModules, ItemManifest, ProductionModuleId, RecipeManifest,
-    ShipyardModuleId,
-};
+use game_data::{AsteroidManifest, ConstructableModules, ProductionModuleId, ShipyardModuleId};
 use persistence::data::{
     ActiveShipyardOrderSaveData, AutoMineStateSaveData, GatePairSaveData, ProductionModuleSaveData,
     ProductionSaveData, SaveDataCollection, SectorSaveData, ShipBehaviorSaveData, ShipSaveData,
@@ -41,6 +42,7 @@ pub(crate) struct SpawnAllSectorArgs<'w, 's> {
     sector_id_map: ResMut<'w, SectorIdMap>,
     asteroid_id_map: ResMut<'w, AsteroidIdMap>,
     planet_id_map: ResMut<'w, CelestialIdMap>,
+    pending: ResMut<'w, PendingReferences>,
 }
 
 pub(crate) fn spawn_all_sectors(
@@ -69,6 +71,12 @@ pub(crate) fn spawn_all_sectors(
         next.owner,
     );
     args.sector_id_map.insert(coordinate, entity);
+
+    for celestial in next.features.celestials.iter().flat_map(|x| &x.celestials) {
+        args.pending
+            .interaction_queues
+            .push((celestial.id, celestial.interaction_queue.clone()));
+    }
 }
 
 #[derive(SystemParam)]
@@ -111,12 +119,12 @@ pub(crate) struct SpawnAllStationsArgs<'w, 's> {
     sprites: Res<'w, SpriteHandles>,
     sectors: Query<'w, 's, (&'static mut Sector, Option<&'static SectorWithCelestials>)>,
     sector_id_map: Res<'w, SectorIdMap>,
-    items: Res<'w, ItemManifest>,
-    recipes: Res<'w, RecipeManifest>,
+    stock_planner: StockPlanner<'w>,
     constructable_modules: ConstructableModules<'w>,
 
     station_id_map: ResMut<'w, StationIdMap>,
     construction_site_id_map: ResMut<'w, ConstructionSiteIdMap>,
+    pending: ResMut<'w, PendingReferences>,
 }
 
 pub(crate) fn spawn_all_stations(
@@ -136,21 +144,35 @@ pub(crate) fn spawn_all_stations(
         .get_entity(&next.position.sector)
         .unwrap();
 
-    // TODO: All custom trade data is lost right now
-    let buys = next
-        .buy_orders
-        .clone()
-        .map_or_else(Vec::new, |x| x.orders.iter().map(|x| x.item_id).collect());
-    let sells = next
-        .sell_orders
-        .clone()
-        .map_or_else(Vec::new, |x| x.orders.iter().map(|x| x.item_id).collect());
+    let manual_trades = (next.buy_orders.is_some() || next.sell_orders.is_some()).then(|| {
+        let buys = next.buy_orders.iter().flat_map(|x| &x.orders);
+        let sells = next.sell_orders.iter().flat_map(|x| &x.orders);
+        StockPlan::from_trades(buys.map(|x| x.item_id), sells.map(|x| x.item_id))
+    });
 
     let production = next
         .production_modules
         .clone() // TODO: Can we get rid of those clones?
         .map(parse_production_save_data);
     let shipyard = next.shipyard_modules.clone().map(parse_shipyard_save_data);
+
+    args.pending
+        .docking_bays
+        .push((next.id.into(), next.docking_bay.clone()));
+    if let Some(site) = &next.construction_site {
+        let id = PersistentEntityId::from(site.id);
+        args.pending
+            .docking_bays
+            .push((id.clone(), site.docking_bay.clone()));
+        args.pending.inventories.push((id, site.inventory.clone()));
+    }
+    if manual_trades.is_some() {
+        args.pending.trades.push(PendingTrades {
+            station: next.id,
+            buys: next.buy_orders.clone(),
+            sells: next.sell_orders.clone(),
+        });
+    }
 
     let next = StationSpawnData {
         id: next.id,
@@ -160,18 +182,31 @@ pub(crate) fn spawn_all_stations(
             sector: *sector_entity,
             local_position: next.position.local_position,
         },
-        inventory_size: next.inventory_size,
+        extensions: StationExtensions {
+            storage_modules: next.storage_modules.into_iter().collect(),
+            docking_modules: next.docking_modules.into_iter().collect(),
+        },
+        inventory: next.inventory.map(|x| x.items),
         shipyard,
         production,
-        buys,
-        sells,
-        construction_site: next.construction_site.clone().map(|x| {
-            ConstructionSiteSpawnData::new(
-                x.queue,
-                x.current_progress,
-                &args.constructable_modules,
-                &args.items,
-            )
+        manual_trades,
+        construction_site: next.construction_site.map(|x| {
+            let modules = &args.constructable_modules;
+            let items = &args.stock_planner.items;
+            match x.next_construction_step {
+                None => ConstructionSiteSpawnData {
+                    id: x.id,
+                    ..ConstructionSiteSpawnData::new(x.queue, x.current_progress, modules, items)
+                },
+                Some(step) => ConstructionSiteSpawnData::at_construction_step(
+                    x.id,
+                    x.queue,
+                    x.current_progress,
+                    step,
+                    modules,
+                    items,
+                ),
+            }
         }),
     };
 
@@ -181,8 +216,8 @@ pub(crate) fn spawn_all_stations(
         &mut args.station_id_map,
         &mut args.construction_site_id_map,
         &args.sprites,
-        &args.items,
-        &args.recipes,
+        &args.stock_planner,
+        &args.constructable_modules,
         next,
     );
 }
@@ -195,6 +230,7 @@ pub(crate) struct SpawnAllShipsArgs<'w, 's> {
     ship_configurations: Res<'w, ShipConfigurationManifest>,
 
     ship_id_map: ResMut<'w, ShipIdMap>,
+    pending: ResMut<'w, PendingReferences>,
 }
 
 pub(crate) fn spawn_all_ships(
@@ -220,23 +256,35 @@ pub(crate) fn spawn_all_ships(
 
     let split = data.data.split_off(split_at);
     for next in split.into_iter() {
-        spawn_ship(
+        let entity = spawn_ship(
             &mut args.commands,
             next.id,
-            next.name.clone(),
+            next.name,
             &mut args.sectors,
             args.sector_id_map.id_to_entity()[&next.position.sector],
             next.position.local_position,
-            next.rotation_degrees,
+            next.rotation,
             ShipVelocity {
                 forward: next.forward_velocity,
                 angular: next.angular_velocity,
             },
             convert_behavior_save_data_to_builder_data(next.behavior),
+            next.next_idle_update,
             &mut args.ship_id_map,
             args.ship_configurations.get_by_id(&next.config_id).unwrap(),
             next.owner,
         );
+
+        args.pending
+            .inventories
+            .push((next.id.into(), next.inventory));
+        args.pending.ships.push(PendingShip {
+            entity,
+            scale: next.scale,
+            docked_at: next.docked_at,
+            active_task: next.active_task,
+            queued_tasks: next.queued_tasks,
+        });
     }
 }
 

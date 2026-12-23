@@ -39,6 +39,31 @@ pub struct ConstructionSite {
     pub total_build_power_of_ships: u32,
 }
 
+impl ConstructionSite {
+    /// How many modules at the start of the build order have already consumed some of their materials.
+    pub fn modules_in_progress(&self) -> usize {
+        if self.next_construction_step > 0 {
+            1
+        } else {
+            0
+        }
+    }
+
+    /// Registers a ship as an active worker for this construction site.
+    pub fn register_ship(&mut self, ship: ShipEntity, build_power: u32) {
+        self.deregister_ship(ship);
+        self.construction_ships.insert(ship, build_power);
+        self.total_build_power_of_ships += build_power;
+    }
+
+    /// Needs to be called whenever a ship stops working on this construction site.
+    pub fn deregister_ship(&mut self, ship: ShipEntity) {
+        if let Some(build_power) = self.construction_ships.remove(&ship) {
+            self.total_build_power_of_ships -= build_power;
+        }
+    }
+}
+
 pub enum ConstructionSiteStatus {
     Ok,
     MissingMaterials(Vec<ItemId>),

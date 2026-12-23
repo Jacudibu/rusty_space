@@ -1,8 +1,5 @@
-use bevy::prelude::{Entity, Query, With};
-use common::components::InSector;
 use common::types::entity_wrappers::TypedEntity;
-use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
-use game_data::{ItemId, ItemManifest};
+use game_data::ItemId;
 
 /// Describes a complete trade run - first we buy cheap, then we sell high!
 pub struct TradePlan {
@@ -11,109 +8,21 @@ pub struct TradePlan {
     /// The amount we are trading.
     pub amount: u32,
     /// The expected profit from this trade plan.
-    pub profit: u32,
+    pub profit: u64,
     /// The entity that's going to sell us their good.
     pub seller: TypedEntity,
     /// The entity that's going to buy our goods.
     pub buyer: TypedEntity,
 }
 
-impl TradePlan {
-    #[must_use]
-    pub fn search_for_trade_run(
-        inventory: &Inventory,
-        buy_orders: &Query<(Entity, &BuyOrders), With<InSector>>,
-        sell_orders: &Query<(Entity, &SellOrders), With<InSector>>,
-        item_manifest: &ItemManifest,
-    ) -> Option<Self> {
-        let mut best_offer: Option<TradePlan> = None;
-
-        for (buyer, buy_orders) in buy_orders.iter() {
-            for (seller, sell_orders) in sell_orders.iter() {
-                if buyer == seller {
-                    continue;
-                }
-
-                for (item_id, buy_order) in buy_orders.orders() {
-                    if let Some(sell_order) = sell_orders.orders().get(item_id) {
-                        if sell_order.price >= buy_order.price {
-                            continue;
-                        }
-
-                        let amount = inventory
-                            .remaining_space_for(item_id, item_manifest)
-                            .min(buy_order.amount)
-                            .min(sell_order.amount);
-                        if amount == 0 {
-                            // TODO: Add custom defined minimum amount so the player has an option to tell ships to not ferry around 1 item
-                            continue;
-                        }
-
-                        let profit = (buy_order.price - sell_order.price) * amount;
-
-                        let is_this_a_better_offer = if let Some(existing_offer) = &best_offer {
-                            profit > existing_offer.profit
-                        } else {
-                            true
-                        };
-
-                        if is_this_a_better_offer {
-                            best_offer = Some(TradePlan {
-                                item_id: *item_id,
-                                amount,
-                                profit,
-                                seller: TypedEntity::AnyWithInventory(seller),
-                                buyer: TypedEntity::AnyWithInventory(buyer),
-                            });
-                        }
-                    }
-                }
-            }
-        }
-
-        best_offer
-    }
-
-    pub fn sell_anything_from_inventory(
-        seller: Entity,
-        inventory: &Inventory,
-        buy_orders: &Query<(Entity, &BuyOrders), With<InSector>>,
-    ) -> Option<Self> {
-        let mut best_offer: Option<TradePlan> = None;
-
-        for (buyer, buy_orders) in buy_orders.iter() {
-            if seller == buyer {
-                continue;
-            }
-
-            for (item_id, inventory_entry) in inventory.inventory() {
-                if let Some(buy_order) = buy_orders.orders().get(item_id) {
-                    let amount = inventory_entry.total.min(buy_order.amount);
-                    if amount == 0 {
-                        continue;
-                    }
-
-                    let profit = buy_order.price * amount;
-
-                    let is_this_a_better_offer = if let Some(existing_offer) = &best_offer {
-                        profit > existing_offer.profit
-                    } else {
-                        true
-                    };
-
-                    if is_this_a_better_offer {
-                        best_offer = Some(TradePlan {
-                            item_id: *item_id,
-                            amount,
-                            profit,
-                            seller: TypedEntity::AnyWithInventory(seller),
-                            buyer: TypedEntity::AnyWithInventory(buyer),
-                        });
-                    }
-                }
-            }
-        }
-
-        best_offer
-    }
+/// Describes how to get rid of something that's already inside of our inventory.
+pub struct SalePlan {
+    /// The [ItemId] of the item that's being sold.
+    pub item_id: ItemId,
+    /// The amount we are selling.
+    pub amount: u32,
+    /// The money we'll receive.
+    pub revenue: u64,
+    /// The entity that's going to buy our goods.
+    pub buyer: TypedEntity,
 }

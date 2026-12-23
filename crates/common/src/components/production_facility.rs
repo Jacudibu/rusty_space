@@ -1,9 +1,7 @@
 use crate::simulation_time::SimulationTimestamp;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::Component;
-use game_data::{ProductionModuleId, RecipeId};
-use std::cmp::Ordering;
-use std::collections::BinaryHeap;
+use game_data::{ProductionModuleData, ProductionModuleId, RecipeId};
 
 /// Component used for item production/processing facilities.
 #[derive(Component)]
@@ -21,15 +19,24 @@ pub struct ProductionModule {
     /// [ProductionQueueElement] which are set to repeat will be immediately queued up again once they get popped.
     pub queued_recipes: Vec<ProductionQueueElement>,
 
-    /// A priority queue containing the recipes which are currently being processed.
-    pub running_recipes: BinaryHeap<RunningProductionQueueElement>,
+    /// The recipes which are currently being processed, in the order in which they were started.
+    /// This includes finished runs which are still waiting for some storage space, there can't be more of them than there are modules.
+    pub running_recipes: Vec<RunningProductionQueueElement>,
 }
 
-impl Default for ProductionModule {
-    fn default() -> Self {
+impl ProductionModule {
+    /// Creates a single module that's going to keep on producing all the recipes it supports.
+    pub fn new(definition: &ProductionModuleData) -> Self {
         Self {
             amount: 1,
-            queued_recipes: Default::default(),
+            queued_recipes: definition
+                .available_recipes
+                .iter()
+                .map(|recipe| ProductionQueueElement {
+                    recipe: *recipe,
+                    is_repeating: true,
+                })
+                .collect(),
             running_recipes: Default::default(),
         }
     }
@@ -45,24 +52,10 @@ pub struct ProductionQueueElement {
 }
 
 /// Represents a single running production... run.
-#[derive(Eq, PartialEq)]
 pub struct RunningProductionQueueElement {
     /// The [RecipeId] of the queued production run.
     pub recipe: RecipeId,
 
     /// A [SimulationTimestamp] for when this run is finished.
     pub finished_at: SimulationTimestamp,
-}
-
-impl PartialOrd<Self> for RunningProductionQueueElement {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for RunningProductionQueueElement {
-    fn cmp(&self, other: &Self) -> Ordering {
-        // Inverted ordering so heap.max is our min element
-        other.finished_at.cmp(&self.finished_at)
-    }
 }

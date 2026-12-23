@@ -1,3 +1,4 @@
+use crate::components::DockingCapacity;
 use crate::components::interaction_queue::InteractionQueueResult;
 use crate::events::send_signal_event::SendSignalEvent;
 use crate::types::entity_wrappers::ShipEntity;
@@ -46,6 +47,45 @@ impl DockingBay {
     #[inline]
     pub fn docked(&self) -> &HashSet<ShipEntity> {
         &self.docked
+    }
+
+    /// The ships which are waiting to dock, starting with the next one.
+    pub fn dock_queue(&self) -> impl Iterator<Item = &ShipEntity> {
+        self.dock_queue.iter()
+    }
+
+    /// The ships which are waiting to undock, starting with the next one.
+    pub fn undock_queue(&self) -> impl Iterator<Item = &ShipEntity> {
+        self.undock_queue.iter()
+    }
+
+    /// All ships which currently hold a slot to dock.
+    pub fn inbound_ships(&self) -> &HashSet<ShipEntity> {
+        &self.inbound_ships
+    }
+
+    /// All ships which currently hold a slot to undock.
+    pub fn outbound_ships(&self) -> &HashSet<ShipEntity> {
+        &self.outbound_ships
+    }
+
+    /// Restores the state of all ships which don't already count as docked. Only meant to be used when loading a saved universe.
+    pub fn restore_queues(
+        &mut self,
+        dock_queue: impl IntoIterator<Item = ShipEntity>,
+        undock_queue: impl IntoIterator<Item = ShipEntity>,
+        inbound_ships: impl IntoIterator<Item = ShipEntity>,
+        outbound_ships: impl IntoIterator<Item = ShipEntity>,
+    ) {
+        self.dock_queue = dock_queue.into_iter().collect();
+        self.undock_queue = undock_queue.into_iter().collect();
+        self.inbound_ships = inbound_ships.into_iter().collect();
+        self.outbound_ships = outbound_ships.into_iter().collect();
+    }
+
+    /// Adds a ship that has already been docked. Only meant to be used when loading a saved universe.
+    pub fn restore_docked_ship(&mut self, ship: ShipEntity) {
+        self.docked.insert(ship);
     }
 
     #[inline]
@@ -98,6 +138,16 @@ impl DockingBay {
         self.docked.remove(&entity);
     }
 
+    /// Makes room for the next ship after a docked one has been destroyed.
+    pub fn remove_docked_ship(
+        &mut self,
+        ship: ShipEntity,
+        event_writer: &mut MessageWriter<SendSignalEvent>,
+    ) {
+        self.docked.remove(&ship);
+        self.notify_next_ships_in_queue(event_writer);
+    }
+
     /// Frees up the interaction slot, then notifies the next waiting entities within the queue, if there are any.
     pub fn finish_undocking(
         &mut self,
@@ -120,6 +170,17 @@ impl DockingBay {
         self.undock_queue.retain(|x| x != &ship);
         self.inbound_ships.remove(&ship);
         self.outbound_ships.remove(&ship);
+        self.notify_next_ships_in_queue(event_writer);
+    }
+
+    /// Changes how many ships are able to use this at once, and lets waiting ships know in case there's more room for them now.
+    pub fn set_capacity(
+        &mut self,
+        capacity: DockingCapacity,
+        event_writer: &mut MessageWriter<SendSignalEvent>,
+    ) {
+        self.capacity = capacity.ships;
+        self.simultaneous_inbound_and_outbound_capacity = capacity.simultaneous_interactions;
         self.notify_next_ships_in_queue(event_writer);
     }
 
@@ -213,5 +274,23 @@ mod test {
         });
 
         assert_eq!(vec![ship(3)], signals);
+    }
+
+    #[test]
+    fn additional_capacity_is_used_right_away() {
+        let signals = run(DockingBay::new(2, 1), |bay, writer| {
+            for i in 1..=5 {
+                bay.try_dock(ship(i));
+            }
+            bay.set_capacity(
+                DockingCapacity {
+                    ships: 3,
+                    simultaneous_interactions: 10,
+                },
+                writer,
+            );
+        });
+
+        assert_eq!(vec![ship(2), ship(3)], signals, "There's no room for more");
     }
 }

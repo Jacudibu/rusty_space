@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 bevy = { workspace = true }
 hexx = { workspace = true }
+ron = { workspace = true }
 serde = { workspace = true }
 
 # Internal creates. Ideally, we should only ever require common in here.

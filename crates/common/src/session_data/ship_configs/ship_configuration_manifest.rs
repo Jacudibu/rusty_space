@@ -40,6 +40,11 @@ impl ShipConfigurationManifest {
         Some(self.items.get(&version.id)?.latest())
     }
 
+    /// The latest version of every [ShipConfiguration].
+    pub fn iter_latest(&self) -> impl Iterator<Item = &ShipConfiguration> {
+        self.items.values().map(|x| x.latest())
+    }
+
     /// Inserts a new [ShipConfiguration] into this collection.
     #[allow(dead_code)]
     pub fn insert_new(

@@ -6,12 +6,13 @@ use bevy::sprite::Anchor;
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::{
-    ConstantOrbit, ConstructionSite, ConstructionSiteStatus, DockingBay, Owner, Sector,
-    SectorWithCelestials, SelectableEntity, Station,
+    AutomaticTradeOrders, ConstantOrbit, ConstructionSite, ConstructionSiteStatus, DockingBay,
+    Owner, Sector, SectorWithCelestials, SelectableEntity, Station, StationExtensions,
 };
 use common::constants;
 use common::simulation_transform::SimulationScale;
 use common::simulation_transform::SimulationTransform;
+use common::stock_planner::StockPlanner;
 use common::types::celestial_mass::CelestialMass;
 use common::types::entity_id_map::{ConstructionSiteIdMap, StationIdMap};
 use common::types::entity_wrappers::{ConstructionSiteEntity, StationEntity};
@@ -22,10 +23,8 @@ use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_position::SectorPosition;
 use common::types::sprite_handles::SpriteHandles;
 use economy::PriceSetting;
-use economy::{BuyOrderData, BuyOrders, Inventory, SellOrders};
-use game_data::{
-    ConstructableModuleId, ConstructableModules, ItemId, ItemManifest, RecipeManifest,
-};
+use economy::{BuyOrderData, BuyOrders, Inventory, StockPlan, StockUsage};
+use game_data::{ConstructableModuleId, ConstructableModules, ItemId, ItemManifest};
 use std::ops::Not;
 
 /// Spawn Data for new Stations.
@@ -38,12 +37,12 @@ pub struct StationSpawnData {
     pub sector_position: SectorPosition,
     /// Unless we are loading a save file, new stations should always spawn with a construction site.
     pub construction_site: Option<ConstructionSiteSpawnData>,
-    /// The storage capacity of this station.
-    pub inventory_size: u32,
-    /// Buy data for this Station.
-    pub buys: Vec<ItemId>,
-    /// Sell data for this Station.
-    pub sells: Vec<ItemId>,
+    /// Determines how much this station is able to store, and how many ships can dock at it.
+    pub extensions: StationExtensions,
+    /// What's already stored in this station. If there's nothing specified, it will be filled with some mock data.
+    pub inventory: Option<Vec<(ItemId, u32)>>,
+    /// What this station should trade. If there's nothing specified, that depends on the modules it consists of.
+    pub manual_trades: Option<StockPlan>,
     /// Production data for this Station.
     pub production: Option<ProductionFacility>,
     /// The shipyard component for this station.
@@ -59,7 +58,6 @@ impl StationSpawnData {
         owner: PersistentFactionId,
         construction_site: ConstructionSiteSpawnData,
         sector_position: SectorPosition,
-        inventory_size: u32,
     ) -> Self {
         Self {
             id: PersistentStationId::next(),
@@ -67,9 +65,9 @@ impl StationSpawnData {
             owner,
             sector_position,
             construction_site: construction_site.into(),
-            inventory_size,
-            buys: Default::default(),
-            sells: Default::default(),
+            extensions: StationExtensions::default(),
+            inventory: Default::default(),
+            manual_trades: Default::default(),
             production: Default::default(),
             shipyard: Default::default(),
         }
@@ -101,17 +99,40 @@ impl ConstructionSiteSpawnData {
         modules: &ConstructableModules,
         item_manifest: &ItemManifest,
     ) -> Self {
+        let next_construction_step = build_order
+            .first()
+            .and_then(|x| modules.get(x))
+            .map_or(0, |x| x.next_step_at_progress(current_progress));
+
+        Self::at_construction_step(
+            PersistentConstructionSiteId::next(),
+            build_order,
+            current_progress,
+            next_construction_step,
+            modules,
+            item_manifest,
+        )
+    }
+
+    /// Same as [Self::new] for construction sites which have already consumed the materials for some steps.
+    pub fn at_construction_step(
+        id: PersistentConstructionSiteId,
+        build_order: Vec<ConstructableModuleId>,
+        current_progress: f32,
+        next_construction_step: usize,
+        modules: &ConstructableModules,
+        item_manifest: &ItemManifest,
+    ) -> Self {
         debug_assert!(
             build_order.is_empty().not(),
             "New ConstructionSite build_order should never be empty!"
         );
 
-        let (next_construction_step, progress_until_next_step) = build_order
+        let progress_until_next_step = build_order
             .first()
             .and_then(|x| modules.get(x))
-            .map_or((0, 0.0), |x| {
-                let step = x.next_step_at_progress(current_progress);
-                (step, x.progress_required_for_step(step))
+            .map_or(0.0, |x| {
+                x.progress_required_for_step(next_construction_step)
             });
 
         let buys = create_buy_orders_for_remaining_materials(
@@ -122,7 +143,7 @@ impl ConstructionSiteSpawnData {
         );
 
         Self {
-            id: PersistentConstructionSiteId::next(),
+            id,
             build_order,
             current_progress,
             buys,
@@ -132,7 +153,8 @@ impl ConstructionSiteSpawnData {
     }
 }
 
-fn create_buy_orders_for_remaining_materials(
+/// Creates orders for everything that's still required to finish the provided modules.
+pub fn create_buy_orders_for_remaining_materials(
     build_order: &[ConstructableModuleId],
     next_construction_step: usize,
     modules: &ConstructableModules,
@@ -191,16 +213,32 @@ pub fn spawn_station(
     station_id_map: &mut StationIdMap,
     construction_site_id_map: &mut ConstructionSiteIdMap,
     sprites: &SpriteHandles,
-    item_manifest: &ItemManifest,
-    recipe_manifest: &RecipeManifest,
+    stock_planner: &StockPlanner,
+    modules: &ConstructableModules,
     data: StationSpawnData,
 ) -> StationEntity {
     let (mut sector, sector_with_celestials) = sector_query
         .get_mut(data.sector_position.sector.into())
         .unwrap();
 
+    let has_manual_trades = data.manual_trades.is_some();
+    let stock_plan = data.manual_trades.unwrap_or_else(|| {
+        stock_planner.create_plan(data.production.as_ref(), data.shipyard.as_ref(), &[])
+    });
+
     // TODO: Station Icon should be part of spawn data
-    let icon_sprite = match data.sells.first() {
+    let final_plan = stock_planner.create_plan(
+        data.production.as_ref(),
+        data.shipyard.as_ref(),
+        data.construction_site
+            .as_ref()
+            .map_or(&[], |x| &x.build_order),
+    );
+    let sold_item = stock_plan
+        .items()
+        .chain(final_plan.items())
+        .find(|(_, usage)| matches!(usage, StockUsage::Sell | StockUsage::SellSurplus));
+    let icon_sprite = match sold_item {
         None => {
             if data.shipyard.is_some() {
                 sprites.icon_ship.clone()
@@ -208,7 +246,7 @@ pub fn spawn_station(
                 sprites.icon_unknown.clone()
             }
         }
-        Some(item) => item_manifest.get_by_ref(item).unwrap().icon.clone(),
+        Some((item, _)) => stock_planner.items[item].icon.clone(),
     };
 
     let simulation_transform = SimulationTransform::from_translation(
@@ -231,10 +269,6 @@ pub fn spawn_station(
             Sprite::from_image(sprites.station.clone()),
             simulation_transform.as_bevy_transform(constants::z_layers::STATION),
             simulation_transform,
-            DockingBay::new(
-                constants::STATION_SHIP_CAPACITY,
-                constants::SIMULTANEOUS_STATION_INTERACTIONS,
-            ),
             SimulationScale::default(),
             Owner {
                 faction_id: data.owner,
@@ -262,96 +296,27 @@ pub fn spawn_station(
     entity_commands.add_child(icon_entity);
     entity_commands.insert(Station::new(data.id, construction_site));
 
-    let buy_sell_and_production_count = {
-        // This doesn't yet account for duplicates in case we ever want to copy this somewhere after the mock-data era is over
-        // (so items which are produced, sold *and* purchased will count twice or thrice)
-        let mut buy_sell_and_production_count = (data.buys.len() + data.sells.len()) as u32;
-        if let Some(production) = &data.production {
-            for (_, module) in &production.modules {
-                for element in &module.queued_recipes {
-                    let recipe = recipe_manifest.get_by_ref(&element.recipe).unwrap();
-                    buy_sell_and_production_count += recipe.output.len() as u32;
-                }
-            }
-        }
-
-        buy_sell_and_production_count
-    };
-
-    let mut inventory = Inventory::new(data.inventory_size);
-
-    let fill_ratio = 2;
-    // TODO: Remove mock data
-    for sold_item in &data.sells {
-        inventory.add_item(
-            *sold_item,
-            data.inventory_size
-                / buy_sell_and_production_count
-                / item_manifest.get_by_ref(sold_item).unwrap().size
-                / fill_ratio,
-            item_manifest,
-        )
+    if let Some(docking_capacity) = data.extensions.docking_capacity(modules) {
+        entity_commands.insert(DockingBay::from(docking_capacity));
     }
 
-    // TODO: Remove mock data
-    for purchased_item in &data.buys {
-        inventory.add_item(
-            *purchased_item,
-            data.inventory_size
-                / buy_sell_and_production_count
-                / item_manifest.get_by_ref(purchased_item).unwrap().size
-                / fill_ratio,
-            item_manifest,
-        )
+    let storage_capacity = data.extensions.storage_capacity(modules);
+    let mut inventory = Inventory::new(storage_capacity);
+
+    let stock = data.inventory.unwrap_or_else(|| {
+        // TODO: Remove mock data
+        stock_plan
+            .mock_stock(storage_capacity, &stock_planner.items)
+            .collect()
+    });
+    for (item, amount) in stock {
+        inventory.add_item(item, amount, &stock_planner.items);
     }
 
-    // Reserve storage space for products
-    if let Some(production) = &data.production {
-        for (_, module) in &production.modules {
-            for element in &module.queued_recipes {
-                let recipe = recipe_manifest.get_by_ref(&element.recipe).unwrap();
-                // TODO: This probably doesn't work once we have something with multiple recipes
-                for x in &recipe.output {
-                    let item = item_manifest.get_by_ref(&x.item_id).unwrap();
-                    let amount = data.inventory_size / buy_sell_and_production_count / item.size;
-
-                    inventory.add_production_reservation(&x.item_id, amount, item_manifest);
-                }
-            }
-        }
-    }
-
-    if !data.buys.is_empty() {
-        entity_commands.insert(BuyOrders::mock(
-            &data
-                .buys
-                .iter()
-                .map(|x| item_manifest.get_by_ref(x).unwrap())
-                .collect::<Vec<_>>(),
-            &data
-                .sells
-                .iter()
-                .map(|x| item_manifest.get_by_ref(x).unwrap())
-                .collect::<Vec<_>>(),
-            data.inventory_size,
-        ));
-    }
-    if !data.sells.is_empty() {
-        entity_commands.insert(SellOrders::mock(
-            &data
-                .buys
-                .iter()
-                .map(|x| item_manifest.get_by_ref(x).unwrap())
-                .collect::<Vec<_>>(),
-            &data
-                .sells
-                .iter()
-                .map(|x| item_manifest.get_by_ref(x).unwrap())
-                .collect::<Vec<_>>(),
-            data.inventory_size,
-            &mut inventory,
-            item_manifest,
-        ));
+    let (buy_orders, sell_orders) = stock_plan.apply(&mut inventory, &stock_planner.items);
+    entity_commands.insert((buy_orders, sell_orders));
+    if !has_manual_trades {
+        entity_commands.insert(AutomaticTradeOrders);
     }
 
     if let Some(production) = data.production {
@@ -371,7 +336,7 @@ pub fn spawn_station(
         ));
     }
 
-    entity_commands.insert(inventory);
+    entity_commands.insert((inventory, data.extensions));
     station_id_map.insert(data.id, entity.into());
     entity.into()
 }
@@ -381,9 +346,9 @@ pub fn spawn_station(
 ///
 /// a) A new station was just spawned. A construction site will be automatically attached to it.
 ///
-/// b) An existing construction site has triggered expansion (not yet implemented)
+/// b) An existing station is supposed to be expanded with additional modules.
 #[allow(clippy::too_many_arguments)] // It's hopeless... :')
-fn spawn_construction_site(
+pub fn spawn_construction_site(
     commands: &mut Commands,
     construction_site_id_map: &mut ConstructionSiteIdMap,
     sector: &mut Sector,
@@ -428,8 +393,8 @@ fn spawn_construction_site(
             data.buys,
             // TODO: We don't really want to "dock" at construction sites, so this is not truly necessary
             DockingBay::new(
-                constants::STATION_SHIP_CAPACITY,
-                constants::SIMULTANEOUS_STATION_INTERACTIONS,
+                constants::CONSTRUCTION_SITE_SHIP_CAPACITY,
+                constants::SIMULTANEOUS_CONSTRUCTION_SITE_INTERACTIONS,
             ),
         ))
         .id();

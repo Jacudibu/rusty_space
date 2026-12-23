@@ -29,6 +29,15 @@ impl FadingAsteroidsOut {
     }
 }
 
+/// None of these asteroids will exist in the next universe.
+pub fn reset_fading_asteroids(
+    mut fading_in: ResMut<FadingAsteroidsIn>,
+    mut fading_out: ResMut<FadingAsteroidsOut>,
+) {
+    *fading_in = Default::default();
+    *fading_out = Default::default();
+}
+
 /// Despawns asteroids once they've been completely faded out.
 /// This is part of the simulation, so it mustn't depend on anything visual.
 pub fn despawn_faded_out_asteroids(

@@ -3,21 +3,19 @@ use bevy::prelude::{Commands, MessageWriter, Mut, Or, Query, Res, ResMut, With};
 
 use crate::production::production_kind::ProductionKind;
 use crate::production::state::{GlobalProductionState, SingleProductionState};
-use crate::production::update_orders::update_orders;
 use common::components::production_facility::ProductionFacility;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::Shipyard;
 use common::components::{InSector, Owner, Sector};
 use common::events::InventoryUpdateForProductionMessage;
 use common::session_data::ShipConfigurationManifest;
-use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
+use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime, SimulationTimestamp};
 use common::simulation_transform::SimulationTransform;
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_id_map::ShipIdMap;
 use common::types::persistent_entity_id::{PersistentFactionId, PersistentShipId};
-use economy::{BuyOrders, Inventory, SellOrders};
 use entity_spawners::spawn_ship::spawn_ship;
-use game_data::{ItemManifest, ProductionModuleId, RecipeManifest, ShipyardModuleId};
+use game_data::ShipyardModuleId;
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn check_if_production_is_finished_and_start_new_one(
@@ -26,23 +24,17 @@ pub fn check_if_production_is_finished_and_start_new_one(
     mut ship_id_map: ResMut<ShipIdMap>,
     simulation_time: Res<SimulationTime>,
     mut global_production_state: ResMut<GlobalProductionState>,
-    recipes: Res<RecipeManifest>,
     ship_configs: Res<ShipConfigurationManifest>,
     mut inventory_update_writer: MessageWriter<InventoryUpdateForProductionMessage>,
     mut producer_query: Query<
         (
-            Option<&mut ProductionFacility>,
             Option<&mut Shipyard>,
-            &mut Inventory,
-            Option<&mut BuyOrders>,
-            Option<&mut SellOrders>,
             &SimulationTransform,
             &InSector,
             &Owner,
         ),
         Or<(With<ProductionFacility>, With<Shipyard>)>,
     >,
-    item_manifest: Res<ItemManifest>,
 ) {
     let now = simulation_time.now();
     while let Some(next) = global_production_state.peek() {
@@ -52,16 +44,7 @@ pub fn check_if_production_is_finished_and_start_new_one(
 
         let next = global_production_state.pop().unwrap();
 
-        let Ok((
-            production,
-            shipyard,
-            mut inventory,
-            buy_orders,
-            sell_orders,
-            transform,
-            in_sector,
-            owner,
-        )) = producer_query.get_mut(next.entity)
+        let Ok((shipyard, transform, in_sector, owner)) = producer_query.get_mut(next.entity)
         else {
             error!(
                 "Was unable to find producer {} for scheduled production completion!",
@@ -71,14 +54,9 @@ pub fn check_if_production_is_finished_and_start_new_one(
         };
 
         match next.kind {
-            ProductionKind::Item(module_id) => process_finished_item_production(
-                &recipes,
-                &next,
-                production,
-                &mut inventory,
-                &item_manifest,
-                &module_id,
-            ),
+            ProductionKind::Item(_) => {
+                // The yields are added in response to the message below, as soon as there's enough storage space.
+            }
             ProductionKind::Shipyard(module_id) => process_finished_ship_production(
                 &mut commands,
                 &mut sector_query,
@@ -95,7 +73,6 @@ pub fn check_if_production_is_finished_and_start_new_one(
         }
 
         inventory_update_writer.write(InventoryUpdateForProductionMessage::new(next.entity));
-        update_orders(&inventory, buy_orders, sell_orders, &item_manifest);
     }
 }
 
@@ -160,46 +137,9 @@ fn process_finished_ship_production(
         0.0,
         ShipVelocity::default(),
         BehaviorBuilder::AutoTrade,
+        SimulationTimestamp::MIN,
         ship_id_map,
         ship_configuration,
         owner,
     );
-}
-
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn process_finished_item_production(
-    recipes: &RecipeManifest,
-    next: &SingleProductionState,
-    production: Option<Mut<ProductionFacility>>,
-    inventory: &mut Inventory,
-    item_manifest: &ItemManifest,
-    module_id: &ProductionModuleId,
-) {
-    let Some(mut production) = production else {
-        error!(
-            "Was unable to find ProductionComponent for entity {} to trigger production completion!",
-            next.entity
-        );
-        return;
-    };
-
-    let Some(module) = production.modules.get_mut(module_id) else {
-        error!(
-            "Was unable to find production module which was scheduled to to trigger production finish! Entity: {}, Module id: {:?}!",
-            next.entity, module_id
-        );
-        return;
-    };
-
-    // TODO: This kind of reservation shouldn't happen. Testing this every couple seconds is fairly trivial, even with thousands of stations
-    // Testing if there's enough inventory space to truly finish production is not necessary right now - it's already been accounted for with planned_incoming.
-    let Some(recipe) = module
-        .running_recipes
-        .pop()
-        .and_then(|x| recipes.get_by_ref(&x.recipe))
-    else {
-        error!("There's no finished production run at {}!", next.entity);
-        return;
-    };
-    inventory.finish_production(recipe, item_manifest);
 }

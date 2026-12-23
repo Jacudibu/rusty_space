@@ -1,6 +1,5 @@
 use crate::task_lifecycle::TaskLifecycle;
-use crate::utility::ship_task::ShipTask;
-use bevy::prelude::{EntityCommands, Query, Vec2};
+use bevy::prelude::{Query, Vec2};
 use common::components::task_kind::TaskKind;
 use common::impl_all_task_kinds;
 use common::simulation_transform::SimulationTransform;
@@ -15,8 +14,6 @@ pub trait TaskKindExt {
 
 /// [TaskKindExt] methods which aren't getting exported
 pub(crate) trait TaskKindExtInternal {
-    fn add_task_to_entity(&self, entity_commands: &mut EntityCommands);
-    fn remove_task_from_entity(&self, entity_commands: &mut EntityCommands);
     /// See [TaskLifecycle::create_tasks_to_resume]
     fn create_tasks_to_resume(&self) -> Vec<TaskKind>;
 }
@@ -39,22 +36,6 @@ macro_rules! impl_traits {
         }
 
         impl TaskKindExtInternal for TaskKind {
-            fn add_task_to_entity(&self, entity_commands: &mut EntityCommands) {
-                match self {
-                    $(TaskKind::$variant { data } => {
-                        entity_commands.insert(ShipTask::<$variant>::new(data.clone()));
-                    }),*
-                }
-            }
-
-            fn remove_task_from_entity(&self, entity_commands: &mut EntityCommands) {
-                match self {
-                    $(TaskKind::$variant { .. } => {
-                        entity_commands.remove::<ShipTask<$variant>>();
-                    }),*
-                }
-            }
-
             fn create_tasks_to_resume(&self) -> Vec<TaskKind> {
                 match self {
                     $(TaskKind::$variant { data } => {

@@ -19,6 +19,7 @@ impl SectorCelestialBuilder {
                 kind,
                 mass: CelestialMass::EarthMass(EarthMass::from_earth_mass(1, 0)),
                 local_position,
+                interaction_queue: Default::default(),
             },
         }
     }

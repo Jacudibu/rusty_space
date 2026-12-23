@@ -1,11 +1,11 @@
 use crate::task_creation::TaskCreationErrorReason;
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
-use crate::utility::ship_task::ShipTask;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, MessageWriter, Query, Res, With};
 use common::components::IsDocked;
+use common::components::ship_task::ShipTask;
 use common::constants::BevyResult;
 use common::events::InventoryUpdateForProductionMessage;
 use common::events::task_events::{CancelledTaskState, InsertTaskIntoQueueCommand};
@@ -20,10 +20,10 @@ use game_data::ItemManifest;
 /// Everything that's needed to keep inventories and the orders depending on them in sync.
 #[derive(SystemParam)]
 pub struct InventoryParams<'w, 's> {
-    item_manifest: Res<'w, ItemManifest>,
-    inventories: Query<'w, 's, &'static mut Inventory>,
-    buy_orders: Query<'w, 's, &'static mut BuyOrders>,
-    sell_orders: Query<'w, 's, &'static mut SellOrders>,
+    pub item_manifest: Res<'w, ItemManifest>,
+    pub inventories: Query<'w, 's, &'static mut Inventory>,
+    pub buy_orders: Query<'w, 's, &'static mut BuyOrders>,
+    pub sell_orders: Query<'w, 's, &'static mut SellOrders>,
 }
 
 impl InventoryParams<'_, '_> {

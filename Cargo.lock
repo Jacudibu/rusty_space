@@ -2254,14 +2254,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "camera"
-version = "0.1.0"
-dependencies = [
- "bevy",
- "common",
-]
-
-[[package]]
 name = "cc"
 version = "1.2.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2802,17 +2794,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
-]
-
-[[package]]
-name = "entity_selection"
-version = "0.1.0"
-dependencies = [
- "bevy",
- "camera",
- "common",
- "game_data",
- "hexx",
 ]
 
 [[package]]
@@ -5001,6 +4982,7 @@ dependencies = [
  "economy",
  "game_data",
  "hexx",
+ "ron",
  "serde",
 ]
 
@@ -5065,6 +5047,17 @@ name = "pkg-config"
 version = "0.3.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7edddbd0b52d732b21ad9a5fab5c704c14cd949e5e9a1ec5929a24fded1b904c"
+
+[[package]]
+name = "player_input"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "common",
+ "game_data",
+ "hexx",
+ "test_utils",
+]
 
 [[package]]
 name = "png"
@@ -5595,19 +5588,18 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "bevy_egui",
- "camera",
  "common",
  "economy",
- "entity_selection",
  "entity_spawners",
  "game_data",
  "hexx",
  "persistence",
+ "player_input",
  "ship_ai",
- "ship_user_controller",
  "simulation",
  "universe_builder",
  "universe_loader",
+ "universe_saver",
 ]
 
 [[package]]
@@ -5739,21 +5731,11 @@ dependencies = [
  "hexx",
  "pathfinding",
  "persistence",
+ "rand 0.10.5",
  "rstest",
  "simulation",
  "test_utils",
  "universe_builder",
-]
-
-[[package]]
-name = "ship_user_controller"
-version = "0.1.0"
-dependencies = [
- "bevy",
- "common",
- "entity_selection",
- "hexx",
- "test_utils",
 ]
 
 [[package]]
@@ -6470,9 +6452,29 @@ dependencies = [
  "bevy",
  "bevy_egui",
  "common",
+ "economy",
  "entity_spawners",
  "game_data",
+ "hexx",
  "persistence",
+]
+
+[[package]]
+name = "universe_saver"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "common",
+ "economy",
+ "game_data",
+ "hexx",
+ "persistence",
+ "ron",
+ "ship_ai",
+ "simulation",
+ "test_utils",
+ "universe_builder",
+ "universe_loader",
 ]
 
 [[package]]

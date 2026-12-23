@@ -1,7 +1,9 @@
+use crate::components::ship_task::ShipTask;
 use crate::types::ship_tasks::{
     AwaitingSignal, Construct, DockAtEntity, ExchangeWares, HarvestGas, MineAsteroid, MoveToEntity,
     MoveToPosition, MoveToSector, RequestAccess, Undock, UseGate,
 };
+use bevy::prelude::{EntityCommands, EntityRef};
 
 /// Enum to differentiate between the different ship tasks.
 ///
@@ -88,3 +90,39 @@ macro_rules! impl_from_task_data {
 }
 
 impl_all_task_kinds!(impl_from_task_data);
+
+macro_rules! impl_task_component_access {
+    ($(($variant:ident, $snake_case_variant:ident)),*) => {
+        impl TaskKind {
+            /// Adds the matching [ShipTask] component.
+            pub fn add_task_to_entity(&self, entity_commands: &mut EntityCommands) {
+                match self {
+                    $(TaskKind::$variant { data } => {
+                        entity_commands.insert(ShipTask::<$variant>::new(data.clone()));
+                    }),*
+                }
+            }
+
+            /// Removes the matching [ShipTask] component.
+            pub fn remove_task_from_entity(&self, entity_commands: &mut EntityCommands) {
+                match self {
+                    $(TaskKind::$variant { .. } => {
+                        entity_commands.remove::<ShipTask<$variant>>();
+                    }),*
+                }
+            }
+
+            /// The task which is currently being executed by this entity, including all progress that has been made so far.
+            pub fn from_active_task_of(entity: EntityRef) -> Option<Self> {
+                $(
+                    if let Some(task) = entity.get::<ShipTask<$variant>>() {
+                        return Some(Self::$variant { data: (**task).clone() });
+                    }
+                )*
+                None
+            }
+        }
+    };
+}
+
+impl_all_task_kinds!(impl_task_component_access);

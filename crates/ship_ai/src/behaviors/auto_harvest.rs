@@ -1,6 +1,7 @@
 use crate::behaviors::auto_mine;
+use crate::utility::broker::Broker;
 use crate::utility::task_filters::ShipIsIdleFilter;
-use bevy::prelude::{Entity, MessageWriter, Query, Res, With};
+use bevy::prelude::{Entity, MessageWriter, Query, Res};
 use common::components::celestials::GasGiant;
 use common::components::ship_behavior::ShipBehavior;
 use common::components::{InSector, Sector, SectorWithCelestials};
@@ -11,26 +12,23 @@ use common::simulation_transform::SimulationTransform;
 use common::types::auto_mine_state;
 use common::types::entity_wrappers::SectorEntity;
 use common::types::ship_behaviors::AutoHarvestBehavior;
-use common::types::ship_tasks::{ExchangeWares, HarvestGas, MoveToSector};
-use economy::{BuyOrders, Inventory};
-use game_data::{ItemId, ItemManifest};
+use common::types::ship_tasks::{HarvestGas, MoveToSector};
+use game_data::ItemId;
 
 #[allow(clippy::too_many_arguments)]
 pub fn handle_idle_ships(
     simulation_time: Res<SimulationTime>,
     mut ships: Query<(Entity, &mut ShipBehavior<AutoHarvestBehavior>, &InSector), ShipIsIdleFilter>,
-    buy_orders: Query<(Entity, &BuyOrders), With<InSector>>,
-    inventories: Query<&Inventory>,
     all_sectors_with_gas_giants: Query<&SectorWithCelestials>,
     all_sectors: Query<&Sector>,
     all_gas_giants: Query<&GasGiant>,
     all_transforms: Query<&SimulationTransform>,
-    item_manifest: Res<ItemManifest>,
+    mut broker: Broker,
     mut harvest_gas_event_writer: MessageWriter<InsertTaskIntoQueueCommand<HarvestGas>>,
-    mut exchange_wares_event_writer: MessageWriter<InsertTaskIntoQueueCommand<ExchangeWares>>,
     mut move_to_sector_event_writer: MessageWriter<InsertTaskIntoQueueCommand<MoveToSector>>,
 ) {
     let now = simulation_time.now();
+    let mut market = None;
     ships
         .iter_mut()
         .filter(|(_, behavior, _)| now.has_passed(behavior.next_idle_update))
@@ -39,10 +37,10 @@ pub fn handle_idle_ships(
             behavior.next_idle_update =
                 now.add_seconds(constants::SECONDS_BETWEEN_SHIP_BEHAVIOR_IDLE_UPDATES);
 
-            let ship_inventory = inventories.get(ship_entity).unwrap();
+            let ship_inventory = broker.inventories.inventories.get(ship_entity).unwrap();
             let used_space = ship_inventory.total_used_space();
-            let remaining_space =
-                ship_inventory.remaining_space_for(&behavior.harvested_gas, &item_manifest);
+            let remaining_space = ship_inventory
+                .remaining_space_for(&behavior.harvested_gas, &broker.inventories.item_manifest);
 
             behavior
                 .state
@@ -101,12 +99,8 @@ pub fn handle_idle_ships(
                     });
                 }
                 auto_mine_state::AutoMineState::Trading => {
-                    auto_mine::try_sell_everything_in_inventory(
-                        &buy_orders,
-                        &mut exchange_wares_event_writer,
-                        ship_entity,
-                        ship_inventory,
-                    );
+                    let market = market.get_or_insert_with(|| broker.create_market());
+                    broker.sell_cargo(market, ship_entity);
                 }
             }
         });

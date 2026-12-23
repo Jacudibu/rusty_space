@@ -78,6 +78,14 @@ impl SectorWithAsteroids {
         spawned as f32 / (spawned + despawned) as f32
     }
 
+    /// Adds an asteroid that's going to respawn at some point.
+    pub fn add_respawning_asteroid(&mut self, material: ItemId, data: RespawningAsteroidData) {
+        self.asteroid_respawns
+            .entry(material)
+            .or_default()
+            .push(std::cmp::Reverse(data));
+    }
+
     /// Adds the given asteroid to this sector and inserts the [InSector] component to it.
     pub fn add_asteroid(
         &mut self,
