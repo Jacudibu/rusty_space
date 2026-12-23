@@ -1,4 +1,5 @@
 use crate::initialize_data;
+use crate::settings::Settings;
 use bevy::app::{App, Plugin};
 use bevy::prelude::{IntoScheduleConfigs, Name, Startup, World};
 use common::components::{Faction, LocalPlayerFaction, Player};
@@ -24,16 +25,21 @@ pub fn load_test_universe(world: &mut World) {
     SessionData::initialize_mock_data(world);
 
     let player_faction = spawn_test_player_faction(world);
+    let settings = world.resource::<Settings>().clone();
 
     world.insert_resource(sector_test_data::create_test_data(
         player_faction,
         world
             .get_resource::<AsteroidManifest>()
             .expect("Manifests should be parsed before TestUniversePlugin is added!"),
+        settings.asteroids_per_sector,
     ));
     world.insert_resource(gate_test_data::create_test_data());
-    world.insert_resource(station_test_data::create_test_data(player_faction));
-    world.insert_resource(ship_test_data::create_test_data(player_faction));
+    world.insert_resource(station_test_data::create_test_data(
+        player_faction,
+        &settings,
+    ));
+    world.insert_resource(ship_test_data::create_test_data(player_faction, &settings));
 }
 
 fn spawn_test_player_faction(world: &mut World) -> PersistentFactionId {

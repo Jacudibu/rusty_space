@@ -1,20 +1,23 @@
 mod asteroid_data;
 mod create_id_constants;
-mod from_mock_data;
 mod generic_manifest;
 mod generic_manifest_without_raw_data;
 pub mod image_generator;
 mod item_data;
+mod loading;
 mod production_module_data;
 mod recipe_data;
+mod serde_ids;
 mod ship_hull_data;
 mod ship_weapon_data;
 mod shipyard_module_data;
 
-use crate::game_data::from_mock_data::FromMockData;
+use crate::game_data::loading::{ManifestReferences, load_manifest};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Res, World};
+pub use loading::GameDataError;
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 #[allow(unused)]
 pub use {
     asteroid_data::{AsteroidDataId, AsteroidManifest, CRYSTAL_ASTEROID_ID, IRON_ASTEROID_ID},
@@ -67,14 +70,27 @@ pub struct GameData<'w> {
 }
 
 impl GameData<'_> {
-    pub fn initialize_mock_data(world: &mut World) {
-        let items = ItemManifest::from_mock_data(world);
-        let item_recipes = RecipeManifest::from_mock_data(world);
-        let production_modules = ProductionModuleManifest::from_mock_data(world);
-        let ship_hulls = ShipHullManifest::from_mock_data(world);
-        let ship_weapons = ShipWeaponManifest::from_mock_data(world);
-        let shipyard_modules = ShipyardModuleManifest::from_mock_data(world);
-        let asteroids = AsteroidManifest::from_mock_data(world);
+    /// Loads all data files from the provided directory.
+    /// Resources are only inserted into the world if everything is valid.
+    pub fn load(directory: &Path, world: &mut World) -> Result<(), GameDataError> {
+        let items: ItemManifest = load_manifest(directory, world)?;
+        let item_recipes: RecipeManifest = load_manifest(directory, world)?;
+        let production_modules: ProductionModuleManifest = load_manifest(directory, world)?;
+        let ship_hulls: ShipHullManifest = load_manifest(directory, world)?;
+        let ship_weapons: ShipWeaponManifest = load_manifest(directory, world)?;
+        let shipyard_modules: ShipyardModuleManifest = load_manifest(directory, world)?;
+        let asteroids: AsteroidManifest = load_manifest(directory, world)?;
+
+        ManifestReferences {
+            items: &items,
+            item_recipes: &item_recipes,
+            production_modules: &production_modules,
+            ship_hulls: &ship_hulls,
+            ship_weapons: &ship_weapons,
+            shipyard_modules: &shipyard_modules,
+            asteroids: &asteroids,
+        }
+        .validate()?;
 
         world.insert_resource(items);
         world.insert_resource(item_recipes);
@@ -83,6 +99,8 @@ impl GameData<'_> {
         world.insert_resource(ship_weapons);
         world.insert_resource(shipyard_modules);
         world.insert_resource(asteroids);
+
+        Ok(())
     }
 }
 
@@ -113,7 +131,8 @@ pub trait Constructable {
 }
 
 /// Contains common data necessary for everything that can be constructed in space.
-#[derive(Deserialize)] // TODO: Not necessary once we implement raw constructable module data
+#[derive(Deserialize)]
+#[serde(from = "RawConstructableSiteData")]
 pub struct ConstructableSiteData {
     /// The amount of build power necessary to build this module.
     pub required_build_power: u32,
@@ -123,6 +142,19 @@ pub struct ConstructableSiteData {
     pub required_materials: Vec<RecipeElement>,
     /// required_materials split up into multiple steps.
     pub required_materials_per_step: Vec<Vec<RecipeElement>>,
+}
+
+/// The part of [ConstructableSiteData] which cannot be derived from anything else.
+#[derive(Deserialize)]
+struct RawConstructableSiteData {
+    required_build_power: u32,
+    required_materials: Vec<RecipeElement>,
+}
+
+impl From<RawConstructableSiteData> for ConstructableSiteData {
+    fn from(value: RawConstructableSiteData) -> Self {
+        Self::new(value.required_build_power, value.required_materials)
+    }
 }
 
 impl ConstructableSiteData {

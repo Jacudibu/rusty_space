@@ -1,3 +1,4 @@
+use crate::settings::Settings;
 use crate::test_universe::coordinates::{BOTTOM_LEFT, CENTER};
 use bevy::prelude::Vec2;
 use common::components::Faction;
@@ -15,6 +16,7 @@ use universe_builder::station_builder::StationBuilder;
 
 pub fn create_test_data(
     player_faction: TypedPersistentEntityId<Faction>,
+    settings: &Settings,
 ) -> SaveDataCollection<StationSaveData> {
     let mut result = StationBuilder::default();
 
@@ -24,6 +26,7 @@ pub fn create_test_data(
             "Forge",
             player_faction,
         )
+        .with_inventory_size(settings.station_inventory_size)
         .with_production(
             5,
             REFINED_METALS_PRODUCTION_MODULE_ID,
@@ -45,6 +48,7 @@ pub fn create_test_data(
             "Crystal Processor",
             player_faction,
         )
+        .with_inventory_size(settings.station_inventory_size)
         .with_production(1, SILICA_PRODUCTION_MODULE_ID, SILICA_RECIPE_ID)
         .with_buys(vec![CRYSTAL_ORE_ITEM_ID])
         .with_sells(vec![SILICA_ITEM_ID])
@@ -61,6 +65,7 @@ pub fn create_test_data(
             "Wafer Fab",
             player_faction,
         )
+        .with_inventory_size(settings.station_inventory_size)
         .with_production(3, WAFERS_PRODUCTION_MODULE_ID, WAFERS_RECIPE_ID)
         .with_buys(vec![SILICA_ITEM_ID, HYDROGEN_ITEM_ID])
         .with_sells(vec![WAFER_ITEM_ID])
@@ -80,6 +85,7 @@ pub fn create_test_data(
             "Shipyard",
             player_faction,
         )
+        .with_inventory_size(settings.station_inventory_size)
         .with_shipyard(2, MOCK_SHIPYARD_MODULE_ID)
         .with_buys(vec![REFINED_METALS_ITEM_ID, WAFER_ITEM_ID]);
 

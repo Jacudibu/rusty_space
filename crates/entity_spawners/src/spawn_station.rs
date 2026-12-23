@@ -37,6 +37,8 @@ pub struct StationSpawnData {
     pub sector_position: SectorPosition,
     /// Unless we are loading a save file, new stations should always spawn with a construction site.
     pub construction_site: Option<ConstructionSiteSpawnData>,
+    /// The storage capacity of this station.
+    pub inventory_size: u32,
     /// Buy data for this Station.
     pub buys: Vec<ItemId>,
     /// Sell data for this Station.
@@ -56,6 +58,7 @@ impl StationSpawnData {
         owner: PersistentFactionId,
         construction_site: ConstructionSiteSpawnData,
         sector_position: SectorPosition,
+        inventory_size: u32,
     ) -> Self {
         Self {
             id: PersistentStationId::next(),
@@ -63,6 +66,7 @@ impl StationSpawnData {
             owner,
             sector_position,
             construction_site: construction_site.into(),
+            inventory_size,
             buys: Default::default(),
             sells: Default::default(),
             production: Default::default(),
@@ -273,14 +277,14 @@ pub fn spawn_station(
         buy_sell_and_production_count
     };
 
-    let mut inventory = Inventory::new(constants::MOCK_STATION_INVENTORY_SIZE);
+    let mut inventory = Inventory::new(data.inventory_size);
 
     let fill_ratio = 2;
     // TODO: Remove mock data
     for sold_item in &data.sells {
         inventory.add_item(
             *sold_item,
-            constants::MOCK_STATION_INVENTORY_SIZE
+            data.inventory_size
                 / buy_sell_and_production_count
                 / item_manifest.get_by_ref(sold_item).unwrap().size
                 / fill_ratio,
@@ -292,7 +296,7 @@ pub fn spawn_station(
     for purchased_item in &data.buys {
         inventory.add_item(
             *purchased_item,
-            constants::MOCK_STATION_INVENTORY_SIZE
+            data.inventory_size
                 / buy_sell_and_production_count
                 / item_manifest.get_by_ref(purchased_item).unwrap().size
                 / fill_ratio,
@@ -308,9 +312,7 @@ pub fn spawn_station(
                 // TODO: This probably doesn't work once we have something with multiple recipes
                 for x in &recipe.output {
                     let item = item_manifest.get_by_ref(&x.item_id).unwrap();
-                    let amount = constants::MOCK_STATION_INVENTORY_SIZE
-                        / buy_sell_and_production_count
-                        / item.size;
+                    let amount = data.inventory_size / buy_sell_and_production_count / item.size;
 
                     inventory.add_production_reservation(&x.item_id, amount, item_manifest);
                 }
@@ -330,6 +332,7 @@ pub fn spawn_station(
                 .iter()
                 .map(|x| item_manifest.get_by_ref(x).unwrap())
                 .collect::<Vec<_>>(),
+            data.inventory_size,
         ));
     }
     if !data.sells.is_empty() {
@@ -344,6 +347,7 @@ pub fn spawn_station(
                 .iter()
                 .map(|x| item_manifest.get_by_ref(x).unwrap())
                 .collect::<Vec<_>>(),
+            data.inventory_size,
             &mut inventory,
             item_manifest,
         ));

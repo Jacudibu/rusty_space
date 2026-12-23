@@ -1936,6 +1936,7 @@ dependencies = [
  "leafwing_manifest",
  "paste",
  "rand 0.9.2",
+ "ron",
  "rstest",
  "serde",
  "test_utils",

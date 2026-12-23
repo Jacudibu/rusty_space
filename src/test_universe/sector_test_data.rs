@@ -1,6 +1,5 @@
 use crate::test_universe::coordinates;
 use bevy::math::Vec2;
-use common::constants;
 use common::game_data::{
     AsteroidManifest, CRYSTAL_ASTEROID_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID,
 };
@@ -18,6 +17,7 @@ const UNIVERSE_SEED: UniverseSeed = UniverseSeed::from_seed(42);
 pub fn create_test_data(
     player_faction: PersistentFactionId,
     asteroid_manifest: &AsteroidManifest,
+    asteroid_count: usize,
 ) -> SaveDataCollection<SectorSaveData> {
     let map_layout = MapLayout::default();
     let mut sectors = SectorBuilder::default();
@@ -68,7 +68,7 @@ pub fn create_test_data(
             .with_average_velocity(Vec2::splat(1.5))
             .add_random_live_asteroids(
                 coordinates::TOP_RIGHT,
-                constants::ASTEROID_COUNT,
+                asteroid_count,
                 &UNIVERSE_SEED,
                 &map_layout,
                 asteroid_manifest,
@@ -82,7 +82,7 @@ pub fn create_test_data(
                 .with_average_velocity(Vec2::new(-0.5, -1.3))
                 .add_random_live_asteroids(
                     coordinates::TOP_RIGHT_TOP_RIGHT,
-                    constants::ASTEROID_COUNT,
+                    asteroid_count,
                     &UNIVERSE_SEED,
                     &map_layout,
                     asteroid_manifest,

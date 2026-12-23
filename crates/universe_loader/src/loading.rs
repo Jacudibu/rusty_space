@@ -160,6 +160,7 @@ pub(crate) fn spawn_all_stations(
             sector: *sector_entity,
             local_position: next.position.local_position,
         },
+        inventory_size: next.inventory_size,
         shipyard,
         production,
         buys,

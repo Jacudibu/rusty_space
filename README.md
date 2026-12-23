@@ -7,6 +7,12 @@ Right now things are still very Work-in-Progressy. I'll be more open to contribu
 
 [Here's a sorta prioritized todo/task list.](https://github.com/users/Jacudibu/projects/4/views/1)
 
+## Running
+`cargo run` starts a small test universe. Its size can be configured, `cargo run -- --help` lists all available settings.
+Use `cargo run --release -- --stress-test` to see how well your machine copes with 200.000 trade ships.
+
+Items, recipes, modules and ships are defined in [assets/data](assets/data).
+
 ## Crate overview
 ```mermaid
 flowchart BT

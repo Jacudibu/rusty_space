@@ -9,6 +9,7 @@ hexx = { workspace = true }
 image = { workspace = true }
 leafwing_manifest = { workspace = true }
 paste = { workspace = true }
+ron = { workspace = true }
 serde = { workspace = true }
 rand = { workspace = true }
 

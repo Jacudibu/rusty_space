@@ -2,18 +2,16 @@ use crate::components::inventory::InventoryElement;
 use crate::components::{
     BuyOrderData, BuyOrders, Inventory, OrderData, SellOrderData, SellOrders, TradeOrder,
 };
-use crate::constants;
 use crate::game_data::{ItemData, ItemManifest};
 use crate::types::price_setting::PriceSetting;
 
 impl BuyOrders {
-    pub fn mock(buys: &Vec<&ItemData>, sells: &[&ItemData]) -> Self {
+    pub fn mock(buys: &Vec<&ItemData>, sells: &[&ItemData], inventory_size: u32) -> Self {
         let sharing_count = (buys.len() + sells.len()) as u32;
         BuyOrders::from_vec(
             buys.iter()
                 .map(|item| {
-                    let capacity =
-                        constants::MOCK_STATION_INVENTORY_SIZE / sharing_count / item.size;
+                    let capacity = inventory_size / sharing_count / item.size;
                     let mut order = BuyOrderData {
                         amount: capacity,
                         buy_up_to: capacity,
@@ -39,6 +37,7 @@ impl SellOrders {
     pub fn mock(
         buys: &[&ItemData],
         sells: &Vec<&ItemData>,
+        inventory_size: u32,
         inventory: &mut Inventory,
         item_manifest: &ItemManifest,
     ) -> Self {
@@ -47,8 +46,7 @@ impl SellOrders {
             sells
                 .iter()
                 .map(|item| {
-                    let capacity =
-                        constants::MOCK_STATION_INVENTORY_SIZE / sharing_count / item.size;
+                    let capacity = inventory_size / sharing_count / item.size;
                     inventory.add_purchase_reservation(&item.id, capacity, item_manifest);
                     let mut order = SellOrderData {
                         amount: capacity,

@@ -11,11 +11,15 @@ use common::states::ApplicationState;
 use common::types::entity_id_map::{FactionIdMap, PlayerIdMap};
 use common::types::precomputed_orbit_directions::PrecomputedOrbitDirections;
 use common::types::sprite_handles::SpriteHandles;
+use std::path::Path;
 use universe_builder::gate_builder::GatePairBuilder;
 use universe_builder::sector_builder::SectorBuilder;
 use universe_builder::ship_builder::ShipBuilder;
 use universe_builder::station_builder::StationBuilder;
 use universe_loader::UniverseLoadingPlugin;
+
+/// Tests are always executed within the directory of their respective crate, so this needs to be absolute.
+const GAME_DATA_DIRECTORY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/data");
 
 type AppSetup = Box<dyn FnOnce(&mut App)>;
 
@@ -83,7 +87,7 @@ impl TestApp {
         });
         self.app.init_asset::<Image>();
 
-        GameData::initialize_mock_data(self.app.world_mut());
+        GameData::load(Path::new(GAME_DATA_DIRECTORY), self.app.world_mut()).unwrap();
         SessionData::initialize_mock_data(self.app.world_mut());
 
         self.app.insert_resource(FactionIdMap::default());

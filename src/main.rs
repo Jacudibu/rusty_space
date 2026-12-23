@@ -1,25 +1,42 @@
 use bevy::DefaultPlugins;
 use bevy::asset::AssetServer;
+use bevy::asset::io::file::FileAssetReader;
 use bevy::prelude::{
-    App, Assets, Commands, Image, ImagePlugin, PluginGroup, Res, ResMut, Startup, Window,
-    WindowPlugin,
+    App, AppExit, Assets, Commands, Image, ImagePlugin, PluginGroup, Res, ResMut, Startup, Window,
+    WindowPlugin, error,
 };
 use common::game_data::{GameData, image_generator};
+use common::session_data;
 use common::types::sprite_handles::SpriteHandles;
-use common::{constants, session_data};
+use settings::Settings;
 
 mod construction_site_placement;
 mod gizmos;
 mod gui;
+mod settings;
 mod test_universe;
 
-fn main() {
+fn main() -> AppExit {
+    let settings = match Settings::from_arguments(std::env::args().skip(1)) {
+        Ok(settings) => settings,
+        Err(message) => {
+            eprintln!("{message}\n\n{}", settings::USAGE);
+            return AppExit::error();
+        }
+    };
+
     let mut app = App::new();
+    if !cfg!(debug_assertions) {
+        // By default, any error returned by a system crashes the game.
+        // That's great to notice them during development, but players should be able to keep playing (and saving).
+        app.set_error_handler(bevy::ecs::error::error);
+    }
+
     app.add_plugins(
         DefaultPlugins
             .set(WindowPlugin {
                 primary_window: Some(Window {
-                    title: get_window_title(),
+                    title: get_window_title(&settings),
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -27,7 +44,12 @@ fn main() {
             .set(ImagePlugin::default_nearest()),
     );
 
-    GameData::initialize_mock_data(app.world_mut());
+    let data_directory = FileAssetReader::get_base_path().join("assets/data");
+    if let Err(error) = GameData::load(&data_directory, app.world_mut()) {
+        error!("{error}");
+        return AppExit::error();
+    }
+    app.insert_resource(settings);
 
     app.add_plugins((
         bevy_egui::EguiPlugin::default(),
@@ -47,22 +69,17 @@ fn main() {
     ))
     .add_systems(Startup, initialize_data);
 
-    app.run();
+    app.run()
 }
 
-fn get_window_title() -> String {
+fn get_window_title(settings: &Settings) -> String {
     let config = if cfg!(debug_assertions) {
         "DEBUG"
     } else {
         "RELEASE"
     };
 
-    format!(
-        "{} ships [{config}]",
-        constants::TRADE_SHIP_COUNT
-            + constants::MINING_SHIP_COUNT
-            + constants::HARVESTING_SHIP_COUNT
-    )
+    format!("{} ships [{config}]", settings.total_ships())
 }
 
 pub fn initialize_data(

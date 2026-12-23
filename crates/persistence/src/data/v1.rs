@@ -216,6 +216,7 @@ pub struct StationSaveData {
     pub name: String,
     pub owner: PersistentFactionId,
     pub position: LocalHexPosition,
+    pub inventory_size: u32,
     pub inventory: InventorySaveData,
     pub production_modules: Option<ProductionSaveData>,
     pub shipyard_modules: Option<ShipyardSaveData>,
