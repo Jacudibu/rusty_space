@@ -1,4 +1,5 @@
-[![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey.svg)](https://creativecommons.org/licenses/by-nc-sa/4.0/) [![Discord](https://img.shields.io/discord/1261690805417152652.svg?logo=discord&logoColor=white&logoWidth=20&labelColor=7289DA&label=Discord&color=17cf48)](https://discord.gg/dxHkY7z2YC)
+[![License: AGPL 3](https://img.shields.io/badge/License-AGPL%203-lightgrey.svg)](https://www.gnu.org/licenses/agpl-3.0.html)
+[![Discord](https://img.shields.io/discord/1261690805417152652.svg?logo=discord&logoColor=white&logoWidth=20&labelColor=7289DA&label=Discord&color=17cf48)](https://discord.gg/dxHkY7z2YC)
 
 An economy focused RTS / Space Sandbox written in Rust and Bevy, highly inspired by games such as AI War and the entirety of the X-Series.
 
