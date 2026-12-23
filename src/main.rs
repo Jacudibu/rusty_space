@@ -15,6 +15,7 @@ mod construction_site_placement;
 mod gizmos;
 mod gui;
 mod settings;
+mod station_planner;
 mod test_universe;
 
 fn main() -> AppExit {
@@ -81,6 +82,7 @@ fn create_app<M>(
         ship_ai::ShipAiPlugin,
         ship_user_controller::ShipControllerPlugin,
         simulation::plugin::SimulationPlugin,
+        station_planner::StationPlannerPlugin,
         test_universe::TestUniverseDataPlugin,
         universe_loader::UniverseLoadingPlugin,
         entity_spawners::plugin,
@@ -136,11 +138,13 @@ pub fn initialize_data(
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::construction_site_placement::ConstructionMode;
     use bevy::asset::AssetMode;
     use bevy::ecs::error::{BevyError, ErrorContext, FallbackErrorHandler};
     use bevy::log::LogPlugin;
     use bevy::prelude::{
-        AssetPlugin, Entity, IntoScheduleConfigs, PreUpdate, Query, Resource, State, With,
+        AssetPlugin, Entity, IntoScheduleConfigs, NextState, PreUpdate, Query, Resource, State,
+        With,
     };
     use bevy::render::RenderPlugin;
     use bevy::render::settings::{RenderCreation, WgpuSettings};
@@ -238,6 +242,9 @@ mod test {
                 entity.insert(EntityIsSelected {});
             }
         }
+        app.world_mut()
+            .resource_mut::<NextState<ConstructionMode>>()
+            .set(ConstructionMode::On);
         for _ in 0..300 {
             app.update();
         }
@@ -251,15 +258,10 @@ mod test {
         assert!(busy_ships > 0);
         assert!(app.world().resource::<DrawnUiFrames>().0 > 300);
 
+        assert!(find_ui_window(&mut app, "Station Planner").is_some());
+
         // Everything is selected, so there has to be a window which displays that.
-        let ui_window = app
-            .world_mut()
-            .query::<&mut EguiContext>()
-            .single_mut(app.world_mut())
-            .unwrap()
-            .get_mut()
-            .memory(|x| x.area_rect(egui::Id::new(Some("Selection Icons and Counts"))))
-            .unwrap();
+        let ui_window = find_ui_window(&mut app, "Selection Icons and Counts").unwrap();
         assert_eq!(
             MouseCursorOverUiState::OverUI,
             hover(&mut app, ui_window.center())
@@ -268,6 +270,15 @@ mod test {
             MouseCursorOverUiState::NotOverUI,
             hover(&mut app, ui_window.right_top() + egui::vec2(50.0, -50.0))
         );
+    }
+
+    fn find_ui_window(app: &mut App, name: &str) -> Option<egui::Rect> {
+        app.world_mut()
+            .query::<&mut EguiContext>()
+            .single_mut(app.world_mut())
+            .unwrap()
+            .get_mut()
+            .memory(|x| x.area_rect(egui::Id::new(Some(name))))
     }
 
     /// Moves the mouse to the given position within the UI.

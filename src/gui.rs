@@ -1,15 +1,18 @@
+use crate::station_planner::{draw_build_order_editor, draw_expected_trades};
 use bevy::app::App;
 use bevy::camera::visibility::RenderLayers;
 use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
+use bevy::input::InputSystems;
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::{
-    AppExtStates, AssetId, AssetServer, Camera, Camera2d, Commands, Entity, Image,
-    IntoScheduleConfigs, MessageReader, MessageWriter, Name, NextState, Plugin, PreUpdate, Query,
-    Res, ResMut, Resource, Startup, With, on_message,
+    AppExtStates, AssetId, AssetServer, ButtonInput, Camera, Camera2d, Commands, Entity, Image,
+    IntoScheduleConfigs, KeyCode, MessageReader, MessageWriter, Name, NextState, Plugin, PreUpdate,
+    Query, Res, ResMut, Resource, Startup, With, on_message,
 };
 use bevy_egui::egui::load::SizedTexture;
 use bevy_egui::egui::{Align2, Shadow, Ui};
+use bevy_egui::input::egui_wants_any_keyboard_input;
 use bevy_egui::{
     EguiContexts, EguiGlobalSettings, EguiPrimaryContextPass, EguiStartupSet, EguiTextureHandle,
     PrimaryEguiContext, egui,
@@ -22,15 +25,17 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
     Asteroid, ConstructionSite, ConstructionSiteStatus, DockingBay, Gate, InSector,
-    SelectableEntity, Ship, Station,
+    LocalPlayerFaction, Owner, SelectableEntity, Ship, Station,
 };
 use common::constants::BevyResult;
+use common::events::ChangeBuildOrderMessage;
 use common::session_data::ship_configs::ShipConfigurationAddedEvent;
 use common::session_data::{
     SessionData, ShipConfigId, ShipConfiguration, ShipConfigurationManifest,
 };
 use common::simulation_time::SimulationTime;
 use common::states::MouseCursorOverUiState;
+use common::stock_planner::StockPlanner;
 use common::types::sprite_handles::SpriteHandles;
 use economy::ExchangeWareData;
 use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
@@ -61,6 +66,12 @@ impl Plugin for GUIPlugin {
                     .chain(),
             )
             .add_systems(PreUpdate, detect_mouse_cursor_over_ui)
+            .add_systems(
+                PreUpdate,
+                ignore_shortcuts_while_typing
+                    .after(InputSystems)
+                    .run_if(egui_wants_any_keyboard_input),
+            )
             // .add_observer(configure_egui)
             .add_systems(
                 EguiPrimaryContextPass,
@@ -365,6 +376,7 @@ struct SelectableComponents {
     buy_orders: Option<&'static BuyOrders>,
     sell_orders: Option<&'static SellOrders>,
     station: Option<&'static Station>,
+    owner: Option<&'static Owner>,
     production: Option<&'static ProductionFacility>,
     shipyard: Option<&'static Shipyard>,
     gate: Option<&'static Gate>,
@@ -388,6 +400,7 @@ fn list_selection_details(
     constructable_modules: ConstructableModules,
     names: Query<&Name>,
     mut cancellation_writers: TaskCancellationWriters,
+    mut build_order_params: BuildOrderParams,
 ) -> BevyResult {
     let counts = selected.iter().fold(
         SelectableCount::new(&game_data.asteroids, &gui_data),
@@ -406,213 +419,207 @@ fn list_selection_details(
             .collapsible(false)
             .resizable(false)
             .show(context.ctx_mut()?, |ui| {
-                let item = selected.single().unwrap();
-                draw_summary_row(&images, ui, &item);
+                create_scroll_area(ui).show(ui, |ui| {
+                    let item = selected.single().unwrap();
+                    draw_summary_row(&images, ui, &item);
 
-                if let Some(in_sector) = item.in_sector {
-                    ui.label(format!("In sector {}", get_name(&names, in_sector.sector)));
-                }
-
-                if let Some(interaction_queue) = item.interaction_queue {
-                    ui.label(format!(
-                        "Interaction Queue at {}/{}",
-                        interaction_queue.currently_interacting(),
-                        interaction_queue.maximum_interactions()
-                    ));
-                }
-
-                if let Some(docking_bay) = item.docking_bay {
-                    egui::CollapsingHeader::new(format!(
-                        "Docking Bay ({}/{})",
-                        docking_bay.docked().len(),
-                        docking_bay.capacity
-                    ))
-                    .default_open(true)
-                    .id_salt("docking_bay")
-                    .show(ui, |ui| {
-                        for x in docking_bay.docked().iter() {
-                            ui.label(get_name(&names, x));
-                        }
-                    });
-                }
-
-                if let Some(inventory) = item.inventory {
-                    ui.heading("Inventory");
-                    let inventory = inventory.inventory();
-                    if inventory.is_empty() {
-                        ui.label("Empty");
-                    } else {
-                        for (item_id, amount) in inventory {
-                            let item = game_data.items.get_by_ref(item_id).unwrap();
-                            let limit = amount
-                                .storage_limit
-                                .map_or(String::new(), |x| format!(" [{x} max]"));
-                            ui.label(format!(
-                                "{} x {} (+{}, -{}){limit}",
-                                item.name,
-                                amount.current,
-                                amount.planned_incoming,
-                                amount.planned_selling,
-                            ));
-                        }
+                    if let Some(in_sector) = item.in_sector {
+                        ui.label(format!("In sector {}", get_name(&names, in_sector.sector)));
                     }
-                }
 
-                if let Some(asteroid) = item.asteroid {
-                    ui.label(format!(
-                        "Material: {}",
-                        game_data
-                            .items
-                            .get_by_ref(&asteroid.ore_item_id)
-                            .unwrap()
-                            .name
-                    ));
-
-                    ui.label(format!("Amount: {}", asteroid.ore_remaining,));
-                }
-
-                if let Some(production) = item.production {
-                    ui.heading("Production");
-                    for (id, module) in &production.modules {
-                        let definition = game_data.production_modules.get_by_ref(id).unwrap();
-                        ui.label(format!("  {}x {}", module.amount, definition.name));
-                        for running in &module.running_recipes {
-                            let recipe =
-                                game_data.item_recipes.get_by_ref(&running.recipe).unwrap();
-                            if now.has_passed(running.finished_at) {
-                                ui.label(format!(
-                                    "    -> {} is waiting for storage space",
-                                    recipe.name
-                                ));
-                            } else {
-                                ui.label(format!(
-                                    "    -> {} in {}",
-                                    recipe.name,
-                                    now.remaining_time(running.finished_at).as_secs() + 1
-                                ));
-                            }
-                        }
-                        for queued in &module.queued_recipes {
-                            let recipe = game_data.item_recipes.get_by_ref(&queued.recipe).unwrap();
-                            ui.label(format!(
-                                "    {} (Queued{})",
-                                recipe.name,
-                                if queued.is_repeating { " [R]" } else { "" }
-                            ));
-                        }
+                    if let Some(interaction_queue) = item.interaction_queue {
+                        ui.label(format!(
+                            "Interaction Queue at {}/{}",
+                            interaction_queue.currently_interacting(),
+                            interaction_queue.maximum_interactions()
+                        ));
                     }
-                }
 
-                if let Some(buy_orders) = item.buy_orders {
-                    list_buy_orders(&game_data, ui, buy_orders);
-                }
-                if let Some(sell_orders) = item.sell_orders {
-                    list_sell_orders(&game_data, ui, sell_orders);
-                }
-
-                if let Some(shipyard) = item.shipyard {
-                    ui.heading("Ship Construction");
-                    for (id, module) in &shipyard.modules {
-                        let definition = game_data.shipyard_modules.get_by_ref(id).unwrap();
-                        ui.label(format!("{}x {}", module.amount, definition.name));
-
-                        for order in &module.active {
-                            let definition = session_data
-                                .ship_configurations
-                                .get_by_id(&order.ship_config)
-                                .unwrap();
-
-                            ui.label(format!(
-                                "  - {} | {}",
-                                definition.name,
-                                now.remaining_time(order.finished_at).as_secs() + 1
-                            ));
-                        }
-                    }
-                    if !shipyard.queue.is_empty() {
-                        ui.label(format!("Queue: {} Ships", shipyard.queue.len()));
-                    }
-                }
-
-                if let Some(ship) = item.ship {
-                    draw_ship_config_stats(
-                        ui,
-                        session_data
-                            .ship_configurations
-                            .get_by_id(&ship.config_id())
-                            .unwrap(),
-                    )
-                }
-
-                if let Some(station) = item.station
-                    && let Some(construction_site_entity) = station.construction_site
-                    && let Ok(construction_site) =
-                        construction_sites.get(construction_site_entity.into())
-                    && let Some(constructable) = construction_site
-                        .build_order
-                        .first()
-                        .and_then(|x| constructable_modules.get(x))
-                {
-                    let required_build_power = constructable.required_build_power;
-                    let current_build = construction_site.current_build_progress;
-
-                    ui.horizontal(|ui| {
-                        ui.image(images.construct);
+                    if let Some(docking_bay) = item.docking_bay {
                         egui::CollapsingHeader::new(format!(
-                            "Construction Site ({current_build:.0} / {required_build_power})"
+                            "Docking Bay ({}/{})",
+                            docking_bay.docked().len(),
+                            docking_bay.capacity
                         ))
                         .default_open(true)
-                        .id_salt("construction_site")
+                        .id_salt("docking_bay")
                         .show(ui, |ui| {
-                            match &construction_site.status {
-                                ConstructionSiteStatus::Ok => {}
-                                ConstructionSiteStatus::MissingMaterials(missing_materials) => {
-                                    ui.label("Missing ingredients:");
-                                    for x in missing_materials {
-                                        ui.label(format!(
-                                            "- {}",
-                                            game_data.items.get_by_ref(x).unwrap().name
-                                        ));
-                                    }
-                                }
-                                ConstructionSiteStatus::MissingBuilders => {
-                                    ui.label("No builders!");
-                                }
-                            }
-
-                            if let Ok(buy_orders) = buy_orders.get(construction_site_entity.into())
-                            {
-                                list_buy_orders(&game_data, ui, buy_orders);
-                            }
-                            if let Ok(sell_orders) =
-                                sell_orders.get(construction_site_entity.into())
-                            {
-                                list_sell_orders(&game_data, ui, sell_orders);
+                            for x in docking_bay.docked().iter() {
+                                ui.label(get_name(&names, x));
                             }
                         });
-                    });
-                }
+                    }
 
-                if let Some(task_queue) = item.task_queue {
-                    ui.heading("Tasks");
-
-                    match task_queue.active_task() {
-                        None => {
-                            ui.image(images.idle);
-                            ui.label("Idle");
+                    if let Some(inventory) = item.inventory {
+                        ui.heading("Inventory");
+                        let inventory = inventory.inventory();
+                        if inventory.is_empty() {
+                            ui.label("Empty");
+                        } else {
+                            for (item_id, amount) in inventory {
+                                let item = game_data.items.get_by_ref(item_id).unwrap();
+                                let limit = amount
+                                    .storage_limit
+                                    .map_or(String::new(), |x| format!(" [{x} max]"));
+                                ui.label(format!(
+                                    "{} x {} (+{}, -{}){limit}",
+                                    item.name,
+                                    amount.current,
+                                    amount.planned_incoming,
+                                    amount.planned_selling,
+                                ));
+                            }
                         }
-                        Some(task) => {
-                            print_task_list_element(
-                                &game_data,
-                                &images,
-                                &names,
-                                ui,
-                                task,
-                                item.entity,
-                                TaskListElementKind::ActiveTask,
-                                &mut cancellation_writers,
-                            );
-                            for (index, task) in task_queue.queue.iter().enumerate() {
+                    }
+
+                    if let Some(asteroid) = item.asteroid {
+                        ui.label(format!(
+                            "Material: {}",
+                            game_data
+                                .items
+                                .get_by_ref(&asteroid.ore_item_id)
+                                .unwrap()
+                                .name
+                        ));
+
+                        ui.label(format!("Amount: {}", asteroid.ore_remaining,));
+                    }
+
+                    if let Some(production) = item.production {
+                        ui.heading("Production");
+                        for (id, module) in &production.modules {
+                            let definition = game_data.production_modules.get_by_ref(id).unwrap();
+                            ui.label(format!("  {}x {}", module.amount, definition.name));
+                            for running in &module.running_recipes {
+                                let recipe =
+                                    game_data.item_recipes.get_by_ref(&running.recipe).unwrap();
+                                if now.has_passed(running.finished_at) {
+                                    ui.label(format!(
+                                        "    -> {} is waiting for storage space",
+                                        recipe.name
+                                    ));
+                                } else {
+                                    ui.label(format!(
+                                        "    -> {} in {}",
+                                        recipe.name,
+                                        now.remaining_time(running.finished_at).as_secs() + 1
+                                    ));
+                                }
+                            }
+                            for queued in &module.queued_recipes {
+                                let recipe =
+                                    game_data.item_recipes.get_by_ref(&queued.recipe).unwrap();
+                                ui.label(format!(
+                                    "    {} (Queued{})",
+                                    recipe.name,
+                                    if queued.is_repeating { " [R]" } else { "" }
+                                ));
+                            }
+                        }
+                    }
+
+                    if let Some(buy_orders) = item.buy_orders {
+                        list_buy_orders(&game_data, ui, buy_orders);
+                    }
+                    if let Some(sell_orders) = item.sell_orders {
+                        list_sell_orders(&game_data, ui, sell_orders);
+                    }
+
+                    if let Some(shipyard) = item.shipyard {
+                        ui.heading("Ship Construction");
+                        for (id, module) in &shipyard.modules {
+                            let definition = game_data.shipyard_modules.get_by_ref(id).unwrap();
+                            ui.label(format!("{}x {}", module.amount, definition.name));
+
+                            for order in &module.active {
+                                let definition = session_data
+                                    .ship_configurations
+                                    .get_by_id(&order.ship_config)
+                                    .unwrap();
+
+                                ui.label(format!(
+                                    "  - {} | {}",
+                                    definition.name,
+                                    now.remaining_time(order.finished_at).as_secs() + 1
+                                ));
+                            }
+                        }
+                        if !shipyard.queue.is_empty() {
+                            ui.label(format!("Queue: {} Ships", shipyard.queue.len()));
+                        }
+                    }
+
+                    if let Some(ship) = item.ship {
+                        draw_ship_config_stats(
+                            ui,
+                            session_data
+                                .ship_configurations
+                                .get_by_id(&ship.config_id())
+                                .unwrap(),
+                        )
+                    }
+
+                    if let Some(station) = item.station
+                        && let Some(construction_site_entity) = station.construction_site
+                        && let Ok(construction_site) =
+                            construction_sites.get(construction_site_entity.into())
+                        && let Some(constructable) = construction_site
+                            .build_order
+                            .first()
+                            .and_then(|x| constructable_modules.get(x))
+                    {
+                        let required_build_power = constructable.required_build_power;
+                        let current_build = construction_site.current_build_progress;
+
+                        ui.horizontal(|ui| {
+                            ui.image(images.construct);
+                            egui::CollapsingHeader::new(format!(
+                                "Construction Site ({current_build:.0} / {required_build_power})"
+                            ))
+                            .default_open(true)
+                            .id_salt("construction_site")
+                            .show(ui, |ui| {
+                                match &construction_site.status {
+                                    ConstructionSiteStatus::Ok => {}
+                                    ConstructionSiteStatus::MissingMaterials(missing_materials) => {
+                                        ui.label("Missing ingredients:");
+                                        for x in missing_materials {
+                                            ui.label(format!(
+                                                "- {}",
+                                                game_data.items.get_by_ref(x).unwrap().name
+                                            ));
+                                        }
+                                    }
+                                    ConstructionSiteStatus::MissingBuilders => {
+                                        ui.label("No builders!");
+                                    }
+                                }
+
+                                if let Ok(buy_orders) =
+                                    buy_orders.get(construction_site_entity.into())
+                                {
+                                    list_buy_orders(&game_data, ui, buy_orders);
+                                }
+                                if let Ok(sell_orders) =
+                                    sell_orders.get(construction_site_entity.into())
+                                {
+                                    list_sell_orders(&game_data, ui, sell_orders);
+                                }
+                            });
+                        });
+                    }
+
+                    build_order_params.draw(ui, &item, &construction_sites, &constructable_modules);
+
+                    if let Some(task_queue) = item.task_queue {
+                        ui.heading("Tasks");
+
+                        match task_queue.active_task() {
+                            None => {
+                                ui.image(images.idle);
+                                ui.label("Idle");
+                            }
+                            Some(task) => {
                                 print_task_list_element(
                                     &game_data,
                                     &images,
@@ -620,13 +627,25 @@ fn list_selection_details(
                                     ui,
                                     task,
                                     item.entity,
-                                    TaskListElementKind::QueueElement { index },
+                                    TaskListElementKind::ActiveTask,
                                     &mut cancellation_writers,
                                 );
+                                for (index, task) in task_queue.queue.iter().enumerate() {
+                                    print_task_list_element(
+                                        &game_data,
+                                        &images,
+                                        &names,
+                                        ui,
+                                        task,
+                                        item.entity,
+                                        TaskListElementKind::QueueElement { index },
+                                        &mut cancellation_writers,
+                                    );
+                                }
                             }
                         }
                     }
-                }
+                });
             });
 
         return Ok(());
@@ -645,6 +664,59 @@ fn list_selection_details(
         });
 
     Ok(())
+}
+
+/// Everything that's needed to change the build order of our own stations.
+#[derive(SystemParam)]
+struct BuildOrderParams<'w> {
+    player_faction: Res<'w, LocalPlayerFaction>,
+    stock_planner: StockPlanner<'w>,
+    writer: MessageWriter<'w, ChangeBuildOrderMessage>,
+}
+
+impl BuildOrderParams<'_> {
+    fn draw(
+        &mut self,
+        ui: &mut Ui,
+        item: &SelectableComponentsItem,
+        construction_sites: &Query<&ConstructionSite>,
+        modules: &ConstructableModules,
+    ) {
+        let is_ours = item
+            .owner
+            .is_some_and(|x| x.faction_id == self.player_faction.faction_id);
+        let Some(station) = item.station.filter(|_| is_ours) else {
+            return;
+        };
+
+        let construction_site = station
+            .construction_site
+            .and_then(|x| construction_sites.get(x.into()).ok());
+        let build_order = construction_site.map_or(&[][..], |x| &x.build_order);
+        let modules_in_progress = construction_site.map_or(0, |x| x.modules_in_progress());
+
+        egui::CollapsingHeader::new("Expand Station")
+            .id_salt("build_order")
+            .show(ui, |ui| {
+                if let Some(change) =
+                    draw_build_order_editor(ui, modules, build_order, modules_in_progress)
+                {
+                    self.writer.write(ChangeBuildOrderMessage {
+                        station: item.entity.into(),
+                        change,
+                    });
+                }
+                if !build_order.is_empty() {
+                    draw_expected_trades(
+                        ui,
+                        &self.stock_planner,
+                        item.production,
+                        item.shipyard,
+                        build_order,
+                    );
+                }
+            });
+    }
 }
 
 #[derive(SystemParam)]
@@ -758,6 +830,10 @@ fn print_task_list_element(
 }
 
 fn list_sell_orders(game_data: &GameData, ui: &mut Ui, sell_orders: &SellOrders) {
+    if sell_orders.is_empty() {
+        return;
+    }
+
     ui.heading("Sell Orders");
     for (item_id, data) in sell_orders.orders() {
         ui.label(format!(
@@ -770,6 +846,10 @@ fn list_sell_orders(game_data: &GameData, ui: &mut Ui, sell_orders: &SellOrders)
 }
 
 fn list_buy_orders(game_data: &GameData, ui: &mut Ui, buy_orders: &BuyOrders) {
+    if buy_orders.is_empty() {
+        return;
+    }
+
     ui.heading("Buy Orders");
     for (item_id, data) in buy_orders.orders() {
         ui.label(format!(
@@ -831,6 +911,20 @@ fn draw_ship_config_stats(ui: &mut Ui, config: &ShipConfiguration) {
     if let Some(gas_harvester) = config.computed_stats.gas_harvesting_amount {
         ui.label(format!("Gas Harvesting Strength: {}", gas_harvester));
     }
+}
+
+/// Creates a scroll area that's only as big as its content, until that doesn't fit on the screen anymore.
+pub fn create_scroll_area(ui: &Ui) -> egui::ScrollArea {
+    const WINDOW_BORDER: f32 = 20.0;
+    let height = ui.ctx().content_rect().height() - WINDOW_BORDER;
+    egui::ScrollArea::vertical()
+        .max_height(height)
+        .min_scrolled_height(height) // Would be limited to the default size of the window otherwise
+}
+
+/// Text fields shouldn't trigger any shortcuts. Egui has its own input handling, so it isn't affected by this.
+fn ignore_shortcuts_while_typing(mut keys: ResMut<ButtonInput<KeyCode>>) {
+    keys.reset_all();
 }
 
 pub fn detect_mouse_cursor_over_ui(

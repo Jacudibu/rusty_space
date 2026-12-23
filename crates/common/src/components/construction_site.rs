@@ -39,6 +39,17 @@ pub struct ConstructionSite {
     pub total_build_power_of_ships: u32,
 }
 
+impl ConstructionSite {
+    /// How many modules at the start of the build order have already consumed some of their materials.
+    pub fn modules_in_progress(&self) -> usize {
+        if self.next_construction_step > 0 {
+            1
+        } else {
+            0
+        }
+    }
+}
+
 pub enum ConstructionSiteStatus {
     Ok,
     MissingMaterials(Vec<ItemId>),

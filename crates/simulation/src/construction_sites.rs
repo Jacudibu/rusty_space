@@ -1,14 +1,17 @@
+use crate::build_orders::change_build_orders;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::{
     App, Commands, Entity, FixedUpdate, IntoScheduleConfigs, Message, MessageReader, MessageWriter,
-    Plugin, Query, Res, ResMut, Time, With, error,
+    Plugin, Query, Res, ResMut, Time, With, Without, error,
 };
 use common::components::production_facility::{ProductionFacility, ProductionModule};
 use common::components::shipyard::{Shipyard, ShipyardModule};
 use common::components::{
     AutomaticTradeOrders, ConstructionSite, ConstructionSiteStatus, InSector, Sector, Station,
 };
-use common::events::{InventoryUpdateForProductionMessage, StationModulesChangedMessage};
+use common::events::{
+    ChangeBuildOrderMessage, InventoryUpdateForProductionMessage, StationModulesChangedMessage,
+};
 use common::stock_planner::StockPlanner;
 use common::system_sets::SimulationSystems;
 use common::types::entity_id_map::ConstructionSiteIdMap;
@@ -25,9 +28,11 @@ impl Plugin for ConstructionSiteUpdaterPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<ConstructionFinishedEvent>()
             .add_message::<StationModulesChangedMessage>()
+            .add_message::<ChangeBuildOrderMessage>()
             .add_systems(
                 FixedUpdate,
                 (
+                    change_build_orders,
                     construction_site_updater,
                     construction_site_finisher,
                     update_automatic_trade_orders,
@@ -154,16 +159,21 @@ fn progress_construction(
 fn construction_site_finisher(
     mut commands: Commands,
     mut events: MessageReader<ConstructionFinishedEvent>,
-    mut all_construction_sites: Query<(&mut ConstructionSite, &InSector)>,
+    mut all_construction_sites: Query<
+        (&mut ConstructionSite, &InSector, &Inventory),
+        Without<Station>,
+    >,
     mut all_stations: Query<(
         &mut Station,
         Option<&mut ProductionFacility>,
         Option<&mut Shipyard>,
+        &mut Inventory,
     )>,
     mut all_sectors: Query<&mut Sector>,
     mut construction_site_id_map: ResMut<ConstructionSiteIdMap>,
     mut modules_changed_writer: MessageWriter<StationModulesChangedMessage>,
     production_modules: Res<ProductionModuleManifest>,
+    item_manifest: Res<ItemManifest>,
 ) {
     let mut despawned_sites = HashSet::new();
 
@@ -172,7 +182,7 @@ fn construction_site_finisher(
             continue;
         }
 
-        let Ok((mut construction_site, in_sector)) =
+        let Ok((mut construction_site, in_sector, site_inventory)) =
             all_construction_sites.get_mut(event.entity.into())
         else {
             error!("Finished Construction Site {:?} is gone!", event.entity);
@@ -190,7 +200,7 @@ fn construction_site_finisher(
         let station_entity = Entity::from(construction_site.station);
 
         match all_stations.get_mut(station_entity) {
-            Ok((mut station, production, shipyard)) => {
+            Ok((mut station, production, shipyard, mut station_inventory)) => {
                 add_module_to_station(
                     &mut commands,
                     station_entity,
@@ -205,24 +215,54 @@ fn construction_site_finisher(
 
                 if construction_site.build_order.is_empty() {
                     station.construction_site = None;
+
+                    // Ships which are still working on this will notice that it's gone.
+                    if let Ok(mut sector) = all_sectors.get_mut(in_sector.into()) {
+                        remove_construction_site(
+                            &mut commands,
+                            &mut sector,
+                            &mut construction_site_id_map,
+                            event.entity,
+                            site_inventory,
+                            &mut station_inventory,
+                            &item_manifest,
+                        );
+                    }
+                    despawned_sites.insert(event.entity);
                 }
             }
             Err(_) => {
                 error!("Construction Site {:?} lost its station!", event.entity);
-                construction_site.build_order.clear();
+                if let Ok(mut sector) = all_sectors.get_mut(in_sector.into()) {
+                    sector.remove_construction_site(event.entity);
+                }
+                construction_site_id_map.remove_by_entity(&event.entity);
+                commands.entity(event.entity.into()).despawn();
+                despawned_sites.insert(event.entity);
             }
-        }
-
-        if construction_site.build_order.is_empty() {
-            // Ships which are still working on this will notice that it's gone.
-            if let Ok(mut sector) = all_sectors.get_mut(in_sector.into()) {
-                sector.remove_construction_site(event.entity);
-            }
-            construction_site_id_map.remove_by_entity(&event.entity);
-            commands.entity(event.entity.into()).despawn();
-            despawned_sites.insert(event.entity);
         }
     }
+}
+
+/// Removes a construction site that isn't needed anymore. Materials which haven't been used are handed over to the station.
+pub(crate) fn remove_construction_site(
+    commands: &mut Commands,
+    sector: &mut Sector,
+    construction_site_id_map: &mut ConstructionSiteIdMap,
+    construction_site: ConstructionSiteEntity,
+    construction_site_inventory: &Inventory,
+    station_inventory: &mut Inventory,
+    item_manifest: &ItemManifest,
+) {
+    for (item_id, element) in construction_site_inventory.inventory() {
+        if element.current > 0 {
+            station_inventory.add_item(*item_id, element.current, item_manifest);
+        }
+    }
+
+    sector.remove_construction_site(construction_site);
+    construction_site_id_map.remove_by_entity(&construction_site);
+    commands.entity(construction_site.into()).despawn();
 }
 
 fn add_module_to_station(
@@ -290,7 +330,7 @@ fn update_automatic_trade_orders(
 
         if let Ok((production, shipyard, mut inventory)) = stations.get_mut(station) {
             let orders = stock_planner
-                .create_plan(production, shipyard)
+                .create_plan(production, shipyard, &[])
                 .apply(&mut inventory, &stock_planner.items);
             commands.entity(station).insert(orders);
         }

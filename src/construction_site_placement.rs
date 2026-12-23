@@ -1,4 +1,5 @@
 use crate::settings::Settings;
+use crate::station_planner::{PlannedStation, is_anything_planned};
 use bevy::app::{App, Plugin};
 use bevy::ecs::query::QueryFilter;
 use bevy::input::ButtonInput;
@@ -24,7 +25,7 @@ use common::types::sprite_handles::SpriteHandles;
 use common::{constants, geometry};
 use entity_selection::mouse_cursor::MouseCursor;
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
-use game_data::{ConstructableModuleId, ConstructableModules, SILICA_PRODUCTION_MODULE_ID};
+use game_data::ConstructableModules;
 
 /// Plugin for placing new Construction Sites.
 pub struct ConstructionSitePlacementPlugin;
@@ -57,7 +58,8 @@ impl Plugin for ConstructionSitePlacementPlugin {
                     update_preview_entity.after(update_target_position),
                     spawn_construction_site_on_mouse_click
                         .after(update_target_position)
-                        .run_if(in_state(MouseCursorOverUiState::NotOverUI)),
+                        .run_if(in_state(MouseCursorOverUiState::NotOverUI))
+                        .run_if(is_anything_planned),
                 )
                     .run_if(in_state(ConstructionMode::On)),
             ),
@@ -251,6 +253,7 @@ fn spawn_construction_site_on_mouse_click(
     mouse: Res<ButtonInput<MouseButton>>,
     preview_target: Res<PreviewTargetPosition>,
     settings: Res<Settings>,
+    planned_station: Res<PlannedStation>,
 ) {
     if preview_target.position_state.is_err() {
         return;
@@ -265,19 +268,14 @@ fn spawn_construction_site_on_mouse_click(
         return;
     };
 
-    // TODO: Planned modules and materials should already exist at this point - they should be set up in some kind of dialogue.
-    let planned_modules = vec![ConstructableModuleId::ProductionModule(
-        SILICA_PRODUCTION_MODULE_ID,
-    )];
-
     let construction_spawn_data = ConstructionSiteSpawnData::new(
-        planned_modules,
+        planned_station.build_order.clone(),
         0.0,
         &constructable_modules,
         &stock_planner.items,
     );
     let station_data = StationSpawnData::new(
-        "Fancy Station",
+        planned_station.name(),
         local_player_faction.faction_id,
         construction_spawn_data,
         *sector_pos,

@@ -1,7 +1,7 @@
 [
     (
         id: "silica_production_module",
-        name: "silica_production_module",
+        name: "Silica Production",
         available_recipes: ["silica_recipe"],
         construction: (
             required_build_power: 1000,
@@ -10,7 +10,7 @@
     ),
     (
         id: "refined_metals_production_module",
-        name: "refined_metals_production_module",
+        name: "Metal Refinery",
         available_recipes: ["refined_metals_recipe"],
         construction: (
             required_build_power: 1000,
@@ -19,7 +19,7 @@
     ),
     (
         id: "wafers_production_module",
-        name: "wafers_production_module",
+        name: "Wafer Production",
         available_recipes: ["wafers_recipe"],
         construction: (
             required_build_power: 1000,

@@ -128,7 +128,8 @@ impl ConstructionSiteSpawnData {
     }
 }
 
-fn create_buy_orders_for_remaining_materials(
+/// Creates orders for everything that's still required to finish the provided modules.
+pub fn create_buy_orders_for_remaining_materials(
     build_order: &[ConstructableModuleId],
     next_construction_step: usize,
     modules: &ConstructableModules,
@@ -196,12 +197,20 @@ pub fn spawn_station(
 
     let has_manual_trades = data.manual_trades.is_some();
     let stock_plan = data.manual_trades.unwrap_or_else(|| {
-        stock_planner.create_plan(data.production.as_ref(), data.shipyard.as_ref())
+        stock_planner.create_plan(data.production.as_ref(), data.shipyard.as_ref(), &[])
     });
 
     // TODO: Station Icon should be part of spawn data
+    let final_plan = stock_planner.create_plan(
+        data.production.as_ref(),
+        data.shipyard.as_ref(),
+        data.construction_site
+            .as_ref()
+            .map_or(&[], |x| &x.build_order),
+    );
     let sold_item = stock_plan
         .items()
+        .chain(final_plan.items())
         .find(|(_, usage)| matches!(usage, StockUsage::Sell | StockUsage::SellSurplus));
     let icon_sprite = match sold_item {
         None => {
@@ -305,9 +314,9 @@ pub fn spawn_station(
 ///
 /// a) A new station was just spawned. A construction site will be automatically attached to it.
 ///
-/// b) An existing construction site has triggered expansion (not yet implemented)
+/// b) An existing station is supposed to be expanded with additional modules.
 #[allow(clippy::too_many_arguments)] // It's hopeless... :')
-fn spawn_construction_site(
+pub fn spawn_construction_site(
     commands: &mut Commands,
     construction_site_id_map: &mut ConstructionSiteIdMap,
     sector: &mut Sector,

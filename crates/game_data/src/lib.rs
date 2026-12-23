@@ -31,6 +31,7 @@ pub use paste;
 pub type Milliseconds = u64;
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::Path;
 #[allow(unused)]
 pub use {
@@ -125,6 +126,49 @@ pub struct ConstructableModules<'w> {
 }
 
 impl ConstructableModules<'_> {
+    /// Everything that can be built and their names, in alphabetical order.
+    pub fn all(&self) -> Vec<(ConstructableModuleId, &str)> {
+        let production = self.production_modules.iter().map(|(id, x)| {
+            (
+                ConstructableModuleId::ProductionModule(*id),
+                x.name.as_str(),
+            )
+        });
+        let shipyards = self
+            .shipyard_modules
+            .iter()
+            .map(|(id, x)| (ConstructableModuleId::ShipyardModule(*id), x.name.as_str()));
+
+        let mut result: Vec<_> = production.chain(shipyards).collect();
+        result.sort_by_key(|(_, name)| *name);
+        result
+    }
+
+    pub fn name(&self, id: &ConstructableModuleId) -> &str {
+        match id {
+            ConstructableModuleId::ProductionModule(id) => {
+                self.production_modules.get_by_ref(id).map(|x| &x.name)
+            }
+            ConstructableModuleId::ShipyardModule(id) => {
+                self.shipyard_modules.get_by_ref(id).map(|x| &x.name)
+            }
+        }
+        .map_or("[Unknown]", |x| x.as_str())
+    }
+
+    /// All the materials it takes to build the provided modules.
+    pub fn required_materials(&self, modules: &[ConstructableModuleId]) -> BTreeMap<ItemId, u32> {
+        let mut result = BTreeMap::new();
+        for material in modules
+            .iter()
+            .filter_map(|x| self.get(x))
+            .flat_map(|x| &x.required_materials)
+        {
+            *result.entry(material.item_id).or_default() += material.amount;
+        }
+        result
+    }
+
     pub fn get(&self, id: &ConstructableModuleId) -> Option<&ConstructableSiteData> {
         match id {
             ConstructableModuleId::ProductionModule(id) => self
