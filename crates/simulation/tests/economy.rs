@@ -120,6 +120,53 @@ fn goods_are_neither_created_nor_lost() {
     );
 }
 
+/// It takes ages for prices to change in huge stations, so there need to be profitable trades right from the start.
+#[test]
+fn ships_start_trading_right_away() {
+    let mut universe = create_test_app();
+    universe.sectors.add(LEFT_SECTOR);
+    let faction = PersistentFactionId::next();
+    universe
+        .stations
+        .add(
+            LocalHexPosition::new(LEFT_SECTOR, Vec2::new(0.0, 150.0)),
+            "Mine",
+            faction,
+        )
+        .with_inventory_size(39_000_000)
+        .with_sells(vec![IRON_ORE_ITEM_ID]);
+    universe
+        .stations
+        .add(
+            LocalHexPosition::new(LEFT_SECTOR, Vec2::new(0.0, -150.0)),
+            "Forge",
+            faction,
+        )
+        .with_inventory_size(39_000_000)
+        .with_production(
+            5,
+            REFINED_METALS_PRODUCTION_MODULE_ID,
+            REFINED_METALS_RECIPE_ID,
+        );
+    for i in 0..SHIP_COUNT {
+        universe.add_ship(
+            MOCK_TRANSPORT_SHIP_CONFIG_ID,
+            LocalHexPosition::new(LEFT_SECTOR, Vec2::new(i as f32 * 10.0, 0.0)),
+            &format!("Ship {i}"),
+            ShipBehaviorSaveData::AutoTrade,
+        );
+    }
+    let mut app = universe.build();
+
+    // Only a single ship receives new orders every tick
+    run_ticks(&mut app, SHIP_COUNT + 2);
+    let idle_ships = ships(&mut app)
+        .into_iter()
+        .filter(|x| is_idle(&app, *x))
+        .count();
+    assert_eq!(0, idle_ships);
+}
+
 /// Interrupts ships at all sorts of inconvenient moments, and verifies that everything is cleaned up properly afterwards.
 #[test]
 fn interrupting_ships_neither_loses_goods_nor_leaks_reservations() {

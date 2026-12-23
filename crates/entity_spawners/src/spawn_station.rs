@@ -268,9 +268,8 @@ pub fn spawn_station(
     let mut inventory = Inventory::new(data.inventory_size);
 
     // TODO: Remove mock data
-    for (item, _) in stock_plan.items() {
-        let share = stock_plan.storage_share(&item, data.inventory_size, &stock_planner.items);
-        inventory.add_item(item, share / 2, &stock_planner.items);
+    for (item, amount) in stock_plan.mock_stock(data.inventory_size, &stock_planner.items) {
+        inventory.add_item(item, amount, &stock_planner.items);
     }
 
     let (buy_orders, sell_orders) = stock_plan.apply(&mut inventory, &stock_planner.items);

@@ -52,6 +52,24 @@ impl StockPlan {
         capacity / self.items.len().max(1) as u32 / items[item_id].size
     }
 
+    /// Creates some initial stock for new entities: Lots of products, but only a few materials.
+    /// If everything was filled equally, buyers and sellers would ask for the same price, and nobody would be interested in trading.
+    pub fn mock_stock(
+        &self,
+        capacity: u32,
+        items: &ItemManifest,
+    ) -> impl Iterator<Item = (ItemId, u32)> {
+        self.items().map(move |(item_id, usage)| {
+            let quarter = self.storage_share(&item_id, capacity, items) / 4;
+            let amount = match usage {
+                StockUsage::Buy | StockUsage::BuyMissing => quarter,
+                StockUsage::Internal => quarter * 2,
+                StockUsage::Sell | StockUsage::SellSurplus => quarter * 3,
+            };
+            (item_id, amount)
+        })
+    }
+
     /// Reserves storage space for everything that's produced and creates the orders for everything that's traded.
     /// Reservations from previous plans are replaced.
     pub fn apply(
