@@ -68,11 +68,6 @@ impl DockingBay {
         &self.outbound_ships
     }
 
-    /// Whether the ship has requested access, but hasn't been granted any yet.
-    pub fn is_waiting(&self, ship: &ShipEntity) -> bool {
-        self.dock_queue.contains(ship) || self.undock_queue.contains(ship)
-    }
-
     /// Restores the state of all ships which don't already count as docked. Only meant to be used when loading a saved universe.
     pub fn restore_queues(
         &mut self,

@@ -67,7 +67,7 @@ pub(crate) fn create_tasks<Task: TaskLifecycle>(
     }
 }
 
-fn create_tasks_for_command<Task: TaskLifecycle>(
+pub(crate) fn create_tasks_for_command<Task: TaskLifecycle>(
     command: &InsertTaskIntoQueueCommand<Task>,
     planner: &TaskPlanner,
     params: &mut SystemParamItem<Task::CreationParams>,

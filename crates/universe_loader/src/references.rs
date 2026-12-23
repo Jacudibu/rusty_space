@@ -1,10 +1,11 @@
 //! Entities reference each other all the time. That's why everything needs to exist first, before these can be restored.
 
 use crate::LoadingState;
+use bevy::ecs::entity::EntityHashSet;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{
     Commands, Entity, MessageWriter, NextState, Query, Res, ResMut, Resource, State, Visibility,
-    warn,
+    With, warn,
 };
 use common::components::interaction_queue::InteractionQueue;
 use common::components::ship_task::ShipTask;
@@ -420,24 +421,24 @@ fn create_goal(goal: RequestAccessGoalSaveData) -> RequestAccessGoal {
 /// Signals are sent one tick before they are received, so they are lost if the universe is saved in between.
 /// We know that this must have happened to all ships which aren't waiting in line anymore.
 pub(crate) fn resend_signals(
-    waiting_ships: Query<(Entity, &ShipTask<AwaitingSignal>)>,
+    waiting_ships: Query<Entity, With<ShipTask<AwaitingSignal>>>,
     docking_bays: Query<&DockingBay>,
     interaction_queues: Query<&InteractionQueue>,
     mut signal_writer: MessageWriter<SendSignalEvent>,
 ) {
-    for (entity, task) in &waiting_ships {
-        let ship = ShipEntity::from(entity);
-        let is_waiting = match task.goal {
-            RequestAccessGoal::Docking | RequestAccessGoal::Undocking => docking_bays
-                .get(task.from.into())
-                .is_ok_and(|x| x.is_waiting(&ship)),
-            RequestAccessGoal::PlanetOrbit => interaction_queues
-                .get(task.from.into())
-                .is_ok_and(|x| x.is_waiting(&ship)),
-        };
+    // There might be thousands of ships within a single queue
+    let ships_in_queues: EntityHashSet = docking_bays
+        .iter()
+        .flat_map(|x| x.dock_queue().chain(x.undock_queue()))
+        .chain(interaction_queues.iter().flat_map(|x| x.waiting_queue()))
+        .map(Entity::from)
+        .collect();
 
-        if !is_waiting {
-            signal_writer.write(SendSignalEvent { entity: ship });
+    for entity in &waiting_ships {
+        if !ships_in_queues.contains(&entity) {
+            signal_writer.write(SendSignalEvent {
+                entity: entity.into(),
+            });
         }
     }
 }

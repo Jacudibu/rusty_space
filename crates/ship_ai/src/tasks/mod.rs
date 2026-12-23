@@ -1,7 +1,7 @@
 mod awaiting_signal;
 mod construct;
 mod dock_at_entity;
-mod exchange_wares;
+pub(crate) mod exchange_wares;
 mod harvest_gas;
 mod mine_asteroid;
 mod move_to_entity;

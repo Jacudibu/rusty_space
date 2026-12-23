@@ -40,11 +40,6 @@ impl InteractionQueue {
         self.waiting_queue.iter()
     }
 
-    /// Whether the ship has requested access, but hasn't been granted any yet.
-    pub fn is_waiting(&self, ship: &ShipEntity) -> bool {
-        self.waiting_queue.contains(ship)
-    }
-
     /// Only meant to be used when loading a saved universe.
     pub fn restore(
         &mut self,

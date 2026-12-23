@@ -5741,6 +5741,7 @@ dependencies = [
  "hexx",
  "pathfinding",
  "persistence",
+ "rand 0.10.5",
  "rstest",
  "simulation",
  "test_utils",

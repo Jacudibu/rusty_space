@@ -13,6 +13,7 @@ game_data = { workspace = true }
 pathfinding = { workspace = true }
 
 [dev-dependencies]
+rand = { workspace = true }
 hexx = { workspace = true }
 persistence = { workspace = true }
 rstest = { workspace = true }

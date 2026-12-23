@@ -159,8 +159,8 @@ fn ships_start_trading_right_away() {
     }
     let mut app = universe.build();
 
-    // Only a single ship receives new orders every tick
-    run_ticks(&mut app, SHIP_COUNT + 2);
+    // All of them receive their orders at once
+    run_ticks(&mut app, 2);
     let idle_ships = ships(&mut app)
         .into_iter()
         .filter(|x| is_idle(&app, *x))
