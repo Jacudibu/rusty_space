@@ -828,7 +828,7 @@ pub fn detect_mouse_cursor_over_ui(
     mut egui: EguiContexts,
     mut next_state: ResMut<NextState<MouseCursorOverUiState>>,
 ) -> BevyResult {
-    next_state.set_if_neq(if egui.ctx_mut()?.is_pointer_over_egui() {
+    next_state.set_if_different(if egui.ctx_mut()?.is_pointer_over_egui() {
         MouseCursorOverUiState::OverUI
     } else {
         MouseCursorOverUiState::NotOverUI
