@@ -1,47 +1,50 @@
-use crate::task_lifecycle_traits::task_cancellation_active::TaskCancellationForActiveTaskEventHandler;
-use crate::task_lifecycle_traits::task_cancellation_in_queue::TaskCancellationForTaskInQueueEventHandler;
-use crate::task_lifecycle_traits::task_completed::TaskCompletedEventHandler;
-use crate::task_lifecycle_traits::task_creation::{
-    GeneralPathfindingArgs, TaskCreationEventHandler,
-};
-use crate::task_lifecycle_traits::task_started::TaskStartedEventHandler;
-use crate::task_lifecycle_traits::task_update_runner::TaskUpdateRunner;
-use crate::task_metadata;
-use crate::task_metadata::TaskMetaData;
+use crate::task_creation::TaskCreationErrorReason;
+use crate::task_lifecycle::TaskLifecycle;
+use crate::task_plan::TaskPlan;
 use crate::utility::ship_task::ShipTask;
-use crate::utility::task_result::TaskResult;
-use bevy::ecs::system::{StaticSystemParam, SystemParam};
+use crate::utility::task_result::{ParallelTaskResults, TaskResult};
+use bevy::ecs::system::SystemParam;
 use bevy::math::{Rot2, Vec2};
-use bevy::prelude::{BevyError, Entity, Query, Res, Time, warn};
-use common::components::Engine;
+use bevy::prelude::{Entity, Query, Res, Time, warn};
 use common::components::ship_velocity::ShipVelocity;
-use common::components::task_kind::TaskKind;
-use common::components::task_queue::TaskQueue;
-use common::events::task_events::{InsertTaskIntoQueueCommand, TaskCompletedEvent};
+use common::components::{Engine, InSector};
+use common::constants::BevyResult;
+use common::events::task_events::InsertTaskIntoQueueCommand;
 use common::simulation_transform::SimulationTransform;
-use common::types::entity_wrappers::TypedEntity;
+use common::types::entity_wrappers::ShipEntity;
 use common::types::ship_tasks::MoveToEntity;
-use std::collections::VecDeque;
-use std::f32::consts::{FRAC_PI_2, PI};
-use std::ops::{Deref, DerefMut};
-use std::sync::{Arc, Mutex};
+use std::f32::consts::{FRAC_PI_2, FRAC_PI_3, PI};
 
-pub(crate) fn move_to_position(
-    this_entity: Entity,
-    target_position: Vec2,
-    distance_to_target: f32,
-    stop_at_target: bool,
-    all_transforms: &Query<&SimulationTransform>,
+/// Describes where a ship should go, and what it should do once it is there.
+pub(crate) struct MovementTarget {
+    pub position: Vec2,
+    pub desired_distance: f32,
+    pub stop_at_target: bool,
+}
+
+impl MovementTarget {
+    pub fn stop_at(position: Vec2) -> Self {
+        Self {
+            position,
+            desired_distance: 0.0,
+            stop_at_target: true,
+        }
+    }
+}
+
+/// Adjusts the velocity of a ship so it gets closer to the provided target.
+pub(crate) fn move_ship(
+    transform: &SimulationTransform,
+    target: MovementTarget,
     engine: &Engine,
     velocity: &mut ShipVelocity,
     delta_seconds: f32,
 ) -> TaskResult {
-    let entity_transform = all_transforms.get(this_entity).unwrap();
-    let delta = target_position - entity_transform.translation;
-    let distance = delta.length() - distance_to_target;
+    let delta = target.position - transform.translation;
+    let distance = delta.length() - target.desired_distance;
 
     let required_rotation_to_face_target =
-        calculate_required_rotation_to_face_target(entity_transform.rotation, &delta);
+        calculate_required_rotation_to_face_target(transform.rotation, &delta);
 
     turn_to_target(
         engine,
@@ -51,7 +54,7 @@ pub(crate) fn move_to_position(
     );
 
     if are_we_facing_the_target(required_rotation_to_face_target) {
-        if stop_at_target {
+        if target.stop_at_target {
             let distance_to_stop =
                 (velocity.forward * velocity.forward) / (2.0 * engine.deceleration);
 
@@ -69,53 +72,21 @@ pub(crate) fn move_to_position(
         velocity.decelerate(engine, delta_seconds);
     }
 
-    if distance < 10.0 {
-        if stop_at_target {
-            if velocity.forward < 0.3 {
-                velocity.halt_all_movement();
-                TaskResult::Finished
-            } else {
-                TaskResult::Ongoing
-            }
-        } else {
-            TaskResult::Finished
-        }
+    if distance >= 10.0 {
+        return TaskResult::Ongoing;
+    }
+
+    if !target.stop_at_target {
+        TaskResult::Finished
+    } else if velocity.forward < 0.3 {
+        velocity.halt_all_movement();
+        TaskResult::Finished
     } else {
         TaskResult::Ongoing
     }
 }
 
-pub(crate) fn move_to_entity(
-    this_entity: Entity,
-    target: TypedEntity,
-    distance_to_target: f32,
-    stop_at_target: bool,
-    all_transforms: &Query<&SimulationTransform>,
-    engine: &Engine,
-    velocity: &mut ShipVelocity,
-    delta_seconds: f32,
-) -> TaskResult {
-    let Ok(target_transform) = all_transforms.get(target.into()) else {
-        warn!(
-            "Didn't find target transform for {:?}, aborting MoveToEntity task.",
-            target
-        );
-        return TaskResult::Aborted;
-    };
-
-    move_to_position(
-        this_entity,
-        target_transform.translation,
-        distance_to_target,
-        stop_at_target,
-        all_transforms,
-        engine,
-        velocity,
-        delta_seconds,
-    )
-}
-
-pub(crate) fn turn_to_target(
+fn turn_to_target(
     engine: &Engine,
     velocity: &mut ShipVelocity,
     delta_seconds: f32,
@@ -128,7 +99,7 @@ pub(crate) fn turn_to_target(
     }
 }
 
-pub(crate) fn calculate_required_rotation_to_face_target(
+fn calculate_required_rotation_to_face_target(
     own_transform_rotation: Rot2,
     delta_position_to_target: &Vec2,
 ) -> f32 {
@@ -146,18 +117,14 @@ pub(crate) fn calculate_required_rotation_to_face_target(
     }
 }
 
-pub(crate) fn are_we_facing_the_target(angle_difference: f32) -> bool {
-    angle_difference.abs() < std::f32::consts::FRAC_PI_3
+fn are_we_facing_the_target(angle_difference: f32) -> bool {
+    angle_difference.abs() < FRAC_PI_3
 }
 
 #[derive(SystemParam)]
-pub struct TaskUpdateRunnerArgs<'w, 's> {
+pub struct UpdateParams<'w, 's> {
     time: Res<'w, Time>,
     all_transforms: Query<'w, 's, &'static SimulationTransform>,
-}
-
-#[derive(SystemParam)]
-pub struct TaskUpdateRunnerArgsMut<'w, 's> {
     ships: Query<
         'w,
         's,
@@ -170,105 +137,68 @@ pub struct TaskUpdateRunnerArgsMut<'w, 's> {
     >,
 }
 
-impl<'w, 's> TaskUpdateRunner<'w, 's, Self> for MoveToEntity {
-    type Args = TaskUpdateRunnerArgs<'w, 's>;
-    type ArgsMut = TaskUpdateRunnerArgsMut<'w, 's>;
+impl TaskLifecycle for MoveToEntity {
+    type CreationParams = Query<'static, 'static, &'static InSector>;
+    type StartParams = ();
+    type UpdateParams = UpdateParams<'static, 'static>;
+    type CompletionParams = ();
+    type CancellationParams = ();
 
-    fn run_all_tasks(
-        args: StaticSystemParam<Self::Args>,
-        mut args_mut: StaticSystemParam<Self::ArgsMut>,
-    ) -> Result<Arc<Mutex<Vec<TaskCompletedEvent<Self>>>>, BevyError> {
-        let args = args.deref();
-        let args_mut = args_mut.deref_mut();
+    const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = true;
 
-        let task_completions = Arc::new(Mutex::new(Vec::<TaskCompletedEvent<Self>>::new()));
-        let delta_seconds = args.time.delta_secs();
+    fn create_tasks(
+        command: &InsertTaskIntoQueueCommand<Self>,
+        plan: &mut TaskPlan,
+        in_sector: &mut Query<&InSector>,
+    ) -> BevyResult {
+        // TODO: This needs to listen for sector changes if the target isn't stationary
+        let target_sector = in_sector
+            .get(command.task_data.target.into())
+            .map_err(|_| plan.error(TaskCreationErrorReason::TargetNotFound))?
+            .sector;
 
-        args_mut
+        plan.move_to_sector(target_sector, None)?;
+        plan.push(command.task_data.clone());
+        Ok(())
+    }
+
+    fn update(mut params: UpdateParams) -> Vec<(ShipEntity, TaskResult)> {
+        let results = ParallelTaskResults::default();
+        let delta_seconds = params.time.delta_secs();
+
+        params
             .ships
             .par_iter_mut()
             .for_each(|(entity, task, engine, mut velocity)| {
-                match move_to_entity(
-                    entity,
-                    task.target,
-                    task.desired_distance_to_target,
-                    task.stop_at_target,
-                    &args.all_transforms,
+                let Ok([transform, target_transform]) =
+                    params.all_transforms.get_many([entity, task.target.into()])
+                else {
+                    warn!(
+                        "Didn't find target transform for {:?}, aborting MoveToEntity task.",
+                        task.target
+                    );
+                    results.add(entity, TaskResult::Aborted);
+                    return;
+                };
+
+                let result = move_ship(
+                    transform,
+                    MovementTarget {
+                        position: target_transform.translation,
+                        desired_distance: task.desired_distance_to_target,
+                        stop_at_target: task.stop_at_target,
+                    },
                     engine,
                     &mut velocity,
                     delta_seconds,
-                ) {
-                    TaskResult::Ongoing => {}
-                    TaskResult::Finished | TaskResult::Aborted => task_completions
-                        .lock()
-                        .unwrap()
-                        .push(TaskCompletedEvent::<Self>::new(entity.into())),
-                }
+                );
+                results.add(entity, result);
             });
 
-        Ok(task_completions)
-    }
-}
-
-impl<'w, 's> TaskCreationEventHandler<'w, 's, Self> for MoveToEntity {
-    type Args = ();
-    type ArgsMut = ();
-
-    fn create_tasks_for_command(
-        _event: &InsertTaskIntoQueueCommand<Self>,
-        _task_queue: &TaskQueue,
-        _general_pathfinding_args: &GeneralPathfindingArgs,
-        _args: &StaticSystemParam<Self::Args>,
-        _args_mut: &mut StaticSystemParam<Self::ArgsMut>,
-    ) -> Result<VecDeque<TaskKind>, BevyError> {
-        todo!(
-            "that's gotta wait until we have all the entity position update listening figured out"
-        )
-    }
-}
-
-impl<'w, 's> TaskStartedEventHandler<'w, 's, Self> for MoveToEntity {
-    type Args = ();
-    type ArgsMut = ();
-
-    fn skip_started() -> bool {
-        true
-    }
-}
-
-impl<'w, 's> TaskCancellationForTaskInQueueEventHandler<'w, 's, Self> for MoveToEntity {
-    type Args = ();
-    type ArgsMut = ();
-
-    fn skip_cancelled_in_queue() -> bool {
-        true
-    }
-}
-
-impl<'w, 's> TaskCancellationForActiveTaskEventHandler<'w, 's, Self> for MoveToEntity {
-    type Args = ();
-    type ArgsMut = ();
-
-    fn can_task_be_cancelled_while_active() -> bool {
-        true
+        results.into_sorted()
     }
 
-    fn skip_cancelled_while_active() -> bool {
-        true
-    }
-}
-
-impl<'w, 's> TaskCompletedEventHandler<'w, 's, Self> for MoveToEntity {
-    type Args = ();
-    type ArgsMut = ();
-
-    fn skip_completed() -> bool {
-        true
-    }
-}
-
-impl<'w, 's> TaskMetaData<'w, 's, Self> for MoveToEntity {
-    fn task_target_position(&self, all_transforms: &Query<&SimulationTransform>) -> Option<Vec2> {
-        task_metadata::get_entity_global_position(all_transforms, self.target.into())
+    fn target_position(&self, all_transforms: &Query<&SimulationTransform>) -> Option<Vec2> {
+        super::entity_position(all_transforms, self.target)
     }
 }

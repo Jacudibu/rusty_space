@@ -1,6 +1,6 @@
 use bevy::prelude::Mut;
-use common::components::{BuyOrders, Inventory, SellOrders, TradeOrder};
-use common::game_data::ItemManifest;
+use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
+use game_data::ItemManifest;
 
 pub fn update_orders(
     inventory: &Inventory,

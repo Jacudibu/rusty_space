@@ -1,0 +1,26 @@
+[
+    (
+        id: "silica_recipe",
+        name: "5 CRY -> 10 SIL",
+        duration: 10000,
+        input: [(item: "crystal_ore_item", amount: 5)],
+        output: [(item: "silica_item", amount: 10)],
+    ),
+    (
+        id: "refined_metals_recipe",
+        name: "5 ORE -> 13 RM",
+        duration: 20000,
+        input: [(item: "iron_ore_item", amount: 5)],
+        output: [(item: "refined_metals_item", amount: 13)],
+    ),
+    (
+        id: "wafers_recipe",
+        name: "5 SIL + 5 H -> 5 WAF",
+        duration: 30000,
+        input: [
+            (item: "silica_item", amount: 5),
+            (item: "hydrogen_item", amount: 5),
+        ],
+        output: [(item: "wafer_item", amount: 5)],
+    ),
+]

@@ -1,23 +1,26 @@
+use crate::settings::Settings;
 use crate::test_universe::coordinates::CENTER;
 use bevy::prelude::Vec2;
-use common::constants;
-use common::game_data::{CRYSTAL_ORE_ITEM_ID, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID};
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
     MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::PersistentFactionId;
+use game_data::{CRYSTAL_ORE_ITEM_ID, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID};
 use persistence::data::{
     AutoMineStateSaveData, SaveDataCollection, ShipBehaviorSaveData, ShipSaveData,
 };
 use universe_builder::ship_builder::ShipBuilder;
 
-pub fn create_test_data(player_faction: PersistentFactionId) -> SaveDataCollection<ShipSaveData> {
+pub fn create_test_data(
+    player_faction: PersistentFactionId,
+    settings: &Settings,
+) -> SaveDataCollection<ShipSaveData> {
     let mut builder = ShipBuilder::default();
 
-    let rotation_factor = (std::f32::consts::PI * 2.0) / constants::TRADE_SHIP_COUNT as f32;
-    for i in 0..constants::TRADE_SHIP_COUNT {
+    let rotation_factor = (std::f32::consts::PI * 2.0) / settings.trade_ships as f32;
+    for i in 0..settings.trade_ships {
         builder.add(
             MOCK_TRANSPORT_SHIP_CONFIG_ID,
             LocalHexPosition::new(CENTER, Vec2::ZERO),
@@ -28,8 +31,8 @@ pub fn create_test_data(player_faction: PersistentFactionId) -> SaveDataCollecti
         );
     }
 
-    let rotation_factor = (std::f32::consts::PI * 2.0) / constants::MINING_SHIP_COUNT as f32;
-    for i in 0..constants::MINING_SHIP_COUNT {
+    let rotation_factor = (std::f32::consts::PI * 2.0) / settings.mining_ships as f32;
+    for i in 0..settings.mining_ships {
         builder.add(
             MOCK_MINING_SHIP_CONFIG_ID,
             LocalHexPosition::new(CENTER, Vec2::ZERO),
@@ -54,8 +57,8 @@ pub fn create_test_data(player_faction: PersistentFactionId) -> SaveDataCollecti
         );
     }
 
-    let rotation_factor = (std::f32::consts::PI * 2.0) / constants::HARVESTING_SHIP_COUNT as f32;
-    for i in 0..constants::HARVESTING_SHIP_COUNT {
+    let rotation_factor = (std::f32::consts::PI * 2.0) / settings.harvesting_ships as f32;
+    for i in 0..settings.harvesting_ships {
         builder.add(
             MOCK_HARVESTING_SHIP_CONFIG_ID,
             LocalHexPosition::new(CENTER, Vec2::ZERO),
@@ -69,8 +72,8 @@ pub fn create_test_data(player_faction: PersistentFactionId) -> SaveDataCollecti
         );
     }
 
-    let rotation_factor = (std::f32::consts::PI * 2.0) / constants::CONSTRUCTION_SHIP_COUNT as f32;
-    for i in 0..constants::CONSTRUCTION_SHIP_COUNT {
+    let rotation_factor = (std::f32::consts::PI * 2.0) / settings.construction_ships as f32;
+    for i in 0..settings.construction_ships {
         builder.add(
             MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
             LocalHexPosition::new(CENTER, Vec2::ZERO),

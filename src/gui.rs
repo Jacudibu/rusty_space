@@ -1,6 +1,7 @@
 use bevy::app::App;
 use bevy::camera::visibility::RenderLayers;
 use bevy::ecs::query::QueryData;
+use bevy::ecs::system::SystemParam;
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::{
     AppExtStates, AssetId, AssetServer, Camera, Camera2d, Commands, Entity, Image,
@@ -20,24 +21,24 @@ use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    Asteroid, BuyOrders, ConstructionSite, ConstructionSiteStatus, DockingBay, Gate, InSector,
-    Inventory, SelectableEntity, SellOrders, Ship, Station, TradeOrder,
+    Asteroid, ConstructionSite, ConstructionSiteStatus, DockingBay, Gate, InSector,
+    SelectableEntity, Ship, Station,
 };
 use common::constants::BevyResult;
-use common::game_data::{
-    AsteroidDataId, AsteroidManifest, Constructable, ConstructableModuleId, GameData,
-    IRON_ASTEROID_ID,
-};
 use common::session_data::ship_configs::ShipConfigurationAddedEvent;
 use common::session_data::{
     SessionData, ShipConfigId, ShipConfiguration, ShipConfigurationManifest,
 };
 use common::simulation_time::SimulationTime;
 use common::states::MouseCursorOverUiState;
-use common::types::exchange_ware_data::ExchangeWareData;
 use common::types::sprite_handles::SpriteHandles;
+use economy::ExchangeWareData;
+use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
 use entity_selection::components::EntityIsSelected;
 use entity_selection::mouse_cursor::MouseCursor;
+use game_data::{
+    AsteroidDataId, AsteroidManifest, ConstructableModules, GameData, IRON_ASTEROID_ID,
+};
 use ship_ai::{
     TaskCancellationWhileActiveRequest, TaskCancellationWhileInQueueRequest, TaskKindExt,
 };
@@ -202,11 +203,7 @@ fn initialize(
             .load("sprites/task_icons/awaiting_signal.png")
             .id(),
     );
-    let idle = EguiTextureHandle::Weak(
-        asset_server
-            .load("spritesEguiTextureHandle::Weak(/task_icons/idle.png")
-            .id(),
-    );
+    let idle = EguiTextureHandle::Weak(asset_server.load("sprites/task_icons/idle.png").id());
     let move_to = EguiTextureHandle::Weak(asset_server.load("sprites/task_icons/move_to.png").id());
     let dock_at = EguiTextureHandle::Weak(asset_server.load("sprites/task_icons/move_to.png").id()); // TODO
     let undock = EguiTextureHandle::Weak(asset_server.load("sprites/task_icons/move_to.png").id()); // TODO
@@ -388,9 +385,9 @@ fn list_selection_details(
     buy_orders: Query<&BuyOrders>,
     sell_orders: Query<&SellOrders>,
     construction_sites: Query<&ConstructionSite>,
+    constructable_modules: ConstructableModules,
     names: Query<&Name>,
-    mut task_abortion_request_writer: MessageWriter<TaskCancellationWhileActiveRequest>,
-    mut task_cancellation_request_writer: MessageWriter<TaskCancellationWhileInQueueRequest>,
+    mut cancellation_writers: TaskCancellationWriters,
 ) -> BevyResult {
     let counts = selected.iter().fold(
         SelectableCount::new(&game_data.asteroids, &gui_data),
@@ -413,10 +410,7 @@ fn list_selection_details(
                 draw_summary_row(&images, ui, &item);
 
                 if let Some(in_sector) = item.in_sector {
-                    ui.label(format!(
-                        "In sector {}",
-                        names.get(in_sector.sector.into()).unwrap()
-                    ));
+                    ui.label(format!("In sector {}", get_name(&names, in_sector.sector)));
                 }
 
                 if let Some(interaction_queue) = item.interaction_queue {
@@ -430,14 +424,14 @@ fn list_selection_details(
                 if let Some(docking_bay) = item.docking_bay {
                     egui::CollapsingHeader::new(format!(
                         "Docking Bay ({}/{})",
-                        docking_bay.docked.len(),
+                        docking_bay.docked().len(),
                         docking_bay.capacity
                     ))
                     .default_open(true)
                     .id_salt("docking_bay")
                     .show(ui, |ui| {
-                        for x in docking_bay.docked.iter() {
-                            ui.label(format!("{}", names.get(x.into()).unwrap()));
+                        for x in docking_bay.docked().iter() {
+                            ui.label(get_name(&names, x));
                         }
                     });
                 }
@@ -541,77 +535,59 @@ fn list_selection_details(
                     )
                 }
 
-                if let Some(station) = item.station {
-                    if let Some(construction_site_entity) = station.construction_site {
-                        let construction_site = construction_sites
-                            .get(construction_site_entity.into())
-                            .unwrap();
+                if let Some(station) = item.station
+                    && let Some(construction_site_entity) = station.construction_site
+                    && let Ok(construction_site) =
+                        construction_sites.get(construction_site_entity.into())
+                    && let Some(constructable) = construction_site
+                        .build_order
+                        .first()
+                        .and_then(|x| constructable_modules.get(x))
+                {
+                    let required_build_power = constructable.required_build_power;
+                    let current_build = construction_site.current_build_progress;
 
-                        let module = construction_site.build_order.first().unwrap();
-                        let required_build_power = match module {
-                            ConstructableModuleId::ProductionModule(id) => {
-                                game_data
-                                    .production_modules
-                                    .get_by_ref(id)
-                                    .unwrap()
-                                    .get_constructable_data()
-                                    .required_build_power
-                            }
-                            ConstructableModuleId::ShipyardModule(id) => {
-                                game_data
-                                    .shipyard_modules
-                                    .get_by_ref(id)
-                                    .unwrap()
-                                    .get_constructable_data()
-                                    .required_build_power
-                            }
-                        };
-
-                        let current_build = construction_site.current_build_progress;
-
-                        ui.horizontal(|ui| {
-                            ui.image(images.construct);
-                            egui::CollapsingHeader::new(format!(
-                                "Construction Site ({current_build:.0} / {required_build_power})"
-                            ))
-                            .default_open(true)
-                            .id_salt("construction_site")
-                            .show(ui, |ui| {
-                                match &construction_site.status {
-                                    ConstructionSiteStatus::Ok => {}
-                                    ConstructionSiteStatus::MissingMaterials(missing_materials) => {
-                                        ui.label("Missing ingredients:");
-                                        for x in missing_materials {
-                                            ui.label(format!(
-                                                "- {}",
-                                                game_data.items.get_by_ref(x).unwrap().name
-                                            ));
-                                        }
-                                    }
-                                    ConstructionSiteStatus::MissingBuilders => {
-                                        ui.label("No builders!");
+                    ui.horizontal(|ui| {
+                        ui.image(images.construct);
+                        egui::CollapsingHeader::new(format!(
+                            "Construction Site ({current_build:.0} / {required_build_power})"
+                        ))
+                        .default_open(true)
+                        .id_salt("construction_site")
+                        .show(ui, |ui| {
+                            match &construction_site.status {
+                                ConstructionSiteStatus::Ok => {}
+                                ConstructionSiteStatus::MissingMaterials(missing_materials) => {
+                                    ui.label("Missing ingredients:");
+                                    for x in missing_materials {
+                                        ui.label(format!(
+                                            "- {}",
+                                            game_data.items.get_by_ref(x).unwrap().name
+                                        ));
                                     }
                                 }
+                                ConstructionSiteStatus::MissingBuilders => {
+                                    ui.label("No builders!");
+                                }
+                            }
 
-                                if let Ok(buy_orders) =
-                                    buy_orders.get(construction_site_entity.into())
-                                {
-                                    list_buy_orders(&game_data, ui, buy_orders);
-                                }
-                                if let Ok(sell_orders) =
-                                    sell_orders.get(construction_site_entity.into())
-                                {
-                                    list_sell_orders(&game_data, ui, sell_orders);
-                                }
-                            });
+                            if let Ok(buy_orders) = buy_orders.get(construction_site_entity.into())
+                            {
+                                list_buy_orders(&game_data, ui, buy_orders);
+                            }
+                            if let Ok(sell_orders) =
+                                sell_orders.get(construction_site_entity.into())
+                            {
+                                list_sell_orders(&game_data, ui, sell_orders);
+                            }
                         });
-                    }
+                    });
                 }
 
                 if let Some(task_queue) = item.task_queue {
                     ui.heading("Tasks");
 
-                    match &task_queue.active_task {
+                    match task_queue.active_task() {
                         None => {
                             ui.image(images.idle);
                             ui.label("Idle");
@@ -620,25 +596,23 @@ fn list_selection_details(
                             print_task_list_element(
                                 &game_data,
                                 &images,
-                                names,
+                                &names,
                                 ui,
                                 task,
                                 item.entity,
                                 TaskListElementKind::ActiveTask,
-                                &mut task_abortion_request_writer,
-                                &mut task_cancellation_request_writer,
+                                &mut cancellation_writers,
                             );
                             for (index, task) in task_queue.queue.iter().enumerate() {
                                 print_task_list_element(
                                     &game_data,
                                     &images,
-                                    names,
+                                    &names,
                                     ui,
                                     task,
                                     item.entity,
                                     TaskListElementKind::QueueElement { index },
-                                    &mut task_abortion_request_writer,
-                                    &mut task_cancellation_request_writer,
+                                    &mut cancellation_writers,
                                 );
                             }
                         }
@@ -664,33 +638,43 @@ fn list_selection_details(
     Ok(())
 }
 
+#[derive(SystemParam)]
+struct TaskCancellationWriters<'w> {
+    active_task: MessageWriter<'w, TaskCancellationWhileActiveRequest>,
+    queued_task: MessageWriter<'w, TaskCancellationWhileInQueueRequest>,
+}
+
+/// The entity might have been destroyed already even though something is still referencing it.
+fn get_name<'a>(names: &'a Query<&Name>, entity: impl Into<Entity>) -> &'a str {
+    names
+        .get(entity.into())
+        .map_or("[Destroyed]", |name| name.as_str())
+}
+
 enum TaskListElementKind {
     ActiveTask,
     QueueElement { index: usize },
 }
 
+#[allow(clippy::too_many_arguments)]
 fn print_task_list_element(
     game_data: &GameData,
     images: &Res<UiIcons>,
-    names: Query<&Name>,
+    names: &Query<&Name>,
     ui: &mut Ui,
     task: &TaskKind,
     entity: Entity,
     task_list_element_kind: TaskListElementKind,
-    abortion_request_writer: &mut MessageWriter<TaskCancellationWhileActiveRequest>,
-    cancellation_request_writer: &mut MessageWriter<TaskCancellationWhileInQueueRequest>,
+    cancellation_writers: &mut TaskCancellationWriters,
 ) {
     ui.horizontal(|ui| {
         ui.image(images.get_task_icon(task));
         ui.label(match task {
             TaskKind::UseGate { data } => {
-                format!(
-                    "Using gate to {}",
-                    names.get(data.exit_sector.into()).unwrap()
-                )
+                format!("Using gate to {}", get_name(names, data.exit_sector))
             }
             TaskKind::MoveToEntity { data } => {
-                format!("Move to {}", names.get(data.target.into()).unwrap())
+                format!("Move to {}", get_name(names, data.target))
             }
             TaskKind::MoveToPosition { data } => {
                 format!(
@@ -699,10 +683,10 @@ fn print_task_list_element(
                 )
             }
             TaskKind::MoveToSector { data } => {
-                format!("Move to {}", names.get(data.sector.into()).unwrap())
+                format!("Move to {}", get_name(names, data.sector))
             }
             TaskKind::DockAtEntity { data } => {
-                format!("Dock at {}", names.get(data.target.into()).unwrap())
+                format!("Dock at {}", get_name(names, data.target))
             }
             TaskKind::Undock { .. } => "Undock".to_string(),
             TaskKind::ExchangeWares { data } => match data.exchange_data {
@@ -720,51 +704,44 @@ fn print_task_list_element(
                 }
             },
             TaskKind::MineAsteroid { data } => {
-                format!("Mining {}", names.get(data.target.into()).unwrap())
+                format!("Mining {}", get_name(names, data.target))
             }
             TaskKind::HarvestGas { data } => {
                 format!(
                     "Harvesting {} from {}",
                     game_data.items.get_by_ref(&data.gas).unwrap().name,
-                    names.get(data.target.into()).unwrap()
+                    get_name(names, data.target)
                 )
             }
             TaskKind::AwaitingSignal { data } => {
-                format!(
-                    "Awaiting Signal from {}",
-                    names.get(data.from.into()).unwrap()
-                )
+                format!("Awaiting Signal from {}", get_name(names, data.from))
             }
             TaskKind::RequestAccess { data } => {
-                format!(
-                    "Requesting Access to {}",
-                    names.get(data.target.into()).unwrap()
-                )
+                format!("Requesting Access to {}", get_name(names, data.target))
             }
             TaskKind::Construct { data } => {
-                // Might be none during the frame where a construction site is finished
-                if let Ok(name) = names.get(data.target.into()) {
-                    format!("Constructing {}", name)
-                } else {
-                    "Finished Construction".into()
-                }
+                format!("Constructing {}", get_name(names, data.target))
             }
         });
 
         match task_list_element_kind {
             TaskListElementKind::ActiveTask => {
                 if task.can_task_be_cancelled_while_active() && ui.button("x").clicked() {
-                    abortion_request_writer.write(TaskCancellationWhileActiveRequest {
-                        entity: entity.into(),
-                    });
+                    cancellation_writers
+                        .active_task
+                        .write(TaskCancellationWhileActiveRequest {
+                            entity: entity.into(),
+                        });
                 }
             }
             TaskListElementKind::QueueElement { index } => {
                 if ui.button("x").clicked() {
-                    cancellation_request_writer.write(TaskCancellationWhileInQueueRequest {
-                        entity: entity.into(),
-                        task_position_in_queue: index,
-                    });
+                    cancellation_writers
+                        .queued_task
+                        .write(TaskCancellationWhileInQueueRequest {
+                            entity: entity.into(),
+                            task_position_in_queue: index,
+                        });
                 }
             }
         }
@@ -800,19 +777,14 @@ fn draw_summary_row(images: &UiIcons, ui: &mut Ui, item: &SelectableComponentsIt
         ui.image(images.get_selectable(item.selectable));
         ui.label(format!("{} ({})", item.name, item.entity));
 
-        if let Some(task_queue) = item.task_queue {
-            if let Some(task) = &task_queue.active_task {
-                match task {
-                    TaskKind::MoveToEntity { .. } => {
-                        ui.image(images.get_task_icon(task));
-                        if let Some(next_task) = task_queue.queue.front() {
-                            ui.image(images.get_task_icon(next_task));
-                        }
-                    }
-                    _ => {
-                        ui.image(images.get_task_icon(task));
-                    }
-                }
+        if let Some(task_queue) = item.task_queue
+            && let Some(task) = task_queue.active_task()
+        {
+            ui.image(images.get_task_icon(task));
+            if let TaskKind::MoveToEntity { .. } = task
+                && let Some(next_task) = task_queue.queue.front()
+            {
+                ui.image(images.get_task_icon(next_task));
             }
         }
 

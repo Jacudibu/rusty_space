@@ -8,7 +8,14 @@ bevy = { workspace = true }
 
 # internal dependencies
 common = { workspace = true }
+economy = { workspace = true }
+game_data = { workspace = true }
 entity_spawners = { workspace = true }
 
 [dev-dependencies]
+bevy = { workspace = true }
+hexx = { workspace = true }
+persistence = { workspace = true }
+ship_ai = { workspace = true }
 test_utils = { workspace = true }
+universe_builder = { workspace = true }

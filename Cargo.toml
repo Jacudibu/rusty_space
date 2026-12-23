@@ -14,6 +14,7 @@ hexx = { version = "0.21.0", features = ["serde"] }
 leafwing_manifest = { version = "0.5.0", features = [] }
 paste = "1.0.15"
 rand = "0.9.2"
+ron = "0.10.1"
 rstest = "0.26.1"
 serde = { version = "1.0.228", features = ["derive"] }
 #serde_json = "1.0.145"
@@ -21,8 +22,10 @@ serde = { version = "1.0.228", features = ["derive"] }
 # Internal depedencies
 camera = { path = "crates/camera" }
 common = { path = "crates/common" }
+economy = { path = "crates/economy" }
 entity_spawners = { path = "crates/entity_spawners" }
 entity_selection = { path = "crates/entity_selection" }
+game_data = { path = "crates/game_data" }
 pathfinding = { path = "crates/pathfinding" }
 persistence = { path = "crates/persistence" }
 ship_ai = { path = "crates/ship_ai" }
@@ -36,11 +39,12 @@ universe_loader = { path = "crates/universe_loader" }
 bevy = { workspace = true }
 bevy_egui = { workspace = true }
 hexx = { workspace = true }
-iyes_perf_ui = "0.5.0"
 
 # Internal dependencies
 camera = { workspace = true }
 common = { workspace = true }
+economy = { workspace = true }
+game_data = { workspace = true }
 entity_spawners = { workspace = true }
 entity_selection = { workspace = true }
 persistence = { workspace = true }
@@ -50,9 +54,4 @@ simulation = { workspace = true }
 universe_builder = { workspace = true }
 universe_loader = { workspace = true }
 
-[dev-dependencies]
-test_utils = { path = "crates/test_utils" }
-
-[patch.crates-io]
-#iyes_perf_ui = { git = "https://github.com/olekspickle/iyes_perf_ui.git" }#, rev = "0ff2fe342e30857980746070ead95706d03036e1" }
 

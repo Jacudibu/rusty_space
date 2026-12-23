@@ -4,11 +4,10 @@ mod simulation_timestamp;
 use bevy::prelude::Resource;
 use std::time::Duration;
 
+pub use game_data::Milliseconds;
 pub(crate) use plugin::SimulationTimePlugin;
 pub use simulation_timestamp::CurrentSimulationTimestamp;
 pub use simulation_timestamp::SimulationTimestamp;
-
-pub type Milliseconds = u64;
 
 /// Keeps track of the simulation in seconds. Used to process anything that's supposed to happen at a specific time.
 /// Use [SimulationTimestamp] to schedule when things are supposed to happen at (or shortly past) a specific point in time.

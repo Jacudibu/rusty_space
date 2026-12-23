@@ -30,7 +30,10 @@ fn draw_orbit_circles(
     sectors: Query<&Sector>,
 ) {
     for (orbit, in_sector) in orbits.iter() {
-        let center = sectors.get(in_sector.into()).unwrap().world_pos;
+        let Ok(sector) = sectors.get(in_sector.into()) else {
+            continue;
+        };
+        let center = sector.world_pos;
 
         gizmos
             .circle_2d(

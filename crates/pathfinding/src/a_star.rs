@@ -2,11 +2,18 @@ use crate::PathElement;
 use crate::search_node::{GATE_COST, SearchNode};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{Query, Vec2};
-use common::components::Sector;
+use common::components::{GatePairInSector, Sector};
 use common::simulation_transform::SimulationTransform;
 use common::types::entity_wrappers::SectorEntity;
 use std::collections::BinaryHeap;
 
+/// All positions are in global space, costs are in units of distance.
+///
+/// # Returns
+/// - None if there is no way to reach `to`.
+/// - An empty Vec if `from` and `to` are the same sector, and simply flying to the target is the fastest route.
+/// - The gates which need to be traversed otherwise. This may also be the case if `from` and `to` are
+///   the same sector, in case taking a detour through its neighbors is faster than crossing it.
 pub fn a_star(
     sectors: &Query<&Sector>,
     gate_positions: &Query<&SimulationTransform>,
@@ -15,151 +22,104 @@ pub fn a_star(
     to: SectorEntity,
     to_position: Option<Vec2>,
 ) -> Option<Vec<PathElement>> {
-    if from == to {
-        // TODO: Implement scenarios where moving through different sectors could be a shortcut
-        return Some(Vec::new());
-    }
+    let cost_without_gates = if from == to {
+        let Some(to_position) = to_position else {
+            // We are already where we want to be.
+            return Some(Vec::new());
+        };
+
+        Some(distance(from_position, to_position))
+    } else {
+        None
+    };
 
     let mut open = BinaryHeap::new();
     let mut costs: HashMap<PathElement, u32> = HashMap::new();
-
-    for (sector, gate_pair) in &sectors.get(from.into()).unwrap().gates {
-        let cost = cost(
-            sectors,
-            gate_positions,
-            from,
-            from_position,
-            *sector,
-            to,
-            to_position,
-        )
-        .unwrap();
-
-        let this = PathElement::new(*sector, *gate_pair);
-
-        #[cfg(test)]
-        {
-            let from = sectors.get(from.into()).unwrap();
-            let to = sectors.get(sector.into()).unwrap();
-            println!(
-                "init with [{},{}] -> [{},{}] == {cost}",
-                from.coordinate.x, from.coordinate.y, to.coordinate.x, to.coordinate.y,
-            );
-        }
-
-        costs.insert(this, cost);
-        open.push(SearchNode {
-            sector: *sector,
-            gate_pair: *gate_pair,
-            cost,
-        });
-    }
-
     // <Next, Previous> - used to reconstruct the optimal path later
     let mut came_from: HashMap<PathElement, PathElement> = HashMap::new();
 
-    while let Some(node) = open.pop() {
-        #[cfg(test)]
-        {
-            let from = sectors.get(node.sector.into()).unwrap();
-            println!("Now in [{},{}]", from.coordinate.x, from.coordinate.y)
-        }
+    let mut visit_neighbors = |open: &mut BinaryHeap<SearchNode>,
+                               came_from: &mut HashMap<PathElement, PathElement>,
+                               sector: SectorEntity,
+                               position: Vec2,
+                               previous: Option<(PathElement, u32)>| {
+        let Ok(sector) = sectors.get(sector.into()) else {
+            return;
+        };
 
-        if node.sector == to {
-            #[cfg(test)]
-            {
-                println!("In target sector. Total Cost: {}", node.cost);
-            }
-
-            return Some(reconstruct_path(&came_from, node));
-        }
-
-        let current = PathElement::new(node.sector, node.gate_pair);
-        let current_cost = costs[&current];
-        for (next_sector, gate_pair) in &sectors.get(node.sector.into()).unwrap().gates {
-            let gate_pos = gate_positions
-                .get(node.gate_pair.to.into())
-                .unwrap()
-                .translation;
-
+        for (next_sector, gate_pair) in &sector.gates {
             let Some(cost) = cost(
-                sectors,
                 gate_positions,
-                node.sector,
-                gate_pos,
-                *next_sector,
-                to,
-                to_position,
+                position,
+                gate_pair,
+                (*next_sector == to).then_some(to_position).flatten(),
             ) else {
-                // Technically this never happens... yet. Maybe once we have initial sector fog of war, though.
                 continue;
             };
 
             let neighbor = PathElement::new(*next_sector, *gate_pair);
-            let neighbor_cost = current_cost + cost;
+            let total_cost = previous.map_or(0, |(_, previous_cost)| previous_cost) + cost;
 
-            if !costs.contains_key(&neighbor) || costs[&neighbor] > neighbor_cost {
-                came_from.insert(neighbor, current);
-                costs.insert(neighbor, neighbor_cost);
-
-                #[cfg(test)]
-                {
-                    let from = sectors.get(node.sector.into()).unwrap();
-                    let to = sectors.get(next_sector.into()).unwrap();
-                    println!(
-                        "[{},{}] -> [{},{}] == {neighbor_cost}",
-                        from.coordinate.x, from.coordinate.y, to.coordinate.x, to.coordinate.y,
-                    );
+            if costs.get(&neighbor).is_none_or(|x| *x > total_cost) {
+                costs.insert(neighbor, total_cost);
+                if let Some((previous, _)) = previous {
+                    came_from.insert(neighbor, previous);
                 }
-
                 open.push(SearchNode {
                     sector: neighbor.exit_sector,
                     gate_pair: neighbor.gate_pair,
-                    cost: neighbor_cost,
-                })
+                    cost: total_cost,
+                });
             }
         }
+    };
+
+    visit_neighbors(&mut open, &mut came_from, from, from_position, None);
+
+    while let Some(node) = open.pop() {
+        if cost_without_gates.is_some_and(|x| x <= node.cost) {
+            break;
+        }
+
+        if node.sector == to {
+            return Some(reconstruct_path(&came_from, node));
+        }
+
+        let Ok(exit_gate) = gate_positions.get(node.gate_pair.to.into()) else {
+            continue;
+        };
+
+        visit_neighbors(
+            &mut open,
+            &mut came_from,
+            node.sector,
+            exit_gate.translation,
+            Some((PathElement::new(node.sector, node.gate_pair), node.cost)),
+        );
     }
 
-    None
+    cost_without_gates.map(|_| Vec::new())
 }
 
+fn distance(a: Vec2, b: Vec2) -> u32 {
+    a.distance(b).round() as u32
+}
+
+/// The costs to fly from `position` to the gate and to pass through it.
+/// If the gate leads into the target sector, `target_position` should be set in order to add the remaining distance on the other side.
 fn cost(
-    sectors: &Query<&Sector>,
     gate_positions: &Query<&SimulationTransform>,
-    from_sector: SectorEntity,
-    from_pos_in_sector: Vec2,
-    to_sector: SectorEntity,
-    full_path_target_sector: SectorEntity,
-    full_path_target_pos: Option<Vec2>,
+    position: Vec2,
+    gate_pair: &GatePairInSector,
+    target_position: Option<Vec2>,
 ) -> Option<u32> {
-    if from_sector == to_sector {
-        return if let Some(full_path_target_pos) = full_path_target_pos {
-            Some(
-                from_pos_in_sector
-                    .distance_squared(full_path_target_pos)
-                    .abs() as u32,
-            )
-        } else {
-            Some(0)
-        };
-    }
+    let enter_gate = gate_positions.get(gate_pair.from.into()).ok()?;
+    let mut result = distance(position, enter_gate.translation) + GATE_COST;
 
-    let current_sector = sectors.get(from_sector.into()).unwrap();
-    let gate_pair = current_sector.gates.get(&to_sector)?;
-
-    let enter_gate = gate_positions.get(gate_pair.from.into()).unwrap();
-    let mut result = from_pos_in_sector
-        .distance_squared(enter_gate.translation)
-        .abs() as u32
-        + GATE_COST;
-
-    if to_sector == full_path_target_sector {
-        if let Some(target_pos) = full_path_target_pos {
-            // This will make sure that we truly take the shortest route to the target position
-            let next_gate_pos = gate_positions.get(gate_pair.to.into()).unwrap().translation;
-            result += target_pos.distance_squared(next_gate_pos).abs() as u32;
-        }
+    if let Some(target_position) = target_position {
+        // This will make sure that we truly take the shortest route to the target position
+        let exit_gate = gate_positions.get(gate_pair.to.into()).ok()?;
+        result += distance(exit_gate.translation, target_position);
     }
 
     Some(result)
@@ -604,6 +564,42 @@ mod test {
             |result, _sector_id_map| {
                 // TODO: Probably should return some kinda enum for None|Local|GatePath
                 assert_eq!(result.len(), 0);
+            },
+        );
+    }
+
+    #[test]
+    fn a_direct_gate_is_preferred_over_a_longer_detour_with_shorter_legs() {
+        let mut test_app = TestApp::default();
+        test_app.sectors.add(LEFT);
+        test_app.sectors.add(CENTER);
+        test_app.sectors.add(RIGHT);
+        // 400 units to the direct gate
+        test_app.gate_pairs.add(
+            LocalHexPosition::new(LEFT, Vec2::X * 400.0),
+            LocalHexPosition::new(RIGHT, Vec2::ZERO),
+        );
+        // 250 units + 250 units and an additional gate. This looks shorter when comparing squared distances.
+        test_app.gate_pairs.add(
+            LocalHexPosition::new(LEFT, Vec2::X * -250.0),
+            LocalHexPosition::new(CENTER, Vec2::ZERO),
+        );
+        test_app.gate_pairs.add(
+            LocalHexPosition::new(CENTER, Vec2::X * 250.0),
+            LocalHexPosition::new(RIGHT, Vec2::ZERO),
+        );
+
+        let mut app = test_app.build();
+
+        test_a_star(
+            app.world_mut(),
+            LEFT,
+            Vec2::ZERO,
+            RIGHT,
+            Some(Vec2::ZERO),
+            |result, sector_id_map| {
+                assert_eq!(result.len(), 1);
+                assert_eq!(result[0].exit_sector, sector_id_map.id_to_entity()[&RIGHT]);
             },
         );
     }

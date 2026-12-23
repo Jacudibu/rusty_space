@@ -5,10 +5,10 @@ edition = "2024"
 
 [dependencies]
 bevy = { workspace = true }
+game_data = { workspace = true }
+economy = { workspace = true }
 hexx = { workspace = true }
-image = { workspace = true }
 leafwing_manifest = { workspace = true }
-paste = { workspace = true }
 serde = { workspace = true }
 rand = { workspace = true }
 

@@ -6,7 +6,7 @@ use bevy::input::ButtonState;
 use bevy::input::mouse::MouseButtonInput;
 use bevy::prelude::{
     Camera, Commands, Entity, GlobalTransform, InheritedVisibility, MessageReader, MouseButton,
-    Query, Real, Res, ResMut, Single, State, Time, Vec2, With, Without,
+    Query, Real, Res, ResMut, Single, State, Time, Vec3, With, Without,
 };
 use camera::MainCamera;
 use common::components::{RADIUS_CURSOR, SelectableEntity};
@@ -108,16 +108,17 @@ fn process_double_click(
     entity_selectable: &SelectableEntity,
 ) -> BevyResult {
     let (camera, camera_transform) = camera.deref();
-    let rect = camera.logical_viewport_rect().unwrap();
-    let offset = Vec2::new(
-        camera_transform.translation().x - rect.max.x * 0.5,
-        camera_transform.translation().y - rect.max.y * 0.5,
-    );
+    // The corners of the screen, this way zooming is already accounted for
+    let corner_a = camera.ndc_to_world(camera_transform, Vec3::new(-1.0, -1.0, 0.0));
+    let corner_b = camera.ndc_to_world(camera_transform, Vec3::new(1.0, 1.0, 0.0));
+    let (Some(corner_a), Some(corner_b)) = (corner_a, corner_b) else {
+        return Err("Unable to calculate the visible area!".into());
+    };
 
-    let left = rect.min.x + offset.x;
-    let right = rect.max.x + offset.x;
-    let bottom = rect.min.y + offset.y;
-    let top = rect.max.y + offset.y;
+    let left = corner_a.x.min(corner_b.x);
+    let right = corner_a.x.max(corner_b.x);
+    let bottom = corner_a.y.min(corner_b.y);
+    let top = corner_a.y.max(corner_b.y);
 
     selectables
         .iter()

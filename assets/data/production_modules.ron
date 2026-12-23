@@ -1,0 +1,32 @@
+[
+    (
+        id: "silica_production_module",
+        name: "silica_production_module",
+        available_recipes: ["silica_recipe"],
+        construction: (
+            required_build_power: 1000,
+            required_materials: [(item: "crystal_ore_item", amount: 100)],
+        ),
+    ),
+    (
+        id: "refined_metals_production_module",
+        name: "refined_metals_production_module",
+        available_recipes: ["refined_metals_recipe"],
+        construction: (
+            required_build_power: 1000,
+            required_materials: [(item: "iron_ore_item", amount: 100)],
+        ),
+    ),
+    (
+        id: "wafers_production_module",
+        name: "wafers_production_module",
+        available_recipes: ["wafers_recipe"],
+        construction: (
+            required_build_power: 1000,
+            required_materials: [
+                (item: "refined_metals_item", amount: 100),
+                (item: "silica_item", amount: 42),
+            ],
+        ),
+    ),
+]

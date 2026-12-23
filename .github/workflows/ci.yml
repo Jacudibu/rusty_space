@@ -40,7 +40,7 @@ jobs:
         run: cargo fmt --all --check
 
       - name: Clippy (strict)
-        run: cargo clippy --no-deps --all-targets --locked -- -D warnings
+        run: cargo clippy --workspace --no-deps --all-targets --locked -- -D warnings
 
       - name: Test
         run: cargo test --workspace --locked -- --include-ignored

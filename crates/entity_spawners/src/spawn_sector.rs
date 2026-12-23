@@ -2,16 +2,17 @@ use crate::spawn_asteroid::spawn_asteroid;
 use crate::spawn_celestial::spawn_celestial;
 use bevy::prelude::{Commands, Name, Vec2};
 use common::components::{Owner, Sector, SectorWithAsteroids, SectorWithCelestials};
-use common::game_data::AsteroidManifest;
 use common::hexx_convert::HexxConvert;
 use common::simulation_transform::SimulationTransform;
 use common::types::entity_id_map::{AsteroidIdMap, CelestialIdMap};
 use common::types::entity_wrappers::SectorEntity;
 use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::sprite_handles::SpriteHandles;
+use game_data::AsteroidManifest;
 use hexx::{Hex, HexLayout};
 use persistence::data::SectorFeatureSaveData;
 
+#[allow(clippy::too_many_arguments)]
 pub fn spawn_sector(
     commands: &mut Commands,
     layout: &HexLayout,

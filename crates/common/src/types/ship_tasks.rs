@@ -1,27 +1,24 @@
-use crate::game_data::ItemId;
 use crate::simulation_time::SimulationTimestamp;
 use crate::types::entity_wrappers::{
     AsteroidEntity, CelestialEntity, ConstructionSiteEntity, GateEntity, SectorEntity, TypedEntity,
 };
-use crate::types::exchange_ware_data::ExchangeWareData;
 use crate::types::gate_traversal_state::GateTraversalState;
 use crate::types::sector_position::SectorPosition;
 use bevy::math::Vec2;
+use economy::ExchangeWareData;
+use game_data::ItemId;
 use std::fmt::Debug;
 
 /// Marker trait to define that a struct may be used as a ShipTask during simulation.
 pub trait ShipTaskData: Clone + Debug + Send + Sync + 'static {}
 
-// mod signal_kind {
-//     struct Dock;
-//     struct Undock;
-//     struct HarvestGas;
-// }
-
 /// A ship with this task will be idle until it receives a signal through an event.
 #[derive(Clone, Debug)]
 pub struct AwaitingSignal {
+    /// The entity which is going to send the signal.
     pub from: TypedEntity,
+    /// What are we waiting for?
+    pub goal: RequestAccessGoal,
 }
 impl ShipTaskData for AwaitingSignal {}
 
@@ -159,7 +156,7 @@ pub struct RequestAccess {
 impl ShipTaskData for RequestAccess {}
 
 /// The kind of Access we want to [RequestAccess] for.
-#[derive(Clone, Debug)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
 pub enum RequestAccessGoal {
     Docking,
     Undocking,

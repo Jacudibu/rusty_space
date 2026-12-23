@@ -10,22 +10,9 @@ use std::ops::Range;
 /// Wrapper for [bevy::prelude::Result] to avoid confusion with rust's built-in [Result] type.
 pub type BevyResult = bevy::prelude::Result;
 
-#[cfg(debug_assertions)]
-pub const TRADE_SHIP_COUNT: u32 = 20;
-#[cfg(not(debug_assertions))]
-pub const TRADE_SHIP_COUNT: u32 = 200000;
-
-pub const MINING_SHIP_COUNT: u32 = 20;
-pub const HARVESTING_SHIP_COUNT: u32 = 20;
-pub const CONSTRUCTION_SHIP_COUNT: u32 = 20;
-pub const ASTEROID_COUNT: usize = 400;
-
 /// Lower values here mean ships will spread out more when buying / selling things, but also come to a halt much sooner,
 /// as prices reach an equilibrium and resource consumption just isn't high enough yet.
-#[cfg(debug_assertions)]
-pub const MOCK_STATION_INVENTORY_SIZE: u32 = 50000;
-#[cfg(not(debug_assertions))]
-pub const MOCK_STATION_INVENTORY_SIZE: u32 = 39000000;
+pub const DEFAULT_STATION_INVENTORY_SIZE: u32 = 50000;
 
 pub const SECONDS_TO_TRAVEL_THROUGH_GATE: f32 = 2.0;
 

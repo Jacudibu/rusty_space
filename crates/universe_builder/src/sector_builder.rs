@@ -1,13 +1,13 @@
 use crate::celestial_builder::SectorCelestialBuilder;
 use bevy::prelude::{Circle, Deref, DerefMut, ShapeSample, Vec2};
 use common::constants;
-use common::game_data::{AsteroidDataId, AsteroidManifest};
 use common::hexx_convert::HexxConvert;
 use common::shared_logic::calculate_milliseconds_until_asteroid_leaves_hexagon;
 use common::simulation_time::SimulationTimestamp;
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
 use common::types::universe_seed::UniverseSeed;
+use game_data::{AsteroidDataId, AsteroidManifest};
 use hexx::Hex;
 use leafwing_manifest::manifest::Manifest;
 use persistence::data::{
@@ -71,6 +71,12 @@ impl IndividualSectorBuilder {
     pub fn with_asteroids(&mut self, asteroid_builder: SectorAsteroidBuilder) -> &mut Self {
         self.features.asteroids = Some(asteroid_builder.data);
         self
+    }
+}
+
+impl Default for SectorAsteroidBuilder {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

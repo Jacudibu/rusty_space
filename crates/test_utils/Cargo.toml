@@ -6,5 +6,6 @@ edition = "2024"
 [dependencies]
 bevy = { workspace = true }
 common = { workspace = true }
+game_data = { workspace = true }
 universe_builder = { workspace = true }
 universe_loader = { workspace = true }

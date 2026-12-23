@@ -1,10 +1,10 @@
-use crate::game_data::image_generator;
-use crate::game_data::{
-    RecipeElement, ShipHullData, ShipHullId, ShipHullManifest, ShipWeaponId, ShipWeaponManifest,
-};
 use crate::session_data::ShipConfigId;
 use crate::simulation_time::Milliseconds;
 use bevy::prelude::{Assets, Handle, Image};
+use game_data::image_generator;
+use game_data::{
+    RecipeElement, ShipHullData, ShipHullId, ShipHullManifest, ShipWeaponId, ShipWeaponManifest,
+};
 use serde::Deserialize;
 
 /// Defines the individual parts from which a ship is built.

@@ -49,10 +49,9 @@ fn interpolate_transforms(
     )>,
     mut update_all_next_frame: Local<bool>,
 ) {
-    let update_all = *update_all_next_frame && !simulation_time.is_changed();
-    if simulation_time.is_changed() {
-        *update_all_next_frame = true;
-    }
+    // Entities outside the screen only need to be updated once after every tick, so we notice when they become visible.
+    let update_all = *update_all_next_frame;
+    *update_all_next_frame = simulation_time.is_changed();
 
     let overstep_fraction = time.overstep_fraction();
 

@@ -1,7 +1,7 @@
-use crate::game_data::ItemId;
 use crate::types::celestial_mass::CelestialMass;
 use crate::types::persistent_entity_id::PersistentCelestialId;
 use bevy::prelude::Component;
+use game_data::ItemId;
 
 /// A celestial is a naturally occurring, permanent Entity within a sector. Planets and Stars.
 #[derive(Component)]

@@ -57,6 +57,7 @@ pub fn zoom_camera_with_scroll_wheel(
     }
 }
 
+#[allow(clippy::type_complexity)]
 pub fn animate_smooth_camera_zoom(
     time: Res<Time<Real>>,
     windows: Query<&Window>,

@@ -1,0 +1,554 @@
+//! Tests for the lifecycle of individual ship tasks inside a running simulation.
+
+mod helpers;
+
+use bevy::prelude::{App, Entity, Vec2};
+use common::components::celestials::GasGiant;
+use common::components::interaction_queue::InteractionQueue;
+use common::components::production_facility::ProductionFacility;
+use common::components::task_kind::TaskKind;
+use common::components::task_queue::TaskQueue;
+use common::components::{
+    Asteroid, ConstructionSite, DockingBay, InSector, IsDocked, Sector, Station,
+};
+use common::events::task_events::TaskInsertionMode;
+use common::session_data::ShipConfigId;
+use common::session_data::ship_configs::{
+    MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
+    MOCK_TRANSPORT_SHIP_CONFIG_ID,
+};
+use common::simulation_time::SimulationTimestamp;
+use common::simulation_transform::{SimulationScale, SimulationTransform};
+use common::types::celestial_mass::{CelestialMass, SolarMass};
+use common::types::entity_wrappers::TypedEntity;
+use common::types::local_hex_position::LocalHexPosition;
+use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
+use common::types::sector_position::SectorPosition;
+use common::types::ship_tasks::{
+    Construct, DockAtEntity, ExchangeWares, HarvestGas, MineAsteroid, MoveToPosition,
+};
+use economy::ExchangeWareData;
+use economy::{BuyOrders, Inventory, TradeOrder};
+use game_data::{
+    ConstructableModuleId, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, REFINED_METALS_ITEM_ID,
+    REFINED_METALS_PRODUCTION_MODULE_ID, SILICA_ITEM_ID, WAFERS_PRODUCTION_MODULE_ID,
+};
+use helpers::*;
+use persistence::data::{AsteroidSaveData, CelestialKindSaveData, ShipBehaviorSaveData};
+use ship_ai::{TaskCancellationWhileActiveRequest, TaskCancellationWhileInQueueRequest};
+use universe_builder::celestial_builder::SectorCelestialBuilder;
+use universe_builder::sector_builder::SectorAsteroidBuilder;
+
+fn left(x: f32, y: f32) -> LocalHexPosition {
+    LocalHexPosition::new(LEFT_SECTOR, Vec2::new(x, y))
+}
+
+fn right(x: f32, y: f32) -> LocalHexPosition {
+    LocalHexPosition::new(RIGHT_SECTOR, Vec2::new(x, y))
+}
+
+/// Two connected sectors, with a station inside each of them.
+fn create_universe(ship_config: ShipConfigId, ships: usize) -> TestUniverse {
+    let mut universe = TestUniverse::default();
+    universe.sectors.add(LEFT_SECTOR);
+    universe.sectors.add(RIGHT_SECTOR);
+    universe.gates.add(left(250.0, 0.0), right(-250.0, 0.0));
+
+    let faction = PersistentFactionId::next();
+    universe
+        .stations
+        .add(left(0.0, 150.0), "Seller", faction)
+        .with_sells(vec![IRON_ORE_ITEM_ID]);
+    universe
+        .stations
+        .add(right(0.0, 150.0), "Buyer", faction)
+        .with_buys(vec![IRON_ORE_ITEM_ID]);
+
+    for i in 0..ships {
+        universe.add_ship(
+            ship_config,
+            left(i as f32, 0.0),
+            &format!("Ship {i}"),
+            ShipBehaviorSaveData::HoldPosition,
+        );
+    }
+
+    universe
+}
+
+fn move_to(app: &App, sector: Entity, local_position: Vec2) -> MoveToPosition {
+    MoveToPosition {
+        sector_position: SectorPosition {
+            sector: sector.into(),
+            local_position,
+        },
+        global_position: get::<Sector>(app, sector).world_pos + local_position,
+    }
+}
+
+fn sector_of(app: &App, entity: Entity) -> Entity {
+    get::<InSector>(app, entity).sector.into()
+}
+
+fn distance(app: &App, ship: Entity, global_position: Vec2) -> f32 {
+    get::<SimulationTransform>(app, ship)
+        .translation
+        .distance(global_position)
+}
+
+fn active_task(app: &App, ship: Entity) -> Option<&TaskKind> {
+    get::<TaskQueue>(app, ship).active_task()
+}
+
+fn order_trade_run(app: &mut App, ship: Entity, amount: u32) {
+    let seller = find_by_name(app, "Seller");
+    let buyer = find_by_name(app, "Buyer");
+    command(
+        app,
+        ship,
+        ExchangeWares::new(
+            TypedEntity::AnyWithInventory(seller),
+            ExchangeWareData::Buy(IRON_ORE_ITEM_ID, amount),
+        ),
+        TaskInsertionMode::Append,
+    );
+    command(
+        app,
+        ship,
+        ExchangeWares::new(
+            TypedEntity::AnyWithInventory(buyer),
+            ExchangeWareData::Sell(IRON_ORE_ITEM_ID, amount),
+        ),
+        TaskInsertionMode::Append,
+    );
+}
+
+/// The default ships are already full after a single second of mining.
+fn enlarge_inventory(app: &mut App, ship: Entity) {
+    app.world_mut()
+        .entity_mut(ship)
+        .insert(Inventory::new(10_000));
+}
+
+#[test]
+fn queued_tasks_only_dock_once() {
+    let mut app = create_universe(MOCK_TRANSPORT_SHIP_CONFIG_ID, 1).build();
+    let ship = find_by_name(&mut app, "Ship 0");
+    let seller = find_by_name(&mut app, "Seller");
+
+    for _ in 0..2 {
+        command(
+            &mut app,
+            ship,
+            ExchangeWares::new(
+                TypedEntity::AnyWithInventory(seller),
+                ExchangeWareData::Buy(IRON_ORE_ITEM_ID, 10),
+            ),
+            TaskInsertionMode::Append,
+        );
+    }
+    run_ticks(&mut app, 2);
+
+    let docking_tasks = get::<TaskQueue>(&app, ship)
+        .iter()
+        .filter(|x| matches!(x, TaskKind::DockAtEntity { .. }))
+        .count();
+    assert_eq!(1, docking_tasks);
+
+    run_until(&mut app, 1000, "both trades to finish", |app| {
+        is_idle(app, ship)
+    });
+    assert_eq!(20, stored(&app, ship, IRON_ORE_ITEM_ID));
+}
+
+#[test]
+fn cancelling_a_queued_trade_releases_the_goods() {
+    let mut app = create_universe(MOCK_TRANSPORT_SHIP_CONFIG_ID, 1).build();
+    let ship = find_by_name(&mut app, "Ship 0");
+
+    order_trade_run(&mut app, ship, 20);
+    run_ticks(&mut app, 2);
+    assert!(total_planned(&mut app, IRON_ORE_ITEM_ID) > 0);
+
+    app.world_mut()
+        .write_message(TaskCancellationWhileInQueueRequest {
+            entity: ship.into(),
+            task_position_in_queue: 0,
+        });
+    run_ticks(&mut app, 2);
+
+    assert_eq!(0, total_planned(&mut app, IRON_ORE_ITEM_ID));
+}
+
+#[test]
+fn cancelling_the_active_task_stops_the_ship() {
+    let mut app = create_universe(MOCK_TRANSPORT_SHIP_CONFIG_ID, 1).build();
+    let ship = find_by_name(&mut app, "Ship 0");
+    let sector = sector_of(&app, ship);
+
+    let task = move_to(&app, sector, Vec2::new(0.0, -400.0));
+    command(&mut app, ship, task, TaskInsertionMode::Append);
+    run_ticks(&mut app, 50);
+    app.world_mut()
+        .write_message(TaskCancellationWhileActiveRequest {
+            entity: ship.into(),
+        });
+    run_ticks(&mut app, 100);
+    assert!(is_idle(&app, ship));
+
+    let position = get::<SimulationTransform>(&app, ship).translation;
+    run_ticks(&mut app, 50);
+    assert!(distance(&app, ship, position) < 1.0);
+}
+
+/// That's what happens when using ctrl + right click on a ship that's busy.
+#[test]
+fn ships_continue_what_they_were_doing_after_an_interruption() {
+    let mut app = create_universe(MOCK_TRANSPORT_SHIP_CONFIG_ID, 1).build();
+    let ship = find_by_name(&mut app, "Ship 0");
+    let buyer = find_by_name(&mut app, "Buyer");
+    let sector = sector_of(&app, ship);
+    let stock_before = stored(&app, buyer, IRON_ORE_ITEM_ID);
+
+    order_trade_run(&mut app, ship, 20);
+    run_ticks(&mut app, 10);
+
+    let detour = move_to(&app, sector, Vec2::new(0.0, -300.0));
+    let detour_position = detour.global_position;
+    command(&mut app, ship, detour, TaskInsertionMode::Prepend);
+
+    run_until(&mut app, 1000, "the ship to take a detour", |app| {
+        distance(app, ship, detour_position) < 20.0
+    });
+    run_until(&mut app, 3000, "the trade run to be completed", |app| {
+        is_idle(app, ship)
+    });
+
+    assert_eq!(stock_before + 20, stored(&app, buyer, IRON_ORE_ITEM_ID));
+    assert_eq!(0, total_planned(&mut app, IRON_ORE_ITEM_ID));
+}
+
+#[test]
+fn interrupted_ships_find_their_way_back_from_other_sectors() {
+    let mut app = create_universe(MOCK_TRANSPORT_SHIP_CONFIG_ID, 1).build();
+    let ship = find_by_name(&mut app, "Ship 0");
+    let buyer = find_by_name(&mut app, "Buyer");
+    let left_sector = sector_of(&app, ship);
+    let right_sector = sector_of(&app, buyer);
+
+    let target = move_to(&app, left_sector, Vec2::new(0.0, -300.0));
+    let target_position = target.global_position;
+    command(&mut app, ship, target, TaskInsertionMode::Append);
+    run_ticks(&mut app, 10);
+
+    let detour = move_to(&app, right_sector, Vec2::ZERO);
+    command(&mut app, ship, detour, TaskInsertionMode::Prepend);
+    run_until(
+        &mut app,
+        3000,
+        "the ship to go to the other sector",
+        |app| {
+            app.world()
+                .get::<InSector>(ship)
+                .is_some_and(|x| Entity::from(x.sector) == right_sector)
+        },
+    );
+    run_until(&mut app, 3000, "the ship to be done", |app| {
+        is_idle(app, ship)
+    });
+
+    assert_eq!(left_sector, sector_of(&app, ship));
+    assert!(distance(&app, ship, target_position) < 20.0);
+}
+
+#[test]
+fn destroyed_stations_do_not_confuse_ships() {
+    let mut app = create_universe(MOCK_TRANSPORT_SHIP_CONFIG_ID, 2).build();
+    let docked_ship = find_by_name(&mut app, "Ship 0");
+    let approaching_ship = find_by_name(&mut app, "Ship 1");
+    let seller = find_by_name(&mut app, "Seller");
+
+    let dock = DockAtEntity {
+        target: TypedEntity::Station(seller.into()),
+    };
+    command(&mut app, docked_ship, dock, TaskInsertionMode::Append);
+    run_until(&mut app, 1000, "the ship to dock", |app| {
+        app.world().get::<IsDocked>(docked_ship).is_some()
+    });
+
+    order_trade_run(&mut app, approaching_ship, 20);
+    run_ticks(&mut app, 5);
+    app.world_mut().entity_mut(seller).despawn();
+
+    let sector = sector_of(&app, docked_ship);
+    let target = move_to(&app, sector, Vec2::new(0.0, -200.0));
+    command(&mut app, docked_ship, target, TaskInsertionMode::Append);
+    run_until(&mut app, 1000, "both ships to be done", |app| {
+        is_idle(app, docked_ship) && is_idle(app, approaching_ship)
+    });
+
+    assert!(app.world().get::<IsDocked>(docked_ship).is_none());
+    assert_eq!(1.0, get::<SimulationScale>(&app, docked_ship).scale);
+    assert_eq!(0, total_planned(&mut app, IRON_ORE_ITEM_ID));
+}
+
+fn create_asteroid_universe(ore: u32, ships: usize) -> App {
+    let mut universe = TestUniverse::default();
+    let mut asteroids = SectorAsteroidBuilder::new().with_average_velocity(Vec2::ZERO);
+    asteroids.asteroid_materials.push(IRON_ORE_ITEM_ID);
+    asteroids.live_asteroids.push(AsteroidSaveData {
+        id: PersistentAsteroidId::next(),
+        manifest_id: game_data::IRON_ASTEROID_ID,
+        ore_item_id: IRON_ORE_ITEM_ID,
+        ore_current: ore,
+        ore_max: ore,
+        position: Vec2::new(0.0, 50.0),
+        rotation_degrees: 0.0,
+        velocity: Vec2::ZERO,
+        angular_velocity: 0.0,
+        lifetime: SimulationTimestamp::from(1_000_000),
+    });
+    universe.sectors.add(LEFT_SECTOR).with_asteroids(asteroids);
+
+    for i in 0..ships {
+        universe.add_ship(
+            MOCK_MINING_SHIP_CONFIG_ID,
+            left(0.0, 0.0),
+            &format!("Ship {i}"),
+            ShipBehaviorSaveData::HoldPosition,
+        );
+    }
+
+    let mut app = universe.build();
+    let asteroid = single::<Asteroid>(&mut app);
+    for i in 0..ships {
+        let ship = find_by_name(&mut app, &format!("Ship {i}"));
+        enlarge_inventory(&mut app, ship);
+        command(
+            &mut app,
+            ship,
+            MineAsteroid::new(asteroid.into()),
+            TaskInsertionMode::Append,
+        );
+    }
+    app
+}
+
+#[test]
+fn mining_yields_ore_once_per_second() {
+    let mut app = create_asteroid_universe(10_000, 1);
+    let ship = find_by_name(&mut app, "Ship 0");
+    let amount_per_second = get::<common::components::AsteroidMiner>(&app, ship).amount_per_second;
+
+    run_until(&mut app, 500, "the first ore", |app| {
+        stored(app, ship, IRON_ORE_ITEM_ID) > 0
+    });
+    assert_eq!(amount_per_second, stored(&app, ship, IRON_ORE_ITEM_ID));
+
+    run_ticks(&mut app, 30);
+    assert_eq!(amount_per_second * 4, stored(&app, ship, IRON_ORE_ITEM_ID));
+}
+
+#[test]
+fn ships_sharing_an_asteroid_only_receive_the_ore_it_contains() {
+    let mut app = create_asteroid_universe(47, 3);
+
+    run_until(&mut app, 500, "all ships to be done", |app| {
+        total_stored(app, IRON_ORE_ITEM_ID) >= 47
+    });
+    run_ticks(&mut app, 30);
+
+    assert_eq!(47, total_stored(&mut app, IRON_ORE_ITEM_ID));
+    assert_eq!(0, count::<bevy::prelude::With<Asteroid>>(&mut app));
+}
+
+#[test]
+fn harvesters_make_room_for_the_next_ship() {
+    let mut universe = TestUniverse::default();
+    universe
+        .sectors
+        .add(LEFT_SECTOR)
+        .with_celestial(
+            SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
+                .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0))),
+        )
+        .with_celestial(SectorCelestialBuilder::new(
+            CelestialKindSaveData::GasGiant {
+                resources: vec![HYDROGEN_ITEM_ID],
+            },
+            Vec2::new(200.0, 0.0),
+        ));
+    // More than the amount of ships which may harvest at the same time
+    for i in 0..10 {
+        universe.add_ship(
+            MOCK_HARVESTING_SHIP_CONFIG_ID,
+            left(150.0, i as f32 * 10.0),
+            &format!("Ship {i}"),
+            ShipBehaviorSaveData::HoldPosition,
+        );
+    }
+
+    let mut app = universe.build();
+    let planet = single::<GasGiant>(&mut app);
+    let ships: Vec<Entity> = (0..10)
+        .map(|i| find_by_name(&mut app, &format!("Ship {i}")))
+        .collect();
+    for ship in &ships {
+        enlarge_inventory(&mut app, *ship);
+        command(
+            &mut app,
+            *ship,
+            HarvestGas::new(planet.into(), HYDROGEN_ITEM_ID),
+            TaskInsertionMode::Append,
+        );
+    }
+
+    run_until(&mut app, 1000, "a ship to wait in line", |app| {
+        ships
+            .iter()
+            .any(|x| matches!(active_task(app, *x), Some(TaskKind::AwaitingSignal { .. })))
+    });
+    // Cancel one ship that's waiting, and another one that's already harvesting
+    let cancelled: Vec<Entity> = [
+        ships.iter().find(|x| {
+            matches!(
+                active_task(&app, **x),
+                Some(TaskKind::AwaitingSignal { .. })
+            )
+        }),
+        ships
+            .iter()
+            .find(|x| matches!(active_task(&app, **x), Some(TaskKind::HarvestGas { .. }))),
+    ]
+    .into_iter()
+    .flatten()
+    .copied()
+    .collect();
+    assert_eq!(2, cancelled.len());
+    for ship in &cancelled {
+        app.world_mut()
+            .write_message(TaskCancellationWhileActiveRequest {
+                entity: (*ship).into(),
+            });
+    }
+
+    run_until(&mut app, 5000, "all ships to be done", |app| {
+        ships.iter().all(|x| is_idle(app, *x))
+    });
+
+    let full_ships = ships
+        .iter()
+        .filter(|x| stored(&app, **x, HYDROGEN_ITEM_ID) > 0)
+        .count();
+    assert!(
+        full_ships >= 8,
+        "Only {full_ships} ships were able to harvest"
+    );
+    assert_eq!(
+        0,
+        get::<InteractionQueue>(&app, planet).currently_interacting()
+    );
+}
+
+#[test]
+fn construction_sites_build_all_modules_in_order() {
+    let mut universe = TestUniverse::default();
+    universe.sectors.add(LEFT_SECTOR);
+    universe
+        .stations
+        .add(left(0.0, 100.0), "Station", PersistentFactionId::next())
+        .with_construction_site(
+            vec![
+                ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_ID),
+                ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_ID),
+            ],
+            0.0,
+        );
+    universe.add_ship(
+        MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
+        left(0.0, 0.0),
+        "Builder",
+        ShipBehaviorSaveData::HoldPosition,
+    );
+    let mut app = universe.build();
+
+    let station = single::<Station>(&mut app);
+    let site = single::<ConstructionSite>(&mut app);
+    let builder = find_by_name(&mut app, "Builder");
+
+    let requested = |app: &App, item| {
+        get::<BuyOrders>(app, site)
+            .orders()
+            .get(&item)
+            .map_or(0, |x| x.amount)
+    };
+    assert_eq!(100, requested(&app, IRON_ORE_ITEM_ID));
+    assert_eq!(100, requested(&app, REFINED_METALS_ITEM_ID));
+    assert_eq!(42, requested(&app, SILICA_ITEM_ID));
+
+    command(
+        &mut app,
+        builder,
+        Construct {
+            target: site.into(),
+        },
+        TaskInsertionMode::Append,
+    );
+    for (item, amount) in [
+        (IRON_ORE_ITEM_ID, 100),
+        (REFINED_METALS_ITEM_ID, 100),
+        (SILICA_ITEM_ID, 42),
+    ] {
+        give(&mut app, site, item, amount);
+    }
+
+    run_until(&mut app, 20_000, "the first module", |app| {
+        app.world().get::<ProductionFacility>(station).is_some()
+    });
+    let modules = &get::<ProductionFacility>(&app, station).modules;
+    assert!(modules.contains_key(&REFINED_METALS_PRODUCTION_MODULE_ID));
+    assert!(!modules.contains_key(&WAFERS_PRODUCTION_MODULE_ID));
+    assert_eq!(0, stored(&app, site, IRON_ORE_ITEM_ID));
+    assert_eq!(0, requested(&app, IRON_ORE_ITEM_ID));
+
+    run_until(
+        &mut app,
+        20_000,
+        "the construction site to be done",
+        |app| app.world().get_entity(site).is_err(),
+    );
+    run_ticks(&mut app, 2);
+
+    assert!(
+        get::<ProductionFacility>(&app, station)
+            .modules
+            .contains_key(&WAFERS_PRODUCTION_MODULE_ID)
+    );
+    assert!(get::<Station>(&app, station).construction_site.is_none());
+    assert!(is_idle(&app, builder));
+}
+
+#[test]
+fn docking_bays_are_empty_after_everyone_left() {
+    let mut app = create_universe(MOCK_TRANSPORT_SHIP_CONFIG_ID, 30).build();
+    let seller = find_by_name(&mut app, "Seller");
+    let ships: Vec<Entity> = (0..30)
+        .map(|i| find_by_name(&mut app, &format!("Ship {i}")))
+        .collect();
+    let sector = sector_of(&app, ships[0]);
+
+    // There isn't enough space for all of them at once
+    for ship in &ships {
+        let dock = DockAtEntity {
+            target: TypedEntity::Station(seller.into()),
+        };
+        command(&mut app, *ship, dock, TaskInsertionMode::Append);
+        let target = move_to(&app, sector, Vec2::new(0.0, -200.0));
+        command(&mut app, *ship, target, TaskInsertionMode::Append);
+    }
+
+    run_until(&mut app, 5000, "all ships to be done", |app| {
+        ships.iter().all(|x| is_idle(app, *x))
+    });
+    assert!(get::<DockingBay>(&app, seller).docked().is_empty());
+}

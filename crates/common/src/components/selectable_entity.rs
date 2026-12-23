@@ -1,6 +1,6 @@
-use crate::game_data::AsteroidDataId;
 use crate::session_data::ShipConfigId;
 use bevy::prelude::Component;
+use game_data::AsteroidDataId;
 
 /// Marker component for anything interactable.
 /// The individual enum values might further specify the selection.

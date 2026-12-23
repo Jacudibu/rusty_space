@@ -3,12 +3,12 @@ use bevy::prelude::{Alpha, Commands, Name, Rot2, Sprite};
 use common::components::constant_velocity::ConstantVelocity;
 use common::components::{Asteroid, SectorWithAsteroids, SelectableEntity};
 use common::constants;
-use common::game_data::{AsteroidDataId, AsteroidManifest};
 use common::simulation_time::SimulationTimestamp;
 use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::types::entity_id_map::AsteroidIdMap;
 use common::types::entity_wrappers::{AsteroidEntity, AsteroidEntityWithTimestamp, SectorEntity};
 use common::types::persistent_entity_id::PersistentAsteroidId;
+use game_data::{AsteroidDataId, AsteroidManifest};
 use leafwing_manifest::manifest::Manifest;
 
 #[allow(clippy::too_many_arguments)]

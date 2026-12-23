@@ -1,10 +1,10 @@
 use crate::asteroids::fading::FadingAsteroidsOut;
 use crate::asteroids::respawning;
-use bevy::prelude::{MessageReader, Query, Res, ResMut, Vec2};
+use bevy::prelude::{MessageReader, Query, Res, ResMut, Vec2, error};
 use common::components::constant_velocity::ConstantVelocity;
 use common::components::{Asteroid, InSector, RespawningAsteroidData, Sector, SectorWithAsteroids};
 use common::events::asteroid_was_fully_mined_event::AsteroidWasFullyMinedEvent;
-use common::simulation_time::SimulationTime;
+use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
 use common::simulation_transform::SimulationTransform;
 use common::types::entity_wrappers::AsteroidEntityWithTimestamp;
 use common::types::map_layout::MapLayout;
@@ -20,7 +20,10 @@ pub fn on_asteroid_was_fully_mined(
     )>,
     mut sectors_with_asteroids: Query<(&Sector, &mut SectorWithAsteroids)>,
     map_layout: Res<MapLayout>,
+    simulation_time: Res<SimulationTime>,
 ) {
+    let now = simulation_time.now();
+
     for event in events.read() {
         let Ok((asteroid_sector, asteroid, velocity, transform)) =
             asteroids.get(event.asteroid.into())
@@ -29,9 +32,12 @@ pub fn on_asteroid_was_fully_mined(
             continue;
         };
 
-        let (sector, mut asteroid_component) = sectors_with_asteroids
-            .get_mut(asteroid_sector.sector.into())
-            .unwrap();
+        let Ok((sector, mut asteroid_component)) =
+            sectors_with_asteroids.get_mut(asteroid_sector.sector.into())
+        else {
+            error!("{:?} isn't inside an asteroid sector!", event.asteroid);
+            continue;
+        };
 
         // I wish there was some way to do this without reconstructing this object
         let asteroid_entity = AsteroidEntityWithTimestamp {
@@ -43,8 +49,7 @@ pub fn on_asteroid_was_fully_mined(
         if asteroid_component
             .asteroids
             .get_mut(&asteroid.ore_item_id)
-            .unwrap()
-            .remove(&asteroid_entity)
+            .is_some_and(|x| x.remove(&asteroid_entity))
         {
             let local_respawn_position =
                 respawning::calculate_local_asteroid_respawn_position_asteroid_was_mined(
@@ -55,6 +60,7 @@ pub fn on_asteroid_was_fully_mined(
 
             initiate_despawn_animation(
                 &mut fading_asteroids,
+                now,
                 asteroid_entity,
                 &mut asteroid_component,
                 asteroid,
@@ -89,8 +95,12 @@ pub fn make_asteroids_disappear_when_they_leave_sector(
                     .pop_first()
                     .unwrap();
 
-                let (asteroid, velocity, transform) =
-                    asteroids.get(asteroid_entity.entity.into()).unwrap();
+                let Ok((asteroid, velocity, transform)) =
+                    asteroids.get(asteroid_entity.entity.into())
+                else {
+                    error!("{:?} doesn't exist anymore!", asteroid_entity.entity);
+                    continue;
+                };
 
                 let local_respawn_position =
                     respawning::calculate_local_asteroid_respawn_position_asteroid_left_sector(
@@ -99,6 +109,7 @@ pub fn make_asteroids_disappear_when_they_leave_sector(
 
                 initiate_despawn_animation(
                     &mut fading_asteroids,
+                    now,
                     asteroid_entity,
                     &mut asteroid_component,
                     asteroid,
@@ -111,7 +122,8 @@ pub fn make_asteroids_disappear_when_they_leave_sector(
 }
 
 fn initiate_despawn_animation(
-    fading_asteroids: &mut ResMut<FadingAsteroidsOut>,
+    fading_asteroids: &mut FadingAsteroidsOut,
+    now: CurrentSimulationTimestamp,
     asteroid_entity: AsteroidEntityWithTimestamp,
     feature: &mut SectorWithAsteroids,
     asteroid: &Asteroid,
@@ -128,5 +140,5 @@ fn initiate_despawn_animation(
             local_respawn_position,
         )));
 
-    fading_asteroids.asteroids.insert(asteroid_entity.entity);
+    fading_asteroids.insert(asteroid_entity.entity, now);
 }

@@ -1,8 +1,9 @@
 use crate::components::interaction_queue::InteractionQueueResult;
 use crate::events::send_signal_event::SendSignalEvent;
 use crate::types::entity_wrappers::ShipEntity;
+use bevy::platform::collections::HashSet;
 use bevy::prelude::{Component, MessageWriter};
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
 
 /// An entity with a [DockingBay] allows ships to dock at it.
 ///
@@ -13,17 +14,19 @@ use std::collections::{HashSet, VecDeque};
 #[derive(Component)]
 pub struct DockingBay {
     /// A queue for docking.
-    pub dock_queue: VecDeque<ShipEntity>,
+    dock_queue: VecDeque<ShipEntity>,
     /// A queue for undocking. Undocking has a higher priority than docking in order to make room.
-    pub undock_queue: VecDeque<ShipEntity>,
+    undock_queue: VecDeque<ShipEntity>,
     /// Only this many ships may dock/undock at once
     pub simultaneous_inbound_and_outbound_capacity: u32,
     /// How many ships may be docked at once.
     pub capacity: u32,
-    /// All ships which are currently docked
-    pub inbound_or_outbound_ships: HashSet<ShipEntity>,
+    /// All ships which currently hold a slot to dock.
+    inbound_ships: HashSet<ShipEntity>,
+    /// All ships which currently hold a slot to undock.
+    outbound_ships: HashSet<ShipEntity>,
     /// The ships which are currently docked here.
-    pub docked: HashSet<ShipEntity>,
+    docked: HashSet<ShipEntity>,
 }
 
 impl DockingBay {
@@ -33,29 +36,33 @@ impl DockingBay {
             simultaneous_inbound_and_outbound_capacity,
             dock_queue: Default::default(),
             undock_queue: Default::default(),
-            inbound_or_outbound_ships: Default::default(),
+            inbound_ships: Default::default(),
+            outbound_ships: Default::default(),
             docked: Default::default(),
         }
+    }
+
+    /// The ships which are currently docked here.
+    #[inline]
+    pub fn docked(&self) -> &HashSet<ShipEntity> {
+        &self.docked
     }
 
     #[inline]
     pub fn can_support_more_inbound_or_outbound_ships(&self) -> bool {
         self.simultaneous_inbound_and_outbound_capacity
-            > self.inbound_or_outbound_ships.len() as u32
+            > (self.inbound_ships.len() + self.outbound_ships.len()) as u32
     }
 
+    /// Inbound ships have already been promised a spot, so these need to be counted as well.
     pub fn has_capacity_for_more_ships(&self) -> bool {
-        self.capacity > self.docked.len() as u32
+        self.capacity > (self.docked.len() + self.inbound_ships.len()) as u32
     }
 
     /// Attempts to start docking.
-    ///
-    /// # Returns
-    /// - **Ok** - The entity may interact immediately.
-    /// - **Err** - We are currently at capacity, the entity has been added to the queue and will receive a signal once it may proceed.
     pub fn try_dock(&mut self, requester: ShipEntity) -> InteractionQueueResult {
         if self.can_support_more_inbound_or_outbound_ships() && self.has_capacity_for_more_ships() {
-            self.inbound_or_outbound_ships.insert(requester);
+            self.inbound_ships.insert(requester);
             InteractionQueueResult::ProceedImmediately
         } else {
             self.dock_queue.push_back(requester);
@@ -64,13 +71,9 @@ impl DockingBay {
     }
 
     /// Attempts to start undocking.
-    ///
-    /// # Returns
-    /// - **Ok** - The entity may interact immediately.
-    /// - **Err** - We are currently at capacity, the entity has been added to the queue and will receive a signal once it may proceed.
     pub fn try_undock(&mut self, requester: ShipEntity) -> InteractionQueueResult {
         if self.can_support_more_inbound_or_outbound_ships() {
-            self.inbound_or_outbound_ships.insert(requester);
+            self.outbound_ships.insert(requester);
             InteractionQueueResult::ProceedImmediately
         } else {
             self.undock_queue.push_back(requester);
@@ -79,15 +82,15 @@ impl DockingBay {
     }
 
     /// Adds the ship to this docking bay and frees up the interaction slot.
-    /// Also notifies the next waiting entity within the queue, if there are any.
+    /// Also notifies the next waiting entities within the queue, if there are any.
     pub fn finish_docking(
         &mut self,
         ship: ShipEntity,
         event_writer: &mut MessageWriter<SendSignalEvent>,
     ) {
-        self.inbound_or_outbound_ships.remove(&ship);
+        self.inbound_ships.remove(&ship);
         self.docked.insert(ship);
-        self.notify_next_ship_in_queue(event_writer);
+        self.notify_next_ships_in_queue(event_writer);
     }
 
     /// Removes this ship from the list of docked ships.
@@ -95,49 +98,120 @@ impl DockingBay {
         self.docked.remove(&entity);
     }
 
-    /// Frees up the interaction slot, then notifies the next waiting entity within the queue, if there are any.
+    /// Frees up the interaction slot, then notifies the next waiting entities within the queue, if there are any.
     pub fn finish_undocking(
         &mut self,
-        ship: &ShipEntity,
+        ship: ShipEntity,
         event_writer: &mut MessageWriter<SendSignalEvent>,
     ) {
-        self.inbound_or_outbound_ships.remove(ship);
-        self.notify_next_ship_in_queue(event_writer);
+        self.outbound_ships.remove(&ship);
+        self.notify_next_ships_in_queue(event_writer);
     }
 
-    fn notify_next_ship_in_queue(&mut self, event_writer: &mut MessageWriter<SendSignalEvent>) {
-        if self.can_support_more_inbound_or_outbound_ships() {
-            if let Some(next) = self.undock_queue.pop_front() {
-                self.inbound_or_outbound_ships.insert(next);
-                event_writer.write(SendSignalEvent { entity: next });
-            }
+    /// Makes the ship leave all queues and frees up its interaction slot, if it has already received one.
+    ///
+    /// Needs to be called whenever a ship which requested access changes its mind.
+    pub fn cancel_access(
+        &mut self,
+        ship: ShipEntity,
+        event_writer: &mut MessageWriter<SendSignalEvent>,
+    ) {
+        self.dock_queue.retain(|x| x != &ship);
+        self.undock_queue.retain(|x| x != &ship);
+        self.inbound_ships.remove(&ship);
+        self.outbound_ships.remove(&ship);
+        self.notify_next_ships_in_queue(event_writer);
+    }
 
-            if self.has_capacity_for_more_ships() {
-                if let Some(next) = self.dock_queue.pop_front() {
-                    self.inbound_or_outbound_ships.insert(next);
-                    event_writer.write(SendSignalEvent { entity: next });
-                }
-            }
+    fn notify_next_ships_in_queue(&mut self, event_writer: &mut MessageWriter<SendSignalEvent>) {
+        while self.can_support_more_inbound_or_outbound_ships() {
+            let next = if let Some(next) = self.undock_queue.pop_front() {
+                self.outbound_ships.insert(next);
+                next
+            } else if self.has_capacity_for_more_ships()
+                && let Some(next) = self.dock_queue.pop_front()
+            {
+                self.inbound_ships.insert(next);
+                next
+            } else {
+                return;
+            };
+
+            event_writer.write(SendSignalEvent { entity: next });
         }
     }
+}
 
-    /// Removes the provided entity from the queue.
-    ///
-    /// Needs to be called whenever an [AwaitingSignal] task gets cancelled.
-    pub fn remove_from_docking_queue(&mut self, entity: ShipEntity) {
-        Self::remove_from_queue(&mut self.dock_queue, entity);
+#[cfg(test)]
+mod test {
+    use super::*;
+    use bevy::app::App;
+    use bevy::ecs::system::RunSystemOnce;
+    use bevy::prelude::{Entity, Messages};
+
+    fn ship(id: u32) -> ShipEntity {
+        Entity::from_raw_u32(id).unwrap().into()
     }
 
-    /// Removes the provided entity from the queue.
-    ///
-    /// Needs to be called whenever an [AwaitingSignal] task gets cancelled.
-    pub fn remove_from_undocking_queue(&mut self, entity: ShipEntity) {
-        Self::remove_from_queue(&mut self.undock_queue, entity);
+    /// Runs the test function and returns all ships which received a signal.
+    fn run(
+        mut bay: DockingBay,
+        test: impl Fn(&mut DockingBay, &mut MessageWriter<SendSignalEvent>) + Send + Sync + 'static,
+    ) -> Vec<ShipEntity> {
+        let mut app = App::new();
+        app.add_message::<SendSignalEvent>();
+        app.world_mut()
+            .run_system_once(move |mut writer: MessageWriter<SendSignalEvent>| {
+                test(&mut bay, &mut writer)
+            })
+            .unwrap();
+
+        app.world_mut()
+            .resource_mut::<Messages<SendSignalEvent>>()
+            .drain()
+            .map(|x| x.entity)
+            .collect()
     }
 
-    fn remove_from_queue(queue: &mut VecDeque<ShipEntity>, entity: ShipEntity) {
-        if let Some(position) = queue.iter().position(|x| x == &entity) {
-            queue.remove(position);
-        }
+    #[test]
+    fn one_free_slot_only_admits_one_ship() {
+        let signals = run(DockingBay::new(10, 1), |bay, writer| {
+            bay.docked.insert(ship(2));
+            assert_eq!(
+                InteractionQueueResult::ProceedImmediately,
+                bay.try_dock(ship(1))
+            );
+            bay.try_undock(ship(2));
+            bay.try_dock(ship(3));
+            bay.finish_docking(ship(1), writer);
+        });
+
+        assert_eq!(vec![ship(2)], signals);
+    }
+
+    #[test]
+    fn inbound_ships_count_towards_capacity() {
+        let mut bay = DockingBay::new(1, 4);
+        assert_eq!(
+            InteractionQueueResult::ProceedImmediately,
+            bay.try_dock(ship(1))
+        );
+        assert_eq!(
+            InteractionQueueResult::EnteredQueuePleaseAddAwaitingSignalToQueue,
+            bay.try_dock(ship(2))
+        );
+    }
+
+    #[test]
+    fn cancelling_access_hands_the_slot_to_the_next_ship() {
+        let signals = run(DockingBay::new(10, 1), |bay, writer| {
+            bay.try_dock(ship(1));
+            bay.try_dock(ship(2));
+            bay.try_dock(ship(3));
+            bay.cancel_access(ship(2), writer);
+            bay.cancel_access(ship(1), writer);
+        });
+
+        assert_eq!(vec![ship(3)], signals);
     }
 }

@@ -1,8 +1,8 @@
 use bevy::app::{App, Startup, Update};
 use bevy::math::Vec3;
 use bevy::prelude::{
-    AppGizmoBuilder, GizmoConfigGroup, GizmoConfigStore, Gizmos, Plugin, Query, Reflect, ResMut,
-    Srgba, Transform, With,
+    AppGizmoBuilder, Entity, GizmoConfigGroup, GizmoConfigStore, Gizmos, Plugin, Query, Reflect,
+    ResMut, Srgba, Transform, With,
 };
 use common::components::Gate;
 use common::components::task_kind::TaskKind;
@@ -35,75 +35,68 @@ fn draw_selected_ship_task(
     all_gates: Query<&Gate>,
 ) {
     for (task_queue, transform) in selected_ships.iter() {
-        let Some(active_task) = &task_queue.active_task else {
-            continue;
-        };
+        let mut current_position = transform.translation;
 
-        let mut current_position = draw_gizmos_for_task(
-            &mut gizmos,
-            all_transforms,
-            all_gates,
-            transform.translation,
-            active_task,
-        );
-
-        for x in &task_queue.queue {
-            current_position =
-                draw_gizmos_for_task(&mut gizmos, all_transforms, all_gates, current_position, x);
+        for task in task_queue.iter() {
+            // The target might have been destroyed already, in which case there's nothing to draw
+            if let Some(new_position) = draw_gizmos_for_task(
+                &mut gizmos,
+                &all_transforms,
+                &all_gates,
+                current_position,
+                task,
+            ) {
+                current_position = new_position;
+            }
         }
     }
 }
 
 /// Draws gizmos for the given task and returns the position the ship will have once the task is finished.
+/// Returns [None] if the ship doesn't move or if the target doesn't exist anymore.
 fn draw_gizmos_for_task(
     gizmos: &mut Gizmos<SelectedShipTaskGizmos>,
-    all_transforms: Query<&Transform>,
-    all_gates: Query<&Gate>,
+    all_transforms: &Query<&Transform>,
+    all_gates: &Query<&Gate>,
     current_position: Vec3,
     task: &TaskKind,
-) -> Vec3 {
+) -> Option<Vec3> {
+    let mut draw_line_to_entity = |entity: Entity| {
+        let target_position = all_transforms.get(entity).ok()?.translation;
+        gizmos.line(current_position, target_position, GIZMO_COLOR);
+        Some(target_position)
+    };
+
     match task {
-        TaskKind::ExchangeWares { .. } => current_position,
-        TaskKind::MoveToEntity { data } => {
-            let target_position = all_transforms.get(data.target.into()).unwrap().translation;
-            gizmos.line(current_position, target_position, GIZMO_COLOR);
-            target_position
-        }
+        TaskKind::MoveToEntity { data } => draw_line_to_entity(data.target.into()),
+        TaskKind::DockAtEntity { data } => draw_line_to_entity(data.target.into()),
         TaskKind::MoveToPosition { data } => {
             let target_position = data.global_position.extend(0.0);
             gizmos.line(current_position, target_position, GIZMO_COLOR);
-            target_position
+            Some(target_position)
         }
-        TaskKind::MoveToSector { .. } => current_position,
         TaskKind::UseGate { data } => {
-            let gate = all_gates.get(data.enter_gate.into()).unwrap();
+            let gate = all_gates.get(data.enter_gate.into()).ok()?;
             gizmos.linestrip_2d(gate.transit_curve.iter_positions(10), GIZMO_COLOR);
-            gate.transit_curve.position(1.0).extend(0.0)
+            Some(gate.transit_curve.position(1.0).extend(0.0))
         }
+        // The ship doesn't move during these, so we just show what it's working on.
         TaskKind::MineAsteroid { data } => {
-            let asteroid_pos = all_transforms.get(data.target.into()).unwrap().translation;
-            gizmos.line(current_position, asteroid_pos, GIZMO_COLOR);
-            current_position
+            draw_line_to_entity(data.target.into());
+            None
         }
         TaskKind::HarvestGas { data } => {
-            let planet_pos = all_transforms.get(data.target.into()).unwrap().translation;
-            gizmos.line(current_position, planet_pos, GIZMO_COLOR);
-            current_position
+            draw_line_to_entity(data.target.into());
+            None
         }
-        TaskKind::AwaitingSignal { .. } => current_position,
-        TaskKind::RequestAccess { .. } => current_position,
-        TaskKind::DockAtEntity { data } => {
-            let target_position = all_transforms.get(data.target.into()).unwrap().translation;
-            gizmos.line(current_position, target_position, GIZMO_COLOR);
-            target_position
-        }
-        TaskKind::Undock { .. } => current_position,
         TaskKind::Construct { data } => {
-            // Task target might become invalid during the frame where construction is finished
-            if let Ok(target_transform) = all_transforms.get(data.target.into()) {
-                gizmos.line(current_position, target_transform.translation, GIZMO_COLOR);
-            }
-            current_position
+            draw_line_to_entity(data.target.into());
+            None
         }
+        TaskKind::AwaitingSignal { .. }
+        | TaskKind::ExchangeWares { .. }
+        | TaskKind::MoveToSector { .. }
+        | TaskKind::RequestAccess { .. }
+        | TaskKind::Undock { .. } => None,
     }
 }

@@ -9,4 +9,5 @@ hexx = { workspace = true }
 
 # internal dependencies
 common = { workspace = true }
+game_data = { workspace = true }
 camera = { workspace = true }

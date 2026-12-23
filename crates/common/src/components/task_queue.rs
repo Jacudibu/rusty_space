@@ -1,31 +1,46 @@
 use crate::components::task_kind::TaskKind;
 use bevy::prelude::Component;
 use std::collections::VecDeque;
-use std::ops::{Deref, DerefMut};
 
 /// Keeps track of the tasks a ship was... tasked to execute.
 #[derive(Component, Default)]
 pub struct TaskQueue {
     /// The currently active task. None means the ship is idle.
-    /// These are also available as [ShipTask]<[TaskKindData]> Component on entities for better querying for ships with specific tasks.
+    ///
+    /// This only describes *what* the ship is doing. Everything that changes whilst doing so lives inside the
+    /// [ShipTask]<[TaskKindData]> Component, which is always added and removed alongside this.
     /// If you want to filter for idle ships, use [ShipIsIdleFilter].
-    pub active_task: Option<TaskKind>,
+    active_task: Option<TaskKind>,
 
     /// A queue of tasks which will be executed in order - usually first in, first out, though some situations might shift priorities.
-    /// (once we implement that, it's probably best to add a function which will put the active task back into the queue)
     pub queue: VecDeque<TaskKind>,
 }
 
-impl Deref for TaskQueue {
-    type Target = VecDeque<TaskKind>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.queue
+impl TaskQueue {
+    pub fn new(active_task: Option<TaskKind>, queue: VecDeque<TaskKind>) -> Self {
+        Self { active_task, queue }
     }
-}
 
-impl DerefMut for TaskQueue {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.queue
+    #[inline]
+    pub fn active_task(&self) -> Option<&TaskKind> {
+        self.active_task.as_ref()
+    }
+
+    /// All tasks in the order in which they'll be executed, starting with the active one.
+    pub fn iter(&self) -> impl Iterator<Item = &TaskKind> {
+        self.active_task.iter().chain(self.queue.iter())
+    }
+
+    /// Turns the next queued task into the active task and returns it.
+    /// Callers are responsible for keeping the [ShipTask] components in sync.
+    pub fn advance(&mut self) -> Option<&TaskKind> {
+        self.active_task = self.queue.pop_front();
+        self.active_task.as_ref()
+    }
+
+    /// Removes the active task without advancing to the next one.
+    /// Callers are responsible for keeping the [ShipTask] components in sync.
+    pub fn take_active_task(&mut self) -> Option<TaskKind> {
+        self.active_task.take()
     }
 }

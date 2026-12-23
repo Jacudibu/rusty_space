@@ -1,12 +1,10 @@
 use bevy::prelude::{Deref, DerefMut};
 use common::constants;
-use common::game_data::{
-    ConstructableModuleId, ItemId, ProductionModuleId, RecipeId, ShipyardModuleId,
-};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{PersistentFactionId, PersistentStationId};
-use common::types::price_range::PriceRange;
-use common::types::price_setting::PriceSetting;
+use economy::PriceSetting;
+use game_data::PriceRange;
+use game_data::{ConstructableModuleId, ItemId, ProductionModuleId, RecipeId, ShipyardModuleId};
 use persistence::data::{
     ConstructionSiteSaveData, InventorySaveData, ProductionModuleQueueElementSaveData,
     ProductionModuleSaveData, ProductionSaveData, SaveDataCollection, SerializedBuyOrder,
@@ -59,10 +57,16 @@ impl IndividualStationBuilder {
                 sell_orders: None,
                 production_modules: None,
                 shipyard_modules: None,
+                inventory_size: constants::DEFAULT_STATION_INVENTORY_SIZE,
                 inventory: InventorySaveData { items: Vec::new() },
                 construction_site: None,
             },
         }
+    }
+
+    pub fn with_inventory_size(&mut self, inventory_size: u32) -> &mut Self {
+        self.inventory_size = inventory_size;
+        self
     }
 
     pub fn with_buys(&mut self, buys: Vec<ItemId>) -> &mut Self {
@@ -76,8 +80,8 @@ impl IndividualStationBuilder {
                 .extend(buys.into_iter().map(|x| SerializedBuyOrderData {
                     item_id: x,
                     // TODO: This requires way more data
-                    amount: constants::MOCK_STATION_INVENTORY_SIZE,
-                    buy_up_to: constants::MOCK_STATION_INVENTORY_SIZE,
+                    amount: constants::DEFAULT_STATION_INVENTORY_SIZE,
+                    buy_up_to: constants::DEFAULT_STATION_INVENTORY_SIZE,
                     price_setting: PriceSetting::Dynamic(PriceRange::new(5, 100)),
                 }))
         }
@@ -96,7 +100,7 @@ impl IndividualStationBuilder {
                 .extend(buys.into_iter().map(|x| SerializedSellOrderData {
                     item_id: x,
                     // TODO: This requires way more data
-                    amount: constants::MOCK_STATION_INVENTORY_SIZE,
+                    amount: constants::DEFAULT_STATION_INVENTORY_SIZE,
                     keep_at_least: 0,
                     price_setting: PriceSetting::Dynamic(PriceRange::new(5, 100)),
                 }))
@@ -151,13 +155,12 @@ impl IndividualStationBuilder {
         self
     }
 
-    #[deprecated(note = "Needs fixing")]
     pub fn with_construction_site(
         &mut self,
         queue: Vec<ConstructableModuleId>,
         current_progress: f32,
     ) -> &mut Self {
-        // TODO: Buy orders are currently not persisted properly
+        // There's no need to persist any buy orders, they are derived from whatever still needs to be built.
         self.construction_site = Some(ConstructionSiteSaveData {
             queue,
             current_progress,

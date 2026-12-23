@@ -1,307 +1,217 @@
-use crate::task_lifecycle_traits::task_cancellation_active::TaskCancellationForActiveTaskEventHandler;
-use crate::task_lifecycle_traits::task_cancellation_in_queue::TaskCancellationForTaskInQueueEventHandler;
-use crate::task_lifecycle_traits::task_completed::TaskCompletedEventHandler;
-use crate::task_lifecycle_traits::task_creation::{
-    GeneralPathfindingArgs, TaskCreationError, TaskCreationErrorReason, TaskCreationEventHandler,
-};
-use crate::task_lifecycle_traits::task_started::TaskStartedEventHandler;
-use crate::task_lifecycle_traits::task_update_runner::TaskUpdateRunner;
-use crate::task_metadata::TaskMetaData;
+use crate::task_creation::TaskCreationErrorReason;
+use crate::task_lifecycle::TaskLifecycle;
+use crate::task_plan::TaskPlan;
 use crate::utility::ship_task::ShipTask;
-use crate::utility::task_preconditions::create_preconditions_and_dock_at_entity;
-use crate::utility::task_result::TaskResult;
-use bevy::ecs::system::{StaticSystemParam, SystemParam};
-use bevy::math::Vec2;
-use bevy::prelude::{BevyError, Entity, MessageWriter, Query, Res};
-use common::components::task_kind::TaskKind;
-use common::components::task_queue::TaskQueue;
-use common::components::{BuyOrders, Inventory, SellOrders, TradeOrder};
+use crate::utility::task_result::{ParallelTaskResults, TaskResult};
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::{Entity, MessageWriter, Query, Res, With};
+use common::components::IsDocked;
+use common::constants::BevyResult;
 use common::events::InventoryUpdateForProductionMessage;
-use common::events::task_events::{
-    InsertTaskIntoQueueCommand, TaskCanceledWhileInQueueEvent, TaskCompletedEvent, TaskStartedEvent,
-};
-use common::game_data::ItemManifest;
-use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
-use common::simulation_transform::SimulationTransform;
-use common::types::exchange_ware_data::ExchangeWareData;
+use common::events::task_events::{CancelledTaskState, InsertTaskIntoQueueCommand};
+use common::simulation_time::SimulationTime;
+use common::types::entity_wrappers::ShipEntity;
 use common::types::ship_tasks::ExchangeWares;
-use common::types::trade_intent::TradeIntent;
-use std::collections::VecDeque;
-use std::ops::DerefMut;
-use std::sync::{Arc, Mutex};
+use economy::ExchangeWareData;
+use economy::TradeIntent;
+use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
+use game_data::ItemManifest;
 
+/// Everything that's needed to keep inventories and the orders depending on them in sync.
 #[derive(SystemParam)]
-pub(crate) struct TaskStartedArgs<'w> {
-    simulation_time: Res<'w, SimulationTime>,
-}
-
-#[derive(SystemParam)]
-pub(crate) struct TaskStartedArgsMut<'w, 's> {
-    all_ships_with_task: Query<'w, 's, &'static mut ShipTask<ExchangeWares>>,
-}
-
-impl<'w, 's> TaskStartedEventHandler<'w, 's, Self> for ExchangeWares {
-    type Args = TaskStartedArgs<'w>;
-    type ArgsMut = TaskStartedArgsMut<'w, 's>;
-
-    fn on_task_started(
-        event: &TaskStartedEvent<ExchangeWares>,
-        args: &StaticSystemParam<Self::Args>,
-        args_mut: &mut StaticSystemParam<Self::ArgsMut>,
-    ) -> Result<(), BevyError> {
-        let args_mut = args_mut.deref_mut();
-        let mut created_component = args_mut.all_ships_with_task.get_mut(event.entity.into())?;
-        created_component.finishes_at = args.simulation_time.now().add_seconds(2);
-        Ok(())
-    }
-}
-
-#[derive(SystemParam)]
-pub(crate) struct TaskCompletedArgs<'w> {
+pub struct InventoryParams<'w, 's> {
     item_manifest: Res<'w, ItemManifest>,
-}
-
-#[derive(SystemParam)]
-pub(crate) struct TaskCompletedArgsMut<'w, 's> {
-    all_ships_with_task: Query<'w, 's, &'static mut ShipTask<ExchangeWares>>,
-    all_storages: Query<'w, 's, &'static mut Inventory>,
-    inventory_update_event_writer: MessageWriter<'w, InventoryUpdateForProductionMessage>,
-}
-
-impl<'w, 's> TaskCompletedEventHandler<'w, 's, Self> for ExchangeWares {
-    type Args = TaskCompletedArgs<'w>;
-    type ArgsMut = TaskCompletedArgsMut<'w, 's>;
-
-    fn on_task_completed(
-        event: &TaskCompletedEvent<ExchangeWares>,
-        args: &StaticSystemParam<Self::Args>,
-        args_mut: &mut StaticSystemParam<Self::ArgsMut>,
-    ) -> Result<(), BevyError> {
-        let args_mut = args_mut.deref_mut();
-        let task = args_mut.all_ships_with_task.get_mut(event.entity.into())?;
-
-        let [mut this_inv, mut other_inv] = args_mut
-            .all_storages
-            .get_many_mut([event.entity.into(), task.target.into()])?;
-        match task.exchange_data {
-            ExchangeWareData::Buy(item_id, amount) => {
-                this_inv.complete_order(item_id, TradeIntent::Buy, amount, &args.item_manifest);
-                other_inv.complete_order(item_id, TradeIntent::Sell, amount, &args.item_manifest);
-            }
-            ExchangeWareData::Sell(item_id, amount) => {
-                this_inv.complete_order(item_id, TradeIntent::Sell, amount, &args.item_manifest);
-                other_inv.complete_order(item_id, TradeIntent::Buy, amount, &args.item_manifest);
-            }
-        }
-        args_mut
-            .inventory_update_event_writer
-            .write(InventoryUpdateForProductionMessage::new(
-                event.entity.into(),
-            ));
-        args_mut
-            .inventory_update_event_writer
-            .write(InventoryUpdateForProductionMessage::new(task.target.into()));
-
-        Ok(())
-    }
-}
-
-#[derive(SystemParam)]
-pub(crate) struct RunTasksArgs<'w> {
-    simulation_time: Res<'w, SimulationTime>,
-}
-
-#[derive(SystemParam)]
-pub(crate) struct RunTasksArgsMut<'w, 's> {
-    ships: Query<'w, 's, (Entity, &'static ShipTask<ExchangeWares>)>,
-}
-
-impl<'w, 's> TaskUpdateRunner<'w, 's, Self> for ExchangeWares {
-    type Args = RunTasksArgs<'w>;
-    type ArgsMut = RunTasksArgsMut<'w, 's>;
-
-    fn run_all_tasks(
-        args: StaticSystemParam<Self::Args>,
-        mut args_mut: StaticSystemParam<Self::ArgsMut>,
-    ) -> Result<Arc<Mutex<Vec<TaskCompletedEvent<ExchangeWares>>>>, BevyError> {
-        let args_mut = args_mut.deref_mut();
-        let now = args.simulation_time.now();
-        let task_completions =
-            Arc::new(Mutex::new(Vec::<TaskCompletedEvent<ExchangeWares>>::new()));
-
-        args_mut
-            .ships
-            .par_iter()
-            .for_each(|(entity, task)| match run_task(task, now) {
-                TaskResult::Ongoing => {}
-                TaskResult::Finished | TaskResult::Aborted => task_completions
-                    .lock()
-                    .unwrap()
-                    .push(TaskCompletedEvent::<ExchangeWares>::new(entity.into())),
-            });
-
-        Ok(task_completions)
-    }
-}
-
-fn run_task(task: &ShipTask<ExchangeWares>, now: CurrentSimulationTimestamp) -> TaskResult {
-    if now.has_not_passed(task.finishes_at) {
-        TaskResult::Ongoing
-    } else {
-        TaskResult::Finished
-    }
-}
-
-impl<'w, 's> TaskCancellationForActiveTaskEventHandler<'w, 's, Self> for ExchangeWares {
-    type Args = ();
-    type ArgsMut = ();
-}
-
-#[derive(SystemParam)]
-pub(crate) struct CancelExchangeWareArgsMut<'w, 's> {
     inventories: Query<'w, 's, &'static mut Inventory>,
-}
-
-impl<'w, 's> TaskCancellationForTaskInQueueEventHandler<'w, 's, Self> for ExchangeWares {
-    type Args = ();
-    type ArgsMut = CancelExchangeWareArgsMut<'w, 's>;
-
-    fn on_task_cancellation_while_in_queue(
-        event: &TaskCanceledWhileInQueueEvent<ExchangeWares>,
-        _: &StaticSystemParam<Self::Args>,
-        args_mut: &mut StaticSystemParam<Self::ArgsMut>,
-    ) -> Result<(), BevyError> {
-        let args_mut = args_mut.deref_mut();
-        let exchange_data = &event.task_data.exchange_data;
-        if let Ok(inventory) = args_mut.inventories.get_mut(event.task_data.target.into()) {
-            match exchange_data {
-                ExchangeWareData::Buy(item_id, amount) => {}
-                ExchangeWareData::Sell(item_id, amount) => {}
-            }
-        }
-
-        if let Ok(inventory) = args_mut.inventories.get_mut(event.entity.into()) {
-            match exchange_data {
-                ExchangeWareData::Buy(item_id, amount) => {}
-                ExchangeWareData::Sell(item_id, amount) => {}
-            }
-        }
-        todo!("Inventory plans need to get adjusted")
-    }
-}
-
-#[derive(SystemParam)]
-pub(crate) struct CreateExchangeWareArgs<'w> {
-    item_manifest: Res<'w, ItemManifest>,
-}
-
-#[derive(SystemParam)]
-pub(crate) struct CreateExchangeWareArgsMut<'w, 's> {
     buy_orders: Query<'w, 's, &'static mut BuyOrders>,
     sell_orders: Query<'w, 's, &'static mut SellOrders>,
-    inventories: Query<'w, 's, &'static mut Inventory>,
 }
 
-impl<'w, 's> TaskCreationEventHandler<'w, 's, Self> for ExchangeWares {
-    type Args = CreateExchangeWareArgs<'w>;
-    type ArgsMut = CreateExchangeWareArgsMut<'w, 's>;
-
-    fn create_tasks_for_command(
-        event: &InsertTaskIntoQueueCommand<ExchangeWares>,
-        task_queue: &TaskQueue,
-        general_pathfinding_args: &GeneralPathfindingArgs,
-        args: &StaticSystemParam<Self::Args>,
-        args_mut: &mut StaticSystemParam<Self::ArgsMut>,
-    ) -> Result<VecDeque<TaskKind>, BevyError> {
-        let args_mut = args_mut.deref_mut();
-
-        let mut new_tasks = create_preconditions_and_dock_at_entity(
-            event.entity,
-            event.task_data.target,
-            task_queue,
-            general_pathfinding_args,
-        )?;
-
-        // TODO: I think Inventory/Order updates should be handled within a separate event handler
-        //      (which could also just listen to the task creation event)
-        //      ...on the other hand side, task creation validation happening earlier and here is nice to have too?
-        let Ok([mut this_inv, mut other_inv]) = args_mut
-            .inventories
-            .get_many_mut([event.entity, event.task_data.target.into()])
-        else {
-            let this = args_mut.inventories.get(event.entity);
-            let other = args_mut.inventories.get(event.task_data.target.into());
-
-            let reason = if this.is_err() {
-                if other.is_err() {
-                    TaskCreationErrorReason::BothNotFound
-                } else {
-                    TaskCreationErrorReason::OwnEntityNotFound
-                }
-            } else if other.is_err() {
-                TaskCreationErrorReason::TargetNotFound
-            } else {
-                TaskCreationErrorReason::UnspecifiedError
+impl InventoryParams<'_, '_> {
+    /// Applies the provided change to the inventories of both trading partners, as long as they still exist.
+    fn modify_both(
+        &mut self,
+        ship: ShipEntity,
+        task: &ExchangeWares,
+        modification: impl Fn(&mut Inventory, TradeIntent, &ItemManifest),
+    ) {
+        let intent = task.exchange_data.intent();
+        for (entity, intent) in [
+            (Entity::from(ship), intent),
+            (Entity::from(task.target), intent.inverted()),
+        ] {
+            let Ok(mut inventory) = self.inventories.get_mut(entity) else {
+                continue;
             };
 
-            return Err(TaskCreationError {
-                entity: event.entity,
-                reason,
-            }
-            .into());
-        };
+            modification(&mut inventory, intent, &self.item_manifest);
 
-        match event.task_data.exchange_data {
-            ExchangeWareData::Buy(item_id, amount) => {
-                this_inv.create_order(item_id, TradeIntent::Buy, amount, &args.item_manifest);
-                other_inv.create_order(item_id, TradeIntent::Sell, amount, &args.item_manifest);
+            if let Ok(mut buy_orders) = self.buy_orders.get_mut(entity) {
+                buy_orders.update(&inventory, &self.item_manifest);
             }
-            ExchangeWareData::Sell(item_id, amount) => {
-                this_inv.create_order(item_id, TradeIntent::Sell, amount, &args.item_manifest);
-                other_inv.create_order(item_id, TradeIntent::Buy, amount, &args.item_manifest);
+            if let Ok(mut sell_orders) = self.sell_orders.get_mut(entity) {
+                sell_orders.update(&inventory, &self.item_manifest);
             }
         }
+    }
 
-        update_buy_and_sell_orders_for_entity(
-            event.entity,
-            &this_inv,
-            &mut args_mut.buy_orders,
-            &mut args_mut.sell_orders,
-            &args.item_manifest,
-        );
-        update_buy_and_sell_orders_for_entity(
-            event.task_data.target.into(),
-            &other_inv,
-            &mut args_mut.buy_orders,
-            &mut args_mut.sell_orders,
-            &args.item_manifest,
-        );
+    fn cancel_orders(&mut self, ship: ShipEntity, task: &ExchangeWares) {
+        let data = &task.exchange_data;
+        self.modify_both(ship, task, |inventory, intent, item_manifest| {
+            inventory.cancel_order(data.item_id(), intent, data.amount(), item_manifest)
+        });
+    }
+}
 
-        new_tasks.push_back(TaskKind::ExchangeWares {
-            data: event.task_data.clone(),
+#[derive(SystemParam)]
+pub struct UpdateParams<'w, 's> {
+    simulation_time: Res<'w, SimulationTime>,
+    ships: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static ShipTask<ExchangeWares>,
+            Option<&'static IsDocked>,
+        ),
+    >,
+    inventories: Query<'w, 's, (), With<Inventory>>,
+}
+
+#[derive(SystemParam)]
+pub struct CompletionParams<'w, 's> {
+    inventories: InventoryParams<'w, 's>,
+    inventory_update_writer: MessageWriter<'w, InventoryUpdateForProductionMessage>,
+}
+
+impl TaskLifecycle for ExchangeWares {
+    type CreationParams = InventoryParams<'static, 'static>;
+    type StartParams = Res<'static, SimulationTime>;
+    type UpdateParams = UpdateParams<'static, 'static>;
+    type CompletionParams = CompletionParams<'static, 'static>;
+    type CancellationParams = InventoryParams<'static, 'static>;
+
+    fn create_tasks(
+        command: &InsertTaskIntoQueueCommand<Self>,
+        plan: &mut TaskPlan,
+        params: &mut InventoryParams,
+    ) -> BevyResult {
+        let mut task = command.task_data.clone();
+        let item_id = task.exchange_data.item_id();
+        let intent = task.exchange_data.intent();
+
+        // Someone else might have been faster, so we need to verify that this trade is still possible.
+        let amount = {
+            let ship = params
+                .inventories
+                .get(command.entity)
+                .map_err(|_| plan.error(TaskCreationErrorReason::OwnEntityNotFound))?;
+            let target = params
+                .inventories
+                .get(task.target.into())
+                .map_err(|_| plan.error(TaskCreationErrorReason::TargetNotFound))?;
+
+            let (buyer, available_amount) = match intent {
+                // We can't rely on whatever our trading partner is going to produce or purchase in the future.
+                TradeIntent::Buy => (
+                    ship,
+                    target.get(&item_id).map_or(0, |x| x.available_right_now()),
+                ),
+                // Previous tasks within our own queue might have to pick these up first.
+                TradeIntent::Sell => (target, ship.amount_available_for_sale(&item_id)),
+            };
+
+            task.exchange_data
+                .amount()
+                .min(available_amount)
+                .min(buyer.remaining_space_for(&item_id, &params.item_manifest))
+        };
+
+        if amount == 0 {
+            return Err(plan.error(TaskCreationErrorReason::NothingToExchange));
+        }
+        task.exchange_data = ExchangeWareData::new(intent, item_id, amount);
+
+        plan.dock_at(task.target)?;
+
+        // Nothing may fail beyond this point
+        params.modify_both(
+            command.entity.into(),
+            &task,
+            |inventory, intent, item_manifest| {
+                inventory.create_order(item_id, intent, amount, item_manifest)
+            },
+        );
+        plan.push(task);
+
+        Ok(())
+    }
+
+    fn on_started(
+        _ship: ShipEntity,
+        task: &mut Self,
+        simulation_time: &mut Res<SimulationTime>,
+    ) -> BevyResult {
+        task.finishes_at = simulation_time.now().add_seconds(2);
+        Ok(())
+    }
+
+    fn update(params: UpdateParams) -> Vec<(ShipEntity, TaskResult)> {
+        let now = params.simulation_time.now();
+        let results = ParallelTaskResults::default();
+
+        params.ships.par_iter().for_each(|(entity, task, docked)| {
+            let target = Entity::from(task.target);
+            let is_docked_at_target = docked.is_some_and(|x| Entity::from(x.at) == target);
+
+            if !is_docked_at_target || !params.inventories.contains(target) {
+                results.add(entity, TaskResult::Aborted);
+            } else if now.has_passed(task.finishes_at) {
+                results.add(entity, TaskResult::Finished);
+            }
         });
 
-        Ok(new_tasks)
+        results.into_sorted()
     }
-}
 
-fn update_buy_and_sell_orders_for_entity(
-    entity: Entity,
-    inventory: &Inventory,
-    buy_orders: &mut Query<&mut BuyOrders>,
-    sell_orders: &mut Query<&mut SellOrders>,
-    item_manifest: &ItemManifest,
-) {
-    if let Ok(mut buy_orders) = buy_orders.get_mut(entity) {
-        buy_orders.update(inventory, item_manifest);
-    }
-    if let Ok(mut sell_orders) = sell_orders.get_mut(entity) {
-        sell_orders.update(inventory, item_manifest);
-    }
-}
+    fn on_completed(ship: ShipEntity, task: &Self, params: &mut CompletionParams) -> BevyResult {
+        let data = &task.exchange_data;
+        let intent = data.intent();
 
-impl<'w, 's> TaskMetaData<'w, 's, Self> for ExchangeWares {
-    fn task_target_position(&self, _all_transforms: &Query<&SimulationTransform>) -> Option<Vec2> {
-        None
+        let is_possible = params
+            .inventories
+            .inventories
+            .get_many([ship.into(), task.target.into()])
+            .is_ok_and(|[this, other]| {
+                this.can_complete_order(&data.item_id(), intent, data.amount())
+                    && other.can_complete_order(&data.item_id(), intent.inverted(), data.amount())
+            });
+
+        if !is_possible {
+            return Err("The items for this trade are not available".into());
+        }
+
+        params
+            .inventories
+            .modify_both(ship, task, |inventory, intent, item_manifest| {
+                inventory.complete_order(data.item_id(), intent, data.amount(), item_manifest)
+            });
+
+        for entity in [ship.into(), task.target.into()] {
+            params
+                .inventory_update_writer
+                .write(InventoryUpdateForProductionMessage::new(entity));
+        }
+
+        Ok(())
+    }
+
+    fn on_cancelled(
+        ship: ShipEntity,
+        task: &Self,
+        _state: CancelledTaskState,
+        params: &mut InventoryParams,
+    ) -> BevyResult {
+        params.cancel_orders(ship, task);
+        Ok(())
     }
 }

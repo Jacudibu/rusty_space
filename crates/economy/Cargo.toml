@@ -1,0 +1,15 @@
+[package]
+name = "economy"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bevy = { workspace = true }
+serde = { workspace = true }
+
+# internal dependencies
+game_data = { workspace = true }
+
+[dev-dependencies]
+leafwing_manifest = { workspace = true }
+rstest = { workspace = true }
