@@ -42,7 +42,7 @@ pub fn stationary_iron_asteroid(ore: u32, position: Vec2) -> SectorAsteroidBuild
         ore_current: ore,
         ore_max: ore,
         position,
-        rotation_degrees: 0.0,
+        rotation: 0.0,
         velocity: Vec2::ZERO,
         angular_velocity: 0.0,
         lifetime: SimulationTimestamp::from(1_000_000),

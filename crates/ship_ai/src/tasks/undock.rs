@@ -1,10 +1,10 @@
 use crate::TaskKindExt;
 use crate::task_lifecycle::TaskLifecycle;
 use crate::tasks::dock_at_entity;
-use crate::utility::ship_task::ShipTask;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Commands, Entity, MessageWriter, Query, Res, Rot2, Time, Visibility};
+use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_queue::TaskQueue;
 use common::components::{DockingBay, Engine, IsDocked};

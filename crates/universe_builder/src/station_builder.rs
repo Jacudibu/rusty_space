@@ -1,9 +1,9 @@
 use bevy::prelude::{Deref, DerefMut};
 use common::constants;
 use common::types::local_hex_position::LocalHexPosition;
-use common::types::persistent_entity_id::{PersistentFactionId, PersistentStationId};
-use economy::PriceSetting;
-use game_data::PriceRange;
+use common::types::persistent_entity_id::{
+    PersistentConstructionSiteId, PersistentFactionId, PersistentStationId,
+};
 use game_data::{ConstructableModuleId, ItemId, ProductionModuleId, RecipeId, ShipyardModuleId};
 use persistence::data::{
     ConstructionSiteSaveData, InventorySaveData, ProductionModuleQueueElementSaveData,
@@ -58,7 +58,8 @@ impl IndividualStationBuilder {
                 production_modules: None,
                 shipyard_modules: None,
                 inventory_size: constants::DEFAULT_STATION_INVENTORY_SIZE,
-                inventory: InventorySaveData { items: Vec::new() },
+                inventory: None,
+                docking_bay: Default::default(),
                 construction_site: None,
             },
         }
@@ -80,10 +81,8 @@ impl IndividualStationBuilder {
                 .orders
                 .extend(buys.into_iter().map(|x| SerializedBuyOrderData {
                     item_id: x,
-                    // TODO: This requires way more data
-                    amount: constants::DEFAULT_STATION_INVENTORY_SIZE,
-                    buy_up_to: constants::DEFAULT_STATION_INVENTORY_SIZE,
-                    price_setting: PriceSetting::Dynamic(PriceRange::new(5, 100)),
+                    buy_up_to: None,
+                    price_setting: None,
                 }))
         }
 
@@ -101,10 +100,8 @@ impl IndividualStationBuilder {
                 .orders
                 .extend(buys.into_iter().map(|x| SerializedSellOrderData {
                     item_id: x,
-                    // TODO: This requires way more data
-                    amount: constants::DEFAULT_STATION_INVENTORY_SIZE,
-                    keep_at_least: 0,
-                    price_setting: PriceSetting::Dynamic(PriceRange::new(5, 100)),
+                    keep_at_least: None,
+                    price_setting: None,
                 }))
         }
 
@@ -164,8 +161,12 @@ impl IndividualStationBuilder {
     ) -> &mut Self {
         // There's no need to persist any buy orders, they are derived from whatever still needs to be built.
         self.construction_site = Some(ConstructionSiteSaveData {
+            id: PersistentConstructionSiteId::next(),
             queue,
             current_progress,
+            next_construction_step: None,
+            inventory: InventorySaveData::default(),
+            docking_bay: Default::default(),
         });
         self
     }

@@ -1,10 +1,12 @@
+use crate::references::PendingReferences;
 use bevy::app::{App, Plugin, Update};
 use bevy::prelude::{
-    AppExtStates, Commands, IntoScheduleConfigs, NextState, Res, ResMut, Resource, State,
-    SystemCondition,
+    AppExtStates, Commands, IntoScheduleConfigs, NextState, OnEnter, OnExit, Res, ResMut, Resource,
+    State, SystemCondition,
 };
 use bevy::prelude::{SubStates, in_state};
 use bevy_egui::EguiPrimaryContextPass;
+use common::events::send_signal_event::SendSignalEvent;
 use common::states::ApplicationState;
 use common::types::entity_id_map::{
     AsteroidIdMap, CelestialIdMap, ConstructionSiteIdMap, GateIdMap, SectorIdMap, ShipIdMap,
@@ -16,6 +18,10 @@ use persistence::data::{
 
 mod loading;
 mod loading_gui;
+mod references;
+mod session;
+
+pub use session::load_universe;
 
 #[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Hash, SubStates)]
 #[source(ApplicationState = ApplicationState::LoadingUniverse)]
@@ -26,6 +32,7 @@ pub(crate) enum LoadingState {
     Gates,
     Stations,
     Ships,
+    References,
     Done,
 }
 
@@ -37,7 +44,8 @@ impl LoadingState {
             LoadingState::Sectors => LoadingState::Gates,
             LoadingState::Gates => LoadingState::Stations,
             LoadingState::Stations => LoadingState::Ships,
-            LoadingState::Ships => LoadingState::Done,
+            LoadingState::Ships => LoadingState::References,
+            LoadingState::References => LoadingState::Done,
             LoadingState::Done => panic!("We are already done, there is no next state!"),
         }
     }
@@ -51,14 +59,24 @@ impl Plugin for UniverseLoadingPlugin {
         app.add_systems(
             Update,
             (
-                init.run_if(in_state(LoadingState::Initialize)),
+                (session::restore_session, init)
+                    .chain()
+                    .run_if(in_state(LoadingState::Initialize)),
                 loading::spawn_all_sectors.run_if(in_state(LoadingState::Sectors)),
                 loading::spawn_all_gates.run_if(in_state(LoadingState::Gates)),
                 loading::spawn_all_stations.run_if(in_state(LoadingState::Stations)),
                 loading::spawn_all_ships.run_if(in_state(LoadingState::Ships)),
+                references::restore_references.run_if(in_state(LoadingState::References)),
                 done.run_if(in_state(LoadingState::Done)),
             ),
         );
+
+        app.add_message::<SendSignalEvent>();
+        app.add_systems(
+            OnEnter(ApplicationState::InGame),
+            references::resend_signals,
+        );
+        app.add_systems(OnExit(ApplicationState::InGame), session::unload_universe);
 
         app.add_systems(
             EguiPrimaryContextPass,
@@ -66,7 +84,8 @@ impl Plugin for UniverseLoadingPlugin {
                 in_state(LoadingState::Sectors)
                     .or_else(in_state(LoadingState::Gates))
                     .or_else(in_state(LoadingState::Stations))
-                    .or_else(in_state(LoadingState::Ships)),
+                    .or_else(in_state(LoadingState::Ships))
+                    .or_else(in_state(LoadingState::References)),
             ),
         );
     }
@@ -99,6 +118,8 @@ fn init(
     commands.insert_resource(ConstructionSiteIdMap::default());
     commands.insert_resource(ShipIdMap::default());
 
+    commands.insert_resource(PendingReferences::default());
+
     commands.insert_resource(LoadingCounts {
         sector_count: sectors.data.len(),
         gate_count: gates.data.len(),
@@ -113,6 +134,7 @@ fn init(
 /// We are cleaning up any temporary data that's been constructed during the loading process here.
 fn done(mut commands: Commands, mut next_state: ResMut<NextState<ApplicationState>>) {
     commands.remove_resource::<LoadingCounts>();
+    commands.remove_resource::<PendingReferences>();
 
     commands.remove_resource::<SaveDataCollection<SectorSaveData>>();
     commands.remove_resource::<SaveDataCollection<GatePairSaveData>>();

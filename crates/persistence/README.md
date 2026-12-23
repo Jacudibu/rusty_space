@@ -1,9 +1,11 @@
 # persistence
-This crate handles writing, loading and migrating save files.
+This crate handles reading and writing save files.
 
-`data` contains a complete copy of all relevant components and resources which need to be persisted. 
-Breaking changes in the data structure require a new version of the affected struct to be created, which will allow us to migrate savegames from older versions to the latest format.
+`data` contains a complete copy of everything that needs to be persisted, using persistent ids instead of entities.
+State that can be derived from the rest, such as planned trades and prices, isn't part of it.
 
-Only the latest version will be available outside of this crate, through `persistance::data`.
+`save_file` turns that into a file, and vice versa. Every file starts with the version of its format.
 
-Right now, only loading is implemented and mainly used in combination with tests and mock instances. 
+There are no migrations yet: `SAVE_FILE_VERSION` needs to be increased for every change within `data`, and files with any other version are rejected.
+
+Use `universe_saver` to create this data from a running universe, and `universe_loader` to turn it into one.

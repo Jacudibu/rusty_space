@@ -35,6 +35,26 @@ impl InteractionQueue {
         self.currently_interacting
     }
 
+    /// The ships which are waiting for their turn, starting with the next one.
+    pub fn waiting_queue(&self) -> impl Iterator<Item = &ShipEntity> {
+        self.waiting_queue.iter()
+    }
+
+    /// Whether the ship has requested access, but hasn't been granted any yet.
+    pub fn is_waiting(&self, ship: &ShipEntity) -> bool {
+        self.waiting_queue.contains(ship)
+    }
+
+    /// Only meant to be used when loading a saved universe.
+    pub fn restore(
+        &mut self,
+        currently_interacting: u32,
+        waiting_queue: impl IntoIterator<Item = ShipEntity>,
+    ) {
+        self.currently_interacting = currently_interacting;
+        self.waiting_queue = waiting_queue.into_iter().collect();
+    }
+
     /// Attempts to start an interaction.
     ///
     /// # Returns

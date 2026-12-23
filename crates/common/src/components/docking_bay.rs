@@ -48,6 +48,50 @@ impl DockingBay {
         &self.docked
     }
 
+    /// The ships which are waiting to dock, starting with the next one.
+    pub fn dock_queue(&self) -> impl Iterator<Item = &ShipEntity> {
+        self.dock_queue.iter()
+    }
+
+    /// The ships which are waiting to undock, starting with the next one.
+    pub fn undock_queue(&self) -> impl Iterator<Item = &ShipEntity> {
+        self.undock_queue.iter()
+    }
+
+    /// All ships which currently hold a slot to dock.
+    pub fn inbound_ships(&self) -> &HashSet<ShipEntity> {
+        &self.inbound_ships
+    }
+
+    /// All ships which currently hold a slot to undock.
+    pub fn outbound_ships(&self) -> &HashSet<ShipEntity> {
+        &self.outbound_ships
+    }
+
+    /// Whether the ship has requested access, but hasn't been granted any yet.
+    pub fn is_waiting(&self, ship: &ShipEntity) -> bool {
+        self.dock_queue.contains(ship) || self.undock_queue.contains(ship)
+    }
+
+    /// Restores the state of all ships which don't already count as docked. Only meant to be used when loading a saved universe.
+    pub fn restore_queues(
+        &mut self,
+        dock_queue: impl IntoIterator<Item = ShipEntity>,
+        undock_queue: impl IntoIterator<Item = ShipEntity>,
+        inbound_ships: impl IntoIterator<Item = ShipEntity>,
+        outbound_ships: impl IntoIterator<Item = ShipEntity>,
+    ) {
+        self.dock_queue = dock_queue.into_iter().collect();
+        self.undock_queue = undock_queue.into_iter().collect();
+        self.inbound_ships = inbound_ships.into_iter().collect();
+        self.outbound_ships = outbound_ships.into_iter().collect();
+    }
+
+    /// Adds a ship that has already been docked. Only meant to be used when loading a saved universe.
+    pub fn restore_docked_ship(&mut self, ship: ShipEntity) {
+        self.docked.insert(ship);
+    }
+
     #[inline]
     pub fn can_support_more_inbound_or_outbound_ships(&self) -> bool {
         self.simultaneous_inbound_and_outbound_capacity

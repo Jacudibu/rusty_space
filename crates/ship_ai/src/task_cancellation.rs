@@ -1,5 +1,4 @@
 use crate::TaskKindExt;
-use crate::task_kind_extension::TaskKindExtInternal;
 use bevy::prelude::{Commands, Message, MessageReader, MessageWriter, Query, debug, info, warn};
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
@@ -107,7 +106,7 @@ pub(crate) fn clear_task_queue(
     }
 }
 
-/// Removes the [ShipTask](crate::utility::ship_task::ShipTask) component and triggers the necessary cleanup.
+/// Removes the [ShipTask](common::components::ship_task::ShipTask) component and triggers the necessary cleanup.
 pub(crate) fn stop_active_task(
     commands: &mut Commands,
     entity: ShipEntity,

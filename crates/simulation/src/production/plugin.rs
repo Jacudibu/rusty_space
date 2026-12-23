@@ -1,8 +1,11 @@
 use crate::production::state::GlobalProductionState;
-use crate::production::{inventory_update_event, production_runner, production_started_event};
+use crate::production::{
+    inventory_update_event, production_runner, production_started_event, state,
+};
 use bevy::app::{App, Plugin};
-use bevy::prelude::{FixedUpdate, IntoScheduleConfigs};
+use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, OnEnter};
 use common::events::InventoryUpdateForProductionMessage;
+use common::states::ApplicationState;
 use common::system_sets::SimulationSystems;
 
 /// Handles everything production related.
@@ -12,6 +15,10 @@ impl Plugin for ProductionPlugin {
         app.add_message::<production_started_event::ProductionStartedEvent>()
             .add_message::<InventoryUpdateForProductionMessage>()
             .insert_resource(GlobalProductionState::default())
+            .add_systems(
+                OnEnter(ApplicationState::InGame),
+                state::rebuild_production_state,
+            )
             .add_systems(
                 FixedUpdate,
                 (

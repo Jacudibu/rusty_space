@@ -1,0 +1,703 @@
+//! Saving and loading a universe must neither lose nor change anything, no matter what's going on at that moment.
+
+use bevy::app::AppExit;
+use bevy::input::ButtonInput;
+use bevy::prelude::{App, KeyCode, OnEnter, Resource, State, Vec2, World};
+use common::components::DockingBay;
+use common::components::production_facility::ProductionFacility;
+use common::components::{LocalPlayerFaction, Ship, Station};
+use common::session_data::ship_configs::{
+    MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
+    MOCK_TRANSPORT_SHIP_CONFIG_ID,
+};
+use common::simulation_time::{SimulationTime, SimulationTimestamp};
+use common::states::ApplicationState;
+use common::types::celestial_mass::{CelestialMass, SolarMass};
+use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
+use economy::{Inventory, PriceSetting};
+use game_data::{
+    ConstructableModuleId, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID,
+    MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID,
+    REFINED_METALS_RECIPE_ID, SILICA_ITEM_ID, WAFER_ITEM_ID,
+};
+use persistence::data::*;
+use ship_ai::ShipAiPlugin;
+use simulation::plugin::SimulationPlugin;
+use std::collections::HashSet;
+use std::path::PathBuf;
+use test_utils::helpers::*;
+use test_utils::test_app::TestApp;
+use universe_builder::celestial_builder::SectorCelestialBuilder;
+use universe_builder::sector_builder::SectorAsteroidBuilder;
+use universe_loader::load_universe;
+use universe_saver::{SaveFileRequest, SaveFileStatus, UniverseSaverPlugin, create_snapshot};
+
+/// What the universe looked like before its first tick.
+#[derive(Resource)]
+struct SnapshotAfterLoading(UniverseSaveData);
+
+fn create_test_app() -> TestApp {
+    TestApp::default()
+        .with_one_tick_per_update()
+        .with_setup(|app| {
+            app.init_resource::<ButtonInput<KeyCode>>();
+            app.add_plugins((SimulationPlugin, ShipAiPlugin, UniverseSaverPlugin));
+            app.add_systems(OnEnter(ApplicationState::InGame), |world: &mut World| {
+                let snapshot = create_snapshot(world);
+                world.insert_resource(SnapshotAfterLoading(snapshot));
+            });
+        })
+}
+
+fn is_in_game(app: &App) -> bool {
+    app.world().resource::<State<ApplicationState>>().get() == &ApplicationState::InGame
+}
+
+/// Replaces the universe with the given one, and returns what it looks like before the first tick.
+fn load(app: &mut App, data: UniverseSaveData) -> UniverseSaveData {
+    app.world_mut().remove_resource::<SnapshotAfterLoading>();
+    load_universe(app.world_mut(), data);
+    wait_for_loaded_universe(app)
+}
+
+fn wait_for_loaded_universe(app: &mut App) -> UniverseSaveData {
+    run_until(app, 100, "the universe to be loaded", |app| {
+        is_in_game(app) && app.world().contains_resource::<SnapshotAfterLoading>()
+    });
+    app.world_mut()
+        .remove_resource::<SnapshotAfterLoading>()
+        .unwrap()
+        .0
+}
+
+/// Positions are converted between local and global space, which isn't perfectly accurate.
+fn assert_equal(mut expected: UniverseSaveData, mut actual: UniverseSaveData, context: &str) {
+    const TOLERANCE: f64 = 0.001;
+
+    // These are shared between all tests
+    expected.session.next_ids = Default::default();
+    actual.session.next_ids = Default::default();
+
+    let to_text =
+        |x| ron::ser::to_string_pretty(x, ron::ser::PrettyConfig::default().struct_names(true));
+    let expected = to_text(&expected).unwrap();
+    let actual = to_text(&actual).unwrap();
+
+    let is_equal = |a: &str, b: &str| {
+        let separators = |x: char| "(),[]{}: ".contains(x);
+        let mut a = a.split(separators);
+        let mut b = b.split(separators);
+        loop {
+            match (a.next(), b.next()) {
+                (None, None) => return true,
+                (Some(a), Some(b)) if a == b => {}
+                (Some(a), Some(b)) => match (a.parse::<f64>(), b.parse::<f64>()) {
+                    (Ok(a), Ok(b)) if (a - b).abs() < TOLERANCE => {}
+                    _ => return false,
+                },
+                _ => return false,
+            }
+        }
+    };
+
+    let expected: Vec<_> = expected.lines().collect();
+    let actual: Vec<_> = actual.lines().collect();
+    for (i, (a, b)) in expected.iter().zip(&actual).enumerate() {
+        if !is_equal(a, b) {
+            let start = i.saturating_sub(25);
+            panic!(
+                "Difference in line {i} ({context})!\nExpected:\n{}\n\nActual:\n{}",
+                expected[start..(i + 5).min(expected.len())].join("\n"),
+                actual[start..(i + 5).min(actual.len())].join("\n"),
+            );
+        }
+    }
+    assert_eq!(expected.len(), actual.len(), "{context}");
+}
+
+fn asteroids() -> SectorAsteroidBuilder {
+    let mut asteroids = SectorAsteroidBuilder::new().with_average_velocity(Vec2::X);
+    asteroids.asteroid_materials.push(IRON_ORE_ITEM_ID);
+    for i in 0..20 {
+        asteroids.live_asteroids.push(AsteroidSaveData {
+            id: PersistentAsteroidId::next(),
+            manifest_id: IRON_ASTEROID_ID,
+            ore_item_id: IRON_ORE_ITEM_ID,
+            ore_current: 30 + i,
+            ore_max: 60,
+            position: Vec2::new(-100.0 + i as f32 * 10.0, -50.0),
+            rotation: i as f32 * 0.1,
+            velocity: Vec2::new(0.5, 0.1),
+            angular_velocity: 0.0001,
+            lifetime: SimulationTimestamp::from(i as u64 * 10_000),
+        });
+    }
+    asteroids
+}
+
+/// Contains everything that could possibly happen inside a universe.
+fn create_busy_universe() -> App {
+    let mut universe = create_test_app();
+    let faction = PersistentFactionId::next();
+
+    universe
+        .sectors
+        .add(LEFT_SECTOR)
+        .with_asteroids(asteroids())
+        .with_owner(faction);
+    universe
+        .sectors
+        .add(RIGHT_SECTOR)
+        .with_celestial(
+            SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
+                .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0))),
+        )
+        .with_celestial(SectorCelestialBuilder::new(
+            CelestialKindSaveData::Terrestrial,
+            Vec2::new(0.0, -120.0),
+        ))
+        .with_celestial(SectorCelestialBuilder::new(
+            CelestialKindSaveData::GasGiant {
+                resources: vec![HYDROGEN_ITEM_ID],
+            },
+            Vec2::new(180.0, 0.0),
+        ));
+    universe
+        .gate_pairs
+        .add(left(250.0, 0.0), right(-250.0, 0.0));
+
+    universe
+        .stations
+        .add(left(0.0, 150.0), "Forge", faction)
+        .with_production(
+            5,
+            REFINED_METALS_PRODUCTION_MODULE_ID,
+            REFINED_METALS_RECIPE_ID,
+        )
+        .with_construction_site(
+            vec![
+                ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_ID),
+                ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_ID),
+            ],
+            0.0,
+        );
+    universe
+        .stations
+        .add(right(0.0, 180.0), "Trader", faction)
+        .with_sells(vec![SILICA_ITEM_ID, WAFER_ITEM_ID, IRON_ORE_ITEM_ID])
+        .with_buys(vec![HYDROGEN_ITEM_ID, REFINED_METALS_ITEM_ID]);
+
+    let shipyard = universe
+        .stations
+        .add(left(-150.0, 0.0), "Shipyard", faction)
+        .with_shipyard(2, MOCK_SHIPYARD_MODULE_ID);
+    shipyard.shipyard_modules.as_mut().unwrap().queue = vec![MOCK_TRANSPORT_SHIP_CONFIG_ID; 5];
+
+    for i in 0..15 {
+        let mut add_ship = |config, position, name, behavior| {
+            universe.add_ship(config, position, &format!("{name} {i}"), behavior);
+        };
+        let offset = i as f32 * 10.0;
+        add_ship(
+            MOCK_TRANSPORT_SHIP_CONFIG_ID,
+            left(offset, 0.0),
+            "Trader",
+            ShipBehaviorSaveData::AutoTrade,
+        );
+        add_ship(
+            MOCK_MINING_SHIP_CONFIG_ID,
+            left(offset, 10.0),
+            "Miner",
+            ShipBehaviorSaveData::AutoMine {
+                mined_ore: IRON_ORE_ITEM_ID,
+                state: AutoMineStateSaveData::Mining,
+            },
+        );
+        // They arrive all at once, and only some of them are able to harvest at the same time
+        for name in ["Harvester", "Other Harvester"] {
+            add_ship(
+                MOCK_HARVESTING_SHIP_CONFIG_ID,
+                right(120.0, 0.0),
+                name,
+                ShipBehaviorSaveData::AutoHarvest {
+                    harvested_gas: HYDROGEN_ITEM_ID,
+                    state: AutoMineStateSaveData::Mining,
+                },
+            );
+        }
+    }
+    universe.add_ship(
+        MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
+        left(0.0, 20.0),
+        "Builder",
+        ShipBehaviorSaveData::AutoConstruct,
+    );
+    universe.add_ship(
+        MOCK_TRANSPORT_SHIP_CONFIG_ID,
+        right(0.0, -200.0),
+        "Idler",
+        ShipBehaviorSaveData::HoldPosition,
+    );
+
+    let mut app = universe.build();
+    app.insert_resource(LocalPlayerFaction {
+        faction_id: faction,
+    });
+    app
+}
+
+fn task_name(task: &TaskSaveData) -> String {
+    let text = format!("{task:?}");
+    text.split([' ', '{']).next().unwrap().to_string()
+}
+
+/// Remembers which special cases have been part of a snapshot, otherwise this test wouldn't be worth much.
+fn collect_encountered_cases(data: &UniverseSaveData, cases: &mut HashSet<String>) {
+    let mut add = |condition: bool, name: &str| {
+        if condition {
+            cases.insert(name.to_string());
+        }
+    };
+
+    for ship in &data.ships {
+        if let Some(task) = &ship.active_task {
+            add(true, &format!("active {}", task_name(task)));
+        }
+        add(ship.docked_at.is_some(), "docked ship");
+        add(!ship.inventory.items.is_empty(), "cargo");
+        add(
+            matches!(
+                ship.active_task,
+                Some(TaskSaveData::UseGate {
+                    traversal_state: GateTraversalSaveData::TraversingLine,
+                    ..
+                })
+            ),
+            "ship in between two gates",
+        );
+    }
+    for station in &data.stations {
+        add(!station.docking_bay.dock_queue.is_empty(), "dock queue");
+        add(!station.docking_bay.inbound.is_empty(), "inbound ship");
+        add(!station.docking_bay.outbound.is_empty(), "outbound ship");
+        if let Some(site) = &station.construction_site {
+            add(site.current_progress > 0.0, "construction progress");
+            add(!site.inventory.items.is_empty(), "construction materials");
+        }
+        for module in station.production_modules.iter().flat_map(|x| &x.modules) {
+            add(!module.running_recipes.is_empty(), "running recipe");
+        }
+        for module in station.shipyard_modules.iter().flat_map(|x| &x.modules) {
+            add(!module.active.is_empty(), "ship under construction");
+        }
+    }
+    for sector in &data.sectors {
+        if let Some(asteroids) = &sector.features.asteroids {
+            add(
+                !asteroids.respawning_asteroids.is_empty(),
+                "respawning asteroid",
+            );
+            add(
+                asteroids
+                    .live_asteroids
+                    .iter()
+                    .any(|x| x.ore_current < x.ore_max),
+                "mined asteroid",
+            );
+        }
+        for celestial in sector
+            .features
+            .celestials
+            .iter()
+            .flat_map(|x| &x.celestials)
+        {
+            let queue = &celestial.interaction_queue;
+            add(queue.currently_interacting > 0, "harvested gas giant");
+            add(!queue.waiting.is_empty(), "ship waiting at a gas giant");
+        }
+    }
+}
+
+/// Every iteration continues with the loaded universe, so things would also break if anything that's not part of the
+/// save data has been forgotten.
+#[test]
+fn nothing_changes_by_saving_and_loading() {
+    let mut app = create_busy_universe();
+    let mut cases = HashSet::new();
+
+    for i in 0..150 {
+        // The amount of ticks varies, so we don't always end up at the same point of recurring events.
+        run_ticks(&mut app, 1 + i * 7 % 60);
+
+        let expected = create_snapshot(app.world_mut());
+        collect_encountered_cases(&expected, &mut cases);
+        let actual = load(&mut app, expected.clone());
+        assert_equal(expected, actual, &format!("iteration {i}"));
+    }
+
+    let mut cases: Vec<_> = cases.into_iter().collect();
+    cases.sort();
+    let expected_cases = [
+        "active AwaitingSignal",
+        "active Construct",
+        "active DockAtEntity",
+        "active ExchangeWares",
+        "active HarvestGas",
+        "active MineAsteroid",
+        "active MoveToEntity",
+        "active RequestAccess",
+        "active Undock",
+        "active UseGate",
+        "cargo",
+        "construction materials",
+        "construction progress",
+        "dock queue",
+        "docked ship",
+        "harvested gas giant",
+        "inbound ship",
+        "mined asteroid",
+        "outbound ship",
+        "respawning asteroid",
+        "running recipe",
+        "ship in between two gates",
+        "ship under construction",
+    ];
+    let missing: Vec<_> = expected_cases
+        .iter()
+        .filter(|x| !cases.iter().any(|y| y == *x))
+        .collect();
+    assert!(missing.is_empty(), "{missing:?} never happened: {cases:?}");
+    assert!(
+        count::<bevy::prelude::With<Ship>>(&mut app) > 15 * 4 + 2,
+        "The shipyard should have built something"
+    );
+}
+
+/// Signals are sent during one tick and received in the next one.
+/// Ships would wait for them until the end of time if they'd get lost in between.
+#[test]
+fn ships_do_not_miss_their_signals() {
+    let mut app = create_busy_universe();
+    let mut cases = HashSet::new();
+    let mut resent_signals = 0;
+
+    // The first ships arrive at the gas giant right away, and at the stations shortly afterwards.
+    for i in 0..400 {
+        run_ticks(&mut app, 1);
+        let expected = create_snapshot(app.world_mut());
+        collect_encountered_cases(&expected, &mut cases);
+        resent_signals += ships_with_pending_signals(&expected);
+        let actual = load(&mut app, expected.clone());
+        assert_equal(expected, actual, &format!("tick {i}"));
+    }
+    assert!(cases.contains("ship waiting at a gas giant"), "{cases:?}");
+    assert!(cases.contains("dock queue"), "{cases:?}");
+    assert!(resent_signals > 0);
+
+    // There might be new signals every tick, but nobody should have to wait for them.
+    run_until(&mut app, 100, "all signals to be received", |app| {
+        ships_with_pending_signals(&create_snapshot(app.world_mut())) == 0
+    });
+}
+
+/// The amount of ships which are waiting for a signal, even though it's already their turn.
+fn ships_with_pending_signals(data: &UniverseSaveData) -> usize {
+    let docking_bays = data
+        .stations
+        .iter()
+        .flat_map(|x| {
+            let site = x.construction_site.as_ref().map(|x| &x.docking_bay);
+            [Some(&x.docking_bay), site]
+        })
+        .flatten()
+        .flat_map(|x| x.dock_queue.iter().chain(&x.undock_queue));
+    let gas_giants = data
+        .sectors
+        .iter()
+        .flat_map(|x| &x.features.celestials)
+        .flat_map(|x| &x.celestials)
+        .flat_map(|x| &x.interaction_queue.waiting);
+    let waiting_ships: HashSet<_> = docking_bays.chain(gas_giants).collect();
+
+    data.ships
+        .iter()
+        .filter(|x| matches!(x.active_task, Some(TaskSaveData::AwaitingSignal { .. })))
+        .filter(|x| !waiting_ships.contains(&x.id))
+        .count()
+}
+
+/// These depend on the player, so ships would never do that on their own.
+#[test]
+fn commands_of_the_player_are_restored() {
+    let mut app = create_busy_universe();
+    let ship = find_by_name(&mut app, "Idler");
+    let left_sector = find_sector(&mut app, LEFT_SECTOR);
+    let right_sector = find_sector(&mut app, RIGHT_SECTOR);
+    let station = find_by_name(&mut app, "Trader");
+
+    use common::events::task_events::TaskInsertionMode::Append;
+    use common::types::ship_tasks::{DockAtEntity, MoveToSector};
+    // Different kinds of commands are only executed in order if they are sent during different ticks
+    let target = move_to(&app, right_sector, Vec2::new(100.0, -150.0));
+    command(&mut app, ship, target, Append);
+    run_ticks(&mut app, 1);
+    let to_other_sector = MoveToSector {
+        sector: left_sector.into(),
+    };
+    command(&mut app, ship, to_other_sector, Append);
+    run_ticks(&mut app, 1);
+    let target = move_to(&app, left_sector, Vec2::new(20.0, -200.0));
+    command(&mut app, ship, target, Append);
+    run_ticks(&mut app, 1);
+    let dock = DockAtEntity {
+        target: common::types::entity_wrappers::TypedEntity::Station(station.into()),
+    };
+    command(&mut app, ship, dock, Append);
+    run_ticks(&mut app, 1);
+
+    let snapshot = create_snapshot(app.world_mut());
+    let idler = snapshot.ships.iter().find(|x| x.name == "Idler").unwrap();
+    assert!(matches!(
+        idler.active_task,
+        Some(TaskSaveData::MoveToPosition { .. })
+    ));
+    assert!(idler.queued_tasks.len() >= 3, "{:?}", idler.queued_tasks);
+
+    let actual = load(&mut app, snapshot.clone());
+    assert_equal(snapshot, actual, "player commands");
+
+    let ship = find_by_name(&mut app, "Idler");
+    run_until(&mut app, 5000, "everything to be done", |app| {
+        is_idle(app, ship)
+    });
+    assert!(
+        app.world()
+            .get::<common::components::IsDocked>(ship)
+            .is_some()
+    );
+}
+
+/// Things might be destroyed whilst ships are still on their way towards them.
+#[test]
+fn ships_with_destroyed_targets_can_be_saved() {
+    let mut app = create_busy_universe();
+    run_ticks(&mut app, 400);
+    for name in ["Trader", "Forge"] {
+        let station = find_by_name(&mut app, name);
+        if let Some(site) = get::<Station>(&app, station).construction_site {
+            app.world_mut()
+                .entity_mut(bevy::prelude::Entity::from(site))
+                .despawn();
+            app.world_mut()
+                .resource_mut::<common::types::entity_id_map::ConstructionSiteIdMap>()
+                .remove_by_entity(&site);
+        }
+        app.world_mut().entity_mut(station).despawn();
+        app.world_mut()
+            .resource_mut::<common::types::entity_id_map::StationIdMap>()
+            .remove_by_entity(&station.into());
+    }
+
+    let snapshot = create_snapshot(app.world_mut());
+    let actual = load(&mut app, snapshot.clone());
+    assert_equal(snapshot, actual, "destroyed stations");
+    run_ticks(&mut app, 500);
+}
+
+/// Prices and storage limits of manual orders can be changed, and there's no way to derive them from anything else.
+#[test]
+fn manual_orders_are_restored() {
+    let mut app = create_busy_universe();
+    let mut snapshot = create_snapshot(app.world_mut());
+
+    let trader = snapshot
+        .stations
+        .iter_mut()
+        .find(|x| x.name == "Trader")
+        .unwrap();
+    let buys = &mut trader.buy_orders.as_mut().unwrap().orders;
+    assert_eq!(2, buys.len());
+    buys[0].buy_up_to = Some(42);
+    buys[1].price_setting = Some(PriceSetting::Fixed(1337));
+    let sells = &mut trader.sell_orders.as_mut().unwrap().orders;
+    assert_eq!(3, sells.len());
+    sells[2].keep_at_least = Some(43);
+
+    let actual = load(&mut app, snapshot.clone());
+    assert_equal(snapshot, actual, "manual orders");
+}
+
+/// Every production run turns 5 ore into 13 metals, so this has to remain constant.
+fn total_iron_value(app: &mut App) -> u32 {
+    let running_recipes: usize = app
+        .world_mut()
+        .query::<&ProductionFacility>()
+        .iter(app.world())
+        .flat_map(|x| x.modules.values())
+        .map(|x| x.running_recipes.len())
+        .sum();
+
+    total_stored(app, IRON_ORE_ITEM_ID) * 13
+        + total_stored(app, REFINED_METALS_ITEM_ID) * 5
+        + running_recipes as u32 * 5 * 13
+}
+
+#[test]
+fn the_economy_keeps_running_after_loading() {
+    const SHIPS: usize = 20;
+    let mut universe = create_test_app();
+    universe.sectors.add(LEFT_SECTOR);
+    universe.sectors.add(RIGHT_SECTOR);
+    universe
+        .gate_pairs
+        .add(left(250.0, 0.0), right(-250.0, 0.0));
+    let faction = PersistentFactionId::next();
+    universe
+        .stations
+        .add(left(0.0, 150.0), "Mine", faction)
+        .with_sells(vec![IRON_ORE_ITEM_ID]);
+    universe
+        .stations
+        .add(right(0.0, 150.0), "Forge", faction)
+        .with_production(
+            5,
+            REFINED_METALS_PRODUCTION_MODULE_ID,
+            REFINED_METALS_RECIPE_ID,
+        );
+    universe
+        .stations
+        .add(left(0.0, -150.0), "Consumer", faction)
+        .with_buys(vec![REFINED_METALS_ITEM_ID]);
+    for i in 0..SHIPS {
+        universe.add_ship(
+            MOCK_TRANSPORT_SHIP_CONFIG_ID,
+            left(i as f32 * 10.0, 0.0),
+            &format!("Ship {i}"),
+            ShipBehaviorSaveData::AutoTrade,
+        );
+    }
+
+    let mut app = universe.build();
+    let expected = total_iron_value(&mut app);
+    let consumer = find_by_name(&mut app, "Consumer");
+    let stock_before = stored(&app, consumer, REFINED_METALS_ITEM_ID);
+
+    for _ in 0..100 {
+        run_ticks(&mut app, 37);
+        let snapshot = create_snapshot(app.world_mut());
+        load(&mut app, snapshot);
+        assert_eq!(expected, total_iron_value(&mut app));
+    }
+
+    let consumer = find_by_name(&mut app, "Consumer");
+    assert!(stored(&app, consumer, REFINED_METALS_ITEM_ID) > stock_before);
+
+    // Nothing may be left behind once all ships are done
+    for mut behavior in app
+        .world_mut()
+        .query::<&mut common::components::ship_behavior::ShipBehavior<
+            common::types::ship_behaviors::AutoTradeBehavior,
+        >>()
+        .iter_mut(app.world_mut())
+    {
+        behavior.next_idle_update = SimulationTimestamp::from(u64::MAX);
+    }
+    let ships: Vec<_> = (0..SHIPS)
+        .map(|i| find_by_name(&mut app, &format!("Ship {i}")))
+        .collect();
+    run_until(&mut app, 10_000, "all ships to be done", |app| {
+        ships.iter().all(|x| is_idle(app, *x))
+    });
+    for item in [IRON_ORE_ITEM_ID, REFINED_METALS_ITEM_ID] {
+        assert_eq!(0, total_planned(&mut app, item));
+    }
+    for bay in app.world_mut().query::<&DockingBay>().iter(app.world()) {
+        assert_eq!(0, bay.dock_queue().count() + bay.undock_queue().count());
+        assert!(bay.inbound_ships().is_empty() && bay.outbound_ships().is_empty());
+    }
+    assert!(count::<bevy::prelude::With<Inventory>>(&mut app) >= SHIPS + 3);
+}
+
+/// Will be deleted as soon as the test is done.
+struct TestFile(PathBuf);
+
+impl TestFile {
+    fn new(name: &str) -> Self {
+        let directory = format!("rusty_space_{name}_{}", std::process::id());
+        Self(std::env::temp_dir().join(directory).join("save.ron"))
+    }
+}
+
+impl Drop for TestFile {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(self.0.parent().unwrap());
+    }
+}
+
+fn status(app: &App) -> &SaveFileStatus {
+    app.world().resource::<SaveFileStatus>()
+}
+
+fn wait_until_idle(app: &mut App) {
+    // The simulation keeps on running, so it's impossible to know how many ticks this will take.
+    let start = std::time::Instant::now();
+    while status(app).is_busy() {
+        assert!(start.elapsed().as_secs() < 60, "That's taking way too long");
+        app.update();
+    }
+}
+
+#[test]
+fn universes_are_saved_and_loaded_in_the_background() {
+    let file = TestFile::new("background");
+    let mut app = create_busy_universe();
+    run_ticks(&mut app, 500);
+
+    app.world_mut()
+        .write_message(SaveFileRequest::Save(file.0.clone()));
+    app.update();
+    let expected = create_snapshot(app.world_mut());
+    assert!(!matches!(status(&app), SaveFileStatus::Idle));
+    wait_until_idle(&mut app);
+    assert!(matches!(status(&app), SaveFileStatus::Saved { .. }));
+
+    run_ticks(&mut app, 100);
+    app.world_mut().remove_resource::<SnapshotAfterLoading>();
+    app.world_mut()
+        .write_message(SaveFileRequest::Load(file.0.clone()));
+    app.update();
+    wait_until_idle(&mut app);
+    assert!(matches!(status(&app), SaveFileStatus::Loaded));
+
+    let actual = wait_for_loaded_universe(&mut app);
+    assert_equal(expected, actual, "save file");
+}
+
+#[test]
+fn failing_to_load_a_file_does_not_affect_the_current_universe() {
+    let file = TestFile::new("missing");
+    let mut app = create_busy_universe();
+    app.world_mut()
+        .write_message(SaveFileRequest::Load(file.0.clone()));
+    app.update();
+    wait_until_idle(&mut app);
+
+    assert!(matches!(status(&app), SaveFileStatus::Failed(_)));
+    let tick = app.world().resource::<SimulationTime>().tick();
+    run_ticks(&mut app, 10);
+    assert!(is_in_game(&app));
+    assert_eq!(tick + 10, app.world().resource::<SimulationTime>().tick());
+}
+
+#[test]
+fn closing_the_game_waits_for_the_file_to_be_written() {
+    let file = TestFile::new("exit");
+    let mut app = create_busy_universe();
+    app.world_mut()
+        .write_message(SaveFileRequest::Save(file.0.clone()));
+    app.world_mut().write_message(AppExit::Success);
+    app.update();
+
+    assert!(matches!(status(&app), SaveFileStatus::Saved { .. }));
+    assert!(persistence::save_file::read(&file.0).is_ok());
+}

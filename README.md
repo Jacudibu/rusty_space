@@ -11,6 +11,9 @@ Right now things are still very Work-in-Progressy. I'll be more open to contribu
 `cargo run` starts a small test universe. Its size can be configured, `cargo run -- --help` lists all available settings.
 Use `cargo run --release -- --stress-test` to see how well your machine copes with 200.000 trade ships.
 
+Press F5 to save, and F9 to load. There's only a single save file for now, which is located at `saves/quicksave.ron`.
+Save files only work with the version of the game that created them.
+
 Items, recipes, modules and ships are defined in [assets/data](assets/data).
 
 ## Crate overview
@@ -31,10 +34,10 @@ flowchart BT
     universe_builder --> entity_spawners
     universe_loader --> entity_spawners
     simulation --> entity_spawners
-
+    universe_saver --> universe_loader
 
     main --> universe_builder
-    main --> universe_loader
+    main --> universe_saver
     main --> simulation
     main --> ship_ai
     main --> ship_user_controller

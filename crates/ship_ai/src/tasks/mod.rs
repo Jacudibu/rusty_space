@@ -11,7 +11,6 @@ mod request_access;
 mod undock;
 mod use_gate;
 
-use crate::task_kind_extension::TaskKindExtInternal;
 use bevy::ecs::system::EntityCommands;
 use bevy::math::Vec2;
 use bevy::prelude::{Entity, Query};

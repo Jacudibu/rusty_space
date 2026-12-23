@@ -39,6 +39,8 @@ pub struct StationSpawnData {
     pub construction_site: Option<ConstructionSiteSpawnData>,
     /// The storage capacity of this station.
     pub inventory_size: u32,
+    /// What's already stored in this station. If there's nothing specified, it will be filled with some mock data.
+    pub inventory: Option<Vec<(ItemId, u32)>>,
     /// What this station should trade. If there's nothing specified, that depends on the modules it consists of.
     pub manual_trades: Option<StockPlan>,
     /// Production data for this Station.
@@ -65,6 +67,7 @@ impl StationSpawnData {
             sector_position,
             construction_site: construction_site.into(),
             inventory_size,
+            inventory: Default::default(),
             manual_trades: Default::default(),
             production: Default::default(),
             shipyard: Default::default(),
@@ -97,17 +100,40 @@ impl ConstructionSiteSpawnData {
         modules: &ConstructableModules,
         item_manifest: &ItemManifest,
     ) -> Self {
+        let next_construction_step = build_order
+            .first()
+            .and_then(|x| modules.get(x))
+            .map_or(0, |x| x.next_step_at_progress(current_progress));
+
+        Self::at_construction_step(
+            PersistentConstructionSiteId::next(),
+            build_order,
+            current_progress,
+            next_construction_step,
+            modules,
+            item_manifest,
+        )
+    }
+
+    /// Same as [Self::new] for construction sites which have already consumed the materials for some steps.
+    pub fn at_construction_step(
+        id: PersistentConstructionSiteId,
+        build_order: Vec<ConstructableModuleId>,
+        current_progress: f32,
+        next_construction_step: usize,
+        modules: &ConstructableModules,
+        item_manifest: &ItemManifest,
+    ) -> Self {
         debug_assert!(
             build_order.is_empty().not(),
             "New ConstructionSite build_order should never be empty!"
         );
 
-        let (next_construction_step, progress_until_next_step) = build_order
+        let progress_until_next_step = build_order
             .first()
             .and_then(|x| modules.get(x))
-            .map_or((0, 0.0), |x| {
-                let step = x.next_step_at_progress(current_progress);
-                (step, x.progress_required_for_step(step))
+            .map_or(0.0, |x| {
+                x.progress_required_for_step(next_construction_step)
             });
 
         let buys = create_buy_orders_for_remaining_materials(
@@ -118,7 +144,7 @@ impl ConstructionSiteSpawnData {
         );
 
         Self {
-            id: PersistentConstructionSiteId::next(),
+            id,
             build_order,
             current_progress,
             buys,
@@ -276,8 +302,13 @@ pub fn spawn_station(
 
     let mut inventory = Inventory::new(data.inventory_size);
 
-    // TODO: Remove mock data
-    for (item, amount) in stock_plan.mock_stock(data.inventory_size, &stock_planner.items) {
+    let stock = data.inventory.unwrap_or_else(|| {
+        // TODO: Remove mock data
+        stock_plan
+            .mock_stock(data.inventory_size, &stock_planner.items)
+            .collect()
+    });
+    for (item, amount) in stock {
         inventory.add_item(item, amount, &stock_planner.items);
     }
 

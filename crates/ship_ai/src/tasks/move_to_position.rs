@@ -1,12 +1,12 @@
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::tasks::move_to_entity::{MovementTarget, move_ship};
-use crate::utility::ship_task::ShipTask;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
 use bevy::math::Vec2;
 use bevy::prelude::{Entity, Query, Res, Time};
 use common::components::Engine;
+use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
 use common::constants::BevyResult;
 use common::events::task_events::InsertTaskIntoQueueCommand;

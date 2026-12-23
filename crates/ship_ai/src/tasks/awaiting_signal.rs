@@ -1,11 +1,11 @@
 use crate::task_lifecycle::TaskLifecycle;
-use crate::utility::ship_task::ShipTask;
 use crate::utility::task_result::TaskResult;
 use bevy::ecs::entity::EntityHashSet;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, MessageReader, MessageWriter, Query};
 use common::components::DockingBay;
 use common::components::interaction_queue::InteractionQueue;
+use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::constants;
 use common::constants::BevyResult;

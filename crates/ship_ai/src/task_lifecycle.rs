@@ -2,7 +2,6 @@ use crate::task_cancellation::AbortTasksRequest;
 use crate::task_creation;
 use crate::task_plan::TaskPlan;
 use crate::tasks::apply_next_task;
-use crate::utility::ship_task::ShipTask;
 use crate::utility::task_result::TaskResult;
 use bevy::app::App;
 use bevy::ecs::entity::EntityHashSet;
@@ -11,6 +10,7 @@ use bevy::prelude::{
     BevyError, Commands, FixedUpdate, IntoScheduleConfigs, MessageReader, MessageWriter, Query,
     Vec2, on_message, warn,
 };
+use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::constants::BevyResult;

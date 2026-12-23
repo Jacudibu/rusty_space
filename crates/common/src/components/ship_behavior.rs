@@ -14,11 +14,11 @@ pub struct ShipBehavior<T: ShipBehaviorData> {
 }
 
 impl<T: ShipBehaviorData> ShipBehavior<T> {
-    pub fn new(data: T) -> Self {
+    /// Use [SimulationTimestamp::MIN] to force an update during the next tick.
+    pub fn new(data: T, next_idle_update: SimulationTimestamp) -> Self {
         Self {
             data,
-            // Forces an update during the next tick.
-            next_idle_update: SimulationTimestamp::MIN,
+            next_idle_update,
         }
     }
 }

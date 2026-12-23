@@ -1,8 +1,8 @@
 use crate::task_lifecycle::TaskLifecycle;
-use crate::utility::ship_task::ShipTask;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Commands, CubicCurve, Entity, Query, Res, Time, Vec2, With};
+use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::{Gate, InSector, Sector};
 use common::constants::BevyResult;

@@ -23,6 +23,7 @@ pub(crate) fn display_loading_information(
         LoadingState::Gates => get_text("Gates", gates.data.len() * 2, counts.gate_count * 2),
         LoadingState::Stations => get_text("Stations", stations.data.len(), counts.station_count),
         LoadingState::Ships => get_text("Ships", ships.data.len(), counts.ship_count),
+        LoadingState::References => "Restoring Tasks".to_string(),
         LoadingState::Done => "Done!".to_string(),
     };
 

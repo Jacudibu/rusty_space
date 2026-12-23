@@ -1,6 +1,8 @@
 use crate::production::production_kind::ProductionKind;
 use crate::production::production_started_event::ProductionStartedEvent;
-use bevy::prelude::{Entity, Resource};
+use bevy::prelude::{Entity, Query, ResMut, Resource};
+use common::components::production_facility::ProductionFacility;
+use common::components::shipyard::Shipyard;
 use common::simulation_time::SimulationTimestamp;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
@@ -32,6 +34,39 @@ impl GlobalProductionState {
     pub fn pop(&mut self) -> Option<SingleProductionState> {
         self.elements.pop()
     }
+}
+
+/// None of this is part of the save data, as every producer already knows what it's working on.
+pub fn rebuild_production_state(
+    mut state: ResMut<GlobalProductionState>,
+    facilities: Query<(Entity, &ProductionFacility)>,
+    shipyards: Query<(Entity, &Shipyard)>,
+) {
+    let items = facilities.iter().flat_map(|(entity, facility)| {
+        facility.modules.iter().flat_map(move |(id, module)| {
+            module
+                .running_recipes
+                .iter()
+                .map(move |x| (entity, ProductionKind::Item(*id), x.finished_at))
+        })
+    });
+    let ships = shipyards.iter().flat_map(|(entity, shipyard)| {
+        shipyard.modules.iter().flat_map(move |(id, module)| {
+            module
+                .active
+                .iter()
+                .map(move |x| (entity, ProductionKind::Shipyard(*id), x.finished_at))
+        })
+    });
+
+    state.elements = items
+        .chain(ships)
+        .map(|(entity, kind, finished_at)| SingleProductionState {
+            entity,
+            kind,
+            finished_at,
+        })
+        .collect();
 }
 
 #[derive(Eq, PartialEq)]

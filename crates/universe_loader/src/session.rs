@@ -1,0 +1,108 @@
+use bevy::color::{ColorToComponents, Srgba};
+use bevy::prelude::{
+    Commands, Entity, Name, NextState, Or, Query, Res, ResMut, Time, Virtual, With, World,
+};
+use common::components::celestials::Celestial;
+use common::components::{
+    Asteroid, ConstructionSite, Faction, Gate, GateConnection, LocalPlayerFaction, Player, Sector,
+    Ship, Station,
+};
+use common::simulation_time::SimulationTime;
+use common::states::ApplicationState;
+use common::types::entity_id_map::{FactionIdMap, PlayerIdMap};
+use persistence::data::{SaveDataCollection, SessionSaveData, UniverseSaveData};
+
+/// Leaves the current universe and starts to load another one, which is going to take a couple of frames.
+/// Once that's done, we'll be back in [ApplicationState::InGame].
+///
+/// Only call this whilst being in-game.
+pub fn load_universe(world: &mut World, data: UniverseSaveData) {
+    fn insert_collection<T: Send + Sync + 'static>(world: &mut World, mut data: Vec<T>) {
+        // Loading always starts with the last element
+        data.reverse();
+        world.insert_resource(SaveDataCollection { data });
+    }
+
+    world.insert_resource(data.session);
+    insert_collection(world, data.sectors);
+    insert_collection(world, data.gate_pairs);
+    insert_collection(world, data.stations);
+    insert_collection(world, data.ships);
+
+    world
+        .resource_mut::<NextState<ApplicationState>>()
+        .set(ApplicationState::LoadingUniverse);
+}
+
+/// Despawns everything that's going to be spawned again whilst loading a universe.
+#[allow(clippy::type_complexity)]
+pub(crate) fn unload_universe(
+    mut commands: Commands,
+    entities: Query<
+        Entity,
+        Or<(
+            With<Asteroid>,
+            With<Celestial>,
+            With<ConstructionSite>,
+            With<Faction>,
+            With<Gate>,
+            With<GateConnection>,
+            With<Player>,
+            With<Sector>,
+            With<Ship>,
+            With<Station>,
+        )>,
+    >,
+    mut time: ResMut<Time<Virtual>>,
+) {
+    for entity in &entities {
+        commands.entity(entity).despawn();
+    }
+
+    // The next universe always starts unpaused
+    time.unpause();
+}
+
+/// There's no session data when starting a new universe, in which case all of this has already been set up.
+pub(crate) fn restore_session(mut commands: Commands, session: Option<Res<SessionSaveData>>) {
+    let Some(session) = session else {
+        return;
+    };
+
+    session.next_ids.restore();
+    commands.insert_resource(SimulationTime::restore(
+        session.simulation_time,
+        session.tick,
+    ));
+
+    if let Some(faction_id) = session.local_player_faction {
+        commands.insert_resource(LocalPlayerFaction { faction_id });
+    }
+
+    let mut faction_id_map = FactionIdMap::default();
+    for data in &session.factions {
+        let entity = commands
+            .spawn((
+                Name::new(data.name.clone()),
+                Faction {
+                    faction_id: data.id,
+                    players: data.players.clone(),
+                    faction_color: Srgba::from_f32_array(data.color).into(),
+                },
+            ))
+            .id();
+        faction_id_map.insert(data.id, entity.into());
+    }
+    commands.insert_resource(faction_id_map);
+
+    let mut player_id_map = PlayerIdMap::default();
+    for data in &session.players {
+        let entity = commands
+            .spawn((Name::new(data.name.clone()), Player { player_id: data.id }))
+            .id();
+        player_id_map.insert(data.id, entity.into());
+    }
+    commands.insert_resource(player_id_map);
+
+    commands.remove_resource::<SessionSaveData>();
+}

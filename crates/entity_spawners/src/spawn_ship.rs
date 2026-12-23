@@ -7,6 +7,7 @@ use common::components::{
 };
 use common::constants;
 use common::session_data::ShipConfiguration;
+use common::simulation_time::SimulationTimestamp;
 use common::simulation_transform::SimulationScale;
 use common::simulation_transform::SimulationTransform;
 use common::types::behavior_builder::BehaviorBuilder;
@@ -44,10 +45,11 @@ pub fn spawn_ship(
     rotation: f32,
     velocity: ShipVelocity,
     behavior: BehaviorBuilder,
+    next_idle_update: SimulationTimestamp,
     ship_id_map: &mut ShipIdMap,
     ship_configuration: &ShipConfiguration,
     faction: PersistentFactionId,
-) {
+) -> ShipEntity {
     let mut sector_data = sector_query.get_mut(sector.into()).unwrap();
     let simulation_transform =
         SimulationTransform::new(sector_data.world_pos + position, Rot2::radians(rotation));
@@ -84,7 +86,8 @@ pub fn spawn_ship(
     let entity = entity_commands.id();
 
     ship_id_map.insert(id, ShipEntity::from(entity));
-    behavior.build_and_add_default_component(commands.entity(entity));
+    behavior.build_and_add_component(commands.entity(entity), next_idle_update);
 
     sector_data.add_ship(commands, sector, ShipEntity::from(entity));
+    ShipEntity::from(entity)
 }

@@ -15,7 +15,7 @@ use common::components::celestials::{Celestial, Planet, Star};
 use common::components::{
     ConstantOrbit, Gate, LocalPlayerFaction, Sector, SectorWithCelestials, Station,
 };
-use common::states::MouseCursorOverUiState;
+use common::states::{ApplicationState, MouseCursorOverUiState};
 use common::stock_planner::StockPlanner;
 use common::types::entity_id_map::{ConstructionSiteIdMap, StationIdMap};
 use common::types::map_layout::MapLayout;
@@ -62,7 +62,8 @@ impl Plugin for ConstructionSitePlacementPlugin {
                         .run_if(is_anything_planned),
                 )
                     .run_if(in_state(ConstructionMode::On)),
-            ),
+            )
+                .run_if(in_state(ApplicationState::InGame)),
         );
     }
 }

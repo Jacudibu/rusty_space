@@ -1,0 +1,744 @@
+use bevy::color::ColorToComponents;
+use bevy::ecs::system::SystemParam;
+use bevy::math::Vec2;
+use bevy::platform::collections::HashSet;
+use bevy::prelude::{Color, Entity, EntityRef, Has, Name, Query, Res, With, World};
+use common::components::celestials::{Celestial, GasGiant, Star};
+use common::components::constant_velocity::ConstantVelocity;
+use common::components::interaction_queue::InteractionQueue;
+use common::components::production_facility::{ProductionFacility, ProductionModule};
+use common::components::ship_behavior::ShipBehavior;
+use common::components::ship_velocity::ShipVelocity;
+use common::components::shipyard::Shipyard;
+use common::components::task_kind::TaskKind;
+use common::components::task_queue::TaskQueue;
+use common::components::{
+    Asteroid, AutomaticTradeOrders, ConstantOrbit, ConstructionSite, DockingBay, Faction, Gate,
+    GateConnection, InSector, IsDocked, LocalPlayerFaction, Owner, Player, RespawningAsteroidData,
+    Sector, SectorWithAsteroids, SectorWithCelestials, Ship, Station,
+};
+use common::simulation_time::{SimulationTime, SimulationTimestamp};
+use common::simulation_transform::{SimulationScale, SimulationTransform};
+use common::types::auto_mine_state::AutoMineState;
+use common::types::entity_id_map::AllEntityIdMaps;
+use common::types::entity_wrappers::{
+    AsteroidEntity, GateEntity, SectorEntity, ShipEntity, TypedEntity,
+};
+use common::types::gate_traversal_state::GateTraversalState;
+use common::types::local_hex_position::LocalHexPosition;
+use common::types::persistent_entity_id::{
+    ComponentWithPersistentId, NextPersistentIds, PersistentAsteroidId, PersistentEntityId,
+    PersistentGateId, PersistentShipId,
+};
+use common::types::ship_behaviors::{
+    AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior, AutoTradeBehavior,
+    HoldPositionBehavior,
+};
+use common::types::ship_tasks::RequestAccessGoal;
+use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders, TradeOrder};
+use hexx::Hex;
+use persistence::data::*;
+
+/// Copies everything that's required to restore this universe later on.
+///
+/// Needs to be called in between two ticks: Halfway through one of them, there might be messages which still need to be
+/// processed, and those aren't part of the result.
+pub fn create_snapshot(world: &mut World) -> UniverseSaveData {
+    match world.run_system_cached(collect) {
+        Ok(snapshot) => snapshot,
+        Err(error) => panic!("Unable to create a snapshot: {error:?}"),
+    }
+}
+
+fn collect(
+    session: SessionParams,
+    sectors: SectorParams,
+    stations: StationParams,
+    ships: ShipParams,
+    positions: Positions,
+    ids: AllEntityIdMaps,
+) -> UniverseSaveData {
+    // The order of entities is random, sorting them makes sure that the same universe always results in the same file.
+    let sector_data = sectors.collect_sectors(&positions, &ids);
+    let targets = Targets::new(&ids, &sector_data);
+    UniverseSaveData {
+        session: session.collect(),
+        sectors: sector_data,
+        gate_pairs: sectors.collect_gate_pairs(&positions),
+        stations: stations.collect(&positions, &ids),
+        ships: ships.collect(&positions, &targets),
+    }
+}
+
+/// Finds the ids of everything ships are interacting with.
+struct Targets<'a, 'w> {
+    ids: &'a AllEntityIdMaps<'w>,
+    /// Doesn't contain any asteroids which are fading out. These still exist for a moment, but won't be saved.
+    asteroids: HashSet<PersistentAsteroidId>,
+}
+
+impl<'a, 'w> Targets<'a, 'w> {
+    fn new(ids: &'a AllEntityIdMaps<'w>, sectors: &[SectorSaveData]) -> Self {
+        Self {
+            ids,
+            asteroids: sectors
+                .iter()
+                .filter_map(|x| x.features.asteroids.as_ref())
+                .flat_map(|x| &x.live_asteroids)
+                .map(|x| x.id)
+                .collect(),
+        }
+    }
+
+    fn get_id(&self, entity: &TypedEntity) -> Option<PersistentEntityId> {
+        match entity {
+            TypedEntity::Asteroid(asteroid) => self.get_asteroid_id(asteroid).map(Into::into),
+            _ => self.ids.get_id(entity),
+        }
+    }
+
+    fn get_asteroid_id(&self, asteroid: &AsteroidEntity) -> Option<PersistentAsteroidId> {
+        let id = self.ids.asteroids.get_id(asteroid)?;
+        self.asteroids.contains(id).then_some(*id)
+    }
+}
+
+/// Resolves positions relative to the sector something is in.
+#[derive(SystemParam)]
+struct Positions<'w, 's> {
+    sectors: Query<'w, 's, &'static Sector>,
+    #[allow(clippy::type_complexity)]
+    entities: Query<
+        'w,
+        's,
+        (
+            &'static SimulationTransform,
+            Option<&'static ConstantOrbit>,
+            &'static InSector,
+        ),
+    >,
+}
+
+impl Positions<'_, '_> {
+    fn get(&self, entity: impl Into<Entity>) -> LocalHexPosition {
+        let (transform, orbit, in_sector) = self
+            .entities
+            .get(entity.into())
+            .expect("Everything should be inside a sector");
+
+        match orbit {
+            // The transform is only an approximation of this.
+            Some(orbit) => LocalHexPosition::new(
+                self.coordinate(in_sector.sector),
+                orbit.polar_coordinates.to_cartesian(),
+            ),
+            None => self.relative_to(in_sector.sector, transform.translation),
+        }
+    }
+
+    fn relative_to(&self, sector: SectorEntity, global_position: Vec2) -> LocalHexPosition {
+        let sector = self.sector(sector);
+        LocalHexPosition::new(sector.coordinate, global_position - sector.world_pos)
+    }
+
+    fn coordinate(&self, sector: SectorEntity) -> Hex {
+        self.sector(sector).coordinate
+    }
+
+    fn sector(&self, sector: SectorEntity) -> &Sector {
+        self.sectors
+            .get(sector.into())
+            .expect("Sectors should never disappear")
+    }
+}
+
+#[derive(SystemParam)]
+struct SessionParams<'w, 's> {
+    simulation_time: Res<'w, SimulationTime>,
+    local_player_faction: Option<Res<'w, LocalPlayerFaction>>,
+    factions: Query<'w, 's, (&'static Faction, &'static Name)>,
+    players: Query<'w, 's, (&'static Player, &'static Name)>,
+}
+
+impl SessionParams<'_, '_> {
+    fn collect(&self) -> SessionSaveData {
+        let mut factions: Vec<_> = self
+            .factions
+            .iter()
+            .map(|(faction, name)| FactionSaveData {
+                id: faction.faction_id,
+                name: name.to_string(),
+                players: faction.players.clone(),
+                color: color_to_array(faction.faction_color),
+            })
+            .collect();
+        factions.sort_by_key(|x| x.id);
+
+        let mut players: Vec<_> = self
+            .players
+            .iter()
+            .map(|(player, name)| PlayerSaveData {
+                id: player.player_id,
+                name: name.to_string(),
+            })
+            .collect();
+        players.sort_by_key(|x| x.id);
+
+        SessionSaveData {
+            simulation_time: self.simulation_time.total(),
+            tick: self.simulation_time.tick(),
+            next_ids: NextPersistentIds::current(),
+            factions,
+            players,
+            local_player_faction: self.local_player_faction.as_ref().map(|x| x.faction_id),
+        }
+    }
+}
+
+fn color_to_array(color: Color) -> [f32; 4] {
+    color.to_srgba().to_f32_array()
+}
+
+#[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
+struct SectorParams<'w, 's> {
+    sectors: Query<
+        'w,
+        's,
+        (
+            &'static Sector,
+            Option<&'static Owner>,
+            Option<&'static SectorWithAsteroids>,
+            Option<&'static SectorWithCelestials>,
+        ),
+    >,
+    asteroids: Query<
+        'w,
+        's,
+        (
+            &'static Asteroid,
+            &'static SimulationTransform,
+            &'static ConstantVelocity,
+        ),
+    >,
+    celestials: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static Celestial,
+            &'static Name,
+            Has<Star>,
+            Option<&'static GasGiant>,
+            Option<&'static InteractionQueue>,
+        ),
+    >,
+    gates: Query<'w, 's, &'static Gate>,
+    gate_connections: Query<'w, 's, &'static GateConnection>,
+}
+
+impl SectorParams<'_, '_> {
+    fn collect_sectors(&self, positions: &Positions, ids: &AllEntityIdMaps) -> Vec<SectorSaveData> {
+        let mut result: Vec<_> = self
+            .sectors
+            .iter()
+            .map(|(sector, owner, asteroids, celestials)| SectorSaveData {
+                coordinate: sector.coordinate,
+                owner: owner.map(|x| x.faction_id),
+                features: SectorFeatureSaveData {
+                    asteroids: asteroids.map(|x| self.collect_asteroids(x)),
+                    celestials: celestials.map(|x| self.collect_celestials(x, positions, ids)),
+                },
+            })
+            .collect();
+        result.sort_by_key(|x| (x.coordinate.x, x.coordinate.y));
+        result
+    }
+
+    fn collect_asteroids(&self, sector: &SectorWithAsteroids) -> SectorAsteroidSaveData {
+        // Asteroids which are fading out right now aren't part of this anymore, and already count as respawning.
+        let mut live_asteroids: Vec<_> = sector
+            .asteroids
+            .values()
+            .flatten()
+            .filter_map(|x| self.asteroids.get(x.into()).ok())
+            .map(|(asteroid, transform, velocity)| AsteroidSaveData {
+                id: asteroid.id(),
+                manifest_id: asteroid.manifest_id(),
+                ore_item_id: asteroid.ore_item_id,
+                ore_current: asteroid.ore_remaining,
+                ore_max: asteroid.ore_max,
+                position: transform.translation,
+                rotation: transform.rotation.as_radians(),
+                velocity: velocity.velocity(),
+                angular_velocity: velocity.sprite_rotation(),
+                lifetime: asteroid.despawn_timestamp,
+            })
+            .collect();
+        live_asteroids.sort_by_key(|x| x.id);
+
+        let mut respawning_asteroids: Vec<_> = sector
+            .asteroid_respawns
+            .values()
+            .flatten()
+            .map(|x| collect_respawning_asteroid(&x.0))
+            .collect();
+        respawning_asteroids.sort_by_key(|x| x.id);
+
+        SectorAsteroidSaveData {
+            average_velocity: *sector.average_velocity(),
+            asteroid_materials: sector.asteroid_types().clone(),
+            live_asteroids,
+            respawning_asteroids,
+        }
+    }
+
+    fn collect_celestials(
+        &self,
+        sector: &SectorWithCelestials,
+        positions: &Positions,
+        ids: &AllEntityIdMaps,
+    ) -> SectorCelestialsSaveData {
+        let mut celestials: Vec<_> = sector
+            .stars
+            .iter()
+            .chain(&sector.planets)
+            .chain(&sector.gas_giants)
+            .filter_map(|x| self.celestials.get(x.into()).ok())
+            .map(|(entity, celestial, name, is_star, gas_giant, queue)| {
+                let kind = match gas_giant {
+                    Some(gas_giant) => CelestialKindSaveData::GasGiant {
+                        resources: gas_giant.resources.clone(),
+                    },
+                    None if is_star => CelestialKindSaveData::Star,
+                    None => CelestialKindSaveData::Terrestrial,
+                };
+
+                IndividualSectorCelestialSaveData {
+                    id: celestial.id,
+                    kind,
+                    name: name.to_string(),
+                    mass: celestial.mass,
+                    local_position: positions.get(entity).local_position,
+                    interaction_queue: queue.map_or(Default::default(), |x| {
+                        InteractionQueueSaveData {
+                            currently_interacting: x.currently_interacting(),
+                            waiting: collect_ship_ids(x.waiting_queue(), ids),
+                        }
+                    }),
+                }
+            })
+            .collect();
+        celestials.sort_by_key(|x| x.id);
+
+        SectorCelestialsSaveData {
+            center_mass: sector.center_mass,
+            celestials,
+        }
+    }
+
+    fn collect_gate_pairs(&self, positions: &Positions) -> Vec<GatePairSaveData> {
+        let mut result: Vec<_> = self
+            .gate_connections
+            .iter()
+            .map(|connection| GatePairSaveData {
+                from_id: self.gate_id(connection.from),
+                from_position: positions.get(connection.from),
+                to_id: self.gate_id(connection.to),
+                to_position: positions.get(connection.to),
+            })
+            .collect();
+        result.sort_by_key(|x| x.from_id);
+        result
+    }
+
+    fn gate_id(&self, gate: GateEntity) -> PersistentGateId {
+        self.gates
+            .get(gate.into())
+            .expect("Gates should never disappear")
+            .id()
+    }
+}
+
+fn collect_respawning_asteroid(data: &RespawningAsteroidData) -> AsteroidRespawnSaveData {
+    AsteroidRespawnSaveData {
+        id: data.id,
+        manifest_id: data.item_id,
+        ore_max: data.ore_max,
+        position: data.local_respawn_position,
+        velocity: data.velocity,
+        angular_velocity: data.angular_velocity,
+        timestamp: data.timestamp,
+    }
+}
+
+#[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
+struct StationParams<'w, 's> {
+    stations: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static Station,
+            &'static Name,
+            &'static Owner,
+            &'static Inventory,
+            &'static DockingBay,
+            (
+                Option<&'static ProductionFacility>,
+                Option<&'static Shipyard>,
+            ),
+            (&'static BuyOrders, &'static SellOrders),
+            Has<AutomaticTradeOrders>,
+        ),
+    >,
+    construction_sites: Query<
+        'w,
+        's,
+        (
+            &'static ConstructionSite,
+            &'static Inventory,
+            &'static DockingBay,
+        ),
+    >,
+}
+
+impl StationParams<'_, '_> {
+    fn collect(&self, positions: &Positions, ids: &AllEntityIdMaps) -> Vec<StationSaveData> {
+        let mut result: Vec<_> = self
+            .stations
+            .iter()
+            .map(
+                |(
+                    entity,
+                    station,
+                    name,
+                    owner,
+                    inventory,
+                    docking_bay,
+                    (production, shipyard),
+                    (buy_orders, sell_orders),
+                    has_automatic_orders,
+                )| StationSaveData {
+                    id: station.id,
+                    name: name.to_string(),
+                    owner: owner.faction_id,
+                    position: positions.get(entity),
+                    inventory_size: inventory.capacity(),
+                    inventory: Some(collect_inventory(inventory)),
+                    docking_bay: collect_docking_bay(docking_bay, ids),
+                    production_modules: production.map(collect_production),
+                    shipyard_modules: shipyard.map(collect_shipyard),
+                    buy_orders: (!has_automatic_orders).then(|| collect_buy_orders(buy_orders)),
+                    sell_orders: (!has_automatic_orders).then(|| collect_sell_orders(sell_orders)),
+                    construction_site: station
+                        .construction_site
+                        .and_then(|x| self.construction_sites.get(x.into()).ok())
+                        .map(|(site, inventory, docking_bay)| ConstructionSiteSaveData {
+                            id: site.id,
+                            queue: site.build_order.clone(),
+                            current_progress: site.current_build_progress,
+                            next_construction_step: Some(site.next_construction_step),
+                            inventory: collect_inventory(inventory),
+                            docking_bay: collect_docking_bay(docking_bay, ids),
+                        }),
+                },
+            )
+            .collect();
+        result.sort_by_key(|x| x.id);
+        result
+    }
+}
+
+fn collect_inventory(inventory: &Inventory) -> InventorySaveData {
+    let mut items: Vec<_> = inventory
+        .inventory()
+        .iter()
+        .filter(|(_, element)| element.current > 0)
+        .map(|(item, element)| (*item, element.current))
+        .collect();
+    items.sort();
+    InventorySaveData { items }
+}
+
+fn collect_docking_bay(docking_bay: &DockingBay, ids: &AllEntityIdMaps) -> DockingBaySaveData {
+    let sorted = |mut ships: Vec<PersistentShipId>| {
+        ships.sort();
+        ships
+    };
+
+    DockingBaySaveData {
+        dock_queue: collect_ship_ids(docking_bay.dock_queue(), ids),
+        undock_queue: collect_ship_ids(docking_bay.undock_queue(), ids),
+        inbound: sorted(collect_ship_ids(docking_bay.inbound_ships(), ids)),
+        outbound: sorted(collect_ship_ids(docking_bay.outbound_ships(), ids)),
+    }
+}
+
+fn collect_ship_ids<'a>(
+    ships: impl IntoIterator<Item = &'a ShipEntity>,
+    ids: &AllEntityIdMaps,
+) -> Vec<PersistentShipId> {
+    ships
+        .into_iter()
+        .filter_map(|x| ids.ships.get_id(x))
+        .copied()
+        .collect()
+}
+
+fn collect_production(production: &ProductionFacility) -> ProductionSaveData {
+    let collect_module = |module: &ProductionModule, module_id| ProductionModuleSaveData {
+        module_id,
+        amount: module.amount,
+        running_recipes: module
+            .running_recipes
+            .iter()
+            .map(|x| RunningProductionModuleQueueElementSaveData {
+                recipe: x.recipe,
+                finished_at: x.finished_at,
+            })
+            .collect(),
+        queued_recipes: module
+            .queued_recipes
+            .iter()
+            .map(|x| ProductionModuleQueueElementSaveData {
+                recipe: x.recipe,
+                is_repeating: x.is_repeating,
+            })
+            .collect(),
+    };
+
+    let mut modules: Vec<_> = production
+        .modules
+        .iter()
+        .map(|(id, module)| collect_module(module, *id))
+        .collect();
+    modules.sort_by_key(|x| x.module_id);
+    ProductionSaveData { modules }
+}
+
+fn collect_shipyard(shipyard: &Shipyard) -> ShipyardSaveData {
+    let mut modules: Vec<_> = shipyard
+        .modules
+        .iter()
+        .map(|(id, module)| ShipyardModuleSaveData {
+            module_id: *id,
+            amount: module.amount,
+            active: module
+                .active
+                .iter()
+                .map(|x| ActiveShipyardOrderSaveData {
+                    finished_at: x.finished_at,
+                    ship_config: x.ship_config,
+                })
+                .collect(),
+        })
+        .collect();
+    modules.sort_by_key(|x| x.module_id);
+
+    ShipyardSaveData {
+        queue: shipyard.queue.clone(),
+        modules,
+    }
+}
+
+fn collect_buy_orders(orders: &BuyOrders) -> SerializedBuyOrder {
+    let mut orders: Vec<_> = orders
+        .orders()
+        .iter()
+        .map(|(item_id, data)| SerializedBuyOrderData {
+            item_id: *item_id,
+            buy_up_to: Some(data.buy_up_to),
+            price_setting: Some(data.price_setting),
+        })
+        .collect();
+    orders.sort_by_key(|x| x.item_id);
+    SerializedBuyOrder { orders }
+}
+
+fn collect_sell_orders(orders: &SellOrders) -> SerializedSellOrder {
+    let mut orders: Vec<_> = orders
+        .orders()
+        .iter()
+        .map(|(item_id, data)| SerializedSellOrderData {
+            item_id: *item_id,
+            keep_at_least: Some(data.keep_at_least),
+            price_setting: Some(data.price_setting),
+        })
+        .collect();
+    orders.sort_by_key(|x| x.item_id);
+    SerializedSellOrder { orders }
+}
+
+#[derive(SystemParam)]
+struct ShipParams<'w, 's> {
+    ships: Query<'w, 's, EntityRef<'static>, With<Ship>>,
+}
+
+impl ShipParams<'_, '_> {
+    fn collect(&self, positions: &Positions, targets: &Targets) -> Vec<ShipSaveData> {
+        let mut result: Vec<_> = self
+            .ships
+            .iter()
+            .filter_map(|ship| {
+                let result = collect_ship(ship, positions, targets);
+                if result.is_none() {
+                    bevy::log::error!("Unable to save {}, it's incomplete!", ship.id());
+                }
+                result
+            })
+            .collect();
+        result.sort_by_key(|x| x.id);
+        result
+    }
+}
+
+fn collect_ship(
+    entity: EntityRef,
+    positions: &Positions,
+    targets: &Targets,
+) -> Option<ShipSaveData> {
+    let ship = entity.get::<Ship>()?;
+    let transform = entity.get::<SimulationTransform>()?;
+    let velocity = entity.get::<ShipVelocity>()?;
+    let (behavior, next_idle_update) = collect_behavior(entity)?;
+
+    let active_task = TaskKind::from_active_task_of(entity);
+    let sector = match (&active_task, entity.get::<InSector>()) {
+        (_, Some(in_sector)) => in_sector.sector,
+        (Some(TaskKind::UseGate { data }), None) => data.exit_sector,
+        (_, None) => return None,
+    };
+
+    Some(ShipSaveData {
+        id: ship.id(),
+        config_id: ship.config_id(),
+        owner: entity.get::<Owner>()?.faction_id,
+        name: entity.get::<Name>()?.to_string(),
+        position: positions.relative_to(sector, transform.translation),
+        forward_velocity: velocity.forward,
+        rotation: transform.rotation.as_radians(),
+        angular_velocity: velocity.angular,
+        scale: entity.get::<SimulationScale>()?.scale,
+        behavior,
+        next_idle_update,
+        docked_at: entity.get::<IsDocked>().and_then(|x| targets.get_id(&x.at)),
+        active_task: active_task.map(|x| collect_task(&x, positions, targets)),
+        queued_tasks: entity
+            .get::<TaskQueue>()?
+            .queue
+            .iter()
+            .map(|x| collect_task(x, positions, targets))
+            .collect(),
+        inventory: collect_inventory(entity.get::<Inventory>()?),
+    })
+}
+
+fn collect_behavior(entity: EntityRef) -> Option<(ShipBehaviorSaveData, SimulationTimestamp)> {
+    if let Some(x) = entity.get::<ShipBehavior<AutoTradeBehavior>>() {
+        return Some((ShipBehaviorSaveData::AutoTrade, x.next_idle_update));
+    }
+    if let Some(x) = entity.get::<ShipBehavior<AutoConstructBehavior>>() {
+        return Some((ShipBehaviorSaveData::AutoConstruct, x.next_idle_update));
+    }
+    if let Some(x) = entity.get::<ShipBehavior<AutoMineBehavior>>() {
+        let behavior = ShipBehaviorSaveData::AutoMine {
+            mined_ore: x.mined_ore,
+            state: collect_auto_mine_state(x.state),
+        };
+        return Some((behavior, x.next_idle_update));
+    }
+    if let Some(x) = entity.get::<ShipBehavior<AutoHarvestBehavior>>() {
+        let behavior = ShipBehaviorSaveData::AutoHarvest {
+            harvested_gas: x.harvested_gas,
+            state: collect_auto_mine_state(x.state),
+        };
+        return Some((behavior, x.next_idle_update));
+    }
+    if let Some(x) = entity.get::<ShipBehavior<HoldPositionBehavior>>() {
+        return Some((ShipBehaviorSaveData::HoldPosition, x.next_idle_update));
+    }
+    None
+}
+
+fn collect_auto_mine_state(state: AutoMineState) -> AutoMineStateSaveData {
+    match state {
+        AutoMineState::Mining => AutoMineStateSaveData::Mining,
+        AutoMineState::Trading => AutoMineStateSaveData::Trading,
+    }
+}
+
+fn collect_task(task: &TaskKind, positions: &Positions, targets: &Targets) -> TaskSaveData {
+    match task {
+        TaskKind::AwaitingSignal { data } => TaskSaveData::AwaitingSignal {
+            from: targets.get_id(&data.from),
+            goal: collect_goal(data.goal),
+        },
+        TaskKind::Construct { data } => TaskSaveData::Construct {
+            target: targets.ids.construction_sites.get_id(&data.target).copied(),
+        },
+        TaskKind::DockAtEntity { data } => TaskSaveData::DockAtEntity {
+            target: targets.get_id(&data.target),
+        },
+        TaskKind::ExchangeWares { data } => TaskSaveData::ExchangeWares {
+            target: targets.get_id(&data.target),
+            data: match data.exchange_data {
+                ExchangeWareData::Buy(item, amount) => ExchangeWareSaveData::Buy(item, amount),
+                ExchangeWareData::Sell(item, amount) => ExchangeWareSaveData::Sell(item, amount),
+            },
+            finishes_at: data.finishes_at,
+        },
+        TaskKind::HarvestGas { data } => TaskSaveData::HarvestGas {
+            target: targets.ids.celestials.get_id(&data.target).copied(),
+            gas: data.gas,
+            next_update: data.next_update,
+        },
+        TaskKind::MineAsteroid { data } => TaskSaveData::MineAsteroid {
+            target: targets.get_asteroid_id(&data.target),
+            next_update: data.next_update,
+        },
+        TaskKind::MoveToEntity { data } => TaskSaveData::MoveToEntity {
+            target: targets.get_id(&data.target),
+            stop_at_target: data.stop_at_target,
+            desired_distance_to_target: data.desired_distance_to_target,
+        },
+        TaskKind::MoveToPosition { data } => TaskSaveData::MoveToPosition {
+            position: LocalHexPosition::new(
+                positions.coordinate(data.sector_position.sector),
+                data.sector_position.local_position,
+            ),
+        },
+        TaskKind::MoveToSector { data } => TaskSaveData::MoveToSector {
+            sector: positions.coordinate(data.sector),
+        },
+        TaskKind::RequestAccess { data } => TaskSaveData::RequestAccess {
+            target: targets.get_id(&data.target),
+            goal: collect_goal(data.goal),
+        },
+        TaskKind::Undock { data } => TaskSaveData::Undock {
+            from: targets.get_id(&data.from),
+            start_position: data.start_position,
+        },
+        TaskKind::UseGate { data } => TaskSaveData::UseGate {
+            enter_gate: targets.ids.gates.get_id(&data.enter_gate).copied(),
+            exit_sector: positions.coordinate(data.exit_sector),
+            progress: data.progress,
+            traversal_state: match data.traversal_state {
+                GateTraversalState::JustCreated => GateTraversalSaveData::JustCreated,
+                GateTraversalState::BlendingIntoMotion { origin } => {
+                    GateTraversalSaveData::BlendingIntoMotion { origin }
+                }
+                GateTraversalState::TraversingLine => GateTraversalSaveData::TraversingLine,
+            },
+        },
+    }
+}
+
+fn collect_goal(goal: RequestAccessGoal) -> RequestAccessGoalSaveData {
+    match goal {
+        RequestAccessGoal::Docking => RequestAccessGoalSaveData::Docking,
+        RequestAccessGoal::Undocking => RequestAccessGoalSaveData::Undocking,
+        RequestAccessGoal::PlanetOrbit => RequestAccessGoalSaveData::PlanetOrbit,
+    }
+}

@@ -9,7 +9,7 @@ use common::components::shipyard::Shipyard;
 use common::components::{InSector, Owner, Sector};
 use common::events::InventoryUpdateForProductionMessage;
 use common::session_data::ShipConfigurationManifest;
-use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
+use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime, SimulationTimestamp};
 use common::simulation_transform::SimulationTransform;
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_id_map::ShipIdMap;
@@ -137,6 +137,7 @@ fn process_finished_ship_production(
         0.0,
         ShipVelocity::default(),
         BehaviorBuilder::AutoTrade,
+        SimulationTimestamp::MIN,
         ship_id_map,
         ship_configuration,
         owner,

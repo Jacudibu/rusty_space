@@ -1,11 +1,11 @@
 use crate::task_creation::TaskCreationErrorReason;
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
-use crate::utility::ship_task::ShipTask;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
 use bevy::math::{Rot2, Vec2};
 use bevy::prelude::{Entity, Query, Res, Time, warn};
+use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::{Engine, InSector};
 use common::constants::BevyResult;

@@ -30,6 +30,17 @@ impl Default for SimulationTime {
 }
 
 impl SimulationTime {
+    /// Continues at the given point in time. Only meant to be used when loading a saved universe.
+    pub fn restore(total: Duration, tick: u32) -> Self {
+        Self { total, tick }
+    }
+
+    /// The total Duration since the simulation has started.
+    #[inline]
+    pub fn total(&self) -> Duration {
+        self.total
+    }
+
     #[inline]
     pub fn advance(&mut self, delta: Duration) {
         self.total += delta;

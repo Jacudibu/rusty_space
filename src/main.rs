@@ -14,6 +14,7 @@ use settings::Settings;
 mod construction_site_placement;
 mod gizmos;
 mod gui;
+mod save_menu;
 mod settings;
 mod station_planner;
 mod test_universe;
@@ -78,13 +79,17 @@ fn create_app<M>(
         entity_selection::plugin::EntitySelectionPlugin,
         gizmos::GizmoPlugin,
         gui::GUIPlugin,
+        save_menu::SaveMenuPlugin,
         session_data::SessionDataPlugin,
         ship_ai::ShipAiPlugin,
         ship_user_controller::ShipControllerPlugin,
         simulation::plugin::SimulationPlugin,
         station_planner::StationPlannerPlugin,
-        test_universe::TestUniverseDataPlugin,
-        universe_loader::UniverseLoadingPlugin,
+        (
+            test_universe::TestUniverseDataPlugin,
+            universe_loader::UniverseLoadingPlugin,
+            universe_saver::UniverseSaverPlugin,
+        ),
         entity_spawners::plugin,
     ))
     .add_systems(Startup, initialize_data);
@@ -139,12 +144,15 @@ pub fn initialize_data(
 mod test {
     use super::*;
     use crate::construction_site_placement::ConstructionMode;
+    use crate::save_menu::QuicksavePath;
     use bevy::asset::AssetMode;
     use bevy::ecs::error::{BevyError, ErrorContext, FallbackErrorHandler};
+    use bevy::input::ButtonState;
+    use bevy::input::keyboard::{Key, KeyboardInput, NativeKey};
     use bevy::log::LogPlugin;
     use bevy::prelude::{
-        AssetPlugin, Entity, IntoScheduleConfigs, NextState, PreUpdate, Query, Resource, State,
-        With,
+        AssetPlugin, Component, Entity, IntoScheduleConfigs, KeyCode, NextState, PreUpdate, Query,
+        Resource, State, Vec2, With,
     };
     use bevy::render::RenderPlugin;
     use bevy::render::settings::{RenderCreation, WgpuSettings};
@@ -153,10 +161,11 @@ mod test {
     use bevy::winit::WinitPlugin;
     use bevy_egui::{EguiContext, EguiInput, EguiPreUpdateSet, EguiPrimaryContextPass, egui};
     use common::components::task_queue::TaskQueue;
-    use common::components::{SelectableEntity, Ship};
+    use common::components::{Gate, GateConnection, Sector, SelectableEntity, Ship, Station};
     use common::states::{ApplicationState, MouseCursorOverUiState};
     use entity_selection::components::EntityIsSelected;
     use std::time::Duration;
+    use universe_saver::SaveFileStatus;
 
     #[derive(Resource, Default)]
     struct DrawnUiFrames(u32);
@@ -270,6 +279,102 @@ mod test {
             MouseCursorOverUiState::NotOverUI,
             hover(&mut app, ui_window.right_top() + egui::vec2(50.0, -50.0))
         );
+
+        save_and_load(&mut app);
+    }
+
+    /// Everything is still selected and the construction mode is active, so there's a lot that could go wrong here.
+    fn save_and_load(app: &mut App) {
+        let directory =
+            std::env::temp_dir().join(format!("rusty_space_game_{}", std::process::id()));
+        app.insert_resource(QuicksavePath(directory.join("quicksave.ron")));
+        assert!(find_ui_window(app, "Save Menu").is_some());
+
+        // Hovering over a sector which is going to be despawned
+        app.world_mut()
+            .query::<&mut Window>()
+            .single_mut(app.world_mut())
+            .unwrap()
+            .set_cursor_position(Some(Vec2::new(500.0, 300.0)));
+
+        press_key(app, KeyCode::F5);
+        wait_for_save_file(app);
+        let status = app.world().resource::<SaveFileStatus>();
+        assert!(matches!(status, SaveFileStatus::Saved { .. }));
+        let expected = count_everything(app);
+
+        for _ in 0..50 {
+            app.update();
+        }
+
+        for _ in 0..2 {
+            press_key(app, KeyCode::F9);
+            wait_for_save_file(app);
+            let status = app.world().resource::<SaveFileStatus>();
+            assert!(matches!(status, SaveFileStatus::Loaded));
+
+            let mut updates = 0;
+            loop {
+                app.update();
+                updates += 1;
+                let state = app.world().resource::<State<ApplicationState>>();
+                if updates > 1 && state.get() == &ApplicationState::InGame {
+                    break;
+                }
+                assert!(updates < 1000);
+            }
+            assert_eq!(expected, count_everything(app));
+
+            for _ in 0..100 {
+                app.update();
+            }
+        }
+
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    fn press_key(app: &mut App, key_code: KeyCode) {
+        let window = app
+            .world_mut()
+            .query_filtered::<Entity, With<Window>>()
+            .single(app.world())
+            .unwrap();
+        for state in [ButtonState::Pressed, ButtonState::Released] {
+            app.world_mut().write_message(KeyboardInput {
+                key_code,
+                logical_key: Key::Unidentified(NativeKey::Unidentified),
+                state,
+                text: None,
+                repeat: false,
+                window,
+            });
+            app.update();
+        }
+    }
+
+    fn wait_for_save_file(app: &mut App) {
+        let start = std::time::Instant::now();
+        while app.world().resource::<SaveFileStatus>().is_busy() {
+            assert!(start.elapsed().as_secs() < 60);
+            app.update();
+        }
+    }
+
+    /// The amount of ships, stations, sectors, gates and gate connections. None of them ever change on their own,
+    /// as nobody is building any ships.
+    fn count_everything(app: &mut App) -> [usize; 5] {
+        fn count<T: Component>(app: &mut App) -> usize {
+            let world = app.world_mut();
+            world.query_filtered::<(), With<T>>().iter(world).count()
+        }
+
+        [
+            count::<Ship>(app),
+            count::<Station>(app),
+            count::<Sector>(app),
+            count::<Gate>(app),
+            count::<GateConnection>(app),
+        ]
     }
 
     fn find_ui_window(app: &mut App, name: &str) -> Option<egui::Rect> {

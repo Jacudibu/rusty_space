@@ -15,6 +15,7 @@ use leafwing_manifest::manifest::Manifest;
 pub fn spawn_asteroid(
     commands: &mut Commands,
     asteroid_id_map: &mut AsteroidIdMap,
+    asteroid_id: PersistentAsteroidId,
     asteroid_data_id: AsteroidDataId,
     asteroid_manifest: &AsteroidManifest,
     global_pos: Vec2,
@@ -29,7 +30,6 @@ pub fn spawn_asteroid(
     fading_in: bool,
 ) -> AsteroidEntity {
     let manifest = asteroid_manifest.get(asteroid_data_id).unwrap();
-    let asteroid_id = PersistentAsteroidId::next();
     let ore_item_id = manifest.material;
     let asteroid = Asteroid::new(
         asteroid_id,

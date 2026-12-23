@@ -2,10 +2,12 @@ use crate::gizmos::{
     MouseInteractionGizmos, draw_colliders, draw_cursor_circle, draw_mouse_interactions,
 };
 use crate::mouse_cursor::{MouseCursor, update_mouse_cursor_position};
+use crate::mouse_interaction::MouseInteraction;
 use crate::mouse_systems::{process_mouse_clicks, update_active_mouse_interaction};
 use crate::selection_change_listener::on_selection_changed;
 use bevy::prelude::{
-    App, AppGizmoBuilder, IntoScheduleConfigs, Plugin, PreUpdate, Update, in_state,
+    App, AppGizmoBuilder, Commands, IntoScheduleConfigs, OnExit, Plugin, PreUpdate, Update,
+    in_state,
 };
 use common::states::ApplicationState;
 
@@ -16,6 +18,7 @@ impl Plugin for EntitySelectionPlugin {
     fn build(&self, app: &mut App) {
         app.init_gizmo_group::<MouseInteractionGizmos>()
             .insert_resource(MouseCursor::default())
+            .add_systems(OnExit(ApplicationState::InGame), reset_mouse_state)
             .add_systems(
                 PreUpdate,
                 update_mouse_cursor_position.run_if(in_state(ApplicationState::InGame)),
@@ -37,4 +40,10 @@ impl Plugin for EntitySelectionPlugin {
             app.add_systems(Update, (draw_colliders, draw_cursor_circle));
         }
     }
+}
+
+/// The cursor might be pointing at a sector that's about to be despawned.
+fn reset_mouse_state(mut commands: Commands) {
+    commands.insert_resource(MouseCursor::default());
+    commands.remove_resource::<MouseInteraction>();
 }

@@ -21,33 +21,53 @@ pub struct AllEntityIdMaps<'w> {
     pub sectors: Res<'w, SectorIdMap>,
     pub ships: Res<'w, ShipIdMap>,
     pub stations: Res<'w, StationIdMap>,
-    pub build_sites: Res<'w, ConstructionSiteIdMap>,
+    pub construction_sites: Res<'w, ConstructionSiteIdMap>,
 }
 
 impl AllEntityIdMaps<'_> {
-    /// # Panics
-    /// If no id is found for the given entity
-    pub fn get_typed_id_unchecked(&self, typed_entity: &TypedEntity) -> PersistentEntityId {
-        match typed_entity {
-            TypedEntity::Asteroid(asteroid) => self.asteroids.entity_to_id[asteroid].into(),
-            TypedEntity::ConstructionSite(build_site) => {
-                self.build_sites.entity_to_id[build_site].into()
+    /// Returns None if the entity has already been destroyed.
+    pub fn get_id(&self, entity: &TypedEntity) -> Option<PersistentEntityId> {
+        match entity {
+            TypedEntity::Asteroid(asteroid) => self.asteroids.get_id(asteroid).map(Into::into),
+            TypedEntity::ConstructionSite(site) => {
+                self.construction_sites.get_id(site).map(Into::into)
             }
-            TypedEntity::Gate(gate) => self.gates.entity_to_id[gate].into(),
-            TypedEntity::Celestial(celestial) => self.celestials.entity_to_id[celestial].into(),
-            TypedEntity::Sector(sector) => self.sectors.entity_to_id[sector].into(),
-            TypedEntity::Ship(ship) => self.ships.entity_to_id[ship].into(),
-            TypedEntity::Station(station) => self.stations.entity_to_id[station].into(),
-            TypedEntity::AnyWithInventory(entity_with_inventory) => {
-                if let Some(id) = self.ships.get_id(&entity_with_inventory.into()) {
-                    return id.into();
-                }
-                if let Some(id) = self.stations.get_id(&entity_with_inventory.into()) {
-                    return id.into();
-                }
+            TypedEntity::Gate(gate) => self.gates.get_id(gate).map(Into::into),
+            TypedEntity::Celestial(celestial) => self.celestials.get_id(celestial).map(Into::into),
+            TypedEntity::Sector(sector) => self.sectors.get_id(sector).map(Into::into),
+            TypedEntity::Ship(ship) => self.ships.get_id(ship).map(Into::into),
+            TypedEntity::Station(station) => self.stations.get_id(station).map(Into::into),
+            TypedEntity::AnyWithInventory(entity) => {
+                let ship = self.ships.get_id(&entity.into()).map(Into::into);
+                let station = || self.stations.get_id(&entity.into()).map(Into::into);
+                let site = || {
+                    self.construction_sites
+                        .get_id(&entity.into())
+                        .map(Into::into)
+                };
+                ship.or_else(station).or_else(site)
+            }
+        }
+    }
 
-                panic!()
+    /// The opposite of [Self::get_id]. Returns None if there's no such entity.
+    pub fn get_entity(&self, id: &PersistentEntityId) -> Option<TypedEntity> {
+        match id {
+            PersistentEntityId::Asteroid(id) => self.asteroids.get_entity(id).map(|x| (*x).into()),
+            PersistentEntityId::Celestial(id) => {
+                self.celestials.get_entity(id).map(|x| (*x).into())
             }
+            PersistentEntityId::ConstructionSite(id) => {
+                self.construction_sites.get_entity(id).map(|x| (*x).into())
+            }
+            PersistentEntityId::Gate(id) => self.gates.get_entity(id).map(|x| (*x).into()),
+            PersistentEntityId::Sector(id) => {
+                self.sectors.get_entity(id).map(|x| TypedEntity::Sector(*x))
+            }
+            PersistentEntityId::Ship(id) => self.ships.get_entity(id).map(|x| (*x).into()),
+            PersistentEntityId::Station(id) => self.stations.get_entity(id).map(|x| (*x).into()),
+            // These don't exist within the simulated space
+            PersistentEntityId::Player(_) | PersistentEntityId::Faction(_) => None,
         }
     }
 }

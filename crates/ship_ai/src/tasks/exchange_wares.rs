@@ -1,11 +1,11 @@
 use crate::task_creation::TaskCreationErrorReason;
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
-use crate::utility::ship_task::ShipTask;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, MessageWriter, Query, Res, With};
 use common::components::IsDocked;
+use common::components::ship_task::ShipTask;
 use common::constants::BevyResult;
 use common::events::InventoryUpdateForProductionMessage;
 use common::events::task_events::{CancelledTaskState, InsertTaskIntoQueueCommand};

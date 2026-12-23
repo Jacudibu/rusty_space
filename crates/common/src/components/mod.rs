@@ -17,6 +17,7 @@ mod selectable_entity;
 mod ship;
 pub mod ship_behavior;
 mod ship_subcomponents;
+pub mod ship_task;
 pub mod ship_velocity;
 pub mod shipyard;
 mod station;

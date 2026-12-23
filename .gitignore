@@ -9,5 +9,8 @@ target/
 # MSVC Windows builds of rustc generate these, which store debugging information
 *.pdb
 
+# Save files
+/saves/
+
 # Files produced whilst running the app with tracing enabled
 trace-*.json

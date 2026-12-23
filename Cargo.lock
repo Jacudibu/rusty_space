@@ -5001,6 +5001,7 @@ dependencies = [
  "economy",
  "game_data",
  "hexx",
+ "ron",
  "serde",
 ]
 
@@ -5608,6 +5609,7 @@ dependencies = [
  "simulation",
  "universe_builder",
  "universe_loader",
+ "universe_saver",
 ]
 
 [[package]]
@@ -6473,7 +6475,26 @@ dependencies = [
  "economy",
  "entity_spawners",
  "game_data",
+ "hexx",
  "persistence",
+]
+
+[[package]]
+name = "universe_saver"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "common",
+ "economy",
+ "game_data",
+ "hexx",
+ "persistence",
+ "ron",
+ "ship_ai",
+ "simulation",
+ "test_utils",
+ "universe_builder",
+ "universe_loader",
 ]
 
 [[package]]

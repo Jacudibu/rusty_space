@@ -4,8 +4,9 @@ use common::simulation_time::SimulationTimestamp;
 use common::types::celestial_mass::CelestialMass;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
-    PersistentAsteroidId, PersistentCelestialId, PersistentEntityId, PersistentFactionId,
-    PersistentGateId, PersistentShipId, PersistentStationId,
+    NextPersistentIds, PersistentAsteroidId, PersistentCelestialId, PersistentConstructionSiteId,
+    PersistentEntityId, PersistentFactionId, PersistentGateId, PersistentPlayerId,
+    PersistentShipId, PersistentStationId,
 };
 use economy::PriceSetting;
 use game_data::{
@@ -14,13 +15,45 @@ use game_data::{
 use hexx::Hex;
 use serde::{Deserialize, Serialize};
 use std::fmt::{Display, Formatter};
+use std::time::Duration;
 
-#[derive(Default, Serialize, Deserialize, Clone, Debug, PartialEq)]
+/// Everything that's required to continue a universe exactly where we left off.
+///
+/// Anything that can be derived from the rest isn't part of this, such as planned trades, prices or docked ships.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct UniverseSaveData {
-    pub gate_pairs: Vec<GatePairSaveData>,
+    pub session: SessionSaveData,
     pub sectors: Vec<SectorSaveData>,
-    pub ships: Vec<ShipSaveData>,
+    pub gate_pairs: Vec<GatePairSaveData>,
     pub stations: Vec<StationSaveData>,
+    pub ships: Vec<ShipSaveData>,
+}
+
+/// Everything that isn't located somewhere inside the universe.
+#[derive(Resource, Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct SessionSaveData {
+    /// The total [Duration] since the simulation has started.
+    pub simulation_time: Duration,
+    pub tick: u32,
+    pub next_ids: NextPersistentIds,
+    pub factions: Vec<FactionSaveData>,
+    pub players: Vec<PlayerSaveData>,
+    pub local_player_faction: Option<PersistentFactionId>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct FactionSaveData {
+    pub id: PersistentFactionId,
+    pub name: String,
+    pub players: Vec<PersistentPlayerId>,
+    /// Red, green, blue and alpha in sRGB.
+    pub color: [f32; 4],
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct PlayerSaveData {
+    pub id: PersistentPlayerId,
+    pub name: String,
 }
 
 #[derive(Resource, Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -42,7 +75,8 @@ pub struct GatePairSaveData {
     pub to_position: LocalHexPosition,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+/// The planned trades aren't part of this, as they are derived from the tasks of all ships.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct InventorySaveData {
     pub items: Vec<(ItemId, u32)>,
 }
@@ -54,17 +88,22 @@ pub struct AsteroidSaveData {
     pub ore_item_id: ItemId,
     pub ore_current: u32,
     pub ore_max: u32,
+    /// The global position of this asteroid.
     pub position: Vec2,
-    pub rotation_degrees: f32,
+    /// In radians.
+    pub rotation: f32,
     pub velocity: Vec2,
     pub angular_velocity: f32,
+    /// When it's going to leave the sector.
     pub lifetime: SimulationTimestamp,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct AsteroidRespawnSaveData {
     pub id: PersistentAsteroidId,
+    pub manifest_id: AsteroidDataId,
     pub ore_max: u32,
+    /// The local position within the sector.
     pub position: Vec2,
     pub velocity: Vec2,
     pub angular_velocity: f32,
@@ -86,6 +125,27 @@ pub struct IndividualSectorCelestialSaveData {
     pub name: String,
     pub mass: CelestialMass,
     pub local_position: Vec2,
+    pub interaction_queue: InteractionQueueSaveData,
+}
+
+/// Who's using or waiting for something that can only be used by a limited amount of ships at once.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct InteractionQueueSaveData {
+    pub currently_interacting: u32,
+    pub waiting: Vec<PersistentShipId>,
+}
+
+/// Docked ships aren't part of this, as they already know where they are.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct DockingBaySaveData {
+    /// Waiting for a slot to dock.
+    pub dock_queue: Vec<PersistentShipId>,
+    /// Waiting for a slot to undock.
+    pub undock_queue: Vec<PersistentShipId>,
+    /// Already received a slot to dock.
+    pub inbound: Vec<PersistentShipId>,
+    /// Already received a slot to undock.
+    pub outbound: Vec<PersistentShipId>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -130,12 +190,20 @@ pub struct ShipSaveData {
     pub config_id: ShipConfigId,
     pub owner: PersistentFactionId,
     pub name: String,
+    /// Ships inside a gate are already located within the sector they are heading to.
     pub position: LocalHexPosition,
     pub forward_velocity: f32,
-    pub rotation_degrees: f32,
+    /// In radians.
+    pub rotation: f32,
     pub angular_velocity: f32,
+    /// Ships shrink whilst docking.
+    pub scale: f32,
     pub behavior: ShipBehaviorSaveData,
-    pub task_queue: Vec<TaskSaveData>,
+    /// When the behavior is going to look for something to do again.
+    pub next_idle_update: SimulationTimestamp,
+    pub docked_at: Option<PersistentEntityId>,
+    pub active_task: Option<TaskSaveData>,
+    pub queued_tasks: Vec<TaskSaveData>,
     pub inventory: InventorySaveData,
 }
 
@@ -206,8 +274,13 @@ pub struct ShipyardSaveData {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ConstructionSiteSaveData {
+    pub id: PersistentConstructionSiteId,
     pub queue: Vec<ConstructableModuleId>,
     pub current_progress: f32,
+    /// Which materials are going to be consumed next. If it's None, this depends on the progress.
+    pub next_construction_step: Option<usize>,
+    pub inventory: InventorySaveData,
+    pub docking_bay: DockingBaySaveData,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -217,9 +290,12 @@ pub struct StationSaveData {
     pub owner: PersistentFactionId,
     pub position: LocalHexPosition,
     pub inventory_size: u32,
-    pub inventory: InventorySaveData,
+    /// If there's nothing specified, the station will be filled with some mock data.
+    pub inventory: Option<InventorySaveData>,
+    pub docking_bay: DockingBaySaveData,
     pub production_modules: Option<ProductionSaveData>,
     pub shipyard_modules: Option<ShipyardSaveData>,
+    /// If there are neither buy nor sell orders, what's traded depends on the modules of the station.
     pub buy_orders: Option<SerializedBuyOrder>,
     pub sell_orders: Option<SerializedSellOrder>,
     pub construction_site: Option<ConstructionSiteSaveData>,
@@ -238,47 +314,96 @@ pub struct SerializedSellOrder {
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]
 pub struct SerializedBuyOrderData {
     pub item_id: ItemId,
-    pub amount: u32,
-
-    pub buy_up_to: u32,
-    pub price_setting: PriceSetting,
+    /// Defaults to an even share of the storage space.
+    pub buy_up_to: Option<u32>,
+    /// Defaults to a dynamic price for the item.
+    pub price_setting: Option<PriceSetting>,
 }
 
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]
 pub struct SerializedSellOrderData {
     pub item_id: ItemId,
-    pub amount: u32,
-
-    pub keep_at_least: u32,
-    pub price_setting: PriceSetting,
+    /// Defaults to 0.
+    pub keep_at_least: Option<u32>,
+    /// Defaults to a dynamic price for the item.
+    pub price_setting: Option<PriceSetting>,
 }
 
+/// The task of a ship, including all progress that has been made so far.
+///
+/// Targets are None if they've already been destroyed. Ships only notice that once they start working on the task.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum TaskSaveData {
+    AwaitingSignal {
+        from: Option<PersistentEntityId>,
+        goal: RequestAccessGoalSaveData,
+    },
+    Construct {
+        target: Option<PersistentConstructionSiteId>,
+    },
+    DockAtEntity {
+        target: Option<PersistentEntityId>,
+    },
     ExchangeWares {
-        target: PersistentEntityId,
+        target: Option<PersistentEntityId>,
         data: ExchangeWareSaveData,
-    },
-    MoveToEntity {
-        target: PersistentEntityId,
-        stop_at_target: bool,
-        distance_to_target: f32,
-    },
-    UseGate {
-        enter_gate: PersistentGateId,
-        exit_sector: Hex,
-    },
-    MineAsteroid {
-        target: PersistentAsteroidId,
-        reserved: u32,
+        finishes_at: SimulationTimestamp,
     },
     HarvestGas {
-        target: PersistentCelestialId,
+        target: Option<PersistentCelestialId>,
         gas: ItemId,
+        next_update: Option<SimulationTimestamp>,
+    },
+    MineAsteroid {
+        target: Option<PersistentAsteroidId>,
+        next_update: Option<SimulationTimestamp>,
+    },
+    MoveToEntity {
+        target: Option<PersistentEntityId>,
+        stop_at_target: bool,
+        desired_distance_to_target: f32,
+    },
+    MoveToPosition {
+        position: LocalHexPosition,
+    },
+    MoveToSector {
+        sector: Hex,
+    },
+    RequestAccess {
+        target: Option<PersistentEntityId>,
+        goal: RequestAccessGoalSaveData,
+    },
+    Undock {
+        from: Option<PersistentEntityId>,
+        /// The global position from which the ship started.
+        start_position: Option<Vec2>,
+    },
+    UseGate {
+        enter_gate: Option<PersistentGateId>,
+        exit_sector: Hex,
+        progress: f32,
+        traversal_state: GateTraversalSaveData,
     },
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]
+pub enum RequestAccessGoalSaveData {
+    Docking,
+    Undocking,
+    PlanetOrbit,
+}
+
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]
+pub enum GateTraversalSaveData {
+    JustCreated,
+    BlendingIntoMotion {
+        /// The global position from which the ship entered the gate.
+        origin: Vec2,
+    },
+    TraversingLine,
+}
+
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]
 pub enum ExchangeWareSaveData {
     Buy(ItemId, u32),
     Sell(ItemId, u32),

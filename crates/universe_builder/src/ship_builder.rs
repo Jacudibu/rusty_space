@@ -1,5 +1,6 @@
 use bevy::prelude::{Deref, DerefMut};
 use common::session_data::ShipConfigId;
+use common::simulation_time::SimulationTimestamp;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{PersistentFactionId, PersistentShipId};
 use persistence::data::{
@@ -27,12 +28,16 @@ impl ShipBuilder {
             config_id,
             name: name.into(),
             position,
-            rotation_degrees: rotation,
+            rotation,
             behavior,
             forward_velocity: 0.0,
             angular_velocity: 0.0,
-            task_queue: Vec::new(), // TODO
-            inventory: InventorySaveData { items: Vec::new() },
+            scale: 1.0,
+            next_idle_update: SimulationTimestamp::MIN,
+            docked_at: None,
+            active_task: None,
+            queued_tasks: Vec::new(),
+            inventory: InventorySaveData::default(),
         });
         self.data.last_mut().unwrap()
     }

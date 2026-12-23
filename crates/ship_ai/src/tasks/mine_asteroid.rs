@@ -1,11 +1,11 @@
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::tasks::move_next_to;
-use crate::utility::ship_task::ShipTask;
 use crate::utility::task_result::TaskResult;
 use bevy::ecs::system::SystemParam;
 use bevy::math::Vec2;
 use bevy::prelude::{Entity, MessageWriter, Query, Res};
+use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::components::{Asteroid, AsteroidMiner};
 use common::constants;
