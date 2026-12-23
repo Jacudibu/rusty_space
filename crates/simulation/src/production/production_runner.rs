@@ -7,16 +7,17 @@ use crate::production::update_orders::update_orders;
 use common::components::production_facility::ProductionFacility;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::Shipyard;
-use common::components::{BuyOrders, InSector, Inventory, Owner, Sector, SellOrders};
+use common::components::{InSector, Owner, Sector};
 use common::events::InventoryUpdateForProductionMessage;
-use common::game_data::{ItemManifest, ProductionModuleId, RecipeManifest, ShipyardModuleId};
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
 use common::simulation_transform::SimulationTransform;
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_id_map::ShipIdMap;
 use common::types::persistent_entity_id::{PersistentFactionId, PersistentShipId};
+use economy::{BuyOrders, Inventory, SellOrders};
 use entity_spawners::spawn_ship::spawn_ship;
+use game_data::{ItemManifest, ProductionModuleId, RecipeManifest, ShipyardModuleId};
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn check_if_production_is_finished_and_start_new_one(

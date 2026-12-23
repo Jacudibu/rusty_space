@@ -14,10 +14,6 @@ use common::components::celestials::{Celestial, Planet, Star};
 use common::components::{
     ConstantOrbit, Gate, LocalPlayerFaction, Sector, SectorWithCelestials, Station,
 };
-use common::game_data::{
-    ConstructableModuleId, ConstructableModules, ItemManifest, RecipeManifest,
-    SILICA_PRODUCTION_MODULE_ID,
-};
 use common::states::MouseCursorOverUiState;
 use common::types::entity_id_map::{ConstructionSiteIdMap, StationIdMap};
 use common::types::map_layout::MapLayout;
@@ -27,6 +23,10 @@ use common::types::sprite_handles::SpriteHandles;
 use common::{constants, geometry};
 use entity_selection::mouse_cursor::MouseCursor;
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
+use game_data::{
+    ConstructableModuleId, ConstructableModules, ItemManifest, RecipeManifest,
+    SILICA_PRODUCTION_MODULE_ID,
+};
 
 /// Plugin for placing new Construction Sites.
 pub struct ConstructionSitePlacementPlugin;

@@ -3,7 +3,7 @@ use bevy::prelude::{Bundle, Commands, Name, Query, Rot2, Sprite, Transform};
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    AsteroidMiner, Engine, GasHarvester, Inventory, Owner, Sector, SelectableEntity, Ship,
+    AsteroidMiner, Engine, GasHarvester, Owner, Sector, SelectableEntity, Ship,
 };
 use common::constants;
 use common::session_data::ShipConfiguration;
@@ -13,6 +13,7 @@ use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_id_map::ShipIdMap;
 use common::types::entity_wrappers::{SectorEntity, ShipEntity};
 use common::types::persistent_entity_id::{PersistentFactionId, PersistentShipId};
+use economy::Inventory;
 
 /// Bundles up all components which are strictly required for spawning a ship.
 /// Due to the nature of bundles, this does not include optional components such as [GasHarvester].

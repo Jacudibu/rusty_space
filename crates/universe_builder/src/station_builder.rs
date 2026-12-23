@@ -1,12 +1,10 @@
 use bevy::prelude::{Deref, DerefMut};
 use common::constants;
-use common::game_data::{
-    ConstructableModuleId, ItemId, ProductionModuleId, RecipeId, ShipyardModuleId,
-};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{PersistentFactionId, PersistentStationId};
-use common::types::price_range::PriceRange;
-use common::types::price_setting::PriceSetting;
+use economy::PriceSetting;
+use game_data::PriceRange;
+use game_data::{ConstructableModuleId, ItemId, ProductionModuleId, RecipeId, ShipyardModuleId};
 use persistence::data::{
     ConstructionSiteSaveData, InventorySaveData, ProductionModuleQueueElementSaveData,
     ProductionModuleSaveData, ProductionSaveData, SaveDataCollection, SerializedBuyOrder,

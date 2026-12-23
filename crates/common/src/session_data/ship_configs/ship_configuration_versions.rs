@@ -55,12 +55,12 @@ impl ShipConfigurationVersions {
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::game_data::SHIP_HULL_TRANSPORT_ID;
     use crate::session_data::ShipConfigId;
     use crate::session_data::ship_configs::ship_configuration::{
         ShipConfigurationComputedStats, ShipConfigurationParts,
     };
     use crate::session_data::ship_configs::{EngineStats, EngineTuning};
+    use game_data::SHIP_HULL_TRANSPORT_ID;
 
     fn mock_parts() -> ShipConfigurationParts {
         ShipConfigurationParts {

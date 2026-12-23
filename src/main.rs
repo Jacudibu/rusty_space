@@ -1,13 +1,14 @@
 use bevy::DefaultPlugins;
+use bevy::app::Plugins;
 use bevy::asset::AssetServer;
 use bevy::asset::io::file::FileAssetReader;
 use bevy::prelude::{
     App, AppExit, Assets, Commands, Image, ImagePlugin, PluginGroup, Res, ResMut, Startup, Window,
     WindowPlugin, error,
 };
-use common::game_data::{GameData, image_generator};
 use common::session_data;
 use common::types::sprite_handles::SpriteHandles;
+use game_data::{GameData, GameDataError, image_generator};
 use settings::Settings;
 
 mod construction_site_placement;
@@ -17,6 +18,11 @@ mod settings;
 mod test_universe;
 
 fn main() -> AppExit {
+    if std::env::args().any(|x| x == "--help") {
+        println!("{}", settings::USAGE);
+        return AppExit::Success;
+    }
+
     let settings = match Settings::from_arguments(std::env::args().skip(1)) {
         Ok(settings) => settings,
         Err(message) => {
@@ -25,6 +31,29 @@ fn main() -> AppExit {
         }
     };
 
+    let default_plugins = DefaultPlugins
+        .set(WindowPlugin {
+            primary_window: Some(Window {
+                title: get_window_title(&settings),
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .set(ImagePlugin::default_nearest());
+
+    match create_app(settings, default_plugins) {
+        Ok(mut app) => app.run(),
+        Err(error) => {
+            error!("{error}");
+            AppExit::error()
+        }
+    }
+}
+
+fn create_app<M>(
+    settings: Settings,
+    default_plugins: impl Plugins<M>,
+) -> Result<App, GameDataError> {
     let mut app = App::new();
     if !cfg!(debug_assertions) {
         // By default, any error returned by a system crashes the game.
@@ -32,23 +61,12 @@ fn main() -> AppExit {
         app.set_error_handler(bevy::ecs::error::error);
     }
 
-    app.add_plugins(
-        DefaultPlugins
-            .set(WindowPlugin {
-                primary_window: Some(Window {
-                    title: get_window_title(&settings),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            })
-            .set(ImagePlugin::default_nearest()),
-    );
+    app.add_plugins(default_plugins);
 
-    let data_directory = FileAssetReader::get_base_path().join("assets/data");
-    if let Err(error) = GameData::load(&data_directory, app.world_mut()) {
-        error!("{error}");
-        return AppExit::error();
-    }
+    GameData::load(
+        &FileAssetReader::get_base_path().join("assets/data"),
+        app.world_mut(),
+    )?;
     app.insert_resource(settings);
 
     app.add_plugins((
@@ -69,7 +87,7 @@ fn main() -> AppExit {
     ))
     .add_systems(Startup, initialize_data);
 
-    app.run()
+    Ok(app)
 }
 
 fn get_window_title(settings: &Settings) -> String {
@@ -113,4 +131,116 @@ pub fn initialize_data(
         icon_ship: asset_server.load("sprites/ships/ship_fighter.png"),
     };
     commands.insert_resource(sprites);
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use bevy::asset::AssetMode;
+    use bevy::ecs::error::{BevyError, DefaultErrorHandler, ErrorContext};
+    use bevy::log::LogPlugin;
+    use bevy::prelude::{AssetPlugin, Entity, Resource, State, With};
+    use bevy::render::RenderPlugin;
+    use bevy::render::settings::{RenderCreation, WgpuSettings};
+    use bevy::time::TimeUpdateStrategy;
+    use bevy::window::ExitCondition;
+    use bevy::winit::WinitPlugin;
+    use bevy_egui::EguiPrimaryContextPass;
+    use common::components::task_queue::TaskQueue;
+    use common::components::{SelectableEntity, Ship};
+    use common::states::ApplicationState;
+    use entity_selection::components::EntityIsSelected;
+    use std::time::Duration;
+
+    #[derive(Resource, Default)]
+    struct DrawnUiFrames(u32);
+
+    /// There's no way to provide egui with an event loop if there's no window.
+    /// Everything else should run just fine.
+    fn panic_unless_window_is_required(error: BevyError, context: ErrorContext) {
+        let system = context.name().to_string();
+        if !system.contains("bevy_egui::input::WindowToEguiContextMap") {
+            bevy::ecs::error::panic(error, context);
+        }
+    }
+
+    /// Runs the entire game without a window or a graphics card.
+    #[test]
+    fn the_game_runs() {
+        let mut app = create_app(
+            Settings::default(),
+            DefaultPlugins
+                .set(WindowPlugin {
+                    primary_window: Some(Window::default()),
+                    exit_condition: ExitCondition::DontExit,
+                    ..Default::default()
+                })
+                .set(RenderPlugin {
+                    render_creation: RenderCreation::Automatic(WgpuSettings {
+                        backends: None,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                })
+                .set(AssetPlugin {
+                    mode: AssetMode::Unprocessed,
+                    ..Default::default()
+                })
+                .disable::<WinitPlugin>()
+                .disable::<LogPlugin>(),
+        )
+        .unwrap();
+        app.insert_resource(DefaultErrorHandler(panic_unless_window_is_required));
+        app.init_resource::<DrawnUiFrames>();
+        app.add_systems(
+            EguiPrimaryContextPass,
+            |mut frames: ResMut<DrawnUiFrames>| frames.0 += 1,
+        );
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+            100,
+        )));
+        app.finish();
+        app.cleanup();
+
+        for _ in 0..100 {
+            app.update();
+        }
+        assert_eq!(
+            &ApplicationState::InGame,
+            app.world().resource::<State<ApplicationState>>().get()
+        );
+
+        // Every kind of entity should be able to be displayed by the UI and gizmos
+        let selectables: Vec<Entity> = app
+            .world_mut()
+            .query_filtered::<Entity, With<SelectableEntity>>()
+            .iter(app.world())
+            .collect();
+        for entity in selectables.iter().step_by(selectables.len() / 40) {
+            app.world_mut()
+                .entity_mut(*entity)
+                .insert(EntityIsSelected {});
+            app.update();
+            if let Ok(mut entity) = app.world_mut().get_entity_mut(*entity) {
+                entity.remove::<EntityIsSelected>();
+            }
+        }
+        for entity in selectables {
+            if let Ok(mut entity) = app.world_mut().get_entity_mut(entity) {
+                entity.insert(EntityIsSelected {});
+            }
+        }
+        for _ in 0..300 {
+            app.update();
+        }
+
+        let busy_ships = app
+            .world_mut()
+            .query_filtered::<&TaskQueue, With<Ship>>()
+            .iter(app.world())
+            .filter(|x| x.active_task().is_some())
+            .count();
+        assert!(busy_ships > 0);
+        assert!(app.world().resource::<DrawnUiFrames>().0 > 300);
+    }
 }

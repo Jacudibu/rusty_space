@@ -16,6 +16,9 @@ Items, recipes, modules and ships are defined in [assets/data](assets/data).
 ## Crate overview
 ```mermaid
 flowchart BT
+    economy --> game_data
+    common --> economy
+
     camera --> common
     persistence --> common
     pathfinding --> common

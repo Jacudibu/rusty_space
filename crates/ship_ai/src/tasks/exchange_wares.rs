@@ -5,16 +5,17 @@ use crate::utility::ship_task::ShipTask;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, MessageWriter, Query, Res, With};
-use common::components::{BuyOrders, Inventory, IsDocked, SellOrders, TradeOrder};
+use common::components::IsDocked;
 use common::constants::BevyResult;
 use common::events::InventoryUpdateForProductionMessage;
 use common::events::task_events::{CancelledTaskState, InsertTaskIntoQueueCommand};
-use common::game_data::ItemManifest;
 use common::simulation_time::SimulationTime;
 use common::types::entity_wrappers::ShipEntity;
-use common::types::exchange_ware_data::ExchangeWareData;
 use common::types::ship_tasks::ExchangeWares;
-use common::types::trade_intent::TradeIntent;
+use economy::ExchangeWareData;
+use economy::TradeIntent;
+use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
+use game_data::ItemManifest;
 
 /// Everything that's needed to keep inventories and the orders depending on them in sync.
 #[derive(SystemParam)]

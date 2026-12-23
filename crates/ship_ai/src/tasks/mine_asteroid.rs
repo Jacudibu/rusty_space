@@ -7,16 +7,17 @@ use bevy::ecs::system::SystemParam;
 use bevy::math::Vec2;
 use bevy::prelude::{Entity, MessageWriter, Query, Res};
 use common::components::task_kind::TaskKind;
-use common::components::{Asteroid, AsteroidMiner, Inventory};
+use common::components::{Asteroid, AsteroidMiner};
 use common::constants;
 use common::constants::BevyResult;
 use common::events::asteroid_was_fully_mined_event::AsteroidWasFullyMinedEvent;
 use common::events::task_events::InsertTaskIntoQueueCommand;
-use common::game_data::ItemManifest;
 use common::simulation_time::{CurrentSimulationTimestamp, Milliseconds, SimulationTime};
 use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::types::entity_wrappers::ShipEntity;
 use common::types::ship_tasks::MineAsteroid;
+use economy::Inventory;
+use game_data::ItemManifest;
 
 const MILLISECONDS_BETWEEN_UPDATES: Milliseconds = constants::ONE_SECOND_IN_MILLISECONDS;
 

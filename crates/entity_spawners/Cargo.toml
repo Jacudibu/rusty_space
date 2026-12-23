@@ -10,4 +10,6 @@ leafwing_manifest = { workspace = true }
 
 # internal
 common = { workspace = true }
+economy = { workspace = true }
+game_data = { workspace = true }
 persistence = { workspace = true }

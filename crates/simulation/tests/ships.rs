@@ -9,14 +9,9 @@ use common::components::production_facility::ProductionFacility;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    Asteroid, BuyOrders, ConstructionSite, DockingBay, InSector, Inventory, IsDocked, Sector,
-    Station, TradeOrder,
+    Asteroid, ConstructionSite, DockingBay, InSector, IsDocked, Sector, Station,
 };
 use common::events::task_events::TaskInsertionMode;
-use common::game_data::{
-    ConstructableModuleId, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, REFINED_METALS_ITEM_ID,
-    REFINED_METALS_PRODUCTION_MODULE_ID, SILICA_ITEM_ID, WAFERS_PRODUCTION_MODULE_ID,
-};
 use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
@@ -26,12 +21,17 @@ use common::simulation_time::SimulationTimestamp;
 use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::types::celestial_mass::{CelestialMass, SolarMass};
 use common::types::entity_wrappers::TypedEntity;
-use common::types::exchange_ware_data::ExchangeWareData;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::{
     Construct, DockAtEntity, ExchangeWares, HarvestGas, MineAsteroid, MoveToPosition,
+};
+use economy::ExchangeWareData;
+use economy::{BuyOrders, Inventory, TradeOrder};
+use game_data::{
+    ConstructableModuleId, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, REFINED_METALS_ITEM_ID,
+    REFINED_METALS_PRODUCTION_MODULE_ID, SILICA_ITEM_ID, WAFERS_PRODUCTION_MODULE_ID,
 };
 use helpers::*;
 use persistence::data::{AsteroidSaveData, CelestialKindSaveData, ShipBehaviorSaveData};
@@ -298,7 +298,7 @@ fn create_asteroid_universe(ore: u32, ships: usize) -> App {
     asteroids.asteroid_materials.push(IRON_ORE_ITEM_ID);
     asteroids.live_asteroids.push(AsteroidSaveData {
         id: PersistentAsteroidId::next(),
-        manifest_id: common::game_data::IRON_ASTEROID_ID,
+        manifest_id: game_data::IRON_ASTEROID_ID,
         ore_item_id: IRON_ORE_ITEM_ID,
         ore_current: ore,
         ore_max: ore,

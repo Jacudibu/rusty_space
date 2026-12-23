@@ -3,16 +3,17 @@ use crate::utility::task_filters::ShipIsIdleFilter;
 use bevy::prelude::{Entity, MessageWriter, Query, Res, With};
 use common::components::celestials::GasGiant;
 use common::components::ship_behavior::ShipBehavior;
-use common::components::{BuyOrders, InSector, Inventory, Sector, SectorWithCelestials};
+use common::components::{InSector, Sector, SectorWithCelestials};
 use common::constants;
 use common::events::task_events::{InsertTaskIntoQueueCommand, TaskInsertionMode};
-use common::game_data::{ItemId, ItemManifest};
 use common::simulation_time::SimulationTime;
 use common::simulation_transform::SimulationTransform;
 use common::types::auto_mine_state;
 use common::types::entity_wrappers::SectorEntity;
 use common::types::ship_behaviors::AutoHarvestBehavior;
 use common::types::ship_tasks::{ExchangeWares, HarvestGas, MoveToSector};
+use economy::{BuyOrders, Inventory};
+use game_data::{ItemId, ItemManifest};
 
 #[allow(clippy::too_many_arguments)]
 pub fn handle_idle_ships(

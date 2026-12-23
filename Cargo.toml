@@ -22,8 +22,10 @@ serde = { version = "1.0.228", features = ["derive"] }
 # Internal depedencies
 camera = { path = "crates/camera" }
 common = { path = "crates/common" }
+economy = { path = "crates/economy" }
 entity_spawners = { path = "crates/entity_spawners" }
 entity_selection = { path = "crates/entity_selection" }
+game_data = { path = "crates/game_data" }
 pathfinding = { path = "crates/pathfinding" }
 persistence = { path = "crates/persistence" }
 ship_ai = { path = "crates/ship_ai" }
@@ -41,6 +43,8 @@ hexx = { workspace = true }
 # Internal dependencies
 camera = { workspace = true }
 common = { workspace = true }
+economy = { workspace = true }
+game_data = { workspace = true }
 entity_spawners = { workspace = true }
 entity_selection = { workspace = true }
 persistence = { workspace = true }
@@ -49,8 +53,5 @@ ship_user_controller = { workspace = true }
 simulation = { workspace = true }
 universe_builder = { workspace = true }
 universe_loader = { workspace = true }
-
-[dev-dependencies]
-test_utils = { path = "crates/test_utils" }
 
 

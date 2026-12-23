@@ -5,17 +5,15 @@ use bevy::prelude::{
 };
 use common::components::production_facility::{ProductionFacility, ProductionModule};
 use common::components::shipyard::{Shipyard, ShipyardModule};
-use common::components::{
-    BuyOrders, ConstructionSite, ConstructionSiteStatus, InSector, Inventory, Sector, Station,
-    TradeOrder,
-};
+use common::components::{ConstructionSite, ConstructionSiteStatus, InSector, Sector, Station};
 use common::events::InventoryUpdateForProductionMessage;
-use common::game_data::{
-    ConstructableModuleId, ConstructableModules, ConstructableSiteData, ItemId, ItemManifest,
-};
 use common::system_sets::SimulationSystems;
 use common::types::entity_id_map::ConstructionSiteIdMap;
 use common::types::entity_wrappers::ConstructionSiteEntity;
+use economy::{BuyOrders, Inventory, TradeOrder};
+use game_data::{
+    ConstructableModuleId, ConstructableModules, ConstructableSiteData, ItemId, ItemManifest,
+};
 
 pub struct ConstructionSiteUpdaterPlugin;
 

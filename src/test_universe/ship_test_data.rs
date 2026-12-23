@@ -1,13 +1,13 @@
 use crate::settings::Settings;
 use crate::test_universe::coordinates::CENTER;
 use bevy::prelude::Vec2;
-use common::game_data::{CRYSTAL_ORE_ITEM_ID, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID};
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
     MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::PersistentFactionId;
+use game_data::{CRYSTAL_ORE_ITEM_ID, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID};
 use persistence::data::{
     AutoMineStateSaveData, SaveDataCollection, ShipBehaviorSaveData, ShipSaveData,
 };

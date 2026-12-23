@@ -1,7 +1,3 @@
-use crate::game_data::{
-    CONSTRUCTION_TOOL_ID, GAS_COLLECTOR_ID, ORE_MINING_LASER_ID, SHIP_HULL_MINER_ID,
-    SHIP_HULL_TRANSPORT_ID, ShipHullManifest, ShipWeaponManifest,
-};
 use crate::session_data::ship_configs::ship_configuration::ShipConfigurationParts;
 use crate::session_data::ship_configs::versioned_id::VersionedId;
 use crate::session_data::ship_configs::{
@@ -16,6 +12,10 @@ use bevy::ecs::system::SystemState;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{
     Assets, Image, Message, MessageWriter, Res, ResMut, Resource, TypePath, World,
+};
+use game_data::{
+    CONSTRUCTION_TOOL_ID, GAS_COLLECTOR_ID, ORE_MINING_LASER_ID, SHIP_HULL_MINER_ID,
+    SHIP_HULL_TRANSPORT_ID, ShipHullManifest, ShipWeaponManifest,
 };
 use leafwing_manifest::identifier::Id;
 use leafwing_manifest::manifest::{Manifest, ManifestFormat};

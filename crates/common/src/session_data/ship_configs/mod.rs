@@ -4,7 +4,7 @@ mod ship_configuration_versions;
 mod version;
 mod versioned_id;
 
-use crate::create_id_constants;
+use game_data::create_id_constants;
 
 use crate::session_data::ship_configs::versioned_id::VersionedId;
 #[allow(unused)]

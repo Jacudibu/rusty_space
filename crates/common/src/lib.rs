@@ -8,7 +8,6 @@ use bevy::prelude::AppExtStates;
 pub mod components;
 pub mod constants;
 pub mod events;
-pub mod game_data;
 pub mod geometry;
 pub mod hexx_convert;
 pub mod interpolation;

@@ -6,18 +6,19 @@ use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
 use bevy::math::Vec2;
 use bevy::prelude::{Entity, MessageWriter, Query, Res};
+use common::components::GasHarvester;
 use common::components::interaction_queue::InteractionQueue;
 use common::components::task_kind::TaskKind;
-use common::components::{GasHarvester, Inventory};
 use common::constants;
 use common::constants::BevyResult;
 use common::events::send_signal_event::SendSignalEvent;
 use common::events::task_events::{CancelledTaskState, InsertTaskIntoQueueCommand};
-use common::game_data::ItemManifest;
 use common::simulation_time::{CurrentSimulationTimestamp, Milliseconds, SimulationTime};
 use common::simulation_transform::SimulationTransform;
 use common::types::entity_wrappers::ShipEntity;
 use common::types::ship_tasks::{HarvestGas, RequestAccess, RequestAccessGoal};
+use economy::Inventory;
+use game_data::ItemManifest;
 
 const MILLISECONDS_BETWEEN_UPDATES: Milliseconds = constants::ONE_SECOND_IN_MILLISECONDS;
 

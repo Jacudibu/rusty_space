@@ -1,13 +1,11 @@
 use crate::test_universe::coordinates;
 use bevy::math::Vec2;
-use common::game_data::{
-    AsteroidManifest, CRYSTAL_ASTEROID_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID,
-};
 use common::types::celestial_mass::{CelestialMass, SolarMass};
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::universe_seed::UniverseSeed;
+use game_data::{AsteroidManifest, CRYSTAL_ASTEROID_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID};
 use persistence::data::{CelestialKindSaveData, SaveDataCollection, SectorSaveData};
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::sector_builder::{SectorAsteroidBuilder, SectorBuilder};

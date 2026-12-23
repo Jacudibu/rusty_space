@@ -1,13 +1,13 @@
 use crate::components::constant_velocity::ConstantVelocity;
 use crate::components::{Asteroid, InSector};
 use crate::constants;
-use crate::game_data::{AsteroidDataId, ItemId};
 use crate::simulation_time::SimulationTimestamp;
 use crate::types::entity_wrappers::{AsteroidEntityWithTimestamp, SectorEntity};
 use crate::types::persistent_entity_id::{ComponentWithPersistentId, PersistentAsteroidId};
 use bevy::math::Vec2;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{Commands, Component};
+use game_data::{AsteroidDataId, ItemId};
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, BinaryHeap};
 

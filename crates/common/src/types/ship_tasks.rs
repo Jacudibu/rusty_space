@@ -1,12 +1,12 @@
-use crate::game_data::ItemId;
 use crate::simulation_time::SimulationTimestamp;
 use crate::types::entity_wrappers::{
     AsteroidEntity, CelestialEntity, ConstructionSiteEntity, GateEntity, SectorEntity, TypedEntity,
 };
-use crate::types::exchange_ware_data::ExchangeWareData;
 use crate::types::gate_traversal_state::GateTraversalState;
 use crate::types::sector_position::SectorPosition;
 use bevy::math::Vec2;
+use economy::ExchangeWareData;
+use game_data::ItemId;
 use std::fmt::Debug;
 
 /// Marker trait to define that a struct may be used as a ShipTask during simulation.

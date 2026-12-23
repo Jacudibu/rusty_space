@@ -8,10 +8,6 @@ use common::components::production_facility::{
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard, ShipyardModule};
 use common::components::{Sector, SectorWithCelestials};
-use common::game_data::{
-    AsteroidManifest, ConstructableModules, ItemManifest, ProductionModuleId, RecipeManifest,
-    ShipyardModuleId,
-};
 use common::session_data::ShipConfigurationManifest;
 use common::types::auto_mine_state::AutoMineState;
 use common::types::behavior_builder::BehaviorBuilder;
@@ -26,6 +22,10 @@ use entity_spawners::spawn_gates::spawn_gate_pair;
 use entity_spawners::spawn_sector::spawn_sector;
 use entity_spawners::spawn_ship::spawn_ship;
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
+use game_data::{
+    AsteroidManifest, ConstructableModules, ItemManifest, ProductionModuleId, RecipeManifest,
+    ShipyardModuleId,
+};
 use persistence::data::{
     ActiveShipyardOrderSaveData, AutoMineStateSaveData, GatePairSaveData, ProductionModuleSaveData,
     ProductionSaveData, SaveDataCollection, SectorSaveData, ShipBehaviorSaveData, ShipSaveData,

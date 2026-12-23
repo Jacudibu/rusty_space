@@ -6,11 +6,11 @@ use bevy::log::error;
 use bevy::prelude::{Entity, MessageReader, MessageWriter, Or, Query, Res, With};
 use common::components::production_facility::{ProductionFacility, RunningProductionQueueElement};
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard};
-use common::components::{BuyOrders, Inventory, SellOrders};
 use common::events::InventoryUpdateForProductionMessage;
-use common::game_data::{ItemManifest, RecipeElement, RecipeManifest};
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
+use economy::{BuyOrders, Inventory, SellOrders};
+use game_data::{ItemManifest, RecipeElement, RecipeManifest};
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn handle_inventory_updates(

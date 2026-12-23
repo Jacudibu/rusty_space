@@ -1,7 +1,7 @@
-use crate::game_data::{ConstructableModuleId, ItemId};
 use crate::types::entity_wrappers::{ShipEntity, StationEntity};
 use crate::types::persistent_entity_id::PersistentConstructionSiteId;
 use bevy::prelude::Component;
+use game_data::{ConstructableModuleId, ItemId};
 use std::collections::BTreeMap;
 
 /// Marker component for ConstructionSites.

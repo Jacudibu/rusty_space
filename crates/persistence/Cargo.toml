@@ -10,3 +10,5 @@ serde = { workspace = true }
 
 # Internal creates. Ideally, we should only ever require common in here.
 common = { workspace = true }
+economy = { workspace = true }
+game_data = { workspace = true }

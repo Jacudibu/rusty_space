@@ -8,7 +8,6 @@ mod engine;
 mod gate;
 mod gate_connection;
 pub mod interaction_queue;
-pub mod inventory;
 mod is_docked;
 mod owner;
 pub mod production_facility;
@@ -22,10 +21,9 @@ pub mod shipyard;
 mod station;
 pub mod task_kind;
 pub mod task_queue;
-mod trade;
 
 pub use {
     asteroid::*, constant_orbit::*, construction_site::*, docking_bay::*, engine::Engine, gate::*,
-    gate_connection::*, inventory::Inventory, is_docked::*, owner::*, sector::*,
-    selectable_entity::*, ship::*, ship_subcomponents::*, station::*, trade::*,
+    gate_connection::*, is_docked::*, owner::*, sector::*, selectable_entity::*, ship::*,
+    ship_subcomponents::*, station::*,
 };

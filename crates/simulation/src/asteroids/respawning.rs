@@ -2,7 +2,6 @@ use crate::asteroids::fading::FadingAsteroidsIn;
 use bevy::math::Vec2;
 use bevy::prelude::{Commands, Entity, Query, Res, ResMut};
 use common::components::{Sector, SectorWithAsteroids};
-use common::game_data::AsteroidManifest;
 use common::geometry;
 use common::shared_logic::{
     LARGE_VELOCITY_MULTIPLIER, calculate_milliseconds_until_asteroid_leaves_hexagon,
@@ -11,6 +10,7 @@ use common::simulation_time::SimulationTime;
 use common::types::entity_id_map::AsteroidIdMap;
 use common::types::map_layout::MapLayout;
 use entity_spawners::spawn_asteroid::spawn_asteroid;
+use game_data::AsteroidManifest;
 
 pub fn respawn_asteroids(
     mut commands: Commands,

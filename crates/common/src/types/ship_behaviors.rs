@@ -1,5 +1,5 @@
-use crate::game_data::ItemId;
 use crate::types::auto_mine_state::AutoMineState;
+use game_data::ItemId;
 
 /// Marker trait to define that a struct may be used as a ShipBehavior during simulation.
 pub trait ShipBehaviorData: Send + Sync {}

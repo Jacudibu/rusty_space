@@ -2,15 +2,16 @@ use bevy::prelude::{Entity, MessageWriter, Query, Res, With};
 
 use crate::utility::task_filters::ShipIsIdleFilter;
 use crate::utility::trade_plan::TradePlan;
+use common::components::InSector;
 use common::components::ship_behavior::ShipBehavior;
-use common::components::{BuyOrders, InSector, Inventory, SellOrders};
 use common::constants;
 use common::events::task_events::{InsertTaskIntoQueueCommand, TaskInsertionMode};
-use common::game_data::ItemManifest;
 use common::simulation_time::SimulationTime;
-use common::types::exchange_ware_data::ExchangeWareData;
 use common::types::ship_behaviors::AutoTradeBehavior;
 use common::types::ship_tasks::ExchangeWares;
+use economy::ExchangeWareData;
+use economy::{BuyOrders, Inventory, SellOrders};
+use game_data::ItemManifest;
 
 #[allow(clippy::too_many_arguments)]
 pub fn handle_idle_ships(

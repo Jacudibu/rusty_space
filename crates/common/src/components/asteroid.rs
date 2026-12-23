@@ -1,8 +1,8 @@
 use crate::constants;
-use crate::game_data::{AsteroidDataId, ItemId};
 use crate::simulation_time::SimulationTimestamp;
 use crate::types::persistent_entity_id::{ComponentWithPersistentId, PersistentAsteroidId};
 use bevy::prelude::{Component, FloatExt};
+use game_data::{AsteroidDataId, ItemId};
 
 /// Marker Component for Asteroids.
 /// Asteroids are rocks that idly float through space and can be mined for the precious resources they may carry.

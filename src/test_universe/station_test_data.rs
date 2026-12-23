@@ -2,15 +2,15 @@ use crate::settings::Settings;
 use crate::test_universe::coordinates::{BOTTOM_LEFT, CENTER};
 use bevy::prelude::Vec2;
 use common::components::Faction;
-use common::game_data::{
+use common::types::local_hex_position::LocalHexPosition;
+use common::types::persistent_entity_id::TypedPersistentEntityId;
+use common::types::polar_coordinates::PolarCoordinates;
+use game_data::{
     CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID,
     MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID,
     REFINED_METALS_RECIPE_ID, SILICA_ITEM_ID, SILICA_PRODUCTION_MODULE_ID, SILICA_RECIPE_ID,
     WAFER_ITEM_ID, WAFERS_PRODUCTION_MODULE_ID, WAFERS_RECIPE_ID,
 };
-use common::types::local_hex_position::LocalHexPosition;
-use common::types::persistent_entity_id::TypedPersistentEntityId;
-use common::types::polar_coordinates::PolarCoordinates;
 use persistence::data::{SaveDataCollection, StationSaveData};
 use universe_builder::station_builder::StationBuilder;
 

@@ -6,16 +6,16 @@ use bevy::prelude::{App, Entity, Vec2};
 use common::components::production_facility::ProductionFacility;
 use common::components::task_queue::TaskQueue;
 use common::events::task_events::TaskInsertionMode;
-use common::game_data::{
-    IRON_ORE_ITEM_ID, ItemId, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID,
-    REFINED_METALS_RECIPE_ID,
-};
 use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
 use common::simulation_transform::SimulationTransform;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::MoveToPosition;
+use game_data::{
+    IRON_ORE_ITEM_ID, ItemId, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID,
+    REFINED_METALS_RECIPE_ID,
+};
 use helpers::*;
 use persistence::data::ShipBehaviorSaveData;
 use ship_ai::{TaskCancellationWhileActiveRequest, TaskCancellationWhileInQueueRequest};
@@ -203,7 +203,7 @@ fn interrupting_ships_neither_loses_goods_nor_leaks_reservations() {
 fn total_planned_by_ships(app: &App, ships: &[Entity], item: ItemId) -> u32 {
     ships
         .iter()
-        .filter_map(|x| get::<common::components::Inventory>(app, *x).get(&item))
+        .filter_map(|x| get::<economy::Inventory>(app, *x).get(&item))
         .map(|x| x.planned_incoming + x.planned_selling)
         .sum()
 }

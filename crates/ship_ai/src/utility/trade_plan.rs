@@ -1,7 +1,8 @@
 use bevy::prelude::{Entity, Query, With};
-use common::components::{BuyOrders, InSector, Inventory, SellOrders, TradeOrder};
-use common::game_data::{ItemId, ItemManifest};
+use common::components::InSector;
 use common::types::entity_wrappers::TypedEntity;
+use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
+use game_data::{ItemId, ItemManifest};
 
 /// Describes a complete trade run - first we buy cheap, then we sell high!
 pub struct TradePlan {

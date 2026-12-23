@@ -3,10 +3,10 @@ use crate::settings::Settings;
 use bevy::app::{App, Plugin};
 use bevy::prelude::{IntoScheduleConfigs, Name, Startup, World};
 use common::components::{Faction, LocalPlayerFaction, Player};
-use common::game_data::AsteroidManifest;
 use common::session_data::SessionData;
 use common::types::entity_id_map::{FactionIdMap, PlayerIdMap};
 use common::types::persistent_entity_id::{PersistentFactionId, PersistentPlayerId};
+use game_data::AsteroidManifest;
 
 mod coordinates;
 mod gate_test_data;

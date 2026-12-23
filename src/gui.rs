@@ -21,23 +21,24 @@ use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    Asteroid, BuyOrders, ConstructionSite, ConstructionSiteStatus, DockingBay, Gate, InSector,
-    Inventory, SelectableEntity, SellOrders, Ship, Station, TradeOrder,
+    Asteroid, ConstructionSite, ConstructionSiteStatus, DockingBay, Gate, InSector,
+    SelectableEntity, Ship, Station,
 };
 use common::constants::BevyResult;
-use common::game_data::{
-    AsteroidDataId, AsteroidManifest, ConstructableModules, GameData, IRON_ASTEROID_ID,
-};
 use common::session_data::ship_configs::ShipConfigurationAddedEvent;
 use common::session_data::{
     SessionData, ShipConfigId, ShipConfiguration, ShipConfigurationManifest,
 };
 use common::simulation_time::SimulationTime;
 use common::states::MouseCursorOverUiState;
-use common::types::exchange_ware_data::ExchangeWareData;
 use common::types::sprite_handles::SpriteHandles;
+use economy::ExchangeWareData;
+use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
 use entity_selection::components::EntityIsSelected;
 use entity_selection::mouse_cursor::MouseCursor;
+use game_data::{
+    AsteroidDataId, AsteroidManifest, ConstructableModules, GameData, IRON_ASTEROID_ID,
+};
 use ship_ai::{
     TaskCancellationWhileActiveRequest, TaskCancellationWhileInQueueRequest, TaskKindExt,
 };

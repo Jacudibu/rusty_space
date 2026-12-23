@@ -1,11 +1,11 @@
 use crate::components::ship_behavior::ShipBehavior;
-use crate::game_data::ItemId;
 use crate::types::auto_mine_state::AutoMineState;
 use crate::types::ship_behaviors::{
     AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior, AutoTradeBehavior,
     HoldPositionBehavior,
 };
 use bevy::prelude::EntityCommands;
+use game_data::ItemId;
 
 /// TODO: Rename to BehaviorKind
 /// Enum representing all ship behaviors.

@@ -1,7 +1,4 @@
 use bevy::prelude::{Resource, Vec2};
-use common::game_data::{
-    AsteroidDataId, ConstructableModuleId, ItemId, ProductionModuleId, RecipeId, ShipyardModuleId,
-};
 use common::session_data::ShipConfigId;
 use common::simulation_time::SimulationTimestamp;
 use common::types::celestial_mass::CelestialMass;
@@ -10,7 +7,10 @@ use common::types::persistent_entity_id::{
     PersistentAsteroidId, PersistentCelestialId, PersistentEntityId, PersistentFactionId,
     PersistentGateId, PersistentShipId, PersistentStationId,
 };
-use common::types::price_setting::PriceSetting;
+use economy::PriceSetting;
+use game_data::{
+    AsteroidDataId, ConstructableModuleId, ItemId, ProductionModuleId, RecipeId, ShipyardModuleId,
+};
 use hexx::Hex;
 use serde::{Deserialize, Serialize};
 use std::fmt::{Display, Formatter};

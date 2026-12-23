@@ -121,12 +121,12 @@ mod test {
     use common::components::{ConstructionSite, Ship};
     use common::constants::BevyResult;
     use common::events::task_events::TaskStartedEvent;
-    use common::game_data::{ConstructableModuleId, REFINED_METALS_PRODUCTION_MODULE_ID};
     use common::session_data::ShipConfigurationManifest;
     use common::session_data::ship_configs::MOCK_CONSTRUCTION_SHIP_CONFIG_ID;
     use common::types::local_hex_position::LocalHexPosition;
     use common::types::persistent_entity_id::PersistentFactionId;
     use common::types::ship_tasks::Construct;
+    use game_data::{ConstructableModuleId, REFINED_METALS_PRODUCTION_MODULE_ID};
     use hexx::Hex;
     use persistence::data::ShipBehaviorSaveData;
     use test_utils::test_app::TestApp;
