@@ -8,6 +8,7 @@ use common::types::ship_tasks::{
     MoveToPosition, MoveToSector, RequestAccess, Undock, UseGate,
 };
 
+pub mod helpers;
 pub mod test_app;
 
 pub fn mock_entity_id<T: Component>(id: u32) -> TypedEntityWrapper<T> {

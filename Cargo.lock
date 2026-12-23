@@ -5739,6 +5739,8 @@ dependencies = [
  "hexx",
  "pathfinding",
  "persistence",
+ "rstest",
+ "simulation",
  "test_utils",
  "universe_builder",
 ]
@@ -6060,7 +6062,10 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "common",
+ "economy",
  "game_data",
+ "hexx",
+ "persistence",
  "universe_builder",
  "universe_loader",
 ]

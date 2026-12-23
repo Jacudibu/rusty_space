@@ -8,51 +8,38 @@ use common::components::interaction_queue::InteractionQueue;
 use common::components::production_facility::ProductionFacility;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
-use common::components::{
-    Asteroid, ConstructionSite, DockingBay, InSector, IsDocked, Sector, Station,
-};
+use common::components::{Asteroid, ConstructionSite, DockingBay, InSector, IsDocked, Station};
 use common::events::task_events::TaskInsertionMode;
 use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
     MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
-use common::simulation_time::SimulationTimestamp;
 use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::types::celestial_mass::{CelestialMass, SolarMass};
 use common::types::entity_wrappers::TypedEntity;
-use common::types::local_hex_position::LocalHexPosition;
-use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
-use common::types::sector_position::SectorPosition;
-use common::types::ship_tasks::{
-    Construct, DockAtEntity, ExchangeWares, HarvestGas, MineAsteroid, MoveToPosition,
-};
+use common::types::persistent_entity_id::PersistentFactionId;
+use common::types::ship_tasks::{Construct, DockAtEntity, ExchangeWares, HarvestGas, MineAsteroid};
 use economy::ExchangeWareData;
-use economy::{BuyOrders, Inventory, TradeOrder};
+use economy::{BuyOrders, TradeOrder};
 use game_data::{
     ConstructableModuleId, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, REFINED_METALS_ITEM_ID,
     REFINED_METALS_PRODUCTION_MODULE_ID, SILICA_ITEM_ID, WAFERS_PRODUCTION_MODULE_ID,
 };
 use helpers::*;
-use persistence::data::{AsteroidSaveData, CelestialKindSaveData, ShipBehaviorSaveData};
+use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
 use ship_ai::{TaskCancellationWhileActiveRequest, TaskCancellationWhileInQueueRequest};
+use test_utils::test_app::TestApp;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
-use universe_builder::sector_builder::SectorAsteroidBuilder;
-
-fn left(x: f32, y: f32) -> LocalHexPosition {
-    LocalHexPosition::new(LEFT_SECTOR, Vec2::new(x, y))
-}
-
-fn right(x: f32, y: f32) -> LocalHexPosition {
-    LocalHexPosition::new(RIGHT_SECTOR, Vec2::new(x, y))
-}
 
 /// Two connected sectors, with a station inside each of them.
-fn create_universe(ship_config: ShipConfigId, ships: usize) -> TestUniverse {
-    let mut universe = TestUniverse::default();
+fn create_universe(ship_config: ShipConfigId, ships: usize) -> TestApp {
+    let mut universe = create_test_app();
     universe.sectors.add(LEFT_SECTOR);
     universe.sectors.add(RIGHT_SECTOR);
-    universe.gates.add(left(250.0, 0.0), right(-250.0, 0.0));
+    universe
+        .gate_pairs
+        .add(left(250.0, 0.0), right(-250.0, 0.0));
 
     let faction = PersistentFactionId::next();
     universe
@@ -76,30 +63,6 @@ fn create_universe(ship_config: ShipConfigId, ships: usize) -> TestUniverse {
     universe
 }
 
-fn move_to(app: &App, sector: Entity, local_position: Vec2) -> MoveToPosition {
-    MoveToPosition {
-        sector_position: SectorPosition {
-            sector: sector.into(),
-            local_position,
-        },
-        global_position: get::<Sector>(app, sector).world_pos + local_position,
-    }
-}
-
-fn sector_of(app: &App, entity: Entity) -> Entity {
-    get::<InSector>(app, entity).sector.into()
-}
-
-fn distance(app: &App, ship: Entity, global_position: Vec2) -> f32 {
-    get::<SimulationTransform>(app, ship)
-        .translation
-        .distance(global_position)
-}
-
-fn active_task(app: &App, ship: Entity) -> Option<&TaskKind> {
-    get::<TaskQueue>(app, ship).active_task()
-}
-
 fn order_trade_run(app: &mut App, ship: Entity, amount: u32) {
     let seller = find_by_name(app, "Seller");
     let buyer = find_by_name(app, "Buyer");
@@ -121,13 +84,6 @@ fn order_trade_run(app: &mut App, ship: Entity, amount: u32) {
         ),
         TaskInsertionMode::Append,
     );
-}
-
-/// The default ships are already full after a single second of mining.
-fn enlarge_inventory(app: &mut App, ship: Entity) {
-    app.world_mut()
-        .entity_mut(ship)
-        .insert(Inventory::new(10_000));
 }
 
 #[test]
@@ -293,22 +249,11 @@ fn destroyed_stations_do_not_confuse_ships() {
 }
 
 fn create_asteroid_universe(ore: u32, ships: usize) -> App {
-    let mut universe = TestUniverse::default();
-    let mut asteroids = SectorAsteroidBuilder::new().with_average_velocity(Vec2::ZERO);
-    asteroids.asteroid_materials.push(IRON_ORE_ITEM_ID);
-    asteroids.live_asteroids.push(AsteroidSaveData {
-        id: PersistentAsteroidId::next(),
-        manifest_id: game_data::IRON_ASTEROID_ID,
-        ore_item_id: IRON_ORE_ITEM_ID,
-        ore_current: ore,
-        ore_max: ore,
-        position: Vec2::new(0.0, 50.0),
-        rotation_degrees: 0.0,
-        velocity: Vec2::ZERO,
-        angular_velocity: 0.0,
-        lifetime: SimulationTimestamp::from(1_000_000),
-    });
-    universe.sectors.add(LEFT_SECTOR).with_asteroids(asteroids);
+    let mut universe = create_test_app();
+    universe
+        .sectors
+        .add(LEFT_SECTOR)
+        .with_asteroids(stationary_iron_asteroid(ore, Vec2::new(0.0, 50.0)));
 
     for i in 0..ships {
         universe.add_ship(
@@ -323,7 +268,7 @@ fn create_asteroid_universe(ore: u32, ships: usize) -> App {
     let asteroid = single::<Asteroid>(&mut app);
     for i in 0..ships {
         let ship = find_by_name(&mut app, &format!("Ship {i}"));
-        enlarge_inventory(&mut app, ship);
+        set_storage_space(&mut app, ship, IRON_ORE_ITEM_ID, 500);
         command(
             &mut app,
             ship,
@@ -364,7 +309,7 @@ fn ships_sharing_an_asteroid_only_receive_the_ore_it_contains() {
 
 #[test]
 fn harvesters_make_room_for_the_next_ship() {
-    let mut universe = TestUniverse::default();
+    let mut universe = create_test_app();
     universe
         .sectors
         .add(LEFT_SECTOR)
@@ -394,7 +339,7 @@ fn harvesters_make_room_for_the_next_ship() {
         .map(|i| find_by_name(&mut app, &format!("Ship {i}")))
         .collect();
     for ship in &ships {
-        enlarge_inventory(&mut app, *ship);
+        set_storage_space(&mut app, *ship, HYDROGEN_ITEM_ID, 500);
         command(
             &mut app,
             *ship,
@@ -452,7 +397,7 @@ fn harvesters_make_room_for_the_next_ship() {
 
 #[test]
 fn construction_sites_build_all_modules_in_order() {
-    let mut universe = TestUniverse::default();
+    let mut universe = create_test_app();
     universe.sectors.add(LEFT_SECTOR);
     universe
         .stations
