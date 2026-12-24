@@ -2,17 +2,20 @@
 
 use bevy::app::AppExit;
 use bevy::input::ButtonInput;
-use bevy::prelude::{App, KeyCode, OnEnter, Resource, State, Vec2, World};
+use bevy::prelude::{App, Component, Entity, KeyCode, OnEnter, Resource, State, Vec2, With, World};
 use common::components::DockingBay;
 use common::components::production_facility::ProductionFacility;
-use common::components::{LocalPlayerFaction, Ship, Station};
+use common::components::{LocalPlayerFaction, Sector, Ship, Station};
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
     MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
+use common::simulation_transform::SimulationTransform;
 use common::states::ApplicationState;
 use common::types::celestial_mass::{CelestialMass, SolarMass};
+use common::types::local_hex_position::LocalHexPosition;
+use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
 use economy::{Inventory, PriceSetting};
 use game_data::{
@@ -20,7 +23,9 @@ use game_data::{
     MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID,
     REFINED_METALS_RECIPE_ID, SILICA_ITEM_ID, STORAGE_MODULE_ID, WAFER_ITEM_ID,
 };
+use hexx::Hex;
 use persistence::data::*;
+use rstest::rstest;
 use ship_ai::ShipAiPlugin;
 use simulation::plugin::SimulationPlugin;
 use std::collections::HashSet;
@@ -71,13 +76,16 @@ fn wait_for_loaded_universe(app: &mut App) -> UniverseSaveData {
 }
 
 /// Positions are converted between local and global space, which isn't perfectly accurate.
-fn assert_equal(mut expected: UniverseSaveData, mut actual: UniverseSaveData, context: &str) {
-    const TOLERANCE: f64 = 0.001;
+fn assert_equal(expected: UniverseSaveData, actual: UniverseSaveData, context: &str) {
+    assert_equal_within_tolerance(0.001, expected, actual, context);
+}
 
-    // These are shared between all tests
-    expected.session.next_ids = Default::default();
-    actual.session.next_ids = Default::default();
-
+fn assert_equal_within_tolerance(
+    tolerance: f64,
+    expected: UniverseSaveData,
+    actual: UniverseSaveData,
+    context: &str,
+) {
     let to_text =
         |x| ron::ser::to_string_pretty(x, ron::ser::PrettyConfig::default().struct_names(true));
     let expected = to_text(&expected).unwrap();
@@ -92,7 +100,7 @@ fn assert_equal(mut expected: UniverseSaveData, mut actual: UniverseSaveData, co
                 (None, None) => return true,
                 (Some(a), Some(b)) if a == b => {}
                 (Some(a), Some(b)) => match (a.parse::<f64>(), b.parse::<f64>()) {
-                    (Ok(a), Ok(b)) if (a - b).abs() < TOLERANCE => {}
+                    (Ok(a), Ok(b)) if (a - b).abs() < tolerance => {}
                     _ => return false,
                 },
                 _ => return false,
@@ -115,7 +123,8 @@ fn assert_equal(mut expected: UniverseSaveData, mut actual: UniverseSaveData, co
     assert_eq!(expected.len(), actual.len(), "{context}");
 }
 
-fn asteroids() -> SectorAsteroidBuilder {
+fn asteroids(sector: Hex) -> SectorAsteroidBuilder {
+    let center = MapLayout::default().hex_layout.hex_to_world_pos(sector);
     let mut asteroids = SectorAsteroidBuilder::new().with_average_velocity(Vec2::X);
     asteroids.asteroid_materials.push(IRON_ORE_ITEM_ID);
     for i in 0..20 {
@@ -125,7 +134,7 @@ fn asteroids() -> SectorAsteroidBuilder {
             ore_item_id: IRON_ORE_ITEM_ID,
             ore_current: 30 + i,
             ore_max: 60,
-            position: Vec2::new(-100.0 + i as f32 * 10.0, -50.0),
+            position: center + Vec2::new(-100.0 + i as f32 * 10.0, -50.0),
             rotation: i as f32 * 0.1,
             velocity: Vec2::new(0.5, 0.1),
             angular_velocity: 0.0001,
@@ -143,7 +152,7 @@ fn create_busy_universe() -> App {
     universe
         .sectors
         .add(LEFT_SECTOR)
-        .with_asteroids(asteroids())
+        .with_asteroids(asteroids(LEFT_SECTOR))
         .with_owner(faction);
     universe
         .sectors
@@ -381,6 +390,145 @@ fn nothing_changes_by_saving_and_loading() {
     );
 }
 
+/// Something always happens in multiple places at once, and there's always more than one way to do things.
+fn create_symmetric_universe() -> App {
+    let mut universe = create_test_app();
+    let faction = PersistentFactionId::next();
+
+    // Both ways around the square have the same length
+    let square = [(0, 0), (1, 0), (1, 1), (0, 1)].map(|(x, y)| Hex::new(x, y));
+    for (i, sector) in square.into_iter().enumerate() {
+        let position = |x: f32, y: f32| LocalHexPosition::new(sector, Vec2::new(x, y));
+        let next_sector = square[(i + 1) % square.len()];
+        universe.gate_pairs.add(
+            position(250.0, 0.0),
+            LocalHexPosition::new(next_sector, Vec2::new(-250.0, 0.0)),
+        );
+        universe
+            .sectors
+            .add(sector)
+            .with_asteroids(asteroids(sector));
+
+        let trader = universe
+            .stations
+            .add(position(0.0, 150.0), "Trader", faction)
+            .with_basic_modules();
+        // Neighbors never have anything to offer to each other
+        if i % 2 == 0 {
+            trader
+                .with_sells(vec![SILICA_ITEM_ID])
+                .with_buys(vec![IRON_ORE_ITEM_ID]);
+        } else {
+            trader
+                .with_sells(vec![REFINED_METALS_ITEM_ID])
+                .with_buys(vec![WAFER_ITEM_ID]);
+        }
+
+        let shipyard = universe
+            .stations
+            .add(position(0.0, -150.0), "Shipyard", faction)
+            .with_basic_modules()
+            .with_shipyard(1, MOCK_SHIPYARD_MODULE_ID);
+        shipyard.shipyard_modules.as_mut().unwrap().queue = vec![MOCK_TRANSPORT_SHIP_CONFIG_ID; 3];
+
+        for x in [-100.0, 100.0] {
+            universe
+                .stations
+                .add(position(x, 0.0), "Construction Site", faction)
+                .with_construction_site(
+                    vec![ConstructableModuleId::ProductionModule(
+                        REFINED_METALS_PRODUCTION_MODULE_ID,
+                    )],
+                    0.0,
+                );
+        }
+        for _ in 0..10 {
+            for (config, behavior) in [
+                (
+                    MOCK_TRANSPORT_SHIP_CONFIG_ID,
+                    ShipBehaviorSaveData::AutoTrade,
+                ),
+                (
+                    MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
+                    ShipBehaviorSaveData::AutoConstruct,
+                ),
+                (
+                    MOCK_MINING_SHIP_CONFIG_ID,
+                    ShipBehaviorSaveData::AutoMine {
+                        mined_ore: IRON_ORE_ITEM_ID,
+                        state: AutoMineStateSaveData::Mining,
+                    },
+                ),
+            ] {
+                universe.add_ship(config, position(0.0, 0.0), "Ship", behavior);
+            }
+        }
+    }
+
+    let mut app = universe.build();
+    app.insert_resource(LocalPlayerFaction {
+        faction_id: faction,
+    });
+    app
+}
+
+/// Random enough to turn everything upside down, but still the same during every test run.
+fn shuffle(entities: &mut [Entity]) {
+    entities.sort_by_key(|x| x.index_u32().wrapping_mul(2654435761));
+}
+
+/// Entities are recycled in the order in which they have been despawned, so whatever is spawned next ends up somewhere else.
+fn shuffle_unused_entities(world: &mut World) {
+    let mut entities: Vec<_> = (0..3000).map(|_| world.spawn_empty().id()).collect();
+    shuffle(&mut entities);
+    for entity in entities {
+        world.despawn(entity);
+    }
+}
+
+/// Queries return entities in the order in which they've received their current set of components.
+/// In a universe that has been running for a while, that's something else than right after loading it.
+fn shuffle_query_order(world: &mut World) {
+    #[derive(Component)]
+    struct Shuffled;
+
+    let mut entities: Vec<_> = world
+        .query_filtered::<Entity, With<SimulationTransform>>()
+        .iter(world)
+        .collect();
+    entities.extend(world.query_filtered::<Entity, With<Sector>>().iter(world));
+    shuffle(&mut entities);
+    for entity in entities {
+        world.entity_mut(entity).insert(Shuffled);
+    }
+}
+
+/// Everyone who loads the same save file should end up with the same universe, no matter what they've been doing before.
+/// Otherwise, multiplayer sessions would fall apart, and it would be impossible to reproduce any bugs.
+#[rstest]
+#[case::busy(create_busy_universe)]
+#[case::symmetric(create_symmetric_universe)]
+fn copies_of_a_universe_stay_the_same(#[case] create_universe: fn() -> App) {
+    let mut original = create_universe();
+    run_ticks(&mut original, 100);
+    let snapshot = create_snapshot(original.world_mut());
+
+    let mut copies = [original, create_busy_universe()];
+    shuffle_unused_entities(copies[1].world_mut());
+    for copy in &mut copies {
+        load(copy, snapshot.clone());
+    }
+    shuffle_query_order(copies[1].world_mut());
+
+    for i in 1..=30 {
+        let [first, second] = copies.each_mut().map(|x| {
+            run_ticks(x, 50);
+            create_snapshot(x.world_mut())
+        });
+        assert_equal_within_tolerance(0.0, first, second, &format!("tick {}", i * 50));
+    }
+}
+
 /// These aren't part of the save data, as they depend on the modules of a station.
 #[test]
 fn storage_and_docking_capacities_are_restored() {
@@ -518,9 +666,7 @@ fn ships_with_destroyed_targets_can_be_saved() {
     for name in ["Trader", "Forge"] {
         let station = find_by_name(&mut app, name);
         if let Some(site) = get::<Station>(&app, station).construction_site {
-            app.world_mut()
-                .entity_mut(bevy::prelude::Entity::from(site))
-                .despawn();
+            app.world_mut().entity_mut(Entity::from(site)).despawn();
             app.world_mut()
                 .resource_mut::<common::types::entity_id_map::ConstructionSiteIdMap>()
                 .remove_by_entity(&site);

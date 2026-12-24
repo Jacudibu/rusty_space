@@ -152,7 +152,7 @@ impl TaskLifecycle for UseGate {
                 results.add(entity, result);
             });
 
-        results.into_sorted()
+        results.into_vec()
     }
 
     fn on_completed(ship: ShipEntity, task: &Self, params: &mut EnterSectorParams) -> BevyResult {

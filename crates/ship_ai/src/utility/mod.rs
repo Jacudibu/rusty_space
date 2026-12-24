@@ -1,4 +1,5 @@
 pub(crate) mod broker;
+pub(crate) mod idle_ships;
 pub mod market;
 pub mod stop_idle_ships;
 pub mod task_filters;

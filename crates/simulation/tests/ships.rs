@@ -515,8 +515,9 @@ fn destroyed_ships_do_not_leave_anything_behind() {
         order_trade_run(&mut app, *ship, 1);
     }
 
+    // The first ships are always the first ones who get to dock, so they'd be gone before they are able to do so
     let mut interrupted_tasks = std::collections::HashSet::new();
-    for ship in ships {
+    for ship in ships.into_iter().rev() {
         run_ticks(&mut app, 9);
         if let Some(task) = active_task(&app, ship) {
             interrupted_tasks.insert(std::mem::discriminant(task));

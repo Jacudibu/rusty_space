@@ -1,13 +1,10 @@
 use crate::behaviors::auto_mine;
 use crate::utility::broker::Broker;
-use crate::utility::task_filters::ShipIsIdleFilter;
-use bevy::prelude::{Entity, MessageWriter, Query, Res};
-use common::components::celestials::GasGiant;
-use common::components::ship_behavior::ShipBehavior;
+use crate::utility::idle_ships::IdleShips;
+use bevy::prelude::{MessageWriter, Query};
+use common::components::celestials::{Celestial, GasGiant};
 use common::components::{InSector, Sector, SectorWithCelestials};
-use common::constants;
 use common::events::task_events::{InsertTaskIntoQueueCommand, TaskInsertionMode};
-use common::simulation_time::SimulationTime;
 use common::simulation_transform::SimulationTransform;
 use common::types::auto_mine_state;
 use common::types::entity_wrappers::SectorEntity;
@@ -17,98 +14,94 @@ use game_data::ItemId;
 
 #[allow(clippy::too_many_arguments)]
 pub fn handle_idle_ships(
-    simulation_time: Res<SimulationTime>,
-    mut ships: Query<(Entity, &mut ShipBehavior<AutoHarvestBehavior>, &InSector), ShipIsIdleFilter>,
+    mut ships: IdleShips<AutoHarvestBehavior>,
     all_sectors_with_gas_giants: Query<&SectorWithCelestials>,
     all_sectors: Query<&Sector>,
-    all_gas_giants: Query<&GasGiant>,
+    all_gas_giants: Query<(&Celestial, &GasGiant)>,
     all_transforms: Query<&SimulationTransform>,
     mut broker: Broker,
     mut harvest_gas_event_writer: MessageWriter<InsertTaskIntoQueueCommand<HarvestGas>>,
     mut move_to_sector_event_writer: MessageWriter<InsertTaskIntoQueueCommand<MoveToSector>>,
 ) {
-    let now = simulation_time.now();
     let mut market = None;
-    ships
-        .iter_mut()
-        .filter(|(_, behavior, _)| now.has_passed(behavior.next_idle_update))
-        .for_each(|(ship_entity, mut behavior, in_sector)| {
-            // Avoids trying the same thing again every single tick in case it cannot be done
-            behavior.next_idle_update =
-                now.add_seconds(constants::SECONDS_BETWEEN_SHIP_BEHAVIOR_IDLE_UPDATES);
 
-            let ship_inventory = broker.inventories.inventories.get(ship_entity).unwrap();
-            let used_space = ship_inventory.total_used_space();
-            let remaining_space = ship_inventory
-                .remaining_space_for(&behavior.harvested_gas, &broker.inventories.item_manifest);
+    for mut ship in ships.take_due() {
+        let ship_inventory = broker.inventories.inventories.get(ship.entity).unwrap();
+        let used_space = ship_inventory.total_used_space();
+        let remaining_space = ship_inventory.remaining_space_for(
+            &ship.behavior.harvested_gas,
+            &broker.inventories.item_manifest,
+        );
 
-            behavior
-                .state
-                .flip_task_depending_on_inventory(used_space, remaining_space);
+        ship.behavior
+            .state
+            .flip_task_depending_on_inventory(used_space, remaining_space);
 
-            match behavior.state {
-                auto_mine_state::AutoMineState::Mining => {
-                    if let Ok(sector_planets) =
-                        all_sectors_with_gas_giants.get(in_sector.sector.into())
+        match ship.behavior.state {
+            auto_mine_state::AutoMineState::Mining => {
+                if let Ok(sector_planets) =
+                    all_sectors_with_gas_giants.get(ship.in_sector.sector.into())
+                {
+                    let ship_pos = all_transforms.get(ship.entity).unwrap().translation;
+
+                    if let Some((closest_planet, _)) = sector_planets
+                        .gas_giants
+                        .iter()
+                        .filter_map(|planet| {
+                            Some((planet, all_gas_giants.get(planet.into()).ok()?))
+                        })
+                        .filter(|(_, (_, x))| x.resources.contains(&ship.behavior.harvested_gas))
+                        .min_by_key(|(planet, (celestial, _))| {
+                            let distance = auto_mine::entity_distance_to_ship_squared(
+                                &all_transforms,
+                                ship_pos,
+                                *planet,
+                            );
+                            (distance, celestial.id)
+                        })
                     {
-                        let ship_pos = all_transforms.get(ship_entity).unwrap().translation;
-
-                        if let Some(closest_planet) = sector_planets
-                            .gas_giants
-                            .iter()
-                            .filter(|&x| {
-                                all_gas_giants
-                                    .get(x.into())
-                                    .is_ok_and(|x| x.resources.contains(&behavior.harvested_gas))
-                            })
-                            .min_by_key(|&planet| {
-                                auto_mine::entity_distance_to_ship_squared(
-                                    &all_transforms,
-                                    ship_pos,
-                                    planet,
-                                )
-                            })
-                        {
-                            harvest_gas_event_writer.write(InsertTaskIntoQueueCommand {
-                                entity: ship_entity,
-                                insertion_mode: TaskInsertionMode::Append,
-                                task_data: HarvestGas::new(*closest_planet, behavior.harvested_gas),
-                            });
-                            return;
-                        }
+                        harvest_gas_event_writer.write(InsertTaskIntoQueueCommand {
+                            entity: ship.entity,
+                            insertion_mode: TaskInsertionMode::Append,
+                            task_data: HarvestGas::new(
+                                *closest_planet,
+                                ship.behavior.harvested_gas,
+                            ),
+                        });
+                        continue;
                     }
-
-                    // No planets available in current sector, go somewhere else!
-                    let target_sector = match find_nearby_sector_with_gas_giants(
-                        &all_gas_giants,
-                        &all_sectors_with_gas_giants,
-                        &all_sectors,
-                        in_sector,
-                        &behavior.harvested_gas,
-                    ) {
-                        Some(value) => value,
-                        None => return,
-                    };
-
-                    move_to_sector_event_writer.write(InsertTaskIntoQueueCommand {
-                        entity: ship_entity,
-                        insertion_mode: TaskInsertionMode::Append,
-                        task_data: MoveToSector {
-                            sector: target_sector,
-                        },
-                    });
                 }
-                auto_mine_state::AutoMineState::Trading => {
-                    let market = market.get_or_insert_with(|| broker.create_market());
-                    broker.sell_cargo(market, ship_entity);
-                }
+
+                // No planets available in current sector, go somewhere else!
+                let Some(target_sector) = find_nearby_sector_with_gas_giants(
+                    &all_gas_giants,
+                    &all_sectors_with_gas_giants,
+                    &all_sectors,
+                    ship.in_sector,
+                    &ship.behavior.harvested_gas,
+                ) else {
+                    continue;
+                };
+
+                move_to_sector_event_writer.write(InsertTaskIntoQueueCommand {
+                    entity: ship.entity,
+                    insertion_mode: TaskInsertionMode::Append,
+                    task_data: MoveToSector {
+                        sector: target_sector,
+                    },
+                });
             }
-        });
+            auto_mine_state::AutoMineState::Trading => {
+                let market = market.get_or_insert_with(|| broker.create_market());
+                broker.sell_cargo(market, ship.entity);
+            }
+        }
+    }
 }
 
 #[must_use]
 fn find_nearby_sector_with_gas_giants(
-    all_gas_giants: &Query<&GasGiant>,
+    all_gas_giants: &Query<(&Celestial, &GasGiant)>,
     all_sectors_with_celestials: &Query<&SectorWithCelestials>,
     all_sectors: &Query<&Sector>,
     in_sector: &InSector,
@@ -125,11 +118,10 @@ fn find_nearby_sector_with_gas_giants(
                 sector_with_celestials.gas_giants.iter().any(|x| {
                     all_gas_giants
                         .get(x.into())
-                        .is_ok_and(|x| x.resources.contains(gas))
+                        .is_ok_and(|(_, x)| x.resources.contains(gas))
                 })
             },
         );
 
-    let target_sector = nearby_sectors_with_asteroids.iter().min()?;
-    Some(target_sector.sector)
+    nearby_sectors_with_asteroids.first().map(|x| x.sector)
 }

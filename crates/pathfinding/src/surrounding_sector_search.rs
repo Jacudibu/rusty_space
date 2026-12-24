@@ -4,6 +4,7 @@ use bevy::platform::hash::FixedHasher;
 use bevy::prelude::Query;
 use common::components::Sector;
 use common::types::entity_wrappers::SectorEntity;
+use hexx::Hex;
 use std::cmp::Ordering;
 use std::ops::Not;
 
@@ -11,13 +12,14 @@ use std::ops::Not;
 pub struct SearchResult {
     pub distance: u8,
     pub sector: SectorEntity,
+    pub coordinate: Hex,
 }
 
 impl Ord for SearchResult {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.distance
-            .cmp(&other.distance)
-            .then_with(|| self.sector.cmp(&other.sector))
+        // Entities are different every time a universe is loaded, coordinates aren't.
+        let key = |x: &Self| (x.distance, x.coordinate.x, x.coordinate.y);
+        key(self).cmp(&key(other))
     }
 }
 
@@ -31,6 +33,7 @@ impl PartialOrd for SearchResult {
 ///
 /// # Returns
 /// A Vec containing the [`SearchResult`]s matching the provided `search_fn`, ordered by their sector distance to `from`.
+/// Those with the same distance are ordered by their coordinate.
 pub fn surrounding_sector_search<'a, TSearchQueryData, TSearchFunction>(
     all_sectors: &Query<&Sector>,
     from: SectorEntity,
@@ -64,6 +67,7 @@ where
                 result.push(SearchResult {
                     distance: current_depth,
                     sector: sector_entity,
+                    coordinate: sector.coordinate,
                 });
             }
 
@@ -81,6 +85,7 @@ where
         current_depth = next_depth;
     }
 
+    result.sort_unstable();
     result
 }
 
@@ -265,5 +270,27 @@ mod test {
 
         let mut app = test_app.build();
         test_breadth_search(app.world_mut(), LEFT, 0, 5, vec![(2, RIGHT)]);
+    }
+
+    /// Everyone needs to choose the same sector in multiplayer, but entities are different on every machine.
+    #[test]
+    fn sectors_with_the_same_distance_are_always_returned_in_the_same_order() {
+        for sectors in [[LEFT, RIGHT], [RIGHT, LEFT]] {
+            let mut test_app = TestApp::default();
+            test_app.sectors.add(CENTER);
+            for sector in sectors {
+                test_app
+                    .sectors
+                    .add(sector)
+                    .with_asteroids(SectorAsteroidBuilder::new());
+                test_app.gate_pairs.add(
+                    LocalHexPosition::new(CENTER, Vec2::X),
+                    LocalHexPosition::new(sector, Vec2::NEG_X),
+                );
+            }
+
+            let mut app = test_app.build();
+            test_breadth_search(app.world_mut(), CENTER, 0, 5, vec![(1, LEFT), (1, RIGHT)]);
+        }
     }
 }

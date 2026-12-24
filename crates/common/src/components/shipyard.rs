@@ -1,14 +1,15 @@
 use crate::session_data::ShipConfigId;
 use crate::simulation_time::SimulationTimestamp;
-use bevy::platform::collections::HashMap;
 use bevy::prelude::Component;
 use game_data::ShipyardModuleId;
+use std::collections::BTreeMap;
 
 /// A component on [StationEntity]s which keeps track of ship building modules and requests.
 #[derive(Component)]
 pub struct Shipyard {
     /// The available modules which have been constructed at this shipyard.
-    pub modules: HashMap<ShipyardModuleId, ShipyardModule>,
+    /// Sorted, so the next ship always ends up in the same one.
+    pub modules: BTreeMap<ShipyardModuleId, ShipyardModule>,
 
     /// The ships which are queued to be built in the near future at this shipyard.
     pub queue: Vec<ShipConfigId>,

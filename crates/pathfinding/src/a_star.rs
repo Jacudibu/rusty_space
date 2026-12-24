@@ -60,7 +60,9 @@ pub fn a_star(
             let neighbor = PathElement::new(*next_sector, *gate_pair);
             let total_cost = previous.map_or(0, |(_, previous_cost)| previous_cost) + cost;
 
-            if costs.get(&neighbor).is_none_or(|x| *x > total_cost) {
+            if costs.get(&neighbor).is_none_or(|x| *x > total_cost)
+                && let Ok(next_sector) = sectors.get((*next_sector).into())
+            {
                 costs.insert(neighbor, total_cost);
                 if let Some((previous, _)) = previous {
                     came_from.insert(neighbor, previous);
@@ -69,6 +71,7 @@ pub fn a_star(
                     sector: neighbor.exit_sector,
                     gate_pair: neighbor.gate_pair,
                     cost: total_cost,
+                    coordinates: (sector.coordinate, next_sector.coordinate),
                 });
             }
         }
@@ -602,5 +605,40 @@ mod test {
                 assert_eq!(result[0].exit_sector, sector_id_map.id_to_entity()[&RIGHT]);
             },
         );
+    }
+
+    /// Everyone needs to choose the same path in multiplayer, but entities and iteration orders are different on every machine.
+    #[test]
+    fn equally_good_paths_always_result_in_the_same_choice() {
+        let neighbors = [CENTER_LEFT_TOP, CENTER];
+        for neighbors in [neighbors, [neighbors[1], neighbors[0]]] {
+            let mut test_app = TestApp::default();
+            for sector in neighbors.into_iter().chain([LEFT, RIGHT]) {
+                test_app.sectors.add(sector);
+            }
+            for neighbor in neighbors {
+                for (from, to) in [(LEFT, neighbor), (neighbor, RIGHT)] {
+                    test_app.gate_pairs.add(
+                        LocalHexPosition::new(from, Vec2::ZERO),
+                        LocalHexPosition::new(to, Vec2::ZERO),
+                    );
+                }
+            }
+
+            test_a_star(
+                test_app.build().world_mut(),
+                LEFT,
+                Vec2::ZERO,
+                RIGHT,
+                None,
+                |result, sector_id_map| {
+                    let path: Vec<_> = result
+                        .iter()
+                        .map(|x| sector_id_map.entity_to_id()[&x.exit_sector])
+                        .collect();
+                    assert_eq!(vec![CENTER_LEFT_TOP, RIGHT], path);
+                },
+            );
+        }
     }
 }

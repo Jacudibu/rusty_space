@@ -1,13 +1,14 @@
 use crate::simulation_time::SimulationTimestamp;
-use bevy::platform::collections::HashMap;
 use bevy::prelude::Component;
 use game_data::{ProductionModuleData, ProductionModuleId, RecipeId};
+use std::collections::BTreeMap;
 
 /// Component used for item production/processing facilities.
 #[derive(Component)]
 pub struct ProductionFacility {
     /// The modules which have been built inside this component, each managing their own production queues.
-    pub modules: HashMap<ProductionModuleId, ProductionModule>,
+    /// Sorted, as they compete for materials and storage space.
+    pub modules: BTreeMap<ProductionModuleId, ProductionModule>,
 }
 
 /// Represents all production modules with a specific [ProductionModuleId] inside a [ProductionFacility].

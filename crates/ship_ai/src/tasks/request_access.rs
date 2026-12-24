@@ -2,12 +2,13 @@ use crate::task_lifecycle::TaskLifecycle;
 use crate::utility::task_result::TaskResult;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Query};
-use common::components::DockingBay;
 use common::components::interaction_queue::{InteractionQueue, InteractionQueueResult};
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
+use common::components::{DockingBay, Ship};
 use common::types::entity_wrappers::ShipEntity;
+use common::types::persistent_entity_id::ComponentWithPersistentId;
 use common::types::ship_tasks::{AwaitingSignal, RequestAccess, RequestAccessGoal};
 
 #[derive(SystemParam)]
@@ -17,6 +18,7 @@ pub struct UpdateParams<'w, 's> {
         's,
         (
             Entity,
+            &'static Ship,
             &'static ShipTask<RequestAccess>,
             &'static mut TaskQueue,
         ),
@@ -35,10 +37,15 @@ impl TaskLifecycle for RequestAccess {
     // Nothing has been requested yet for as long as this is active, so there's nothing to revert either.
     const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = true;
 
+    /// First come, first served. If multiple ships arrive at once, the order still has to be the same on every machine.
     fn update(mut params: UpdateParams) -> Vec<(ShipEntity, TaskResult)> {
         let mut results = Vec::new();
+        let ships = params
+            .ships
+            .iter_mut()
+            .sort_unstable_by_key::<&Ship, _>(|x| x.id());
 
-        for (entity, task, mut task_queue) in params.ships.iter_mut() {
+        for (entity, _, task, mut task_queue) in ships {
             let ship = ShipEntity::from(entity);
             let target = task.target.into();
 

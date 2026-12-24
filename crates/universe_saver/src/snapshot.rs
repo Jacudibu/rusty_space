@@ -155,6 +155,7 @@ impl Positions<'_, '_> {
 #[derive(SystemParam)]
 struct SessionParams<'w, 's> {
     simulation_time: Res<'w, SimulationTime>,
+    next_ids: Res<'w, NextPersistentIds>,
     local_player_faction: Option<Res<'w, LocalPlayerFaction>>,
     factions: Query<'w, 's, (&'static Faction, &'static Name)>,
     players: Query<'w, 's, (&'static Player, &'static Name)>,
@@ -187,7 +188,7 @@ impl SessionParams<'_, '_> {
         SessionSaveData {
             simulation_time: self.simulation_time.total(),
             tick: self.simulation_time.tick(),
-            next_ids: NextPersistentIds::current(),
+            next_ids: self.next_ids.clone(),
             factions,
             players,
             local_player_faction: self.local_player_faction.as_ref().map(|x| x.faction_id),

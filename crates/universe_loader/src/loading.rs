@@ -1,7 +1,6 @@
 use crate::LoadingState;
 use crate::references::{PendingReferences, PendingShip, PendingTrades};
 use bevy::ecs::system::SystemParam;
-use bevy::platform::collections::HashMap;
 use bevy::prelude::{Commands, NextState, Query, Res, ResMut, State};
 use common::components::production_facility::{
     ProductionFacility, ProductionModule, ProductionQueueElement, RunningProductionQueueElement,
@@ -194,10 +193,13 @@ pub(crate) fn spawn_all_stations(
             let modules = &args.constructable_modules;
             let items = &args.stock_planner.items;
             match x.next_construction_step {
-                None => ConstructionSiteSpawnData {
-                    id: x.id,
-                    ..ConstructionSiteSpawnData::new(x.queue, x.current_progress, modules, items)
-                },
+                None => ConstructionSiteSpawnData::new(
+                    x.id,
+                    x.queue,
+                    x.current_progress,
+                    modules,
+                    items,
+                ),
                 Some(step) => ConstructionSiteSpawnData::at_construction_step(
                     x.id,
                     x.queue,
@@ -316,13 +318,21 @@ fn convert_auto_mine_state(state: AutoMineStateSaveData) -> AutoMineState {
 
 pub(crate) fn parse_production_save_data(data: ProductionSaveData) -> ProductionFacility {
     ProductionFacility {
-        modules: HashMap::from_iter(data.modules.iter().map(parse_production_module_save_data)),
+        modules: data
+            .modules
+            .iter()
+            .map(parse_production_module_save_data)
+            .collect(),
     }
 }
 
 pub fn parse_shipyard_save_data(data: ShipyardSaveData) -> Shipyard {
     Shipyard {
-        modules: HashMap::from_iter(data.modules.iter().map(parse_shipyard_module_save_data)),
+        modules: data
+            .modules
+            .iter()
+            .map(parse_shipyard_module_save_data)
+            .collect(),
         queue: data.queue.clone(),
     }
 }

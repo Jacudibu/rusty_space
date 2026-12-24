@@ -170,7 +170,7 @@ impl TaskLifecycle for ExchangeWares {
             }
         });
 
-        results.into_sorted()
+        results.into_vec()
     }
 
     fn on_completed(ship: ShipEntity, task: &Self, params: &mut CompletionParams) -> BevyResult {

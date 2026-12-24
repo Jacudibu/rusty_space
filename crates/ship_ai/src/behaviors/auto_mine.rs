@@ -1,9 +1,7 @@
 use crate::utility::broker::Broker;
-use crate::utility::task_filters::ShipIsIdleFilter;
+use crate::utility::idle_ships::IdleShips;
 use bevy::prelude::{Entity, MessageWriter, Query, Res, Vec2};
-use common::components::ship_behavior::ShipBehavior;
 use common::components::{InSector, Sector, SectorWithAsteroids};
-use common::constants;
 use common::events::task_events::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::simulation_time::SimulationTime;
 use common::simulation_transform::SimulationTransform;
@@ -16,7 +14,7 @@ use game_data::ItemId;
 #[allow(clippy::too_many_arguments)]
 pub fn handle_idle_ships(
     simulation_time: Res<SimulationTime>,
-    mut ships: Query<(Entity, &mut ShipBehavior<AutoMineBehavior>, &InSector), ShipIsIdleFilter>,
+    mut ships: IdleShips<AutoMineBehavior>,
     all_sectors_with_asteroids: Query<&SectorWithAsteroids>,
     all_sectors: Query<&Sector>,
     all_transforms: Query<&SimulationTransform>,
@@ -30,77 +28,68 @@ pub fn handle_idle_ships(
     // Avoids selecting an asteroid which is close to leaving the sector
     let max_asteroid_age = now.add_milliseconds(15000);
 
-    // TODO: Benchmark this .filter vs a priority queue
-    ships
-        .iter_mut()
-        .filter(|(_, behavior, _)| now.has_passed(behavior.next_idle_update))
-        .for_each(|(ship_entity, mut behavior, in_sector)| {
-            // Avoids trying the same thing again every single tick in case it cannot be done
-            behavior.next_idle_update =
-                now.add_seconds(constants::SECONDS_BETWEEN_SHIP_BEHAVIOR_IDLE_UPDATES);
+    for mut ship in ships.take_due() {
+        let ship_inventory = broker.inventories.inventories.get(ship.entity).unwrap();
+        let used_space = ship_inventory.total_used_space();
+        let remaining_space = ship_inventory
+            .remaining_space_for(&ship.behavior.mined_ore, &broker.inventories.item_manifest);
 
-            let ship_inventory = broker.inventories.inventories.get(ship_entity).unwrap();
-            let used_space = ship_inventory.total_used_space();
-            let remaining_space = ship_inventory
-                .remaining_space_for(&behavior.mined_ore, &broker.inventories.item_manifest);
+        ship.behavior
+            .state
+            .flip_task_depending_on_inventory(used_space, remaining_space);
 
-            behavior
-                .state
-                .flip_task_depending_on_inventory(used_space, remaining_space);
+        match ship.behavior.state {
+            AutoMineState::Mining => {
+                if let Ok(asteroid_component) =
+                    all_sectors_with_asteroids.get(ship.in_sector.sector.into())
+                {
+                    let ship_pos = all_transforms.get(ship.entity).unwrap().translation;
 
-            match behavior.state {
-                AutoMineState::Mining => {
-                    if let Ok(asteroid_component) =
-                        all_sectors_with_asteroids.get(in_sector.sector.into())
+                    // TODO: Also Test whether asteroid_data contains the requested asteroid type
+                    //          all_asteroids needs to be split by the item in order for this to work efficiently
+                    if let Some(closest_asteroid) = asteroid_component
+                        .asteroids
+                        .get(&ship.behavior.mined_ore)
+                        .iter()
+                        .flat_map(|x| x.iter())
+                        .filter(|x| max_asteroid_age.has_not_passed(&x.timestamp))
+                        .min_by_key(|&asteroid| {
+                            entity_distance_to_ship_squared(&all_transforms, ship_pos, asteroid)
+                        })
                     {
-                        let ship_pos = all_transforms.get(ship_entity).unwrap().translation;
-
-                        // TODO: Also Test whether asteroid_data contains the requested asteroid type
-                        //          all_asteroids needs to be split by the item in order for this to work efficiently
-                        if let Some(closest_asteroid) = asteroid_component
-                            .asteroids
-                            .get(&behavior.mined_ore)
-                            .iter()
-                            .flat_map(|x| x.iter())
-                            .filter(|x| max_asteroid_age.has_not_passed(&x.timestamp))
-                            .min_by_key(|&asteroid| {
-                                entity_distance_to_ship_squared(&all_transforms, ship_pos, asteroid)
-                            })
-                        {
-                            mine_asteroid_event_writer.write(InsertTaskIntoQueueCommand {
-                                entity: ship_entity,
-                                insertion_mode: TaskInsertionMode::Append,
-                                task_data: MineAsteroid::new(closest_asteroid.entity),
-                            });
-                            return;
-                        }
+                        mine_asteroid_event_writer.write(InsertTaskIntoQueueCommand {
+                            entity: ship.entity,
+                            insertion_mode: TaskInsertionMode::Append,
+                            task_data: MineAsteroid::new(closest_asteroid.entity),
+                        });
+                        continue;
                     }
-
-                    // No asteroids available in current sector, go somewhere else!
-                    let target_sector = match find_nearby_sector_with_asteroids(
-                        &all_sectors_with_asteroids,
-                        &all_sectors,
-                        in_sector,
-                        &behavior.mined_ore,
-                    ) {
-                        Some(value) => value,
-                        None => return,
-                    };
-
-                    move_to_sector_event_writer.write(InsertTaskIntoQueueCommand {
-                        entity: ship_entity,
-                        insertion_mode: TaskInsertionMode::Append,
-                        task_data: MoveToSector {
-                            sector: target_sector,
-                        },
-                    });
                 }
-                AutoMineState::Trading => {
-                    let market = market.get_or_insert_with(|| broker.create_market());
-                    broker.sell_cargo(market, ship_entity);
-                }
+
+                // No asteroids available in current sector, go somewhere else!
+                let Some(target_sector) = find_nearby_sector_with_asteroids(
+                    &all_sectors_with_asteroids,
+                    &all_sectors,
+                    ship.in_sector,
+                    &ship.behavior.mined_ore,
+                ) else {
+                    continue;
+                };
+
+                move_to_sector_event_writer.write(InsertTaskIntoQueueCommand {
+                    entity: ship.entity,
+                    insertion_mode: TaskInsertionMode::Append,
+                    task_data: MoveToSector {
+                        sector: target_sector,
+                    },
+                });
             }
-        });
+            AutoMineState::Trading => {
+                let market = market.get_or_insert_with(|| broker.create_market());
+                broker.sell_cargo(market, ship.entity);
+            }
+        }
+    }
 }
 
 #[must_use]

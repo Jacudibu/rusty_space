@@ -9,13 +9,15 @@ use common::shared_logic::{
 use common::simulation_time::SimulationTime;
 use common::types::entity_id_map::AsteroidIdMap;
 use common::types::map_layout::MapLayout;
-use common::types::persistent_entity_id::PersistentAsteroidId;
+use common::types::persistent_entity_id::NextPersistentIds;
 use entity_spawners::spawn_asteroid::spawn_asteroid;
 use game_data::AsteroidManifest;
 
+#[allow(clippy::too_many_arguments)]
 pub fn respawn_asteroids(
     mut commands: Commands,
     mut asteroid_id_map: ResMut<AsteroidIdMap>,
+    mut next_ids: ResMut<NextPersistentIds>,
     asteroid_manifest: Res<AsteroidManifest>,
     mut fading_asteroids: ResMut<FadingAsteroidsIn>,
     mut sectors_with_asteroids: Query<(Entity, &Sector, &mut SectorWithAsteroids)>,
@@ -24,7 +26,12 @@ pub fn respawn_asteroids(
 ) {
     let now = simulation_time.now();
 
-    for (sector_entity, sector, mut asteroid_component) in sectors_with_asteroids.iter_mut() {
+    // Asteroids receive new ids, which should be the same ones on every machine
+    let sectors = sectors_with_asteroids
+        .iter_mut()
+        .sort_unstable_by_key::<&Sector, _>(|x| (x.coordinate.x, x.coordinate.y));
+
+    for (sector_entity, sector, mut asteroid_component) in sectors {
         for ore_item_id in asteroid_component.asteroid_types().clone() {
             while let Some(next) = asteroid_component.asteroid_respawns[&ore_item_id].peek() {
                 if now.has_not_passed(next.0.timestamp) {
@@ -49,7 +56,7 @@ pub fn respawn_asteroids(
                 let asteroid_entity = spawn_asteroid(
                     &mut commands,
                     &mut asteroid_id_map,
-                    PersistentAsteroidId::next(),
+                    next_ids.asteroid(),
                     next.item_id,
                     &asteroid_manifest,
                     next.local_respawn_position + sector.world_pos,
