@@ -3,11 +3,10 @@
 use bevy::ecs::query::QueryFilter;
 use bevy::prelude::{App, Component, Entity, Name, Vec2, With};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
+use common::components::Sector;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
-use common::components::{AnyInSector, Sector};
 use common::simulation_time::SimulationTimestamp;
-use common::simulation_transform::SimulationTransform;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::PersistentAsteroidId;
 use common::types::sector_position::SectorPosition;
@@ -179,25 +178,25 @@ pub fn set_storage_space(app: &mut App, entity: Entity, item: ItemId, amount: u3
         .insert(Inventory::new(amount * size));
 }
 
-pub fn move_to(app: &App, sector: Entity, local_position: Vec2) -> MoveToPosition {
+pub fn move_to(sector: Entity, local_position: Vec2) -> MoveToPosition {
     MoveToPosition {
-        sector_position: SectorPosition {
-            sector: sector.into(),
-            local_position,
-        },
-        global_position: get::<Sector>(app, sector).world_pos + local_position,
+        sector_position: SectorPosition::new(sector.into(), local_position),
     }
 }
 
-pub fn sector_of(app: &App, entity: Entity) -> Entity {
-    let in_sector = app.world().entity(entity).get_components::<AnyInSector>();
-    in_sector.unwrap().sector().into()
+pub fn position_of(app: &App, entity: Entity) -> SectorPosition {
+    *get(app, entity)
 }
 
-pub fn distance(app: &App, ship: Entity, global_position: Vec2) -> f32 {
-    get::<SimulationTransform>(app, ship)
-        .translation
-        .distance(global_position)
+pub fn sector_of(app: &App, entity: Entity) -> Entity {
+    position_of(app, entity).sector.into()
+}
+
+/// Fails if the entity is in a different sector.
+pub fn distance(app: &App, entity: Entity, to: SectorPosition) -> f32 {
+    let from = position_of(app, entity);
+    assert_eq!(from.sector, to.sector);
+    from.local_position.distance(to.local_position)
 }
 
 pub fn active_task(app: &App, ship: Entity) -> Option<&TaskKind> {

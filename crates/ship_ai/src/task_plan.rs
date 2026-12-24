@@ -1,13 +1,13 @@
 use crate::task_creation::{TaskCreationError, TaskCreationErrorReason};
 use bevy::ecs::system::SystemParam;
 use bevy::math::Vec2;
-use bevy::prelude::{BevyError, Entity, Query, With};
+use bevy::prelude::{BevyError, Entity, Query, With, Without};
 use common::components::task_kind::TaskKind;
-use common::components::{AnyInSector, DockingBay, Gate, IsDocked};
+use common::components::{DespawningAsteroid, DockingBay, Gate, IsDocked};
 use common::constants;
 use common::constants::BevyResult;
-use common::simulation_transform::SimulationTransform;
 use common::types::entity_wrappers::{SectorEntity, ShipEntity, TypedEntity};
+use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::{
     DockAtEntity, MoveToEntity, RequestAccess, RequestAccessGoal, Undock, UseGate,
 };
@@ -19,9 +19,7 @@ use std::collections::VecDeque;
 /// Where a ship is, or where it is going to be once it has executed some tasks.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub(crate) struct ShipState {
-    pub sector: SectorEntity,
-    /// The global position of the ship.
-    pub position: Vec2,
+    pub position: SectorPosition,
     pub docked_at: Option<TypedEntity>,
 }
 
@@ -36,11 +34,11 @@ impl ShipState {
 /// A collection of system parameters necessary to do all generalized precondition checks and pathfinding
 #[derive(SystemParam)]
 pub(crate) struct TaskPlanner<'w, 's> {
-    in_sector: Query<'w, 's, AnyInSector>,
     is_docked: Query<'w, 's, &'static IsDocked>,
     gates: Query<'w, 's, &'static Gate>,
     gate_network: GateNetwork<'w, 's>,
-    all_transforms: Query<'w, 's, &'static SimulationTransform>,
+    /// Asteroids which are fading out are still there, but nobody should fly to them anymore.
+    positions: Query<'w, 's, &'static SectorPosition, Without<DespawningAsteroid>>,
     docking_bays: Query<'w, 's, (), With<DockingBay>>,
 }
 
@@ -51,12 +49,10 @@ impl TaskPlanner<'_, '_> {
         ship: Entity,
         tasks: impl Iterator<Item = &'a TaskKind>,
     ) -> Result<ShipState, BevyError> {
-        let error =
-            || TaskCreationError::into_bevy_error(ship, TaskCreationErrorReason::OwnEntityNotFound);
-
-        // Ships which are travelling through a gate aren't inside any sector right now.
-        let mut sector = self.in_sector.get(ship).ok().map(|x| x.sector());
-        let mut position = self.position(ship).ok_or_else(error)?;
+        // Ships which are travelling through a gate aren't inside any sector right now, but that's where they are going.
+        let mut position = self.position(ship).ok_or_else(|| {
+            TaskCreationError::into_bevy_error(ship, TaskCreationErrorReason::OwnEntityNotFound)
+        })?;
         let mut docked_at = self.is_docked.get(ship).ok().map(|x| x.at);
 
         for task in tasks {
@@ -70,18 +66,24 @@ impl TaskPlanner<'_, '_> {
                     position = self.position(data.from).unwrap_or(position);
                 }
                 TaskKind::MoveToEntity { data } => {
-                    position = self.position(data.target).unwrap_or(position);
+                    // Ships only ever change sectors by using a gate, even if their target did so in the meantime.
+                    position = self
+                        .position(data.target)
+                        .filter(|x| x.sector == position.sector)
+                        .unwrap_or(position);
                 }
                 TaskKind::MoveToPosition { data } => {
-                    sector = Some(data.sector_position.sector);
-                    position = data.global_position;
+                    position = data.sector_position;
                 }
                 TaskKind::MoveToSector { data } => {
-                    sector = Some(data.sector);
+                    if position.sector != data.sector {
+                        position = SectorPosition::new(data.sector, Vec2::ZERO);
+                    }
                 }
                 TaskKind::UseGate { data } => {
-                    sector = Some(data.exit_sector);
-                    position = self.gate_exit_position(data).unwrap_or(position);
+                    position = self
+                        .gate_exit_position(data)
+                        .unwrap_or(SectorPosition::new(data.exit_sector, Vec2::ZERO));
                 }
                 // The ship doesn't move whilst doing any of these.
                 TaskKind::AwaitingSignal { .. }
@@ -94,20 +96,16 @@ impl TaskPlanner<'_, '_> {
         }
 
         Ok(ShipState {
-            sector: sector.ok_or_else(error)?,
             position,
             docked_at,
         })
     }
 
-    fn position(&self, entity: impl Into<Entity>) -> Option<Vec2> {
-        self.all_transforms
-            .get(entity.into())
-            .ok()
-            .map(|x| x.translation)
+    fn position(&self, entity: impl Into<Entity>) -> Option<SectorPosition> {
+        self.positions.get(entity.into()).ok().copied()
     }
 
-    fn gate_exit_position(&self, data: &UseGate) -> Option<Vec2> {
+    fn gate_exit_position(&self, data: &UseGate) -> Option<SectorPosition> {
         let enter_gate = self.gates.get(data.enter_gate.into()).ok()?;
         self.position(enter_gate.exit())
     }
@@ -160,13 +158,11 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
         self.ship.into()
     }
 
-    /// The sector in which the provided entity is right now.
-    pub fn sector_of(&self, entity: TypedEntity) -> Result<SectorEntity, BevyError> {
+    /// Where the provided entity is right now.
+    pub fn position_of(&self, entity: TypedEntity) -> Result<SectorPosition, BevyError> {
         self.planner
-            .in_sector
-            .get(entity.into())
-            .map(|x| x.sector())
-            .map_err(|_| self.error(TaskCreationErrorReason::TargetNotFound))
+            .position(entity)
+            .ok_or_else(|| self.error(TaskCreationErrorReason::TargetNotFound))
     }
 
     /// How much our ship is able to sell at this point of its schedule.
@@ -235,13 +231,8 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
 
     /// Adds all the necessary tasks to stop right next to the provided entity.
     pub fn move_to_entity(&mut self, target: TypedEntity) -> BevyResult {
-        let sector = self.sector_of(target)?;
-        let position = self
-            .planner
-            .position(target)
-            .ok_or_else(|| self.error(TaskCreationErrorReason::TargetNotFound))?;
-
-        self.move_to_sector(sector, Some(position))?;
+        let position = self.position_of(target)?;
+        self.move_to_sector(position.sector, Some(position.local_position))?;
 
         // TODO: MoveToEntity needs it's own subtask if it's not stationary, so we can listen for sector changes
         self.push(MoveToEntity {
@@ -258,7 +249,7 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
     ///
     /// - If target_position is None, the first path that's found will be used - though it might not be the fastest path to the far end of the sector.
     /// - If target_position is Some, this method won't add an extra MoveTo to said position, but will look for faster routes through other gates.
-    ///   It needs to be a **global** position, though ideally all of this will eventually shift to sector space.
+    ///   It's the local position within the target sector.
     pub fn move_to_sector(
         &mut self,
         target_sector: SectorEntity,
@@ -268,7 +259,6 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
 
         let path = pathfinding::find_path(
             &self.planner.gate_network,
-            self.state.sector,
             self.state.position,
             target_sector,
             target_position,
@@ -282,11 +272,10 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
                 desired_distance_to_target: 0.0,
             });
             self.push(UseGate::new(x.gate_pair.from, x.exit_sector));
-            self.state.sector = x.exit_sector;
             self.state.position = self
                 .planner
                 .position(x.gate_pair.to)
-                .unwrap_or(self.state.position);
+                .unwrap_or(SectorPosition::new(x.exit_sector, Vec2::ZERO));
         }
 
         Ok(())
@@ -315,7 +304,7 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
             }
         }
 
-        self.move_to_sector(previous.sector, None)
+        self.move_to_sector(previous.position.sector, None)
     }
 }
 

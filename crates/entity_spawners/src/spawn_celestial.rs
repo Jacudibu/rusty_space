@@ -1,15 +1,13 @@
-use bevy::math::Vec2;
 use bevy::prelude::{Commands, Name};
 use common::components::celestials::{Celestial, GasGiant, Planet, Star};
 use common::components::interaction_queue::InteractionQueue;
-use common::components::{ConstantOrbit, InSector, SelectableEntity};
+use common::components::{ConstantOrbit, InSector, SelectableEntity, SimulationScale};
 use common::constants;
-use common::simulation_transform::SimulationScale;
-use common::simulation_transform::SimulationTransform;
 use common::types::celestial_mass::CelestialMass;
 use common::types::entity_id_map::CelestialIdMap;
 use common::types::entity_wrappers::{CelestialEntity, SectorEntity};
 use common::types::polar_coordinates::PolarCoordinates;
+use common::types::sector_position::SectorPosition;
 use persistence::data::{CelestialKindSaveData, IndividualSectorCelestialSaveData};
 
 #[allow(clippy::too_many_arguments)]
@@ -17,14 +15,13 @@ pub fn spawn_celestial(
     commands: &mut Commands,
     celestial_id_map: &mut CelestialIdMap,
     celestial_data: &IndividualSectorCelestialSaveData,
-    sector_pos: Vec2,
     sector: SectorEntity,
     orbit_mass: Option<CelestialMass>,
 ) {
     let entity = commands
         .spawn((
             Name::new(celestial_data.name.clone()),
-            SimulationTransform::from_translation(sector_pos + celestial_data.local_position),
+            SectorPosition::new(sector, celestial_data.local_position),
             SimulationScale::default(),
             Celestial {
                 mass: celestial_data.mass,

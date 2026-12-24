@@ -114,8 +114,6 @@ impl SectorAsteroidBuilder {
         let position_rng = universe_seed.for_sector(sector_hex, "positions");
         let mut inner_rng = universe_seed.for_sector(sector_hex, "everything_else");
 
-        let sector_pos = map_layout.hex_layout.hex_to_world_pos(sector_hex);
-
         let manifest = asteroid_manifest.get(asteroid_data_id).unwrap();
         if !self.asteroid_materials.contains(&manifest.material) {
             self.asteroid_materials.push(manifest.material);
@@ -148,7 +146,7 @@ impl SectorAsteroidBuilder {
                     AsteroidSaveData {
                         id: PersistentAsteroidId::next(),
                         manifest_id: asteroid_data_id,
-                        position: local_position + sector_pos,
+                        position: local_position,
                         velocity,
                         rotation: rotation * std::f32::consts::PI * 1000.0,
                         angular_velocity: rotation,

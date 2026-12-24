@@ -36,7 +36,6 @@ Some ideas:
 Might try to spin our own there, allowing us the following:
 
 - Using proper 2D Transforms, dropping the Z values for vectors and simplifying rotations.
-- Every sector could use `[0,0]` as the global origin, decreasing float imprecision within the simulation.
 - Every sector renders the entities inside if it's visible. The final image is just stitched together. Might be able to parallelize this.
 
 But before we invest any energy into this, we first need to have a bunch of cross-sector logic going and the whole

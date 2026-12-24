@@ -4,12 +4,12 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Commands, CubicCurve, Entity, Query, Res, Time, Vec2, With};
 use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
-use common::components::{Gate, InSector, Ship};
+use common::components::{Gate, InSector, Sector, Ship};
 use common::constants::BevyResult;
 use common::events::task_events::CancelledTaskState;
-use common::simulation_transform::SimulationTransform;
 use common::types::entity_wrappers::ShipEntity;
 use common::types::gate_traversal_state::GateTraversalState;
+use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::UseGate;
 use common::{constants, interpolation};
 
@@ -18,7 +18,7 @@ const GATE_ENTER_BLEND_THRESHOLD: f32 = 0.15;
 #[inline]
 fn blend_to_curve(
     origin: Vec2,
-    transform: &mut SimulationTransform,
+    position: &mut SectorPosition,
     progress: f32,
     curve: &CubicCurve<Vec2>,
 ) -> TaskResult {
@@ -26,20 +26,20 @@ fn blend_to_curve(
     let blend_factor = progress / GATE_ENTER_BLEND_THRESHOLD;
     // TODO: Contemplate caching curve.position(target) result in gate on spawn
     // Could fill a little bubble around the ship during the one tick where there isn't much motion... warp bubbles!
-    transform.translation = origin.lerp(curve.position(target), blend_factor * blend_factor);
+    position.local_position = origin.lerp(curve.position(target), blend_factor * blend_factor);
 
     TaskResult::Ongoing
 }
 
 #[inline]
 fn traverse_curve(
-    transform: &mut SimulationTransform,
+    position: &mut SectorPosition,
     progress: f32,
     curve: &CubicCurve<Vec2>,
 ) -> TaskResult {
     if progress <= 1.0 {
         let t = interpolation::smooth_step(progress);
-        transform.translation = curve.position(t);
+        position.local_position = curve.position(t);
 
         TaskResult::Ongoing
     } else {
@@ -50,28 +50,23 @@ fn traverse_curve(
 fn run(
     task: &mut ShipTask<UseGate>,
     delta_travel: f32,
-    transform: &mut SimulationTransform,
+    position: &mut SectorPosition,
     curve: &CubicCurve<Vec2>,
 ) -> TaskResult {
     task.progress += delta_travel;
 
     match task.traversal_state {
-        GateTraversalState::JustCreated => {
-            task.traversal_state = GateTraversalState::BlendingIntoMotion {
-                origin: transform.translation,
-            };
-
-            blend_to_curve(transform.translation, transform, task.progress, curve)
-        }
+        // This changes as soon as the task is started, which always happens before the first update.
+        GateTraversalState::JustCreated => TaskResult::Ongoing,
         GateTraversalState::BlendingIntoMotion { origin } => {
             if task.progress < GATE_ENTER_BLEND_THRESHOLD {
-                blend_to_curve(origin, transform, task.progress, curve)
+                blend_to_curve(origin, position, task.progress, curve)
             } else {
                 task.traversal_state = GateTraversalState::TraversingLine;
-                traverse_curve(transform, task.progress, curve)
+                traverse_curve(position, task.progress, curve)
             }
         }
-        GateTraversalState::TraversingLine => traverse_curve(transform, task.progress, curve),
+        GateTraversalState::TraversingLine => traverse_curve(position, task.progress, curve),
     }
 }
 
@@ -85,9 +80,16 @@ pub struct UpdateParams<'w, 's> {
         (
             Entity,
             &'static mut ShipTask<UseGate>,
-            &'static mut SimulationTransform,
+            &'static mut SectorPosition,
         ),
     >,
+}
+
+#[derive(SystemParam)]
+pub struct StartParams<'w, 's> {
+    commands: Commands<'w, 's>,
+    positions: Query<'w, 's, &'static mut SectorPosition>,
+    sectors: Query<'w, 's, &'static Sector>,
 }
 
 #[derive(SystemParam)]
@@ -110,13 +112,26 @@ impl EnterSectorParams<'_, '_> {
 }
 
 impl TaskLifecycle for UseGate {
-    type StartParams = Commands<'static, 'static>;
+    type StartParams = StartParams<'static, 'static>;
     type UpdateParams = UpdateParams<'static, 'static>;
     type CompletionParams = EnterSectorParams<'static, 'static>;
     type CancellationParams = EnterSectorParams<'static, 'static>;
 
-    fn on_started(ship: ShipEntity, _task: &mut Self, commands: &mut Commands) -> BevyResult {
-        commands.entity(ship.into()).remove::<InSector<Ship>>();
+    /// From now on, the ship isn't inside any sector anymore. Its position is already relative to the next one though,
+    /// so there's nothing left to convert once it arrives.
+    fn on_started(ship: ShipEntity, task: &mut Self, params: &mut StartParams) -> BevyResult {
+        let mut position = params.positions.get_mut(ship.into())?;
+        let origin = position
+            .relative_to(task.exit_sector, &params.sectors)
+            .ok_or("The next sector doesn't exist")?;
+
+        *position = SectorPosition::new(task.exit_sector, origin);
+        task.traversal_state = GateTraversalState::BlendingIntoMotion { origin };
+        params
+            .commands
+            .entity(ship.into())
+            .remove::<InSector<Ship>>();
+
         Ok(())
     }
 
@@ -127,9 +142,9 @@ impl TaskLifecycle for UseGate {
         params
             .ships
             .par_iter_mut()
-            .for_each(|(entity, mut task, mut transform)| {
+            .for_each(|(entity, mut task, mut position)| {
                 let result = match params.gates.get(task.enter_gate.into()) {
-                    Ok(gate) => run(&mut task, delta_travel, &mut transform, &gate.transit_curve),
+                    Ok(gate) => run(&mut task, delta_travel, &mut position, &gate.transit_curve),
                     Err(_) => TaskResult::Aborted,
                 };
                 results.add(entity, result);
@@ -158,8 +173,8 @@ impl TaskLifecycle for UseGate {
         }
     }
 
-    fn target_position(&self, all_transforms: &Query<&SimulationTransform>) -> Option<Vec2> {
-        super::entity_position(all_transforms, self.enter_gate)
+    fn target_position(&self, positions: &Query<&SectorPosition>) -> Option<SectorPosition> {
+        positions.get(self.enter_gate.into()).ok().copied()
     }
 }
 
@@ -167,6 +182,8 @@ impl TaskLifecycle for UseGate {
 mod test {
     use super::*;
     use crate::test_helpers::*;
+    use bevy::prelude::App;
+    use common::types::entity_wrappers::SectorEntity;
 
     /// Returns the task that's required to get from left to right.
     fn use_gate(universe: &ConnectedSectors) -> UseGate {
@@ -174,10 +191,10 @@ mod test {
     }
 
     fn assert_is_inside_right_sector(universe: &ConnectedSectors) {
-        assert_eq!(
-            universe.right_sector,
-            sector_of(&universe.app, universe.ship)
-        );
+        let (app, ship) = (&universe.app, universe.ship);
+        let sector = SectorEntity::from(universe.right_sector);
+        assert_eq!(sector, get::<InSector<Ship>>(app, ship).sector());
+        assert_eq!(sector, position_of(app, ship).sector);
     }
 
     #[test]
@@ -201,15 +218,12 @@ mod test {
         let ship = universe.ship;
         let (enter_gate, exit_gate) = universe.gates();
         let app = &universe.app;
-        let enter_position = get::<SimulationTransform>(app, enter_gate).translation;
-        let exit_position = get::<SimulationTransform>(app, exit_gate).translation;
+        let enter_position = position_of(app, enter_gate);
+        let exit_position = position_of(app, exit_gate);
 
         let task = use_gate(&universe);
         let app = &mut universe.app;
-        app.world_mut()
-            .get_mut::<SimulationTransform>(ship)
-            .unwrap()
-            .translation = enter_position;
+        *app.world_mut().get_mut(ship).unwrap() = enter_position;
         execute(app, ship, [task.into(), wait(ship)]);
         app.world_mut()
             .get_mut::<ShipVelocity>(ship)
@@ -227,6 +241,48 @@ mod test {
         assert_eq!(5.0, get::<ShipVelocity>(app, ship).forward);
         let remaining_distance = distance(app, ship, exit_position);
         assert!(remaining_distance < 10.0, "Off by {remaining_distance}");
+    }
+
+    /// Everything is relative to a sector, so ships would end up somewhere else entirely if they'd mix them up.
+    #[test]
+    fn ships_do_not_jump_in_between_sectors() {
+        fn global_position(app: &App, entity: Entity) -> Vec2 {
+            let position = position_of(app, entity);
+            let sector = get::<Sector>(app, position.sector.into());
+            sector.world_pos + position.local_position
+        }
+
+        // Taking the way back makes sure that it's working in both directions.
+        let mut universe = ConnectedSectors::new();
+        let ship = universe.ship;
+        let (left_gate, right_gate) = universe.gates();
+        let app = &mut universe.app;
+        *app.world_mut().get_mut(ship).unwrap() = position_of(app, left_gate);
+        let there = UseGate::new(left_gate.into(), universe.right_sector.into());
+        let back = UseGate::new(right_gate.into(), universe.left_sector.into());
+
+        let distance = global_position(app, left_gate).distance(global_position(app, right_gate));
+        let max_distance_per_tick = distance * 0.1;
+        for (task, exit_gate) in [(there, right_gate), (back, left_gate)] {
+            let mut previous = global_position(app, ship);
+            let mut check_distance = |app: &App| {
+                let current = global_position(app, ship);
+                let distance = previous.distance(current);
+                assert!(distance < max_distance_per_tick, "{distance}");
+                previous = current;
+            };
+
+            execute(app, ship, [task.into(), wait(ship)]);
+            check_distance(app);
+            while is_executing::<UseGate>(app, ship) {
+                run_ticks(app, 1);
+                check_distance(app);
+            }
+
+            let arrived_at = global_position(app, exit_gate);
+            assert!(global_position(app, ship).distance(arrived_at) < 10.0);
+            cancel(app, ship);
+        }
     }
 
     #[test]

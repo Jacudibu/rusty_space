@@ -12,13 +12,10 @@ mod undock;
 mod use_gate;
 
 use bevy::ecs::system::EntityCommands;
-use bevy::math::Vec2;
-use bevy::prelude::{Entity, Query};
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::constants;
 use common::events::task_events::AllTaskStartedMessageWriters;
-use common::simulation_transform::SimulationTransform;
 use common::types::entity_wrappers::{ShipEntity, TypedEntity};
 use common::types::ship_tasks::MoveToEntity;
 
@@ -33,16 +30,6 @@ pub fn apply_next_task(
         next_task.add_task_to_entity(entity_commands);
         task_started_event_writers.write_event(entity, next_task);
     }
-}
-
-fn entity_position(
-    all_transforms: &Query<&SimulationTransform>,
-    entity: impl Into<Entity>,
-) -> Option<Vec2> {
-    all_transforms
-        .get(entity.into())
-        .ok()
-        .map(|x| x.translation)
 }
 
 /// Used to resume tasks which require the ship to be close to their target.

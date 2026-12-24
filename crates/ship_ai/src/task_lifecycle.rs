@@ -8,7 +8,7 @@ use bevy::ecs::entity::EntityHashSet;
 use bevy::ecs::system::{StaticSystemParam, SystemParam, SystemParamItem};
 use bevy::prelude::{
     BevyError, Commands, FixedUpdate, IntoScheduleConfigs, MessageReader, MessageWriter, Query,
-    Vec2, on_message, warn,
+    on_message, warn,
 };
 use common::commands::InsertTaskIntoQueueCommand;
 use common::components::Ship;
@@ -21,10 +21,10 @@ use common::events::task_events::{
     TaskStartedEvent,
 };
 use common::impl_all_task_kinds;
-use common::simulation_transform::SimulationTransform;
 use common::system_sets::SimulationSystems;
 use common::types::entity_wrappers::ShipEntity;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
+use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::*;
 use std::any::type_name;
 
@@ -100,8 +100,8 @@ pub(crate) trait TaskLifecycle: ShipTaskData + Into<TaskKind> {
         vec![self.into()]
     }
 
-    /// The global position a ship needs to fly to in order to execute this task, if there is any.
-    fn target_position(&self, _all_transforms: &Query<&SimulationTransform>) -> Option<Vec2> {
+    /// The position a ship needs to fly to in order to execute this task, if there is any.
+    fn target_position(&self, _positions: &Query<&SectorPosition>) -> Option<SectorPosition> {
         None
     }
 }

@@ -10,6 +10,7 @@ pub struct Gate {
     id: PersistentGateId,
     exit: GateEntity,
     /// The curve ships will use for their sector transition after entering this gate.
+    /// It's relative to the sector of the [exit](Self::exit), just like the positions of all ships travelling along it.
     pub transit_curve: CubicCurve<Vec2>,
 }
 

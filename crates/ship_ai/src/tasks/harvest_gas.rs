@@ -4,7 +4,6 @@ use crate::task_plan::TaskPlan;
 use crate::tasks::move_next_to;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
-use bevy::math::Vec2;
 use bevy::prelude::{Entity, MessageWriter, Query, Res};
 use common::commands::SendSignalCommand;
 use common::components::GasHarvester;
@@ -15,8 +14,8 @@ use common::constants;
 use common::constants::BevyResult;
 use common::events::task_events::CancelledTaskState;
 use common::simulation_time::{CurrentSimulationTimestamp, Milliseconds, SimulationTime};
-use common::simulation_transform::SimulationTransform;
 use common::types::entity_wrappers::ShipEntity;
+use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::{HarvestGas, RequestAccess, RequestAccessGoal};
 use economy::Inventory;
 use game_data::ItemManifest;
@@ -163,8 +162,8 @@ impl TaskLifecycle for HarvestGas {
         ]
     }
 
-    fn target_position(&self, all_transforms: &Query<&SimulationTransform>) -> Option<Vec2> {
-        super::entity_position(all_transforms, self.target)
+    fn target_position(&self, positions: &Query<&SectorPosition>) -> Option<SectorPosition> {
+        positions.get(self.target.into()).ok().copied()
     }
 }
 
@@ -172,7 +171,7 @@ impl TaskLifecycle for HarvestGas {
 mod test {
     use super::*;
     use crate::test_helpers::*;
-    use bevy::prelude::App;
+    use bevy::prelude::{App, Vec2};
     use common::commands::TaskInsertionMode;
     use common::components::celestials::GasGiant;
     use common::session_data::ship_configs::MOCK_HARVESTING_SHIP_CONFIG_ID;
@@ -318,7 +317,7 @@ mod test {
         run_ticks(&mut app, TICKS_PER_SECOND / 2);
 
         let sector = sector_of(&app, ship);
-        let detour = move_to(&app, sector, Vec2::new(0.0, -100.0));
+        let detour = move_to(sector, Vec2::new(0.0, -100.0));
         command(&mut app, ship, detour, TaskInsertionMode::Prepend);
         app.update();
 

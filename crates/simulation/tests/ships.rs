@@ -11,14 +11,14 @@ use common::components::production_facility::ProductionFacility;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    Asteroid, ConstructionSite, DockingBay, InSector, IsDocked, SectorContents, Ship, Station,
+    Asteroid, ConstructionSite, DockingBay, InSector, IsDocked, SectorContents, Ship,
+    SimulationScale, Station,
 };
 use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
     MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
-use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::types::celestial_mass::{CelestialMass, SolarMass};
 use common::types::entity_wrappers::TypedEntity;
 use common::types::persistent_entity_id::PersistentFactionId;
@@ -146,7 +146,7 @@ fn cancelling_the_active_task_stops_the_ship() {
     let ship = find_by_name(&mut app, "Ship 0");
     let sector = sector_of(&app, ship);
 
-    let task = move_to(&app, sector, Vec2::new(0.0, -400.0));
+    let task = move_to(sector, Vec2::new(0.0, -400.0));
     command(&mut app, ship, task, TaskInsertionMode::Append);
     run_ticks(&mut app, 50);
     app.world_mut().write_message(CancelActiveTaskCommand {
@@ -155,7 +155,7 @@ fn cancelling_the_active_task_stops_the_ship() {
     run_ticks(&mut app, 100);
     assert!(is_idle(&app, ship));
 
-    let position = get::<SimulationTransform>(&app, ship).translation;
+    let position = position_of(&app, ship);
     run_ticks(&mut app, 50);
     assert!(distance(&app, ship, position) < 1.0);
 }
@@ -172,8 +172,8 @@ fn ships_continue_what_they_were_doing_after_an_interruption() {
     order_trade_run(&mut app, ship, 20);
     run_ticks(&mut app, 10);
 
-    let detour = move_to(&app, sector, Vec2::new(0.0, -300.0));
-    let detour_position = detour.global_position;
+    let detour = move_to(sector, Vec2::new(0.0, -300.0));
+    let detour_position = detour.sector_position;
     command(&mut app, ship, detour, TaskInsertionMode::Prepend);
 
     run_until(&mut app, 1000, "the ship to take a detour", |app| {
@@ -195,12 +195,12 @@ fn interrupted_ships_find_their_way_back_from_other_sectors() {
     let left_sector = sector_of(&app, ship);
     let right_sector = sector_of(&app, buyer);
 
-    let target = move_to(&app, left_sector, Vec2::new(0.0, -300.0));
-    let target_position = target.global_position;
+    let target = move_to(left_sector, Vec2::new(0.0, -300.0));
+    let target_position = target.sector_position;
     command(&mut app, ship, target, TaskInsertionMode::Append);
     run_ticks(&mut app, 10);
 
-    let detour = move_to(&app, right_sector, Vec2::ZERO);
+    let detour = move_to(right_sector, Vec2::ZERO);
     command(&mut app, ship, detour, TaskInsertionMode::Prepend);
     run_until(
         &mut app,
@@ -240,7 +240,7 @@ fn destroyed_stations_do_not_confuse_ships() {
     app.world_mut().entity_mut(seller).despawn();
 
     let sector = sector_of(&app, docked_ship);
-    let target = move_to(&app, sector, Vec2::new(0.0, -200.0));
+    let target = move_to(sector, Vec2::new(0.0, -200.0));
     command(&mut app, docked_ship, target, TaskInsertionMode::Append);
     run_until(&mut app, 1000, "both ships to be done", |app| {
         is_idle(app, docked_ship) && is_idle(app, approaching_ship)
@@ -490,7 +490,7 @@ fn docking_bays_are_empty_after_everyone_left() {
             target: TypedEntity::Station(seller.into()),
         };
         command(&mut app, *ship, dock, TaskInsertionMode::Append);
-        let target = move_to(&app, sector, Vec2::new(0.0, -200.0));
+        let target = move_to(sector, Vec2::new(0.0, -200.0));
         command(&mut app, *ship, target, TaskInsertionMode::Append);
     }
 

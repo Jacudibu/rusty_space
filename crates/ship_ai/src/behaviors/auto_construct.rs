@@ -7,9 +7,10 @@ use common::components::ConstructionSite;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::types::entity_wrappers::ConstructionSiteEntity;
+use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::AutoConstructBehavior;
 use common::types::ship_tasks::Construct;
-use pathfinding::{Distances, Location};
+use pathfinding::Distances;
 
 pub fn handle_idle_ships(
     mut ships: IdleShips<AutoConstructBehavior>,
@@ -29,8 +30,8 @@ pub fn handle_idle_ships(
     });
 
     for ship in ships {
-        let Some(build_site) = distances.location_of(ship.entity).and_then(|location| {
-            find_build_site(location, &all_construction_sites, &builders, &mut distances)
+        let Some(build_site) = distances.position_of(ship.entity).and_then(|position| {
+            find_build_site(position, &all_construction_sites, &builders, &mut distances)
         }) else {
             continue;
         };
@@ -47,7 +48,7 @@ pub fn handle_idle_ships(
 /// Close construction sites are preferred, but the more builders there are, the less attractive they become.
 #[must_use]
 fn find_build_site(
-    location: Location,
+    position: SectorPosition,
     all_construction_sites: &Query<(Entity, &ConstructionSite)>,
     builders: &Assignments,
     distances: &mut Distances,
@@ -55,8 +56,8 @@ fn find_build_site(
     all_construction_sites
         .iter()
         .filter_map(|(entity, site)| {
-            let site_location = distances.location_of(entity)?;
-            let distance = distances.between(location, site_location)?;
+            let site_position = distances.position_of(entity)?;
+            let distance = distances.between(position, site_position)?;
             let cost = (distance + STOP_COST) as u64 * (builders.get(entity) + 1) as u64;
             Some(((cost, site.id), entity))
         })

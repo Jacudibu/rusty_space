@@ -1,10 +1,8 @@
 use bevy::prelude::{Bundle, Commands, Name, Query};
 use common::components::{
     ConstantOrbit, Gate, GateConnection, InSector, MovingGateConnection, Sector,
-    SectorWithCelestials, SelectableEntity,
+    SectorWithCelestials, SelectableEntity, SimulationScale,
 };
-use common::simulation_transform::SimulationScale;
-use common::simulation_transform::SimulationTransform;
 use common::types::entity_id_map::GateIdMap;
 use common::types::entity_wrappers::GateEntity;
 use common::types::persistent_entity_id::PersistentGateId;
@@ -25,11 +23,13 @@ pub fn spawn_gate_pair(
         .get_many([from_pos.sector.into(), to_pos.sector.into()])
         .unwrap();
 
-    let (from_curve, to_curve) = GateConnection::calculate_curves_from_local_positions(
-        from_sector,
-        from_pos.local_position,
-        to_sector,
+    let from_curve = GateConnection::calculate_curve(
+        from_pos.local_position + from_sector.offset_from(to_sector),
         to_pos.local_position,
+    );
+    let to_curve = GateConnection::calculate_curve(
+        to_pos.local_position + to_sector.offset_from(from_sector),
+        from_pos.local_position,
     );
 
     // They need to know each other, so both of them have to exist first
@@ -39,14 +39,14 @@ pub fn spawn_gate_pair(
     gate_id_map.insert(from_id, from_gate);
     commands.entity(from_gate.into()).insert(create_gate(
         Gate::new(from_id, to_gate, from_curve),
-        &from_pos,
+        from_pos,
         from_sector,
         to_sector,
     ));
     gate_id_map.insert(to_id, to_gate);
     commands.entity(to_gate.into()).insert(create_gate(
         Gate::new(to_id, from_gate, to_curve),
-        &to_pos,
+        to_pos,
         to_sector,
         from_sector,
     ));
@@ -85,7 +85,7 @@ fn spawn_gate_connection(
     }
 }
 
-fn create_gate(gate: Gate, position: &SectorPosition, from: &Sector, to: &Sector) -> impl Bundle {
+fn create_gate(gate: Gate, position: SectorPosition, from: &Sector, to: &Sector) -> impl Bundle {
     (
         Name::new(format!(
             "Gate [{},{}] -> [{},{}]",
@@ -94,7 +94,7 @@ fn create_gate(gate: Gate, position: &SectorPosition, from: &Sector, to: &Sector
         gate,
         InSector::<Gate>::new(position.sector),
         SelectableEntity::Gate,
-        SimulationTransform::from_translation(from.world_pos + position.local_position),
+        position,
         SimulationScale::default(),
     )
 }

@@ -1,5 +1,4 @@
 use crate::simulation_time::SimulationTimePlugin;
-use crate::simulation_transform::plugin::SimulationTransformPlugin;
 use crate::system_sets::SimulationSystemsPlugin;
 use crate::types::map_layout::MapLayout;
 use bevy::app::{App, Plugin};
@@ -14,7 +13,6 @@ pub mod interpolation;
 pub mod session_data;
 pub mod shared_logic;
 pub mod simulation_time;
-pub mod simulation_transform;
 pub mod states;
 pub mod stock_planner;
 pub mod system_sets;
@@ -32,6 +30,5 @@ impl Plugin for CommonPlugin {
 
         SimulationSystemsPlugin::ensure_is_added(app);
         app.add_plugins(SimulationTimePlugin);
-        app.add_plugins(SimulationTransformPlugin);
     }
 }

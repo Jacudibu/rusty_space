@@ -14,10 +14,8 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{ConstructionSite, DockingBay, InSector, IsDocked, Ship};
 use common::session_data::ShipConfigurationManifest;
-use common::simulation_transform::SimulationScale;
 use common::types::entity_id_map::AllEntityIdMaps;
 use common::types::entity_wrappers::ShipEntity;
-use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::{
     PersistentCelestialId, PersistentEntityId, PersistentShipId, PersistentStationId,
 };
@@ -41,7 +39,6 @@ pub(crate) struct PendingReferences {
 
 pub(crate) struct PendingShip {
     pub entity: ShipEntity,
-    pub scale: f32,
     pub docked_at: Option<PersistentEntityId>,
     pub active_task: Option<TaskSaveData>,
     pub queued_tasks: Vec<TaskSaveData>,
@@ -67,7 +64,6 @@ type InventoryQuery<'w, 's> = Query<
 pub(crate) struct RestoreReferencesArgs<'w, 's> {
     commands: Commands<'w, 's>,
     ids: AllEntityIdMaps<'w>,
-    map_layout: Res<'w, MapLayout>,
     items: Res<'w, ItemManifest>,
     ship_configurations: Res<'w, ShipConfigurationManifest>,
     ships: Query<'w, 's, &'static Ship>,
@@ -163,13 +159,11 @@ impl RestoreReferencesArgs<'_, '_> {
         planned_trades: &mut Vec<(ShipEntity, ExchangeWares)>,
     ) {
         let ship = data.entity;
-        let active_task = data
-            .active_task
-            .map(|x| create_task(x, &self.ids, &self.map_layout));
+        let active_task = data.active_task.map(|x| create_task(x, &self.ids));
         let queued_tasks: Vec<_> = data
             .queued_tasks
             .into_iter()
-            .map(|x| create_task(x, &self.ids, &self.map_layout))
+            .map(|x| create_task(x, &self.ids))
             .collect();
 
         for task in active_task.iter().chain(&queued_tasks) {
@@ -210,10 +204,7 @@ impl RestoreReferencesArgs<'_, '_> {
         if let Some(active_task) = &active_task {
             active_task.add_task_to_entity(&mut entity_commands);
         }
-        entity_commands.insert((
-            SimulationScale::from(data.scale),
-            TaskQueue::new(active_task, queued_tasks.into()),
-        ));
+        entity_commands.insert(TaskQueue::new(active_task, queued_tasks.into()));
     }
 
     /// All incoming goods need to be known first, as ships might be planning to sell what they are about to buy.

@@ -67,14 +67,14 @@ impl Broker<'_, '_> {
     /// Makes the ship buy something in order to sell it somewhere else, if there's any profit in doing so.
     pub fn buy_and_sell(&mut self, market: &mut Market, ship: Entity) {
         let inventories = &self.task_creator.params.inventories;
-        let (Ok(inventory), Some(location)) = (
+        let (Ok(inventory), Some(position)) = (
             inventories.inventories.get(ship),
-            self.distances.location_of(ship),
+            self.distances.position_of(ship),
         ) else {
             return;
         };
         let Some(plan) = market.find_best_trade_run(
-            location,
+            position,
             inventory,
             &inventories.item_manifest,
             |from, to| self.distances.between(from, to),
@@ -99,13 +99,13 @@ impl Broker<'_, '_> {
     /// Whether there is someone who wants to have any of it.
     pub fn sell_cargo(&mut self, market: &mut Market, ship: Entity) -> bool {
         let inventories = &self.task_creator.params.inventories;
-        let (Ok(inventory), Some(location)) = (
+        let (Ok(inventory), Some(position)) = (
             inventories.inventories.get(ship),
-            self.distances.location_of(ship),
+            self.distances.position_of(ship),
         ) else {
             return false;
         };
-        let Some(sale) = market.find_best_sale(ship, location, inventory, |from, to| {
+        let Some(sale) = market.find_best_sale(ship, position, inventory, |from, to| {
             self.distances.between(from, to)
         }) else {
             return false;
@@ -160,11 +160,11 @@ impl Broker<'_, '_> {
     fn update_market(&self, market: &mut Market, entity: Entity) {
         let inventories = self.inventories();
         if let Ok(inventory) = inventories.inventories.get(entity)
-            && let Some(location) = self.distances.location_of(entity)
+            && let Some(position) = self.distances.position_of(entity)
         {
             market.update(
                 entity,
-                location,
+                position,
                 inventory,
                 inventories.buy_orders.get(entity).ok(),
                 inventories.sell_orders.get(entity).ok(),

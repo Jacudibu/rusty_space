@@ -1,17 +1,17 @@
 use crate::asteroids::respawning;
-use bevy::prelude::{Commands, Entity, MessageReader, Query, Res, ResMut, Vec2, error};
+use bevy::prelude::{Commands, Entity, MessageReader, Query, Res, ResMut, Vec2, With, error};
 use common::components::constant_velocity::ConstantVelocity;
 use common::components::{
-    Asteroid, DespawningAsteroid, InSector, RespawningAsteroidData, Sector, SectorWithAsteroids,
+    Asteroid, DespawningAsteroid, InSector, RespawningAsteroidData, SectorWithAsteroids,
 };
 use common::constants;
 use common::events::AsteroidWasFullyMinedEvent;
 use common::simulation_time::{CurrentSimulationTimestamp, Milliseconds, SimulationTime};
-use common::simulation_transform::SimulationTransform;
 use common::types::entity_id_map::AsteroidIdMap;
 use common::types::entity_wrappers::AsteroidEntity;
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
+use common::types::sector_position::SectorPosition;
 
 /// Asteroids stay around for a moment, so they are able to fade out.
 const DESPAWN_DURATION: Milliseconds = constants::ONE_SECOND_IN_MILLISECONDS;
@@ -19,27 +19,20 @@ const DESPAWN_DURATION: Milliseconds = constants::ONE_SECOND_IN_MILLISECONDS;
 pub fn on_asteroid_was_fully_mined(
     mut events: MessageReader<AsteroidWasFullyMinedEvent>,
     mut commands: Commands,
-    asteroids: Query<(
-        &InSector<Asteroid>,
-        &Asteroid,
-        &ConstantVelocity,
-        &SimulationTransform,
-    )>,
-    mut sectors_with_asteroids: Query<(&Sector, &mut SectorWithAsteroids)>,
+    asteroids: Query<(&SectorPosition, &Asteroid, &ConstantVelocity), With<InSector<Asteroid>>>,
+    mut sectors_with_asteroids: Query<&mut SectorWithAsteroids>,
     map_layout: Res<MapLayout>,
     simulation_time: Res<SimulationTime>,
 ) {
     let now = simulation_time.now();
 
     for event in events.read() {
-        let Ok((in_sector, asteroid, velocity, transform)) = asteroids.get(event.asteroid.into())
-        else {
+        let Ok((position, asteroid, velocity)) = asteroids.get(event.asteroid.into()) else {
             // This event is surprisingly late to the party! It might have already left the sector.
             continue;
         };
 
-        let Ok((sector, mut asteroid_component)) =
-            sectors_with_asteroids.get_mut(in_sector.sector().into())
+        let Ok(mut asteroid_component) = sectors_with_asteroids.get_mut(position.sector.into())
         else {
             error!("{:?} isn't inside an asteroid sector!", event.asteroid);
             continue;
@@ -48,7 +41,7 @@ pub fn on_asteroid_was_fully_mined(
         let local_respawn_position =
             respawning::calculate_local_asteroid_respawn_position_asteroid_was_mined(
                 map_layout.hex_edge_vertices,
-                transform.translation - sector.world_pos,
+                position.local_position,
                 velocity.velocity(),
             );
 
@@ -68,25 +61,21 @@ pub fn on_asteroid_was_fully_mined(
 /// Technically this doesn't need to run every frame, given the super slow speed of asteroids.
 pub fn make_asteroids_disappear_when_they_leave_sector(
     mut commands: Commands,
-    asteroids: Query<(
-        Entity,
-        &InSector<Asteroid>,
-        &Asteroid,
-        &ConstantVelocity,
-        &SimulationTransform,
-    )>,
-    mut sectors_with_asteroids: Query<(&Sector, &mut SectorWithAsteroids)>,
+    asteroids: Query<
+        (Entity, &SectorPosition, &Asteroid, &ConstantVelocity),
+        With<InSector<Asteroid>>,
+    >,
+    mut sectors_with_asteroids: Query<&mut SectorWithAsteroids>,
     simulation_time: Res<SimulationTime>,
 ) {
     let now = simulation_time.now();
 
-    for (entity, in_sector, asteroid, velocity, transform) in &asteroids {
+    for (entity, position, asteroid, velocity) in &asteroids {
         if now.has_not_passed(asteroid.despawn_timestamp) {
             continue;
         }
 
-        let Ok((sector, mut asteroid_component)) =
-            sectors_with_asteroids.get_mut(in_sector.sector().into())
+        let Ok(mut asteroid_component) = sectors_with_asteroids.get_mut(position.sector.into())
         else {
             error!("{entity:?} isn't inside an asteroid sector!");
             continue;
@@ -94,7 +83,7 @@ pub fn make_asteroids_disappear_when_they_leave_sector(
 
         let local_respawn_position =
             respawning::calculate_local_asteroid_respawn_position_asteroid_left_sector(
-                transform.translation - sector.world_pos,
+                position.local_position,
             );
 
         start_despawning(

@@ -1,4 +1,4 @@
-use crate::interpolation::create_transform;
+use crate::simulation_transform::SimulatedPlacement;
 use crate::sprite_handles::ICON_SIZE;
 use crate::{SpriteHandles, z_layers};
 use bevy::asset::Handle;
@@ -12,9 +12,8 @@ use bevy::prelude::{
 use bevy::sprite::Anchor;
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
-use common::components::{ConstructionSite, IsDocked, SelectableEntity, Station};
+use common::components::{ConstructionSite, IsDocked, Sector, SelectableEntity, Station};
 use common::session_data::ShipConfigurationManifest;
-use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::stock_planner::StockPlanner;
 use economy::{SellOrders, StockUsage, TradeOrder};
 use game_data::AsteroidManifest;
@@ -30,23 +29,18 @@ fn z_layer(entity: &SelectableEntity) -> f32 {
     }
 }
 
-#[allow(clippy::type_complexity)]
 pub fn add_sprites_to_selectable_entities(
     mut commands: Commands,
     sprites: Res<SpriteHandles>,
     asteroids: Res<AsteroidManifest>,
     ship_configurations: Res<ShipConfigurationManifest>,
-    new_entities: Query<
-        (
-            Entity,
-            &SelectableEntity,
-            &SimulationTransform,
-            &SimulationScale,
-        ),
-        Added<SelectableEntity>,
-    >,
+    new_entities: Query<(Entity, &SelectableEntity, SimulatedPlacement), Added<SelectableEntity>>,
+    sectors: Query<&Sector>,
 ) {
-    for (entity, selectable, transform, scale) in &new_entities {
+    for (entity, selectable, placement) in &new_entities {
+        let Some(transforms) = placement.create_transforms(&sectors, z_layer(selectable)) else {
+            continue;
+        };
         let color = match selectable {
             SelectableEntity::Asteroid(id) => asteroids[id].sprite_color,
             _ => Color::WHITE,
@@ -56,7 +50,7 @@ pub fn add_sprites_to_selectable_entities(
             sprites
                 .get(selectable, &ship_configurations)
                 .create_sprite(color),
-            create_transform(transform, scale, z_layer(selectable)),
+            transforms,
         ));
     }
 }
@@ -72,14 +66,18 @@ fn create_icon(image: &Handle<Image>) -> Sprite {
 pub fn add_sprites_to_construction_sites(
     mut commands: Commands,
     sprites: Res<SpriteHandles>,
-    new_sites: Query<(Entity, &SimulationTransform, &SimulationScale), Added<ConstructionSite>>,
+    new_sites: Query<(Entity, SimulatedPlacement), Added<ConstructionSite>>,
+    sectors: Query<&Sector>,
 ) {
-    for (entity, transform, scale) in &new_sites {
+    for (entity, placement) in &new_sites {
+        let Some(transforms) = placement.create_transforms(&sectors, z_layers::BUILD_SITE) else {
+            continue;
+        };
         commands.entity(entity).insert((
             create_icon(&sprites.construction_site),
             // The station itself should still be visible
             Anchor(Vec2::splat(-0.7)),
-            create_transform(transform, scale, z_layers::BUILD_SITE),
+            transforms,
         ));
     }
 }

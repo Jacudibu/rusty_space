@@ -6,23 +6,22 @@ use crate::production::state::{GlobalProductionState, SingleProductionState};
 use common::components::production_facility::ProductionFacility;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::Shipyard;
-use common::components::{InSector, Owner, Sector, Station};
+use common::components::{Owner, Station};
 use common::events::InventoryForProductionChangedEvent;
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime, SimulationTimestamp};
-use common::simulation_transform::SimulationTransform;
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_id_map::ShipIdMap;
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, NextPersistentIds, PersistentFactionId,
 };
+use common::types::sector_position::SectorPosition;
 use entity_spawners::spawn_ship::spawn_ship;
 use game_data::ShipyardModuleId;
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn check_if_production_is_finished_and_start_new_one(
     mut commands: Commands,
-    sector_query: Query<&Sector>,
     mut ship_id_map: ResMut<ShipIdMap>,
     mut next_ids: ResMut<NextPersistentIds>,
     simulation_time: Res<SimulationTime>,
@@ -30,13 +29,7 @@ pub fn check_if_production_is_finished_and_start_new_one(
     ship_configs: Res<ShipConfigurationManifest>,
     mut inventory_update_writer: MessageWriter<InventoryForProductionChangedEvent>,
     mut producer_query: Query<
-        (
-            &Station,
-            Option<&mut Shipyard>,
-            &SimulationTransform,
-            &InSector<Station>,
-            &Owner,
-        ),
+        (&Station, Option<&mut Shipyard>, &SectorPosition, &Owner),
         Or<(With<ProductionFacility>, With<Shipyard>)>,
     >,
 ) {
@@ -51,8 +44,7 @@ pub fn check_if_production_is_finished_and_start_new_one(
     });
 
     for next in finished {
-        let Ok((_, shipyard, transform, in_sector, owner)) = producer_query.get_mut(next.entity)
-        else {
+        let Ok((_, shipyard, position, owner)) = producer_query.get_mut(next.entity) else {
             error!(
                 "Was unable to find producer {} for scheduled production completion!",
                 next.entity
@@ -66,15 +58,13 @@ pub fn check_if_production_is_finished_and_start_new_one(
             }
             ProductionKind::Shipyard(module_id) => process_finished_ship_production(
                 &mut commands,
-                &sector_query,
                 &mut ship_id_map,
                 &mut next_ids,
                 &ship_configs,
                 now,
                 &next,
                 shipyard,
-                transform,
-                in_sector,
+                *position,
                 &module_id,
                 owner.faction_id,
             ),
@@ -87,15 +77,13 @@ pub fn check_if_production_is_finished_and_start_new_one(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn process_finished_ship_production(
     commands: &mut Commands,
-    sector_query: &Query<&Sector>,
     ship_id_map: &mut ResMut<ShipIdMap>,
     next_ids: &mut NextPersistentIds,
     ship_configs: &ShipConfigurationManifest,
     now: CurrentSimulationTimestamp,
     next: &SingleProductionState,
     shipyard: Option<Mut<Shipyard>>,
-    transform: &SimulationTransform,
-    in_sector: &InSector<Station>,
+    position: SectorPosition,
     module_id: &ShipyardModuleId,
     owner: PersistentFactionId,
 ) {
@@ -115,7 +103,7 @@ fn process_finished_ship_production(
         return;
     };
 
-    let Some(position) = module
+    let Some(index) = module
         .active
         .iter()
         .position(|x| now.has_passed(x.finished_at))
@@ -123,26 +111,18 @@ fn process_finished_ship_production(
         error!("There's no finished ship at shipyard {}!", next.entity);
         return;
     };
-    let order = module.active.remove(position);
+    let order = module.active.remove(index);
 
     let Some(ship_configuration) = ship_configs.get_by_id(&order.ship_config) else {
         error!("Unable to spawn unknown ship {:?}!", order.ship_config);
         return;
     };
 
-    let Ok(sector) = sector_query.get(in_sector.sector().into()) else {
-        error!("Shipyard {} is not inside a valid sector!", next.entity);
-        return;
-    };
-    let local_position = transform.translation - sector.world_pos;
-
     spawn_ship(
         commands,
         next_ids.ship(),
         ship_configuration.name.clone(),
-        sector_query,
-        in_sector.sector(),
-        local_position,
+        position,
         0.0,
         ShipVelocity::default(),
         BehaviorBuilder::AutoTrade,

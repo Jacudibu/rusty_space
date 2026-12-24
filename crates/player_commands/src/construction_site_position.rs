@@ -1,11 +1,11 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Or, Query, Res, Vec2, With};
 use common::components::celestials::Celestial;
-use common::components::{AnyInSector, Gate, SectorWithCelestials, Station};
-use common::simulation_transform::SimulationTransform;
+use common::components::{Gate, SectorWithCelestials, Station};
 use common::types::entity_id_map::SectorIdMap;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_layout::MapLayout;
+use common::types::sector_position::SectorPosition;
 use common::{constants, geometry};
 use std::fmt::{Display, Formatter};
 
@@ -18,7 +18,7 @@ pub struct ConstructionSitePositions<'w, 's> {
     map_layout: Res<'w, MapLayout>,
     sector_ids: Res<'w, SectorIdMap>,
     sectors_with_celestials: Query<'w, 's, (), With<SectorWithCelestials>>,
-    obstacles: Query<'w, 's, (AnyInSector, &'static SimulationTransform), IsBlockingConstruction>,
+    obstacles: Query<'w, 's, &'static SectorPosition, IsBlockingConstruction>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -29,7 +29,7 @@ pub enum ConstructionSitePositionError {
     /// The position is too close to one of the sector edges.
     TooCloseToSectorEdge,
 
-    /// The position is too close to one or more existing objects at the given global positions.
+    /// The position is too close to one or more existing objects at the given local positions within the same sector.
     TooCloseTo(Vec<Vec2>),
 }
 
@@ -53,12 +53,10 @@ impl ConstructionSitePositions<'_, '_> {
         &self,
         position: &LocalHexPosition,
     ) -> Result<(), ConstructionSitePositionError> {
-        let global_position = self.to_global_position(position);
-        let hex_layout = &self.map_layout.hex_layout;
         let sector_entity = self
             .sector_ids
             .get_entity(&position.sector)
-            .filter(|_| hex_layout.world_pos_to_hex(global_position) == position.sector)
+            .filter(|_| self.map_layout.is_within_sector(position.local_position))
             .ok_or(ConstructionSitePositionError::NotWithinSector)?;
 
         // TODO: Add a definitive marker component for orbit mechanics rather than just checking the star. That way we could easily orbit other things in the future!
@@ -72,9 +70,9 @@ impl ConstructionSitePositions<'_, '_> {
         let conflicts: Vec<_> = self
             .obstacles
             .iter()
-            .filter(|(in_sector, _)| in_sector.sector() == *sector_entity)
-            .map(|(_, transform)| transform.translation)
-            .filter(|x| is_too_close(*x, global_position))
+            .filter(|x| x.sector == *sector_entity)
+            .map(|x| x.local_position)
+            .filter(|x| is_too_close(*x, position.local_position))
             .collect();
         if conflicts.is_empty() {
             Ok(())

@@ -4,18 +4,17 @@ use crate::task_plan::TaskPlan;
 use crate::tasks::move_next_to;
 use crate::utility::task_result::TaskResult;
 use bevy::ecs::system::SystemParam;
-use bevy::math::Vec2;
 use bevy::prelude::{Entity, MessageWriter, Query, Res};
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
-use common::components::{Asteroid, AsteroidMiner, Ship};
+use common::components::{Asteroid, AsteroidMiner, Ship, SimulationScale};
 use common::constants;
 use common::constants::BevyResult;
 use common::events::AsteroidWasFullyMinedEvent;
 use common::simulation_time::{CurrentSimulationTimestamp, Milliseconds, SimulationTime};
-use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::types::entity_wrappers::ShipEntity;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
+use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::MineAsteroid;
 use economy::Inventory;
 use game_data::ItemManifest;
@@ -156,8 +155,8 @@ impl TaskLifecycle for MineAsteroid {
         ]
     }
 
-    fn target_position(&self, all_transforms: &Query<&SimulationTransform>) -> Option<Vec2> {
-        super::entity_position(all_transforms, self.target)
+    fn target_position(&self, positions: &Query<&SectorPosition>) -> Option<SectorPosition> {
+        positions.get(self.target.into()).ok().copied()
     }
 }
 
@@ -166,8 +165,10 @@ mod test {
     use super::*;
     use crate::test_helpers::*;
     use bevy::ecs::message::Messages;
-    use bevy::prelude::App;
+    use bevy::prelude::{App, Vec2};
+    use common::components::{DespawningAsteroid, InSector};
     use common::session_data::ship_configs::MOCK_MINING_SHIP_CONFIG_ID;
+    use common::simulation_time::SimulationTimestamp;
     use game_data::IRON_ORE_ITEM_ID as IRON;
 
     const TICKS_PER_SECOND: usize = constants::TICKS_PER_SECOND as usize;
@@ -215,6 +216,19 @@ mod test {
             vec!["MoveToEntity", "MineAsteroid"],
             plan(&mut app, ship, mine_from(asteroid))
         );
+    }
+
+    #[test]
+    fn creation_fails_if_the_asteroid_is_already_fading_out() {
+        let (mut app, asteroid, ship) = create_app(100);
+        app.world_mut()
+            .entity_mut(asteroid)
+            .remove::<InSector<Asteroid>>()
+            .insert(DespawningAsteroid {
+                despawn_at: SimulationTimestamp::MAX,
+            });
+
+        assert!(plan(&mut app, ship, mine_from(asteroid)).is_empty());
     }
 
     #[test]

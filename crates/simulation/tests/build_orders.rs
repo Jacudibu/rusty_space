@@ -13,7 +13,6 @@ use common::components::{ConstructionSite, DockingBay, IsDocked, SectorContents,
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
-use common::simulation_transform::SimulationTransform;
 use common::types::entity_wrappers::TypedEntity;
 use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::ship_tasks::{AwaitingSignal, ExchangeWares};
@@ -107,8 +106,8 @@ fn finished_stations_can_be_expanded() {
 
     let construction_site = site(&app, station).unwrap();
     assert_eq!(
-        get::<SimulationTransform>(&app, station).translation,
-        get::<SimulationTransform>(&app, construction_site).translation
+        position_of(&app, station),
+        position_of(&app, construction_site)
     );
 
     give(&mut app, construction_site, REFINED_METALS_ITEM_ID, 500);

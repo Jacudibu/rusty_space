@@ -4,17 +4,17 @@ use crate::task_plan::TaskPlan;
 use crate::tasks::move_to_entity::{MovementTarget, move_ship};
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
-use bevy::math::{FloatPow, Vec2};
+use bevy::math::FloatPow;
 use bevy::prelude::{Commands, Entity, FloatExt, MessageWriter, Query, Res, Time};
 use common::commands::SendSignalCommand;
 use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
-use common::components::{DockingBay, Engine, IsDocked};
+use common::components::{DockingBay, Engine, IsDocked, Rotation, Sector, SimulationScale};
 use common::constants;
 use common::constants::BevyResult;
 use common::events::task_events::CancelledTaskState;
-use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::types::entity_wrappers::ShipEntity;
+use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::DockAtEntity;
 
 pub fn scale_based_on_docking_distance(scale: &mut SimulationScale, ratio: f32) {
@@ -26,15 +26,19 @@ pub fn scale_based_on_docking_distance(scale: &mut SimulationScale, ratio: f32) 
 }
 
 #[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
 pub struct UpdateParams<'w, 's> {
     time: Res<'w, Time>,
-    all_transforms: Query<'w, 's, &'static SimulationTransform>,
+    sectors: Query<'w, 's, &'static Sector>,
+    all_positions: Query<'w, 's, &'static SectorPosition>,
     ships: Query<
         'w,
         's,
         (
             Entity,
             &'static ShipTask<DockAtEntity>,
+            &'static SectorPosition,
+            &'static Rotation,
             &'static Engine,
             &'static mut ShipVelocity,
             &'static mut SimulationScale,
@@ -72,20 +76,22 @@ impl TaskLifecycle for DockAtEntity {
         let results = ParallelTaskResults::default();
         let delta_seconds = params.time.delta_secs();
 
-        params
-            .ships
-            .par_iter_mut()
-            .for_each(|(entity, task, engine, mut velocity, mut scale)| {
-                let Ok([transform, target_transform]) =
-                    params.all_transforms.get_many([entity, task.target.into()])
+        params.ships.par_iter_mut().for_each(
+            |(entity, task, position, rotation, engine, mut velocity, mut scale)| {
+                let Some(target_position) = params
+                    .all_positions
+                    .get(task.target.into())
+                    .ok()
+                    .and_then(|x| x.relative_to(position.sector, &params.sectors))
                 else {
                     results.add(entity, TaskResult::Aborted);
                     return;
                 };
 
                 let result = move_ship(
-                    transform,
-                    MovementTarget::stop_at(target_transform.translation),
+                    position,
+                    rotation,
+                    MovementTarget::stop_at(target_position),
                     engine,
                     &mut velocity,
                     delta_seconds,
@@ -94,15 +100,14 @@ impl TaskLifecycle for DockAtEntity {
                 if result == TaskResult::Finished {
                     scale.scale = 0.0;
                 } else {
-                    let ratio = target_transform
-                        .translation
-                        .distance_squared(transform.translation)
+                    let ratio = target_position.distance_squared(position.local_position)
                         / constants::DOCKING_DISTANCE_TO_STATION_SQUARED;
                     scale_based_on_docking_distance(&mut scale, ratio);
                 }
 
                 results.add(entity, result);
-            });
+            },
+        );
 
         results.into_vec()
     }
@@ -138,8 +143,8 @@ impl TaskLifecycle for DockAtEntity {
         Ok(())
     }
 
-    fn target_position(&self, all_transforms: &Query<&SimulationTransform>) -> Option<Vec2> {
-        super::entity_position(all_transforms, self.target)
+    fn target_position(&self, positions: &Query<&SectorPosition>) -> Option<SectorPosition> {
+        positions.get(self.target.into()).ok().copied()
     }
 }
 

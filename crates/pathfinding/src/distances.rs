@@ -3,10 +3,10 @@ use crate::search_node::GATE_COST;
 use bevy::app::{App, Plugin};
 use bevy::ecs::system::SystemParam;
 use bevy::platform::collections::HashMap;
-use bevy::prelude::{Add, Entity, On, Query, Remove, ResMut, Resource, Vec2};
-use common::components::{AnyInSector, Gate};
-use common::simulation_transform::SimulationTransform;
+use bevy::prelude::{Add, Entity, On, Query, Remove, ResMut, Resource};
+use common::components::Gate;
 use common::types::entity_wrappers::{GateEntity, SectorEntity};
+use common::types::sector_position::SectorPosition;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
@@ -27,42 +27,24 @@ impl Plugin for DistancesPlugin {
 #[derive(Resource, Default)]
 struct SectorDistances(HashMap<SectorEntity, HashMap<SectorEntity, u32>>);
 
-/// Where something is right now. The position is in global space.
-#[derive(Copy, Clone, Debug)]
-pub struct Location {
-    pub sector: SectorEntity,
-    pub position: Vec2,
-}
-
-impl Location {
-    pub fn new(sector: SectorEntity, transform: &SimulationTransform) -> Self {
-        Self {
-            sector,
-            position: transform.translation,
-        }
-    }
-}
-
 /// Tells how far things are away from each other. That's only an estimate as soon as there are gates involved, but it's way
 /// faster than searching for an actual [path](crate::find_path), so it can be used to compare lots of targets.
 #[derive(SystemParam)]
 pub struct Distances<'w, 's> {
     sector_distances: ResMut<'w, SectorDistances>,
     network: GateNetwork<'w, 's>,
-    locations: Query<'w, 's, (AnyInSector, &'static SimulationTransform)>,
+    positions: Query<'w, 's, &'static SectorPosition>,
 }
 
 impl Distances<'_, '_> {
-    /// Returns None if the entity isn't inside any sector, which is the case for ships in between two gates.
-    pub fn location_of(&self, entity: impl Into<Entity>) -> Option<Location> {
-        let (in_sector, transform) = self.locations.get(entity.into()).ok()?;
-        Some(Location::new(in_sector.sector(), transform))
+    pub fn position_of(&self, entity: impl Into<Entity>) -> Option<SectorPosition> {
+        self.positions.get(entity.into()).ok().copied()
     }
 
     /// Returns None if there's no way to get there.
-    pub fn between(&mut self, from: Location, to: Location) -> Option<u32> {
+    pub fn between(&mut self, from: SectorPosition, to: SectorPosition) -> Option<u32> {
         if from.sector == to.sector {
-            return Some(from.position.distance(to.position) as u32);
+            return Some(from.local_position.distance(to.local_position) as u32);
         }
 
         self.sector_distances
@@ -76,10 +58,8 @@ impl Distances<'_, '_> {
 
 /// Calculates the distances to all sectors that can be reached.
 fn calculate_distances(from: SectorEntity, network: &GateNetwork) -> HashMap<SectorEntity, u32> {
-    let distance_to_center = |sector: SectorEntity, gate: GateEntity| {
-        let center = network.sector(sector)?.world_pos;
-        Some(network.position(gate)?.distance(center).round() as u32)
-    };
+    let distance_to_center =
+        |gate: GateEntity| Some(network.position(gate)?.length().round() as u32);
 
     let mut result = HashMap::new();
     // The order of sectors with the same distance doesn't have any influence on the result
@@ -94,8 +74,8 @@ fn calculate_distances(from: SectorEntity, network: &GateNetwork) -> HashMap<Sec
         for connection in network.connections(sector) {
             let next_sector = connection.exit_sector;
             let distance_to_next_sector = || {
-                let to_gate = distance_to_center(sector, connection.gate_pair.from)?;
-                let from_gate = distance_to_center(next_sector, connection.gate_pair.to)?;
+                let to_gate = distance_to_center(connection.gate_pair.from)?;
+                let from_gate = distance_to_center(connection.gate_pair.to)?;
                 Some(to_gate + GATE_COST + from_gate)
             };
             if let Some(next_distance) = distance_to_next_sector() {
@@ -111,8 +91,7 @@ fn calculate_distances(from: SectorEntity, network: &GateNetwork) -> HashMap<Sec
 mod test {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
-    use bevy::prelude::Res;
-    use common::components::Sector;
+    use bevy::prelude::{Res, Vec2};
     use common::types::entity_id_map::SectorIdMap;
     use common::types::local_hex_position::LocalHexPosition;
     use hexx::Hex;
@@ -142,18 +121,12 @@ mod test {
 
     fn distance(app: &mut App, from: (Hex, Vec2), to: (Hex, Vec2)) -> Option<u32> {
         app.world_mut()
-            .run_system_once(
-                move |mut distances: Distances, sectors: Query<&Sector>, ids: Res<SectorIdMap>| {
-                    let location = |(sector, position): (Hex, Vec2)| {
-                        let sector = ids.id_to_entity()[&sector];
-                        Location {
-                            sector,
-                            position: position + sectors.get(sector.into()).unwrap().world_pos,
-                        }
-                    };
-                    distances.between(location(from), location(to))
-                },
-            )
+            .run_system_once(move |mut distances: Distances, ids: Res<SectorIdMap>| {
+                let position = |(sector, local_position)| {
+                    SectorPosition::new(ids.id_to_entity()[&sector], local_position)
+                };
+                distances.between(position(from), position(to))
+            })
             .unwrap()
     }
 

@@ -151,7 +151,7 @@ mod test {
     fn signals_are_ignored_whilst_doing_something_else() {
         let (mut app, _, [ship]) = create_app_with_station();
         let sector = sector_of(&app, ship);
-        let task = move_to(&app, sector, Vec2::new(0.0, -300.0));
+        let task = move_to(sector, Vec2::new(0.0, -300.0));
         execute(&mut app, ship, [task.into(), wait(ship)]);
 
         send_signal(&mut app, ship);
@@ -216,7 +216,7 @@ mod test {
         let (mut app, station, [ship]) = create_app_with_station();
         let from = TypedEntity::Station(station.into());
         let sector = sector_of(&app, ship);
-        let next_task = move_to(&app, sector, Vec2::new(0.0, -300.0));
+        let next_task = move_to(sector, Vec2::new(0.0, -300.0));
         let tasks = [AwaitingSignal { from, goal }.into(), next_task.into()];
         execute(&mut app, ship, tasks);
         run_ticks(&mut app, 10);

@@ -4,10 +4,10 @@ use bevy::prelude::{Commands, Name};
 use common::components::{
     Owner, RespawningAsteroidData, Sector, SectorWithAsteroids, SectorWithCelestials,
 };
-use common::simulation_transform::SimulationTransform;
 use common::types::entity_id_map::{AsteroidIdMap, CelestialIdMap};
 use common::types::entity_wrappers::SectorEntity;
 use common::types::persistent_entity_id::PersistentFactionId;
+use common::types::sector_position::SectorPosition;
 use game_data::AsteroidManifest;
 use hexx::{Hex, HexLayout};
 use persistence::data::SectorFeatureSaveData;
@@ -23,12 +23,9 @@ pub fn spawn_sector(
     asteroid_manifest: &AsteroidManifest,
     owner: Option<PersistentFactionId>,
 ) -> SectorEntity {
-    let position = layout.hex_to_world_pos(coordinate);
-
     let mut entity_commands = commands.spawn((
         Name::new(format!("[{},{}]", coordinate.x, coordinate.y)),
-        Sector::new(coordinate, position),
-        SimulationTransform::from_translation(position),
+        Sector::new(coordinate, layout.hex_to_world_pos(coordinate)),
     ));
 
     if let Some(owner) = owner {
@@ -51,8 +48,7 @@ pub fn spawn_sector(
                 x.id,
                 x.manifest_id,
                 asteroid_manifest,
-                x.position,
-                sector,
+                SectorPosition::new(sector, x.position),
                 x.velocity,
                 x.ore_current,
                 x.ore_max,
@@ -87,7 +83,6 @@ pub fn spawn_sector(
                 commands,
                 celestial_id_map,
                 celestial_data,
-                position,
                 sector,
                 center_mass,
             );

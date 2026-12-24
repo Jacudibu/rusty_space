@@ -107,7 +107,7 @@ mod test {
         for ship in [first, second] {
             // Something that finishes on its own, so it's easy to tell apart from waiting for access
             let sector = sector_of(&app, ship);
-            let next_task = move_to(&app, sector, Vec2::new(0.0, -300.0)).into();
+            let next_task = move_to(sector, Vec2::new(0.0, -300.0)).into();
             execute(
                 &mut app,
                 ship,

@@ -1,5 +1,3 @@
-use crate::components::Sector;
-use crate::simulation_transform::SimulationTransform;
 use crate::types::entity_id_map::SectorIdMap;
 use crate::types::polar_coordinates::PolarCoordinates;
 use crate::types::sector_position::SectorPosition;
@@ -31,14 +29,6 @@ impl LocalHexPosition {
         Self {
             sector,
             local_position: position.to_cartesian(),
-        }
-    }
-
-    #[inline]
-    pub fn from(sector: &Sector, transform: &SimulationTransform) -> Self {
-        Self {
-            sector: sector.coordinate,
-            local_position: transform.translation - sector.world_pos,
         }
     }
 

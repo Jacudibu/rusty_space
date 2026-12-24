@@ -126,10 +126,6 @@ impl ShipTaskData for MoveToEntity {}
 pub struct MoveToPosition {
     /// The position to which we are moving.
     pub sector_position: SectorPosition,
-    /// The global position represented by [sector_position].
-    /// TODO: This stinks. SectorPosition should be enough without causing overhead.
-    ///       SimulationTransform should support local space, otherwise bigger maps might cause floating point precision issues
-    pub global_position: Vec2,
 }
 impl ShipTaskData for MoveToPosition {}
 
@@ -170,7 +166,7 @@ pub enum RequestAccessGoal {
 pub struct Undock {
     /// The entity we are undocking from.
     pub from: TypedEntity,
-    /// The position from which we are undocking. Will be set once the task has been started.
+    /// The local position from which we are undocking. Will be set once the task has been started.
     pub start_position: Option<Vec2>,
 }
 impl ShipTaskData for Undock {}
