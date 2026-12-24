@@ -1,9 +1,10 @@
-use crate::utility::trade_plan::{SalePlan, TradePlan};
+use crate::utility::trade_plan::{Income, SalePlan, TradePlan};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::Entity;
 use common::types::entity_wrappers::TypedEntity;
 use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
 use game_data::{ItemId, ItemManifest};
+use pathfinding::Location;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
@@ -29,6 +30,7 @@ struct ItemOffers {
 #[derive(Copy, Clone)]
 struct Offer {
     entity: Entity,
+    location: Location,
     price: u32,
     /// Always greater than 0.
     amount: u32,
@@ -39,6 +41,7 @@ impl Market {
     pub fn update(
         &mut self,
         entity: Entity,
+        location: Location,
         inventory: &Inventory,
         buy_orders: Option<&BuyOrders>,
         sell_orders: Option<&SellOrders>,
@@ -66,6 +69,7 @@ impl Market {
                 &mut offers.buyers,
                 Offer {
                     entity,
+                    location,
                     price: order.price,
                     amount,
                 },
@@ -84,6 +88,7 @@ impl Market {
                 &mut offers.sellers,
                 Offer {
                     entity,
+                    location,
                     price: order.price,
                     amount: order.amount,
                 },
@@ -93,20 +98,24 @@ impl Market {
         }
     }
 
-    /// Finds the trade run with the highest profit for a ship with the provided inventory.
+    /// Finds the trade run with the highest income for a ship with the provided inventory.
     #[must_use]
     pub fn find_best_trade_run(
         &self,
+        location: Location,
         inventory: &Inventory,
         item_manifest: &ItemManifest,
+        mut distance: impl FnMut(Location, Location) -> Option<u32>,
     ) -> Option<TradePlan> {
         let mut best_plan: Option<TradePlan> = None;
 
         for (item_id, offers) in &self.items {
             let space = inventory.remaining_space_for(item_id, item_manifest);
-            let min_profit = best_plan.as_ref().map_or(0, |x| x.profit);
-            if let Some(plan) = offers.find_best_trade_run(*item_id, space, min_profit) {
-                best_plan = Some(plan);
+            let min_income = best_plan.as_ref().map_or(Income::NONE, |x| x.income);
+            let plan =
+                offers.find_best_trade_run(*item_id, location, space, min_income, &mut distance);
+            if plan.is_some() {
+                best_plan = plan;
             }
         }
 
@@ -115,14 +124,28 @@ impl Market {
 
     /// Finds out where the ship is able to earn the most by selling a single item from the provided inventory.
     #[must_use]
-    pub fn find_best_sale(&self, ship: Entity, inventory: &Inventory) -> Option<SalePlan> {
+    pub fn find_best_sale(
+        &self,
+        ship: Entity,
+        location: Location,
+        inventory: &Inventory,
+        mut distance: impl FnMut(Location, Location) -> Option<u32>,
+    ) -> Option<SalePlan> {
         let mut best_plan: Option<SalePlan> = None;
 
         for (item_id, offers) in &self.items {
             let available = inventory.amount_available_for_sale(item_id);
-            let min_revenue = best_plan.as_ref().map_or(0, |x| x.revenue);
-            if let Some(plan) = offers.find_best_sale(*item_id, ship, available, min_revenue) {
-                best_plan = Some(plan);
+            let min_income = best_plan.as_ref().map_or(Income::NONE, |x| x.income);
+            let plan = offers.find_best_sale(
+                *item_id,
+                ship,
+                location,
+                available,
+                min_income,
+                &mut distance,
+            );
+            if plan.is_some() {
+                best_plan = plan;
             }
         }
 
@@ -137,47 +160,60 @@ fn insert_sorted<K: Ord>(offers: &mut Vec<Offer>, offer: Offer, key: impl Fn(&Of
 }
 
 impl ItemOffers {
-    /// Returns None if there's nothing that exceeds the `min_profit`.
+    /// Returns None if there's nothing that's better than the `min_income`.
     ///
     /// The offers with the best prices come first, so we are able to stop as soon as the remaining ones wouldn't be
-    /// good enough even if they'd fill up the entire ship. Usually, that's the case right after the very first pair.
+    /// good enough even if they'd fill up the entire ship and there was no distance to travel.
     fn find_best_trade_run(
         &self,
         item_id: ItemId,
+        location: Location,
         space: u32,
-        min_profit: u64,
+        min_income: Income,
+        distance: &mut impl FnMut(Location, Location) -> Option<u32>,
     ) -> Option<TradePlan> {
-        let calculate_profit = |buyer: &Offer, seller: &Offer, amount: u32| {
-            buyer.price.saturating_sub(seller.price) as u64 * amount as u64
+        const STOPS: u32 = 2;
+        let calculate_income = |buyer: &Offer, seller: &Offer, amount: u32, distance: u32| {
+            let profit = buyer.price.saturating_sub(seller.price) as u64 * amount as u64;
+            Income::new(profit, distance, STOPS)
         };
 
-        let cheapest_seller = self.sellers.first()?;
-        let mut best_profit = min_profit;
+        let highest_bidder = self.buyers.first()?;
+        let mut best_income = min_income;
         let mut best_plan = None;
 
-        for buyer in &self.buyers {
-            if calculate_profit(buyer, cheapest_seller, space) <= best_profit {
+        for seller in &self.sellers {
+            if !calculate_income(highest_bidder, seller, space, 0).is_better_than(&best_income) {
                 break;
             }
+            let Some(distance_to_seller) = distance(location, seller.location) else {
+                continue;
+            };
 
-            let max_amount = space.min(buyer.amount);
-            for seller in &self.sellers {
-                if calculate_profit(buyer, seller, max_amount) <= best_profit {
+            let max_amount = space.min(seller.amount);
+            for buyer in &self.buyers {
+                if !calculate_income(buyer, seller, max_amount, distance_to_seller)
+                    .is_better_than(&best_income)
+                {
                     break;
                 }
                 if buyer.entity == seller.entity {
                     continue;
                 }
+                let Some(distance_to_buyer) = distance(seller.location, buyer.location) else {
+                    continue;
+                };
 
                 // TODO: Add custom defined minimum amount so the player has an option to tell ships to not ferry around 1 item
-                let amount = max_amount.min(seller.amount);
-                let profit = calculate_profit(buyer, seller, amount);
-                if profit > best_profit {
-                    best_profit = profit;
+                let amount = max_amount.min(buyer.amount);
+                let total_distance = distance_to_seller + distance_to_buyer;
+                let income = calculate_income(buyer, seller, amount, total_distance);
+                if income.is_better_than(&best_income) {
+                    best_income = income;
                     best_plan = Some(TradePlan {
                         item_id,
                         amount,
-                        profit,
+                        income,
                         seller: TypedEntity::AnyWithInventory(seller.entity),
                         buyer: TypedEntity::AnyWithInventory(buyer.entity),
                     });
@@ -188,35 +224,45 @@ impl ItemOffers {
         best_plan
     }
 
-    /// Returns None if there's nothing that exceeds the `min_revenue`.
+    /// Returns None if there's nothing that's better than the `min_income`.
     ///
     /// Just like above, there's no need to look at the remaining buyers once their price is too low.
     fn find_best_sale(
         &self,
         item_id: ItemId,
         ship: Entity,
+        location: Location,
         available: u32,
-        min_revenue: u64,
+        min_income: Income,
+        distance: &mut impl FnMut(Location, Location) -> Option<u32>,
     ) -> Option<SalePlan> {
-        let mut best_revenue = min_revenue;
+        const STOPS: u32 = 1;
+        let calculate_income = |buyer: &Offer, amount: u32, distance: u32| {
+            Income::new(buyer.price as u64 * amount as u64, distance, STOPS)
+        };
+
+        let mut best_income = min_income;
         let mut best_plan = None;
 
         for buyer in &self.buyers {
-            if buyer.price as u64 * available as u64 <= best_revenue {
+            if !calculate_income(buyer, available, 0).is_better_than(&best_income) {
                 break;
             }
             if buyer.entity == ship {
                 continue;
             }
+            let Some(distance) = distance(location, buyer.location) else {
+                continue;
+            };
 
             let amount = available.min(buyer.amount);
-            let revenue = buyer.price as u64 * amount as u64;
-            if revenue > best_revenue {
-                best_revenue = revenue;
+            let income = calculate_income(buyer, amount, distance);
+            if income.is_better_than(&best_income) {
+                best_income = income;
                 best_plan = Some(SalePlan {
                     item_id,
                     amount,
-                    revenue,
+                    income,
                     buyer: TypedEntity::AnyWithInventory(buyer.entity),
                 });
             }
@@ -229,17 +275,32 @@ impl ItemOffers {
 #[cfg(test)]
 mod test {
     use super::*;
+    use bevy::prelude::Vec2;
     use game_data::IRON_ORE_ITEM_ID;
     use rand::rngs::StdRng;
     use rand::{RngExt, SeedableRng};
 
-    /// Every trader consists of a price and an amount.
-    fn create_offers(buyers: &[(u32, u32)], sellers: &[(u32, u32)]) -> ItemOffers {
+    /// The price, the amount, and where they are.
+    type Trader = (u32, u32, f32);
+
+    fn location(position: f32) -> Location {
+        Location {
+            sector: Entity::PLACEHOLDER.into(),
+            position: Vec2::new(position, 0.0),
+        }
+    }
+
+    fn distance(from: Location, to: Location) -> Option<u32> {
+        Some(from.position.distance(to.position) as u32)
+    }
+
+    fn create_offers(buyers: &[Trader], sellers: &[Trader]) -> ItemOffers {
         let mut entity = 0;
-        let mut create_offer = |(price, amount): &(u32, u32)| {
+        let mut create_offer = |(price, amount, position): &Trader| {
             entity += 1;
             Offer {
                 entity: Entity::from_raw_u32(entity).unwrap(),
+                location: location(*position),
                 price: *price,
                 amount: *amount,
             }
@@ -257,41 +318,119 @@ mod test {
         offers
     }
 
+    /// The ship is always at position 0.
+    fn find_best_trade_run(offers: &ItemOffers, space: u32) -> Option<TradePlan> {
+        offers.find_best_trade_run(
+            IRON_ORE_ITEM_ID,
+            location(0.0),
+            space,
+            Income::NONE,
+            &mut distance,
+        )
+    }
+
+    fn find_best_sale(offers: &ItemOffers, ship: Entity, available: u32) -> Option<SalePlan> {
+        offers.find_best_sale(
+            IRON_ORE_ITEM_ID,
+            ship,
+            location(0.0),
+            available,
+            Income::NONE,
+            &mut distance,
+        )
+    }
+
     fn find_best_profit(offers: &ItemOffers, space: u32) -> Option<u64> {
-        offers
-            .find_best_trade_run(IRON_ORE_ITEM_ID, space, 0)
-            .map(|x| x.profit)
+        find_best_trade_run(offers, space).map(|x| x.income.profit)
     }
 
     #[test]
     fn better_prices_are_preferred() {
-        let offers = create_offers(&[(80, 10), (100, 10)], &[(50, 10), (20, 10)]);
+        let offers = create_offers(
+            &[(80, 10, 0.0), (100, 10, 0.0)],
+            &[(50, 10, 0.0), (20, 10, 0.0)],
+        );
         assert_eq!(Some((100 - 20) * 5), find_best_profit(&offers, 5));
     }
 
     #[test]
     fn higher_amounts_might_be_worth_more_than_better_prices() {
-        let offers = create_offers(&[(100, 1), (90, 10)], &[(10, 2), (20, 10)]);
+        let offers = create_offers(
+            &[(100, 1, 0.0), (90, 10, 0.0)],
+            &[(10, 2, 0.0), (20, 10, 0.0)],
+        );
         assert_eq!(Some((90 - 20) * 10), find_best_profit(&offers, 10));
         assert_eq!(Some(100 - 10), find_best_profit(&offers, 1));
     }
 
     #[test]
+    fn slightly_better_prices_are_not_worth_a_detour() {
+        let far_away = 5000.0;
+
+        let offers = create_offers(&[(150, 10, 0.0), (151, 10, far_away)], &[(50, 10, 0.0)]);
+        assert_eq!(Some((150 - 50) * 10), find_best_profit(&offers, 10));
+
+        let offers = create_offers(&[(150, 10, 0.0)], &[(50, 10, 0.0), (49, 10, far_away)]);
+        assert_eq!(Some((150 - 50) * 10), find_best_profit(&offers, 10));
+
+        let offers = create_offers(&[(150, 10, 0.0), (151, 10, far_away)], &[]);
+        let sale = find_best_sale(&offers, Entity::PLACEHOLDER, 10).unwrap();
+        assert_eq!(150 * 10, sale.income.profit);
+    }
+
+    #[test]
+    fn a_lot_more_money_is_worth_a_detour() {
+        let far_away = 5000.0;
+
+        let offers = create_offers(&[(150, 10, 0.0), (500, 10, far_away)], &[(50, 10, 0.0)]);
+        assert_eq!(Some((500 - 50) * 10), find_best_profit(&offers, 10));
+
+        let offers = create_offers(&[(150, 10, 0.0), (1000, 10, far_away)], &[]);
+        let sale = find_best_sale(&offers, Entity::PLACEHOLDER, 10).unwrap();
+        assert_eq!(1000 * 10, sale.income.profit);
+    }
+
+    #[test]
+    fn traders_which_can_not_be_reached_are_ignored() {
+        let offers = create_offers(
+            &[(100, 10, 0.0), (900, 10, 1.0)],
+            &[(50, 10, 0.0), (10, 10, 1.0)],
+        );
+        let mut distance = |from: Location, to: Location| {
+            let is_reachable = |x: Location| x.position.x == 0.0;
+            (is_reachable(from) && is_reachable(to)).then_some(0)
+        };
+
+        let ship = location(0.0);
+        let run =
+            offers.find_best_trade_run(IRON_ORE_ITEM_ID, ship, 10, Income::NONE, &mut distance);
+        assert_eq!((100 - 50) * 10, run.unwrap().income.profit);
+
+        let sale = offers.find_best_sale(
+            IRON_ORE_ITEM_ID,
+            Entity::PLACEHOLDER,
+            ship,
+            10,
+            Income::NONE,
+            &mut distance,
+        );
+        assert_eq!(100 * 10, sale.unwrap().income.profit);
+    }
+
+    #[test]
     fn trades_without_profit_are_ignored() {
-        assert_eq!(None, find_best_profit(&create_offers(&[], &[]), 10));
-        assert_eq!(
-            None,
-            find_best_profit(&create_offers(&[(50, 10)], &[(50, 10), (60, 10)]), 10)
-        );
-        assert_eq!(
-            None,
-            find_best_profit(&create_offers(&[(60, 10)], &[(50, 10)]), 0)
-        );
+        let buyer = (50, 10, 0.0);
+        let offers = create_offers(&[], &[]);
+        assert_eq!(None, find_best_profit(&offers, 10));
+        let offers = create_offers(&[buyer], &[(50, 10, 0.0), (60, 10, 0.0)]);
+        assert_eq!(None, find_best_profit(&offers, 10));
+        let offers = create_offers(&[buyer], &[(40, 10, 0.0)]);
+        assert_eq!(None, find_best_profit(&offers, 0));
     }
 
     #[test]
     fn nobody_trades_with_themselves() {
-        let mut offers = create_offers(&[(100, 10), (60, 10)], &[(50, 10)]);
+        let mut offers = create_offers(&[(100, 10, 0.0), (60, 10, 0.0)], &[(50, 10, 0.0)]);
         offers.sellers.insert(
             0,
             Offer {
@@ -304,7 +443,7 @@ mod test {
 
     #[test]
     fn traders_with_equal_prices_take_turns() {
-        let mut offers = create_offers(&[(100, 10)], &[(50, 10), (50, 10)]);
+        let mut offers = create_offers(&[(100, 10, 0.0)], &[(50, 10, 0.0), (50, 10, 0.0)]);
         let first = offers.sellers.remove(0);
         insert_sorted(&mut offers.sellers, first, |x| x.price);
         assert_eq!(first.entity, offers.sellers[1].entity);
@@ -315,50 +454,80 @@ mod test {
     fn nothing_is_better_than_the_best_trade_run() {
         let mut rng = StdRng::seed_from_u64(42);
         let mut profitable = 0;
+        let mut less_than_maximum_profit = 0;
+
+        let best_income = |incomes: &mut dyn Iterator<Item = Income>| {
+            incomes.fold(
+                Income::NONE,
+                |best, x| {
+                    if x.is_better_than(&best) { x } else { best }
+                },
+            )
+        };
+        // There might be multiple ones which are equally good
+        let assert_equally_good = |expected: Income, actual: Option<Income>, context: &str| {
+            let actual = actual.unwrap_or(Income::NONE);
+            assert!(
+                !expected.is_better_than(&actual) && !actual.is_better_than(&expected),
+                "{expected:?} != {actual:?}, {context}"
+            );
+        };
 
         for _ in 0..5000 {
-            let mut create_traders = || -> Vec<(u32, u32)> {
+            let mut create_traders = || -> Vec<Trader> {
                 (0..rng.random_range(0..8))
-                    .map(|_| (rng.random_range(1..20), rng.random_range(1..20)))
+                    .map(|_| {
+                        (
+                            rng.random_range(1..20),
+                            rng.random_range(1..20),
+                            rng.random_range(-5000.0..5000.0),
+                        )
+                    })
                     .collect()
             };
             let (buyers, sellers) = (create_traders(), create_traders());
             let space = rng.random_range(0..20);
+            let context = format!("{space}: {buyers:?} {sellers:?}");
+            let offers = create_offers(&buyers, &sellers);
 
-            let expected = buyers
-                .iter()
-                .flat_map(|buyer| sellers.iter().map(move |seller| (buyer, seller)))
-                .map(|(buyer, seller)| {
-                    buyer.0.saturating_sub(seller.0) as u64
-                        * space.min(buyer.1).min(seller.1) as u64
+            let distance = |a: f32, b: f32| distance(location(a), location(b)).unwrap();
+            let expected = best_income(&mut buyers.iter().flat_map(|buyer| {
+                sellers.iter().map(move |seller| {
+                    let amount = space.min(buyer.1).min(seller.1);
+                    let profit = buyer.0.saturating_sub(seller.0) as u64 * amount as u64;
+                    let distance = distance(0.0, seller.2) + distance(seller.2, buyer.2);
+                    Income::new(profit, distance, 2)
                 })
-                .max()
-                .filter(|x| *x > 0);
-            let actual = find_best_profit(&create_offers(&buyers, &sellers), space);
+            }));
+            let actual = find_best_trade_run(&offers, space).map(|x| x.income);
+            assert_equally_good(expected, actual, &context);
+            profitable += actual.is_some() as u32;
 
-            assert_eq!(expected, actual, "{space}: {buyers:?} {sellers:?}");
-            profitable += expected.is_some() as u32;
+            let expected = best_income(&mut buyers.iter().map(|buyer| {
+                let amount = space.min(buyer.1);
+                Income::new(buyer.0 as u64 * amount as u64, distance(0.0, buyer.2), 1)
+            }));
+            let actual = find_best_sale(&offers, Entity::PLACEHOLDER, space).map(|x| x.income);
+            assert_equally_good(expected, actual, &context);
 
-            let expected = buyers
-                .iter()
-                .map(|buyer| buyer.0 as u64 * space.min(buyer.1) as u64)
-                .max()
-                .filter(|x| *x > 0);
-            let actual = create_offers(&buyers, &[])
-                .find_best_sale(IRON_ORE_ITEM_ID, Entity::PLACEHOLDER, space, 0)
-                .map(|x| x.revenue);
-            assert_eq!(expected, actual, "{space}: {buyers:?}");
+            let highest_revenue = buyers.iter().map(|x| x.0 * space.min(x.1)).max();
+            less_than_maximum_profit +=
+                (expected.profit < highest_revenue.unwrap_or(0) as u64) as u32;
         }
-        assert!(profitable > 1000);
+
+        // It wouldn't be much of a test otherwise
+        assert!(profitable > 1000, "{profitable}");
+        assert!(
+            less_than_maximum_profit > 1000,
+            "{less_than_maximum_profit}"
+        );
     }
 
     #[test]
     fn nobody_sells_to_themselves() {
-        let offers = create_offers(&[(100, 10), (60, 10)], &[]);
-        let sale = offers
-            .find_best_sale(IRON_ORE_ITEM_ID, offers.buyers[0].entity, 5, 0)
-            .unwrap();
-        assert_eq!(60 * 5, sale.revenue);
+        let offers = create_offers(&[(100, 10, 0.0), (60, 10, 0.0)], &[]);
+        let sale = find_best_sale(&offers, offers.buyers[0].entity, 5).unwrap();
+        assert_eq!(60 * 5, sale.income.profit);
         assert_eq!(offers.buyers[1].entity, Entity::from(sale.buyer));
     }
 }

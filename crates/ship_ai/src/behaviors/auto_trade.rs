@@ -18,9 +18,10 @@ mod test {
     use common::constants;
     use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
     use common::types::persistent_entity_id::PersistentFactionId;
-    use economy::{SellOrders, TradeOrder};
+    use economy::{PriceSetting, SellOrders, TradeOrder};
     use game_data::{DOCKING_MODULE_ID, IRON_ORE_ITEM_ID as IRON, STORAGE_MODULE_ID};
     use persistence::data::{InventorySaveData, ShipBehaviorSaveData};
+    use rstest::rstest;
 
     /// Stations are described by a name and the amount of iron in there.
     /// None of them has enough space for more than 1250, and each ship is able to carry 25 of them.
@@ -83,6 +84,53 @@ mod test {
                 !is_idle(app, ship)
             })
             .count()
+    }
+
+    #[rstest]
+    #[case::same_price(150, "Near")]
+    #[case::slightly_better_price(151, "Near")]
+    #[case::much_better_price(200, "Far")]
+    fn ships_only_travel_far_if_it_pays_off(#[case] price_far_away: u32, #[case] expected: &str) {
+        let faction = PersistentFactionId::next();
+        let mut universe = create_test_app();
+        universe.sectors.add(LEFT_SECTOR);
+        universe.sectors.add(RIGHT_SECTOR);
+        universe
+            .gate_pairs
+            .add(left(250.0, 0.0), right(-250.0, 0.0));
+
+        let seller = universe
+            .stations
+            .add(left(0.0, 150.0), "Seller", faction)
+            .with_basic_modules()
+            .with_sells(vec![IRON]);
+        seller.inventory = Some(InventorySaveData {
+            items: vec![(IRON, 1000)],
+        });
+        seller.sell_orders.as_mut().unwrap().orders[0].price_setting =
+            Some(PriceSetting::Fixed(50));
+
+        for (name, position, price) in [
+            ("Near", left(0.0, -150.0), 150),
+            ("Far", right(0.0, 0.0), price_far_away),
+        ] {
+            let buyer = universe
+                .stations
+                .add(position, name, faction)
+                .with_basic_modules()
+                .with_buys(vec![IRON]);
+            buyer.buy_orders.as_mut().unwrap().orders[0].price_setting =
+                Some(PriceSetting::Fixed(price));
+        }
+        add_ships(&mut universe, MOCK_TRANSPORT_SHIP_CONFIG_ID, 1);
+        universe.ships.data[0].behavior = ShipBehaviorSaveData::AutoTrade;
+
+        let mut app = universe.build();
+        run_ticks(&mut app, 2);
+
+        for name in ["Near", "Far"] {
+            assert_eq!(name == expected, planned_incoming(&mut app, name) > 0);
+        }
     }
 
     #[test]

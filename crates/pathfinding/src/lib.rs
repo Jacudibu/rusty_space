@@ -1,4 +1,5 @@
 mod a_star;
+mod distances;
 mod path_element;
 mod search_node;
 pub mod surrounding_sector_search;
@@ -8,6 +9,7 @@ use common::components::Sector;
 
 use common::simulation_transform::SimulationTransform;
 use common::types::entity_wrappers::SectorEntity;
+pub use distances::{Distances, DistancesPlugin, Location};
 pub use path_element::PathElement;
 
 /// Returns the fastest gate-path between `from` and `to`.

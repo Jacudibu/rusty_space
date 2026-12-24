@@ -8,11 +8,13 @@ use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, Plugin};
 use common::events::DestroyShipMessage;
 use common::events::send_signal_event::SendSignalEvent;
 use common::system_sets::{SimulationSystems, SimulationSystemsPlugin};
+use pathfinding::DistancesPlugin;
 
 pub struct ShipAiPlugin;
 impl Plugin for ShipAiPlugin {
     fn build(&self, app: &mut App) {
         SimulationSystemsPlugin::ensure_is_added(app);
+        app.add_plugins(DistancesPlugin);
 
         app.add_message::<SendSignalEvent>();
         app.add_message::<DestroyShipMessage>();
