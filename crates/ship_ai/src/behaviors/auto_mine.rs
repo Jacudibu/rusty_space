@@ -332,7 +332,7 @@ mod test {
         app.update();
     }
 
-    /// The amount of miners for each of the asteroids inside the left sector.
+    /// The amount of miners for each of the asteroids.
     fn miners<const ASTEROIDS: usize>(app: &mut App) -> [usize; ASTEROIDS] {
         let world = app.world_mut();
         let mut asteroids: Vec<_> = world
@@ -482,6 +482,20 @@ mod test {
         assert_eq!(([1, 0, 0, 0, 0, 0], 0), destinations(&mut app));
         start_mining(&mut app, &[first]);
         assert_eq!(([1, 1, 0, 0, 0, 0], 0), destinations(&mut app));
+    }
+
+    #[test]
+    fn miners_that_are_already_mining_in_a_sector_are_taken_into_account() {
+        let ore = [100, 100, 0, 0, 0, 0];
+        let (mut app, [first, second]) = create_app_with_surrounding_sectors(ore, 0);
+        start_mining(&mut app, &[first]);
+        run_until(&mut app, 1000, "the first miner to arrive", |app| {
+            miners::<7>(app).contains(&1)
+        });
+        assert_eq!(([0; 6], 0), destinations(&mut app));
+
+        start_mining(&mut app, &[second]);
+        assert_eq!(([0, 1, 0, 0, 0, 0], 0), destinations(&mut app));
     }
 
     #[test]
