@@ -23,7 +23,7 @@ use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    Asteroid, ConstructionSite, ConstructionSiteStatus, DockingBay, Gate, InSector, Owner,
+    AnyInSector, Asteroid, ConstructionSite, ConstructionSiteStatus, DockingBay, Gate, Owner,
     SelectableEntity, Ship, Station, StationExtensions,
 };
 use common::constants::BevyResult;
@@ -378,7 +378,7 @@ struct SelectableComponents {
     production: Option<&'static ProductionFacility>,
     shipyard: Option<&'static Shipyard>,
     gate: Option<&'static Gate>,
-    in_sector: Option<&'static InSector>,
+    in_sector: Option<AnyInSector>,
     interaction_queue: Option<&'static InteractionQueue>,
     docking_bay: Option<&'static DockingBay>,
 }
@@ -421,8 +421,11 @@ fn list_selection_details(
                     let item = selected.single().unwrap();
                     draw_summary_row(&images, ui, &item);
 
-                    if let Some(in_sector) = item.in_sector {
-                        ui.label(format!("In sector {}", get_name(&names, in_sector.sector)));
+                    if let Some(in_sector) = &item.in_sector {
+                        ui.label(format!(
+                            "In sector {}",
+                            get_name(&names, in_sector.sector())
+                        ));
                     }
 
                     if let Some(interaction_queue) = item.interaction_queue {

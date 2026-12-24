@@ -2,7 +2,7 @@ use bevy::app::App;
 use bevy::ecs::message::MessageIterator;
 use bevy::prelude::{Component, Entity, Message, Messages};
 use common::events::task_events::TaskStartedEvent;
-use common::types::entity_wrappers::typed_entity_wrapper::TypedEntityWrapper;
+use common::types::entity_wrappers::TypedEntityWrapper;
 use common::types::ship_tasks::{
     AwaitingSignal, Construct, DockAtEntity, ExchangeWares, HarvestGas, MineAsteroid, MoveToEntity,
     MoveToPosition, MoveToSector, RequestAccess, Undock, UseGate,

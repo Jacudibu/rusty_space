@@ -1,10 +1,9 @@
-use crate::components::{InSector, Sector};
+use crate::components::Sector;
 use crate::simulation_transform::SimulationTransform;
 use crate::types::entity_id_map::SectorIdMap;
 use crate::types::polar_coordinates::PolarCoordinates;
 use crate::types::sector_position::SectorPosition;
 use bevy::math::Vec2;
-use bevy::prelude::Query;
 use hexx::Hex;
 use serde::{Deserialize, Serialize};
 
@@ -37,19 +36,6 @@ impl LocalHexPosition {
 
     #[inline]
     pub fn from(sector: &Sector, transform: &SimulationTransform) -> Self {
-        Self {
-            sector: sector.coordinate,
-            local_position: transform.translation - sector.world_pos,
-        }
-    }
-
-    #[inline]
-    pub fn from_in_sector(
-        in_sector: &InSector,
-        transform: &SimulationTransform,
-        sectors: &Query<&Sector>,
-    ) -> Self {
-        let sector = sectors.get(in_sector.sector.into()).unwrap();
         Self {
             sector: sector.coordinate,
             local_position: transform.translation - sector.world_pos,

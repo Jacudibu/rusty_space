@@ -6,7 +6,7 @@ use crate::task_cancellation::clear_task_queue;
 use bevy::ecs::entity::EntityHashSet;
 use bevy::prelude::{Commands, MessageReader, MessageWriter, Query, ResMut, With, info};
 use common::components::task_queue::TaskQueue;
-use common::components::{DockingBay, InSector, IsDocked, Sector, Ship};
+use common::components::{DockingBay, IsDocked, Ship};
 use common::events::DestroyShipMessage;
 use common::events::send_signal_event::SendSignalEvent;
 use common::events::task_events::AllTaskCancelledMessageWriters;
@@ -38,8 +38,7 @@ pub(crate) fn cancel_tasks_of_destroyed_ships(
 pub(crate) fn despawn_destroyed_ships(
     mut commands: Commands,
     mut messages: MessageReader<DestroyShipMessage>,
-    ships: Query<(Option<&InSector>, Option<&IsDocked>), With<Ship>>,
-    mut sectors: Query<&mut Sector>,
+    ships: Query<Option<&IsDocked>, With<Ship>>,
     mut docking_bays: Query<&mut DockingBay>,
     mut ship_id_map: ResMut<ShipIdMap>,
     mut signal_writer: MessageWriter<SendSignalEvent>,
@@ -48,7 +47,7 @@ pub(crate) fn despawn_destroyed_ships(
 
     for message in messages.read() {
         let ship = message.ship;
-        let Ok((in_sector, is_docked)) = ships.get(ship.into()) else {
+        let Ok(is_docked) = ships.get(ship.into()) else {
             // Has already been destroyed during a previous tick
             continue;
         };
@@ -56,11 +55,6 @@ pub(crate) fn despawn_destroyed_ships(
             continue;
         }
 
-        if let Some(in_sector) = in_sector
-            && let Ok(mut sector) = sectors.get_mut(in_sector.get().into())
-        {
-            sector.remove_ship(&mut commands, ship);
-        }
         if let Some(is_docked) = is_docked
             && let Ok(mut docking_bay) = docking_bays.get_mut(is_docked.at.into())
         {
@@ -77,7 +71,7 @@ pub(crate) fn despawn_destroyed_ships(
 mod test {
     use crate::test_helpers::*;
     use bevy::prelude::{App, Entity};
-    use common::components::{DockingBay, Sector};
+    use common::components::{DockingBay, SectorContents, Ship};
     use common::events::DestroyShipMessage;
     use common::events::task_events::TaskInsertionMode;
     use common::types::entity_id_map::ShipIdMap;
@@ -98,8 +92,12 @@ mod test {
 
         let ship = ShipEntity::from(ship);
         assert!(app.world().resource::<ShipIdMap>().get_id(&ship).is_none());
-        for sector in app.world_mut().query::<&Sector>().iter(app.world()) {
-            assert!(!sector.ships.contains(&ship));
+        for contents in app
+            .world_mut()
+            .query::<&SectorContents<Ship>>()
+            .iter(app.world())
+        {
+            assert!(!contents.contains(ship));
         }
         for bay in app.world_mut().query::<&DockingBay>().iter(app.world()) {
             assert!(!bay.docked().contains(&ship));
@@ -118,7 +116,7 @@ mod test {
         assert_is_gone(&mut app, ship);
         destroy(&mut app, ship);
 
-        let remaining: Vec<_> = get::<Sector>(&app, sector).ships.iter().copied().collect();
+        let remaining: Vec<_> = get::<SectorContents<Ship>>(&app, sector).iter().collect();
         assert_eq!(vec![ShipEntity::from(other_ship)], remaining);
     }
 

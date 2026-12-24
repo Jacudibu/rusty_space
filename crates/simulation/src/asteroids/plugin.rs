@@ -6,10 +6,10 @@ use common::system_sets::SimulationSystems;
 
 /// ### General Idea
 /// Every Sector may have asteroids inside it, defined by its [SectorAsteroidData].
-/// Every Sector keeps track of its "alive" Asteroids inside their `asteroids` variable.
+/// All "alive" Asteroids are [inside of a sector](common::components::InSector).
 /// There is a fixed amount of asteroids within each sector.
-/// Once an asteroid is mined or floats outside the sector borders, it gets removed from the sectors
-/// `asteroid` variable and is going to despawn shortly afterwards.
+/// Once an asteroid is mined or floats outside the sector borders, it gets removed from the sector
+/// and is going to despawn shortly afterwards.
 /// Another system keeps track of an ordered Queue with all "dead" asteroids, and spawns a new one
 /// once a set [SimulationTimestamp] has been reached.
 pub struct AsteroidPlugin;

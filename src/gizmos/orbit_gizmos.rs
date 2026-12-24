@@ -3,7 +3,7 @@ use bevy::prelude::{
     AppGizmoBuilder, GizmoConfigGroup, GizmoConfigStore, Gizmos, Query, Reflect, ResMut, With,
 };
 
-use common::components::{ConstantOrbit, InSector, Sector};
+use common::components::{AnyInSector, ConstantOrbit, Sector};
 use common::constants;
 use player_input::EntityIsSelected;
 
@@ -26,11 +26,11 @@ fn configure(mut config_store: ResMut<GizmoConfigStore>) {
 
 fn draw_orbit_circles(
     mut gizmos: Gizmos<OrbitLineGizmos>,
-    orbits: Query<(&ConstantOrbit, &InSector), With<EntityIsSelected>>,
+    orbits: Query<(&ConstantOrbit, AnyInSector), With<EntityIsSelected>>,
     sectors: Query<&Sector>,
 ) {
     for (orbit, in_sector) in orbits.iter() {
-        let Ok(sector) = sectors.get(in_sector.into()) else {
+        let Ok(sector) = sectors.get(in_sector.sector().into()) else {
             continue;
         };
         let center = sector.world_pos;

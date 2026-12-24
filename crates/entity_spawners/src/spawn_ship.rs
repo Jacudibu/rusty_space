@@ -3,7 +3,7 @@ use bevy::prelude::{Bundle, Commands, Name, Query, Rot2};
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    AsteroidMiner, Engine, GasHarvester, Owner, Sector, SelectableEntity, Ship,
+    AsteroidMiner, Engine, GasHarvester, InSector, Owner, Sector, SelectableEntity, Ship,
 };
 use common::session_data::ShipConfiguration;
 use common::simulation_time::SimulationTimestamp;
@@ -22,6 +22,7 @@ struct ShipSpawnDataBundle {
     name: Name,
     owner: Owner,
     ship: Ship,
+    in_sector: InSector<Ship>,
     engine: Engine,
     inventory: Inventory,
     selectable_entity: SelectableEntity,
@@ -36,7 +37,7 @@ pub fn spawn_ship(
     commands: &mut Commands,
     id: PersistentShipId,
     name: String,
-    sector_query: &mut Query<&mut Sector>,
+    sector_query: &Query<&Sector>,
     sector: SectorEntity,
     position: Vec2,
     rotation: f32,
@@ -47,13 +48,14 @@ pub fn spawn_ship(
     ship_configuration: &ShipConfiguration,
     faction: PersistentFactionId,
 ) -> ShipEntity {
-    let mut sector_data = sector_query.get_mut(sector.into()).unwrap();
+    let sector_center = sector_query.get(sector.into()).unwrap().world_pos;
     let simulation_transform =
-        SimulationTransform::new(sector_data.world_pos + position, Rot2::radians(rotation));
+        SimulationTransform::new(sector_center + position, Rot2::radians(rotation));
 
     let mut entity_commands = commands.spawn(ShipSpawnDataBundle {
         name: Name::new(name),
         ship: Ship::new(id, ship_configuration.id),
+        in_sector: InSector::new(sector),
         engine: Engine::from(&ship_configuration.computed_stats.engine),
         task_queue: TaskQueue::default(),
         inventory: Inventory::new(ship_configuration.computed_stats.inventory_size),
@@ -82,7 +84,5 @@ pub fn spawn_ship(
 
     ship_id_map.insert(id, ShipEntity::from(entity));
     behavior.build_and_add_component(commands.entity(entity), next_idle_update);
-
-    sector_data.add_ship(commands, sector, ShipEntity::from(entity));
     ShipEntity::from(entity)
 }

@@ -4,15 +4,23 @@ use crate::task_plan::TaskPlan;
 use crate::utility::task_result::TaskResult;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Query};
-use common::components::InSector;
 use common::components::ship_task::ShipTask;
+use common::components::{InSector, Ship};
 use common::constants::BevyResult;
 use common::types::entity_wrappers::ShipEntity;
 use common::types::ship_tasks::MoveToSector;
 
 #[derive(SystemParam)]
 pub struct UpdateParams<'w, 's> {
-    ships: Query<'w, 's, (Entity, &'static ShipTask<MoveToSector>, &'static InSector)>,
+    ships: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static ShipTask<MoveToSector>,
+            &'static InSector<Ship>,
+        ),
+    >,
 }
 
 impl TaskLifecycle for MoveToSector {
@@ -34,7 +42,7 @@ impl TaskLifecycle for MoveToSector {
             .ships
             .iter()
             .map(|(entity, task, in_sector)| {
-                let result = if in_sector.sector == task.sector {
+                let result = if in_sector.sector() == task.sector {
                     TaskResult::Finished
                 } else {
                     TaskResult::Aborted

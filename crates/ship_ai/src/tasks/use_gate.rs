@@ -4,7 +4,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Commands, CubicCurve, Entity, Query, Res, Time, Vec2, With};
 use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
-use common::components::{Gate, InSector, Sector};
+use common::components::{Gate, InSector, Ship};
 use common::constants::BevyResult;
 use common::events::task_events::CancelledTaskState;
 use common::simulation_transform::SimulationTransform;
@@ -76,13 +76,6 @@ fn run(
 }
 
 #[derive(SystemParam)]
-pub struct StartParams<'w, 's> {
-    commands: Commands<'w, 's>,
-    in_sector: Query<'w, 's, &'static InSector>,
-    all_sectors: Query<'w, 's, &'static mut Sector>,
-}
-
-#[derive(SystemParam)]
 pub struct UpdateParams<'w, 's> {
     time: Res<'w, Time>,
     gates: Query<'w, 's, &'static Gate>,
@@ -101,17 +94,14 @@ pub struct UpdateParams<'w, 's> {
 pub struct EnterSectorParams<'w, 's> {
     commands: Commands<'w, 's>,
     velocities: Query<'w, 's, &'static mut ShipVelocity>,
-    all_sectors: Query<'w, 's, &'static mut Sector>,
-    in_sector: Query<'w, 's, (), With<InSector>>,
+    in_sector: Query<'w, 's, (), With<InSector<Ship>>>,
 }
 
 impl EnterSectorParams<'_, '_> {
     fn enter_sector(&mut self, ship: ShipEntity, task: &UseGate) -> BevyResult {
-        self.all_sectors.get_mut(task.exit_sector.into())?.add_ship(
-            &mut self.commands,
-            task.exit_sector,
-            ship,
-        );
+        self.commands
+            .entity(ship.into())
+            .insert(InSector::<Ship>::new(task.exit_sector));
 
         self.velocities.get_mut(ship.into())?.forward *= 0.5;
 
@@ -120,19 +110,13 @@ impl EnterSectorParams<'_, '_> {
 }
 
 impl TaskLifecycle for UseGate {
-    type StartParams = StartParams<'static, 'static>;
+    type StartParams = Commands<'static, 'static>;
     type UpdateParams = UpdateParams<'static, 'static>;
     type CompletionParams = EnterSectorParams<'static, 'static>;
     type CancellationParams = EnterSectorParams<'static, 'static>;
 
-    fn on_started(ship: ShipEntity, _task: &mut Self, params: &mut StartParams) -> BevyResult {
-        let in_sector = params.in_sector.get(ship.into())?;
-
-        params
-            .all_sectors
-            .get_mut(in_sector.get().into())?
-            .remove_ship(&mut params.commands, ship);
-
+    fn on_started(ship: ShipEntity, _task: &mut Self, commands: &mut Commands) -> BevyResult {
+        commands.entity(ship.into()).remove::<InSector<Ship>>();
         Ok(())
     }
 
@@ -189,34 +173,23 @@ mod test {
         UseGate::new(universe.gates().0.into(), universe.right_sector.into())
     }
 
-    fn is_registered(universe: &ConnectedSectors, sector: Entity) -> bool {
-        get::<Sector>(&universe.app, sector)
-            .ships
-            .contains(&ShipEntity::from(universe.ship))
-    }
-
     fn assert_is_inside_right_sector(universe: &ConnectedSectors) {
         assert_eq!(
             universe.right_sector,
             sector_of(&universe.app, universe.ship)
         );
-        assert!(is_registered(universe, universe.right_sector));
-        assert!(!is_registered(universe, universe.left_sector));
     }
 
     #[test]
     fn travelling_ships_are_not_inside_any_sector() {
         let mut universe = ConnectedSectors::new();
         let ship = universe.ship;
-        assert!(is_registered(&universe, universe.left_sector));
+        assert_eq!(universe.left_sector, sector_of(&universe.app, ship));
 
         let task = use_gate(&universe);
         execute(&mut universe.app, ship, [task.into()]);
-        let (left_sector, right_sector) = (universe.left_sector, universe.right_sector);
         run_while_executing::<UseGate>(&mut universe.app, ship, |app| {
-            assert!(app.world().get::<InSector>(ship).is_none());
-            assert!(get::<Sector>(app, left_sector).ships.is_empty());
-            assert!(get::<Sector>(app, right_sector).ships.is_empty());
+            assert!(app.world().get::<InSector<Ship>>(ship).is_none());
         });
 
         assert_is_inside_right_sector(&universe);
@@ -297,7 +270,5 @@ mod test {
 
         assert!(is_idle(&universe.app, ship));
         assert_eq!(universe.left_sector, sector_of(&universe.app, ship));
-        assert!(is_registered(&universe, universe.left_sector));
-        assert!(!is_registered(&universe, universe.right_sector));
     }
 }

@@ -2,14 +2,14 @@
 
 mod helpers;
 
-use bevy::prelude::{App, Entity, Vec2};
+use bevy::prelude::{App, Entity, Vec2, With};
 use common::components::celestials::GasGiant;
 use common::components::interaction_queue::{InteractionQueue, InteractionQueueResult};
 use common::components::production_facility::ProductionFacility;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    Asteroid, ConstructionSite, DockingBay, InSector, IsDocked, Sector, Station,
+    Asteroid, ConstructionSite, DockingBay, InSector, IsDocked, SectorContents, Ship, Station,
 };
 use common::events::DestroyShipMessage;
 use common::events::task_events::TaskInsertionMode;
@@ -210,8 +210,8 @@ fn interrupted_ships_find_their_way_back_from_other_sectors() {
         "the ship to go to the other sector",
         |app| {
             app.world()
-                .get::<InSector>(ship)
-                .is_some_and(|x| Entity::from(x.sector) == right_sector)
+                .get::<InSector<Ship>>(ship)
+                .is_some_and(|x| Entity::from(x.sector()) == right_sector)
         },
     );
     run_until(&mut app, 3000, "the ship to be done", |app| {
@@ -309,7 +309,7 @@ fn ships_sharing_an_asteroid_only_receive_the_ore_it_contains() {
     run_ticks(&mut app, 30);
 
     assert_eq!(47, total_stored(&mut app, IRON_ORE_ITEM_ID));
-    assert_eq!(0, count::<bevy::prelude::With<Asteroid>>(&mut app));
+    assert_eq!(0, count::<With<Asteroid>>(&mut app));
 }
 
 #[test]
@@ -547,9 +547,7 @@ fn destroyed_ships_do_not_leave_anything_behind() {
 
     assert_eq!(0, count::<IsShip>(&mut app));
     assert_eq!(0, total_planned(&mut app, IRON_ORE_ITEM_ID));
-    for sector in app.world_mut().query::<&Sector>().iter(app.world()) {
-        assert!(sector.ships.is_empty());
-    }
+    assert_eq!(0, count::<With<SectorContents<Ship>>>(&mut app));
     for mut bay in app
         .world_mut()
         .query::<&mut DockingBay>()

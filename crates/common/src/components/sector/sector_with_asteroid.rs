@@ -1,26 +1,23 @@
+use crate::components::Asteroid;
 use crate::components::constant_velocity::ConstantVelocity;
-use crate::components::{Asteroid, InSector};
 use crate::constants;
 use crate::simulation_time::SimulationTimestamp;
-use crate::types::entity_wrappers::{AsteroidEntityWithTimestamp, SectorEntity};
 use crate::types::persistent_entity_id::{ComponentWithPersistentId, PersistentAsteroidId};
 use bevy::math::Vec2;
 use bevy::platform::collections::HashMap;
-use bevy::prelude::{Commands, Component};
+use bevy::prelude::Component;
 use game_data::{AsteroidDataId, ItemId};
 use std::cmp::Ordering;
-use std::collections::{BTreeSet, BinaryHeap};
+use std::collections::BinaryHeap;
 
 /// A sector with this component features small asteroids floating through it.
+/// Those which are around right now are part of its [SectorContents](super::SectorContents).
 #[derive(Component)]
 pub struct SectorWithAsteroids {
     average_velocity: Vec2,
 
     /// The kind of materials which can be found in asteroids within this sector. These should never change during runtime.
     asteroid_materials: Vec<ItemId>,
-
-    /// Contains individual collections of the "live" asteroids for all `asteroid_materials`
-    pub asteroids: HashMap<ItemId, BTreeSet<AsteroidEntityWithTimestamp>>,
 
     /// Contains individual collections of the respawning asteroids for all `asteroid_materials`
     pub asteroid_respawns: HashMap<ItemId, BinaryHeap<std::cmp::Reverse<RespawningAsteroidData>>>,
@@ -31,11 +28,6 @@ impl SectorWithAsteroids {
     pub fn new(average_velocity: Vec2, asteroid_materials: Vec<ItemId>) -> Self {
         Self {
             average_velocity,
-            asteroids: HashMap::from_iter(
-                asteroid_materials
-                    .iter()
-                    .map(|id| (*id, Default::default())),
-            ),
             asteroid_respawns: HashMap::from_iter(
                 asteroid_materials
                     .iter()
@@ -60,12 +52,7 @@ impl SectorWithAsteroids {
 
     /// How "Healthy" the asteroid field of this sector is... as in how many of its asteroids are currently spawned, in Range [0,1].
     #[must_use]
-    pub fn remaining_percentage(&self, requested_material: &ItemId) -> f32 {
-        let Some(asteroids) = self.asteroids.get(requested_material) else {
-            return 0.0;
-        };
-
-        let spawned = asteroids.len();
+    pub fn remaining_percentage(&self, requested_material: &ItemId, spawned: usize) -> f32 {
         let despawned = self
             .asteroid_respawns
             .get(requested_material)
@@ -84,18 +71,6 @@ impl SectorWithAsteroids {
             .entry(material)
             .or_default()
             .push(std::cmp::Reverse(data));
-    }
-
-    /// Adds the given asteroid to this sector and inserts the [InSector] component to it.
-    pub fn add_asteroid(
-        &mut self,
-        commands: &mut Commands,
-        sector_entity: SectorEntity,
-        entity: AsteroidEntityWithTimestamp,
-        item_id: ItemId,
-    ) {
-        self.asteroids.get_mut(&item_id).unwrap().insert(entity);
-        InSector::add_component(commands, sector_entity, entity.entity.into());
     }
 }
 

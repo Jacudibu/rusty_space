@@ -1,7 +1,7 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Or, Query, Res, Vec2, With};
 use common::components::celestials::Celestial;
-use common::components::{Gate, InSector, SectorWithCelestials, Station};
+use common::components::{AnyInSector, Gate, SectorWithCelestials, Station};
 use common::simulation_transform::SimulationTransform;
 use common::types::entity_id_map::SectorIdMap;
 use common::types::local_hex_position::LocalHexPosition;
@@ -18,8 +18,7 @@ pub struct ConstructionSitePositions<'w, 's> {
     map_layout: Res<'w, MapLayout>,
     sector_ids: Res<'w, SectorIdMap>,
     sectors_with_celestials: Query<'w, 's, (), With<SectorWithCelestials>>,
-    obstacles:
-        Query<'w, 's, (&'static InSector, &'static SimulationTransform), IsBlockingConstruction>,
+    obstacles: Query<'w, 's, (AnyInSector, &'static SimulationTransform), IsBlockingConstruction>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -73,7 +72,7 @@ impl ConstructionSitePositions<'_, '_> {
         let conflicts: Vec<_> = self
             .obstacles
             .iter()
-            .filter(|(in_sector, _)| in_sector.sector == *sector_entity)
+            .filter(|(in_sector, _)| in_sector.sector() == *sector_entity)
             .map(|(_, transform)| transform.translation)
             .filter(|x| is_too_close(*x, global_position))
             .collect();

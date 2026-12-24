@@ -137,7 +137,6 @@ impl TaskLifecycle for MineAsteroid {
                         .asteroid_was_fully_mined_writer
                         .write(AsteroidWasFullyMinedEvent {
                             asteroid: task.target,
-                            despawn_timer: asteroid.despawn_timestamp,
                         });
                 }
             }

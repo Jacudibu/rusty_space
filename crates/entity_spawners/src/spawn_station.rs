@@ -5,7 +5,7 @@ use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::{
     AutomaticTradeOrders, ConstantOrbit, ConstructionSite, ConstructionSiteStatus, DockingBay,
-    Owner, Sector, SectorWithCelestials, SelectableEntity, Station, StationExtensions,
+    InSector, Owner, Sector, SectorWithCelestials, SelectableEntity, Station, StationExtensions,
 };
 use common::constants;
 use common::simulation_transform::SimulationScale;
@@ -208,15 +208,15 @@ pub fn create_buy_orders_for_remaining_materials(
 #[allow(clippy::too_many_arguments)] // It's hopeless... :')
 pub fn spawn_station(
     commands: &mut Commands,
-    sector_query: &mut Query<(&mut Sector, Option<&SectorWithCelestials>)>,
+    sector_query: &Query<(&Sector, Option<&SectorWithCelestials>)>,
     station_id_map: &mut StationIdMap,
     construction_site_id_map: &mut ConstructionSiteIdMap,
     stock_planner: &StockPlanner,
     modules: &ConstructableModules,
     data: StationSpawnData,
 ) -> StationEntity {
-    let (mut sector, sector_with_celestials) = sector_query
-        .get_mut(data.sector_position.sector.into())
+    let (sector, sector_with_celestials) = sector_query
+        .get(data.sector_position.sector.into())
         .unwrap();
 
     let has_manual_trades = data.manual_trades.is_some();
@@ -235,16 +235,15 @@ pub fn spawn_station(
             Owner {
                 faction_id: data.owner,
             },
+            InSector::<Station>::new(data.sector_position.sector),
         ))
         .id();
-
-    sector.add_station(commands, data.sector_position.sector, entity.into());
 
     let construction_site = data.construction_site.map(|construction_site| {
         spawn_construction_site(
             commands,
             construction_site_id_map,
-            &mut sector,
+            sector,
             &data.name,
             data.sector_position,
             entity.into(),
@@ -311,7 +310,7 @@ pub fn spawn_station(
 pub fn spawn_construction_site(
     commands: &mut Commands,
     construction_site_id_map: &mut ConstructionSiteIdMap,
-    sector: &mut Sector,
+    sector: &Sector,
     station_name: &str,
     sector_position: SectorPosition,
     station_entity: StationEntity,
@@ -334,6 +333,7 @@ pub fn spawn_construction_site(
         .spawn((
             Name::new(station_name.to_string() + " (Construction Site)"),
             construction_site,
+            InSector::<ConstructionSite>::new(sector_position.sector),
             SimulationTransform::from_translation(
                 sector_position.local_position + sector.world_pos,
             ),
@@ -357,6 +357,5 @@ pub fn spawn_construction_site(
 
     let entity = ConstructionSiteEntity::from(entity);
     construction_site_id_map.insert(data.id, entity);
-    sector.add_construction_site(commands, sector_position.sector, entity);
     entity
 }

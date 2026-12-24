@@ -14,7 +14,7 @@ use common::types::ship_behaviors::ShipBehaviorData;
 pub(crate) struct IdleShip<T: ShipBehaviorData + 'static> {
     pub entity: Entity,
     pub behavior: &'static mut ShipBehavior<T>,
-    pub in_sector: &'static InSector,
+    pub in_sector: &'static InSector<Ship>,
     ship: &'static Ship,
 }
 

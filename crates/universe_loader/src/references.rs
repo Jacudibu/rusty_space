@@ -11,7 +11,7 @@ use common::components::interaction_queue::InteractionQueue;
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
-use common::components::{ConstructionSite, DockingBay, IsDocked, Sector, Ship};
+use common::components::{ConstructionSite, DockingBay, InSector, IsDocked, Ship};
 use common::events::send_signal_event::SendSignalEvent;
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_transform::SimulationScale;
@@ -71,7 +71,6 @@ pub(crate) struct RestoreReferencesArgs<'w, 's> {
     items: Res<'w, ItemManifest>,
     ship_configurations: Res<'w, ShipConfigurationManifest>,
     ships: Query<'w, 's, &'static Ship>,
-    sectors: Query<'w, 's, &'static mut Sector>,
     inventories: InventoryQuery<'w, 's>,
     docking_bays: Query<'w, 's, &'static mut DockingBay>,
     interaction_queues: Query<'w, 's, &'static mut InteractionQueue>,
@@ -180,11 +179,9 @@ impl RestoreReferencesArgs<'_, '_> {
         }
 
         match &active_task {
-            Some(TaskKind::UseGate { data }) => {
+            Some(TaskKind::UseGate { .. }) => {
                 // Ships aren't part of any sector whilst they are on their way to the next one.
-                if let Ok(mut sector) = self.sectors.get_mut(data.exit_sector.into()) {
-                    sector.remove_ship(&mut self.commands, ship);
-                }
+                self.commands.entity(ship.into()).remove::<InSector<Ship>>();
             }
             Some(TaskKind::Construct { data }) => {
                 let build_power = self

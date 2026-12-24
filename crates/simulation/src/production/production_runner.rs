@@ -22,7 +22,7 @@ use game_data::ShipyardModuleId;
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn check_if_production_is_finished_and_start_new_one(
     mut commands: Commands,
-    mut sector_query: Query<&mut Sector>,
+    sector_query: Query<&Sector>,
     mut ship_id_map: ResMut<ShipIdMap>,
     mut next_ids: ResMut<NextPersistentIds>,
     simulation_time: Res<SimulationTime>,
@@ -34,7 +34,7 @@ pub fn check_if_production_is_finished_and_start_new_one(
             &Station,
             Option<&mut Shipyard>,
             &SimulationTransform,
-            &InSector,
+            &InSector<Station>,
             &Owner,
         ),
         Or<(With<ProductionFacility>, With<Shipyard>)>,
@@ -66,7 +66,7 @@ pub fn check_if_production_is_finished_and_start_new_one(
             }
             ProductionKind::Shipyard(module_id) => process_finished_ship_production(
                 &mut commands,
-                &mut sector_query,
+                &sector_query,
                 &mut ship_id_map,
                 &mut next_ids,
                 &ship_configs,
@@ -87,7 +87,7 @@ pub fn check_if_production_is_finished_and_start_new_one(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn process_finished_ship_production(
     commands: &mut Commands,
-    sector_query: &mut Query<&mut Sector>,
+    sector_query: &Query<&Sector>,
     ship_id_map: &mut ResMut<ShipIdMap>,
     next_ids: &mut NextPersistentIds,
     ship_configs: &ShipConfigurationManifest,
@@ -95,7 +95,7 @@ fn process_finished_ship_production(
     next: &SingleProductionState,
     shipyard: Option<Mut<Shipyard>>,
     transform: &SimulationTransform,
-    in_sector: &InSector,
+    in_sector: &InSector<Station>,
     module_id: &ShipyardModuleId,
     owner: PersistentFactionId,
 ) {
@@ -130,7 +130,7 @@ fn process_finished_ship_production(
         return;
     };
 
-    let Ok(sector) = sector_query.get(in_sector.get().into()) else {
+    let Ok(sector) = sector_query.get(in_sector.sector().into()) else {
         error!("Shipyard {} is not inside a valid sector!", next.entity);
         return;
     };
@@ -141,7 +141,7 @@ fn process_finished_ship_production(
         next_ids.ship(),
         ship_configuration.name.clone(),
         sector_query,
-        in_sector.get(),
+        in_sector.sector(),
         local_position,
         0.0,
         ShipVelocity::default(),

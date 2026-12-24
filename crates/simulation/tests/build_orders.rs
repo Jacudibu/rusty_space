@@ -6,7 +6,7 @@ use bevy::prelude::{App, Entity};
 use common::components::production_facility::ProductionFacility;
 use common::components::ship_task::ShipTask;
 use common::components::shipyard::Shipyard;
-use common::components::{ConstructionSite, DockingBay, IsDocked, Sector, Station};
+use common::components::{ConstructionSite, DockingBay, IsDocked, SectorContents, Station};
 use common::events::BuildOrderChange::{Add, MoveForward, Remove};
 use common::events::task_events::TaskInsertionMode;
 use common::events::{BuildOrderChange, ChangeBuildOrderMessage};
@@ -184,7 +184,8 @@ fn removing_all_modules_cancels_construction_without_losing_any_materials() {
     assert_eq!(None, site(&app, station));
     assert_eq!(0, count::<IsConstructionSite>(&mut app));
     let sector = find_sector(&mut app, LEFT_SECTOR);
-    assert!(get::<Sector>(&app, sector).construction_sites.is_empty());
+    let sites = app.world().get::<SectorContents<ConstructionSite>>(sector);
+    assert!(sites.is_none());
     assert_eq!(9, stored(&app, station, CRYSTAL_ORE_ITEM_ID));
     run_ticks(&mut app, 2);
     assert!(is_idle(&app, builder));

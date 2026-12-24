@@ -32,7 +32,7 @@ pub(crate) struct Broker<'w, 's> {
             Option<&'static ConstructionSite>,
         ),
         (
-            With<InSector>,
+            Or<(With<InSector<Station>>, With<InSector<ConstructionSite>>)>,
             With<DockingBay>,
             Or<(With<BuyOrders>, With<SellOrders>)>,
         ),

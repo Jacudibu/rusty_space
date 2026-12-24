@@ -1,9 +1,8 @@
 use crate::PathElement;
+use crate::gate_network::{GateNetwork, GatePair};
 use crate::search_node::{GATE_COST, SearchNode};
 use bevy::platform::collections::HashMap;
-use bevy::prelude::{Query, Vec2};
-use common::components::{GatePairInSector, Sector};
-use common::simulation_transform::SimulationTransform;
+use bevy::prelude::Vec2;
 use common::types::entity_wrappers::SectorEntity;
 use std::collections::BinaryHeap;
 
@@ -15,8 +14,7 @@ use std::collections::BinaryHeap;
 /// - The gates which need to be traversed otherwise. This may also be the case if `from` and `to` are
 ///   the same sector, in case taking a detour through its neighbors is faster than crossing it.
 pub fn a_star(
-    sectors: &Query<&Sector>,
-    gate_positions: &Query<&SimulationTransform>,
+    network: &GateNetwork,
     from: SectorEntity,
     from_position: Vec2,
     to: SectorEntity,
@@ -43,25 +41,26 @@ pub fn a_star(
                                sector: SectorEntity,
                                position: Vec2,
                                previous: Option<(PathElement, u32)>| {
-        let Ok(sector) = sectors.get(sector.into()) else {
+        let Some(coordinate) = network.sector(sector).map(|x| x.coordinate) else {
             return;
         };
 
-        for (next_sector, gate_pair) in &sector.gates {
+        for connection in network.connections(sector) {
+            let next_sector = connection.exit_sector;
             let Some(cost) = cost(
-                gate_positions,
+                network,
                 position,
-                gate_pair,
-                (*next_sector == to).then_some(to_position).flatten(),
+                &connection.gate_pair,
+                (next_sector == to).then_some(to_position).flatten(),
             ) else {
                 continue;
             };
 
-            let neighbor = PathElement::new(*next_sector, *gate_pair);
+            let neighbor = PathElement::new(next_sector, connection.gate_pair);
             let total_cost = previous.map_or(0, |(_, previous_cost)| previous_cost) + cost;
 
             if costs.get(&neighbor).is_none_or(|x| *x > total_cost)
-                && let Ok(next_sector) = sectors.get((*next_sector).into())
+                && let Some(next_sector) = network.sector(next_sector)
             {
                 costs.insert(neighbor, total_cost);
                 if let Some((previous, _)) = previous {
@@ -71,7 +70,8 @@ pub fn a_star(
                     sector: neighbor.exit_sector,
                     gate_pair: neighbor.gate_pair,
                     cost: total_cost,
-                    coordinates: (sector.coordinate, next_sector.coordinate),
+                    coordinates: (coordinate, next_sector.coordinate),
+                    gate_id: connection.id,
                 });
             }
         }
@@ -88,7 +88,7 @@ pub fn a_star(
             return Some(reconstruct_path(&came_from, node));
         }
 
-        let Ok(exit_gate) = gate_positions.get(node.gate_pair.to.into()) else {
+        let Some(exit_position) = network.position(node.gate_pair.to) else {
             continue;
         };
 
@@ -96,7 +96,7 @@ pub fn a_star(
             &mut open,
             &mut came_from,
             node.sector,
-            exit_gate.translation,
+            exit_position,
             Some((PathElement::new(node.sector, node.gate_pair), node.cost)),
         );
     }
@@ -111,18 +111,16 @@ fn distance(a: Vec2, b: Vec2) -> u32 {
 /// The costs to fly from `position` to the gate and to pass through it.
 /// If the gate leads into the target sector, `target_position` should be set in order to add the remaining distance on the other side.
 fn cost(
-    gate_positions: &Query<&SimulationTransform>,
+    network: &GateNetwork,
     position: Vec2,
-    gate_pair: &GatePairInSector,
+    gate_pair: &GatePair,
     target_position: Option<Vec2>,
 ) -> Option<u32> {
-    let enter_gate = gate_positions.get(gate_pair.from.into()).ok()?;
-    let mut result = distance(position, enter_gate.translation) + GATE_COST;
+    let mut result = distance(position, network.position(gate_pair.from)?) + GATE_COST;
 
     if let Some(target_position) = target_position {
         // This will make sure that we truly take the shortest route to the target position
-        let exit_gate = gate_positions.get(gate_pair.to.into()).ok()?;
-        result += distance(exit_gate.translation, target_position);
+        result += distance(network.position(gate_pair.to)?, target_position);
     }
 
     Some(result)
@@ -148,11 +146,11 @@ fn reconstruct_path(
 mod test {
     use crate::PathElement;
     use crate::a_star::a_star;
+    use crate::gate_network::GateNetwork;
     use crate::search_node::GATE_COST;
     use bevy::ecs::system::RunSystemOnce;
     use bevy::prelude::{Query, Res, Vec2, World};
     use common::components::Sector;
-    use common::simulation_transform::SimulationTransform;
     use common::types::entity_id_map::SectorIdMap;
     use common::types::local_hex_position::LocalHexPosition;
     use hexx::Hex;
@@ -179,7 +177,7 @@ mod test {
         world
             .run_system_once(
                 move |sectors: Query<&Sector>,
-                      transforms: Query<&SimulationTransform>,
+                      network: GateNetwork,
                       sector_id_map: Res<SectorIdMap>| {
                     let from_entity = sector_id_map.id_to_entity()[&from_sector];
                     let from = sectors.get(from_entity.into()).unwrap();
@@ -188,8 +186,7 @@ mod test {
                     let to = sectors.get(to_entity.into()).unwrap();
 
                     let result = a_star(
-                        &sectors,
-                        &transforms,
+                        &network,
                         from_entity,
                         from_local_position + from.world_pos,
                         to_entity,
@@ -605,6 +602,43 @@ mod test {
                 assert_eq!(result[0].exit_sector, sector_id_map.id_to_entity()[&RIGHT]);
             },
         );
+    }
+
+    #[test]
+    fn sectors_may_be_connected_by_more_than_one_gate() {
+        const CLOSEST_GATE: Vec2 = Vec2::new(100.0, 0.0);
+
+        let gates = [CLOSEST_GATE, Vec2::new(0.0, 200.0)];
+        for gates in [gates, [gates[1], gates[0]]] {
+            let mut test_app = TestApp::default();
+            test_app.sectors.add(LEFT);
+            test_app.sectors.add(RIGHT);
+            for position in gates {
+                test_app.gate_pairs.add(
+                    LocalHexPosition::new(LEFT, position),
+                    LocalHexPosition::new(RIGHT, Vec2::ZERO),
+                );
+            }
+
+            let mut app = test_app.build();
+            app.world_mut()
+                .run_system_once(
+                    move |network: GateNetwork,
+                          sectors: Query<&Sector>,
+                          sector_ids: Res<SectorIdMap>| {
+                        let [from, to] = [LEFT, RIGHT].map(|x| sector_ids.id_to_entity()[&x]);
+                        let center = sectors.get(from.into()).unwrap().world_pos;
+
+                        let path = a_star(&network, from, center, to, None).unwrap();
+                        assert_eq!(1, path.len());
+                        assert_eq!(
+                            Some(center + CLOSEST_GATE),
+                            network.position(path[0].gate_pair.from)
+                        );
+                    },
+                )
+                .unwrap();
+        }
     }
 
     /// Everyone needs to choose the same path in multiplayer, but entities and iteration orders are different on every machine.

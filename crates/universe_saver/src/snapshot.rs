@@ -13,9 +13,10 @@ use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    Asteroid, AutomaticTradeOrders, ConstantOrbit, ConstructionSite, DockingBay, Faction, Gate,
-    GateConnection, InSector, IsDocked, LocalPlayerFaction, Owner, Player, RespawningAsteroidData,
-    Sector, SectorWithAsteroids, SectorWithCelestials, Ship, Station, StationExtensions,
+    AnyInSector, Asteroid, AutomaticTradeOrders, ConstantOrbit, ConstructionSite, DockingBay,
+    Faction, Gate, GateConnection, InSector, IsDocked, LocalPlayerFaction, Owner, Player,
+    RespawningAsteroidData, Sector, SectorContents, SectorWithAsteroids, SectorWithCelestials,
+    Ship, Station, StationExtensions,
 };
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
 use common::simulation_transform::{SimulationScale, SimulationTransform};
@@ -114,7 +115,7 @@ struct Positions<'w, 's> {
         (
             &'static SimulationTransform,
             Option<&'static ConstantOrbit>,
-            &'static InSector,
+            AnyInSector,
         ),
     >,
 }
@@ -129,10 +130,10 @@ impl Positions<'_, '_> {
         match orbit {
             // The transform is only an approximation of this.
             Some(orbit) => LocalHexPosition::new(
-                self.coordinate(in_sector.sector),
+                self.coordinate(in_sector.sector()),
                 orbit.polar_coordinates.to_cartesian(),
             ),
-            None => self.relative_to(in_sector.sector, transform.translation),
+            None => self.relative_to(in_sector.sector(), transform.translation),
         }
     }
 
@@ -207,12 +208,15 @@ struct SectorParams<'w, 's> {
         'w,
         's,
         (
+            Entity,
             &'static Sector,
             Option<&'static Owner>,
             Option<&'static SectorWithAsteroids>,
             Option<&'static SectorWithCelestials>,
         ),
     >,
+    asteroids_in_sectors: Query<'w, 's, &'static SectorContents<Asteroid>>,
+    celestials_in_sectors: Query<'w, 's, &'static SectorContents<Celestial>>,
     asteroids: Query<
         'w,
         's,
@@ -243,25 +247,33 @@ impl SectorParams<'_, '_> {
         let mut result: Vec<_> = self
             .sectors
             .iter()
-            .map(|(sector, owner, asteroids, celestials)| SectorSaveData {
-                coordinate: sector.coordinate,
-                owner: owner.map(|x| x.faction_id),
-                features: SectorFeatureSaveData {
-                    asteroids: asteroids.map(|x| self.collect_asteroids(x)),
-                    celestials: celestials.map(|x| self.collect_celestials(x, positions, ids)),
+            .map(
+                |(entity, sector, owner, asteroids, celestials)| SectorSaveData {
+                    coordinate: sector.coordinate,
+                    owner: owner.map(|x| x.faction_id),
+                    features: SectorFeatureSaveData {
+                        asteroids: asteroids.map(|x| self.collect_asteroids(entity, x)),
+                        celestials: celestials
+                            .map(|x| self.collect_celestials(entity, x, positions, ids)),
+                    },
                 },
-            })
+            )
             .collect();
         result.sort_by_key(|x| (x.coordinate.x, x.coordinate.y));
         result
     }
 
-    fn collect_asteroids(&self, sector: &SectorWithAsteroids) -> SectorAsteroidSaveData {
+    fn collect_asteroids(
+        &self,
+        entity: Entity,
+        sector: &SectorWithAsteroids,
+    ) -> SectorAsteroidSaveData {
         // Asteroids which are fading out right now aren't part of this anymore, and already count as respawning.
-        let mut live_asteroids: Vec<_> = sector
-            .asteroids
-            .values()
-            .flatten()
+        let mut live_asteroids: Vec<_> = self
+            .asteroids_in_sectors
+            .get(entity)
+            .into_iter()
+            .flat_map(|x| x.iter())
             .filter_map(|x| self.asteroids.get(x.into()).ok())
             .map(|(asteroid, transform, velocity)| AsteroidSaveData {
                 id: asteroid.id(),
@@ -296,15 +308,16 @@ impl SectorParams<'_, '_> {
 
     fn collect_celestials(
         &self,
+        entity: Entity,
         sector: &SectorWithCelestials,
         positions: &Positions,
         ids: &AllEntityIdMaps,
     ) -> SectorCelestialsSaveData {
-        let mut celestials: Vec<_> = sector
-            .stars
-            .iter()
-            .chain(&sector.planets)
-            .chain(&sector.gas_giants)
+        let mut celestials: Vec<_> = self
+            .celestials_in_sectors
+            .get(entity)
+            .into_iter()
+            .flat_map(|x| x.iter())
             .filter_map(|x| self.celestials.get(x.into()).ok())
             .map(|(entity, celestial, name, is_star, gas_giant, queue)| {
                 let kind = match gas_giant {
@@ -617,8 +630,8 @@ fn collect_ship(
     let (behavior, next_idle_update) = collect_behavior(entity)?;
 
     let active_task = TaskKind::from_active_task_of(entity);
-    let sector = match (&active_task, entity.get::<InSector>()) {
-        (_, Some(in_sector)) => in_sector.sector,
+    let sector = match (&active_task, entity.get::<InSector<Ship>>()) {
+        (_, Some(in_sector)) => in_sector.sector(),
         (Some(TaskKind::UseGate { data }), None) => data.exit_sector,
         (_, None) => return None,
     };

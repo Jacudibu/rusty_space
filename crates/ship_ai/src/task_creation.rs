@@ -158,8 +158,8 @@ mod test {
     use super::*;
     use crate::test_helpers::*;
     use bevy::prelude::{App, Vec2};
-    use common::components::InSector;
     use common::components::task_kind::TaskKind;
+    use common::components::{InSector, Ship};
     use common::types::entity_wrappers::TypedEntity;
     use common::types::ship_tasks::DockAtEntity;
     use rstest::rstest;
@@ -170,7 +170,7 @@ mod test {
 
     fn create_app() -> (App, Entity, TaskKind, TaskKind) {
         let (app, station, [ship]) = create_app_with_station();
-        let sector = get::<InSector>(&app, ship).sector;
+        let sector = get::<InSector<Ship>>(&app, ship).sector();
 
         let dock = DockAtEntity {
             target: TypedEntity::Station(station.into()),
