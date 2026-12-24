@@ -29,6 +29,8 @@ Pausing affects everyone as well, but there aren't any ticks whilst the game is 
 ### Determinism
 Two copies of the same save file turn into the same universe, as long as they run on the same kind of machine. `copies_of_a_universe_stay_the_same` (universe_saver) makes sure that it stays like this.
 
+"The same kind" also includes the operating system: Functions like `sin` come from its C library, and the ones of Ubuntu 24.04 and 26.04 already return slightly different results. After a thousand ticks, the same ships are doing something else because of that.
+
 Floating points aside, there's one rule to follow: **Whenever the order makes a difference, sort by something that's part of the save file.** 
 That's usually the persistent id, or the coordinate for sectors. All of these are different on every machine, or every time a universe is loaded:
 - `Entity`, and with that also the order in which a `Query` returns them
