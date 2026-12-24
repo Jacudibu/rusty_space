@@ -32,7 +32,7 @@ entity_spawners = { path = "crates/entity_spawners" }
 game_data = { path = "crates/game_data" }
 graphics = { path = "crates/graphics" }
 gui = { path = "crates/gui" }
-pathfinding = { path = "crates/pathfinding" }
+navigation = { path = "crates/navigation" }
 persistence = { path = "crates/persistence" }
 player_commands = { path = "crates/player_commands" }
 player_input = { path = "crates/player_input" }

@@ -6,7 +6,7 @@ use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, Plugin};
 use common::commands::DestroyShipCommand;
 use common::commands::SendSignalCommand;
 use common::system_sets::{SimulationSystems, SimulationSystemsPlugin};
-use pathfinding::DistancesPlugin;
+use navigation::DistancesPlugin;
 
 pub struct ShipAiPlugin;
 impl Plugin for ShipAiPlugin {

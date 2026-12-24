@@ -17,8 +17,8 @@ use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::AutoMineBehavior;
 use common::types::ship_tasks::{MineAsteroid, MoveToSector};
 use game_data::ItemId;
-use pathfinding::GateNetwork;
-use pathfinding::surrounding_sector_search::{SearchResult, surrounding_sector_search};
+use navigation::GateNetwork;
+use navigation::surrounding_sector_search::{SearchResult, surrounding_sector_search};
 
 #[allow(clippy::too_many_arguments)]
 pub fn handle_idle_ships(

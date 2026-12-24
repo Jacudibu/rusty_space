@@ -10,7 +10,7 @@ use common::types::entity_wrappers::ConstructionSiteEntity;
 use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::AutoConstructBehavior;
 use common::types::ship_tasks::Construct;
-use pathfinding::Distances;
+use navigation::Distances;
 
 pub fn handle_idle_ships(
     mut ships: IdleShips<AutoConstructBehavior>,

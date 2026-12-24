@@ -12,7 +12,7 @@ use common::types::entity_wrappers::TypedEntity;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
 use common::types::ship_tasks::ExchangeWares;
 use economy::{BuyOrders, ExchangeWareData, SellOrders};
-use pathfinding::Distances;
+use navigation::Distances;
 
 /// Finds the best deals for ships, and makes sure that they are going to fulfill them.
 ///

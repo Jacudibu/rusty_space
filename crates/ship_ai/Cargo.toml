@@ -10,7 +10,7 @@ bevy = { workspace = true }
 common = { workspace = true }
 economy = { workspace = true }
 game_data = { workspace = true }
-pathfinding = { workspace = true }
+navigation = { workspace = true }
 
 [dev-dependencies]
 rand = { workspace = true }
