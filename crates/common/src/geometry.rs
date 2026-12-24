@@ -1,3 +1,4 @@
+use bevy::math::FloatPow;
 use bevy::prelude::{Vec2, Vec3};
 
 /// Tests whether a rectangle overlaps with a circle. The rectangle *must* be axis-aligned.
@@ -12,8 +13,8 @@ pub fn overlap_rectangle_with_circle_axis_aligned(
     let closest_x = circle_center.x.max(left).min(right);
     let closest_y = circle_center.y.max(bottom).min(top);
 
-    let distance_x_squared = (circle_center.x - closest_x).powi(2);
-    let distance_y_squared = (circle_center.y - closest_y).powi(2);
+    let distance_x_squared = (circle_center.x - closest_x).squared();
+    let distance_y_squared = (circle_center.y - closest_y).squared();
 
     distance_x_squared + distance_y_squared <= circle_radius * circle_radius
 }
@@ -28,7 +29,7 @@ pub fn overlap_circle_with_circle(
     let x = circle_a_center.x - circle_b_center.x;
     let y = circle_a_center.y - circle_b_center.y;
     let distance_squared = x * x + y * y;
-    distance_squared <= (circle_a_radius + circle_b_radius).powi(2)
+    distance_squared <= (circle_a_radius + circle_b_radius).squared()
 }
 
 #[allow(dead_code)]

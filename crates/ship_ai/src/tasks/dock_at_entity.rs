@@ -4,7 +4,7 @@ use crate::task_plan::TaskPlan;
 use crate::tasks::move_to_entity::{MovementTarget, move_ship};
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
-use bevy::math::Vec2;
+use bevy::math::{FloatPow, Vec2};
 use bevy::prelude::{Commands, Entity, FloatExt, MessageWriter, Query, Res, Time};
 use common::commands::SendSignalCommand;
 use common::components::ship_task::ShipTask;
@@ -19,7 +19,7 @@ use common::types::ship_tasks::DockAtEntity;
 
 pub fn scale_based_on_docking_distance(scale: &mut SimulationScale, ratio: f32) {
     if ratio < 0.5 {
-        scale.scale = 1.0.lerp(0.0, (1.0 - ratio * 2.0).powi(3));
+        scale.scale = 1.0.lerp(0.0, (1.0 - ratio * 2.0).cubed());
     } else {
         scale.scale = 1.0;
     }

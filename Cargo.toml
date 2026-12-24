@@ -8,7 +8,8 @@ members = ["crates/*"]
 
 [workspace.dependencies]
 # The default features also contain everything related to 3D, UI and audio, none of which we are using.
-bevy = { version = "0.20", default-features = false, features = ["2d", "trace"] }
+# `libm` makes sure that every system calculates the same numbers, see docs/technical/networking.md#determinism
+bevy = { version = "0.20", default-features = false, features = ["2d", "trace", "libm"] }
 bevy_egui = { version = "0.43", default-features = false, features = [
     "default_fonts",
     "manage_clipboard",
