@@ -6,8 +6,7 @@ use crate::types::ship_tasks::{
     MoveToPosition, MoveToSector, RequestAccess, ShipTaskData, Undock, UseGate,
 };
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Entity, Message, MessageWriter};
-use serde::{Deserialize, Serialize};
+use bevy::prelude::{Message, MessageWriter};
 use std::marker::PhantomData;
 
 pub mod event_kind {
@@ -61,36 +60,6 @@ pub struct TaskCancelledEvent<Task: ShipTaskData> {
     pub task_data: Task,
     /// Was this task already being executed?
     pub state: CancelledTaskState,
-}
-
-/// Event to add a series of new tasks into a [TaskQueue] in order to execute the provided task.
-/// Adding the target task is enough!
-///
-/// e.g. adding [ExchangeWares] automatically populates the task queue with tasks to move and dock at the target.
-///
-/// This isn't generic on purpose: That way, all commands end up in the same place, and are executed in the order in which
-/// they have been sent.
-#[derive(Message, Clone)]
-pub struct InsertTaskIntoQueueCommand {
-    /// The entity which should receive the task
-    pub entity: Entity,
-    /// The task which should be inserted into the queue.
-    pub task: TaskKind,
-    /// How should the task be inserted?
-    pub insertion_mode: TaskInsertionMode,
-}
-
-/// Specifies how tasks in [InsertTaskIntoQueueCommand]s should be inserted into the queue.
-#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
-pub enum TaskInsertionMode {
-    /// Appends the tasks to the end of the list
-    Append,
-    /// Prepends the tasks to the start of the list.
-    /// Interrupts the active task if possible, which is then resumed after the new tasks have been completed.
-    Prepend,
-    // TODO: Implementing Replace is a headache I don't want to go through right now
-    // /// Clears the entire task queue before adding this new task.
-    // Replace,
 }
 
 /// Creates TaskMessageWriters and methods for them.

@@ -34,7 +34,7 @@ use test_utils::test_app::TestApp;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::sector_builder::SectorAsteroidBuilder;
 use universe_loader::load_universe;
-use universe_saver::{SaveFileRequest, SaveFileStatus, UniverseSaverPlugin, create_snapshot};
+use universe_saver::{SaveFileCommand, SaveFileStatus, UniverseSaverPlugin, create_snapshot};
 
 /// What the universe looked like before its first tick.
 #[derive(Resource)]
@@ -614,7 +614,7 @@ fn commands_of_the_player_are_restored() {
     let right_sector = find_sector(&mut app, RIGHT_SECTOR);
     let station = find_by_name(&mut app, "Trader");
 
-    use common::events::task_events::TaskInsertionMode::Append;
+    use common::commands::TaskInsertionMode::Append;
     use common::types::ship_tasks::{DockAtEntity, MoveToSector};
     let target = move_to(&app, right_sector, Vec2::new(100.0, -150.0));
     command(&mut app, ship, target, Append);
@@ -830,7 +830,7 @@ fn universes_are_saved_and_loaded_in_the_background() {
     run_ticks(&mut app, 500);
 
     app.world_mut()
-        .write_message(SaveFileRequest::Save(file.0.clone()));
+        .write_message(SaveFileCommand::Save(file.0.clone()));
     app.update();
     let expected = create_snapshot(app.world_mut());
     assert!(!matches!(status(&app), SaveFileStatus::Idle));
@@ -840,7 +840,7 @@ fn universes_are_saved_and_loaded_in_the_background() {
     run_ticks(&mut app, 100);
     app.world_mut().remove_resource::<SnapshotAfterLoading>();
     app.world_mut()
-        .write_message(SaveFileRequest::Load(file.0.clone()));
+        .write_message(SaveFileCommand::Load(file.0.clone()));
     app.update();
     wait_until_idle(&mut app);
     assert!(matches!(status(&app), SaveFileStatus::Loaded));
@@ -854,7 +854,7 @@ fn failing_to_load_a_file_does_not_affect_the_current_universe() {
     let file = TestFile::new("missing");
     let mut app = create_busy_universe();
     app.world_mut()
-        .write_message(SaveFileRequest::Load(file.0.clone()));
+        .write_message(SaveFileCommand::Load(file.0.clone()));
     app.update();
     wait_until_idle(&mut app);
 
@@ -870,7 +870,7 @@ fn closing_the_game_waits_for_the_file_to_be_written() {
     let file = TestFile::new("exit");
     let mut app = create_busy_universe();
     app.world_mut()
-        .write_message(SaveFileRequest::Save(file.0.clone()));
+        .write_message(SaveFileCommand::Save(file.0.clone()));
     app.world_mut().write_message(AppExit::Success);
     app.update();
 

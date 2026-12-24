@@ -5,17 +5,17 @@
 use crate::task_cancellation::clear_task_queue;
 use bevy::ecs::entity::EntityHashSet;
 use bevy::prelude::{Commands, MessageReader, MessageWriter, Query, ResMut, With, info};
+use common::commands::DestroyShipCommand;
+use common::commands::SendSignalCommand;
 use common::components::task_queue::TaskQueue;
 use common::components::{DockingBay, IsDocked, Ship};
-use common::events::DestroyShipMessage;
-use common::events::send_signal_event::SendSignalEvent;
 use common::events::task_events::AllTaskCancelledMessageWriters;
 use common::types::entity_id_map::ShipIdMap;
 
 /// Cancels everything the ship is doing. Also removes its [TaskQueue], so it won't receive any new tasks.
 pub(crate) fn cancel_tasks_of_destroyed_ships(
     mut commands: Commands,
-    mut messages: MessageReader<DestroyShipMessage>,
+    mut messages: MessageReader<DestroyShipCommand>,
     mut task_queues: Query<&mut TaskQueue>,
     mut cancelled_writers: AllTaskCancelledMessageWriters,
 ) {
@@ -37,11 +37,11 @@ pub(crate) fn cancel_tasks_of_destroyed_ships(
 /// Removes the ships from everything that's still referencing them, and then despawns them.
 pub(crate) fn despawn_destroyed_ships(
     mut commands: Commands,
-    mut messages: MessageReader<DestroyShipMessage>,
+    mut messages: MessageReader<DestroyShipCommand>,
     ships: Query<Option<&IsDocked>, With<Ship>>,
     mut docking_bays: Query<&mut DockingBay>,
     mut ship_id_map: ResMut<ShipIdMap>,
-    mut signal_writer: MessageWriter<SendSignalEvent>,
+    mut signal_writer: MessageWriter<SendSignalCommand>,
 ) {
     let mut already_destroyed = EntityHashSet::default();
 
@@ -71,9 +71,9 @@ pub(crate) fn despawn_destroyed_ships(
 mod test {
     use crate::test_helpers::*;
     use bevy::prelude::{App, Entity};
+    use common::commands::DestroyShipCommand;
+    use common::commands::TaskInsertionMode;
     use common::components::{DockingBay, SectorContents, Ship};
-    use common::events::DestroyShipMessage;
-    use common::events::task_events::TaskInsertionMode;
     use common::types::entity_id_map::ShipIdMap;
     use common::types::entity_wrappers::{ShipEntity, TypedEntity};
     use common::types::ship_tasks::*;
@@ -83,7 +83,7 @@ mod test {
 
     fn destroy(app: &mut App, ship: Entity) {
         app.world_mut()
-            .write_message(DestroyShipMessage { ship: ship.into() });
+            .write_message(DestroyShipCommand { ship: ship.into() });
         app.update();
     }
 
@@ -111,7 +111,7 @@ mod test {
 
         // Pressing a button twice shouldn't be an issue
         app.world_mut()
-            .write_message(DestroyShipMessage { ship: ship.into() });
+            .write_message(DestroyShipCommand { ship: ship.into() });
         destroy(&mut app, ship);
         assert_is_gone(&mut app, ship);
         destroy(&mut app, ship);
@@ -167,7 +167,7 @@ mod test {
 
         // Both during the same tick, so the first one might pass its spot to the second one
         app.world_mut()
-            .write_message(DestroyShipMessage { ship: ship.into() });
+            .write_message(DestroyShipCommand { ship: ship.into() });
         destroy(&mut app, waiting_ship);
         assert_is_gone(&mut app, ship);
         assert_is_gone(&mut app, waiting_ship);

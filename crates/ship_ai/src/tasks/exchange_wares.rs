@@ -7,7 +7,7 @@ use bevy::prelude::{Entity, MessageWriter, Query, Res, With};
 use common::components::IsDocked;
 use common::components::ship_task::ShipTask;
 use common::constants::BevyResult;
-use common::events::InventoryUpdateForProductionMessage;
+use common::events::InventoryForProductionChangedEvent;
 use common::events::task_events::CancelledTaskState;
 use common::simulation_time::SimulationTime;
 use common::types::entity_wrappers::ShipEntity;
@@ -80,7 +80,7 @@ pub struct UpdateParams<'w, 's> {
 #[derive(SystemParam)]
 pub struct CompletionParams<'w, 's> {
     inventories: InventoryParams<'w, 's>,
-    inventory_update_writer: MessageWriter<'w, InventoryUpdateForProductionMessage>,
+    inventory_update_writer: MessageWriter<'w, InventoryForProductionChangedEvent>,
 }
 
 impl TaskLifecycle for ExchangeWares {
@@ -190,7 +190,7 @@ impl TaskLifecycle for ExchangeWares {
         for entity in [ship.into(), task.target.into()] {
             params
                 .inventory_update_writer
-                .write(InventoryUpdateForProductionMessage::new(entity));
+                .write(InventoryForProductionChangedEvent::new(entity));
         }
 
         Ok(())
@@ -213,9 +213,9 @@ mod test {
     use crate::test_helpers::*;
     use bevy::ecs::message::Messages;
     use bevy::prelude::App;
+    use common::commands::TaskInsertionMode;
     use common::components::task_kind::TaskKind;
     use common::components::task_queue::TaskQueue;
-    use common::events::task_events::TaskInsertionMode;
     use common::types::entity_wrappers::TypedEntity;
     use economy::ExchangeWareData::{Buy, Sell};
     use game_data::IRON_ORE_ITEM_ID as IRON;
@@ -408,7 +408,7 @@ mod test {
         let notified = |app: &App| -> Vec<Entity> {
             let messages = app
                 .world()
-                .resource::<Messages<InventoryUpdateForProductionMessage>>();
+                .resource::<Messages<InventoryForProductionChangedEvent>>();
             messages
                 .get_cursor()
                 .read(messages)

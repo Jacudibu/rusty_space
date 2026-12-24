@@ -1,5 +1,5 @@
 mod plugin;
 mod snapshot;
 
-pub use plugin::{SaveFileRequest, SaveFileStatus, UniverseSaverPlugin};
+pub use plugin::{SaveFileCommand, SaveFileStatus, UniverseSaverPlugin};
 pub use snapshot::create_snapshot;

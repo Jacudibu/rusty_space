@@ -1,4 +1,4 @@
-use crate::task_cancellation::AbortTasksRequest;
+use crate::task_cancellation::AbortTasksCommand;
 use crate::task_creation::{self, TaskCreationParams};
 use crate::task_plan::TaskPlan;
 use crate::tasks::apply_next_task;
@@ -10,14 +10,15 @@ use bevy::prelude::{
     BevyError, Commands, FixedUpdate, IntoScheduleConfigs, MessageReader, MessageWriter, Query,
     Vec2, on_message, warn,
 };
+use common::commands::InsertTaskIntoQueueCommand;
 use common::components::Ship;
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::constants::BevyResult;
 use common::events::task_events::{
-    AllTaskStartedMessageWriters, CancelledTaskState, InsertTaskIntoQueueCommand,
-    TaskCancelledEvent, TaskCompletedEvent, TaskStartedEvent,
+    AllTaskStartedMessageWriters, CancelledTaskState, TaskCancelledEvent, TaskCompletedEvent,
+    TaskStartedEvent,
 };
 use common::impl_all_task_kinds;
 use common::simulation_transform::SimulationTransform;
@@ -146,7 +147,7 @@ fn update_tasks<Task: TaskLifecycle>(
     params: StaticSystemParam<Task::UpdateParams>,
     ships: Query<&Ship>,
     mut completed_writer: MessageWriter<TaskCompletedEvent<Task>>,
-    mut abort_writer: MessageWriter<AbortTasksRequest>,
+    mut abort_writer: MessageWriter<AbortTasksCommand>,
 ) {
     // Everything that happens from here on might affect other ships, so the order has to be the same on every machine.
     // It would depend on thread timings otherwise, or on the entities, which are different every time a universe is loaded.
@@ -160,7 +161,7 @@ fn update_tasks<Task: TaskLifecycle>(
                 completed_writer.write(TaskCompletedEvent::new(ship));
             }
             TaskResult::Aborted => {
-                abort_writer.write(AbortTasksRequest { entity: ship });
+                abort_writer.write(AbortTasksCommand { entity: ship });
             }
         }
     }
@@ -173,7 +174,7 @@ pub(crate) fn complete_tasks<Task: TaskLifecycle>(
     mut ships: Query<(&ShipTask<Task>, &mut TaskQueue)>,
     mut params: StaticSystemParam<Task::CompletionParams>,
     mut started_writers: AllTaskStartedMessageWriters,
-    mut abort_writer: MessageWriter<AbortTasksRequest>,
+    mut abort_writer: MessageWriter<AbortTasksCommand>,
 ) {
     let mut already_completed = EntityHashSet::default();
 
@@ -190,7 +191,7 @@ pub(crate) fn complete_tasks<Task: TaskLifecycle>(
 
         if let Err(error) = Task::on_completed(ship, task, &mut params) {
             warn_about_error("completing", type_name::<Task>(), ship, error);
-            abort_writer.write(AbortTasksRequest { entity: ship });
+            abort_writer.write(AbortTasksCommand { entity: ship });
             continue;
         }
 
@@ -209,7 +210,7 @@ pub(crate) fn start_tasks<Task: TaskLifecycle>(
     mut events: MessageReader<TaskStartedEvent<Task>>,
     mut ships: Query<&mut ShipTask<Task>>,
     mut params: StaticSystemParam<Task::StartParams>,
-    mut abort_writer: MessageWriter<AbortTasksRequest>,
+    mut abort_writer: MessageWriter<AbortTasksCommand>,
 ) {
     for event in events.read() {
         let Ok(mut task) = ships.get_mut(event.entity.into()) else {
@@ -219,7 +220,7 @@ pub(crate) fn start_tasks<Task: TaskLifecycle>(
 
         if let Err(error) = Task::on_started(event.entity, &mut task, &mut params) {
             warn_about_error("starting", type_name::<Task>(), event.entity, error);
-            abort_writer.write(AbortTasksRequest {
+            abort_writer.write(AbortTasksCommand {
                 entity: event.entity,
             });
         }

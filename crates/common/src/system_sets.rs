@@ -23,8 +23,8 @@ pub enum SimulationSystems {
     Asteroids,
     /// Idle ships decide what they want to do next.
     Behaviors,
-    /// Requests to cancel tasks remove them from their queues.
-    TaskCancellationRequests,
+    /// Commands to cancel tasks remove them from their queues.
+    TaskCancellationCommands,
     /// New tasks are added to the queues.
     TaskCreation,
     /// Cleanup for all tasks which have been cancelled or interrupted.
@@ -58,7 +58,7 @@ impl Plugin for SimulationSystemsPlugin {
                 SimulationSystems::Production,
                 SimulationSystems::Asteroids,
                 SimulationSystems::Behaviors,
-                SimulationSystems::TaskCancellationRequests,
+                SimulationSystems::TaskCancellationCommands,
                 SimulationSystems::TaskCreation,
                 SimulationSystems::TaskCancellation,
                 SimulationSystems::ShipDestruction,

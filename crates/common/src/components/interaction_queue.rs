@@ -1,4 +1,4 @@
-use crate::events::send_signal_event::SendSignalEvent;
+use crate::commands::SendSignalCommand;
 use crate::types::entity_wrappers::ShipEntity;
 use bevy::prelude::{Component, MessageWriter};
 use std::collections::VecDeque;
@@ -68,7 +68,7 @@ impl InteractionQueue {
     /// Notifies the next waiting entity within the queue, if there are any.
     ///
     /// Needs to be called whenever something stops interacting with the respective object!
-    pub fn finish_interaction(&mut self, event_writer: &mut MessageWriter<SendSignalEvent>) {
+    pub fn finish_interaction(&mut self, event_writer: &mut MessageWriter<SendSignalCommand>) {
         debug_assert!(
             self.currently_interacting > 0,
             "Finished an interaction which was never started!"
@@ -79,7 +79,7 @@ impl InteractionQueue {
             && let Some(next) = self.waiting_queue.pop_front()
         {
             self.currently_interacting += 1;
-            event_writer.write(SendSignalEvent { entity: next });
+            event_writer.write(SendSignalCommand { entity: next });
         }
     }
 
@@ -89,7 +89,7 @@ impl InteractionQueue {
     pub fn cancel_access(
         &mut self,
         entity: ShipEntity,
-        event_writer: &mut MessageWriter<SendSignalEvent>,
+        event_writer: &mut MessageWriter<SendSignalCommand>,
     ) {
         if let Some(position) = self.waiting_queue.iter().position(|x| x == &entity) {
             self.waiting_queue.remove(position);

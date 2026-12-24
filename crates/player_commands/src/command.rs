@@ -1,8 +1,8 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Message, MessageWriter, Res};
+use common::commands::BuildOrderChange;
+use common::commands::TaskInsertionMode;
 use common::components::{LocalPlayerFaction, Owner};
-use common::events::BuildOrderChange;
-use common::events::task_events::TaskInsertionMode;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
     PersistentFactionId, PersistentShipId, PersistentStationId,
@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum PlayerCommand {
     /// Ships will also do everything that's necessary to get there, just like with
-    /// [InsertTaskIntoQueueCommand](common::events::task_events::InsertTaskIntoQueueCommand).
+    /// [InsertTaskIntoQueueCommand](common::commands::InsertTaskIntoQueueCommand).
     GiveTask {
         ships: Vec<PersistentShipId>,
         task: TaskSaveData,
@@ -53,7 +53,7 @@ pub enum CancelledTask {
 
 /// Something one of the players wants to do. Use the [PlayerCommandWriter] to send commands of the local player.
 #[derive(Message, Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct PlayerCommandMessage {
+pub struct IssuedPlayerCommand {
     /// Who wants to do this? They can only command whatever they own.
     pub faction: PersistentFactionId,
     pub command: PlayerCommand,
@@ -63,12 +63,12 @@ pub struct PlayerCommandMessage {
 #[derive(SystemParam)]
 pub struct PlayerCommandWriter<'w> {
     faction: Res<'w, LocalPlayerFaction>,
-    writer: MessageWriter<'w, PlayerCommandMessage>,
+    writer: MessageWriter<'w, IssuedPlayerCommand>,
 }
 
 impl PlayerCommandWriter<'_> {
     pub fn send(&mut self, command: PlayerCommand) {
-        self.writer.write(PlayerCommandMessage {
+        self.writer.write(IssuedPlayerCommand {
             faction: self.faction.faction_id,
             command,
         });

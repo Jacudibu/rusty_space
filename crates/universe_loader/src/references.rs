@@ -7,12 +7,12 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{
     Commands, Entity, MessageWriter, NextState, Query, Res, ResMut, Resource, State, With, warn,
 };
+use common::commands::SendSignalCommand;
 use common::components::interaction_queue::InteractionQueue;
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{ConstructionSite, DockingBay, InSector, IsDocked, Ship};
-use common::events::send_signal_event::SendSignalEvent;
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_transform::SimulationScale;
 use common::types::entity_id_map::AllEntityIdMaps;
@@ -278,7 +278,7 @@ pub(crate) fn resend_signals(
     waiting_ships: Query<Entity, With<ShipTask<AwaitingSignal>>>,
     docking_bays: Query<&DockingBay>,
     interaction_queues: Query<&InteractionQueue>,
-    mut signal_writer: MessageWriter<SendSignalEvent>,
+    mut signal_writer: MessageWriter<SendSignalCommand>,
 ) {
     // There might be thousands of ships within a single queue
     let ships_in_queues: EntityHashSet = docking_bays
@@ -290,7 +290,7 @@ pub(crate) fn resend_signals(
 
     for entity in &waiting_ships {
         if !ships_in_queues.contains(&entity) {
-            signal_writer.write(SendSignalEvent {
+            signal_writer.write(SendSignalCommand {
                 entity: entity.into(),
             });
         }

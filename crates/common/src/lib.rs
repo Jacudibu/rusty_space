@@ -5,6 +5,7 @@ use crate::types::map_layout::MapLayout;
 use bevy::app::{App, Plugin};
 use bevy::prelude::AppExtStates;
 
+pub mod commands;
 pub mod components;
 pub mod constants;
 pub mod events;

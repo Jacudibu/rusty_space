@@ -6,11 +6,11 @@ use bevy::prelude::{Entity, Message};
 /// through all entities matching the query every frame, plus it won't trigger itself recursively
 /// ...the only risk is that we may forget to send it on inventory changes. What could go wrong?
 #[derive(Message)]
-pub struct InventoryUpdateForProductionMessage {
+pub struct InventoryForProductionChangedEvent {
     pub entity: Entity,
 }
 
-impl InventoryUpdateForProductionMessage {
+impl InventoryForProductionChangedEvent {
     pub fn new(entity: Entity) -> Self {
         Self { entity }
     }

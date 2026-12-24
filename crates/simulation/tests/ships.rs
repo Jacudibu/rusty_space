@@ -3,6 +3,8 @@
 mod helpers;
 
 use bevy::prelude::{App, Entity, Vec2, With};
+use common::commands::DestroyShipCommand;
+use common::commands::TaskInsertionMode;
 use common::components::celestials::GasGiant;
 use common::components::interaction_queue::{InteractionQueue, InteractionQueueResult};
 use common::components::production_facility::ProductionFacility;
@@ -11,8 +13,6 @@ use common::components::task_queue::TaskQueue;
 use common::components::{
     Asteroid, ConstructionSite, DockingBay, InSector, IsDocked, SectorContents, Ship, Station,
 };
-use common::events::DestroyShipMessage;
-use common::events::task_events::TaskInsertionMode;
 use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
@@ -31,7 +31,7 @@ use game_data::{
 };
 use helpers::*;
 use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
-use ship_ai::{TaskCancellationWhileActiveRequest, TaskCancellationWhileInQueueRequest};
+use ship_ai::{CancelActiveTaskCommand, CancelQueuedTaskCommand};
 use test_utils::test_app::TestApp;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 
@@ -131,11 +131,10 @@ fn cancelling_a_queued_trade_releases_the_goods() {
     run_ticks(&mut app, 2);
     assert!(total_planned(&mut app, IRON_ORE_ITEM_ID) > 0);
 
-    app.world_mut()
-        .write_message(TaskCancellationWhileInQueueRequest {
-            entity: ship.into(),
-            task_position_in_queue: 0,
-        });
+    app.world_mut().write_message(CancelQueuedTaskCommand {
+        entity: ship.into(),
+        task_position_in_queue: 0,
+    });
     run_ticks(&mut app, 2);
 
     assert_eq!(0, total_planned(&mut app, IRON_ORE_ITEM_ID));
@@ -150,10 +149,9 @@ fn cancelling_the_active_task_stops_the_ship() {
     let task = move_to(&app, sector, Vec2::new(0.0, -400.0));
     command(&mut app, ship, task, TaskInsertionMode::Append);
     run_ticks(&mut app, 50);
-    app.world_mut()
-        .write_message(TaskCancellationWhileActiveRequest {
-            entity: ship.into(),
-        });
+    app.world_mut().write_message(CancelActiveTaskCommand {
+        entity: ship.into(),
+    });
     run_ticks(&mut app, 100);
     assert!(is_idle(&app, ship));
 
@@ -376,10 +374,9 @@ fn harvesters_make_room_for_the_next_ship() {
     .collect();
     assert_eq!(2, cancelled.len());
     for ship in &cancelled {
-        app.world_mut()
-            .write_message(TaskCancellationWhileActiveRequest {
-                entity: (*ship).into(),
-            });
+        app.world_mut().write_message(CancelActiveTaskCommand {
+            entity: (*ship).into(),
+        });
     }
 
     run_until(&mut app, 5000, "all ships to be done", |app| {
@@ -536,7 +533,7 @@ fn destroyed_ships_do_not_leave_anything_behind() {
         if let Some(task) = active_task(&app, destroyed) {
             interrupted_tasks.insert(std::mem::discriminant(task));
         }
-        app.world_mut().write_message(DestroyShipMessage {
+        app.world_mut().write_message(DestroyShipCommand {
             ship: destroyed.into(),
         });
     }

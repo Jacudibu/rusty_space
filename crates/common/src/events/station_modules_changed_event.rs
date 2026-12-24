@@ -3,6 +3,6 @@ use bevy::prelude::Message;
 
 /// Needs to be sent whenever the modules of a station or the recipes assigned to them have changed.
 #[derive(Message)]
-pub struct StationModulesChangedMessage {
+pub struct StationModulesChangedEvent {
     pub station: StationEntity,
 }
