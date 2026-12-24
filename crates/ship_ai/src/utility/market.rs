@@ -277,7 +277,7 @@ mod test {
     use super::*;
     use bevy::prelude::Vec2;
     use game_data::IRON_ORE_ITEM_ID;
-    use rand::rngs::StdRng;
+    use rand::rngs::ChaCha8Rng;
     use rand::{RngExt, SeedableRng};
 
     /// The price, the amount, and where they are.
@@ -449,7 +449,7 @@ mod test {
     /// We don't look at every combination, but that shouldn't change the outcome.
     #[test]
     fn nothing_is_better_than_the_best_trade_run() {
-        let mut rng = StdRng::seed_from_u64(42);
+        let mut rng = ChaCha8Rng::seed_from_u64(42);
         let mut profitable = 0;
         let mut less_than_maximum_profit = 0;
 
