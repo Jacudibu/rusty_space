@@ -7,6 +7,7 @@ use crate::types::ship_tasks::{
 };
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Message, MessageWriter};
+use serde::{Deserialize, Serialize};
 use std::marker::PhantomData;
 
 pub mod event_kind {
@@ -80,7 +81,7 @@ pub struct InsertTaskIntoQueueCommand {
 }
 
 /// Specifies how tasks in [InsertTaskIntoQueueCommand]s should be inserted into the queue.
-#[derive(Copy, Clone)]
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
 pub enum TaskInsertionMode {
     /// Appends the tasks to the end of the list
     Append,

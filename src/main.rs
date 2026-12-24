@@ -80,6 +80,7 @@ fn create_app<M>(
         save_menu::SaveMenuPlugin,
         session_data::SessionDataPlugin,
         ship_ai::ShipAiPlugin,
+        player_commands::PlayerCommandsPlugin,
         player_input::PlayerInputPlugin,
         simulation::plugin::SimulationPlugin,
         station_planner::StationPlannerPlugin,

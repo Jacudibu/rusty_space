@@ -33,6 +33,7 @@ entity_spawners = { path = "crates/entity_spawners" }
 game_data = { path = "crates/game_data" }
 pathfinding = { path = "crates/pathfinding" }
 persistence = { path = "crates/persistence" }
+player_commands = { path = "crates/player_commands" }
 player_input = { path = "crates/player_input" }
 ship_ai = { path = "crates/ship_ai" }
 simulation = { path = "crates/simulation" }
@@ -52,6 +53,7 @@ economy = { workspace = true }
 game_data = { workspace = true }
 entity_spawners = { workspace = true }
 persistence = { workspace = true }
+player_commands = { workspace = true }
 player_input = { workspace = true }
 ship_ai = { workspace = true }
 simulation = { workspace = true }

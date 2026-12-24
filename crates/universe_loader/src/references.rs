@@ -1,6 +1,7 @@
 //! Entities reference each other all the time. That's why everything needs to exist first, before these can be restored.
 
 use crate::LoadingState;
+use crate::tasks::create_task;
 use bevy::ecs::entity::EntityHashSet;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{
@@ -16,20 +17,17 @@ use common::events::send_signal_event::SendSignalEvent;
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_transform::SimulationScale;
 use common::types::entity_id_map::AllEntityIdMaps;
-use common::types::entity_wrappers::{SectorEntity, ShipEntity, TypedEntity};
-use common::types::gate_traversal_state::GateTraversalState;
+use common::types::entity_wrappers::ShipEntity;
+use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::{
     PersistentCelestialId, PersistentEntityId, PersistentShipId, PersistentStationId,
 };
-use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::*;
-use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders, TradeIntent, TradeOrder};
+use economy::{BuyOrders, Inventory, SellOrders, TradeIntent, TradeOrder};
 use game_data::ItemManifest;
-use hexx::Hex;
 use persistence::data::{
-    DockingBaySaveData, ExchangeWareSaveData, GateTraversalSaveData, InteractionQueueSaveData,
-    InventorySaveData, RequestAccessGoalSaveData, SerializedBuyOrder, SerializedSellOrder,
-    TaskSaveData,
+    DockingBaySaveData, InteractionQueueSaveData, InventorySaveData, SerializedBuyOrder,
+    SerializedSellOrder, TaskSaveData,
 };
 
 /// Collects everything that needs to be restored once all entities have been spawned.
@@ -70,6 +68,7 @@ type InventoryQuery<'w, 's> = Query<
 pub(crate) struct RestoreReferencesArgs<'w, 's> {
     commands: Commands<'w, 's>,
     ids: AllEntityIdMaps<'w>,
+    map_layout: Res<'w, MapLayout>,
     items: Res<'w, ItemManifest>,
     ship_configurations: Res<'w, ShipConfigurationManifest>,
     ships: Query<'w, 's, &'static Ship>,
@@ -106,11 +105,6 @@ pub(crate) fn restore_references(
     args.restore_orders(&pending.trades);
 
     next_state.set(state.next());
-}
-
-/// Anything that's gone won't be found by any query, just like all the other entities which have been destroyed.
-fn unwrap_or_destroyed(entity: Option<impl Into<Entity>>) -> Entity {
-    entity.map_or(Entity::PLACEHOLDER, Into::into)
 }
 
 impl RestoreReferencesArgs<'_, '_> {
@@ -171,11 +165,13 @@ impl RestoreReferencesArgs<'_, '_> {
         planned_trades: &mut Vec<(ShipEntity, ExchangeWares)>,
     ) {
         let ship = data.entity;
-        let active_task = data.active_task.map(|x| self.create_task(x));
+        let active_task = data
+            .active_task
+            .map(|x| create_task(x, &self.ids, &self.map_layout));
         let queued_tasks: Vec<_> = data
             .queued_tasks
             .into_iter()
-            .map(|x| self.create_task(x))
+            .map(|x| create_task(x, &self.ids, &self.map_layout))
             .collect();
 
         for task in active_task.iter().chain(&queued_tasks) {
@@ -277,144 +273,6 @@ impl RestoreReferencesArgs<'_, '_> {
                 sell_orders.update(&inventory, &self.items);
             }
         }
-    }
-
-    fn find_target(&self, id: Option<PersistentEntityId>) -> TypedEntity {
-        id.and_then(|x| self.ids.get_entity(&x))
-            .unwrap_or(TypedEntity::AnyWithInventory(Entity::PLACEHOLDER))
-    }
-
-    fn find_sector(&self, coordinate: &Hex) -> SectorEntity {
-        unwrap_or_destroyed(self.ids.sectors.get_entity(coordinate)).into()
-    }
-
-    fn create_task(&self, task: TaskSaveData) -> TaskKind {
-        match task {
-            TaskSaveData::AwaitingSignal { from, goal } => AwaitingSignal {
-                from: self.find_target(from),
-                goal: create_goal(goal),
-            }
-            .into(),
-            TaskSaveData::Construct { target } => Construct {
-                target: unwrap_or_destroyed(
-                    target.and_then(|x| self.ids.construction_sites.get_entity(&x)),
-                )
-                .into(),
-            }
-            .into(),
-            TaskSaveData::DockAtEntity { target } => DockAtEntity {
-                target: self.find_target(target),
-            }
-            .into(),
-            TaskSaveData::ExchangeWares {
-                target,
-                data,
-                finishes_at,
-            } => ExchangeWares {
-                finishes_at,
-                target: self.find_target(target),
-                exchange_data: match data {
-                    ExchangeWareSaveData::Buy(item, amount) => ExchangeWareData::Buy(item, amount),
-                    ExchangeWareSaveData::Sell(item, amount) => {
-                        ExchangeWareData::Sell(item, amount)
-                    }
-                },
-            }
-            .into(),
-            TaskSaveData::HarvestGas {
-                target,
-                gas,
-                next_update,
-            } => HarvestGas {
-                target: unwrap_or_destroyed(
-                    target.and_then(|x| self.ids.celestials.get_entity(&x)),
-                )
-                .into(),
-                gas,
-                next_update,
-            }
-            .into(),
-            TaskSaveData::MineAsteroid {
-                target,
-                next_update,
-            } => MineAsteroid {
-                target: unwrap_or_destroyed(target.and_then(|x| self.ids.asteroids.get_entity(&x)))
-                    .into(),
-                next_update,
-            }
-            .into(),
-            TaskSaveData::MoveToEntity {
-                target,
-                stop_at_target,
-                desired_distance_to_target,
-            } => MoveToEntity {
-                target: self.find_target(target),
-                stop_at_target,
-                desired_distance_to_target,
-            }
-            .into(),
-            TaskSaveData::MoveToPosition { position } => {
-                let sector = self.find_sector(&position.sector);
-                let sector_position = self
-                    .sectors
-                    .get(sector.into())
-                    .map_or(Default::default(), |x| x.world_pos);
-                MoveToPosition {
-                    sector_position: SectorPosition {
-                        sector,
-                        local_position: position.local_position,
-                    },
-                    global_position: sector_position + position.local_position,
-                }
-                .into()
-            }
-            TaskSaveData::MoveToSector { sector } => MoveToSector {
-                sector: self.find_sector(&sector),
-            }
-            .into(),
-            TaskSaveData::RequestAccess { target, goal } => RequestAccess {
-                target: self.find_target(target),
-                goal: create_goal(goal),
-            }
-            .into(),
-            TaskSaveData::Undock {
-                from,
-                start_position,
-            } => Undock {
-                from: self.find_target(from),
-                start_position,
-            }
-            .into(),
-            TaskSaveData::UseGate {
-                enter_gate,
-                exit_sector,
-                progress,
-                traversal_state,
-            } => UseGate {
-                progress,
-                traversal_state: match traversal_state {
-                    GateTraversalSaveData::JustCreated => GateTraversalState::JustCreated,
-                    GateTraversalSaveData::BlendingIntoMotion { origin } => {
-                        GateTraversalState::BlendingIntoMotion { origin }
-                    }
-                    GateTraversalSaveData::TraversingLine => GateTraversalState::TraversingLine,
-                },
-                enter_gate: unwrap_or_destroyed(
-                    enter_gate.and_then(|x| self.ids.gates.get_entity(&x)),
-                )
-                .into(),
-                exit_sector: self.find_sector(&exit_sector),
-            }
-            .into(),
-        }
-    }
-}
-
-fn create_goal(goal: RequestAccessGoalSaveData) -> RequestAccessGoal {
-    match goal {
-        RequestAccessGoalSaveData::Docking => RequestAccessGoal::Docking,
-        RequestAccessGoalSaveData::Undocking => RequestAccessGoal::Undocking,
-        RequestAccessGoalSaveData::PlanetOrbit => RequestAccessGoal::PlanetOrbit,
     }
 }
 

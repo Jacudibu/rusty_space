@@ -1,8 +1,7 @@
 //! Saving and loading a universe must neither lose nor change anything, no matter what's going on at that moment.
 
 use bevy::app::AppExit;
-use bevy::input::ButtonInput;
-use bevy::prelude::{App, Component, Entity, KeyCode, OnEnter, Resource, State, Vec2, With, World};
+use bevy::prelude::{App, Component, Entity, OnEnter, Resource, State, Vec2, With, World};
 use common::components::DockingBay;
 use common::components::production_facility::ProductionFacility;
 use common::components::{LocalPlayerFaction, Sector, Ship, Station};
@@ -45,7 +44,6 @@ fn create_test_app() -> TestApp {
     TestApp::default()
         .with_one_tick_per_update()
         .with_setup(|app| {
-            app.init_resource::<ButtonInput<KeyCode>>();
             app.add_plugins((SimulationPlugin, ShipAiPlugin, UniverseSaverPlugin));
             app.add_systems(OnEnter(ApplicationState::InGame), |world: &mut World| {
                 let snapshot = create_snapshot(world);

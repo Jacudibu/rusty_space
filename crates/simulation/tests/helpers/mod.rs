@@ -1,10 +1,10 @@
 #![allow(dead_code)] // Each test file is its own crate and doesn't necessarily need everything in here
 
 use bevy::ecs::schedule::{ScheduleBuildSettings, ScheduleLabel};
-use bevy::input::ButtonInput;
-use bevy::prelude::{FixedPostUpdate, FixedPreUpdate, FixedUpdate, KeyCode, With};
+use bevy::prelude::{FixedPostUpdate, FixedPreUpdate, FixedUpdate, With};
 use common::components::{ConstructionSite, Ship};
 use economy::{BuyOrders, SellOrders};
+use player_commands::PlayerCommandsPlugin;
 use ship_ai::ShipAiPlugin;
 use simulation::plugin::SimulationPlugin;
 use test_utils::test_app::TestApp;
@@ -17,8 +17,7 @@ pub fn create_test_app() -> TestApp {
     TestApp::default()
         .with_one_tick_per_update()
         .with_setup(|app| {
-            app.init_resource::<ButtonInput<KeyCode>>();
-            app.add_plugins((SimulationPlugin, ShipAiPlugin));
+            app.add_plugins((PlayerCommandsPlugin, SimulationPlugin, ShipAiPlugin));
         })
 }
 

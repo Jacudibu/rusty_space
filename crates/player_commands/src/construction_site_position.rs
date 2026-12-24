@@ -1,0 +1,109 @@
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::{Or, Query, Res, Vec2, With};
+use common::components::celestials::Celestial;
+use common::components::{Gate, InSector, SectorWithCelestials, Station};
+use common::simulation_transform::SimulationTransform;
+use common::types::entity_id_map::SectorIdMap;
+use common::types::local_hex_position::LocalHexPosition;
+use common::types::map_layout::MapLayout;
+use common::{constants, geometry};
+use std::fmt::{Display, Formatter};
+
+/// Everything that's big enough to block a construction site.
+type IsBlockingConstruction = Or<(With<Station>, With<Celestial>, With<Gate>)>;
+
+/// Knows where construction sites can be placed.
+#[derive(SystemParam)]
+pub struct ConstructionSitePositions<'w, 's> {
+    map_layout: Res<'w, MapLayout>,
+    sector_ids: Res<'w, SectorIdMap>,
+    sectors_with_celestials: Query<'w, 's, (), With<SectorWithCelestials>>,
+    obstacles:
+        Query<'w, 's, (&'static InSector, &'static SimulationTransform), IsBlockingConstruction>,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum ConstructionSitePositionError {
+    /// The position isn't within any sector.
+    NotWithinSector,
+
+    /// The position is too close to one of the sector edges.
+    TooCloseToSectorEdge,
+
+    /// The position is too close to one or more existing objects at the given global positions.
+    TooCloseTo(Vec<Vec2>),
+}
+
+impl Display for ConstructionSitePositionError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NotWithinSector => write!(f, "The position isn't within any sector"),
+            Self::TooCloseToSectorEdge => write!(f, "Too close to the edge of the sector"),
+            Self::TooCloseTo(_) => write!(f, "Too close to something else"),
+        }
+    }
+}
+
+impl ConstructionSitePositions<'_, '_> {
+    pub fn to_global_position(&self, position: &LocalHexPosition) -> Vec2 {
+        let sector_center = self.map_layout.hex_layout.hex_to_world_pos(position.sector);
+        sector_center + position.local_position
+    }
+
+    pub fn validate(
+        &self,
+        position: &LocalHexPosition,
+    ) -> Result<(), ConstructionSitePositionError> {
+        let global_position = self.to_global_position(position);
+        let hex_layout = &self.map_layout.hex_layout;
+        let sector_entity = self
+            .sector_ids
+            .get_entity(&position.sector)
+            .filter(|_| hex_layout.world_pos_to_hex(global_position) == position.sector)
+            .ok_or(ConstructionSitePositionError::NotWithinSector)?;
+
+        // TODO: Add a definitive marker component for orbit mechanics rather than just checking the star. That way we could easily orbit other things in the future!
+        let has_orbit_mechanics = self
+            .sectors_with_celestials
+            .contains((*sector_entity).into());
+        if self.is_too_close_to_edge(position, has_orbit_mechanics) {
+            return Err(ConstructionSitePositionError::TooCloseToSectorEdge);
+        }
+
+        let conflicts: Vec<_> = self
+            .obstacles
+            .iter()
+            .filter(|(in_sector, _)| in_sector.sector == *sector_entity)
+            .map(|(_, transform)| transform.translation)
+            .filter(|x| is_too_close(*x, global_position))
+            .collect();
+        if conflicts.is_empty() {
+            Ok(())
+        } else {
+            Err(ConstructionSitePositionError::TooCloseTo(conflicts))
+        }
+    }
+
+    fn is_too_close_to_edge(&self, position: &LocalHexPosition, has_orbit_mechanics: bool) -> bool {
+        if has_orbit_mechanics {
+            // It's going to move along with everything else, so there needs to be enough space all around the center
+            return position.local_position.length()
+                > constants::SECTOR_INCIRCLE_RADIUS - constants::MINIMUM_DISTANCE_BETWEEN_STATIONS;
+        }
+
+        self.map_layout.hex_edge_vertices.iter().any(|edge| {
+            geometry::intersect_line_with_circle(
+                edge[0],
+                edge[1],
+                position.local_position,
+                constants::MINIMUM_DISTANCE_BETWEEN_STATIONS,
+            )
+        })
+    }
+}
+
+#[must_use]
+pub(crate) fn is_too_close(obstacle: Vec2, construction_site: Vec2) -> bool {
+    obstacle.distance(construction_site)
+        < constants::MINIMUM_DISTANCE_BETWEEN_STATIONS + constants::STATION_GATE_PLANET_RADIUS
+}

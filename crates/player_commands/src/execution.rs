@@ -1,0 +1,541 @@
+use crate::command::{CancelledTask, PlayerCommand, PlayerCommandMessage};
+use crate::construction_site_position::{
+    ConstructionSitePositionError, ConstructionSitePositions, is_too_close,
+};
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::{
+    Commands, Entity, MessageReader, MessageWriter, NextState, Query, Res, ResMut, Time, Virtual,
+    warn,
+};
+use common::components::{Owner, Sector, SectorWithCelestials};
+use common::events::task_events::InsertTaskIntoQueueCommand;
+use common::events::{ChangeBuildOrderMessage, DestroyShipMessage};
+use common::states::SimulationState;
+use common::stock_planner::StockPlanner;
+use common::types::entity_id_map::{
+    AllEntityIdMaps, ConstructionSiteIdMap, SectorIdMap, StationIdMap,
+};
+use common::types::entity_wrappers::{ShipEntity, StationEntity};
+use common::types::map_layout::MapLayout;
+use common::types::persistent_entity_id::{
+    NextPersistentIds, PersistentFactionId, PersistentShipId, PersistentStationId,
+};
+use common::types::sprite_handles::SpriteHandles;
+use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
+use game_data::ConstructableModules;
+use ship_ai::{TaskCancellationWhileActiveRequest, TaskCancellationWhileInQueueRequest};
+use std::fmt::{Display, Formatter};
+
+/// Tells why a command has been ignored.
+#[derive(Debug, PartialEq)]
+enum PlayerCommandError {
+    ShipDoesNotExist(PersistentShipId),
+    StationDoesNotExist(PersistentStationId),
+    BelongsToSomeoneElse,
+    NothingToBuild,
+    InvalidPosition(ConstructionSitePositionError),
+}
+
+impl Display for PlayerCommandError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::ShipDoesNotExist(id) => write!(f, "{id:?} doesn't exist"),
+            Self::StationDoesNotExist(id) => write!(f, "{id:?} doesn't exist"),
+            Self::BelongsToSomeoneElse => write!(f, "It belongs to someone else"),
+            Self::NothingToBuild => write!(f, "The build order is empty"),
+            Self::InvalidPosition(error) => write!(f, "{error}"),
+        }
+    }
+}
+
+fn warn_about_ignored_command(message: &PlayerCommandMessage, error: PlayerCommandError) {
+    let PlayerCommandMessage { faction, command } = message;
+    warn!("Ignored a command of {faction:?}: {error} ({command:?})");
+}
+
+/// Resolves persistent ids, but only if the faction is allowed to do something with whatever they belong to.
+#[derive(SystemParam)]
+pub(crate) struct Permissions<'w, 's> {
+    ids: AllEntityIdMaps<'w>,
+    owners: Query<'w, 's, &'static Owner>,
+}
+
+impl Permissions<'_, '_> {
+    fn ship(
+        &self,
+        faction: PersistentFactionId,
+        id: PersistentShipId,
+    ) -> Result<ShipEntity, PlayerCommandError> {
+        let entity = self.ids.ships.get_entity(&id);
+        let entity = *entity.ok_or(PlayerCommandError::ShipDoesNotExist(id))?;
+        self.check_owner(faction, entity.into()).map(|_| entity)
+    }
+
+    fn station(
+        &self,
+        faction: PersistentFactionId,
+        id: PersistentStationId,
+    ) -> Result<StationEntity, PlayerCommandError> {
+        let entity = self.ids.stations.get_entity(&id);
+        let entity = *entity.ok_or(PlayerCommandError::StationDoesNotExist(id))?;
+        self.check_owner(faction, entity.into()).map(|_| entity)
+    }
+
+    fn check_owner(
+        &self,
+        faction: PersistentFactionId,
+        entity: Entity,
+    ) -> Result<(), PlayerCommandError> {
+        match self.owners.get(entity) {
+            Ok(owner) if owner.faction_id == faction => Ok(()),
+            _ => Err(PlayerCommandError::BelongsToSomeoneElse),
+        }
+    }
+}
+
+/// The messages which are used by the simulation, none of which care about who sent them.
+#[derive(SystemParam)]
+pub(crate) struct InternalMessageWriters<'w> {
+    insert_task: MessageWriter<'w, InsertTaskIntoQueueCommand>,
+    cancel_active_task: MessageWriter<'w, TaskCancellationWhileActiveRequest>,
+    cancel_queued_task: MessageWriter<'w, TaskCancellationWhileInQueueRequest>,
+    change_build_order: MessageWriter<'w, ChangeBuildOrderMessage>,
+    destroy_ship: MessageWriter<'w, DestroyShipMessage>,
+}
+
+/// Translates commands into messages for the simulation, in case the player is allowed to send them.
+pub(crate) fn execute_commands(
+    mut messages: MessageReader<PlayerCommandMessage>,
+    permissions: Permissions,
+    map_layout: Res<MapLayout>,
+    mut writers: InternalMessageWriters,
+) {
+    for message in messages.read() {
+        let faction = message.faction;
+        let result = match &message.command {
+            PlayerCommand::GiveTask {
+                ships,
+                task,
+                insertion_mode,
+            } => {
+                let task =
+                    universe_loader::create_task(task.clone(), &permissions.ids, &map_layout);
+                for ship in ships {
+                    // The other ships shouldn't have to suffer if one of them doesn't exist anymore
+                    match permissions.ship(faction, *ship) {
+                        Ok(entity) => {
+                            writers.insert_task.write(InsertTaskIntoQueueCommand {
+                                entity: entity.into(),
+                                task: task.clone(),
+                                insertion_mode: *insertion_mode,
+                            });
+                        }
+                        Err(error) => warn_about_ignored_command(message, error),
+                    }
+                }
+                Ok(())
+            }
+            PlayerCommand::CancelTask { ship, task } => {
+                permissions.ship(faction, *ship).map(|entity| match *task {
+                    CancelledTask::Active => {
+                        writers
+                            .cancel_active_task
+                            .write(TaskCancellationWhileActiveRequest { entity });
+                    }
+                    CancelledTask::Queued { index } => {
+                        writers
+                            .cancel_queued_task
+                            .write(TaskCancellationWhileInQueueRequest {
+                                entity,
+                                task_position_in_queue: index,
+                            });
+                    }
+                })
+            }
+            PlayerCommand::ChangeBuildOrder { station, change } => {
+                permissions.station(faction, *station).map(|station| {
+                    writers.change_build_order.write(ChangeBuildOrderMessage {
+                        station,
+                        change: *change,
+                    });
+                })
+            }
+            PlayerCommand::DestroyShip { ship } => permissions.ship(faction, *ship).map(|ship| {
+                writers.destroy_ship.write(DestroyShipMessage { ship });
+            }),
+            // These two have a system of their own
+            PlayerCommand::PlaceConstructionSite { .. } | PlayerCommand::SetPaused(_) => Ok(()),
+        };
+
+        if let Err(error) = result {
+            warn_about_ignored_command(message, error);
+        }
+    }
+}
+
+#[derive(SystemParam)]
+pub(crate) struct StationSpawner<'w, 's> {
+    commands: Commands<'w, 's>,
+    sectors: Query<'w, 's, (&'static mut Sector, Option<&'static SectorWithCelestials>)>,
+    station_ids: ResMut<'w, StationIdMap>,
+    construction_site_ids: ResMut<'w, ConstructionSiteIdMap>,
+    next_ids: ResMut<'w, NextPersistentIds>,
+    sprites: Res<'w, SpriteHandles>,
+    modules: ConstructableModules<'w>,
+    stock_planner: StockPlanner<'w>,
+}
+
+/// Everyone is allowed to build new stations, as long as there's enough space for them.
+pub(crate) fn place_construction_sites(
+    mut messages: MessageReader<PlayerCommandMessage>,
+    positions: ConstructionSitePositions,
+    sector_ids: Res<SectorIdMap>,
+    mut spawner: StationSpawner,
+) {
+    // Stations don't exist until this system is done
+    let mut new_stations = Vec::new();
+
+    for message in messages.read() {
+        let PlayerCommand::PlaceConstructionSite {
+            position,
+            name,
+            build_order,
+        } = &message.command
+        else {
+            continue;
+        };
+        if build_order.is_empty() {
+            warn_about_ignored_command(message, PlayerCommandError::NothingToBuild);
+            continue;
+        }
+
+        let global_position = positions.to_global_position(position);
+        let conflicts: Vec<_> = new_stations
+            .iter()
+            .copied()
+            .filter(|x| is_too_close(*x, global_position))
+            .collect();
+        let result = match positions.validate(position) {
+            Ok(()) if !conflicts.is_empty() => {
+                Err(ConstructionSitePositionError::TooCloseTo(conflicts))
+            }
+            result => result,
+        };
+        if let Err(error) = result {
+            warn_about_ignored_command(message, PlayerCommandError::InvalidPosition(error));
+            continue;
+        }
+
+        new_stations.push(global_position);
+        let construction_site = ConstructionSiteSpawnData::new(
+            spawner.next_ids.construction_site(),
+            build_order.clone(),
+            0.0,
+            &spawner.modules,
+            &spawner.stock_planner.items,
+        );
+        let station = StationSpawnData::new(
+            spawner.next_ids.station(),
+            name,
+            message.faction,
+            construction_site,
+            position.to_sector_position(&sector_ids),
+        );
+        spawn_station(
+            &mut spawner.commands,
+            &mut spawner.sectors,
+            &mut spawner.station_ids,
+            &mut spawner.construction_site_ids,
+            &spawner.sprites,
+            &spawner.stock_planner,
+            &spawner.modules,
+            station,
+        );
+    }
+}
+
+/// There aren't any ticks whilst the game is paused, so this can't be part of the simulation.
+pub(crate) fn set_paused(
+    mut messages: MessageReader<PlayerCommandMessage>,
+    mut next_state: ResMut<NextState<SimulationState>>,
+    mut time: ResMut<Time<Virtual>>,
+) {
+    for message in messages.read() {
+        match message.command {
+            PlayerCommand::SetPaused(true) => {
+                time.pause();
+                next_state.set(SimulationState::Paused);
+            }
+            PlayerCommand::SetPaused(false) => {
+                time.unpause();
+                next_state.set(SimulationState::Running);
+            }
+            _ => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::PlayerCommandsPlugin;
+    use bevy::prelude::{App, State, Vec2, With};
+    use common::components::task_queue::TaskQueue;
+    use common::components::{ConstructionSite, Ship, Station};
+    use common::constants;
+    use common::events::BuildOrderChange;
+    use common::events::task_events::TaskInsertionMode;
+    use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
+    use common::types::entity_id_map::ShipIdMap;
+    use common::types::local_hex_position::LocalHexPosition;
+    use common::types::persistent_entity_id::ComponentWithPersistentId;
+    use game_data::{ConstructableModuleId, SILICA_PRODUCTION_MODULE_ID};
+    use hexx::Hex;
+    use persistence::data::{ShipBehaviorSaveData, TaskSaveData};
+    use rstest::rstest;
+    use ship_ai::ShipAiPlugin;
+    use simulation::plugin::SimulationPlugin;
+    use test_utils::helpers::*;
+    use test_utils::test_app::TestApp;
+
+    const MODULE: ConstructableModuleId =
+        ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_ID);
+
+    /// There's a ship and a station, both of which belong to the same player.
+    struct TestUniverse {
+        app: App,
+        owner: PersistentFactionId,
+        ship: PersistentShipId,
+        station: PersistentStationId,
+    }
+
+    impl TestUniverse {
+        fn new() -> Self {
+            let mut universe = TestApp::default()
+                .with_one_tick_per_update()
+                .with_setup(|app| {
+                    app.add_plugins((PlayerCommandsPlugin, SimulationPlugin, ShipAiPlugin));
+                });
+            universe.sectors.add(LEFT_SECTOR);
+
+            let owner = PersistentFactionId::next();
+            universe
+                .stations
+                .add(left(0.0, 0.0), "Station", owner)
+                .with_basic_modules();
+            universe.ships.add(
+                MOCK_TRANSPORT_SHIP_CONFIG_ID,
+                left(100.0, 0.0),
+                0.0,
+                "Ship",
+                ShipBehaviorSaveData::HoldPosition,
+                owner,
+            );
+
+            let mut app = universe.build();
+            let ship = find_by_name(&mut app, "Ship");
+            let station = find_by_name(&mut app, "Station");
+            Self {
+                ship: get::<Ship>(&app, ship).id(),
+                station: get::<Station>(&app, station).id(),
+                owner,
+                app,
+            }
+        }
+
+        fn send(&mut self, faction: PersistentFactionId, command: PlayerCommand) {
+            self.app
+                .world_mut()
+                .write_message(PlayerCommandMessage { faction, command });
+        }
+
+        fn execute(&mut self, faction: PersistentFactionId, command: PlayerCommand) {
+            self.send(faction, command);
+            self.app.update();
+        }
+
+        fn planned_tasks(&self) -> Option<Vec<&'static str>> {
+            let ships = self.app.world().resource::<ShipIdMap>();
+            let ship = (*ships.get_entity(&self.ship)?).into();
+            let queue = self.app.world().get::<TaskQueue>(ship)?;
+            Some(queue.iter().map(|x| x.name()).collect())
+        }
+
+        fn stations_and_modules(&mut self) -> (usize, usize) {
+            let world = self.app.world_mut();
+            let modules = world
+                .query::<&ConstructionSite>()
+                .iter(world)
+                .map(|x| x.build_order.len())
+                .sum();
+            (count::<With<Station>>(&mut self.app), modules)
+        }
+
+        fn is_paused(&self) -> bool {
+            let state = self.app.world().resource::<State<SimulationState>>();
+            state.get() == &SimulationState::Paused
+        }
+    }
+
+    fn move_somewhere(ships: Vec<PersistentShipId>) -> PlayerCommand {
+        PlayerCommand::GiveTask {
+            ships,
+            task: TaskSaveData::MoveToPosition {
+                position: left(300.0, 0.0),
+            },
+            insertion_mode: TaskInsertionMode::Append,
+        }
+    }
+
+    fn place_construction_site(position: LocalHexPosition) -> PlayerCommand {
+        PlayerCommand::PlaceConstructionSite {
+            position,
+            name: "New Station".to_string(),
+            build_order: vec![MODULE],
+        }
+    }
+
+    /// Nobody should be able to do any of this with things that belong to someone else.
+    #[rstest]
+    #[case::give_task(|x: &TestUniverse| move_somewhere(vec![x.ship]))]
+    #[case::cancel_active_task(|x: &TestUniverse| PlayerCommand::CancelTask {
+        ship: x.ship,
+        task: CancelledTask::Active,
+    })]
+    #[case::cancel_queued_task(|x: &TestUniverse| PlayerCommand::CancelTask {
+        ship: x.ship,
+        task: CancelledTask::Queued { index: 0 },
+    })]
+    #[case::change_build_order(|x: &TestUniverse| PlayerCommand::ChangeBuildOrder {
+        station: x.station,
+        change: BuildOrderChange::Add(MODULE),
+    })]
+    #[case::destroy_ship(|x: &TestUniverse| PlayerCommand::DestroyShip { ship: x.ship })]
+    fn only_owners_are_allowed_to_do_this(
+        #[case] create_command: impl Fn(&TestUniverse) -> PlayerCommand,
+    ) {
+        let mut universe = TestUniverse::new();
+        for _ in 0..2 {
+            universe.execute(universe.owner, move_somewhere(vec![universe.ship]));
+        }
+        let state = |universe: &mut TestUniverse| {
+            (universe.planned_tasks(), universe.stations_and_modules())
+        };
+        let before = state(&mut universe);
+        assert_eq!(2, before.0.as_ref().unwrap().len());
+
+        let command = create_command(&universe);
+        universe.execute(PersistentFactionId::next(), command.clone());
+        assert_eq!(before, state(&mut universe));
+
+        universe.execute(universe.owner, command);
+        assert_ne!(before, state(&mut universe));
+    }
+
+    #[test]
+    fn ships_which_do_not_exist_anymore_do_not_affect_the_others() {
+        let mut universe = TestUniverse::new();
+        let missing_ship = PersistentShipId::next();
+        universe.execute(
+            universe.owner,
+            move_somewhere(vec![missing_ship, universe.ship]),
+        );
+        assert_eq!(Some(vec!["MoveToPosition"]), universe.planned_tasks());
+    }
+
+    #[test]
+    fn new_stations_belong_to_whoever_placed_them() {
+        let mut universe = TestUniverse::new();
+        let faction = PersistentFactionId::next();
+        universe.execute(faction, place_construction_site(left(0.0, 300.0)));
+
+        let station = find_by_name(&mut universe.app, "New Station");
+        let owner = get::<Owner>(&universe.app, station);
+        assert_eq!(faction, owner.faction_id);
+        assert_eq!((2, 1), universe.stations_and_modules());
+    }
+
+    #[rstest]
+    #[case::too_close_to_another_station(left(10.0, 0.0))]
+    #[case::too_close_to_the_edge(left(0.0, constants::SECTOR_SIZE - 1.0))]
+    #[case::outside_of_the_sector(left(constants::SECTOR_SIZE * 10.0, 0.0))]
+    #[case::missing_sector(LocalHexPosition::new(Hex::new(5, 5), Vec2::ZERO))]
+    fn stations_can_not_be_placed_everywhere(#[case] position: LocalHexPosition) {
+        let mut universe = TestUniverse::new();
+        universe.execute(universe.owner, place_construction_site(position));
+        assert_eq!((1, 0), universe.stations_and_modules());
+    }
+
+    /// Double-clicks are faster than the simulation.
+    #[test]
+    fn stations_which_are_placed_within_the_same_tick_need_space_as_well() {
+        let mut universe = TestUniverse::new();
+        for position in [left(0.0, 300.0), left(0.0, 301.0), left(0.0, -300.0)] {
+            universe.send(universe.owner, place_construction_site(position));
+        }
+        universe.app.update();
+        assert_eq!((3, 2), universe.stations_and_modules());
+    }
+
+    #[test]
+    fn stations_need_at_least_one_module() {
+        let mut universe = TestUniverse::new();
+        universe.execute(
+            universe.owner,
+            PlayerCommand::PlaceConstructionSite {
+                position: left(0.0, 300.0),
+                name: "Nothing".to_string(),
+                build_order: Vec::new(),
+            },
+        );
+        assert_eq!((1, 0), universe.stations_and_modules());
+    }
+
+    #[test]
+    fn commands_have_to_wait_until_the_game_continues() {
+        let mut universe = TestUniverse::new();
+        let set_paused = |universe: &mut TestUniverse, is_paused| {
+            universe.send(universe.owner, PlayerCommand::SetPaused(is_paused));
+            // The state changes right at the start of the next frame
+            run_ticks(&mut universe.app, 2);
+            assert_eq!(is_paused, universe.is_paused());
+        };
+        set_paused(&mut universe, true);
+
+        universe.send(universe.owner, move_somewhere(vec![universe.ship]));
+        run_ticks(&mut universe.app, 10);
+        assert_eq!(Some(vec![]), universe.planned_tasks());
+
+        set_paused(&mut universe, false);
+        assert_eq!(Some(vec!["MoveToPosition"]), universe.planned_tasks());
+    }
+
+    /// They'll be sent through the network one day.
+    #[test]
+    fn commands_can_be_serialized() {
+        let universe = TestUniverse::new();
+        for command in [
+            move_somewhere(vec![universe.ship]),
+            PlayerCommand::CancelTask {
+                ship: universe.ship,
+                task: CancelledTask::Queued { index: 3 },
+            },
+            PlayerCommand::ChangeBuildOrder {
+                station: universe.station,
+                change: BuildOrderChange::Add(MODULE),
+            },
+            place_construction_site(left(1.0, 2.0)),
+            PlayerCommand::DestroyShip {
+                ship: universe.ship,
+            },
+            PlayerCommand::SetPaused(true),
+        ] {
+            let message = PlayerCommandMessage {
+                faction: universe.owner,
+                command,
+            };
+            let serialized = ron::to_string(&message).unwrap();
+            assert_eq!(message, ron::from_str(&serialized).unwrap());
+        }
+    }
+}

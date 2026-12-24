@@ -9,6 +9,8 @@ use bevy::prelude::{IntoScheduleConfigs, SystemSet, in_state};
 /// otherwise depend on thread timings.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SimulationSystems {
+    /// Players tell their ships and stations what to do.
+    PlayerCommands,
     /// Construction sites consume materials and progress. Might complete tasks.
     Construction,
     /// Ships work on their active task.
@@ -49,6 +51,7 @@ impl Plugin for SimulationSystemsPlugin {
         app.configure_sets(
             FixedUpdate,
             (
+                SimulationSystems::PlayerCommands,
                 SimulationSystems::Construction,
                 SimulationSystems::TaskUpdate,
                 SimulationSystems::TaskCompletion,

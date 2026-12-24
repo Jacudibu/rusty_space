@@ -4798,6 +4798,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7edddbd0b52d732b21ad9a5fab5c704c14cd949e5e9a1ec5929a24fded1b904c"
 
 [[package]]
+name = "player_commands"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "common",
+ "entity_spawners",
+ "game_data",
+ "hexx",
+ "persistence",
+ "ron",
+ "rstest",
+ "serde",
+ "ship_ai",
+ "simulation",
+ "test_utils",
+ "universe_loader",
+]
+
+[[package]]
 name = "player_input"
 version = "0.1.0"
 dependencies = [
@@ -4805,6 +4824,8 @@ dependencies = [
  "common",
  "game_data",
  "hexx",
+ "persistence",
+ "player_commands",
  "test_utils",
 ]
 
@@ -5219,6 +5240,7 @@ dependencies = [
  "game_data",
  "hexx",
  "persistence",
+ "player_commands",
  "player_input",
  "ship_ai",
  "simulation",
@@ -5377,6 +5399,7 @@ dependencies = [
  "game_data",
  "hexx",
  "persistence",
+ "player_commands",
  "ship_ai",
  "test_utils",
  "universe_builder",
