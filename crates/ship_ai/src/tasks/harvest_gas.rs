@@ -1,3 +1,4 @@
+use crate::task_creation::TaskCreationParams;
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::tasks::move_next_to;
@@ -12,7 +13,7 @@ use common::components::task_kind::TaskKind;
 use common::constants;
 use common::constants::BevyResult;
 use common::events::send_signal_event::SendSignalEvent;
-use common::events::task_events::{CancelledTaskState, InsertTaskIntoQueueCommand};
+use common::events::task_events::CancelledTaskState;
 use common::simulation_time::{CurrentSimulationTimestamp, Milliseconds, SimulationTime};
 use common::simulation_transform::SimulationTransform;
 use common::types::entity_wrappers::ShipEntity;
@@ -81,7 +82,6 @@ impl LeaveOrbitParams<'_, '_> {
 }
 
 impl TaskLifecycle for HarvestGas {
-    type CreationParams = ();
     type StartParams = Res<'static, SimulationTime>;
     type UpdateParams = UpdateParams<'static, 'static>;
     type CompletionParams = LeaveOrbitParams<'static, 'static>;
@@ -89,18 +89,14 @@ impl TaskLifecycle for HarvestGas {
 
     const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = true;
 
-    fn create_tasks(
-        command: &InsertTaskIntoQueueCommand<Self>,
-        plan: &mut TaskPlan,
-        _params: &mut (),
-    ) -> BevyResult {
-        let target = command.task_data.target.into();
+    fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
+        let target = self.target.into();
         plan.move_to_entity(target)?;
         plan.push(RequestAccess {
             target,
             goal: RequestAccessGoal::PlanetOrbit,
         });
-        plan.push(command.task_data.clone());
+        plan.push(self);
         Ok(())
     }
 

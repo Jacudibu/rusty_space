@@ -66,12 +66,15 @@ pub struct TaskCancelledEvent<Task: ShipTaskData> {
 /// Adding the target task is enough!
 ///
 /// e.g. adding [ExchangeWares] automatically populates the task queue with tasks to move and dock at the target.
-#[derive(Message)]
-pub struct InsertTaskIntoQueueCommand<Task: ShipTaskData> {
+///
+/// This isn't generic on purpose: That way, all commands end up in the same place, and are executed in the order in which
+/// they have been sent.
+#[derive(Message, Clone)]
+pub struct InsertTaskIntoQueueCommand {
     /// The entity which should receive the task
     pub entity: Entity,
-    /// The task data which should be inserted into the queue.
-    pub task_data: Task,
+    /// The task which should be inserted into the queue.
+    pub task: TaskKind,
     /// How should the task be inserted?
     pub insertion_mode: TaskInsertionMode,
 }

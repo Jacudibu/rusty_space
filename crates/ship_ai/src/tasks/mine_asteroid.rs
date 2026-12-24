@@ -1,3 +1,4 @@
+use crate::task_creation::TaskCreationParams;
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::tasks::move_next_to;
@@ -11,7 +12,6 @@ use common::components::{Asteroid, AsteroidMiner, Ship};
 use common::constants;
 use common::constants::BevyResult;
 use common::events::asteroid_was_fully_mined_event::AsteroidWasFullyMinedEvent;
-use common::events::task_events::InsertTaskIntoQueueCommand;
 use common::simulation_time::{CurrentSimulationTimestamp, Milliseconds, SimulationTime};
 use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::types::entity_wrappers::ShipEntity;
@@ -75,7 +75,6 @@ pub struct UpdateParams<'w, 's> {
 }
 
 impl TaskLifecycle for MineAsteroid {
-    type CreationParams = ();
     type StartParams = Res<'static, SimulationTime>;
     type UpdateParams = UpdateParams<'static, 'static>;
     type CompletionParams = ();
@@ -83,13 +82,9 @@ impl TaskLifecycle for MineAsteroid {
 
     const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = true;
 
-    fn create_tasks(
-        command: &InsertTaskIntoQueueCommand<Self>,
-        plan: &mut TaskPlan,
-        _params: &mut (),
-    ) -> BevyResult {
-        plan.move_to_entity(command.task_data.target.into())?;
-        plan.push(command.task_data.clone());
+    fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
+        plan.move_to_entity(self.target.into())?;
+        plan.push(self);
         Ok(())
     }
 

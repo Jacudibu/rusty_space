@@ -1,15 +1,14 @@
-use crate::task_creation::TaskCreationErrorReason;
+use crate::task_creation::TaskCreationParams;
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
 use bevy::math::{Rot2, Vec2};
 use bevy::prelude::{Entity, Query, Res, Time, warn};
+use common::components::Engine;
 use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
-use common::components::{Engine, InSector};
 use common::constants::BevyResult;
-use common::events::task_events::InsertTaskIntoQueueCommand;
 use common::simulation_transform::SimulationTransform;
 use common::types::entity_wrappers::ShipEntity;
 use common::types::ship_tasks::MoveToEntity;
@@ -138,7 +137,6 @@ pub struct UpdateParams<'w, 's> {
 }
 
 impl TaskLifecycle for MoveToEntity {
-    type CreationParams = Query<'static, 'static, &'static InSector>;
     type StartParams = ();
     type UpdateParams = UpdateParams<'static, 'static>;
     type CompletionParams = ();
@@ -146,19 +144,12 @@ impl TaskLifecycle for MoveToEntity {
 
     const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = true;
 
-    fn create_tasks(
-        command: &InsertTaskIntoQueueCommand<Self>,
-        plan: &mut TaskPlan,
-        in_sector: &mut Query<&InSector>,
-    ) -> BevyResult {
+    fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
         // TODO: This needs to listen for sector changes if the target isn't stationary
-        let target_sector = in_sector
-            .get(command.task_data.target.into())
-            .map_err(|_| plan.error(TaskCreationErrorReason::TargetNotFound))?
-            .sector;
+        let target_sector = plan.sector_of(self.target)?;
 
         plan.move_to_sector(target_sector, None)?;
-        plan.push(command.task_data.clone());
+        plan.push(self);
         Ok(())
     }
 

@@ -28,7 +28,6 @@ pub struct UpdateParams<'w, 's> {
 }
 
 impl TaskLifecycle for RequestAccess {
-    type CreationParams = ();
     type StartParams = ();
     type UpdateParams = UpdateParams<'static, 'static>;
     type CompletionParams = ();

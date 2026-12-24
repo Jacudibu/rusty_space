@@ -11,7 +11,7 @@ pub fn handle_idle_ships(
     mut ships: IdleShips<AutoConstructBehavior>,
     all_sectors: Query<&Sector>,
     all_construction_sites: Query<&ConstructionSite>,
-    mut event_writer: MessageWriter<InsertTaskIntoQueueCommand<Construct>>,
+    mut task_writer: MessageWriter<InsertTaskIntoQueueCommand>,
 ) {
     for ship in ships.take_due() {
         let Some(build_site) = find_nearby_sector_with_build_site(
@@ -22,9 +22,9 @@ pub fn handle_idle_ships(
             continue;
         };
 
-        event_writer.write(InsertTaskIntoQueueCommand {
-            task_data: Construct { target: build_site },
+        task_writer.write(InsertTaskIntoQueueCommand {
             entity: ship.entity,
+            task: Construct { target: build_site }.into(),
             insertion_mode: TaskInsertionMode::Append,
         });
     }

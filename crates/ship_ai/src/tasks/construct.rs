@@ -1,3 +1,4 @@
+use crate::task_creation::TaskCreationParams;
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::tasks::move_next_to;
@@ -9,7 +10,7 @@ use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::components::{ConstructionSite, Ship};
 use common::constants::BevyResult;
-use common::events::task_events::{CancelledTaskState, InsertTaskIntoQueueCommand};
+use common::events::task_events::CancelledTaskState;
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_transform::SimulationTransform;
 use common::types::entity_wrappers::ShipEntity;
@@ -29,7 +30,6 @@ pub struct UpdateParams<'w, 's> {
 }
 
 impl TaskLifecycle for Construct {
-    type CreationParams = ();
     type StartParams = StartParams<'static, 'static>;
     type UpdateParams = UpdateParams<'static, 'static>;
     type CompletionParams = ();
@@ -37,13 +37,9 @@ impl TaskLifecycle for Construct {
 
     const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = true;
 
-    fn create_tasks(
-        command: &InsertTaskIntoQueueCommand<Self>,
-        plan: &mut TaskPlan,
-        _params: &mut (),
-    ) -> BevyResult {
-        plan.move_to_entity(command.task_data.target.into())?;
-        plan.push(command.task_data.clone());
+    fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
+        plan.move_to_entity(self.target.into())?;
+        plan.push(self);
         Ok(())
     }
 

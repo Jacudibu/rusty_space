@@ -15,7 +15,6 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{DockingBay, IsDocked, Sector};
 use common::events::task_events::{AllTaskStartedMessageWriters, TaskInsertionMode};
-use common::impl_all_task_kinds;
 use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
 use common::system_sets::SimulationSystems;
@@ -157,7 +156,7 @@ pub fn execute(app: &mut App, ship: Entity, tasks: impl Into<Vec<TaskKind>>) {
 ///
 /// # Returns
 /// The names of everything the ship is going to do.
-pub fn plan<T: ShipTaskData>(app: &mut App, ship: Entity, task: T) -> Vec<&'static str> {
+pub fn plan(app: &mut App, ship: Entity, task: impl Into<TaskKind>) -> Vec<&'static str> {
     command(app, ship, task, TaskInsertionMode::Append);
     app.update();
     planned_tasks(app, ship)
@@ -169,18 +168,7 @@ pub fn planned_tasks(app: &App, ship: Entity) -> Vec<&'static str> {
 }
 
 pub fn names<'a>(tasks: impl IntoIterator<Item = &'a TaskKind>) -> Vec<&'static str> {
-    macro_rules! task_name {
-        ($(($variant:ident, $snake_case_variant:ident)),*) => {
-            |task: &TaskKind| match task {
-                $(TaskKind::$variant { .. } => stringify!($variant)),*
-            }
-        };
-    }
-
-    tasks
-        .into_iter()
-        .map(impl_all_task_kinds!(task_name))
-        .collect()
+    tasks.into_iter().map(TaskKind::name).collect()
 }
 
 /// The current state of the active task, or None if the ship is doing something else.

@@ -94,6 +94,13 @@ impl_all_task_kinds!(impl_from_task_data);
 macro_rules! impl_task_component_access {
     ($(($variant:ident, $snake_case_variant:ident)),*) => {
         impl TaskKind {
+            /// The name of the task, only meant to be read by developers.
+            pub fn name(&self) -> &'static str {
+                match self {
+                    $(TaskKind::$variant { .. } => stringify!($variant)),*
+                }
+            }
+
             /// Adds the matching [ShipTask] component.
             pub fn add_task_to_entity(&self, entity_commands: &mut EntityCommands) {
                 match self {

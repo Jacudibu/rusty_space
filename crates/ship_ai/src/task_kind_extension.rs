@@ -1,6 +1,9 @@
+use crate::task_creation::TaskCreationParams;
 use crate::task_lifecycle::TaskLifecycle;
+use crate::task_plan::TaskPlan;
 use bevy::prelude::{Query, Vec2};
 use common::components::task_kind::TaskKind;
+use common::constants::BevyResult;
 use common::impl_all_task_kinds;
 use common::simulation_transform::SimulationTransform;
 use common::types::ship_tasks::*;
@@ -14,6 +17,8 @@ pub trait TaskKindExt {
 
 /// [TaskKindExt] methods which aren't getting exported
 pub(crate) trait TaskKindExtInternal {
+    /// See [TaskLifecycle::create_tasks]
+    fn create_tasks(&self, plan: &mut TaskPlan, params: &mut TaskCreationParams) -> BevyResult;
     /// See [TaskLifecycle::create_tasks_to_resume]
     fn create_tasks_to_resume(&self) -> Vec<TaskKind>;
 }
@@ -36,6 +41,14 @@ macro_rules! impl_traits {
         }
 
         impl TaskKindExtInternal for TaskKind {
+            fn create_tasks(&self, plan: &mut TaskPlan, params: &mut TaskCreationParams) -> BevyResult {
+                match self {
+                    $(TaskKind::$variant { data } => {
+                        TaskLifecycle::create_tasks(data.clone(), plan, params)
+                    }),*
+                }
+            }
+
             fn create_tasks_to_resume(&self) -> Vec<TaskKind> {
                 match self {
                     $(TaskKind::$variant { data } => {

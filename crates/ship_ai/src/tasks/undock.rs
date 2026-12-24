@@ -77,7 +77,6 @@ pub struct FreeSlotParams<'w, 's> {
 }
 
 impl TaskLifecycle for Undock {
-    type CreationParams = ();
     type StartParams = StartParams<'static, 'static>;
     type UpdateParams = UpdateParams<'static, 'static>;
     type CompletionParams = FreeSlotParams<'static, 'static>;

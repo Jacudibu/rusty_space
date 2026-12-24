@@ -1,6 +1,5 @@
-use crate::task_creation::{TaskQueueParams, create_tasks_for_command};
+use crate::task_creation::TaskCreator;
 use crate::task_lifecycle::warn_about_error;
-use crate::task_plan::TaskPlanner;
 use crate::tasks::exchange_wares::InventoryParams;
 use crate::utility::market::Market;
 use bevy::ecs::system::SystemParam;
@@ -36,9 +35,7 @@ pub(crate) struct Broker<'w, 's> {
             Or<(With<BuyOrders>, With<SellOrders>)>,
         ),
     >,
-    planner: TaskPlanner<'w, 's>,
-    pub inventories: InventoryParams<'w, 's>,
-    queue_params: TaskQueueParams<'w, 's>,
+    task_creator: TaskCreator<'w, 's>,
 }
 
 impl Broker<'_, '_> {
@@ -68,7 +65,7 @@ impl Broker<'_, '_> {
     pub fn buy_and_sell(&mut self, market: &mut Market, ship: Entity) {
         let Some(plan) = self
             .inventory(ship)
-            .and_then(|x| market.find_best_trade_run(x, &self.inventories.item_manifest))
+            .and_then(|x| market.find_best_trade_run(x, &self.inventories().item_manifest))
         else {
             return;
         };
@@ -99,8 +96,12 @@ impl Broker<'_, '_> {
         self.finish_trade(market, ship, [sale.buyer], result);
     }
 
+    pub fn inventories(&self) -> &InventoryParams<'_, '_> {
+        &self.task_creator.params.inventories
+    }
+
     fn inventory(&self, entity: Entity) -> Option<&Inventory> {
-        self.inventories.inventories.get(entity).ok()
+        self.inventories().inventories.get(entity).ok()
     }
 
     fn exchange_wares(
@@ -109,16 +110,11 @@ impl Broker<'_, '_> {
         target: TypedEntity,
         exchange_data: ExchangeWareData,
     ) -> BevyResult {
-        create_tasks_for_command(
-            &InsertTaskIntoQueueCommand {
-                entity: ship,
-                task_data: ExchangeWares::new(target, exchange_data),
-                insertion_mode: TaskInsertionMode::Append,
-            },
-            &self.planner,
-            &mut self.inventories,
-            &mut self.queue_params,
-        )
+        self.task_creator.execute(&InsertTaskIntoQueueCommand {
+            entity: ship,
+            task: ExchangeWares::new(target, exchange_data).into(),
+            insertion_mode: TaskInsertionMode::Append,
+        })
     }
 
     /// The next ship needs to know about the prices and amounts that are left over by this one.
@@ -130,7 +126,7 @@ impl Broker<'_, '_> {
         result: BevyResult,
     ) {
         if let Err(error) = result {
-            warn_about_error::<ExchangeWares>("creating", ship, error);
+            warn_about_error("creating", "ExchangeWares", ship, error);
         }
 
         for entity in trading_partners {
@@ -139,13 +135,14 @@ impl Broker<'_, '_> {
     }
 
     fn update_market(&self, market: &mut Market, entity: Entity) {
-        if let Some(inventory) = self.inventory(entity) {
+        let inventories = self.inventories();
+        if let Ok(inventory) = inventories.inventories.get(entity) {
             market.update(
                 entity,
                 inventory,
-                self.inventories.buy_orders.get(entity).ok(),
-                self.inventories.sell_orders.get(entity).ok(),
-                &self.inventories.item_manifest,
+                inventories.buy_orders.get(entity).ok(),
+                inventories.sell_orders.get(entity).ok(),
+                &inventories.item_manifest,
             );
         }
     }

@@ -1,4 +1,4 @@
-use crate::task_creation::TaskCreationErrorReason;
+use crate::task_creation::{TaskCreationErrorReason, TaskCreationParams};
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
@@ -8,7 +8,7 @@ use common::components::IsDocked;
 use common::components::ship_task::ShipTask;
 use common::constants::BevyResult;
 use common::events::InventoryUpdateForProductionMessage;
-use common::events::task_events::{CancelledTaskState, InsertTaskIntoQueueCommand};
+use common::events::task_events::CancelledTaskState;
 use common::simulation_time::SimulationTime;
 use common::types::entity_wrappers::ShipEntity;
 use common::types::ship_tasks::ExchangeWares;
@@ -84,30 +84,25 @@ pub struct CompletionParams<'w, 's> {
 }
 
 impl TaskLifecycle for ExchangeWares {
-    type CreationParams = InventoryParams<'static, 'static>;
     type StartParams = Res<'static, SimulationTime>;
     type UpdateParams = UpdateParams<'static, 'static>;
     type CompletionParams = CompletionParams<'static, 'static>;
     type CancellationParams = InventoryParams<'static, 'static>;
 
-    fn create_tasks(
-        command: &InsertTaskIntoQueueCommand<Self>,
-        plan: &mut TaskPlan,
-        params: &mut InventoryParams,
-    ) -> BevyResult {
-        let mut task = command.task_data.clone();
-        let item_id = task.exchange_data.item_id();
-        let intent = task.exchange_data.intent();
+    fn create_tasks(mut self, plan: &mut TaskPlan, params: &mut TaskCreationParams) -> BevyResult {
+        let params = &mut params.inventories;
+        let item_id = self.exchange_data.item_id();
+        let intent = self.exchange_data.intent();
 
         // Someone else might have been faster, so we need to verify that this trade is still possible.
         let amount = {
             let ship = params
                 .inventories
-                .get(command.entity)
+                .get(plan.ship().into())
                 .map_err(|_| plan.error(TaskCreationErrorReason::OwnEntityNotFound))?;
             let target = params
                 .inventories
-                .get(task.target.into())
+                .get(self.target.into())
                 .map_err(|_| plan.error(TaskCreationErrorReason::TargetNotFound))?;
 
             let (buyer, available_amount) = match intent {
@@ -120,7 +115,7 @@ impl TaskLifecycle for ExchangeWares {
                 TradeIntent::Sell => (target, ship.amount_available_for_sale(&item_id)),
             };
 
-            task.exchange_data
+            self.exchange_data
                 .amount()
                 .min(available_amount)
                 .min(buyer.remaining_space_for(&item_id, &params.item_manifest))
@@ -129,19 +124,15 @@ impl TaskLifecycle for ExchangeWares {
         if amount == 0 {
             return Err(plan.error(TaskCreationErrorReason::NothingToExchange));
         }
-        task.exchange_data = ExchangeWareData::new(intent, item_id, amount);
+        self.exchange_data = ExchangeWareData::new(intent, item_id, amount);
 
-        plan.dock_at(task.target)?;
+        plan.dock_at(self.target)?;
 
         // Nothing may fail beyond this point
-        params.modify_both(
-            command.entity.into(),
-            &task,
-            |inventory, intent, item_manifest| {
-                inventory.create_order(item_id, intent, amount, item_manifest)
-            },
-        );
-        plan.push(task);
+        params.modify_both(plan.ship(), &self, |inventory, intent, item_manifest| {
+            inventory.create_order(item_id, intent, amount, item_manifest)
+        });
+        plan.push(self);
 
         Ok(())
     }
