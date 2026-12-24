@@ -7,7 +7,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Query, Res, Time};
 use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
-use common::components::{Engine, Rotation, Sector};
+use common::components::{Engine, Rotation};
 use common::constants::BevyResult;
 use common::types::entity_wrappers::ShipEntity;
 use common::types::sector_position::SectorPosition;
@@ -17,7 +17,6 @@ use common::types::ship_tasks::MoveToPosition;
 #[allow(clippy::type_complexity)]
 pub struct UpdateParams<'w, 's> {
     time: Res<'w, Time>,
-    sectors: Query<'w, 's, &'static Sector>,
     ships: Query<
         'w,
         's,
@@ -55,18 +54,17 @@ impl TaskLifecycle for MoveToPosition {
 
         params.ships.par_iter_mut().for_each(
             |(entity, task, position, rotation, engine, mut velocity)| {
-                let Some(target_position) = task
-                    .sector_position
-                    .relative_to(position.sector, &params.sectors)
-                else {
-                    results.add(entity, TaskResult::Aborted);
+                let target_position = task.sector_position;
+                if target_position.sector != position.sector {
+                    // The task before this one might have been following something into another sector.
+                    results.add(entity, TaskResult::NeedsNewPlan);
                     return;
-                };
+                }
 
                 let result = move_ship(
                     position,
                     rotation,
-                    MovementTarget::stop_at(target_position),
+                    MovementTarget::stop_at(target_position.local_position),
                     engine,
                     &mut velocity,
                     delta_seconds,

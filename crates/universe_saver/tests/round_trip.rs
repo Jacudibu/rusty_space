@@ -2,6 +2,7 @@
 
 use bevy::app::AppExit;
 use bevy::prelude::{App, Component, Entity, Name, OnEnter, Resource, State, Vec2, With, World};
+use common::commands::TaskInsertionMode;
 use common::components::celestials::Celestial;
 use common::components::production_facility::ProductionFacility;
 use common::components::{
@@ -15,9 +16,11 @@ use common::session_data::ship_configs::{
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
 use common::states::ApplicationState;
 use common::types::celestial_mass::{CelestialMass, SolarMass};
+use common::types::entity_wrappers::TypedEntity;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
 use common::types::sector_position::SectorPosition;
+use common::types::ship_tasks::{DockAtEntity, MoveToEntity, MoveToSector};
 use economy::{Inventory, PriceSetting};
 use game_data::{
     ConstructableModuleId, DOCKING_MODULE_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID,
@@ -385,6 +388,24 @@ fn nothing_changes_by_saving_and_loading() {
     );
 }
 
+/// Traders keep on moving to the other sector whilst someone is on the way to them.
+fn create_universe_with_followers() -> App {
+    let mut app = create_busy_universe();
+    for i in 0..15 {
+        let target = find_by_name(&mut app, &format!("Trader {i}"));
+        for name in ["Miner", "Harvester"] {
+            let ship = find_by_name(&mut app, &format!("{name} {i}"));
+            let follow = MoveToEntity {
+                target: TypedEntity::Ship(target.into()),
+                stop_at_target: false,
+                desired_distance_to_target: 0.0,
+            };
+            command(&mut app, ship, follow, TaskInsertionMode::Append);
+        }
+    }
+    app
+}
+
 /// Something always happens in multiple places at once, and there's always more than one way to do things.
 fn create_symmetric_universe() -> App {
     let mut universe = create_test_app();
@@ -502,6 +523,7 @@ fn shuffle_query_order(world: &mut World) {
 #[rstest]
 #[case::busy(create_busy_universe)]
 #[case::symmetric(create_symmetric_universe)]
+#[case::followers(create_universe_with_followers)]
 fn copies_of_a_universe_stay_the_same(#[case] create_universe: fn() -> App) {
     let mut original = create_universe();
     run_ticks(&mut original, 100);
@@ -613,8 +635,7 @@ fn commands_of_the_player_are_restored() {
     let right_sector = find_sector(&mut app, RIGHT_SECTOR);
     let station = find_by_name(&mut app, "Trader");
 
-    use common::commands::TaskInsertionMode::Append;
-    use common::types::ship_tasks::{DockAtEntity, MoveToSector};
+    use TaskInsertionMode::Append;
     let target = move_to(right_sector, Vec2::new(100.0, -150.0));
     command(&mut app, ship, target, Append);
     let to_other_sector = MoveToSector {
@@ -624,7 +645,7 @@ fn commands_of_the_player_are_restored() {
     let target = move_to(left_sector, Vec2::new(20.0, -200.0));
     command(&mut app, ship, target, Append);
     let dock = DockAtEntity {
-        target: common::types::entity_wrappers::TypedEntity::Station(station.into()),
+        target: TypedEntity::Station(station.into()),
     };
     command(&mut app, ship, dock, Append);
     run_ticks(&mut app, 1);
