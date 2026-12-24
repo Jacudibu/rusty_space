@@ -5,13 +5,10 @@ use bevy::prelude::{App, AppExit, PluginGroup, Window, WindowPlugin, error};
 use common::session_data;
 use game_data::{GameData, GameDataError};
 use graphics::GraphicsPlugin;
+use gui::GuiPlugin;
 use settings::Settings;
 
-mod gui;
-mod loading_window;
-mod save_menu;
 mod settings;
-mod station_planner;
 mod test_universe;
 
 fn main() -> AppExit {
@@ -63,23 +60,17 @@ fn create_app<M>(
     app.insert_resource(settings);
 
     app.add_plugins((
-        bevy_egui::EguiPlugin::default(),
         common::CommonPlugin,
         GraphicsPlugin { asset_directory },
-        gui::GUIPlugin,
-        loading_window::LoadingWindowPlugin,
-        save_menu::SaveMenuPlugin,
+        GuiPlugin,
         session_data::SessionDataPlugin,
         ship_ai::ShipAiPlugin,
         player_commands::PlayerCommandsPlugin,
         player_input::PlayerInputPlugin,
         simulation::plugin::SimulationPlugin,
-        station_planner::StationPlannerPlugin,
-        (
-            test_universe::TestUniverseDataPlugin,
-            universe_loader::UniverseLoadingPlugin,
-            universe_saver::UniverseSaverPlugin,
-        ),
+        test_universe::TestUniverseDataPlugin,
+        universe_loader::UniverseLoadingPlugin,
+        universe_saver::UniverseSaverPlugin,
     ));
 
     Ok(app)
@@ -98,7 +89,6 @@ fn get_window_title(settings: &Settings) -> String {
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::save_menu::QuicksavePath;
     use bevy::asset::AssetMode;
     use bevy::ecs::error::{BevyError, ErrorContext, FallbackErrorHandler};
     use bevy::input::ButtonState;
@@ -117,6 +107,7 @@ mod test {
     use common::components::task_queue::TaskQueue;
     use common::components::{Gate, GateConnection, Sector, SelectableEntity, Ship, Station};
     use common::states::{ApplicationState, MouseCursorOverUiState};
+    use gui::QuicksavePath;
     use player_input::{ConstructionMode, EntityIsSelected};
     use std::time::Duration;
     use universe_saver::SaveFileStatus;

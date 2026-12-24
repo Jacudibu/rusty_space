@@ -3252,6 +3252,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "gui"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "bevy_egui",
+ "common",
+ "economy",
+ "game_data",
+ "graphics",
+ "persistence",
+ "player_commands",
+ "player_input",
+ "ship_ai",
+ "universe_loader",
+ "universe_saver",
+]
+
+[[package]]
 name = "guillotiere"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5356,9 +5374,9 @@ dependencies = [
  "bevy",
  "bevy_egui",
  "common",
- "economy",
  "game_data",
  "graphics",
+ "gui",
  "hexx",
  "persistence",
  "player_commands",
