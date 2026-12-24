@@ -1,3 +1,4 @@
+use crate::z_layers;
 use bevy::app::App;
 use bevy::prelude::{
     Added, AppGizmoBuilder, Commands, Component, Entity, GizmoConfigGroup, Gizmos,
@@ -6,7 +7,6 @@ use bevy::prelude::{
 use common::components::{Gate, GateConnection, MovingGateConnection, Sector};
 use common::types::entity_wrappers::GateEntity;
 use common::types::sector_position::SectorPosition;
-use graphics::z_layers;
 
 pub struct GateGizmoPlugin;
 impl Plugin for GateGizmoPlugin {
