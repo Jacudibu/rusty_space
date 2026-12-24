@@ -97,7 +97,7 @@ impl TaskLifecycle for Undock {
         let target_position = task_queue
             .queue
             .iter()
-            .find_map(|x| x.task_target_position(&all_positions))
+            .find_map(|x| x.kind.task_target_position(&all_positions))
             .and_then(|x| x.relative_to(origin.sector, &params.sectors));
 
         // Leave towards wherever we need to go next, or away from the center of the sector

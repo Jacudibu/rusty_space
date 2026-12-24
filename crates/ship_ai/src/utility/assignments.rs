@@ -17,7 +17,7 @@ impl Assignments {
     ) -> Self {
         let mut result = Self::default();
         for (ship, queue) in task_queues {
-            for (target, amount) in queue.iter().filter_map(|x| get_assignment(ship, x)) {
+            for (target, amount) in queue.kinds().filter_map(|x| get_assignment(ship, x)) {
                 result.add(target, amount);
             }
         }

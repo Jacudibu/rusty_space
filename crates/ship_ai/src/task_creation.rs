@@ -6,11 +6,12 @@ use crate::task_plan::{TaskPlan, TaskPlanner};
 use crate::tasks::apply_next_task;
 use crate::tasks::exchange_wares::InventoryParams;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{BevyError, Commands, Entity, MessageReader, Query, warn};
+use bevy::prelude::{BevyError, Commands, Entity, MessageReader, Query, ResMut, warn};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
-use common::components::task_queue::TaskQueue;
+use common::components::task_queue::{QueuedTask, TaskQueue};
 use common::constants::BevyResult;
 use common::events::task_events::{AllTaskCancelledMessageWriters, AllTaskStartedMessageWriters};
+use common::types::persistent_entity_id::NextPersistentIds;
 use std::error::Error;
 use std::fmt::{Debug, Display, Formatter};
 
@@ -56,6 +57,7 @@ pub(crate) struct TaskCreator<'w, 's> {
     pub params: TaskCreationParams<'w, 's>,
     planner: TaskPlanner<'w, 's>,
     commands: Commands<'w, 's>,
+    next_ids: ResMut<'w, NextPersistentIds>,
     task_queues: Query<'w, 's, (Entity, &'static mut TaskQueue)>,
     started_writers: AllTaskStartedMessageWriters<'w>,
     cancelled_writers: AllTaskCancelledMessageWriters<'w>,
@@ -89,35 +91,42 @@ impl TaskCreator<'_, '_> {
 
         match command.insertion_mode {
             TaskInsertionMode::Append => {
-                let state = self.planner.state_after_tasks(ship, queue.iter())?;
+                let state = self.planner.state_after_tasks(ship, queue.kinds())?;
                 let mut plan = TaskPlan::new(&self.planner, ship, state);
                 command.task.create_tasks(&mut plan, &mut self.params)?;
-                queue.queue.append(&mut plan.into_tasks());
+                let tasks = plan.into_tasks().into_iter();
+                let tasks = tasks.map(|x| QueuedTask::new(x, &mut self.next_ids));
+                queue.queue.extend(tasks);
             }
             TaskInsertionMode::Prepend => {
                 let interrupts_active_task = queue
                     .active_task()
-                    .is_some_and(|x| x.can_task_be_cancelled_while_active());
+                    .is_some_and(|x| x.kind.can_task_be_cancelled_while_active());
 
                 let state = if interrupts_active_task {
                     self.planner.state_after_tasks(ship, std::iter::empty())
                 } else {
                     // We can't stop right now, so the new tasks need to wait until the active one is done.
                     self.planner
-                        .state_after_tasks(ship, queue.active_task().into_iter())
+                        .state_after_tasks(ship, queue.active_task().iter().map(|x| &x.kind))
                 }?;
 
-                let mut plan = TaskPlan::new(&self.planner, ship, state).followed_by(&queue.queue);
+                let mut plan = TaskPlan::new(&self.planner, ship, state)
+                    .followed_by(queue.queue.iter().map(|x| &x.kind));
                 command.task.create_tasks(&mut plan, &mut self.params)?;
 
                 if interrupts_active_task && let Some(active_task) = queue.take_active_task() {
-                    for task in active_task.create_tasks_to_resume().into_iter().rev() {
-                        queue.queue.push_front(task);
+                    // The last one is what the ship was doing, everything else is just the way back there.
+                    // It stays the same task for the player, so it also keeps its id.
+                    let mut id = Some(active_task.id);
+                    for kind in active_task.kind.create_tasks_to_resume().into_iter().rev() {
+                        let id = id.take().unwrap_or_else(|| self.next_ids.task());
+                        queue.queue.push_front(QueuedTask { id, kind });
                     }
                     stop_active_task(
                         &mut self.commands,
                         ship.into(),
-                        active_task,
+                        active_task.kind,
                         &mut self.cancelled_writers,
                     );
                 }
@@ -126,9 +135,10 @@ impl TaskCreator<'_, '_> {
                     warn!("Unable to find a way back to the interrupted tasks for {ship}: {error}");
                 }
 
-                let mut new_queue = plan.into_tasks();
-                new_queue.append(&mut queue.queue);
-                queue.queue = new_queue;
+                let later_tasks = std::mem::take(&mut queue.queue);
+                let tasks = plan.into_tasks().into_iter();
+                let tasks = tasks.map(|x| QueuedTask::new(x, &mut self.next_ids));
+                queue.queue = tasks.chain(later_tasks).collect();
             }
         }
 

@@ -8,6 +8,7 @@ use common::types::persistent_entity_id::{
     PersistentEntityId, PersistentFactionId, PersistentGateId, PersistentPlayerId,
     PersistentShipId, PersistentStationId,
 };
+use common::types::task_id::TaskId;
 use economy::PriceSetting;
 use game_data::{
     AsteroidDataId, ConstructableModuleId, DockingModuleId, ItemId, ProductionModuleId, RecipeId,
@@ -216,8 +217,8 @@ pub struct ShipSaveData {
     /// When the behavior is going to look for something to do again.
     pub next_idle_update: SimulationTimestamp,
     pub docked_at: Option<PersistentEntityId>,
-    pub active_task: Option<TaskSaveData>,
-    pub queued_tasks: Vec<TaskSaveData>,
+    pub active_task: Option<QueuedTaskSaveData>,
+    pub queued_tasks: Vec<QueuedTaskSaveData>,
     pub inventory: InventorySaveData,
 }
 
@@ -346,6 +347,12 @@ pub struct SerializedSellOrderData {
     pub keep_at_least: Option<u32>,
     /// Defaults to a dynamic price for the item.
     pub price_setting: Option<PriceSetting>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct QueuedTaskSaveData {
+    pub id: TaskId,
+    pub task: TaskSaveData,
 }
 
 /// The task of a ship, including all progress that has been made so far.

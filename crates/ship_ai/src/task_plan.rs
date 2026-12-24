@@ -3,6 +3,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::math::Vec2;
 use bevy::prelude::{BevyError, Entity, Query, With, Without};
 use common::components::task_kind::TaskKind;
+use common::components::task_queue::QueuedTask;
 use common::components::{DespawningAsteroid, DockingBay, Gate, IsDocked};
 use common::constants;
 use common::constants::BevyResult;
@@ -285,7 +286,7 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
     pub fn return_to_state(
         &mut self,
         previous: &ShipState,
-        remaining_tasks: &mut VecDeque<TaskKind>,
+        remaining_tasks: &mut VecDeque<QueuedTask>,
     ) -> BevyResult {
         if remaining_tasks.is_empty() {
             return Ok(());
@@ -308,9 +309,10 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
     }
 }
 
-fn starts_with_undocking(tasks: &VecDeque<TaskKind>) -> bool {
+fn starts_with_undocking(tasks: &VecDeque<QueuedTask>) -> bool {
+    let mut tasks = tasks.iter().map(|x| &x.kind);
     matches!(
-        (tasks.front(), tasks.get(1)),
+        (tasks.next(), tasks.next()),
         (
             Some(TaskKind::RequestAccess {
                 data: RequestAccess {

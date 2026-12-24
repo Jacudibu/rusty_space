@@ -13,7 +13,6 @@ use bevy::prelude::{
 use bevy::time::TimeUpdateStrategy;
 use common::components::celestials::Planet;
 use common::components::task_kind::TaskKind;
-use common::components::task_queue::TaskQueue;
 use common::components::{
     Asteroid, ConstantOrbit, ConstructionSite, DespawningAsteroid, Faction, Gate, GateConnection,
     IsDocked, LocalPlayerFaction, Rotation, Sector, SelectableEntity, Ship, SimulationScale,
@@ -502,11 +501,7 @@ fn selected_ships_show_where_they_are_going() {
             desired_distance_to_target: 0.0,
         }),
     ];
-    app.world_mut()
-        .get_mut::<TaskQueue>(ship)
-        .unwrap()
-        .queue
-        .extend(tasks);
+    enqueue(&mut app, ship, tasks);
     app.update();
     assert!(drawn_points(&app, css::CORNFLOWER_BLUE).is_empty());
 

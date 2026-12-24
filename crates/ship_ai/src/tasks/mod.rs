@@ -27,8 +27,8 @@ pub fn apply_next_task(
     task_started_event_writers: &mut AllTaskStartedMessageWriters,
 ) {
     if let Some(next_task) = task_queue.advance() {
-        next_task.add_task_to_entity(entity_commands);
-        task_started_event_writers.write_event(entity, next_task);
+        next_task.kind.add_task_to_entity(entity_commands);
+        task_started_event_writers.write_event(entity, &next_task.kind);
     }
 }
 
@@ -50,9 +50,10 @@ mod test {
     use bevy::ecs::system::RunSystemOnce;
     use bevy::prelude::{BevyError, Commands, Query};
     use common::components::task_kind::TaskKind;
-    use common::components::task_queue::TaskQueue;
+    use common::components::task_queue::{QueuedTask, TaskQueue};
     use common::events::task_events::AllTaskStartedMessageWriters;
     use common::types::entity_wrappers::TypedEntity;
+    use common::types::persistent_entity_id::NextPersistentIds;
     use common::types::ship_tasks::{
         AwaitingSignal, MoveToEntity, RequestAccess, RequestAccessGoal, Undock, UseGate,
     };
@@ -97,17 +98,29 @@ mod test {
         ))
     }
 
+    fn undock() -> TaskKind {
+        TaskKind::Undock {
+            data: Undock {
+                start_position: None,
+                from: TypedEntity::Station(test_utils::mock_entity_id(1)),
+            },
+        }
+    }
+
+    fn move_to_entity() -> TaskKind {
+        TaskKind::MoveToEntity {
+            data: MoveToEntity {
+                desired_distance_to_target: 0.0,
+                target: TypedEntity::Ship(test_utils::mock_entity_id(1)),
+                stop_at_target: true,
+            },
+        }
+    }
+
     #[test]
     fn applying_empty_queue_should_set_active_task_to_none() -> Result<(), BevyError> {
-        let to_test = apply_task_queue(TaskQueue::new(
-            Some(TaskKind::Undock {
-                data: Undock {
-                    start_position: None,
-                    from: TypedEntity::Station(test_utils::mock_entity_id(1)),
-                },
-            }),
-            VecDeque::default(),
-        ))?;
+        let task = QueuedTask::new(undock(), &mut NextPersistentIds::default());
+        let to_test = apply_task_queue(TaskQueue::new(Some(task), VecDeque::default()))?;
 
         assert!(to_test.active_task().is_none());
         Ok(())
@@ -115,34 +128,14 @@ mod test {
 
     #[test]
     fn applying_filled_queue_should_set_active_task_to_first() -> Result<(), BevyError> {
-        let to_test = apply_task_queue(TaskQueue::new(
-            None,
-            vec![
-                TaskKind::Undock {
-                    data: Undock {
-                        start_position: None,
-                        from: TypedEntity::Station(test_utils::mock_entity_id(1)),
-                    },
-                },
-                TaskKind::MoveToEntity {
-                    data: MoveToEntity {
-                        desired_distance_to_target: 0.0,
-                        target: TypedEntity::Ship(test_utils::mock_entity_id(1)),
-                        stop_at_target: true,
-                    },
-                },
-            ]
-            .into(),
-        ))?;
+        let mut next_ids = NextPersistentIds::default();
+        let tasks = [undock(), move_to_entity()].map(|x| QueuedTask::new(x, &mut next_ids));
+        let ids = tasks.each_ref().map(|x| x.id);
+        let to_test = apply_task_queue(TaskQueue::new(None, tasks.into()))?;
 
-        assert!(matches!(
-            to_test.active_task(),
-            Some(TaskKind::Undock { .. })
-        ));
-        assert!(matches!(
-            to_test.queue.front(),
-            Some(TaskKind::MoveToEntity { .. })
-        ));
+        assert_eq!(vec!["Undock", "MoveToEntity"], names(to_test.kinds()));
+        assert_eq!(Some(ids[0]), to_test.active_task().map(|x| x.id));
+        assert_eq!(Some(ids[1]), to_test.queue.front().map(|x| x.id));
         Ok(())
     }
 

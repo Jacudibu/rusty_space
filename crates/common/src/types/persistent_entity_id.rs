@@ -1,5 +1,6 @@
 use crate::components::celestials::Celestial;
 use crate::components::{Asteroid, ConstructionSite, Faction, Gate, Player, Ship, Station};
+use crate::types::task_id::TaskId;
 use bevy::prelude::{Component, Resource};
 use hexx::Hex;
 use serde::{Deserialize, Serialize};
@@ -112,14 +113,17 @@ macro_rules! impl_next_persistent_ids {
         /// That's why every universe has its own one, no matter what else is going on inside the same process.
         #[derive(Resource, Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
         pub struct NextPersistentIds {
-            $($field: u32),*
+            $($field: u32,)*
+            task: u64,
         }
 
         impl NextPersistentIds {
             /// Continues with the ids which haven't been in use whilst building a new universe.
             pub fn after_building_universe() -> Self {
                 Self {
-                    $($field: $name.load(Ordering::Relaxed)),*
+                    $($field: $name.load(Ordering::Relaxed),)*
+                    // Ships only receive tasks once the simulation is running
+                    task: 0,
                 }
             }
 
@@ -131,6 +135,13 @@ macro_rules! impl_next_persistent_ids {
                     id
                 }
             )*
+
+            #[must_use]
+            pub fn task(&mut self) -> TaskId {
+                let id = TaskId(self.task);
+                self.task += 1;
+                id
+            }
         }
     };
 }

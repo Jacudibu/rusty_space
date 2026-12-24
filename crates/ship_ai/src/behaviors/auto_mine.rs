@@ -159,7 +159,7 @@ fn count_unclaimed_ore(
     let inventories = broker.inventories();
     for (ship, queue) in broker.task_queues() {
         // Miners without any plans for the time after their last gate are going to look for an asteroid over there.
-        if let Some(TaskKind::UseGate { data }) = queue.iter().last()
+        if let Some(TaskKind::UseGate { data }) = queue.kinds().last()
             && let Ok(behavior) = busy_miners.get(ship)
             && let Ok(inventory) = inventories.inventories.get(ship)
         {
@@ -347,7 +347,7 @@ mod test {
         let targets: Vec<Entity> = world
             .query::<&TaskQueue>()
             .iter(world)
-            .flat_map(|x| x.iter())
+            .flat_map(|x| x.kinds())
             .filter_map(|x| match x {
                 TaskKind::MineAsteroid { data } => Some(data.target.into()),
                 _ => None,
@@ -446,7 +446,7 @@ mod test {
         let sectors: Vec<Entity> = world
             .query::<&TaskQueue>()
             .iter(world)
-            .filter_map(|x| match x.iter().last() {
+            .filter_map(|x| match x.kinds().last() {
                 Some(TaskKind::UseGate { data }) => Some(data.exit_sector.into()),
                 _ => None,
             })

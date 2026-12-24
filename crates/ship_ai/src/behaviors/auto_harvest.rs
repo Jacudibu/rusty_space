@@ -194,7 +194,7 @@ mod test {
         let targets: Vec<Entity> = world
             .query::<&TaskQueue>()
             .iter(world)
-            .flat_map(|x| x.iter())
+            .flat_map(|x| x.kinds())
             .filter_map(|x| match x {
                 TaskKind::HarvestGas { data } => Some(data.target.into()),
                 _ => None,

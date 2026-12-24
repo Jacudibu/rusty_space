@@ -38,7 +38,7 @@ fn draw_selected_ship_task(
     for (task_queue, transform) in selected_ships.iter() {
         let mut current_position = transform.translation;
 
-        for task in task_queue.iter() {
+        for task in task_queue.kinds() {
             // The target might have been destroyed already, in which case there's nothing to draw
             if let Some(new_position) = draw_gizmos_for_task(
                 &mut gizmos,

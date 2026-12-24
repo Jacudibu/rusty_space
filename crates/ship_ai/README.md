@@ -1,6 +1,7 @@
 # ship_ai
 Every ship has a `ShipBehavior<T>` attached to it, which in turn selects the tasks the ship should execute.
 Tasks are then filled into the `TaskQueue`, and the active task will be attached to the entity as `ShipTask<T>`.
+Every one of them has a unique `TaskId`, which stays the same until it's done, no matter what else is going on in the queue. That's how a player tells the ship what to cancel.
 
 In multiplayer sessions, behaviors are only run on the session owner's machine, and the task lists get synchronized across clients... which hopefully is enough to have some sort of pseudo-lockstep with minimal automated desync correction.
 
@@ -10,7 +11,7 @@ All of this happens within the `SimulationSystems` sets (common), in this order:
 1. `TaskLifecycle::update` works on all active tasks and tells whether they are finished.
 2. `TaskLifecycle::on_completed` wraps up finished tasks, and the next task within the queue becomes active.
 3. Behaviors send `InsertTaskIntoQueueCommand`s for idle ships. Those of players come from `player_commands`, and are already there at the start of the tick.
-4. Cancelled tasks are removed from the queues.
+4. Cancelled tasks are removed from the queues, together with everything after them.
 5. `TaskLifecycle::create_tasks` turns commands into a `TaskPlan`, which adds whatever else is necessary, such as undocking or travelling through gates.
    The plan starts at the state the ship is going to be in once it has completed everything that's already queued up.
 6. `TaskLifecycle::on_cancelled` reverts everything the cancelled tasks have done so far.

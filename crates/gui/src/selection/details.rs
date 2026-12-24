@@ -171,7 +171,8 @@ fn draw_sector(ui: &mut Ui, context: &DetailsContext, item: &SelectableComponent
     // Ships inside a gate aren't there yet
     let is_using_gate = item
         .task_queue
-        .is_some_and(|x| matches!(x.active_task(), Some(TaskKind::UseGate { .. })));
+        .and_then(|x| x.active_task())
+        .is_some_and(|x| matches!(x.kind, TaskKind::UseGate { .. }));
     if let Some(position) = item.position
         && !is_using_gate
     {
@@ -233,11 +234,11 @@ fn draw_summary_row(ui: &mut Ui, icons: &UiIcons, item: &SelectableComponentsIte
         if let Some(task_queue) = item.task_queue
             && let Some(task) = task_queue.active_task()
         {
-            ui.image(icons.get_task_icon(task));
-            if let TaskKind::MoveToEntity { .. } = task
+            ui.image(icons.get_task_icon(&task.kind));
+            if let TaskKind::MoveToEntity { .. } = task.kind
                 && let Some(next_task) = task_queue.queue.front()
             {
-                ui.image(icons.get_task_icon(next_task));
+                ui.image(icons.get_task_icon(&next_task.kind));
             }
         }
 

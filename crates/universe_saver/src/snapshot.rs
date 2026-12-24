@@ -10,7 +10,7 @@ use common::components::ship_behavior::ShipBehavior;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
-use common::components::task_queue::TaskQueue;
+use common::components::task_queue::{QueuedTask, TaskQueue};
 use common::components::{
     Asteroid, AutomaticTradeOrders, ConstantOrbit, ConstructionSite, DockingBay, Faction, Gate,
     GateConnection, IsDocked, LocalPlayerFaction, Owner, Player, RespawningAsteroidData, Rotation,
@@ -623,7 +623,12 @@ fn collect_ship(
     let velocity = entity.get::<ShipVelocity>()?;
     let (behavior, next_idle_update) = collect_behavior(entity)?;
 
-    let active_task = TaskKind::from_active_task_of(entity);
+    let task_queue = entity.get::<TaskQueue>()?;
+    let active_task = task_queue.active_task().and_then(|x| {
+        // The queue only knows what the ship is doing, but not how far it is
+        let kind = TaskKind::from_active_task_of(entity)?;
+        Some(QueuedTask { id: x.id, kind })
+    });
 
     Some(ShipSaveData {
         id: ship.id(),
@@ -638,12 +643,11 @@ fn collect_ship(
         behavior,
         next_idle_update,
         docked_at: entity.get::<IsDocked>().and_then(|x| targets.get_id(&x.at)),
-        active_task: active_task.map(|x| collect_task(&x, positions, targets)),
-        queued_tasks: entity
-            .get::<TaskQueue>()?
+        active_task: active_task.map(|x| collect_queued_task(&x, positions, targets)),
+        queued_tasks: task_queue
             .queue
             .iter()
-            .map(|x| collect_task(x, positions, targets))
+            .map(|x| collect_queued_task(x, positions, targets))
             .collect(),
         inventory: collect_inventory(entity.get::<Inventory>()?),
     })
@@ -680,6 +684,17 @@ fn collect_auto_mine_state(state: AutoMineState) -> AutoMineStateSaveData {
     match state {
         AutoMineState::Mining => AutoMineStateSaveData::Mining,
         AutoMineState::Trading => AutoMineStateSaveData::Trading,
+    }
+}
+
+fn collect_queued_task(
+    task: &QueuedTask,
+    positions: &Positions,
+    targets: &Targets,
+) -> QueuedTaskSaveData {
+    QueuedTaskSaveData {
+        id: task.id,
+        task: collect_task(&task.kind, positions, targets),
     }
 }
 

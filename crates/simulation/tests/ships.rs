@@ -31,7 +31,7 @@ use game_data::{
 };
 use helpers::*;
 use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
-use ship_ai::{CancelActiveTaskCommand, CancelQueuedTaskCommand};
+use ship_ai::CancelTaskCommand;
 use test_utils::test_app::TestApp;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 
@@ -91,6 +91,14 @@ fn order_trade_run(app: &mut App, ship: Entity, amount: u32) {
     );
 }
 
+fn cancel_task(app: &mut App, ship: Entity, position: usize) {
+    let task = task_id(app, ship, position).unwrap();
+    app.world_mut().write_message(CancelTaskCommand {
+        entity: ship.into(),
+        task,
+    });
+}
+
 #[test]
 fn queued_tasks_only_dock_once() {
     let mut app = create_universe(MOCK_TRANSPORT_SHIP_CONFIG_ID, 1).build();
@@ -111,7 +119,7 @@ fn queued_tasks_only_dock_once() {
     run_ticks(&mut app, 2);
 
     let docking_tasks = get::<TaskQueue>(&app, ship)
-        .iter()
+        .kinds()
         .filter(|x| matches!(x, TaskKind::DockAtEntity { .. }))
         .count();
     assert_eq!(1, docking_tasks);
@@ -131,10 +139,7 @@ fn cancelling_a_queued_trade_releases_the_goods() {
     run_ticks(&mut app, 2);
     assert!(total_planned(&mut app, IRON_ORE_ITEM_ID) > 0);
 
-    app.world_mut().write_message(CancelQueuedTaskCommand {
-        entity: ship.into(),
-        task_position_in_queue: 0,
-    });
+    cancel_task(&mut app, ship, 1);
     run_ticks(&mut app, 2);
 
     assert_eq!(0, total_planned(&mut app, IRON_ORE_ITEM_ID));
@@ -149,9 +154,7 @@ fn cancelling_the_active_task_stops_the_ship() {
     let task = move_to(sector, Vec2::new(0.0, -400.0));
     command(&mut app, ship, task, TaskInsertionMode::Append);
     run_ticks(&mut app, 50);
-    app.world_mut().write_message(CancelActiveTaskCommand {
-        entity: ship.into(),
-    });
+    cancel_task(&mut app, ship, 0);
     run_ticks(&mut app, 100);
     assert!(is_idle(&app, ship));
 
@@ -374,9 +377,7 @@ fn harvesters_make_room_for_the_next_ship() {
     .collect();
     assert_eq!(2, cancelled.len());
     for ship in &cancelled {
-        app.world_mut().write_message(CancelActiveTaskCommand {
-            entity: (*ship).into(),
-        });
+        cancel_task(&mut app, *ship, 0);
     }
 
     run_until(&mut app, 5000, "all ships to be done", |app| {

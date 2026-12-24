@@ -23,7 +23,7 @@ use game_data::{
 };
 use helpers::*;
 use persistence::data::ShipBehaviorSaveData;
-use ship_ai::{CancelActiveTaskCommand, CancelQueuedTaskCommand};
+use ship_ai::CancelTaskCommand;
 
 const SHIP_COUNT: usize = 8;
 
@@ -183,16 +183,14 @@ fn interrupting_ships_neither_loses_goods_nor_leaks_reservations() {
     for i in 0..400 {
         let ship = ships[i % SHIP_COUNT];
         match i % 3 {
-            0 => {
-                app.world_mut().write_message(CancelActiveTaskCommand {
-                    entity: ship.into(),
-                });
-            }
-            1 => {
-                app.world_mut().write_message(CancelQueuedTaskCommand {
-                    entity: ship.into(),
-                    task_position_in_queue: i % 7,
-                });
+            0 | 1 => {
+                let position = if i % 3 == 0 { 0 } else { 1 + i % 7 };
+                if let Some(task) = task_id(&app, ship, position) {
+                    app.world_mut().write_message(CancelTaskCommand {
+                        entity: ship.into(),
+                        task,
+                    });
+                }
             }
             _ => {
                 let sector = find_sector(&mut app, [LEFT_SECTOR, RIGHT_SECTOR][i % 2]);

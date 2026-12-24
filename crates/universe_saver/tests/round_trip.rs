@@ -250,14 +250,15 @@ fn collect_encountered_cases(data: &UniverseSaveData, cases: &mut HashSet<String
     };
 
     for ship in &data.ships {
-        if let Some(task) = &ship.active_task {
+        let active_task = ship.active_task.as_ref().map(|x| &x.task);
+        if let Some(task) = active_task {
             add(true, &format!("active {}", task_name(task)));
         }
         add(ship.docked_at.is_some(), "docked ship");
         add(!ship.inventory.items.is_empty(), "cargo");
         add(
             matches!(
-                ship.active_task,
+                active_task,
                 Some(TaskSaveData::UseGate {
                     traversal_state: GateTraversalSaveData::TraversingLine,
                     ..
@@ -595,7 +596,10 @@ fn ships_with_pending_signals(data: &UniverseSaveData) -> usize {
 
     data.ships
         .iter()
-        .filter(|x| matches!(x.active_task, Some(TaskSaveData::AwaitingSignal { .. })))
+        .filter(|x| {
+            let active_task = x.active_task.as_ref().map(|x| &x.task);
+            matches!(active_task, Some(TaskSaveData::AwaitingSignal { .. }))
+        })
         .filter(|x| !waiting_ships.contains(&x.id))
         .count()
 }
@@ -628,7 +632,7 @@ fn commands_of_the_player_are_restored() {
     let snapshot = create_snapshot(app.world_mut());
     let idler = snapshot.ships.iter().find(|x| x.name == "Idler").unwrap();
     assert!(matches!(
-        idler.active_task,
+        idler.active_task.as_ref().map(|x| &x.task),
         Some(TaskSaveData::MoveToPosition { .. })
     ));
     assert!(idler.queued_tasks.len() >= 3, "{:?}", idler.queued_tasks);
