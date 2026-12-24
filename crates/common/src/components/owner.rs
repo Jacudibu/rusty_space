@@ -17,6 +17,13 @@ pub struct LocalPlayerFaction {
     pub faction_id: PersistentFactionId,
 }
 
+impl LocalPlayerFaction {
+    /// Whether the local player is allowed to issue commands to entities with this owner.
+    pub fn owns(&self, owner: &Owner) -> bool {
+        owner.faction_id == self.faction_id
+    }
+}
+
 /// A Faction is a grouping of multiple players or AIs, sharing ownership and control over entities.
 #[derive(Component)]
 pub struct Faction {

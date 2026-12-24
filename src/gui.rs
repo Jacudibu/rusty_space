@@ -645,6 +645,7 @@ fn list_selection_details(
                     }
 
                     build_order_params.draw(ui, &item, &construction_sites, &constructable_modules);
+                    let is_ours = build_order_params.is_ours(&item);
 
                     if let Some(task_queue) = item.task_queue {
                         ui.heading("Tasks");
@@ -662,6 +663,7 @@ fn list_selection_details(
                                     ui,
                                     task,
                                     item.entity,
+                                    is_ours,
                                     TaskListElementKind::ActiveTask,
                                     &mut cancellation_writers,
                                 );
@@ -673,6 +675,7 @@ fn list_selection_details(
                                         ui,
                                         task,
                                         item.entity,
+                                        is_ours,
                                         TaskListElementKind::QueueElement { index },
                                         &mut cancellation_writers,
                                     );
@@ -681,7 +684,7 @@ fn list_selection_details(
                         }
                     }
 
-                    if item.ship.is_some() && build_order_params.is_ours(&item) {
+                    if item.ship.is_some() && is_ours {
                         ui.separator();
                         // The button is inside a menu, so nobody will press it by accident.
                         ui.menu_button("Self-Destruct", |ui| {
@@ -723,8 +726,7 @@ struct BuildOrderParams<'w> {
 
 impl BuildOrderParams<'_> {
     fn is_ours(&self, item: &SelectableComponentsItem) -> bool {
-        item.owner
-            .is_some_and(|x| x.faction_id == self.player_faction.faction_id)
+        item.owner.is_some_and(|x| self.player_faction.owns(x))
     }
 
     fn draw(
@@ -798,6 +800,7 @@ fn print_task_list_element(
     ui: &mut Ui,
     task: &TaskKind,
     entity: Entity,
+    is_ours: bool,
     task_list_element_kind: TaskListElementKind,
     cancellation_writers: &mut TaskCancellationWriters,
 ) {
@@ -857,6 +860,10 @@ fn print_task_list_element(
                 format!("Constructing {}", get_name(names, data.target))
             }
         });
+
+        if !is_ours {
+            return;
+        }
 
         match task_list_element_kind {
             TaskListElementKind::ActiveTask => {
