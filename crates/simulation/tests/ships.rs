@@ -8,12 +8,14 @@ use common::commands::TaskInsertionMode;
 use common::components::celestials::GasGiant;
 use common::components::interaction_queue::{InteractionQueue, InteractionQueueResult};
 use common::components::production_facility::ProductionFacility;
+use common::components::ship_velocity::ShipVelocity;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    Asteroid, ConstructionSite, DockingBay, InSector, IsDocked, SectorContents, Ship,
+    Asteroid, ConstructionSite, DockingBay, InSector, IsDocked, Rotation, SectorContents, Ship,
     SimulationScale, Station,
 };
+use common::constants;
 use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
@@ -21,8 +23,12 @@ use common::session_data::ship_configs::{
 };
 use common::types::celestial_mass::{CelestialMass, SolarMass};
 use common::types::entity_wrappers::TypedEntity;
+use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::PersistentFactionId;
-use common::types::ship_tasks::{Construct, DockAtEntity, ExchangeWares, HarvestGas, MineAsteroid};
+use common::types::sector_position::SectorPosition;
+use common::types::ship_tasks::{
+    Construct, DockAtEntity, ExchangeWares, HarvestGas, MineAsteroid, MoveToSector,
+};
 use economy::ExchangeWareData;
 use economy::{BuyOrders, TradeOrder};
 use game_data::{
@@ -559,5 +565,129 @@ fn destroyed_ships_do_not_leave_anything_behind() {
                 bay.try_dock(ship)
             );
         }
+    }
+}
+
+/// How close ships are able to get to the border.
+fn distance_to_border(app: &App, ship: Entity) -> f32 {
+    let map_layout = MapLayout::default();
+    let position = position_of(app, ship).local_position;
+    assert!(map_layout.is_within_sector(position), "{position}");
+    map_layout
+        .closest_position_within_sector(position)
+        .distance(position)
+}
+
+fn set_velocity(app: &mut App, ship: Entity, velocity: f32) {
+    let mut ship = app.world_mut().entity_mut(ship);
+    ship.get_mut::<ShipVelocity>().unwrap().forward = velocity;
+}
+
+#[test]
+fn ships_stop_at_the_border_of_their_sector() {
+    let mut app = create_universe(MOCK_TRANSPORT_SHIP_CONFIG_ID, 36).build();
+    let ships: Vec<_> = (0..36)
+        .map(|i| find_by_name(&mut app, &format!("Ship {i}")))
+        .collect();
+    let sector = sector_of(&app, ships[0]);
+    for (i, ship) in ships.iter().enumerate() {
+        let mut ship = app.world_mut().entity_mut(*ship);
+        let mut rotation = ship.get_mut::<Rotation>().unwrap();
+        rotation.rotate((i as f32 * 10.0).to_radians());
+        let direction = rotation.forward();
+        ship.get_mut::<SectorPosition>().unwrap().local_position = direction * 470.0;
+    }
+
+    // That's fast enough to end up far outside before their engines are able to stop them
+    for ship in &ships {
+        set_velocity(&mut app, *ship, 100.0);
+    }
+    for _ in 0..100 {
+        app.update();
+        for ship in &ships {
+            let is_at_border = distance_to_border(&app, *ship) < 0.01;
+            let velocity = get::<ShipVelocity>(&app, *ship).forward;
+            assert!(!is_at_border || velocity == 0.0, "{velocity}");
+        }
+    }
+    for ship in &ships {
+        let distance = distance_to_border(&app, *ship);
+        assert!(distance < 1.0, "{distance}");
+        assert_eq!(0.0, get::<ShipVelocity>(&app, *ship).forward);
+    }
+
+    // They are still able to turn around and fly away
+    for ship in &ships {
+        let task = move_to(sector, Vec2::ZERO);
+        command(&mut app, *ship, task, TaskInsertionMode::Append);
+    }
+    app.update();
+    run_until(&mut app, 1000, "everyone to come back", |app| {
+        ships.iter().all(|x| is_idle(app, *x))
+    });
+    for ship in &ships {
+        assert!(position_of(&app, *ship).local_position.length() < 10.0);
+    }
+}
+
+/// Nobody slows down on their way to a gate, so there might not be enough space to stop in front of the border.
+#[test]
+fn ships_do_not_leave_their_sector_if_they_are_not_allowed_to_use_the_gate() {
+    let mut universe = create_test_app();
+    universe.sectors.add(LEFT_SECTOR);
+    universe.sectors.add(RIGHT_SECTOR);
+    universe
+        .gate_pairs
+        .add(left(450.0, 0.0), right(-450.0, 0.0));
+    universe.add_ship(
+        MOCK_TRANSPORT_SHIP_CONFIG_ID,
+        left(0.0, 0.0),
+        "Ship",
+        ShipBehaviorSaveData::HoldPosition,
+    );
+    let mut app = universe.build();
+    let ship = find_by_name(&mut app, "Ship");
+
+    let task = MoveToSector {
+        sector: find_sector(&mut app, RIGHT_SECTOR).into(),
+    };
+    command(&mut app, ship, task, TaskInsertionMode::Append);
+    run_until(&mut app, 1000, "the ship to arrive at the gate", |app| {
+        position_of(app, ship).local_position.x > 420.0
+    });
+
+    let task = task_id(&app, ship, 0).unwrap();
+    app.world_mut().write_message(CancelTaskCommand {
+        entity: ship.into(),
+        task,
+    });
+    for _ in 0..100 {
+        app.update();
+        distance_to_border(&app, ship);
+    }
+    assert!(is_idle(&app, ship));
+    assert!(distance_to_border(&app, ship) < 1.0);
+}
+
+/// Everything that's a valid target has to be reachable.
+#[test]
+fn ships_are_able_to_reach_the_border() {
+    let mut app = create_universe(MOCK_TRANSPORT_SHIP_CONFIG_ID, 1).build();
+    let ship = find_by_name(&mut app, "Ship 0");
+    let sector = sector_of(&app, ship);
+
+    for angle in [0, 30, 75, 90, 180, 200, 270, 310] {
+        let direction = Vec2::from_angle((angle as f32).to_radians());
+        let far_away = direction * constants::SECTOR_SIZE * 2.0;
+        let target = MapLayout::default().closest_position_within_sector(far_away);
+
+        let task = move_to(sector, target);
+        command(&mut app, ship, task, TaskInsertionMode::Append);
+        app.update();
+        run_until(&mut app, 1000, "the ship to arrive", |app| {
+            distance_to_border(app, ship);
+            is_idle(app, ship)
+        });
+        assert!(position_of(&app, ship).local_position.distance(target) < 10.0);
     }
 }
