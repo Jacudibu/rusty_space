@@ -4905,7 +4905,6 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "common",
- "game_data",
  "hexx",
  "persistence",
  "player_commands",
