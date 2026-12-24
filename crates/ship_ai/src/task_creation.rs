@@ -105,7 +105,7 @@ impl TaskCreator<'_, '_> {
                         .state_after_tasks(ship, queue.active_task().into_iter())
                 }?;
 
-                let mut plan = TaskPlan::new(&self.planner, ship, state);
+                let mut plan = TaskPlan::new(&self.planner, ship, state).followed_by(&queue.queue);
                 command.task.create_tasks(&mut plan, &mut self.params)?;
 
                 if interrupts_active_task && let Some(active_task) = queue.take_active_task() {
