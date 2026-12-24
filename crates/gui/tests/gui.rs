@@ -7,8 +7,8 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input::{ButtonState, InputPlugin};
 use bevy::mesh::Mesh;
 use bevy::prelude::{
-    App, Color, Entity, IntoScheduleConfigs, KeyCode, Last, MessageReader, NextState, PostUpdate,
-    Query, ResMut, Resource, Vec2, Window,
+    App, Color, Entity, IntoScheduleConfigs, KeyCode, Last, MessageReader, Name, NextState,
+    PostUpdate, Query, ResMut, Resource, State, Vec2, Window,
 };
 use bevy::shader::Shader;
 use bevy::window::{WindowPlugin, WindowResolution};
@@ -28,9 +28,11 @@ use persistence::data::ShipBehaviorSaveData;
 use player_commands::{IssuedPlayerCommand, PlayerCommand};
 use player_input::{ConstructionMode, EntityIsSelected, PlannedStation, PlayerInputPlugin};
 use std::path::PathBuf;
+use std::time::Duration;
 use test_utils::helpers::*;
 use test_utils::test_app::TestApp;
-use universe_saver::UniverseSaverPlugin;
+use universe_loader::{LoadingBudget, LoadingState, load_universe};
+use universe_saver::{UniverseSaverPlugin, create_snapshot};
 
 /// All text that's visible right now, and where it is.
 #[derive(Resource, Default)]
@@ -100,11 +102,14 @@ fn create_app() -> App {
             app.add_message::<IssuedPlayerCommand>();
             app.insert_resource(LocalPlayerFaction { faction_id: player });
             for faction_id in [player, someone_else] {
-                let faction = app.world_mut().spawn(Faction {
-                    faction_id,
-                    players: Vec::new(),
-                    faction_color: Color::WHITE,
-                });
+                let faction = app.world_mut().spawn((
+                    Name::new("Some faction"),
+                    Faction {
+                        faction_id,
+                        players: Vec::new(),
+                        faction_color: Color::WHITE,
+                    },
+                ));
                 let faction = faction.id().into();
                 app.world_mut()
                     .resource_mut::<FactionIdMap>()
@@ -202,6 +207,34 @@ fn nothing_is_displayed_without_a_reason() {
     let mut app = create_app();
     run_ticks(&mut app, 5);
     assert_eq!(vec!["Save (F5)", "Load (F9)"], visible_text(&app));
+}
+
+#[test]
+fn loading_screen_is_visible_until_everything_is_loaded() {
+    let mut app = create_app();
+    let data = create_snapshot(app.world_mut());
+    // Loads a single thing per frame
+    app.insert_resource(LoadingBudget(Duration::ZERO));
+    load_universe(app.world_mut(), data);
+
+    let mut progress = Vec::new();
+    app.update();
+    while app.world().contains_resource::<State<LoadingState>>() {
+        assert!(is_visible(&app, "Rusty Space"));
+        assert!(!is_visible(&app, "Save (F5)"));
+        let percentage = visible_text(&app)
+            .iter()
+            .find_map(|x| x.strip_suffix('%'))
+            .map(|x| x.parse::<u32>().unwrap());
+        progress.push(percentage.unwrap());
+        app.update();
+    }
+    progress.dedup();
+    // A sector, two stations and two ships
+    assert_eq!(vec![0, 20, 40, 60, 80, 100], progress);
+
+    assert!(!is_visible(&app, "Rusty Space"));
+    assert!(is_visible(&app, "Save (F5)"));
 }
 
 #[test]

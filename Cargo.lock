@@ -3236,6 +3236,7 @@ dependencies = [
  "economy",
  "game_data",
  "graphics",
+ "hexx",
  "persistence",
  "player_commands",
  "player_input",

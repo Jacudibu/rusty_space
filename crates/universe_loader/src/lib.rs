@@ -61,6 +61,7 @@ impl Plugin for UniverseLoadingPlugin {
     fn build(&self, app: &mut App) {
         app.add_sub_state::<LoadingState>();
         app.init_resource::<LoadingBudget>();
+        app.init_resource::<LoadingProgress>();
         app.add_systems(
             Update,
             (
@@ -85,14 +86,21 @@ impl Plugin for UniverseLoadingPlugin {
     }
 }
 
-/// Counts how many objects need to be loaded in total in order to calculate progress.
-/// Only exists whilst loading.
-#[derive(Resource)]
-pub struct LoadingCounts {
-    pub sector_count: usize,
-    pub gate_count: usize,
-    pub station_count: usize,
-    pub ship_count: usize,
+/// How much of the current universe has been spawned so far.
+#[derive(Resource, Default)]
+pub struct LoadingProgress {
+    spawned: usize,
+    total: usize,
+}
+
+impl LoadingProgress {
+    /// Goes from 0.0 to 1.0.
+    pub fn fraction(&self) -> f32 {
+        if self.total == 0 {
+            return 1.0;
+        }
+        self.spawned as f32 / self.total as f32
+    }
 }
 
 /// The first step during loading. This is where we initialize our resources.
@@ -115,11 +123,9 @@ fn init(
 
     commands.insert_resource(PendingReferences::default());
 
-    commands.insert_resource(LoadingCounts {
-        sector_count: sectors.data.len(),
-        gate_count: gates.data.len(),
-        station_count: stations.data.len(),
-        ship_count: ships.data.len(),
+    commands.insert_resource(LoadingProgress {
+        spawned: 0,
+        total: sectors.data.len() + gates.data.len() + stations.data.len() + ships.data.len(),
     });
 
     next_state.set(state.next());
@@ -128,7 +134,6 @@ fn init(
 /// The final step during loading.
 /// We are cleaning up any temporary data that's been constructed during the loading process here.
 fn done(mut commands: Commands, mut next_state: ResMut<NextState<ApplicationState>>) {
-    commands.remove_resource::<LoadingCounts>();
     commands.remove_resource::<PendingReferences>();
 
     commands.remove_resource::<SaveDataCollection<SectorSaveData>>();

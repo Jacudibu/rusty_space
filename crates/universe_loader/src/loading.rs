@@ -1,5 +1,5 @@
-use crate::LoadingState;
 use crate::references::{PendingReferences, PendingShip, PendingTrades};
+use crate::{LoadingProgress, LoadingState};
 use bevy::ecs::system::SystemParam;
 use bevy::platform::time::Instant;
 use bevy::prelude::{
@@ -61,6 +61,7 @@ pub(crate) fn spawn_all<T: Send + Sync + 'static, M: 'static>(
         while let Some(next) = world.resource_mut::<SaveDataCollection<T>>().data.pop() {
             // Most of the work happens when the commands of the system are applied, which is part of this call.
             world.run_system_cached_with(spawn, next)?;
+            world.resource_mut::<LoadingProgress>().spawned += 1;
             if started_at.elapsed() >= budget {
                 return Ok(());
             }
