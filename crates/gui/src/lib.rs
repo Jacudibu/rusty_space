@@ -1,25 +1,60 @@
-//! All windows and panels of the game.
+//! All windows of the game.
 
-mod gui;
+mod build_order;
+mod icons;
+mod input;
 mod loading_window;
 mod save_menu;
+mod scroll_area;
+mod sector_info;
+mod selection;
 mod station_planner;
 
 pub use save_menu::QuicksavePath;
 
-use bevy::app::{App, Plugin};
-use bevy_egui::EguiPlugin;
+use bevy::app::{App, Plugin, Startup};
+use bevy::camera::visibility::RenderLayers;
+use bevy::prelude::{Camera, Camera2d, Commands, IntoScheduleConfigs, ResMut};
+use bevy_egui::egui::Shadow;
+use bevy_egui::{EguiContexts, EguiGlobalSettings, EguiPlugin, PrimaryEguiContext};
+use common::constants::BevyResult;
 
 /// Displays what's going on in the universe, and lets the player change it.
 pub struct GuiPlugin;
 impl Plugin for GuiPlugin {
     fn build(&self, app: &mut App) {
+        app.add_plugins(EguiPlugin::default());
+        app.add_systems(Startup, (spawn_egui_camera, set_style).chain());
         app.add_plugins((
-            EguiPlugin::default(),
-            gui::GUIPlugin,
+            icons::IconPlugin,
+            input::InputPlugin,
             loading_window::LoadingWindowPlugin,
             save_menu::SaveMenuPlugin,
+            sector_info::SectorInfoPlugin,
+            selection::SelectionPlugin,
             station_planner::StationPlannerPlugin,
         ));
     }
+}
+
+fn spawn_egui_camera(mut commands: Commands, mut egui_global_settings: ResMut<EguiGlobalSettings>) {
+    egui_global_settings.auto_create_primary_context = false;
+
+    commands.spawn((
+        PrimaryEguiContext,
+        Camera2d,
+        // Setting RenderLayers to none makes sure we won't render anything apart from the UI.
+        RenderLayers::none(),
+        Camera {
+            order: 999,
+            ..Default::default()
+        },
+    ));
+}
+
+fn set_style(mut contexts: EguiContexts) -> BevyResult {
+    contexts
+        .ctx_mut()?
+        .all_styles_mut(|style| style.visuals.window_shadow = Shadow::NONE);
+    Ok(())
 }

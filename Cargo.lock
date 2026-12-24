@@ -3265,6 +3265,7 @@ dependencies = [
  "player_commands",
  "player_input",
  "ship_ai",
+ "test_utils",
  "universe_loader",
  "universe_saver",
 ]

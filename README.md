@@ -35,18 +35,19 @@ flowchart BT
     player_commands --> ship_ai
     player_input --> player_commands
     graphics --> player_input
+    gui --> graphics
+    gui --> universe_saver
 
     main --> universe_builder
-    main --> universe_saver
     main --> simulation
     main --> ship_ai
-    main --> graphics
+    main --> gui
 ```
 
 There is also `test_utils` which uses `universe_builder` to help build a `TestApp` which may be used by any crates' test dependencies.
 
-`main` mostly contains stuff that's still WIP and has not reached a size to warrant a separate crate yet. GUI for example is a big, unfinished, work in progress nightmare right now. :)
-Ideally, one day it will just construct the bevy App through plugins.
+`main` only constructs the bevy App through plugins, and fills it with a test universe.
+`gui` is still a big, unfinished, work in progress nightmare right now. :)
 
 Have a look at the readme files in the individual crate subfolders for more details.
 

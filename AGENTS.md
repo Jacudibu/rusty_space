@@ -36,8 +36,9 @@ Every crate has a README. Read it before you change something in there.
 | `crates/player_commands` | `PlayerCommand`: everything a player can do to the universe |
 | `crates/player_input` | Camera, selection, right clicks, placing stations |
 | `crates/graphics` | Sprites, SVG files, colors, gizmos, interpolation. Only reads the simulation |
+| `crates/gui` | All windows, icons, saving and loading with a key |
 | `crates/test_utils` | `TestApp` and helpers for tests |
-| `src` | UI, command line |
+| `src` | Puts everything together, command line, test universe |
 | `assets/sprites` | SVG files, see the README in there |
 
 Files in `docs/design` and `docs/technical/asset_structure.md` describe ideas, not the current state. If they disagree with the code, the code is right.
@@ -57,7 +58,7 @@ Files in `docs/design` and `docs/technical/asset_structure.md` describe ideas, n
 6. `InSector<Ship>` only exists to find out who is inside a sector, Bevy keeps `SectorContents<Ship>` up to date. The same goes for stations, gates, asteroids and celestials. Whoever changes the sector of something has to change both components. Right now, gates are the only ones who do that.
 7. A ship isn't in any sector while it is inside a gate, so `InSector` is missing. Its `SectorPosition` is already relative to the sector it's going to.
 8. `SimulationTransform` and `Transform` are only for drawing. They belong to `graphics`, use global coordinates, and lag behind on purpose.
-9. Simulation crates must not depend on `graphics`, `player_input` or `bevy_egui`.
+9. Simulation crates must not depend on `graphics`, `gui`, `player_input` or `bevy_egui`.
 
 ## Commands and events
 
@@ -79,7 +80,7 @@ Files in `docs/design` and `docs/technical/asset_structure.md` describe ideas, n
 
 1. Struct in `common/src/types/ship_tasks.rs`, variant in `common/src/components/task_kind.rs`
 2. `TaskLifecycle` in `ship_ai/src/tasks/`. Don't forget `create_tasks` if the task can be requested with a command, nothing reminds you of it.
-3. Follow the compiler: save data in `persistence`, conversions in `universe_saver/src/snapshot.rs` and `universe_loader/src/tasks.rs`, gizmo, UI text and icon
+3. Follow the compiler: save data in `persistence`, conversions in `universe_saver/src/snapshot.rs` and `universe_loader/src/tasks.rs`, gizmo in `graphics`, text and icon in `gui`
 4. `add_all_event_writers_for_tests` in `test_utils`
 5. Add it to `universe_saver/tests/round_trip.rs`, and increase `SAVE_FILE_VERSION`
 6. Tests: the normal case, cancelled while active, cancelled in the queue, target destroyed, not enough goods or space
@@ -102,7 +103,7 @@ Spawn the entity without a sprite. A system in `graphics` looks for `Added<YourC
 - Start with `TestApp` and the helpers in `test_utils::helpers`: `find_by_name`, `command`, `give`, `run_ticks`, `run_until`, `stored`, `is_idle`.
 - `with_one_tick_per_update()` makes one `app.update()` one tick.
 - `copies_of_a_universe_stay_the_same` in `round_trip.rs` finds differences between two copies of a save. Add new features to its universes.
-- Test what a player would notice, not which function was called.
+- Test what a player would notice, not which function was called. `crates/gui/tests/gui.rs` reads the text inside of windows and clicks on buttons, `crates/graphics/tests/graphics.rs` checks sprites and lines. Neither of them needs a screen.
 - Values from data files can be wrong. Return an error that names the file and the id, don't `unwrap`.
 - Old save files don't have to work until the game data has settled.
 

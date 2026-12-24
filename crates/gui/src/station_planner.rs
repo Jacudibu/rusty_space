@@ -1,19 +1,13 @@
-use crate::gui::create_scroll_area;
+use crate::build_order::{draw_build_order_editor, draw_expected_result};
+use crate::scroll_area::create_scroll_area;
 use bevy::prelude::{App, IntoScheduleConfigs, Plugin, ResMut, in_state};
-use bevy_egui::egui::{Align2, Color32, Ui};
+use bevy_egui::egui::{Align2, Ui};
 use bevy_egui::{EguiContexts, EguiPrimaryContextPass, egui};
-use common::commands::BuildOrderChange;
 use common::components::StationExtensions;
-use common::components::production_facility::ProductionFacility;
-use common::components::shipyard::Shipyard;
 use common::constants::BevyResult;
 use common::stock_planner::StockPlanner;
-use economy::StockUsage;
 use game_data::{ConstructableModuleId, ConstructableModules, ItemManifest};
 use player_input::{ConstructionMode, PlannedStation};
-use std::ops::Not;
-
-const WARNING_COLOR: Color32 = Color32::ORANGE;
 
 /// Provides a UI to choose the modules of new stations.
 pub struct StationPlannerPlugin;
@@ -79,52 +73,6 @@ fn draw_station_planner(
     Ok(())
 }
 
-/// Lists all the modules which are going to be built, and those which could be added.
-///
-/// # Returns
-/// The change requested by the user, if there is any.
-#[must_use]
-pub fn draw_build_order_editor(
-    ui: &mut Ui,
-    modules: &ConstructableModules,
-    build_order: &[ConstructableModuleId],
-    modules_in_progress: usize,
-) -> Option<BuildOrderChange> {
-    let mut result = None;
-
-    ui.strong("Build Order");
-    for (index, module) in build_order.iter().enumerate() {
-        ui.push_id(("build_order", index), |ui| {
-            ui.horizontal(|ui| {
-                let is_in_progress = index < modules_in_progress;
-                let can_be_moved = index > modules_in_progress;
-                if ui
-                    .add_enabled(can_be_moved, egui::Button::new("⬆").small())
-                    .clicked()
-                {
-                    result = Some(BuildOrderChange::MoveForward(index));
-                }
-                if ui
-                    .add_enabled(is_in_progress.not(), egui::Button::new("x").small())
-                    .clicked()
-                {
-                    result = Some(BuildOrderChange::Remove(index));
-                }
-                ui.label(format!("{}. {}", index + 1, modules.name(module)));
-            });
-        });
-    }
-
-    ui.strong("Available Modules");
-    for (id, name) in modules.all() {
-        if ui.small_button(format!("+ {name}")).clicked() {
-            result = Some(BuildOrderChange::Add(id));
-        }
-    }
-
-    result
-}
-
 fn draw_required_materials(
     ui: &mut Ui,
     modules: &ConstructableModules,
@@ -134,46 +82,5 @@ fn draw_required_materials(
     ui.strong("Required Materials");
     for (item, amount) in modules.required_materials(build_order) {
         ui.label(format!("{amount} x {}", items[item].name));
-    }
-}
-
-/// Describes what the station is going to be capable of once all planned modules have been built.
-pub fn draw_expected_result(
-    ui: &mut Ui,
-    stock_planner: &StockPlanner,
-    modules: &ConstructableModules,
-    production: Option<&ProductionFacility>,
-    shipyard: Option<&Shipyard>,
-    extensions: &StationExtensions,
-    build_order: &[ConstructableModuleId],
-) {
-    ui.strong("Once everything is built");
-
-    let extensions = extensions.clone().with_modules(build_order);
-    match extensions.storage_capacity(modules) {
-        0 => ui.colored_label(
-            WARNING_COLOR,
-            "No storage, so it can't produce or trade anything",
-        ),
-        capacity => ui.label(format!("Storage: {capacity}")),
-    };
-    match extensions.docking_capacity(modules) {
-        None => ui.colored_label(WARNING_COLOR, "No docking bay, so ships can't trade here"),
-        Some(docking) => ui.label(format!(
-            "Docking: {} ships, {} at once",
-            docking.ships, docking.simultaneous_interactions
-        )),
-    };
-
-    let plan = stock_planner.create_plan(production, shipyard, build_order);
-    for (item, usage) in plan.items() {
-        let description = match usage {
-            StockUsage::Buy => "Buys",
-            StockUsage::BuyMissing => "Buys additional",
-            StockUsage::Sell => "Sells",
-            StockUsage::SellSurplus => "Sells surplus",
-            StockUsage::Internal => "Produces its own",
-        };
-        ui.label(format!("{description} {}", stock_planner.items[item].name));
     }
 }
