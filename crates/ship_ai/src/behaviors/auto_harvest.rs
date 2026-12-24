@@ -1,29 +1,28 @@
-use crate::behaviors::auto_mine;
+use crate::utility::assignments::Assignments;
 use crate::utility::broker::Broker;
 use crate::utility::idle_ships::IdleShips;
-use bevy::prelude::{MessageWriter, Query};
+use bevy::prelude::{Entity, MessageWriter, Query};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
-use common::components::SectorContents;
 use common::components::celestials::{Celestial, GasGiant};
-use common::simulation_transform::SimulationTransform;
-use common::types::auto_mine_state;
-use common::types::entity_wrappers::SectorEntity;
+use common::components::interaction_queue::InteractionQueue;
+use common::components::task_kind::TaskKind;
+use common::components::{Engine, GasHarvester};
+use common::types::auto_mine_state::AutoMineState;
+use common::types::entity_wrappers::CelestialEntity;
 use common::types::ship_behaviors::AutoHarvestBehavior;
-use common::types::ship_tasks::{HarvestGas, MoveToSector};
+use common::types::ship_tasks::HarvestGas;
 use game_data::ItemId;
-use pathfinding::GateNetwork;
+use pathfinding::{Distances, Location};
 
-#[allow(clippy::too_many_arguments)]
 pub fn handle_idle_ships(
     mut ships: IdleShips<AutoHarvestBehavior>,
-    sector_contents: Query<&SectorContents<Celestial>>,
-    gate_network: GateNetwork,
-    all_gas_giants: Query<(&Celestial, &GasGiant)>,
-    all_transforms: Query<&SimulationTransform>,
+    all_gas_giants: Query<(Entity, &Celestial, &GasGiant, &InteractionQueue)>,
+    equipment: Query<(&GasHarvester, &Engine)>,
     mut broker: Broker,
     mut task_writer: MessageWriter<InsertTaskIntoQueueCommand>,
 ) {
     let mut market = None;
+    let mut harvesters = None;
 
     for mut ship in ships.take_due() {
         let ship_inventory = broker.inventories().inventories.get(ship.entity).unwrap();
@@ -38,56 +37,40 @@ pub fn handle_idle_ships(
             .flip_task_depending_on_inventory(used_space, remaining_space);
 
         match ship.behavior.state {
-            auto_mine_state::AutoMineState::Mining => {
-                if let Ok(contents) = sector_contents.get(ship.in_sector.sector().into()) {
-                    let ship_pos = all_transforms.get(ship.entity).unwrap().translation;
-
-                    if let Some((closest_planet, _)) = contents
-                        .iter()
-                        .filter_map(|planet| {
-                            Some((planet, all_gas_giants.get(planet.into()).ok()?))
-                        })
-                        .filter(|(_, (_, x))| x.resources.contains(&ship.behavior.harvested_gas))
-                        .min_by_key(|(planet, (celestial, _))| {
-                            let distance = auto_mine::entity_distance_to_ship_squared(
-                                &all_transforms,
-                                ship_pos,
-                                *planet,
-                            );
-                            (distance, celestial.id)
-                        })
-                    {
-                        task_writer.write(InsertTaskIntoQueueCommand {
-                            entity: ship.entity,
-                            task: HarvestGas::new(closest_planet, ship.behavior.harvested_gas)
-                                .into(),
-                            insertion_mode: TaskInsertionMode::Append,
-                        });
-                        continue;
-                    }
-                }
-
-                // No planets available in current sector, go somewhere else!
-                let Some(target_sector) = find_nearby_sector_with_gas_giants(
-                    &all_gas_giants,
-                    &sector_contents,
-                    &gate_network,
-                    ship.in_sector.sector(),
-                    &ship.behavior.harvested_gas,
+            AutoMineState::Mining => {
+                let (Ok((harvester, engine)), Some(location)) = (
+                    equipment.get(ship.entity),
+                    broker.distances.location_of(ship.entity),
                 ) else {
                     continue;
                 };
 
+                // Everyone else is probably using a similar ship, so that's also how long we'd have to wait for them.
+                let seconds_to_fill_up =
+                    remaining_space as f32 / harvester.amount_per_second as f32;
+                let harvesting_cost = (seconds_to_fill_up * engine.max_speed) as u32;
+
+                let gas = ship.behavior.harvested_gas;
+                let harvesters = harvesters.get_or_insert_with(|| count_harvesters(&broker));
+                let Some(gas_giant) = find_gas_giant(
+                    location,
+                    gas,
+                    harvesting_cost,
+                    &all_gas_giants,
+                    harvesters,
+                    &mut broker.distances,
+                ) else {
+                    continue;
+                };
+
+                harvesters.add(gas_giant, 1);
                 task_writer.write(InsertTaskIntoQueueCommand {
                     entity: ship.entity,
-                    task: MoveToSector {
-                        sector: target_sector,
-                    }
-                    .into(),
+                    task: HarvestGas::new(gas_giant, gas).into(),
                     insertion_mode: TaskInsertionMode::Append,
                 });
             }
-            auto_mine_state::AutoMineState::Trading => {
+            AutoMineState::Trading => {
                 let market = market.get_or_insert_with(|| broker.create_market());
                 broker.sell_cargo(market, ship.entity);
             }
@@ -95,29 +78,172 @@ pub fn handle_idle_ships(
     }
 }
 
+/// How many ships are harvesting each of the gas giants, or on their way to do so.
 #[must_use]
-fn find_nearby_sector_with_gas_giants(
-    all_gas_giants: &Query<(&Celestial, &GasGiant)>,
-    sector_contents: &Query<&SectorContents<Celestial>>,
-    gate_network: &GateNetwork,
-    from: SectorEntity,
-    gas: &ItemId,
-) -> Option<SectorEntity> {
-    let nearby_sectors_with_asteroids =
-        pathfinding::surrounding_sector_search::surrounding_sector_search(
-            gate_network,
-            from,
-            1,
-            u8::MAX, // TODO: Should be limited
-            sector_contents,
-            |contents| {
-                contents.iter().any(|x| {
-                    all_gas_giants
-                        .get(x.into())
-                        .is_ok_and(|(_, x)| x.resources.contains(gas))
-                })
-            },
-        );
+fn count_harvesters(broker: &Broker) -> Assignments {
+    Assignments::from_tasks(broker.task_queues(), |_, task| match task {
+        TaskKind::HarvestGas { data } => Some((data.target.into(), 1)),
+        _ => None,
+    })
+}
 
-    nearby_sectors_with_asteroids.first().map(|x| x.sector)
+/// Close gas giants are preferred, but only a few ships are able to harvest them at the same time.
+/// Everyone else has to wait for them to finish, which might take longer than going somewhere else.
+///
+/// `harvesting_cost` is the distance a ship could have travelled in the time it takes to fill up its inventory.
+#[must_use]
+fn find_gas_giant(
+    location: Location,
+    gas: ItemId,
+    harvesting_cost: u32,
+    all_gas_giants: &Query<(Entity, &Celestial, &GasGiant, &InteractionQueue)>,
+    harvesters: &Assignments,
+    distances: &mut Distances,
+) -> Option<CelestialEntity> {
+    all_gas_giants
+        .iter()
+        .filter(|(_, _, gas_giant, _)| gas_giant.resources.contains(&gas))
+        .filter_map(|(entity, celestial, _, queue)| {
+            let distance = distances.between(location, distances.location_of(entity)?)?;
+            let rounds_to_wait = harvesters.get(entity) / queue.maximum_interactions();
+            let cost = distance.saturating_add(rounds_to_wait.saturating_mul(harvesting_cost));
+            Some(((cost, celestial.id), entity))
+        })
+        .min_by_key(|(key, _)| *key)
+        .map(|(_, entity)| entity.into())
+}
+
+#[cfg(test)]
+mod test {
+    use crate::test_helpers::*;
+    use bevy::prelude::{App, Entity, Vec2};
+    use common::components::celestials::Celestial;
+    use common::components::ship_behavior::ShipBehavior;
+    use common::components::task_kind::TaskKind;
+    use common::components::task_queue::TaskQueue;
+    use common::constants::SIMULTANEOUS_PLANET_INTERACTIONS;
+    use common::session_data::ship_configs::MOCK_HARVESTING_SHIP_CONFIG_ID;
+    use common::simulation_time::SimulationTimestamp;
+    use common::types::auto_mine_state::AutoMineState;
+    use common::types::ship_behaviors::AutoHarvestBehavior;
+    use game_data::{HYDROGEN_ITEM_ID as HYDROGEN, IRON_ORE_ITEM_ID, ItemId};
+    use hexx::Hex;
+    use persistence::data::CelestialKindSaveData;
+    use universe_builder::celestial_builder::SectorCelestialBuilder;
+
+    /// The amount of ships which are able to harvest the same gas giant at once.
+    const CAPACITY: usize = SIMULTANEOUS_PLANET_INTERACTIONS as usize;
+    const CLOSE: (Hex, f32, ItemId) = (LEFT_SECTOR, 100.0, HYDROGEN);
+    const FAR_AWAY: (Hex, f32, ItemId) = (LEFT_SECTOR, -400.0, HYDROGEN);
+    const OTHER_SECTOR: (Hex, f32, ItemId) = (RIGHT_SECTOR, 0.0, HYDROGEN);
+
+    /// Gas giants are described by their sector, their position and what's in there.
+    /// All ships start in the center of the left sector, and need a few seconds to fill up their inventory.
+    fn create_app<const SHIPS: usize>(gas_giants: &[(Hex, f32, ItemId)]) -> (App, [Entity; SHIPS]) {
+        let mut universe = create_test_app();
+        for sector in [LEFT_SECTOR, RIGHT_SECTOR] {
+            let builder = universe.sectors.add(sector);
+            for (_, y, gas) in gas_giants.iter().filter(|x| x.0 == sector) {
+                let kind = CelestialKindSaveData::GasGiant {
+                    resources: vec![*gas],
+                };
+                builder.with_celestial(SectorCelestialBuilder::new(kind, Vec2::new(0.0, *y)));
+            }
+        }
+        universe
+            .gate_pairs
+            .add(left(250.0, 0.0), right(-250.0, 0.0));
+
+        add_ships(&mut universe, MOCK_HARVESTING_SHIP_CONFIG_ID, SHIPS);
+        for ship in &mut universe.ships.data {
+            ship.position.local_position = Vec2::ZERO;
+        }
+
+        let mut app = universe.build();
+        let ships = find_ships(&mut app);
+        for ship in ships {
+            set_storage_space(&mut app, ship, HYDROGEN, 100);
+        }
+        (app, ships)
+    }
+
+    fn start_harvesting(app: &mut App, ships: &[Entity]) {
+        for ship in ships {
+            let behavior = AutoHarvestBehavior {
+                harvested_gas: HYDROGEN,
+                state: AutoMineState::Mining,
+            };
+            app.world_mut()
+                .entity_mut(*ship)
+                .insert(ShipBehavior::new(behavior, SimulationTimestamp::MIN));
+        }
+        app.update();
+    }
+
+    /// The amount of harvesters for each of the gas giants.
+    fn harvesters<const GAS_GIANTS: usize>(app: &mut App) -> [usize; GAS_GIANTS] {
+        let world = app.world_mut();
+        let mut gas_giants: Vec<_> = world
+            .query::<(Entity, &Celestial)>()
+            .iter(world)
+            .map(|(entity, x)| (x.id, entity))
+            .collect();
+        gas_giants.sort();
+
+        let targets: Vec<Entity> = world
+            .query::<&TaskQueue>()
+            .iter(world)
+            .flat_map(|x| x.iter())
+            .filter_map(|x| match x {
+                TaskKind::HarvestGas { data } => Some(data.target.into()),
+                _ => None,
+            })
+            .collect();
+        std::array::from_fn(|i| targets.iter().filter(|x| **x == gas_giants[i].1).count())
+    }
+
+    #[test]
+    fn harvesters_prefer_the_closest_gas_giant() {
+        let (mut app, ships) = create_app::<CAPACITY>(&[FAR_AWAY, CLOSE]);
+        start_harvesting(&mut app, &ships);
+        assert_eq!([0, CAPACITY], harvesters(&mut app));
+    }
+
+    #[test]
+    fn harvesters_look_for_another_gas_giant_before_they_wait_in_line() {
+        let (mut app, ships) = create_app::<{ 2 * CAPACITY }>(&[FAR_AWAY, CLOSE]);
+        start_harvesting(&mut app, &ships);
+        assert_eq!([CAPACITY, CAPACITY], harvesters(&mut app));
+    }
+
+    #[test]
+    fn harvesters_wait_in_line_if_everything_is_occupied() {
+        let (mut app, ships) = create_app::<{ 2 * CAPACITY + 1 }>(&[FAR_AWAY, CLOSE]);
+        start_harvesting(&mut app, &ships);
+        assert_eq!([CAPACITY, CAPACITY + 1], harvesters(&mut app));
+    }
+
+    #[test]
+    fn harvesters_that_are_already_on_their_way_are_taken_into_account() {
+        let (mut app, ships) = create_app::<{ CAPACITY + 1 }>(&[FAR_AWAY, CLOSE]);
+        start_harvesting(&mut app, &ships[1..]);
+        assert_eq!([0, CAPACITY], harvesters(&mut app));
+        start_harvesting(&mut app, &ships[..1]);
+        assert_eq!([1, CAPACITY], harvesters(&mut app));
+    }
+
+    #[test]
+    fn harvesters_go_to_other_sectors_if_there_is_nothing_in_their_own_one() {
+        let (mut app, ships) = create_app::<1>(&[OTHER_SECTOR]);
+        start_harvesting(&mut app, &ships);
+        assert_eq!([1], harvesters(&mut app));
+    }
+
+    #[test]
+    fn gas_giants_without_the_right_gas_are_ignored() {
+        let wrong_gas = (LEFT_SECTOR, 100.0, IRON_ORE_ITEM_ID);
+        let (mut app, ships) = create_app::<1>(&[wrong_gas, OTHER_SECTOR]);
+        start_harvesting(&mut app, &ships);
+        assert_eq!([0, 1], harvesters(&mut app));
+    }
 }
