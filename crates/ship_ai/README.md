@@ -18,6 +18,13 @@ All of this happens within the `SimulationSystems` sets (common), in this order:
 
 If something goes wrong along the way, all tasks of the affected ship are cancelled and its behavior decides what to do next.
 
+#### How ships pick their targets
+- Traders look for the highest profit per travel time (`Broker` and `Market`).
+- Builders share the work: Every ship that's already on its way makes a construction site less attractive for the others.
+- Miners look for the asteroid that yields the most ore per travel time, without the ore that other miners are about to take. If there's nothing left, they go to another sector.
+
+Ships decide one after another, sorted by their persistent id, and take everyone who came before them into account.
+
 #### Adding new ShipTasks
 1. Add a `NewTask` struct in (common) `ship_tasks`
 2. Add it to (common) `TaskKind`
