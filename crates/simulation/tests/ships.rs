@@ -503,30 +503,47 @@ fn docking_bays_are_empty_after_everyone_left() {
     assert!(get::<DockingBay>(&app, seller).docked().is_empty());
 }
 
-/// Ships are destroyed one after another, so that's going to happen during all steps of a trade run.
+/// Ships are destroyed one after another, and all steps of a trade run get interrupted at least once.
 #[test]
 fn destroyed_ships_do_not_leave_anything_behind() {
     const SHIPS: usize = 120;
     let mut app = create_universe(MOCK_TRANSPORT_SHIP_CONFIG_ID, SHIPS).build();
-    let ships: Vec<Entity> = (0..SHIPS)
+    let mut ships: Vec<Entity> = (0..SHIPS)
         .map(|i| find_by_name(&mut app, &format!("Ship {i}")))
         .collect();
     for ship in &ships {
         order_trade_run(&mut app, *ship, 1);
     }
 
-    // The first ships are always the first ones who get to dock, so they'd be gone before they are able to do so
     let mut interrupted_tasks = std::collections::HashSet::new();
-    for ship in ships.into_iter().rev() {
-        run_ticks(&mut app, 9);
-        if let Some(task) = active_task(&app, ship) {
+    let mut ticks = 0;
+    while !ships.is_empty() {
+        run_ticks(&mut app, 1);
+        ticks += 1;
+
+        // Some steps only take a single tick, so we need to watch out for them.
+        let does_something_new = |ship: &Entity| {
+            active_task(&app, *ship)
+                .is_some_and(|x| !interrupted_tasks.contains(&std::mem::discriminant(x)))
+        };
+        let destroyed = match ships.iter().position(does_something_new) {
+            Some(index) => ships.remove(index),
+            // The first ships are the first ones who get to dock, so they need to survive for a while
+            None if ticks % 9 == 0 => ships.pop().unwrap(),
+            None => continue,
+        };
+
+        if let Some(task) = active_task(&app, destroyed) {
             interrupted_tasks.insert(std::mem::discriminant(task));
         }
-        app.world_mut()
-            .write_message(DestroyShipMessage { ship: ship.into() });
+        app.world_mut().write_message(DestroyShipMessage {
+            ship: destroyed.into(),
+        });
     }
     run_ticks(&mut app, 2);
-    assert!(interrupted_tasks.len() >= 6, "{}", interrupted_tasks.len());
+
+    // Moving, requesting access, waiting for it, docking, exchanging wares, undocking and using a gate
+    assert_eq!(7, interrupted_tasks.len());
 
     assert_eq!(0, count::<IsShip>(&mut app));
     assert_eq!(0, total_planned(&mut app, IRON_ORE_ITEM_ID));
