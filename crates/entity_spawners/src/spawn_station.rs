@@ -1,3 +1,4 @@
+use crate::orbit::create_orbit;
 use bevy::log::error;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{Commands, Name, Query};
@@ -9,18 +10,18 @@ use common::components::{
     StationExtensions,
 };
 use common::constants;
+use common::simulation_time::SimulationTime;
 use common::stock_planner::StockPlanner;
-use common::types::celestial_mass::CelestialMass;
 use common::types::entity_id_map::{ConstructionSiteIdMap, StationIdMap};
 use common::types::entity_wrappers::{ConstructionSiteEntity, StationEntity};
 use common::types::persistent_entity_id::{
     PersistentConstructionSiteId, PersistentFactionId, PersistentStationId,
 };
-use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_position::SectorPosition;
 use economy::PriceSetting;
 use economy::{BuyOrderData, BuyOrders, Inventory, StockPlan};
 use game_data::{ConstructableModuleId, ConstructableModules, ItemId, ItemManifest};
+use persistence::data::OrbitSaveData;
 use std::ops::Not;
 
 /// Spawn Data for new Stations.
@@ -31,6 +32,8 @@ pub struct StationSpawnData {
     pub name: String,
     /// The position at which this station should be spawned
     pub sector_position: SectorPosition,
+    /// How it moves around the center of the sector, if there's anything to orbit around. Starts from its position if there's nothing specified.
+    pub orbit: Option<OrbitSaveData>,
     /// Unless we are loading a save file, new stations should always spawn with a construction site.
     pub construction_site: Option<ConstructionSiteSpawnData>,
     /// Determines how much this station is able to store, and how many ships can dock at it.
@@ -62,6 +65,7 @@ impl StationSpawnData {
             owner,
             sector_position,
             construction_site: construction_site.into(),
+            orbit: Default::default(),
             extensions: StationExtensions::default(),
             inventory: Default::default(),
             manual_trades: Default::default(),
@@ -212,9 +216,20 @@ pub fn spawn_station(
     construction_site_id_map: &mut ConstructionSiteIdMap,
     stock_planner: &StockPlanner,
     modules: &ConstructableModules,
+    simulation_time: &SimulationTime,
     data: StationSpawnData,
 ) -> StationEntity {
-    let sector_with_celestials = sectors.get(data.sector_position.sector.into()).ok();
+    let orbit = sectors
+        .get(data.sector_position.sector.into())
+        .ok()
+        .map(|celestials| {
+            create_orbit(
+                data.orbit,
+                data.sector_position.local_position,
+                &celestials.center_mass,
+                simulation_time,
+            )
+        });
 
     let has_manual_trades = data.manual_trades.is_some();
     let stock_plan = data.manual_trades.unwrap_or_else(|| {
@@ -241,7 +256,7 @@ pub fn spawn_station(
             &data.name,
             data.sector_position,
             entity.into(),
-            sector_with_celestials.map(|x| &x.center_mass),
+            orbit,
             construction_site,
         )
     });
@@ -280,13 +295,8 @@ pub fn spawn_station(
         entity_commands.insert(shipyard);
     }
 
-    if let Some(center_mass) = sector_with_celestials {
-        let polar_coordinates =
-            PolarCoordinates::from_cartesian(&data.sector_position.local_position);
-        entity_commands.insert(ConstantOrbit::new(
-            polar_coordinates,
-            &center_mass.center_mass,
-        ));
+    if let Some(orbit) = orbit {
+        entity_commands.insert(orbit);
     }
 
     entity_commands.insert((inventory, data.extensions));
@@ -307,7 +317,7 @@ pub fn spawn_construction_site(
     station_name: &str,
     sector_position: SectorPosition,
     station_entity: StationEntity,
-    center_mass: Option<&CelestialMass>,
+    station_orbit: Option<ConstantOrbit>,
     data: ConstructionSiteSpawnData,
 ) -> ConstructionSiteEntity {
     let construction_site = ConstructionSite {
@@ -339,11 +349,8 @@ pub fn spawn_construction_site(
         ))
         .id();
 
-    if let Some(center_mass) = center_mass {
-        let polar_coordinates = PolarCoordinates::from_cartesian(&sector_position.local_position);
-        commands
-            .entity(entity)
-            .insert(ConstantOrbit::new(polar_coordinates, center_mass));
+    if let Some(orbit) = station_orbit {
+        commands.entity(entity).insert(orbit);
     }
 
     let entity = ConstructionSiteEntity::from(entity);

@@ -1,4 +1,3 @@
-use crate::types::polar_coordinates::PolarCoordinates;
 use bevy::math::{VectorSpace, ops};
 use bevy::prelude::{Dir2, Resource, Vec2};
 
@@ -23,19 +22,17 @@ impl Default for PrecomputedOrbitDirections {
 }
 
 impl PrecomputedOrbitDirections {
-    /// Converts the given position represented in [PolarCoordinates] as a local position in Cartesian Coordinates.
-    pub fn convert_polar_to_local_cartesian(&self, pos: &PolarCoordinates) -> Vec2 {
-        let index = pos.angle as usize % 360;
-        let t = pos.angle - index as f32;
-
-        let next_index = if index + 1 >= 360 { 0 } else { index + 1 };
+    /// Returns the local position of something with the given distance to the center. The angle is in degrees.
+    pub fn local_position(&self, radius: f32, angle: f64) -> Vec2 {
+        let index = angle as usize % 360;
+        let t = angle.fract() as f32;
 
         let a = self.directions[index];
-        let b = self.directions[next_index];
+        let b = self.directions[(index + 1) % 360];
 
         Vec2 {
-            x: pos.radial_distance * a.x.lerp(b.x, t),
-            y: pos.radial_distance * a.y.lerp(b.y, t),
+            x: radius * a.x.lerp(b.x, t),
+            y: radius * a.y.lerp(b.y, t),
         }
     }
 }

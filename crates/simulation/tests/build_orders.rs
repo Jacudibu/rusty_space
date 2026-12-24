@@ -2,7 +2,7 @@
 
 mod helpers;
 
-use bevy::prelude::{App, Entity};
+use bevy::prelude::{App, Entity, Vec2};
 use common::commands::BuildOrderChange::{Add, MoveForward, Remove};
 use common::commands::TaskInsertionMode;
 use common::commands::{BuildOrderChange, ChangeBuildOrderCommand};
@@ -13,6 +13,7 @@ use common::components::{ConstructionSite, DockingBay, IsDocked, SectorContents,
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
+use common::types::celestial_mass::{CelestialMass, SolarMass};
 use common::types::entity_wrappers::TypedEntity;
 use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::ship_tasks::{AwaitingSignal, ExchangeWares};
@@ -23,7 +24,9 @@ use game_data::{
     REFINED_METALS_RECIPE_ID, SILICA_ITEM_ID, SILICA_PRODUCTION_MODULE_ID, STORAGE_MODULE_ID,
 };
 use helpers::*;
-use persistence::data::ShipBehaviorSaveData;
+use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
+use universe_builder::celestial_builder::SectorCelestialBuilder;
+use universe_builder::sector_builder::IndividualSectorBuilder;
 
 const METALS: ConstructableModuleId =
     ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_ID);
@@ -37,8 +40,15 @@ const DOCKING: ConstructableModuleId = ConstructableModuleId::DockingModule(DOCK
 
 /// Creates a station and a ship which builds everything on its own, for as long as there are materials.
 fn create_app(build_order: Vec<ConstructableModuleId>) -> (App, Entity) {
+    create_app_with(build_order, |_| {})
+}
+
+fn create_app_with(
+    build_order: Vec<ConstructableModuleId>,
+    change_sector: impl FnOnce(&mut IndividualSectorBuilder),
+) -> (App, Entity) {
     let mut universe = create_test_app();
-    universe.sectors.add(LEFT_SECTOR);
+    change_sector(universe.sectors.add(LEFT_SECTOR));
     let station = universe
         .stations
         .add(left(100.0, 50.0), "Station", PersistentFactionId::next())
@@ -124,6 +134,25 @@ fn finished_stations_can_be_expanded() {
         2,
         production.modules[&REFINED_METALS_PRODUCTION_MODULE_ID].amount
     );
+}
+
+#[test]
+fn construction_sites_move_along_with_their_station() {
+    let (mut app, station) = create_app_with(vec![], |sector| {
+        let star = SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
+            .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0)));
+        sector.with_celestial(star);
+    });
+    let start = position_of(&app, station);
+    run_ticks(&mut app, 100);
+    change(&mut app, station, &[Add(METALS)]);
+
+    for _ in 0..3 {
+        run_ticks(&mut app, 100);
+        let position = position_of(&app, station);
+        assert!(distance(&app, station, start) > 1.0);
+        assert_eq!(position, position_of(&app, site(&app, station).unwrap()));
+    }
 }
 
 #[test]

@@ -54,6 +54,7 @@ impl IndividualStationBuilder {
                 id: PersistentStationId::next(),
                 owner,
                 position,
+                orbit: None,
                 name: name.into(),
                 buy_orders: None,
                 sell_orders: None,

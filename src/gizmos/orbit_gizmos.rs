@@ -39,9 +39,9 @@ fn draw_orbit_circles(
         gizmos
             .circle_2d(
                 center,
-                orbit.polar_coordinates.radial_distance,
+                orbit.radius(),
                 constants::colors::ORBIT_PREVIEW_COLOR,
             )
-            .resolution(32 + (orbit.polar_coordinates.radial_distance / 5.0) as u32);
+            .resolution(32 + (orbit.radius() / 5.0) as u32);
     }
 }

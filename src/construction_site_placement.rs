@@ -275,7 +275,7 @@ fn update_target_position(
             orbiting_objects
                 .iter()
                 .filter(|(position, _)| position.sector == sector_entity)
-                .map(|(_, orbit)| orbit.polar_coordinates.radial_distance),
+                .map(|(_, orbit)| orbit.radius()),
             sector_pos.sector_position.local_position,
         );
         preview_target.gizmos.push(PreviewGizmos::PolarRadius {

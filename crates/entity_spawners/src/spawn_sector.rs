@@ -4,6 +4,7 @@ use bevy::prelude::{Commands, Name};
 use common::components::{
     Owner, RespawningAsteroidData, Sector, SectorWithAsteroids, SectorWithCelestials,
 };
+use common::simulation_time::SimulationTime;
 use common::types::entity_id_map::{AsteroidIdMap, CelestialIdMap};
 use common::types::entity_wrappers::SectorEntity;
 use common::types::persistent_entity_id::PersistentFactionId;
@@ -22,6 +23,7 @@ pub fn spawn_sector(
     celestial_id_map: &mut CelestialIdMap,
     asteroid_manifest: &AsteroidManifest,
     owner: Option<PersistentFactionId>,
+    simulation_time: &SimulationTime,
 ) -> SectorEntity {
     let mut entity_commands = commands.spawn((
         Name::new(format!("[{},{}]", coordinate.x, coordinate.y)),
@@ -85,6 +87,7 @@ pub fn spawn_sector(
                 celestial_data,
                 sector,
                 center_mass,
+                simulation_time,
             );
         }
 

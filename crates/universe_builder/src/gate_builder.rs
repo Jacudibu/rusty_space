@@ -13,8 +13,10 @@ impl GatePairBuilder {
         self.data.push(GatePairSaveData {
             from_id: PersistentGateId::next(),
             from_position: from,
+            from_orbit: None,
             to_id: PersistentGateId::next(),
             to_position: to,
+            to_orbit: None,
         });
         self.data.last_mut().unwrap()
     }
