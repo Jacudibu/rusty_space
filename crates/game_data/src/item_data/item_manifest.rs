@@ -4,7 +4,6 @@ use crate::item_data::raw_item::RawItemData;
 use crate::item_data::raw_item_manifest::RawItemManifest;
 use crate::loading::{DuplicateIdError, ManifestFile, collect_unique};
 use crate::{ItemData, ItemId};
-use bevy::asset::AssetServer;
 use bevy::prelude::World;
 use leafwing_manifest::identifier::Id;
 use leafwing_manifest::manifest::{Manifest, ManifestFormat};
@@ -25,10 +24,8 @@ impl Manifest for ItemManifest {
 
     fn from_raw_manifest(
         raw_manifest: Self::RawManifest,
-        world: &mut World,
+        _world: &mut World,
     ) -> Result<Self, Self::ConversionError> {
-        let asset_server = world.resource::<AssetServer>();
-
         let entries = raw_manifest.items.into_iter().map(|raw_item| {
             let id = ItemId::from_name(&raw_item.name);
 
@@ -36,7 +33,7 @@ impl Manifest for ItemManifest {
                 id,
                 name: raw_item.name,
                 price: PriceRange::new(raw_item.price_min, raw_item.price_max),
-                icon: asset_server.load(raw_item.icon),
+                icon: raw_item.icon,
                 size: raw_item.size,
             };
 

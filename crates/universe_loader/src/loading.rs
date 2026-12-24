@@ -19,7 +19,6 @@ use common::types::entity_id_map::{
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::PersistentEntityId;
 use common::types::sector_position::SectorPosition;
-use common::types::sprite_handles::SpriteHandles;
 use economy::StockPlan;
 use entity_spawners::spawn_gates::spawn_gate_pair;
 use entity_spawners::spawn_sector::spawn_sector;
@@ -35,7 +34,6 @@ use persistence::data::{
 #[derive(SystemParam)]
 pub(crate) struct SpawnAllSectorArgs<'w, 's> {
     commands: Commands<'w, 's>,
-    sprites: Res<'w, SpriteHandles>,
     map_layout: Res<'w, MapLayout>,
     asteroid_manifest: Res<'w, AsteroidManifest>,
     sector_id_map: ResMut<'w, SectorIdMap>,
@@ -63,7 +61,6 @@ pub(crate) fn spawn_all_sectors(
         &args.map_layout.hex_layout,
         next.coordinate,
         &next.features,
-        &args.sprites,
         &mut args.asteroid_id_map,
         &mut args.planet_id_map,
         &args.asteroid_manifest,
@@ -81,7 +78,6 @@ pub(crate) fn spawn_all_sectors(
 #[derive(SystemParam)]
 pub(crate) struct SpawnAllGatesArgs<'w, 's> {
     commands: Commands<'w, 's>,
-    sprites: Res<'w, SpriteHandles>,
     sectors: Query<'w, 's, (&'static mut Sector, Option<&'static SectorWithCelestials>)>,
 
     sector_id_map: ResMut<'w, SectorIdMap>,
@@ -104,7 +100,6 @@ pub(crate) fn spawn_all_gates(
         &mut args.commands,
         &mut args.gate_id_map,
         &mut args.sectors,
-        &args.sprites,
         next.from_id,
         next.from_position.to_sector_position(&args.sector_id_map),
         next.to_id,
@@ -115,7 +110,6 @@ pub(crate) fn spawn_all_gates(
 #[derive(SystemParam)]
 pub(crate) struct SpawnAllStationsArgs<'w, 's> {
     commands: Commands<'w, 's>,
-    sprites: Res<'w, SpriteHandles>,
     sectors: Query<'w, 's, (&'static mut Sector, Option<&'static SectorWithCelestials>)>,
     sector_id_map: Res<'w, SectorIdMap>,
     stock_planner: StockPlanner<'w>,
@@ -217,7 +211,6 @@ pub(crate) fn spawn_all_stations(
         &mut args.sectors,
         &mut args.station_id_map,
         &mut args.construction_site_id_map,
-        &args.sprites,
         &args.stock_planner,
         &args.constructable_modules,
         next,

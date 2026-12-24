@@ -1,7 +1,5 @@
 use crate::session_data::ShipConfigId;
 use crate::simulation_time::Milliseconds;
-use bevy::prelude::{Assets, Handle, Image};
-use game_data::image_generator;
 use game_data::{
     RecipeElement, ShipHullData, ShipHullId, ShipHullManifest, ShipWeaponId, ShipWeaponManifest,
 };
@@ -17,12 +15,6 @@ pub struct ShipConfiguration {
     pub parts: ShipConfigurationParts,
     pub computed_stats: ShipConfigurationComputedStats,
     pub engine_tuning: EngineTuning,
-
-    // TODO: These sprites should be customizable per config by the user to some degree
-    #[serde(skip)]
-    pub sprite: Handle<Image>,
-    #[serde(skip)]
-    pub sprite_selected: Handle<Image>,
 }
 
 impl ShipConfiguration {
@@ -32,21 +24,12 @@ impl ShipConfiguration {
         parts: ShipConfigurationParts,
         ship_hulls: &ShipHullManifest,
         ship_weapons: &ShipWeaponManifest,
-        image_assets: &mut Assets<Image>,
     ) -> Self {
         let engine_tuning = EngineTuning::default();
         let computed_stats = parts.compute_stats(&engine_tuning, ship_hulls, ship_weapons);
 
-        let sprite = ship_hulls.get_by_ref(&parts.hull).unwrap().sprite.clone();
-        let sprite_selected = image_generator::generate_image_with_highlighted_corners_from_handle(
-            &sprite,
-            image_assets,
-        );
-
         Self {
             id,
-            sprite,
-            sprite_selected,
             name,
             parts,
             engine_tuning,

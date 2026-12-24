@@ -31,6 +31,7 @@ common = { path = "crates/common" }
 economy = { path = "crates/economy" }
 entity_spawners = { path = "crates/entity_spawners" }
 game_data = { path = "crates/game_data" }
+graphics = { path = "crates/graphics" }
 pathfinding = { path = "crates/pathfinding" }
 persistence = { path = "crates/persistence" }
 player_commands = { path = "crates/player_commands" }
@@ -51,7 +52,7 @@ hexx = { workspace = true }
 common = { workspace = true }
 economy = { workspace = true }
 game_data = { workspace = true }
-entity_spawners = { workspace = true }
+graphics = { workspace = true }
 persistence = { workspace = true }
 player_commands = { workspace = true }
 player_input = { workspace = true }

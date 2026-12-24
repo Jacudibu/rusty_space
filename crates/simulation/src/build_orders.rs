@@ -11,7 +11,6 @@ use common::types::entity_id_map::ConstructionSiteIdMap;
 use common::types::entity_wrappers::StationEntity;
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::sector_position::SectorPosition;
-use common::types::sprite_handles::SpriteHandles;
 use economy::{BuyOrders, Inventory, TradeOrder};
 use entity_spawners::spawn_station::{
     ConstructionSiteSpawnData, create_buy_orders_for_remaining_materials, spawn_construction_site,
@@ -41,7 +40,6 @@ pub fn change_build_orders(
     mut construction_site_id_map: ResMut<ConstructionSiteIdMap>,
     mut next_ids: ResMut<NextPersistentIds>,
     mut inventory_update_writer: MessageWriter<InventoryUpdateForProductionMessage>,
-    sprites: Res<SpriteHandles>,
     modules: ConstructableModules,
     items: Res<ItemManifest>,
 ) {
@@ -74,7 +72,6 @@ pub fn change_build_orders(
                 &mut commands,
                 &mut construction_site_id_map,
                 &mut sector,
-                &sprites,
                 name,
                 sector_position,
                 station_entity,

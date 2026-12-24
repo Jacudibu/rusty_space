@@ -5,7 +5,6 @@ mod create_id_constants;
 mod docking_module_data;
 mod generic_manifest;
 mod generic_manifest_without_raw_data;
-pub mod image_generator;
 mod item_data;
 mod loading;
 mod price_range;

@@ -3,7 +3,7 @@ use crate::RecipeElement;
 use crate::ShipSize;
 use crate::ship_hull_data::ShipHullId;
 use crate::ship_hull_data::raw_ship_hull::ShipManeuverability;
-use bevy::prelude::{Handle, Image};
+use std::path::PathBuf;
 
 /// Defines the base of a ship.
 pub struct ShipHullData {
@@ -31,6 +31,6 @@ pub struct ShipHullData {
     /// How long this hull takes to build.
     pub build_time: Milliseconds,
 
-    /// The sprite that's associated with this ship hull.
-    pub sprite: Handle<Image>,
+    /// The path of the image inside the assets folder.
+    pub sprite: PathBuf,
 }

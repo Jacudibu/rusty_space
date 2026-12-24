@@ -34,12 +34,13 @@ flowchart BT
     player_commands --> universe_loader
     player_commands --> ship_ai
     player_input --> player_commands
+    graphics --> player_input
 
     main --> universe_builder
     main --> universe_saver
     main --> simulation
     main --> ship_ai
-    main --> player_input
+    main --> graphics
 ```
 
 There is also `test_utils` which uses `universe_builder` to help build a `TestApp` which may be used by any crates' test dependencies.

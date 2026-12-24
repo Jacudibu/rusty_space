@@ -2,7 +2,7 @@ use bevy::app::{App, Plugin};
 use bevy::gizmos::GizmoAsset;
 use bevy::prelude::{
     Assets, ChildOf, Color, Commands, Entity, Gizmo, Handle, IntoScheduleConfigs, Name, OnEnter,
-    Query, Res, ResMut, Resource,
+    Query, Res, ResMut, Resource, Transform,
 };
 use common::components::{Faction, Owner, Sector};
 use common::constants;
@@ -83,6 +83,9 @@ fn spawn_retained_sector_outlines(
             &gizmos.neutral
         };
 
+        commands
+            .entity(entity)
+            .insert(Transform::from_translation(sector.world_pos.extend(0.0)));
         commands
             .spawn((
                 Name::new(format!(

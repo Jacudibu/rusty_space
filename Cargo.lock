@@ -3018,7 +3018,6 @@ name = "game_data"
 version = "0.1.0"
 dependencies = [
  "bevy",
- "image",
  "leafwing_manifest",
  "pastey",
  "ron",
@@ -3176,6 +3175,22 @@ dependencies = [
  "presser",
  "thiserror 2.0.23",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "graphics"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "common",
+ "economy",
+ "game_data",
+ "image",
+ "persistence",
+ "player_input",
+ "rstest",
+ "test_utils",
+ "universe_builder",
 ]
 
 [[package]]
@@ -5236,8 +5251,8 @@ dependencies = [
  "bevy_egui",
  "common",
  "economy",
- "entity_spawners",
  "game_data",
+ "graphics",
  "hexx",
  "persistence",
  "player_commands",
@@ -6020,7 +6035,6 @@ name = "universe_loader"
 version = "0.1.0"
 dependencies = [
  "bevy",
- "bevy_egui",
  "common",
  "economy",
  "entity_spawners",

@@ -1,10 +1,12 @@
 # simulation
 This is where the entire universe gets simulated. Every module exports its own plugin, which then gets bundled up together and re-exported again.
 
+It has no idea how any of this looks, that's up to the `graphics` crate.
+
 (Technically, all of those could be their own creates. Maybe something for the future?)
 
 ### asteroids
-Updates Asteroids: Movement, (re-/de-)spawning and animating them.
+Updates Asteroids: Movement and (re-/de-)spawning them.
 
 ### physics
 Updates orbits and provides some 2d collision methods.

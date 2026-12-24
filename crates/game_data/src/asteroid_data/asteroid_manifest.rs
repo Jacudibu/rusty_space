@@ -3,11 +3,8 @@ use crate::asteroid_data::asteroid_data_struct::AsteroidData;
 use crate::asteroid_data::raw_asteroid_data::RawAsteroidData;
 use crate::asteroid_data::raw_asteroid_manifest::RawAsteroidManifest;
 use crate::generic_manifest::GenericManifest;
-use crate::image_generator;
 use crate::loading::{DuplicateIdError, ManifestFile, collect_unique};
-use bevy::asset::Assets;
-use bevy::image::Image;
-use bevy::prelude::{AssetServer, World};
+use bevy::prelude::World;
 use leafwing_manifest::identifier::Id;
 use leafwing_manifest::manifest::{Manifest, ManifestFormat};
 
@@ -27,11 +24,8 @@ impl Manifest for AsteroidManifest {
 
     fn from_raw_manifest(
         raw_manifest: Self::RawManifest,
-        world: &mut World,
+        _world: &mut World,
     ) -> Result<Self, Self::ConversionError> {
-        let asset_server = world.resource::<AssetServer>().clone();
-        let mut image_assets = world.resource_mut::<Assets<Image>>();
-
         let entries = raw_manifest.raw_data.into_iter().map(|raw_item| {
             let id = AsteroidDataId::from_name(&raw_item.name);
 
@@ -39,12 +33,7 @@ impl Manifest for AsteroidManifest {
                 name: raw_item.name,
                 material: raw_item.material,
                 amount: raw_item.amount_min..raw_item.amount_max,
-                sprite_selected:
-                    image_generator::generate_image_with_highlighted_corners_from_asset_path(
-                        &raw_item.sprite,
-                        &mut image_assets,
-                    ),
-                sprite: asset_server.load(raw_item.sprite),
+                sprite: raw_item.sprite,
                 sprite_color: raw_item.sprite_color,
             };
 

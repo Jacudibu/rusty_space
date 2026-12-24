@@ -1,8 +1,7 @@
 use bevy::math::Vec2;
-use bevy::prelude::{Alpha, Commands, Name, Rot2, Sprite};
+use bevy::prelude::{Commands, Name, Rot2};
 use common::components::constant_velocity::ConstantVelocity;
 use common::components::{Asteroid, SectorWithAsteroids, SelectableEntity};
-use common::constants;
 use common::simulation_time::SimulationTimestamp;
 use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::types::entity_id_map::AsteroidIdMap;
@@ -24,10 +23,9 @@ pub fn spawn_asteroid(
     velocity: Vec2,
     ore_current: u32,
     ore_max: u32,
-    sprite_rotation: f32,
+    rotation: f32,
     angular_velocity: f32,
     despawn_at: SimulationTimestamp,
-    fading_in: bool,
 ) -> AsteroidEntity {
     let manifest = asteroid_manifest.get(asteroid_data_id).unwrap();
     let ore_item_id = manifest.material;
@@ -41,22 +39,12 @@ pub fn spawn_asteroid(
     );
     let scale = asteroid.scale_depending_on_current_ore_volume();
 
-    let simulation_transform = SimulationTransform::new(global_pos, Rot2::radians(sprite_rotation));
-
     let entity = commands
         .spawn((
             Name::new(manifest.name.clone()),
             SelectableEntity::Asteroid(asteroid_data_id),
             ConstantVelocity::new(velocity, angular_velocity),
-            Sprite {
-                image: manifest.sprite.clone(),
-                color: manifest
-                    .sprite_color
-                    .with_alpha(if fading_in { 0.0 } else { 1.0 }),
-                ..Default::default()
-            },
-            simulation_transform.as_scaled_transform(constants::z_layers::ASTEROID, scale),
-            simulation_transform,
+            SimulationTransform::new(global_pos, Rot2::radians(rotation)),
             SimulationScale::from(scale),
             asteroid,
         ))

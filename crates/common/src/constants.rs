@@ -56,20 +56,6 @@ pub mod colors {
     pub const ORBIT_PREVIEW_COLOR: Color = Color::linear_rgba(0.0, 0.0, 1.0, 0.75);
 }
 
-pub mod z_layers {
-    pub const ASTEROID: f32 = 0.0;
-    pub const STATION: f32 = 5.0;
-    pub const BUILD_SITE: f32 = STATION + 1.0;
-    pub const GATE: f32 = 5.0;
-    pub const PLANET_AND_STARS: f32 = 5.0;
-    pub const SHIP: f32 = 10.0;
-
-    pub const TRANSPARENT_PREVIEW_ITEM: f32 = 100.0;
-
-    /// Sadly linestrip depth seems to be ignored by 2D Cameras. Right now this constant purely exists to avoid magic numbers.
-    pub const GATE_CONNECTION: f32 = 0.0;
-}
-
 pub const ONE_SECOND_IN_MILLISECONDS: Milliseconds = 1000;
 
 pub const NEUTRAL_COLOR: Color = Color::Srgba(bevy::color::palettes::basic::SILVER);

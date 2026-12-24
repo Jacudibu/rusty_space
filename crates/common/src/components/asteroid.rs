@@ -20,6 +20,14 @@ pub struct Asteroid {
     pub despawn_timestamp: SimulationTimestamp,
 }
 
+/// Asteroids which were fully mined or have left their sector are still visible for a moment.
+/// They aren't part of the sector anymore, so nobody is able to interact with them.
+#[derive(Component)]
+#[component(immutable)]
+pub struct DespawningAsteroid {
+    pub despawn_at: SimulationTimestamp,
+}
+
 impl ComponentWithPersistentId<Asteroid> for Asteroid {
     #[inline]
     fn id(&self) -> PersistentAsteroidId {

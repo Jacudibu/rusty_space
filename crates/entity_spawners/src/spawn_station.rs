@@ -1,8 +1,6 @@
 use bevy::log::error;
-use bevy::math::Vec2;
 use bevy::platform::collections::HashMap;
-use bevy::prelude::{Commands, Name, Query, Sprite, Transform, Vec3};
-use bevy::sprite::Anchor;
+use bevy::prelude::{Commands, Name, Query};
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::{
@@ -21,9 +19,8 @@ use common::types::persistent_entity_id::{
 };
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_position::SectorPosition;
-use common::types::sprite_handles::SpriteHandles;
 use economy::PriceSetting;
-use economy::{BuyOrderData, BuyOrders, Inventory, StockPlan, StockUsage};
+use economy::{BuyOrderData, BuyOrders, Inventory, StockPlan};
 use game_data::{ConstructableModuleId, ConstructableModules, ItemId, ItemManifest};
 use std::ops::Not;
 
@@ -214,7 +211,6 @@ pub fn spawn_station(
     sector_query: &mut Query<(&mut Sector, Option<&SectorWithCelestials>)>,
     station_id_map: &mut StationIdMap,
     construction_site_id_map: &mut ConstructionSiteIdMap,
-    sprites: &SpriteHandles,
     stock_planner: &StockPlanner,
     modules: &ConstructableModules,
     data: StationSpawnData,
@@ -228,49 +224,13 @@ pub fn spawn_station(
         stock_planner.create_plan(data.production.as_ref(), data.shipyard.as_ref(), &[])
     });
 
-    // TODO: Station Icon should be part of spawn data
-    let final_plan = stock_planner.create_plan(
-        data.production.as_ref(),
-        data.shipyard.as_ref(),
-        data.construction_site
-            .as_ref()
-            .map_or(&[], |x| &x.build_order),
-    );
-    let sold_item = stock_plan
-        .items()
-        .chain(final_plan.items())
-        .find(|(_, usage)| matches!(usage, StockUsage::Sell | StockUsage::SellSurplus));
-    let icon_sprite = match sold_item {
-        None => {
-            if data.shipyard.is_some() {
-                sprites.icon_ship.clone()
-            } else {
-                sprites.icon_unknown.clone()
-            }
-        }
-        Some((item, _)) => stock_planner.items[item].icon.clone(),
-    };
-
-    let simulation_transform = SimulationTransform::from_translation(
-        data.sector_position.local_position + sector.world_pos,
-    );
-
-    // TODO: Icon EntityID needs to be persisted since we want to be able to change it
-    let icon_entity = commands
-        .spawn((
-            Name::new(format!("{} (Icon)", data.name)),
-            Sprite::from_image(icon_sprite),
-            Transform::from_translation(Vec3::new(0.0, 0.0, 0.1)),
-        ))
-        .id();
-
     let entity = commands
         .spawn((
             Name::new(data.name.clone()),
             SelectableEntity::Station,
-            Sprite::from_image(sprites.station.clone()),
-            simulation_transform.as_bevy_transform(constants::z_layers::STATION),
-            simulation_transform,
+            SimulationTransform::from_translation(
+                data.sector_position.local_position + sector.world_pos,
+            ),
             SimulationScale::default(),
             Owner {
                 faction_id: data.owner,
@@ -285,7 +245,6 @@ pub fn spawn_station(
             commands,
             construction_site_id_map,
             &mut sector,
-            sprites,
             &data.name,
             data.sector_position,
             entity.into(),
@@ -295,7 +254,6 @@ pub fn spawn_station(
     });
 
     let mut entity_commands = commands.entity(entity);
-    entity_commands.add_child(icon_entity);
     entity_commands.insert(Station::new(data.id, construction_site));
 
     if let Some(docking_capacity) = data.extensions.docking_capacity(modules) {
@@ -354,16 +312,12 @@ pub fn spawn_construction_site(
     commands: &mut Commands,
     construction_site_id_map: &mut ConstructionSiteIdMap,
     sector: &mut Sector,
-    sprites: &SpriteHandles,
     station_name: &str,
     sector_position: SectorPosition,
     station_entity: StationEntity,
     center_mass: Option<&CelestialMass>,
     data: ConstructionSiteSpawnData,
 ) -> ConstructionSiteEntity {
-    let simulation_transform =
-        SimulationTransform::from_translation(sector_position.local_position + sector.world_pos);
-
     let construction_site = ConstructionSite {
         id: data.id,
         station: station_entity,
@@ -380,17 +334,10 @@ pub fn spawn_construction_site(
         .spawn((
             Name::new(station_name.to_string() + " (Construction Site)"),
             construction_site,
-            simulation_transform.as_bevy_transform(constants::z_layers::BUILD_SITE),
-            SimulationTransform::new(
-                simulation_transform.translation,
-                simulation_transform.rotation,
+            SimulationTransform::from_translation(
+                sector_position.local_position + sector.world_pos,
             ),
             SimulationScale::default(),
-            Sprite {
-                image: sprites.construction_site.clone(),
-                ..Default::default()
-            },
-            Anchor(Vec2::splat(-0.7)),
             Inventory::new(u32::MAX),
             data.buys,
             // TODO: We don't really want to "dock" at construction sites, so this is not truly necessary

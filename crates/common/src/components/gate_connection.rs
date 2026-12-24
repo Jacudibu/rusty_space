@@ -1,15 +1,13 @@
 use crate::components::Sector;
-use crate::constants;
 use crate::types::entity_wrappers::GateEntity;
-use bevy::math::Vec3;
 use bevy::prelude::{Component, CubicBezier, CubicCurve, CubicGenerator, Vec2};
 
 /// A component to mark the entity representing the line between two gates.
 #[derive(Component)]
+#[component(immutable)]
 pub struct GateConnection {
     pub from: GateEntity,
     pub to: GateEntity,
-    pub render_positions: Vec<Vec3>,
 }
 
 /// Marker Component to filter out connections in between gates which move
@@ -18,21 +16,6 @@ pub struct GateConnection {
 pub struct MovingGateConnection;
 
 impl GateConnection {
-    pub fn new(from: GateEntity, to: GateEntity, from_to_curve: &CubicCurve<Vec2>) -> Self {
-        Self {
-            from,
-            to,
-            render_positions: Self::calculate_render_positions(from_to_curve),
-        }
-    }
-
-    pub fn calculate_render_positions(from_to_curve: &CubicCurve<Vec2>) -> Vec<Vec3> {
-        from_to_curve
-            .iter_positions(20)
-            .map(|x| x.extend(constants::z_layers::GATE_CONNECTION))
-            .collect()
-    }
-
     pub fn calculate_curves_from_local_positions(
         from_sector: &Sector,
         from_pos: Vec2,

@@ -1,23 +1,15 @@
-use crate::simulation_time::SimulationTime;
 use crate::simulation_transform::{SimulationScale, SimulationTransform};
 use crate::states::SimulationState;
-use bevy::app::{App, FixedPreUpdate, Plugin, Update};
-use bevy::prelude::{
-    DetectChanges, Fixed, IntoScheduleConfigs, Local, Mut, Query, Res, Time, Transform,
-    ViewVisibility, in_state,
-};
+use bevy::app::{App, FixedPreUpdate, Plugin};
+use bevy::prelude::{DetectChanges, IntoScheduleConfigs, Mut, Query, in_state};
 
-/// Interpolates the transforms used for the visual representation to their respective simulation values.
+/// Remembers where everything was before the current tick, so it's possible to display something in between.
 pub(crate) struct SimulationTransformPlugin;
 impl Plugin for SimulationTransformPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             FixedPreUpdate,
             copy_old_transform_values.run_if(in_state(SimulationState::Running)),
-        );
-        app.add_systems(
-            Update,
-            interpolate_transforms.run_if(in_state(SimulationState::Running)),
         );
     }
 }
@@ -36,42 +28,4 @@ fn copy_old_transform_values(
                 scale.copy_old_values();
             }
         });
-}
-
-fn interpolate_transforms(
-    time: Res<Time<Fixed>>,
-    simulation_time: Res<SimulationTime>,
-    mut all_transforms: Query<(
-        &SimulationTransform,
-        &SimulationScale,
-        &mut Transform,
-        &ViewVisibility,
-    )>,
-    mut update_all_next_frame: Local<bool>,
-) {
-    // Entities outside the screen only need to be updated once after every tick, so we notice when they become visible.
-    let update_all = *update_all_next_frame;
-    *update_all_next_frame = simulation_time.is_changed();
-
-    let overstep_fraction = time.overstep_fraction();
-
-    if update_all {
-        all_transforms.par_iter_mut().for_each(
-            |(simulation_transform, simulation_scale, mut transform, _)| {
-                simulation_transform.update_transform(&mut transform, overstep_fraction);
-                simulation_scale.update_transform(&mut transform, overstep_fraction);
-            },
-        );
-    } else {
-        all_transforms.par_iter_mut().for_each(
-            |(simulation_transform, simulation_scale, mut transform, visibility)| {
-                if !visibility.get() {
-                    return;
-                }
-
-                simulation_transform.update_transform(&mut transform, overstep_fraction);
-                simulation_scale.update_transform(&mut transform, overstep_fraction);
-            },
-        );
-    }
 }

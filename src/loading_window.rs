@@ -1,13 +1,25 @@
-use crate::{LoadingCounts, LoadingState};
-use bevy::prelude::{Res, State};
+use bevy::app::{App, Plugin};
+use bevy::prelude::{IntoScheduleConfigs, Res, State, resource_exists};
 use bevy_egui::egui::Align2;
-use bevy_egui::{EguiContexts, egui};
+use bevy_egui::{EguiContexts, EguiPrimaryContextPass, egui};
 use common::constants::BevyResult;
 use persistence::data::{
     GatePairSaveData, SaveDataCollection, SectorSaveData, ShipSaveData, StationSaveData,
 };
+use universe_loader::{LoadingCounts, LoadingState};
 
-pub(crate) fn display_loading_information(
+/// Displays how much of the universe has been loaded so far.
+pub struct LoadingWindowPlugin;
+impl Plugin for LoadingWindowPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(
+            EguiPrimaryContextPass,
+            display_loading_information.run_if(resource_exists::<LoadingCounts>),
+        );
+    }
+}
+
+fn display_loading_information(
     mut context: EguiContexts,
     state: Res<State<LoadingState>>,
     counts: Res<LoadingCounts>,

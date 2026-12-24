@@ -2,7 +2,7 @@
 
 mod helpers;
 
-use bevy::prelude::{App, Entity, Vec2};
+use bevy::prelude::{App, Entity, Or, Sprite, Transform, Vec2, With};
 use common::components::ConstructionSite;
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
@@ -494,6 +494,15 @@ fn simulation_is_deterministic() {
 }
 
 /// If this fails, there's a new system which isn't part of an ordered [common::system_sets::SimulationSystems] set.
+/// That's what the graphics crate is there for.
+#[test]
+fn simulation_does_not_care_how_things_look() {
+    let mut app = create_economy();
+    run_ticks(&mut app, 100);
+
+    assert_eq!(0, count::<Or<(With<Sprite>, With<Transform>)>>(&mut app));
+}
+
 #[test]
 fn all_simulation_systems_have_an_explicit_order() {
     let expected = simulation_system_order(None);
