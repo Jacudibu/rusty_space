@@ -15,10 +15,11 @@ bevy_egui = { version = "0.43", default-features = false, features = [
     "open_url",
     "render",
 ] }
-image = "0.25.8"
+# The default features also contain video encoders and lots of other formats, but we are only reading .png files.
+image = { version = "0.25.8", default-features = false, features = ["png"] }
 hexx = { version = "0.26", features = ["serde"] }
 leafwing_manifest = { version = "0.8", features = [] }
-paste = "1.0.15"
+pastey = "0.2.3"
 rand = "0.10"
 ron = "0.12"
 rstest = "0.29"
@@ -42,12 +43,7 @@ universe_saver = { path = "crates/universe_saver" }
 
 [dependencies]
 bevy = { workspace = true }
-bevy_egui = { version = "0.43", default-features = false, features = [
-    "default_fonts",
-    "manage_clipboard",
-    "open_url",
-    "render",
-] }
+bevy_egui = { workspace = true }
 hexx = { workspace = true }
 
 # Internal dependencies
