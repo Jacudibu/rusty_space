@@ -1,3 +1,7 @@
+use crate::loading::{
+    spawn_all, spawn_gates_from_save_data, spawn_sector_from_save_data, spawn_ship_from_save_data,
+    spawn_station_from_save_data,
+};
 use crate::references::PendingReferences;
 use bevy::app::{App, Plugin, Update};
 use bevy::prelude::{
@@ -20,6 +24,7 @@ mod references;
 mod session;
 mod tasks;
 
+pub use loading::LoadingBudget;
 pub use session::load_universe;
 
 #[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Hash, SubStates)]
@@ -55,16 +60,17 @@ pub struct UniverseLoadingPlugin;
 impl Plugin for UniverseLoadingPlugin {
     fn build(&self, app: &mut App) {
         app.add_sub_state::<LoadingState>();
+        app.init_resource::<LoadingBudget>();
         app.add_systems(
             Update,
             (
                 (session::restore_session, init)
                     .chain()
                     .run_if(in_state(LoadingState::Initialize)),
-                loading::spawn_all_sectors.run_if(in_state(LoadingState::Sectors)),
-                loading::spawn_all_gates.run_if(in_state(LoadingState::Gates)),
-                loading::spawn_all_stations.run_if(in_state(LoadingState::Stations)),
-                loading::spawn_all_ships.run_if(in_state(LoadingState::Ships)),
+                spawn_all(spawn_sector_from_save_data).run_if(in_state(LoadingState::Sectors)),
+                spawn_all(spawn_gates_from_save_data).run_if(in_state(LoadingState::Gates)),
+                spawn_all(spawn_station_from_save_data).run_if(in_state(LoadingState::Stations)),
+                spawn_all(spawn_ship_from_save_data).run_if(in_state(LoadingState::Ships)),
                 references::restore_references.run_if(in_state(LoadingState::References)),
                 done.run_if(in_state(LoadingState::Done)),
             ),
