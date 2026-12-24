@@ -16,7 +16,7 @@ use persistence::data::{
 ///
 /// Targets which don't exist (anymore) are replaced by something no query is able to find, just like all the other entities
 /// which have been destroyed whilst someone was still referencing them.
-pub fn create_task(task: TaskSaveData, ids: &AllEntityIdMaps) -> TaskKind {
+pub(crate) fn create_task(task: TaskSaveData, ids: &AllEntityIdMaps) -> TaskKind {
     match task {
         TaskSaveData::AwaitingSignal { from, goal } => AwaitingSignal {
             from: find_target(ids, from),

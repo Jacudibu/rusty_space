@@ -1,4 +1,4 @@
-use crate::task_creation::TaskCreationParams;
+use crate::task_creation::{TaskCreationErrorReason, TaskCreationParams};
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::tasks::move_next_to;
@@ -81,7 +81,11 @@ impl TaskLifecycle for MineAsteroid {
 
     const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = true;
 
-    fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
+    fn create_tasks(self, plan: &mut TaskPlan, params: &mut TaskCreationParams) -> BevyResult {
+        if !params.equipment.can_mine_asteroids(plan.ship()) {
+            return Err(plan.error(TaskCreationErrorReason::ShipIsNotEquippedForThis));
+        }
+
         plan.move_to_entity(self.target.into())?;
         plan.push(self);
         Ok(())

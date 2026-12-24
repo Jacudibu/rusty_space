@@ -1,0 +1,355 @@
+use crate::execution::PlayerCommandError;
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::Res;
+use common::components::task_kind::TaskKind;
+use common::constants;
+use common::types::entity_id_map::AllEntityIdMaps;
+use common::types::entity_wrappers::{SectorEntity, TypedEntity};
+use common::types::local_hex_position::LocalHexPosition;
+use common::types::map_layout::MapLayout;
+use common::types::persistent_entity_id::{
+    PersistentAsteroidId, PersistentCelestialId, PersistentConstructionSiteId, PersistentEntityId,
+};
+use common::types::sector_position::SectorPosition;
+use common::types::ship_tasks::{
+    Construct, DockAtEntity, ExchangeWares, HarvestGas, MineAsteroid, MoveToEntity, MoveToPosition,
+    MoveToSector,
+};
+use economy::ExchangeWareData;
+use game_data::{ItemId, ItemManifest};
+use hexx::Hex;
+use serde::{Deserialize, Serialize};
+
+/// Everything a player can tell a ship to do.
+///
+/// Ships take care of everything that's necessary to get there, such as undocking or travelling to another sector.
+/// That's also what all the other kinds of tasks are for, so there's no need to ask for any of them.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub enum RequestedTask {
+    Construct {
+        target: PersistentConstructionSiteId,
+    },
+    DockAtEntity {
+        target: PersistentEntityId,
+    },
+    ExchangeWares {
+        target: PersistentEntityId,
+        /// From the ship's point of view.
+        data: ExchangeWareData,
+    },
+    HarvestGas {
+        target: PersistentCelestialId,
+        gas: ItemId,
+    },
+    MineAsteroid {
+        target: PersistentAsteroidId,
+    },
+    /// Stops right next to the target.
+    MoveToEntity {
+        target: PersistentEntityId,
+    },
+    MoveToPosition {
+        position: LocalHexPosition,
+    },
+    MoveToSector {
+        sector: Hex,
+    },
+}
+
+/// Turns [RequestedTask]s into something ships are able to work with.
+#[derive(SystemParam)]
+pub(crate) struct TaskResolver<'w> {
+    ids: AllEntityIdMaps<'w>,
+    items: Res<'w, ItemManifest>,
+    map_layout: Res<'w, MapLayout>,
+}
+
+impl TaskResolver<'_> {
+    /// Makes sure that everything that's mentioned by the task really exists.
+    ///
+    /// Whether a specific ship is able to do this gets checked once it starts planning, see `TaskLifecycle::create_tasks`.
+    pub fn resolve(&self, task: &RequestedTask) -> Result<TaskKind, PlayerCommandError> {
+        Ok(match task {
+            RequestedTask::Construct { target } => Construct {
+                target: found(self.ids.construction_sites.get_entity(target), target)?,
+            }
+            .into(),
+            RequestedTask::DockAtEntity { target } => DockAtEntity {
+                target: self.target(target)?,
+            }
+            .into(),
+            RequestedTask::ExchangeWares { target, data } => {
+                self.check_item(data.item_id())?;
+                ExchangeWares::new(self.target(target)?, *data).into()
+            }
+            RequestedTask::HarvestGas { target, gas } => {
+                let target = found(self.ids.celestials.get_entity(target), target)?;
+                HarvestGas::new(target, *gas).into()
+            }
+            RequestedTask::MineAsteroid { target } => {
+                MineAsteroid::new(found(self.ids.asteroids.get_entity(target), target)?).into()
+            }
+            RequestedTask::MoveToEntity { target } => MoveToEntity {
+                target: self.target(target)?,
+                stop_at_target: true,
+                desired_distance_to_target: constants::DOCKING_DISTANCE_TO_STATION,
+            }
+            .into(),
+            RequestedTask::MoveToPosition { position } => {
+                let sector = self.sector(position.sector)?;
+                if !self.map_layout.is_within_sector(position.local_position) {
+                    return Err(PlayerCommandError::NotWithinSector);
+                }
+                MoveToPosition {
+                    sector_position: SectorPosition::new(sector, position.local_position),
+                }
+                .into()
+            }
+            RequestedTask::MoveToSector { sector } => MoveToSector {
+                sector: self.sector(*sector)?,
+            }
+            .into(),
+        })
+    }
+
+    fn target(&self, id: &PersistentEntityId) -> Result<TypedEntity, PlayerCommandError> {
+        let target = self.ids.get_entity(id);
+        target.ok_or_else(|| PlayerCommandError::TargetDoesNotExist(id.clone()))
+    }
+
+    fn sector(&self, coordinates: Hex) -> Result<SectorEntity, PlayerCommandError> {
+        found(self.ids.sectors.get_entity(&coordinates), &coordinates)
+    }
+
+    fn check_item(&self, item: ItemId) -> Result<(), PlayerCommandError> {
+        match self.items.get_by_ref(&item) {
+            Some(_) => Ok(()),
+            None => Err(PlayerCommandError::UnknownItem(item)),
+        }
+    }
+}
+
+fn found<'a, T: Copy, Id>(entity: Option<&T>, id: &'a Id) -> Result<T, PlayerCommandError>
+where
+    PersistentEntityId: From<&'a Id>,
+{
+    entity
+        .copied()
+        .ok_or_else(|| PlayerCommandError::TargetDoesNotExist(id.into()))
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::{IssuedPlayerCommand, PlayerCommand, PlayerCommandsPlugin};
+    use bevy::prelude::{App, Vec2};
+    use common::commands::{BuildOrderChange, TaskInsertionMode};
+    use common::components::celestials::{Celestial, GasGiant, Star};
+    use common::components::{Asteroid, ConstructionSite, Ship, Station};
+    use common::session_data::ship_configs::{
+        MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID,
+        MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
+    };
+    use common::types::celestial_mass::{CelestialMass, SolarMass};
+    use common::types::persistent_entity_id::{
+        ComponentWithPersistentId, PersistentFactionId, PersistentStationId,
+    };
+    use economy::ExchangeWareData::{Buy, Sell};
+    use game_data::{
+        ConstructableModuleId, HYDROGEN_ITEM_ID as HYDROGEN, IRON_ORE_ITEM_ID as IRON,
+        STORAGE_MODULE_ID,
+    };
+    use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
+    use rstest::rstest;
+    use ship_ai::ShipAiPlugin;
+    use simulation::plugin::SimulationPlugin;
+    use test_utils::helpers::*;
+    use test_utils::test_app::TestApp;
+    use universe_builder::celestial_builder::SectorCelestialBuilder;
+
+    const TRANSPORTER: &str = "Transporter";
+    const MINER: &str = "Miner";
+    const HARVESTER: &str = "Harvester";
+    const BUILDER: &str = "Builder";
+    const EVERYONE: [&str; 4] = [TRANSPORTER, MINER, HARVESTER, BUILDER];
+
+    /// One ship of every kind, and something to do for each one of them.
+    struct TestUniverse {
+        app: App,
+        owner: PersistentFactionId,
+        asteroid: PersistentAsteroidId,
+        construction_site: PersistentConstructionSiteId,
+        gas_giant: PersistentCelestialId,
+        star: PersistentCelestialId,
+        station: PersistentStationId,
+    }
+
+    impl TestUniverse {
+        fn new() -> Self {
+            let mut universe = TestApp::default()
+                .with_one_tick_per_update()
+                .with_setup(|app| {
+                    app.add_plugins((PlayerCommandsPlugin, SimulationPlugin, ShipAiPlugin));
+                });
+            universe
+                .sectors
+                .add(LEFT_SECTOR)
+                .with_asteroids(stationary_iron_asteroid(100, Vec2::new(0.0, -200.0)));
+            universe
+                .sectors
+                .add(RIGHT_SECTOR)
+                .with_celestial(
+                    SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
+                        .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0))),
+                )
+                .with_celestial(SectorCelestialBuilder::new(
+                    CelestialKindSaveData::GasGiant {
+                        resources: vec![HYDROGEN],
+                    },
+                    Vec2::new(0.0, 100.0),
+                ));
+            universe
+                .gate_pairs
+                .add(left(300.0, 0.0), right(-300.0, 0.0));
+
+            let owner = PersistentFactionId::next();
+            universe
+                .stations
+                .add(left(0.0, 200.0), "Station", owner)
+                .with_basic_modules();
+            for (index, (name, config)) in [
+                (TRANSPORTER, MOCK_TRANSPORT_SHIP_CONFIG_ID),
+                (MINER, MOCK_MINING_SHIP_CONFIG_ID),
+                (HARVESTER, MOCK_HARVESTING_SHIP_CONFIG_ID),
+                (BUILDER, MOCK_CONSTRUCTION_SHIP_CONFIG_ID),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let position = left(index as f32 * 20.0, 0.0);
+                let behavior = ShipBehaviorSaveData::HoldPosition;
+                universe
+                    .ships
+                    .add(config, position, 0.0, name, behavior, owner);
+            }
+
+            let mut app = universe.build();
+            let station_entity = find_by_name(&mut app, "Station");
+            give(&mut app, station_entity, IRON, 100);
+            for ship in EVERYONE {
+                let ship = find_by_name(&mut app, ship);
+                give(&mut app, ship, IRON, 1);
+            }
+
+            let station = get::<Station>(&app, station_entity).id();
+            app.world_mut().write_message(IssuedPlayerCommand {
+                faction: owner,
+                command: PlayerCommand::ChangeBuildOrder {
+                    station,
+                    change: BuildOrderChange::Add(ConstructableModuleId::StorageModule(
+                        STORAGE_MODULE_ID,
+                    )),
+                },
+            });
+            app.update();
+
+            let [asteroid, construction_site, gas_giant, star] = [
+                single::<Asteroid>(&mut app),
+                single::<ConstructionSite>(&mut app),
+                single::<GasGiant>(&mut app),
+                single::<Star>(&mut app),
+            ];
+            Self {
+                owner,
+                asteroid: get::<Asteroid>(&app, asteroid).id(),
+                construction_site: get::<ConstructionSite>(&app, construction_site).id,
+                gas_giant: get::<Celestial>(&app, gas_giant).id,
+                star: get::<Celestial>(&app, star).id,
+                station,
+                app,
+            }
+        }
+
+        /// Tells everyone to do this, and returns the names of all ships that are going to.
+        fn who_is_able_to(&mut self, task: RequestedTask) -> Vec<&'static str> {
+            let ships = EVERYONE.map(|x| find_by_name(&mut self.app, x));
+            let ids = ships.map(|x| get::<Ship>(&self.app, x).id());
+            self.app.world_mut().write_message(IssuedPlayerCommand {
+                faction: self.owner,
+                command: PlayerCommand::GiveTask {
+                    ships: ids.to_vec(),
+                    task,
+                    insertion_mode: TaskInsertionMode::Append,
+                },
+            });
+            self.app.update();
+
+            let ships = EVERYONE.into_iter().zip(ships);
+            ships
+                .filter(|(_, ship)| !is_idle(&self.app, *ship))
+                .map(|(name, _)| name)
+                .collect()
+        }
+    }
+
+    fn move_to_position(position: LocalHexPosition) -> RequestedTask {
+        RequestedTask::MoveToPosition { position }
+    }
+
+    fn exchange(x: &TestUniverse, data: ExchangeWareData) -> RequestedTask {
+        RequestedTask::ExchangeWares {
+            target: x.station.into(),
+            data,
+        }
+    }
+
+    fn missing_construction_site() -> PersistentConstructionSiteId {
+        // The first one is the id of the construction site that was added while the simulation was running
+        PersistentConstructionSiteId::next();
+        PersistentConstructionSiteId::next()
+    }
+
+    #[rstest]
+    #[case::construct(|x: &TestUniverse| RequestedTask::Construct { target: x.construction_site }, &[BUILDER])]
+    #[case::harvest(|x: &TestUniverse| RequestedTask::HarvestGas { target: x.gas_giant, gas: HYDROGEN }, &[HARVESTER])]
+    #[case::mine(|x: &TestUniverse| RequestedTask::MineAsteroid { target: x.asteroid }, &[MINER])]
+    #[case::dock(|x: &TestUniverse| RequestedTask::DockAtEntity { target: x.station.into() }, &EVERYONE)]
+    #[case::buy(|x: &TestUniverse| exchange(x, Buy(IRON, 1)), &EVERYONE)]
+    #[case::sell(|x: &TestUniverse| exchange(x, Sell(IRON, 1)), &EVERYONE)]
+    #[case::move_to_entity(|x: &TestUniverse| RequestedTask::MoveToEntity { target: x.star.into() }, &EVERYONE)]
+    #[case::move_to_position(|_: &TestUniverse| move_to_position(right(100.0, 0.0)), &EVERYONE)]
+    #[case::move_to_sector(|_: &TestUniverse| RequestedTask::MoveToSector { sector: RIGHT_SECTOR }, &EVERYONE)]
+    fn ships_only_do_what_they_are_able_to(
+        #[case] create_task: impl Fn(&TestUniverse) -> RequestedTask,
+        #[case] expected: &[&str],
+    ) {
+        let mut universe = TestUniverse::new();
+        let task = create_task(&universe);
+        assert_eq!(expected, universe.who_is_able_to(task));
+    }
+
+    /// None of this should ever be sent by the UI, but there might be other versions of the game on the other side.
+    #[rstest]
+    #[case::missing_asteroid(|_: &TestUniverse| RequestedTask::MineAsteroid { target: PersistentAsteroidId::next() })]
+    #[case::missing_celestial(|_: &TestUniverse| RequestedTask::HarvestGas { target: PersistentCelestialId::next(), gas: HYDROGEN })]
+    #[case::missing_construction_site(|_: &TestUniverse| RequestedTask::Construct { target: missing_construction_site() })]
+    #[case::missing_station(|_: &TestUniverse| RequestedTask::DockAtEntity { target: PersistentStationId::next().into() })]
+    #[case::missing_sector(|_: &TestUniverse| RequestedTask::MoveToSector { sector: Hex::new(5, 5) })]
+    #[case::missing_sector_of_position(|_: &TestUniverse| move_to_position(LocalHexPosition::new(Hex::new(5, 5), Vec2::ZERO)))]
+    #[case::gas_from_a_star(|x: &TestUniverse| RequestedTask::HarvestGas { target: x.star, gas: HYDROGEN })]
+    #[case::iron_from_a_gas_giant(|x: &TestUniverse| RequestedTask::HarvestGas { target: x.gas_giant, gas: IRON })]
+    #[case::docking_at_an_asteroid(|x: &TestUniverse| RequestedTask::DockAtEntity { target: x.asteroid.into() })]
+    #[case::buying_nothing(|x: &TestUniverse| exchange(x, Buy(IRON, 0)))]
+    #[case::buying_an_unknown_item(|x: &TestUniverse| exchange(x, Buy(ItemId::from_name("unknown"), 1)))]
+    #[case::selling_an_unknown_item(|x: &TestUniverse| exchange(x, Sell(ItemId::from_name("unknown"), 1)))]
+    #[case::too_far_away(|_: &TestUniverse| move_to_position(left(100_000.0, 0.0)))]
+    #[case::infinitely_far_away(|_: &TestUniverse| move_to_position(left(0.0, f32::INFINITY)))]
+    #[case::not_a_position(|_: &TestUniverse| move_to_position(left(f32::NAN, f32::NAN)))]
+    fn nobody_does_something_that_does_not_make_sense(
+        #[case] create_task: impl Fn(&TestUniverse) -> RequestedTask,
+    ) {
+        let mut universe = TestUniverse::new();
+        let task = create_task(&universe);
+        assert!(universe.who_is_able_to(task).is_empty());
+    }
+}

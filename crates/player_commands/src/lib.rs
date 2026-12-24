@@ -3,6 +3,7 @@
 mod command;
 mod construction_site_position;
 mod execution;
+mod requested_task;
 
 use bevy::app::{App, FixedUpdate, Plugin, Update};
 use bevy::prelude::{IntoScheduleConfigs, Messages, OnExit, ResMut, in_state, on_message};
@@ -11,6 +12,7 @@ use common::system_sets::{SimulationSystems, SimulationSystemsPlugin};
 
 pub use command::{IssuedPlayerCommand, PlayerCommand, PlayerCommandWriter};
 pub use construction_site_position::{ConstructionSitePositionError, ConstructionSitePositions};
+pub use requested_task::RequestedTask;
 
 /// Executes all [PlayerCommand]s.
 pub struct PlayerCommandsPlugin;

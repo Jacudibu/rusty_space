@@ -6,11 +6,15 @@ use crate::task_plan::{TaskPlan, TaskPlanner};
 use crate::tasks::apply_next_task;
 use crate::tasks::exchange_wares::InventoryParams;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{BevyError, Commands, Entity, MessageReader, Query, ResMut, warn};
+use bevy::prelude::{BevyError, Commands, Entity, Has, MessageReader, Query, Res, ResMut, warn};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
+use common::components::celestials::GasGiant;
 use common::components::task_queue::{QueuedTask, TaskQueue};
+use common::components::{AsteroidMiner, GasHarvester, Ship};
 use common::constants::BevyResult;
 use common::events::task_events::{AllTaskCancelledMessageWriters, AllTaskStartedMessageWriters};
+use common::session_data::ShipConfigurationManifest;
+use common::types::entity_wrappers::ShipEntity;
 use common::types::persistent_entity_id::NextPersistentIds;
 use std::error::Error;
 use std::fmt::{Debug, Display, Formatter};
@@ -41,6 +45,8 @@ pub(crate) enum TaskCreationErrorReason {
     TargetHasNoDockingBay,
     NoPathToTarget,
     NothingToExchange,
+    ShipIsNotEquippedForThis,
+    TargetDoesNotProvideThis,
 }
 
 /// The parameters of [TaskLifecycle::create_tasks].
@@ -49,6 +55,33 @@ pub(crate) enum TaskCreationErrorReason {
 #[derive(SystemParam)]
 pub(crate) struct TaskCreationParams<'w, 's> {
     pub inventories: InventoryParams<'w, 's>,
+    pub equipment: ShipEquipment<'w, 's>,
+    pub gas_giants: Query<'w, 's, &'static GasGiant>,
+}
+
+/// Knows what ships are able to do. Transporters aren't going to be of much use on an asteroid.
+#[derive(SystemParam)]
+pub(crate) struct ShipEquipment<'w, 's> {
+    ships: Query<'w, 's, (&'static Ship, Has<AsteroidMiner>, Has<GasHarvester>)>,
+    configurations: Res<'w, ShipConfigurationManifest>,
+}
+
+impl ShipEquipment<'_, '_> {
+    pub fn can_mine_asteroids(&self, ship: ShipEntity) -> bool {
+        self.ships.get(ship.into()).is_ok_and(|x| x.1)
+    }
+
+    pub fn can_harvest_gas(&self, ship: ShipEntity) -> bool {
+        self.ships.get(ship.into()).is_ok_and(|x| x.2)
+    }
+
+    pub fn can_construct(&self, ship: ShipEntity) -> bool {
+        self.ships
+            .get(ship.into())
+            .ok()
+            .and_then(|x| self.configurations.get_by_id(&x.0.config_id()))
+            .is_some_and(|x| x.computed_stats.build_power.is_some())
+    }
 }
 
 /// Fills the [TaskQueue]s of ships.
@@ -166,10 +199,10 @@ mod test {
     use super::*;
     use crate::test_helpers::*;
     use bevy::prelude::{App, Vec2};
+    use common::components::InSector;
     use common::components::task_kind::TaskKind;
-    use common::components::{InSector, Ship};
     use common::types::entity_wrappers::TypedEntity;
-    use common::types::ship_tasks::DockAtEntity;
+    use common::types::ship_tasks::{DockAtEntity, MineAsteroid, MoveToPosition};
     use rstest::rstest;
 
     const MOVE: &str = "MoveToPosition";
@@ -218,6 +251,24 @@ mod test {
             };
             assert_eq!(expected, &planned_tasks(&app, ship));
         }
+    }
+
+    /// None of the ships in here has a mining laser.
+    #[test]
+    fn ships_continue_with_their_work_when_asked_for_something_they_can_not_do() {
+        let (mut app, ship, _, go_away) = create_app();
+        let asteroid = app.world_mut().spawn_empty().id();
+        command(&mut app, ship, go_away, TaskInsertionMode::Append);
+        app.update();
+        let id = task_id(&app, ship, 0);
+
+        let mine = MineAsteroid::new(asteroid.into());
+        command(&mut app, ship, mine, TaskInsertionMode::Prepend);
+        app.update();
+
+        assert_eq!(vec![MOVE], planned_tasks(&app, ship));
+        assert_eq!(id, task_id(&app, ship, 0));
+        assert!(is_executing::<MoveToPosition>(&app, ship));
     }
 
     #[test]

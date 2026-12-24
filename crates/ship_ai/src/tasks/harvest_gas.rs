@@ -1,4 +1,4 @@
-use crate::task_creation::TaskCreationParams;
+use crate::task_creation::{TaskCreationErrorReason, TaskCreationParams};
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::tasks::move_next_to;
@@ -88,7 +88,16 @@ impl TaskLifecycle for HarvestGas {
 
     const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = true;
 
-    fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
+    fn create_tasks(self, plan: &mut TaskPlan, params: &mut TaskCreationParams) -> BevyResult {
+        if !params.equipment.can_harvest_gas(plan.ship()) {
+            return Err(plan.error(TaskCreationErrorReason::ShipIsNotEquippedForThis));
+        }
+
+        let gas_giant = params.gas_giants.get(self.target.into());
+        if !gas_giant.is_ok_and(|x| x.resources.contains(&self.gas)) {
+            return Err(plan.error(TaskCreationErrorReason::TargetDoesNotProvideThis));
+        }
+
         let target = self.target.into();
         plan.move_to_entity(target)?;
         plan.push(RequestAccess {
