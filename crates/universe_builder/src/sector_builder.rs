@@ -50,13 +50,18 @@ impl SectorBuilder {
 }
 
 impl IndividualSectorBuilder {
+    /// Adds a celestial to this sector. Everything inside the sector orbits around the heaviest one.
     pub fn with_celestial(&mut self, builder: SectorCelestialBuilder) -> &mut Self {
+        let celestial = builder.data;
         if let Some(data) = &mut self.features.celestials {
-            data.celestials.push(builder.data);
+            if celestial.mass.as_stellar_mass() > data.center_mass.as_stellar_mass() {
+                data.center_mass = celestial.mass;
+            }
+            data.celestials.push(celestial);
         } else {
             self.features.celestials = Some(SectorCelestialsSaveData {
-                center_mass: builder.data.mass,
-                celestials: vec![builder.data],
+                center_mass: celestial.mass,
+                celestials: vec![celestial],
             });
         }
         self
@@ -156,5 +161,40 @@ impl SectorAsteroidBuilder {
         );
 
         self
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use common::types::celestial_mass::{CelestialMass, SolarMass};
+    use persistence::data::CelestialKindSaveData;
+
+    #[test]
+    fn everything_orbits_around_the_heaviest_celestial() {
+        let star_mass = CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0));
+        let star = || {
+            SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
+                .with_mass(star_mass)
+        };
+        let planet = || {
+            SectorCelestialBuilder::new(CelestialKindSaveData::Terrestrial, Vec2::new(100.0, 0.0))
+        };
+
+        let mut sectors = SectorBuilder::default();
+        sectors
+            .add(Hex::ZERO)
+            .with_celestial(star())
+            .with_celestial(planet());
+        sectors
+            .add(Hex::X)
+            .with_celestial(planet())
+            .with_celestial(star());
+
+        for sector in sectors.build().data {
+            let celestials = sector.features.celestials.unwrap();
+            assert_eq!(2, celestials.celestials.len());
+            assert_eq!(star_mass, celestials.center_mass);
+        }
     }
 }
