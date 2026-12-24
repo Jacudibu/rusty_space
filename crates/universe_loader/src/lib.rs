@@ -1,12 +1,12 @@
 use crate::loading::{
-    spawn_all, spawn_gates_from_save_data, spawn_sector_from_save_data, spawn_ship_from_save_data,
-    spawn_station_from_save_data,
+    CurrentStep, spawn_all, spawn_gates_from_save_data, spawn_sector_from_save_data,
+    spawn_ship_from_save_data, spawn_station_from_save_data,
 };
 use crate::references::PendingReferences;
 use bevy::app::{App, Plugin, Update};
 use bevy::prelude::{
     AppExtStates, Commands, IntoScheduleConfigs, NextState, OnEnter, OnExit, Res, ResMut, Resource,
-    State,
+    State, state_changed,
 };
 use bevy::prelude::{SubStates, in_state};
 use common::commands::SendSignalCommand;
@@ -24,7 +24,7 @@ mod references;
 mod session;
 mod tasks;
 
-pub use loading::LoadingBudget;
+pub use loading::{LoadingBudget, MinStepDuration};
 pub use session::load_universe;
 
 #[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Hash, SubStates)]
@@ -61,20 +61,31 @@ impl Plugin for UniverseLoadingPlugin {
     fn build(&self, app: &mut App) {
         app.add_sub_state::<LoadingState>();
         app.init_resource::<LoadingBudget>();
+        app.init_resource::<MinStepDuration>();
+        app.init_resource::<CurrentStep>();
         app.init_resource::<LoadingProgress>();
+        app.add_systems(
+            Update,
+            CurrentStep::restart.run_if(state_changed::<LoadingState>),
+        );
         app.add_systems(
             Update,
             (
                 (session::restore_session, init)
                     .chain()
-                    .run_if(in_state(LoadingState::Initialize)),
+                    .run_if(in_state(LoadingState::Initialize))
+                    .run_if(CurrentStep::has_taken_long_enough),
                 spawn_all(spawn_sector_from_save_data).run_if(in_state(LoadingState::Sectors)),
                 spawn_all(spawn_gates_from_save_data).run_if(in_state(LoadingState::Gates)),
                 spawn_all(spawn_station_from_save_data).run_if(in_state(LoadingState::Stations)),
                 spawn_all(spawn_ship_from_save_data).run_if(in_state(LoadingState::Ships)),
-                references::restore_references.run_if(in_state(LoadingState::References)),
-                done.run_if(in_state(LoadingState::Done)),
-            ),
+                references::restore_references
+                    .run_if(in_state(LoadingState::References))
+                    .run_if(CurrentStep::has_taken_long_enough),
+                done.run_if(in_state(LoadingState::Done))
+                    .run_if(CurrentStep::has_taken_long_enough),
+            )
+                .after(CurrentStep::restart),
         );
 
         app.add_message::<SendSignalCommand>();

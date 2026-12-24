@@ -21,4 +21,5 @@ universe_saver = { workspace = true }
 
 [dev-dependencies]
 persistence = { workspace = true }
+rstest = { workspace = true }
 test_utils = { workspace = true }

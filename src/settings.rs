@@ -1,6 +1,7 @@
 use bevy::prelude::Resource;
 
-pub const USAGE: &str = "Usage: rusty_space [--stress-test] [--<setting> <value>]...
+pub const USAGE: &str =
+    "Usage: rusty_space [--slow-loading] [--stress-test] [--<setting> <value>]...
 
 Settings:
     --trade-ships <amount>
@@ -10,10 +11,12 @@ Settings:
     --asteroids-per-sector <amount>
     --storage-modules <amount>          per station
 
+    --slow-loading                      Every step of loading takes at least two seconds,
+                                        to have a closer look at the loading screen.
     --stress-test                       Lots of ships, best used with a release build.
                                         Settings after this one take precedence.";
 
-/// Determines the size of the test universe.
+/// Determines the size of the test universe, and how long it takes to load it.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct Settings {
     pub trade_ships: u32,
@@ -24,6 +27,8 @@ pub struct Settings {
     /// Per station. Lower values here mean ships will spread out more when buying / selling things, but also come to a halt much sooner,
     /// as prices reach an equilibrium and resource consumption just isn't high enough yet.
     pub storage_modules: u32,
+    /// To have a closer look at the loading screen.
+    pub slow_loading: bool,
 }
 
 impl Default for Settings {
@@ -35,6 +40,7 @@ impl Default for Settings {
             construction_ships: 20,
             asteroids_per_sector: 400,
             storage_modules: 2,
+            slow_loading: false,
         }
     }
 }
@@ -56,11 +62,6 @@ impl Settings {
         let mut result = Self::default();
 
         while let Some(name) = arguments.next() {
-            if name == "--stress-test" {
-                result = Self::stress_test();
-                continue;
-            }
-
             let mut parse_value = || {
                 let value = arguments
                     .next()
@@ -71,6 +72,13 @@ impl Settings {
             };
 
             match name.as_str() {
+                "--stress-test" => {
+                    result = Self {
+                        slow_loading: result.slow_loading,
+                        ..Self::stress_test()
+                    }
+                }
+                "--slow-loading" => result.slow_loading = true,
                 "--trade-ships" => result.trade_ships = parse_value()?,
                 "--mining-ships" => result.mining_ships = parse_value()?,
                 "--harvesting-ships" => result.harvesting_ships = parse_value()?,
@@ -114,6 +122,16 @@ mod test {
         assert_eq!(
             Settings::stress_test().storage_modules,
             settings.storage_modules
+        );
+    }
+
+    #[test]
+    fn slow_loading_works_with_and_without_stress_test() {
+        assert!(!parse(&["--stress-test"]).unwrap().slow_loading);
+        assert!(parse(&["--slow-loading"]).unwrap().slow_loading);
+        assert_eq!(
+            parse(&["--stress-test", "--slow-loading"]),
+            parse(&["--slow-loading", "--stress-test"])
         );
     }
 

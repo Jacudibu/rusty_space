@@ -6,7 +6,7 @@ All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 - `build_order`: The list of modules, and what they are good for. Used by the station planner, and to expand existing stations.
 - `sector_info`: The position of the mouse.
 - `save_menu`: Saving and loading.
-- `loading_screen`: Fills the entire window until the universe has been loaded. Shows our progress and some lore, new texts can be added at the top of that file.
+- `loading_screen`: Fills the entire window until the universe has been loaded. Shows our progress and some lore, new texts can be added at the top of that file. Its background moves with the mouse. Use `cargo run -- --slow-loading` to have enough time to look at it.
 - `icons`: Turns the sprites from `graphics` into something egui understands, and loads the icons of tasks.
 - `input`: Tells everyone else when the mouse is above a window, and ignores shortcuts while the player is typing.
 
