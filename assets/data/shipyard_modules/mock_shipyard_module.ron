@@ -1,0 +1,7 @@
+(
+    name: "Shipyard",
+    construction: (
+        required_build_power: 1000,
+        required_materials: [(item: "refined_metals_item", amount: 500)],
+    ),
+)

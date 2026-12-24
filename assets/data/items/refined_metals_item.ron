@@ -1,0 +1,6 @@
+(
+    name: "Refined Metals",
+    icon: "sprites/items/refined_metals.svg",
+    price: (min: 5, max: 1000),
+    size: 10,
+)

@@ -1,4 +1,3 @@
-mod raw_ship_hull;
 mod ship_hull;
 
 use crate::{Id, Manifest, create_id_constants};

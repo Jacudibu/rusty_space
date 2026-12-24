@@ -1,13 +1,17 @@
-use crate::asteroid_data::raw_asteroid_data::RawAsteroidData;
+use crate::ItemId;
 use crate::manifest::ManifestEntry;
-use crate::{Id, ItemId};
+use crate::serde_ids::id_from_name;
 use bevy::color::Color;
+use serde::Deserialize;
 use std::ops::Range;
 use std::path::PathBuf;
 
 /// Mainly used during universe generation to spawn asteroids.
+#[derive(Deserialize)]
 pub struct AsteroidData {
+    /// User-facing name
     pub name: String,
+    #[serde(deserialize_with = "id_from_name")]
     pub material: ItemId,
     pub amount: Range<u32>,
     /// The path of the image inside the assets folder.
@@ -16,26 +20,5 @@ pub struct AsteroidData {
 }
 
 impl ManifestEntry for AsteroidData {
-    const FILE_NAME: &'static str = "asteroids.ron";
-    type Raw = RawAsteroidData;
-
-    fn id(&self) -> Id<Self> {
-        Id::from_name(&self.name)
-    }
-
-    fn name(&self) -> String {
-        self.name.clone()
-    }
-}
-
-impl From<RawAsteroidData> for AsteroidData {
-    fn from(raw: RawAsteroidData) -> Self {
-        Self {
-            name: raw.name,
-            material: raw.material,
-            amount: raw.amount_min..raw.amount_max,
-            sprite: raw.sprite,
-            sprite_color: raw.sprite_color,
-        }
-    }
+    const DIRECTORY: &'static str = "asteroids";
 }

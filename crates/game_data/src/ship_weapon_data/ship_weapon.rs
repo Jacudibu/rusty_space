@@ -1,15 +1,11 @@
-use crate::Id;
+use crate::RecipeElement;
 use crate::manifest::ManifestEntry;
-use crate::serde_ids::id_from_name;
-use crate::{RecipeElement, ShipWeaponId};
 use serde::Deserialize;
 
+/// Most of the fields are optional, so typos would go unnoticed if we didn't deny unknown ones.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ShipWeaponData {
-    /// Unique ID to differentiate between weapons
-    #[serde(deserialize_with = "id_from_name")]
-    pub id: ShipWeaponId,
-
     pub energy_cost: u16,
     pub cpu_cost: u16,
 
@@ -30,14 +26,5 @@ pub struct ShipWeaponData {
 }
 
 impl ManifestEntry for ShipWeaponData {
-    const FILE_NAME: &'static str = "ship_weapons.ron";
-    type Raw = Self;
-
-    fn id(&self) -> Id<Self> {
-        self.id
-    }
-
-    fn name(&self) -> String {
-        format!("{:?}", self.id)
-    }
+    const DIRECTORY: &'static str = "ship_weapons";
 }

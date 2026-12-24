@@ -1,0 +1,7 @@
+(
+    name: "Iron Asteroid",
+    material: "iron_ore_item",
+    amount: (start: 200, end: 500),
+    sprite: "sprites/asteroids/iron_asteroid.svg",
+    sprite_color: LinearRgba((red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0)),
+)

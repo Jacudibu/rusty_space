@@ -1,0 +1,6 @@
+(
+    name: "Hydrogen",
+    icon: "sprites/items/hydrogen.svg",
+    price: (min: 5, max: 1000),
+    size: 20,
+)

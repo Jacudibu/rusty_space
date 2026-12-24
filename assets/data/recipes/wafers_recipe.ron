@@ -1,0 +1,9 @@
+(
+    name: "5 SIL + 5 H -> 5 WAF",
+    duration: 30000,
+    input: [
+        (item: "silica_item", amount: 5),
+        (item: "hydrogen_item", amount: 5),
+    ],
+    output: [(item: "wafer_item", amount: 5)],
+)

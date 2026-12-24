@@ -1,0 +1,8 @@
+(
+    name: "Silica Production",
+    available_recipes: ["silica_recipe"],
+    construction: (
+        required_build_power: 1000,
+        required_materials: [(item: "crystal_ore_item", amount: 100)],
+    ),
+)

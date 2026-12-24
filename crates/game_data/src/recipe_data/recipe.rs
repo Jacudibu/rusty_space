@@ -1,8 +1,6 @@
-use crate::Id;
 use crate::ItemId;
 use crate::Milliseconds;
 use crate::manifest::ManifestEntry;
-use crate::recipe_data::RecipeId;
 use crate::serde_ids::id_from_name;
 use serde::Deserialize;
 
@@ -10,9 +8,6 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 #[allow(dead_code)]
 pub struct RecipeData {
-    /// Unique ID to differentiate between recipes
-    #[serde(deserialize_with = "id_from_name")]
-    pub id: RecipeId,
     /// Useful to differentiate if an item has multiple recipes
     pub name: String,
     /// How long it will take to process this recipe once, in milliseconds
@@ -24,16 +19,7 @@ pub struct RecipeData {
 }
 
 impl ManifestEntry for RecipeData {
-    const FILE_NAME: &'static str = "recipes.ron";
-    type Raw = Self;
-
-    fn id(&self) -> Id<Self> {
-        self.id
-    }
-
-    fn name(&self) -> String {
-        self.name.clone()
-    }
+    const DIRECTORY: &'static str = "recipes";
 }
 
 /// Defines an item with a given quantity.

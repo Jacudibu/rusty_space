@@ -22,7 +22,7 @@ Every crate has a README. Read it before you change something in there.
 
 | Path | Content |
 |---|---|
-| `assets/data/*.ron` | Items, recipes, modules, ships, asteroids |
+| `assets/data` | Items, recipes, modules, ships, asteroids. One file for each of them, and the name of the file is the id |
 | `crates/game_data` | Loads and validates that data |
 | `crates/economy` | Inventories, prices, trade orders |
 | `crates/common` | Components, persistent ids, simulation time, tasks, commands and events, order of a tick |

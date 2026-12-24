@@ -1,13 +1,11 @@
 use crate::manifest::ManifestEntry;
-use crate::ship_hull_data::raw_ship_hull::{RawShipHullData, ShipManeuverability};
-use crate::{Id, Milliseconds, RecipeElement, ShipHullId, ShipSize};
+use crate::{Milliseconds, RecipeElement, ShipSize};
+use serde::Deserialize;
 use std::path::PathBuf;
 
 /// Defines the base of a ship.
+#[derive(Deserialize)]
 pub struct ShipHullData {
-    /// Unique ID to differentiate between recipes
-    pub id: ShipHullId,
-
     /// User Facing name thingy
     pub name: String,
 
@@ -34,30 +32,16 @@ pub struct ShipHullData {
 }
 
 impl ManifestEntry for ShipHullData {
-    const FILE_NAME: &'static str = "ship_hulls.ron";
-    type Raw = RawShipHullData;
-
-    fn id(&self) -> Id<Self> {
-        self.id
-    }
-
-    fn name(&self) -> String {
-        self.name.clone()
-    }
+    const DIRECTORY: &'static str = "ship_hulls";
 }
 
-impl From<RawShipHullData> for ShipHullData {
-    fn from(raw: RawShipHullData) -> Self {
-        Self {
-            id: ShipHullId::from_name(&raw.name),
-            name: raw.name,
-            ship_size: raw.ship_size,
-            inventory_size: raw.inventory_size,
-            maneuverability: raw.maneuverability,
-            weapon_slots: raw.weapon_slots,
-            required_materials: raw.required_materials,
-            build_time: raw.build_time,
-            sprite: raw.sprite,
-        }
-    }
+/// Base values for the engine strength of a ship hull.
+#[derive(Deserialize)]
+pub struct ShipManeuverability {
+    pub max_speed: f32,
+    pub acceleration: f32,
+    pub deceleration: f32,
+
+    pub max_angular_speed: f32,
+    pub angular_acceleration: f32,
 }
