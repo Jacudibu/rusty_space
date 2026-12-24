@@ -7,7 +7,6 @@ use game_data::{GameData, GameDataError};
 use graphics::GraphicsPlugin;
 use settings::Settings;
 
-mod construction_site_placement;
 mod gui;
 mod loading_window;
 mod save_menu;
@@ -65,7 +64,6 @@ fn create_app<M>(
 
     app.add_plugins((
         bevy_egui::EguiPlugin::default(),
-        construction_site_placement::ConstructionSitePlacementPlugin,
         common::CommonPlugin,
         GraphicsPlugin { asset_directory },
         gui::GUIPlugin,
@@ -100,7 +98,6 @@ fn get_window_title(settings: &Settings) -> String {
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::construction_site_placement::ConstructionMode;
     use crate::save_menu::QuicksavePath;
     use bevy::asset::AssetMode;
     use bevy::ecs::error::{BevyError, ErrorContext, FallbackErrorHandler};
@@ -120,7 +117,7 @@ mod test {
     use common::components::task_queue::TaskQueue;
     use common::components::{Gate, GateConnection, Sector, SelectableEntity, Ship, Station};
     use common::states::{ApplicationState, MouseCursorOverUiState};
-    use player_input::EntityIsSelected;
+    use player_input::{ConstructionMode, EntityIsSelected};
     use std::time::Duration;
     use universe_saver::SaveFileStatus;
 

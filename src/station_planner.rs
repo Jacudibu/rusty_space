@@ -1,6 +1,5 @@
-use crate::construction_site_placement::ConstructionMode;
 use crate::gui::create_scroll_area;
-use bevy::prelude::{App, IntoScheduleConfigs, Plugin, Res, ResMut, Resource, in_state};
+use bevy::prelude::{App, IntoScheduleConfigs, Plugin, ResMut, in_state};
 use bevy_egui::egui::{Align2, Color32, Ui};
 use bevy_egui::{EguiContexts, EguiPrimaryContextPass, egui};
 use common::commands::BuildOrderChange;
@@ -10,10 +9,8 @@ use common::components::shipyard::Shipyard;
 use common::constants::BevyResult;
 use common::stock_planner::StockPlanner;
 use economy::StockUsage;
-use game_data::{
-    ConstructableModuleId, ConstructableModules, DOCKING_MODULE_ID, ItemManifest,
-    SILICA_PRODUCTION_MODULE_ID, STORAGE_MODULE_ID,
-};
+use game_data::{ConstructableModuleId, ConstructableModules, ItemManifest};
+use player_input::{ConstructionMode, PlannedStation};
 use std::ops::Not;
 
 const WARNING_COLOR: Color32 = Color32::ORANGE;
@@ -22,43 +19,10 @@ const WARNING_COLOR: Color32 = Color32::ORANGE;
 pub struct StationPlannerPlugin;
 impl Plugin for StationPlannerPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<PlannedStation>().add_systems(
+        app.add_systems(
             EguiPrimaryContextPass,
             draw_station_planner.run_if(in_state(ConstructionMode::On)),
         );
-    }
-}
-
-/// The station that's going to be placed next. Persists after placement, so it's easy to build the same thing multiple times.
-#[derive(Resource)]
-pub struct PlannedStation {
-    name: String,
-    pub build_order: Vec<ConstructableModuleId>,
-}
-
-impl Default for PlannedStation {
-    fn default() -> Self {
-        Self {
-            name: Self::DEFAULT_NAME.into(),
-            build_order: vec![
-                ConstructableModuleId::StorageModule(STORAGE_MODULE_ID),
-                ConstructableModuleId::DockingModule(DOCKING_MODULE_ID),
-                ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_ID),
-            ],
-        }
-    }
-}
-
-impl PlannedStation {
-    const DEFAULT_NAME: &'static str = "Fancy Station";
-
-    pub fn name(&self) -> &str {
-        let name = self.name.trim();
-        if name.is_empty() {
-            Self::DEFAULT_NAME
-        } else {
-            name
-        }
     }
 }
 
@@ -78,7 +42,7 @@ fn draw_station_planner(
                 ui.heading("New Station");
                 ui.horizontal(|ui| {
                     ui.label("Name");
-                    ui.text_edit_singleline(&mut planned_station.name);
+                    ui.text_edit_singleline(&mut planned_station.entered_name);
                 });
 
                 if let Some(change) =
@@ -212,9 +176,4 @@ pub fn draw_expected_result(
         };
         ui.label(format!("{description} {}", stock_planner.items[item].name));
     }
-}
-
-/// Whether there's a station which could be placed.
-pub fn is_anything_planned(planned_station: Res<PlannedStation>) -> bool {
-    planned_station.build_order.is_empty().not()
 }

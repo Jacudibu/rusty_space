@@ -1,0 +1,421 @@
+use crate::MouseCursor;
+use crate::planned_station::PlannedStation;
+use bevy::app::{App, Plugin};
+use bevy::input::ButtonInput;
+use bevy::prelude::{
+    AppExtStates, Commands, IntoScheduleConfigs, KeyCode, MouseButton, NextState, OnEnter, OnExit,
+    Query, Res, ResMut, Resource, State, States, SystemSet, Update, Vec2, in_state,
+};
+use common::components::{ConstantOrbit, Sector, SectorWithCelestials};
+use common::constants;
+use common::states::{ApplicationState, MouseCursorOverUiState};
+use common::types::local_hex_position::LocalHexPosition;
+use common::types::polar_coordinates::PolarCoordinates;
+use common::types::sector_position::SectorPosition;
+use player_commands::{
+    ConstructionSitePositionError, ConstructionSitePositions, PlayerCommand, PlayerCommandWriter,
+};
+
+/// Lets the player place new construction sites.
+pub struct ConstructionSitePlacementPlugin;
+impl Plugin for ConstructionSitePlacementPlugin {
+    fn build(&self, app: &mut App) {
+        app.insert_state(ConstructionMode::Off);
+        app.init_resource::<PlannedStation>();
+        app.add_systems(OnEnter(ConstructionMode::On), insert_target);
+        app.add_systems(OnExit(ConstructionMode::On), remove_target);
+        app.add_systems(
+            Update,
+            (
+                toggle_construction_mode,
+                (
+                    update_target.in_set(ConstructionSiteTargetSystems),
+                    place_construction_site_on_mouse_click
+                        .after(update_target)
+                        .run_if(in_state(MouseCursorOverUiState::NotOverUI))
+                        .run_if(is_anything_planned),
+                )
+                    .run_if(in_state(ConstructionMode::On)),
+            )
+                .run_if(in_state(ApplicationState::InGame)),
+        );
+    }
+}
+
+/// Updates the [ConstructionSiteTarget] during [Update]. Whoever displays it should run afterwards.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ConstructionSiteTargetSystems;
+
+/// States indicating whether we are currently in Construction Mode.
+#[derive(States, Debug, Clone, PartialEq, Eq, Hash)]
+pub enum ConstructionMode {
+    Off,
+    On,
+}
+
+/// Toggles the [ConstructionMode] between [ConstructionMode::On] and [ConstructionMode::Off] when pressing a button.
+fn toggle_construction_mode(
+    state: Res<State<ConstructionMode>>,
+    mut next_state: ResMut<NextState<ConstructionMode>>,
+    keys: Res<ButtonInput<KeyCode>>,
+) {
+    if !keys.just_pressed(KeyCode::KeyV) {
+        return;
+    }
+
+    match state.get() {
+        ConstructionMode::Off => {
+            next_state.set(ConstructionMode::On);
+        }
+        ConstructionMode::On => {
+            next_state.set(ConstructionMode::Off);
+        }
+    }
+}
+
+/// Where the next construction site would be placed right now. Only exists while the [ConstructionMode] is on.
+#[derive(Resource)]
+pub struct ConstructionSiteTarget {
+    /// The global position. None if the mouse isn't pointing at anything.
+    pub world_pos: Option<Vec2>,
+    /// None if this isn't within any sector.
+    pub sector_pos: Option<LocalHexPosition>,
+    /// The distance to the center of the sector. None if there's nothing to orbit around.
+    pub orbit_radius: Option<f32>,
+    validity: Result<(), ConstructionSitePositionError>,
+}
+
+impl Default for ConstructionSiteTarget {
+    fn default() -> Self {
+        Self {
+            world_pos: None,
+            sector_pos: None,
+            orbit_radius: None,
+            validity: Err(ConstructionSitePositionError::NotWithinSector),
+        }
+    }
+}
+
+impl ConstructionSiteTarget {
+    /// Whether it's possible to build something here.
+    pub fn is_valid(&self) -> bool {
+        self.validity.is_ok()
+    }
+
+    /// The local positions of everything that's too close to this.
+    pub fn conflicts(&self) -> &[Vec2] {
+        match &self.validity {
+            Err(ConstructionSitePositionError::TooCloseTo(conflicts)) => conflicts,
+            _ => &[],
+        }
+    }
+}
+
+fn insert_target(mut commands: Commands) {
+    commands.init_resource::<ConstructionSiteTarget>();
+}
+
+fn remove_target(mut commands: Commands) {
+    commands.remove_resource::<ConstructionSiteTarget>();
+}
+
+fn is_anything_planned(planned_station: Res<PlannedStation>) -> bool {
+    !planned_station.build_order.is_empty()
+}
+
+/// Creates a new Construction Site when the player clicks the left mouse button.
+fn place_construction_site_on_mouse_click(
+    mouse: Res<ButtonInput<MouseButton>>,
+    target: Res<ConstructionSiteTarget>,
+    planned_station: Res<PlannedStation>,
+    mut player_commands: PlayerCommandWriter,
+) {
+    if mouse.just_pressed(MouseButton::Left)
+        && target.is_valid()
+        && let Some(position) = &target.sector_pos
+    {
+        player_commands.send(PlayerCommand::PlaceConstructionSite {
+            position: position.clone(),
+            name: planned_station.name().to_string(),
+            build_order: planned_station.build_order.clone(),
+        });
+    }
+}
+
+/// Updates the [ConstructionSiteTarget] resource before any of the systems depending on it are run.
+fn update_target(
+    mut target: ResMut<ConstructionSiteTarget>,
+    mouse_cursor: Res<MouseCursor>,
+    all_sectors: Query<(&Sector, Option<&SectorWithCelestials>)>,
+    orbiting_objects: Query<(&SectorPosition, &ConstantOrbit)>,
+    construction_site_positions: ConstructionSitePositions,
+) {
+    *target = ConstructionSiteTarget {
+        world_pos: mouse_cursor.world_space,
+        ..Default::default()
+    };
+
+    let Some(sector_pos) = &mouse_cursor.sector_space else {
+        return;
+    };
+
+    let sector_entity = sector_pos.sector_position.sector;
+    let (sector, sector_with_celestials) = all_sectors
+        .get(sector_entity.into())
+        .expect("Sector Position within mouse sector pos should always be valid!");
+
+    let local_target_pos = if sector_with_celestials.is_some() {
+        let polar = calculate_snapped_polar_coordinates(
+            orbiting_objects
+                .iter()
+                .filter(|(position, _)| position.sector == sector_entity)
+                .map(|(_, orbit)| orbit.radius()),
+            sector_pos.sector_position.local_position,
+        );
+        target.orbit_radius = Some(polar.radial_distance);
+        polar.to_cartesian()
+    } else {
+        sector_pos.sector_position.local_position
+    };
+
+    let position = LocalHexPosition::new(sector.coordinate, local_target_pos);
+    target.world_pos = Some(construction_site_positions.to_global_position(&position));
+    target.validity = construction_site_positions.validate(&position);
+    target.sector_pos = Some(position);
+}
+
+/// Calculates the polar coordinates for our new station within a sector with orbit mechanics
+fn calculate_snapped_polar_coordinates(
+    orbit_distances: impl Iterator<Item = f32>,
+    local_pos: Vec2,
+) -> PolarCoordinates {
+    let desired_polar_pos = PolarCoordinates::from_cartesian(&local_pos);
+
+    let mut closest_position = None;
+    let mut closest_distance = f32::MAX;
+    for orbit_distance in orbit_distances {
+        let min = orbit_distance - constants::MINIMUM_DISTANCE_BETWEEN_STATIONS;
+        let max = orbit_distance + constants::MINIMUM_DISTANCE_BETWEEN_STATIONS;
+
+        let snap = desired_polar_pos.radial_distance > min - constants::STATION_GATE_PLANET_RADIUS
+            && desired_polar_pos.radial_distance < max + constants::STATION_GATE_PLANET_RADIUS;
+        if snap {
+            let distance_to_orbit = (orbit_distance - desired_polar_pos.radial_distance).abs();
+            if distance_to_orbit < closest_distance {
+                closest_distance = distance_to_orbit;
+                closest_position = Some(PolarCoordinates {
+                    angle: desired_polar_pos.angle,
+                    radial_distance: orbit_distance,
+                });
+            }
+        } else {
+            continue;
+        }
+    }
+
+    closest_position.unwrap_or(desired_polar_pos)
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::MouseSectorPosition;
+    use bevy::prelude::Messages;
+    use common::components::LocalPlayerFaction;
+    use common::types::persistent_entity_id::PersistentFactionId;
+    use hexx::Hex;
+    use persistence::data::CelestialKindSaveData;
+    use player_commands::IssuedPlayerCommand;
+    use rstest::rstest;
+    use test_utils::helpers::*;
+    use test_utils::test_app::TestApp;
+    use universe_builder::celestial_builder::SectorCelestialBuilder;
+
+    /// There's a star in its center, and a planet on both of the [ORBITS].
+    const STAR_SECTOR: Hex = RIGHT_SECTOR;
+    const ORBITS: [f32; 2] = [150.0, 300.0];
+    /// Whatever is going on in here shouldn't have an effect on anything else.
+    const OTHER_STAR_SECTOR: Hex = Hex::new(0, 1);
+
+    /// There's a station in the center of [LEFT_SECTOR], and the player is about to place another one.
+    fn create_app() -> App {
+        let mut app = TestApp::default().with_setup(|app| {
+            app.add_plugins(ConstructionSitePlacementPlugin);
+            app.add_message::<IssuedPlayerCommand>();
+            app.insert_resource(LocalPlayerFaction {
+                faction_id: PersistentFactionId::next(),
+            });
+            app.init_resource::<ButtonInput<MouseButton>>();
+            app.init_resource::<ButtonInput<KeyCode>>();
+            app.init_resource::<MouseCursor>();
+            app.insert_state(MouseCursorOverUiState::NotOverUI);
+        });
+        app.sectors.add(LEFT_SECTOR);
+        app.stations
+            .add(left(0.0, 0.0), "Station", PersistentFactionId::next());
+
+        for (coordinates, orbits) in [(STAR_SECTOR, &ORBITS[..]), (OTHER_STAR_SECTOR, &[60.0])] {
+            let sector = app.sectors.add(coordinates);
+            sector.with_celestial(SectorCelestialBuilder::new(
+                CelestialKindSaveData::Star,
+                Vec2::ZERO,
+            ));
+            for radius in orbits {
+                sector.with_celestial(SectorCelestialBuilder::new(
+                    CelestialKindSaveData::Terrestrial,
+                    Vec2::new(-radius, 0.0),
+                ));
+            }
+        }
+
+        let mut app = app.build();
+        press_v(&mut app);
+        app
+    }
+
+    fn press_v(app: &mut App) {
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.press(KeyCode::KeyV);
+        app.update();
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.reset_all();
+        app.update();
+    }
+
+    fn point_at(app: &mut App, coordinates: Hex, local_position: Vec2) {
+        let sector = find_sector(app, coordinates);
+        let world_pos = get::<Sector>(app, sector).world_pos + local_position;
+        app.insert_resource(MouseCursor {
+            world_space: Some(world_pos),
+            sector_space: Some(MouseSectorPosition {
+                coordinates,
+                sector_position: SectorPosition::new(sector.into(), local_position),
+            }),
+            ..Default::default()
+        });
+    }
+
+    /// Returns everything the player wants to do because of that.
+    fn click(app: &mut App) -> Vec<PlayerCommand> {
+        let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+        mouse.press(MouseButton::Left);
+        app.update();
+        let mut mouse = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
+        mouse.reset_all();
+
+        app.world_mut()
+            .resource_mut::<Messages<IssuedPlayerCommand>>()
+            .drain()
+            .map(|x| x.command)
+            .collect()
+    }
+
+    fn target(app: &App) -> &ConstructionSiteTarget {
+        app.world().resource()
+    }
+
+    #[test]
+    fn clicking_places_the_planned_station() {
+        let mut app = create_app();
+        let build_order = app.world().resource::<PlannedStation>().build_order.clone();
+        point_at(&mut app, LEFT_SECTOR, Vec2::new(200.0, 50.0));
+
+        app.update();
+        assert!(target(&app).is_valid());
+        assert_eq!(None, target(&app).orbit_radius);
+
+        let expected = PlayerCommand::PlaceConstructionSite {
+            position: left(200.0, 50.0),
+            name: "Fancy Station".into(),
+            build_order,
+        };
+        assert_eq!(vec![expected], click(&mut app));
+    }
+
+    #[test]
+    fn nothing_is_placed_while_the_construction_mode_is_off() {
+        let mut app = create_app();
+        point_at(&mut app, LEFT_SECTOR, Vec2::new(200.0, 50.0));
+
+        press_v(&mut app);
+        assert!(
+            app.world()
+                .get_resource::<ConstructionSiteTarget>()
+                .is_none()
+        );
+        assert!(click(&mut app).is_empty());
+
+        press_v(&mut app);
+        assert_eq!(1, click(&mut app).len());
+    }
+
+    #[test]
+    fn nothing_is_placed_through_the_ui() {
+        let mut app = create_app();
+        point_at(&mut app, LEFT_SECTOR, Vec2::new(200.0, 50.0));
+        app.insert_state(MouseCursorOverUiState::OverUI);
+        assert!(click(&mut app).is_empty());
+    }
+
+    #[test]
+    fn nothing_is_placed_without_any_modules() {
+        let mut app = create_app();
+        point_at(&mut app, LEFT_SECTOR, Vec2::new(200.0, 50.0));
+        app.world_mut()
+            .resource_mut::<PlannedStation>()
+            .build_order
+            .clear();
+        assert!(click(&mut app).is_empty());
+    }
+
+    #[test]
+    fn nothing_is_placed_next_to_something_else() {
+        let mut app = create_app();
+        point_at(&mut app, LEFT_SECTOR, Vec2::new(50.0, 0.0));
+        assert!(click(&mut app).is_empty());
+        assert!(!target(&app).is_valid());
+        assert_eq!([Vec2::ZERO], target(&app).conflicts());
+    }
+
+    #[test]
+    fn nothing_is_placed_outside_of_sectors() {
+        let mut app = create_app();
+        // The target shouldn't stay where it has been before
+        point_at(&mut app, LEFT_SECTOR, Vec2::new(200.0, 50.0));
+        app.update();
+
+        let position = Vec2::new(10_000.0, 0.0);
+        app.insert_resource(MouseCursor {
+            world_space: Some(position),
+            ..Default::default()
+        });
+        assert!(click(&mut app).is_empty());
+        assert_eq!(Some(position), target(&app).world_pos);
+        assert_eq!(None, target(&app).sector_pos);
+        assert!(!target(&app).is_valid());
+    }
+
+    #[rstest]
+    #[case::on_the_orbit(300.0, 300.0)]
+    #[case::inside(190.0, 150.0)]
+    #[case::outside(250.0, 300.0)]
+    #[case::too_far_away(30.0, 30.0)]
+    fn stations_share_the_orbit_of_whatever_is_close(#[case] distance: f32, #[case] expected: f32) {
+        let mut app = create_app();
+        let direction = Vec2::new(0.6, 0.8);
+        point_at(&mut app, STAR_SECTOR, direction * distance);
+        app.update();
+
+        let target = target(&app);
+        assert!((target.orbit_radius.unwrap() - expected).abs() < 0.01);
+
+        let position = target.sector_pos.as_ref().unwrap();
+        assert_eq!(STAR_SECTOR, position.sector);
+        assert!(position.local_position.distance(direction * expected) < 0.1);
+
+        let sector = find_sector(&mut app, STAR_SECTOR);
+        let center = get::<Sector>(&app, sector).world_pos;
+        let world_pos = self::target(&app).world_pos.unwrap();
+        assert!(world_pos.distance(center + direction * expected) < 0.1);
+    }
+}

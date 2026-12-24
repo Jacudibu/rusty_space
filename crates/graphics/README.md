@@ -5,6 +5,7 @@ Everything about how the universe looks. The simulation doesn't know about any o
 - `sprite_handles`: Loads all images, and generates the highlighted versions for everything that can be selected. The definitions in `game_data` only contain the paths of their images.
 - `sprites`: Attaches sprites to whatever has been spawned by the simulation, and hides docked ships.
 - `faction_colors`, `selection`, `asteroid_fading`: Change these sprites depending on what's going on.
+- `construction_site_preview`: Shows where the next station would be placed, and what's in the way.
 - `gizmos`: Everything that's made out of lines: borders of sectors, connections between gates, orbits, and where selected ships are going.
 - `simulation_transform`: Remembers where everything was before and after the last tick, and moves sprites smoothly from one to the other. This is the only place that turns a `SectorPosition` into a global one in order to display it.
 
