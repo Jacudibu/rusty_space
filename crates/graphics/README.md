@@ -1,6 +1,7 @@
 # graphics
 Everything about how the universe looks. The simulation doesn't know about any of this, so it's able to run without a window, images or a graphics card, for example during tests or on a dedicated server.
 
+- `svg`: Turns .svg files into textures while loading them, so nothing else has to care about vector graphics. There are 8 pixels for every unit, which is enough for the closest zoom on a high resolution monitor. The [sprites folder](../../assets/sprites) explains what the files should look like.
 - `sprite_handles`: Loads all images, and generates the highlighted versions for everything that can be selected. The definitions in `game_data` only contain the paths of their images.
 - `sprites`: Attaches sprites to whatever has been spawned by the simulation, and hides docked ships.
 - `faction_colors`, `selection`, `asteroid_fading`: Change these sprites depending on what's going on.
@@ -10,4 +11,6 @@ There's only one direction: This crate reads the state of the simulation, but it
 
 ## Adding something new
 Spawn the entity without any graphics, then add a system in here which looks for `Added<YourComponent>` and attaches the sprite.
+The size of a texture has nothing to do with the size inside a sector, so sprites always need a `custom_size`. `SelectableSprite::create_sprite` takes care of that.
+
 Systems which change existing sprites should also look for `Added<Sprite>`. The sprite might be attached one frame after your component, and they'd miss it otherwise.

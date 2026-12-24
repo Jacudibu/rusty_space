@@ -7,11 +7,14 @@ mod interpolation;
 mod selection;
 mod sprite_handles;
 mod sprites;
+mod svg;
 pub mod z_layers;
 
 pub use sprite_handles::{SelectableSprite, SpriteHandles};
+pub use svg::SvgSettings;
 
 use bevy::app::{App, Plugin, Update};
+use bevy::asset::AssetApp;
 use bevy::prelude::{IntoScheduleConfigs, in_state};
 use common::states::SimulationState;
 use std::path::PathBuf;
@@ -21,12 +24,13 @@ use std::path::PathBuf;
 ///
 /// The [GameData](game_data::GameData) needs to be loaded before this is added.
 pub struct GraphicsPlugin {
-    /// The path of the folder which contains all assets.
+    /// The path of the folder which contains all assets. The asset server needs to use the same one.
     pub asset_directory: PathBuf,
 }
 
 impl Plugin for GraphicsPlugin {
     fn build(&self, app: &mut App) {
+        app.register_asset_loader(svg::SvgLoader);
         let sprites = SpriteHandles::load(&self.asset_directory, app.world_mut());
         app.insert_resource(sprites);
 

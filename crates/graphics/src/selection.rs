@@ -14,19 +14,17 @@ pub fn highlight_selected_entities(
 ) {
     for entity in removed_selections.read() {
         if let Ok((selectable, mut sprite)) = selectables.get_mut(entity) {
-            sprite.image = sprites
+            sprites
                 .get(selectable, &ship_configurations)
-                .default
-                .clone();
+                .set_selected(&mut sprite, false);
         }
     }
 
     for entity in &new_selections {
         if let Ok((selectable, mut sprite)) = selectables.get_mut(entity) {
-            sprite.image = sprites
+            sprites
                 .get(selectable, &ship_configurations)
-                .selected
-                .clone();
+                .set_selected(&mut sprite, true);
         }
     }
 }

@@ -1,7 +1,7 @@
 [
     (
         name: "ship_hull_transport",
-        sprite: "sprites/ships/ship_civilian.png",
+        sprite: "sprites/ships/ship_civilian.svg",
         ship_size: S,
         weapon_slots: 0,
         inventory_size: 500,
@@ -20,7 +20,7 @@
     ),
     (
         name: "ship_hull_miner",
-        sprite: "sprites/ships/ship_fighter.png",
+        sprite: "sprites/ships/ship_fighter.svg",
         ship_size: S,
         weapon_slots: 2,
         inventory_size: 100,

@@ -1,8 +1,11 @@
 use crate::highlighted_corners;
+use crate::svg::Svg;
 use bevy::asset::{AssetServer, Assets, Handle};
+use bevy::color::Color;
 use bevy::image::Image;
+use bevy::math::Vec2;
 use bevy::platform::collections::HashMap;
-use bevy::prelude::{Resource, World};
+use bevy::prelude::{Resource, Sprite, World, error};
 use common::components::SelectableEntity;
 use common::session_data::ShipConfigurationManifest;
 use game_data::{
@@ -25,12 +28,63 @@ pub struct SpriteHandles {
     pub icon_ship: Handle<Image>,
 }
 
+/// The size of everything in [SpriteHandles] that's only an icon for something else.
+pub(crate) const ICON_SIZE: Vec2 = Vec2::splat(16.0);
+
 /// The images for something that can be selected by the player.
 #[derive(Debug, Clone)]
 pub struct SelectableSprite {
     pub default: Handle<Image>,
     /// The same image as [Self::default], but with highlighted corners.
     pub selected: Handle<Image>,
+    /// The size of [Self::default] inside a sector. That's not the same as the amount of its pixels.
+    pub size: Vec2,
+}
+
+impl SelectableSprite {
+    fn load(
+        path: &Path,
+        asset_directory: &Path,
+        asset_server: &AssetServer,
+        images: &mut Assets<Image>,
+    ) -> Self {
+        let default = asset_server.load(path.to_path_buf());
+        match Svg::read(&asset_directory.join(path)) {
+            Ok(svg) => Self {
+                default,
+                selected: images.add(highlighted_corners::generate(&svg)),
+                size: svg.size(),
+            },
+            Err(e) => {
+                error!("Unable to load {}: {e}", path.display());
+                Self {
+                    selected: default.clone(),
+                    default,
+                    size: ICON_SIZE,
+                }
+            }
+        }
+    }
+
+    pub fn create_sprite(&self, color: Color) -> Sprite {
+        Sprite {
+            image: self.default.clone(),
+            custom_size: Some(self.size),
+            color,
+            ..Default::default()
+        }
+    }
+
+    /// Swaps the image of an already existing sprite.
+    pub(crate) fn set_selected(&self, sprite: &mut Sprite, is_selected: bool) {
+        if is_selected {
+            sprite.image = self.selected.clone();
+            sprite.custom_size = Some(self.size + 2.0 * highlighted_corners::BORDER);
+        } else {
+            sprite.image = self.default.clone();
+            sprite.custom_size = Some(self.size);
+        }
+    }
 }
 
 impl SpriteHandles {
@@ -38,16 +92,15 @@ impl SpriteHandles {
     pub(crate) fn load(asset_directory: &Path, world: &mut World) -> Self {
         let asset_server = world.resource::<AssetServer>().clone();
         world.resource_scope::<Assets<Image>, _>(|world, mut images| {
-            let mut load_selectable = |path: &Path| SelectableSprite {
-                default: asset_server.load(path.to_path_buf()),
-                selected: highlighted_corners::generate(&asset_directory.join(path), &mut images),
+            let mut load_selectable = |path: &Path| {
+                SelectableSprite::load(path, asset_directory, &asset_server, &mut images)
             };
 
             Self {
-                gate: load_selectable(Path::new("sprites/gate.png")),
-                planet: load_selectable(Path::new("sprites/planet.png")),
-                star: load_selectable(Path::new("sprites/star.png")),
-                station: load_selectable(Path::new("sprites/station.png")),
+                gate: load_selectable(Path::new("sprites/gate.svg")),
+                planet: load_selectable(Path::new("sprites/planet.svg")),
+                star: load_selectable(Path::new("sprites/star.svg")),
+                station: load_selectable(Path::new("sprites/station.svg")),
                 asteroids: world
                     .resource::<AsteroidManifest>()
                     .iter()
@@ -63,9 +116,9 @@ impl SpriteHandles {
                     .iter()
                     .map(|(id, item)| (*id, asset_server.load(item.icon.clone())))
                     .collect(),
-                construction_site: asset_server.load("sprites/construction_site.png"),
-                icon_unknown: asset_server.load("sprites/items/unknown.png"),
-                icon_ship: asset_server.load("sprites/ships/ship_fighter.png"),
+                construction_site: asset_server.load("sprites/construction_site.svg"),
+                icon_unknown: asset_server.load("sprites/items/unknown.svg"),
+                icon_ship: asset_server.load("sprites/ships/ship_fighter.svg"),
             }
         })
     }

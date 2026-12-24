@@ -1,8 +1,8 @@
 # Art? What is art? 
 
-Anything player-made will be displayed as abstract low res (8x8 or 16x16) sprites. White with black borders. Beautiful programmer art. Quick to produce, cheap to render (At least during the development process, once we have the time/resources to invest more than 2 minutes per sprite bigger resolutions are totally gonna be a thing).
+Anything player-made will be displayed as abstract vector graphics with a size of 16x16 or 32x32 units. White with black borders. Beautiful programmer art. Quick to produce, cheap to render (At least during the development process, once we have the time/resources to invest more than 2 minutes per sprite more details are totally gonna be a thing).
 
-Icons will either be sprites or vector graphics (or sprites rendered from vector graphics). We could also extract those sprites at startup in different resolutions from vector graphics depending on game performance settings. `vello` and `bevy_vello` might be interesting for either of that.
+All of them are .svg files, which are turned into sprites when the game starts. That way they are sharp at every zoom level, and still just as cheap to render as any other sprite. [assets/sprites](../../assets/sprites) explains how to draw them.
 
 A selected object will have rectangular edges drawn around it. This should just be a simple sprite swap - these swapped sprites can also be generated from the existing sprites, rather than be stored/created manually.
 
