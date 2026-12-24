@@ -83,7 +83,7 @@ impl StationExtensions {
     ) -> impl Iterator<Item = (u32, &'a StorageModuleData)> {
         self.storage_modules
             .iter()
-            .filter_map(|(id, amount)| Some((*amount, modules.storage_modules.get_by_ref(id)?)))
+            .filter_map(|(id, amount)| Some((*amount, modules.storage_modules.get(id)?)))
     }
 
     /// The amount and definition of every kind of docking module.
@@ -93,6 +93,6 @@ impl StationExtensions {
     ) -> impl Iterator<Item = (u32, &'a DockingModuleData)> {
         self.docking_modules
             .iter()
-            .filter_map(|(id, amount)| Some((*amount, modules.docking_modules.get_by_ref(id)?)))
+            .filter_map(|(id, amount)| Some((*amount, modules.docking_modules.get(id)?)))
     }
 }

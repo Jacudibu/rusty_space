@@ -1,13 +1,11 @@
 use crate::Milliseconds;
 use crate::RecipeElement;
 use crate::ShipSize;
-use bevy::asset::Asset;
-use bevy::prelude::TypePath;
 use serde::Deserialize;
 use std::path::PathBuf;
 
 /// Raw data which will be parsed into [ShipHullData] on game start.
-#[derive(Asset, TypePath, Deserialize)]
+#[derive(Deserialize)]
 pub struct RawShipHullData {
     /// User facing name thingy
     pub name: String,

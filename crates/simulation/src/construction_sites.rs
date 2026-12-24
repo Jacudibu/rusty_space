@@ -277,7 +277,7 @@ fn add_module_to_station(
     let entity = station.entity;
     match module {
         ConstructableModuleId::ProductionModule(id) => {
-            let Some(definition) = production_modules.get_by_ref(&id) else {
+            let Some(definition) = production_modules.get(&id) else {
                 error!("Station {entity} was supposed to receive an unknown module: {id:?}");
                 return;
             };

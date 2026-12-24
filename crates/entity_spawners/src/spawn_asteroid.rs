@@ -8,7 +8,6 @@ use common::types::entity_wrappers::AsteroidEntity;
 use common::types::persistent_entity_id::PersistentAsteroidId;
 use common::types::sector_position::SectorPosition;
 use game_data::{AsteroidDataId, AsteroidManifest};
-use leafwing_manifest::manifest::Manifest;
 
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_asteroid(
@@ -25,7 +24,7 @@ pub fn spawn_asteroid(
     angular_velocity: f32,
     despawn_at: SimulationTimestamp,
 ) -> AsteroidEntity {
-    let manifest = asteroid_manifest.get(asteroid_data_id).unwrap();
+    let manifest = asteroid_manifest.get(&asteroid_data_id).unwrap();
     let asteroid = Asteroid::new(
         asteroid_id,
         asteroid_data_id,

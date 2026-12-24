@@ -1,17 +1,13 @@
 mod item;
-mod item_manifest;
 mod raw_item;
-mod raw_item_manifest;
 
-use leafwing_manifest::identifier::Id;
-
-use crate::create_id_constants;
+use crate::{Id, Manifest, create_id_constants};
 pub use item::ItemData;
-pub use item_manifest::ItemManifest;
-
-pub use {raw_item::RawItemData, raw_item_manifest::RawItemManifest};
 
 pub type ItemId = Id<ItemData>;
+
+/// Contains all parsed item data.
+pub type ItemManifest = Manifest<ItemData>;
 
 create_id_constants!(
     ItemId,

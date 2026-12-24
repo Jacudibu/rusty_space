@@ -1,11 +1,11 @@
 mod shipyard_module;
-mod shipyard_module_manifest;
 
-use crate::create_id_constants;
-use leafwing_manifest::identifier::Id;
-
-pub use {shipyard_module::ShipyardModuleData, shipyard_module_manifest::ShipyardModuleManifest};
+use crate::{Id, Manifest, create_id_constants};
+pub use shipyard_module::ShipyardModuleData;
 
 pub type ShipyardModuleId = Id<ShipyardModuleData>;
+
+/// Contains all parsed Shipyard Modules.
+pub type ShipyardModuleManifest = Manifest<ShipyardModuleData>;
 
 create_id_constants!(ShipyardModuleId, MOCK_SHIPYARD_MODULE);

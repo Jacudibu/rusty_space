@@ -42,7 +42,7 @@ fn game_data_is_valid() {
     assert_eq!(20, items[IRON_ORE_ITEM_ID].size);
 
     let recipes = app.world().resource::<RecipeManifest>();
-    let recipe = recipes.get_by_ref(&REFINED_METALS_RECIPE_ID).unwrap();
+    let recipe = recipes.get(&REFINED_METALS_RECIPE_ID).unwrap();
     assert_eq!(IRON_ORE_ITEM_ID, recipe.input[0].item_id);
 }
 

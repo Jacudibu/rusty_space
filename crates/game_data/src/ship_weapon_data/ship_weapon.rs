@@ -1,11 +1,10 @@
-use crate::generic_manifest_without_raw_data::DataCanBeUsedAsRawData;
+use crate::Id;
+use crate::manifest::ManifestEntry;
 use crate::serde_ids::id_from_name;
 use crate::{RecipeElement, ShipWeaponId};
-use bevy::prelude::TypePath;
-use leafwing_manifest::identifier::Id;
 use serde::Deserialize;
 
-#[derive(TypePath, Deserialize)]
+#[derive(Deserialize)]
 pub struct ShipWeaponData {
     /// Unique ID to differentiate between weapons
     #[serde(deserialize_with = "id_from_name")]
@@ -30,8 +29,9 @@ pub struct ShipWeaponData {
     pub required_materials: Vec<RecipeElement>,
 }
 
-impl DataCanBeUsedAsRawData for ShipWeaponData {
+impl ManifestEntry for ShipWeaponData {
     const FILE_NAME: &'static str = "ship_weapons.ron";
+    type Raw = Self;
 
     fn id(&self) -> Id<Self> {
         self.id

@@ -1,12 +1,12 @@
 mod production_module;
-mod production_module_manifest;
 
-use leafwing_manifest::identifier::Id;
-
-use crate::create_id_constants;
-pub use {production_module::*, production_module_manifest::*};
+use crate::{Id, Manifest, create_id_constants};
+pub use production_module::ProductionModuleData;
 
 pub type ProductionModuleId = Id<ProductionModuleData>;
+
+/// Contains all parsed Production Modules.
+pub type ProductionModuleManifest = Manifest<ProductionModuleData>;
 
 create_id_constants!(
     ProductionModuleId,

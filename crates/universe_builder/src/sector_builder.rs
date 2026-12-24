@@ -8,7 +8,6 @@ use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactio
 use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
 use game_data::{AsteroidDataId, AsteroidManifest};
 use hexx::Hex;
-use leafwing_manifest::manifest::Manifest;
 use persistence::data::{
     AsteroidSaveData, SaveDataCollection, SectorAsteroidSaveData, SectorCelestialsSaveData,
     SectorFeatureSaveData, SectorSaveData,
@@ -116,7 +115,7 @@ impl SectorAsteroidBuilder {
         let mut inner_rng =
             universe_seed.for_sector(sector_hex, RandomNumbersFor::AsteroidProperties);
 
-        let manifest = asteroid_manifest.get(asteroid_data_id).unwrap();
+        let manifest = asteroid_manifest.get(&asteroid_data_id).unwrap();
         if !self.asteroid_materials.contains(&manifest.material) {
             self.asteroid_materials.push(manifest.material);
         }
@@ -167,7 +166,6 @@ impl SectorAsteroidBuilder {
 #[cfg(test)]
 mod test {
     use super::*;
-    use bevy::platform::collections::HashMap;
     use bevy::prelude::Color;
     use common::types::celestial_mass::{CelestialMass, SolarMass};
     use game_data::{AsteroidData, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID};
@@ -180,19 +178,19 @@ mod test {
     #[test]
     fn seeds_always_lead_to_the_same_asteroids() {
         let asteroid = AsteroidData {
-            name: "Iron".to_string(),
+            name: "iron_asteroid".to_string(),
             material: IRON_ORE_ITEM_ID,
             amount: 0..1,
             sprite: PathBuf::new(),
             sprite_color: Color::WHITE,
         };
-        let manifest = HashMap::from([(IRON_ASTEROID_ID, asteroid)]);
+        let manifest = AsteroidManifest::new([asteroid]).unwrap();
         let asteroids = SectorAsteroidBuilder::new().add_random_live_asteroids(
             Hex::new(1, -2),
             1000,
             &UniverseSeed::from_seed(42),
             &MapLayout::default(),
-            &manifest.into(),
+            &manifest,
             IRON_ASTEROID_ID,
         );
 

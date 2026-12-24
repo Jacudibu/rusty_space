@@ -1,8 +1,6 @@
-use crate::Milliseconds;
-use crate::RecipeElement;
-use crate::ShipSize;
-use crate::ship_hull_data::ShipHullId;
-use crate::ship_hull_data::raw_ship_hull::ShipManeuverability;
+use crate::manifest::ManifestEntry;
+use crate::ship_hull_data::raw_ship_hull::{RawShipHullData, ShipManeuverability};
+use crate::{Id, Milliseconds, RecipeElement, ShipHullId, ShipSize};
 use std::path::PathBuf;
 
 /// Defines the base of a ship.
@@ -33,4 +31,33 @@ pub struct ShipHullData {
 
     /// The path of the image inside the assets folder.
     pub sprite: PathBuf,
+}
+
+impl ManifestEntry for ShipHullData {
+    const FILE_NAME: &'static str = "ship_hulls.ron";
+    type Raw = RawShipHullData;
+
+    fn id(&self) -> Id<Self> {
+        self.id
+    }
+
+    fn name(&self) -> String {
+        self.name.clone()
+    }
+}
+
+impl From<RawShipHullData> for ShipHullData {
+    fn from(raw: RawShipHullData) -> Self {
+        Self {
+            id: ShipHullId::from_name(&raw.name),
+            name: raw.name,
+            ship_size: raw.ship_size,
+            inventory_size: raw.inventory_size,
+            maneuverability: raw.maneuverability,
+            weapon_slots: raw.weapon_slots,
+            required_materials: raw.required_materials,
+            build_time: raw.build_time,
+            sprite: raw.sprite,
+        }
+    }
 }

@@ -1,12 +1,11 @@
-use crate::generic_manifest_without_raw_data::DataCanBeUsedAsRawData;
+use crate::Id;
+use crate::manifest::ManifestEntry;
 use crate::serde_ids::id_from_name;
 use crate::{Constructable, ConstructableSiteData, DockingModuleId};
-use bevy::prelude::TypePath;
-use leafwing_manifest::identifier::Id;
 use serde::Deserialize;
 
 /// Defines the costs and capabilities of a module which allows more ships to dock at a station.
-#[derive(TypePath, Deserialize)]
+#[derive(Deserialize)]
 pub struct DockingModuleData {
     /// Unique ID to differentiate between modules
     #[serde(deserialize_with = "id_from_name")]
@@ -22,8 +21,9 @@ pub struct DockingModuleData {
     pub constructable_data: ConstructableSiteData,
 }
 
-impl DataCanBeUsedAsRawData for DockingModuleData {
+impl ManifestEntry for DockingModuleData {
     const FILE_NAME: &'static str = "docking_modules.ron";
+    type Raw = Self;
 
     fn id(&self) -> Id<Self> {
         self.id

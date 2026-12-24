@@ -200,7 +200,7 @@ fn draw_inventory(ui: &mut Ui, context: &DetailsContext, inventory: &Inventory) 
         ui.label("Empty");
     } else {
         for (item_id, amount) in inventory {
-            let item = context.game_data.items.get_by_ref(item_id).unwrap();
+            let item = context.game_data.items.get(item_id).unwrap();
             let limit = amount
                 .storage_limit
                 .map_or(String::new(), |x| format!(" [{x} max]"));
@@ -218,7 +218,7 @@ fn draw_asteroid(ui: &mut Ui, context: &DetailsContext, asteroid: &Asteroid) {
         context
             .game_data
             .items
-            .get_by_ref(&asteroid.ore_item_id)
+            .get(&asteroid.ore_item_id)
             .unwrap()
             .name
     ));

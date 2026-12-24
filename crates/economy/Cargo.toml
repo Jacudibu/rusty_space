@@ -11,5 +11,4 @@ serde = { workspace = true }
 game_data = { workspace = true }
 
 [dev-dependencies]
-leafwing_manifest = { workspace = true }
 rstest = { workspace = true }
