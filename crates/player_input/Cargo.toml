@@ -9,7 +9,6 @@ hexx = { workspace = true }
 
 # internal dependencies
 common = { workspace = true }
-game_data = { workspace = true }
 persistence = { workspace = true }
 player_commands = { workspace = true }
 
