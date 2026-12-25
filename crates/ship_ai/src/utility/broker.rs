@@ -38,7 +38,7 @@ pub(crate) struct Broker<'w, 's> {
         ),
     >,
     task_creator: TaskCreator<'w, 's>,
-    distances: Distances<'w, 's>,
+    pub distances: Distances<'w, 's>,
 }
 
 impl Broker<'_, '_> {

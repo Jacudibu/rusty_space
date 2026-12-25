@@ -21,7 +21,8 @@ If something goes wrong along the way, all tasks of the affected ship are cancel
 #### How ships pick their targets
 - Traders look for the highest profit per travel time (`Broker` and `Market`). If there's still something on board, they sell that first.
 - Builders share the work: Every ship that's already on its way makes a construction site less attractive for the others.
-- Miners look for the asteroid that yields the most ore per travel time, without the ore that other miners are about to take. If there's nothing left, they go to another sector.
+- Miners look for the asteroid that yields the most ore per travel time, without the ore that other miners are about to take. If there's nothing left, they choose another sector in the same way.
+- Harvesters fly to the closest gas giant, unless going somewhere else is faster than waiting in line.
 
 Ships decide one after another, sorted by their persistent id, and take everyone who came before them into account.
 

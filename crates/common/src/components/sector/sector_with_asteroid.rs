@@ -50,21 +50,6 @@ impl SectorWithAsteroids {
         &self.asteroid_materials
     }
 
-    /// How "Healthy" the asteroid field of this sector is... as in how many of its asteroids are currently spawned, in Range [0,1].
-    #[must_use]
-    pub fn remaining_percentage(&self, requested_material: &ItemId, spawned: usize) -> f32 {
-        let despawned = self
-            .asteroid_respawns
-            .get(requested_material)
-            .map_or(0, |x| x.len());
-
-        if spawned == 0 {
-            return 0.0;
-        }
-
-        spawned as f32 / (spawned + despawned) as f32
-    }
-
     /// Adds an asteroid that's going to respawn at some point.
     pub fn add_respawning_asteroid(&mut self, material: ItemId, data: RespawningAsteroidData) {
         self.asteroid_respawns
