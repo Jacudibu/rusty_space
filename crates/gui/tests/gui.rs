@@ -31,12 +31,11 @@ use gui::GuiPlugin;
 use persistence::data::ShipBehaviorSaveData;
 use player_commands::{IssuedPlayerCommand, PlayerCommand};
 use player_input::{ConstructionMode, EntityIsSelected, PlannedStation, PlayerInputPlugin};
+use save_games::{LoadingBudget, LoadingState, MinStepDuration, create_snapshot, load_universe};
 use std::path::PathBuf;
 use std::time::Duration;
 use test_utils::helpers::*;
 use test_utils::test_app::TestApp;
-use universe_loader::{LoadingBudget, LoadingState, MinStepDuration, load_universe};
-use universe_saver::{UniverseSaverPlugin, create_snapshot};
 
 /// Every update takes 100 milliseconds in here.
 const FRAME_RATE: &str = "FPS: 10 (~100.0ms, 100ms max)";
@@ -120,12 +119,7 @@ fn create_app_with_build_order(build_order: Vec<ConstructableModuleId>) -> App {
                 .init_asset::<Shader>()
                 .init_asset::<GizmoAsset>();
             SpriteHandles::load(&asset_directory, app).unwrap();
-            app.add_plugins((
-                GraphicsPlugin,
-                PlayerInputPlugin,
-                UniverseSaverPlugin,
-                GuiPlugin,
-            ));
+            app.add_plugins((GraphicsPlugin, PlayerInputPlugin, GuiPlugin));
             app.insert_resource(Time::<Fixed>::from_hz(constants::TICKS_PER_SECOND));
             app.add_message::<IssuedPlayerCommand>();
             app.insert_resource(LocalPlayerFaction { faction_id: player });

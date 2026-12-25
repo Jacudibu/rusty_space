@@ -12,13 +12,13 @@ use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::precomputed_orbit_directions::PrecomputedOrbitDirections;
 use game_data::GameData;
 use persistence::data::ShipBehaviorSaveData;
+use save_games::SaveGamesPlugin;
 use std::path::Path;
 use std::time::Duration;
 use universe_builder::gate_builder::GatePairBuilder;
 use universe_builder::sector_builder::SectorBuilder;
 use universe_builder::ship_builder::ShipBuilder;
 use universe_builder::station_builder::StationBuilder;
-use universe_loader::UniverseLoadingPlugin;
 
 /// Tests are always executed within the directory of their respective crate, so this needs to be absolute.
 const GAME_DATA_DIRECTORY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/data");
@@ -121,7 +121,7 @@ impl TestApp {
         self.app.insert_resource(self.stations.build());
         self.app.insert_resource(self.ships.build());
 
-        self.app.add_plugins(UniverseLoadingPlugin);
+        self.app.add_plugins(SaveGamesPlugin);
         for setup in self.setups {
             setup(&mut self.app);
         }

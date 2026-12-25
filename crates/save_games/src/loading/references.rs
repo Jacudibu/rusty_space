@@ -1,6 +1,6 @@
 //! Entities reference each other all the time. That's why everything needs to exist first, before these can be restored.
 
-use crate::LoadingState;
+use super::LoadingState;
 use crate::tasks::create_task;
 use bevy::ecs::entity::EntityHashSet;
 use bevy::ecs::system::SystemParam;

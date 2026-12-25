@@ -1,3 +1,4 @@
+use crate::loading::load_universe;
 use crate::snapshot::create_snapshot;
 use bevy::app::{App, AppExit, Last, Plugin};
 use bevy::log::{error, info};
@@ -12,11 +13,10 @@ use persistence::save_file;
 use persistence::save_file::SaveFileError;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
-use universe_loader::load_universe;
 
-/// Saves and loads universes in the background.
-pub struct UniverseSaverPlugin;
-impl Plugin for UniverseSaverPlugin {
+/// Reads and writes files in the background.
+pub(crate) struct SaveFilePlugin;
+impl Plugin for SaveFilePlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<SaveFileCommand>();
         app.init_resource::<SaveFileStatus>();

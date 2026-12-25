@@ -30,15 +30,14 @@ flowchart BT
 
     ship_ai --> navigation
     universe_builder --> entity_spawners
-    universe_loader --> entity_spawners
+    save_games --> entity_spawners
     simulation --> entity_spawners
-    universe_saver --> universe_loader
     player_commands --> entity_spawners
     player_commands --> ship_ai
     player_input --> player_commands
     graphics --> player_input
     gui --> graphics
-    gui --> universe_saver
+    gui --> save_games
 
     main --> universe_builder
     main --> simulation

@@ -1,8 +1,8 @@
-use crate::loading::{
+use self::references::PendingReferences;
+use self::spawning::{
     CurrentStep, spawn_all, spawn_gates_from_save_data, spawn_sector_from_save_data,
     spawn_ship_from_save_data, spawn_station_from_save_data,
 };
-use crate::references::PendingReferences;
 use bevy::app::{App, Plugin, Update};
 use bevy::prelude::{
     AppExtStates, Commands, IntoScheduleConfigs, NextState, OnEnter, OnExit, Res, ResMut, Resource,
@@ -19,13 +19,12 @@ use persistence::data::{
     GatePairSaveData, SaveDataCollection, SectorSaveData, ShipSaveData, StationSaveData,
 };
 
-mod loading;
 mod references;
 mod session;
-mod tasks;
+mod spawning;
 
-pub use loading::{LoadingBudget, MinStepDuration};
 pub use session::load_universe;
+pub use spawning::{LoadingBudget, MinStepDuration};
 
 #[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Hash, SubStates)]
 #[source(ApplicationState = ApplicationState::LoadingUniverse)]
@@ -56,8 +55,8 @@ impl LoadingState {
 }
 
 /// Parses save data into entities.
-pub struct UniverseLoadingPlugin;
-impl Plugin for UniverseLoadingPlugin {
+pub(crate) struct LoadingPlugin;
+impl Plugin for LoadingPlugin {
     fn build(&self, app: &mut App) {
         app.add_sub_state::<LoadingState>();
         app.init_resource::<LoadingBudget>();

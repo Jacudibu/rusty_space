@@ -12,8 +12,8 @@ use common::constants::{BevyResult, SECTOR_AREA_PERCENTAGE, SECTOR_SIZE};
 use common::states::ApplicationState;
 use common::types::map_layout::MapLayout;
 use hexx::Hex;
+use save_games::{LoadingProgress, LoadingState};
 use std::time::SystemTime;
-use universe_loader::{LoadingProgress, LoadingState};
 
 /// One of these is displayed every time. All of it is described in `docs/design/map.md`.
 const LORE: [&str; 5] = [

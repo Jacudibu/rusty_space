@@ -27,7 +27,7 @@ Right now, they are executed as soon as possible. In multiplayer, the host needs
 Pausing affects everyone as well, but there aren't any ticks whilst the game is paused. That's why `SetPaused` is executed right away, and needs some special treatment once there are multiple players.
 
 ### Determinism
-Two copies of the same save file turn into the same universe, even if they run on different systems (tried with two versions of Ubuntu so far, not with Windows or macOS). `copies_of_a_universe_stay_the_same` (universe_saver) makes sure that it stays like this. There are three rules to follow:
+Two copies of the same save file turn into the same universe, even if they run on different systems (tried with two versions of Ubuntu so far, not with Windows or macOS). `copies_of_a_universe_stay_the_same` (save_games) makes sure that it stays like this. There are three rules to follow:
 
 **Use `bevy::math::ops` for functions like `sin`, `atan2` or `powf`.**
 The ones of the standard library come from the operating system, and already return slightly different results on Ubuntu 24.04 and 26.04. After a thousand ticks, the same ships are doing something else because of that. Clippy complains about them (see [`clippy.toml`](../../clippy.toml)), and Bevy's `libm` feature makes sure that Bevy itself doesn't use them either. `+`, `-`, `*`, `/` and `sqrt` are fine, they have the same result everywhere.

@@ -1,5 +1,5 @@
 [package]
-name = "universe_saver"
+name = "save_games"
 version = "0.1.0"
 edition = "2024"
 
@@ -10,9 +10,9 @@ hexx = { workspace = true }
 # internal dependencies
 common = { workspace = true }
 economy = { workspace = true }
+entity_spawners = { workspace = true }
 game_data = { workspace = true }
 persistence = { workspace = true }
-universe_loader = { workspace = true }
 
 [dev-dependencies]
 ron = { workspace = true }

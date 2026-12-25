@@ -1,3 +1,4 @@
+use crate::snapshot::{Positions, Targets};
 use bevy::prelude::Entity;
 use common::components::task_kind::TaskKind;
 use common::types::entity_id_map::AllEntityIdMaps;
@@ -11,6 +12,82 @@ use hexx::Hex;
 use persistence::data::{
     ExchangeWareSaveData, GateTraversalSaveData, RequestAccessGoalSaveData, TaskSaveData,
 };
+
+/// Turns a task into something that can be saved. [create_task] does the opposite.
+pub(crate) fn collect_task(
+    task: &TaskKind,
+    positions: &Positions,
+    targets: &Targets,
+) -> TaskSaveData {
+    match task {
+        TaskKind::AwaitingSignal { data } => TaskSaveData::AwaitingSignal {
+            from: targets.get_id(&data.from),
+            goal: collect_goal(data.goal),
+        },
+        TaskKind::Construct { data } => TaskSaveData::Construct {
+            target: targets.ids.construction_sites.get_id(&data.target).copied(),
+        },
+        TaskKind::DockAtEntity { data } => TaskSaveData::DockAtEntity {
+            target: targets.get_id(&data.target),
+        },
+        TaskKind::ExchangeWares { data } => TaskSaveData::ExchangeWares {
+            target: targets.get_id(&data.target),
+            data: match data.exchange_data {
+                ExchangeWareData::Buy(item, amount) => ExchangeWareSaveData::Buy(item, amount),
+                ExchangeWareData::Sell(item, amount) => ExchangeWareSaveData::Sell(item, amount),
+            },
+            finishes_at: data.finishes_at,
+        },
+        TaskKind::HarvestGas { data } => TaskSaveData::HarvestGas {
+            target: targets.ids.celestials.get_id(&data.target).copied(),
+            gas: data.gas,
+            next_update: data.next_update,
+        },
+        TaskKind::MineAsteroid { data } => TaskSaveData::MineAsteroid {
+            target: targets.get_asteroid_id(&data.target),
+            next_update: data.next_update,
+        },
+        TaskKind::MoveToEntity { data } => TaskSaveData::MoveToEntity {
+            target: targets.get_id(&data.target),
+            stop_at_target: data.stop_at_target,
+            desired_distance_to_target: data.desired_distance_to_target,
+        },
+        TaskKind::MoveToPosition { data } => TaskSaveData::MoveToPosition {
+            position: positions.convert(&data.sector_position),
+        },
+        TaskKind::MoveToSector { data } => TaskSaveData::MoveToSector {
+            sector: positions.coordinate(data.sector),
+        },
+        TaskKind::RequestAccess { data } => TaskSaveData::RequestAccess {
+            target: targets.get_id(&data.target),
+            goal: collect_goal(data.goal),
+        },
+        TaskKind::Undock { data } => TaskSaveData::Undock {
+            from: targets.get_id(&data.from),
+            start_position: data.start_position,
+        },
+        TaskKind::UseGate { data } => TaskSaveData::UseGate {
+            enter_gate: targets.ids.gates.get_id(&data.enter_gate).copied(),
+            exit_sector: positions.coordinate(data.exit_sector),
+            progress: data.progress,
+            traversal_state: match data.traversal_state {
+                GateTraversalState::JustCreated => GateTraversalSaveData::JustCreated,
+                GateTraversalState::BlendingIntoMotion { origin } => {
+                    GateTraversalSaveData::BlendingIntoMotion { origin }
+                }
+                GateTraversalState::TraversingLine => GateTraversalSaveData::TraversingLine,
+            },
+        },
+    }
+}
+
+fn collect_goal(goal: RequestAccessGoal) -> RequestAccessGoalSaveData {
+    match goal {
+        RequestAccessGoal::Docking => RequestAccessGoalSaveData::Docking,
+        RequestAccessGoal::Undocking => RequestAccessGoalSaveData::Undocking,
+        RequestAccessGoal::PlanetOrbit => RequestAccessGoalSaveData::PlanetOrbit,
+    }
+}
 
 /// Turns the task back into something that can be executed by a ship.
 ///
