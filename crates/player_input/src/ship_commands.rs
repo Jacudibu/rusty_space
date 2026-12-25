@@ -6,6 +6,7 @@ use bevy::prelude::{
     Entity, KeyCode, MessageWriter, MouseButton, Plugin, Query, Res, Update, With,
 };
 use common::components::task_queue::TaskQueue;
+use common::components::{LocalPlayerFaction, Owner};
 use common::events::task_events::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::types::map_layout::MapLayout;
 use common::types::ship_tasks::MoveToPosition;
@@ -19,11 +20,13 @@ impl Plugin for ShipCommandsPlugin {
     }
 }
 
-/// This [System] sends a move command when the user right clicks into empty space whilst having entities with a task queue selected.
+/// This [System] sends a move command when the user right clicks into empty space whilst having their own ships selected.
+#[allow(clippy::type_complexity)]
 pub(crate) fn send_move_command(
     mouse_input: Res<ButtonInput<MouseButton>>,
     keyboard_input: Res<ButtonInput<KeyCode>>,
-    selected_ships: Query<Entity, (With<EntityIsSelected>, With<TaskQueue>)>,
+    selected_ships: Query<(Entity, &Owner), (With<EntityIsSelected>, With<TaskQueue>)>,
+    player_faction: Res<LocalPlayerFaction>,
     mouse_cursor: Res<MouseCursor>,
     mut event_writer: MessageWriter<InsertTaskIntoQueueCommand>,
     map_layout: Res<MapLayout>,
@@ -39,7 +42,11 @@ pub(crate) fn send_move_command(
     let global_position = position.sector_position.local_position
         + map_layout.hex_layout.hex_to_world_pos(position.coordinates);
 
-    event_writer.write_batch(selected_ships.iter().map(|entity| {
+    let our_ships = selected_ships
+        .iter()
+        .filter(|(_, owner)| player_faction.owns(owner));
+
+    event_writer.write_batch(our_ships.map(|(entity, _)| {
         InsertTaskIntoQueueCommand {
             entity,
             task: MoveToPosition {
@@ -65,12 +72,16 @@ mod tests {
     use bevy::prelude::{MouseButton, Vec2};
     use common::components::task_kind::TaskKind;
     use common::types::entity_wrappers::SectorEntity;
+    use common::types::persistent_entity_id::PersistentFactionId;
     use common::types::sector_position::SectorPosition;
     use hexx::Hex;
     use test_utils::test_events;
 
-    fn build_test_app() -> App {
+    fn build_test_app(player_faction: PersistentFactionId) -> App {
         let mut app = App::new();
+        app.insert_resource(LocalPlayerFaction {
+            faction_id: player_faction,
+        });
         app.add_plugins(ShipCommandsPlugin);
         app.add_message::<InsertTaskIntoQueueCommand>();
         app.insert_resource(ButtonInput::<MouseButton>::default());
@@ -82,12 +93,19 @@ mod tests {
 
     #[test]
     fn right_clicking_with_selected_ship_should_send_move_command() {
-        let mut app = build_test_app();
+        let player_faction = PersistentFactionId::next();
+        let someone_else = PersistentFactionId::next();
+        let mut app = build_test_app(player_faction);
 
-        let entity = app
-            .world_mut()
-            .spawn((TaskQueue::default(), EntityIsSelected {}))
-            .id();
+        let [_, entity] = [someone_else, player_faction].map(|faction_id| {
+            app.world_mut()
+                .spawn((
+                    TaskQueue::default(),
+                    EntityIsSelected {},
+                    Owner { faction_id },
+                ))
+                .id()
+        });
 
         let sector_position = SectorPosition {
             local_position: Vec2::new(50.0, 50.0),
@@ -126,6 +144,11 @@ mod tests {
                 sector_position.local_position
             );
             assert_eq!(data.sector_position.sector, sector_position.sector);
+
+            assert!(
+                events.next().is_none(),
+                "Players may only command their own ships"
+            );
         });
     }
 }
