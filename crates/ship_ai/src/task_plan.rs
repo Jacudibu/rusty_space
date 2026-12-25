@@ -14,7 +14,7 @@ use common::types::ship_tasks::{
 };
 use economy::{ExchangeWareData, Inventory, TradeIntent};
 use game_data::ItemId;
-use pathfinding::GateNetwork;
+use navigation::GateNetwork;
 use std::collections::VecDeque;
 
 /// Where a ship is, or where it is going to be once it has executed some tasks.
@@ -254,7 +254,7 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
     ) -> BevyResult {
         self.undock_if_necessary();
 
-        let path = pathfinding::find_path(
+        let path = navigation::find_path(
             &self.planner.gate_network,
             self.state.position,
             target_sector,

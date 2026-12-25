@@ -7,6 +7,8 @@ use common::types::entity_wrappers::SectorEntity;
 use common::types::sector_position::SectorPosition;
 use std::collections::BinaryHeap;
 
+/// [Dijkstra's algorithm](https://en.wikipedia.org/wiki/Dijkstra%27s_algorithm), with gates as nodes.
+///
 /// All positions are relative to their own sector, costs are in units of distance.
 ///
 /// # Returns
@@ -14,7 +16,7 @@ use std::collections::BinaryHeap;
 /// - An empty Vec if `from` and `to` are the same sector, and simply flying to the target is the fastest route.
 /// - The gates which need to be traversed otherwise. This may also be the case if `from` and `to` are
 ///   the same sector, in case taking a detour through its neighbors is faster than crossing it.
-pub fn a_star(
+pub fn dijkstra(
     network: &GateNetwork,
     from: SectorPosition,
     to: SectorEntity,
@@ -151,7 +153,7 @@ fn reconstruct_path(
 #[cfg(test)]
 mod test {
     use crate::PathElement;
-    use crate::a_star::a_star;
+    use crate::dijkstra::dijkstra;
     use crate::gate_network::GateNetwork;
     use crate::search_node::GATE_COST;
     use bevy::ecs::system::RunSystemOnce;
@@ -170,7 +172,7 @@ mod test {
     const RIGHT: Hex = Hex::new(1, 0);
     const RIGHT2: Hex = Hex::new(2, 0);
 
-    fn test_a_star<F>(
+    fn test_dijkstra<F>(
         world: &mut World,
         from_sector: Hex,
         from_local_position: Vec2,
@@ -185,7 +187,7 @@ mod test {
                 move |network: GateNetwork, sector_id_map: Res<SectorIdMap>| {
                     let from = sector_id_map.id_to_entity()[&from_sector];
                     let to = sector_id_map.id_to_entity()[&to_sector];
-                    let result = a_star(
+                    let result = dijkstra(
                         &network,
                         SectorPosition::new(from, from_local_position),
                         to,
@@ -212,7 +214,7 @@ mod test {
         let mut app = test_app.build();
         let world = app.world_mut();
 
-        test_a_star(
+        test_dijkstra(
             world,
             CENTER,
             Vec2::ZERO,
@@ -243,7 +245,7 @@ mod test {
         let mut app = test_app.build();
         let world = app.world_mut();
 
-        test_a_star(
+        test_dijkstra(
             world,
             LEFT,
             Vec2::ZERO,
@@ -285,7 +287,7 @@ mod test {
         let mut app = test_app.build();
         let world = app.world_mut();
 
-        test_a_star(
+        test_dijkstra(
             world,
             LEFT2,
             Vec2::ZERO,
@@ -344,7 +346,7 @@ mod test {
         let mut app = test_app.build();
         let world = app.world_mut();
 
-        test_a_star(
+        test_dijkstra(
             world,
             LEFT2,
             Vec2::ZERO,
@@ -382,7 +384,7 @@ mod test {
         let mut app = test_app.build();
         let world = app.world_mut();
 
-        test_a_star(
+        test_dijkstra(
             world,
             LEFT,
             Vec2::ZERO,
@@ -423,7 +425,7 @@ mod test {
         let mut app = test_app.build();
         let world = app.world_mut();
 
-        test_a_star(
+        test_dijkstra(
             world,
             LEFT2,
             Vec2::ZERO,
@@ -462,7 +464,7 @@ mod test {
         let mut app = test_app.build();
         let world = app.world_mut();
 
-        test_a_star(
+        test_dijkstra(
             world,
             CENTER,
             from_pos,
@@ -506,7 +508,7 @@ mod test {
         let mut app = test_app.build();
         let world = app.world_mut();
 
-        test_a_star(
+        test_dijkstra(
             world,
             CENTER,
             Vec2::X,
@@ -528,7 +530,7 @@ mod test {
         let mut app = test_app.build();
         let world = app.world_mut();
 
-        test_a_star(
+        test_dijkstra(
             world,
             CENTER,
             Vec2::X,
@@ -554,7 +556,7 @@ mod test {
         let mut app = test_app.build();
         let world = app.world_mut();
 
-        test_a_star(
+        test_dijkstra(
             world,
             CENTER,
             Vec2::X,
@@ -590,7 +592,7 @@ mod test {
 
         let mut app = test_app.build();
 
-        test_a_star(
+        test_dijkstra(
             app.world_mut(),
             LEFT,
             Vec2::ZERO,
@@ -625,7 +627,7 @@ mod test {
                     let [from, to] = [LEFT, RIGHT].map(|x| sector_ids.id_to_entity()[&x]);
                     let center = SectorPosition::new(from, Vec2::ZERO);
 
-                    let path = a_star(&network, center, to, None).unwrap();
+                    let path = dijkstra(&network, center, to, None).unwrap();
                     assert_eq!(1, path.len());
                     assert_eq!(Some(CLOSEST_GATE), network.position(path[0].gate_pair.from));
                 })
@@ -651,7 +653,7 @@ mod test {
                 }
             }
 
-            test_a_star(
+            test_dijkstra(
                 test_app.build().world_mut(),
                 LEFT,
                 Vec2::ZERO,

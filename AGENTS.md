@@ -26,7 +26,7 @@ Every crate has a README. Read it before you change something in there.
 | `crates/game_data` | Loads and validates that data |
 | `crates/economy` | Inventories, prices, trade orders |
 | `crates/common` | Components, persistent ids, simulation time, tasks, commands and events, order of a tick |
-| `crates/pathfinding` | Ways between sectors (`find_path`), estimated distances (`Distances`) |
+| `crates/navigation` | Ways between sectors (`find_path`), estimated distances (`Distances`) |
 | `crates/ship_ai` | Behaviors (what does a ship want), tasks (how does it do that), trade decisions |
 | `crates/simulation` | Production, construction, asteroids, physics |
 | `crates/entity_spawners` | Creates ships, stations and so on |

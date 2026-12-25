@@ -1,4 +1,4 @@
-mod a_star;
+mod dijkstra;
 mod distances;
 mod gate_network;
 mod path_element;
@@ -22,5 +22,5 @@ pub fn find_path(
     to: SectorEntity,
     to_position: Option<Vec2>,
 ) -> Option<Vec<PathElement>> {
-    a_star::a_star(network, from, to, to_position)
+    dijkstra::dijkstra(network, from, to, to_position)
 }

@@ -23,15 +23,15 @@ flowchart BT
     common --> economy
 
     persistence --> common
-    pathfinding --> common
+    navigation --> common
     entity_spawners --> persistence
 
-    ship_ai --> pathfinding
+    ship_ai --> navigation
     universe_builder --> entity_spawners
     universe_loader --> entity_spawners
     simulation --> entity_spawners
     universe_saver --> universe_loader
-    player_commands --> universe_loader
+    player_commands --> entity_spawners
     player_commands --> ship_ai
     player_input --> player_commands
     graphics --> player_input

@@ -13,7 +13,7 @@ use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::AutoHarvestBehavior;
 use common::types::ship_tasks::HarvestGas;
 use game_data::ItemId;
-use pathfinding::Distances;
+use navigation::Distances;
 
 pub fn handle_idle_ships(
     mut ships: IdleShips<AutoHarvestBehavior>,
