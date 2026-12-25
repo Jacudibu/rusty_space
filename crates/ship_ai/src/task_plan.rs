@@ -67,11 +67,8 @@ impl TaskPlanner<'_, '_> {
                     position = self.position(data.from).unwrap_or(position);
                 }
                 TaskKind::MoveToEntity { data } => {
-                    // Ships only ever change sectors by using a gate, even if their target did so in the meantime.
-                    position = self
-                        .position(data.target)
-                        .filter(|x| x.sector == position.sector)
-                        .unwrap_or(position);
+                    // If the target leaves the sector in the meantime, the ship is going to follow it.
+                    position = self.position(data.target).unwrap_or(position);
                 }
                 TaskKind::MoveToPosition { data } => {
                     position = data.sector_position;
@@ -235,7 +232,6 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
         let position = self.position_of(target)?;
         self.move_to_sector(position.sector, Some(position.local_position))?;
 
-        // TODO: MoveToEntity needs it's own subtask if it's not stationary, so we can listen for sector changes
         self.push(MoveToEntity {
             target,
             stop_at_target: true,

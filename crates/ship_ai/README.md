@@ -17,6 +17,8 @@ All of this happens within the `SimulationSystems` sets (common), in this order:
 6. `TaskLifecycle::on_cancelled` reverts everything the cancelled tasks have done so far.
 7. `TaskLifecycle::on_started` initializes tasks which just became active.
 
+If the target of a ship leaves the sector, the ship can't just fly straight towards it, since gates are the only way to get there. So `TaskLifecycle::update` returns `TaskResult::NeedsNewPlan`, and right before step 5, the active task is replaced by a new plan to achieve the same thing. Everything after it stays in the queue. If these tasks were planned for another sector, they are going to ask for a new plan as well once it's their turn.
+
 If something goes wrong along the way, all tasks of the affected ship are cancelled and its behavior decides what to do next.
 
 #### How ships pick their targets

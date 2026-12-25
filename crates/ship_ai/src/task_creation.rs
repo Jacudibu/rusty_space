@@ -1,14 +1,17 @@
 use crate::TaskKindExt;
-use crate::task_cancellation::stop_active_task;
+use crate::task_cancellation::{clear_task_queue, stop_active_task};
 use crate::task_kind_extension::TaskKindExtInternal;
 use crate::task_lifecycle::warn_about_error;
 use crate::task_plan::{TaskPlan, TaskPlanner};
 use crate::tasks::apply_next_task;
 use crate::tasks::exchange_wares::InventoryParams;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{BevyError, Commands, Entity, Has, MessageReader, Query, Res, ResMut, warn};
+use bevy::prelude::{
+    BevyError, Commands, Entity, Has, Message, MessageReader, Query, Res, ResMut, warn,
+};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::components::celestials::GasGiant;
+use common::components::task_kind::TaskKind;
 use common::components::task_queue::{QueuedTask, TaskQueue};
 use common::components::{AsteroidMiner, GasHarvester, Ship};
 use common::constants::BevyResult;
@@ -16,6 +19,7 @@ use common::events::task_events::{AllTaskCancelledMessageWriters, AllTaskStarted
 use common::session_data::ShipConfigurationManifest;
 use common::types::entity_wrappers::ShipEntity;
 use common::types::persistent_entity_id::NextPersistentIds;
+use common::types::task_id::TaskId;
 use std::error::Error;
 use std::fmt::{Debug, Display, Formatter};
 
@@ -108,6 +112,23 @@ pub(crate) fn create_tasks(
     }
 }
 
+/// The ship isn't able to complete its active task anymore, unless it does something else first.
+#[derive(Message)]
+pub(crate) struct PlanAgainCommand {
+    /// The affected entity.
+    pub entity: ShipEntity,
+}
+
+/// Executes all [PlanAgainCommand]s in the order in which they have been sent.
+pub(crate) fn plan_again(
+    mut commands: MessageReader<PlanAgainCommand>,
+    mut task_creator: TaskCreator,
+) {
+    for command in commands.read() {
+        task_creator.plan_again(command);
+    }
+}
+
 impl TaskCreator<'_, '_> {
     pub fn task_queues(&self) -> impl Iterator<Item = (Entity, &TaskQueue)> {
         self.task_queues.iter()
@@ -149,13 +170,8 @@ impl TaskCreator<'_, '_> {
                 command.task.create_tasks(&mut plan, &mut self.params)?;
 
                 if interrupts_active_task && let Some(active_task) = queue.take_active_task() {
-                    // The last one is what the ship was doing, everything else is just the way back there.
-                    // It stays the same task for the player, so it also keeps its id.
-                    let mut id = Some(active_task.id);
-                    for kind in active_task.kind.create_tasks_to_resume().into_iter().rev() {
-                        let id = id.take().unwrap_or_else(|| self.next_ids.task());
-                        queue.queue.push_front(QueuedTask { id, kind });
-                    }
+                    let tasks = active_task.kind.create_tasks_to_resume().into_iter();
+                    put_back(&mut queue, active_task.id, tasks, &mut self.next_ids);
                     stop_active_task(
                         &mut self.commands,
                         ship.into(),
@@ -186,6 +202,76 @@ impl TaskCreator<'_, '_> {
 
         Ok(())
     }
+
+    /// Replaces the active task with everything that's necessary to achieve the same thing from where we are right now.
+    ///
+    /// The tasks after it stay as they are. If they relied on ending up in another sector, they are going to ask for a new plan themselves.
+    fn plan_again(&mut self, command: &PlanAgainCommand) {
+        let ship = command.entity;
+        let Ok((_, mut queue)) = self.task_queues.get_mut(ship.into()) else {
+            return;
+        };
+        let Some(active_task) = queue.active_task().cloned() else {
+            // Has been cancelled in the meantime
+            return;
+        };
+
+        let state = self
+            .planner
+            .state_after_tasks(ship.into(), std::iter::empty());
+        let tasks = state.and_then(|state| {
+            let mut plan = TaskPlan::new(&self.planner, ship.into(), state)
+                .followed_by(queue.queue.iter().map(|x| &x.kind));
+            let task = active_task.kind.clone();
+            task.create_tasks(&mut plan, &mut self.params)?;
+            Ok(plan.into_tasks().into_iter())
+        });
+
+        match tasks {
+            Ok(tasks) => {
+                queue.take_active_task();
+                stop_active_task(
+                    &mut self.commands,
+                    ship,
+                    active_task.kind,
+                    &mut self.cancelled_writers,
+                );
+                put_back(&mut queue, active_task.id, tasks, &mut self.next_ids);
+                apply_next_task(
+                    &mut queue,
+                    ship,
+                    &mut self.commands.entity(ship.into()),
+                    &mut self.started_writers,
+                );
+            }
+            Err(error) => {
+                warn_about_error("planning", active_task.kind.name(), ship, error);
+                clear_task_queue(
+                    &mut self.commands,
+                    ship,
+                    &mut queue,
+                    &mut self.cancelled_writers,
+                );
+            }
+        }
+    }
+}
+
+/// Puts something that was already part of the queue back to the front.
+///
+/// The last one of these tasks is what the ship has been doing all along, everything else is just the way there.
+/// It stays the same task for the player, so it also keeps its id.
+fn put_back(
+    queue: &mut TaskQueue,
+    id: TaskId,
+    tasks: impl DoubleEndedIterator<Item = TaskKind>,
+    next_ids: &mut NextPersistentIds,
+) {
+    let mut id = Some(id);
+    for kind in tasks.rev() {
+        let id = id.take().unwrap_or_else(|| next_ids.task());
+        queue.queue.push_front(QueuedTask { id, kind });
+    }
 }
 
 impl TaskCreationError {
@@ -200,7 +286,6 @@ mod test {
     use crate::test_helpers::*;
     use bevy::prelude::{App, Vec2};
     use common::components::InSector;
-    use common::components::task_kind::TaskKind;
     use common::types::entity_wrappers::TypedEntity;
     use common::types::ship_tasks::{DockAtEntity, MineAsteroid, MoveToPosition};
     use rstest::rstest;

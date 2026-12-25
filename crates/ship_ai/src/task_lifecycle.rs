@@ -1,5 +1,5 @@
 use crate::task_cancellation::AbortTasksCommand;
-use crate::task_creation::{self, TaskCreationParams};
+use crate::task_creation::{self, PlanAgainCommand, TaskCreationParams};
 use crate::task_plan::TaskPlan;
 use crate::tasks::apply_next_task;
 use crate::utility::task_result::TaskResult;
@@ -109,6 +109,7 @@ pub(crate) trait TaskLifecycle: ShipTaskData + Into<TaskKind> {
 /// Registers all events and systems for every existing task.
 pub(crate) fn register_all_tasks(app: &mut App) {
     app.add_message::<InsertTaskIntoQueueCommand>();
+    app.add_message::<PlanAgainCommand>();
 
     macro_rules! register_all_tasks {
         ($(($variant:ident, $snake_case_variant:ident)),*) => {
@@ -127,8 +128,11 @@ pub(crate) fn register_all_tasks(app: &mut App) {
                 ($(complete_tasks::<$variant>.run_if(on_message::<TaskCompletedEvent<$variant>>),)*)
                     .chain()
                     .in_set(SimulationSystems::TaskCompletion),
-                task_creation::create_tasks
-                    .run_if(on_message::<InsertTaskIntoQueueCommand>)
+                (
+                    task_creation::plan_again.run_if(on_message::<PlanAgainCommand>),
+                    task_creation::create_tasks.run_if(on_message::<InsertTaskIntoQueueCommand>),
+                )
+                    .chain()
                     .in_set(SimulationSystems::TaskCreation),
                 ($(cancel_tasks::<$variant>.run_if(on_message::<TaskCancelledEvent<$variant>>),)*)
                     .chain()
@@ -147,6 +151,7 @@ fn update_tasks<Task: TaskLifecycle>(
     params: StaticSystemParam<Task::UpdateParams>,
     ships: Query<&Ship>,
     mut completed_writer: MessageWriter<TaskCompletedEvent<Task>>,
+    mut plan_again_writer: MessageWriter<PlanAgainCommand>,
     mut abort_writer: MessageWriter<AbortTasksCommand>,
 ) {
     // Everything that happens from here on might affect other ships, so the order has to be the same on every machine.
@@ -159,6 +164,9 @@ fn update_tasks<Task: TaskLifecycle>(
             TaskResult::Ongoing => {}
             TaskResult::Finished => {
                 completed_writer.write(TaskCompletedEvent::new(ship));
+            }
+            TaskResult::NeedsNewPlan => {
+                plan_again_writer.write(PlanAgainCommand { entity: ship });
             }
             TaskResult::Aborted => {
                 abort_writer.write(AbortTasksCommand { entity: ship });

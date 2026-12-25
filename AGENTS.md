@@ -79,7 +79,7 @@ Files in `docs/design` and `docs/technical/asset_structure.md` describe ideas, n
 ## Adding a ship task
 
 1. Struct in `common/src/types/ship_tasks.rs`, variant in `common/src/components/task_kind.rs`
-2. `TaskLifecycle` in `ship_ai/src/tasks/`. If the task can be requested with a command, `create_tasks` is needed too, nothing reminds you of it. It also checks whether the ship has the right equipment.
+2. `TaskLifecycle` in `ship_ai/src/tasks/`. If the task can be requested with a command, `create_tasks` is needed too, nothing reminds you of it. It also checks whether the ship has the right equipment. If the target might end up in another sector, return `TaskResult::NeedsNewPlan` when it does.
 3. If players may ask for it, add it to `RequestedTask` in `player_commands`
 4. Follow the compiler: save data in `persistence`, conversions in `universe_saver/src/snapshot.rs` and `universe_loader/src/tasks.rs`, gizmo in `graphics`, text and icon in `gui`
 5. `add_all_event_writers_for_tests` in `test_utils`

@@ -7,6 +7,11 @@ pub enum TaskResult {
     Ongoing,
     Finished,
 
+    /// The ship isn't able to continue like this, usually because it has to be in the same sector as its target, but the target went somewhere else.
+    ///
+    /// The task will be replaced by a new plan to achieve the same thing. All following tasks stay in the queue.
+    NeedsNewPlan,
+
     /// Aborting is a special case: Something went wrong, it was unexpected, and unless the user triggered it, it should probably be logged.
     /// Maybe the target entity was suddenly missing (destroyed), certain components could not be found, or due to travel settings, the target has become unreachable.
     ///
