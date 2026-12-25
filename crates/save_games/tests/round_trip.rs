@@ -21,7 +21,7 @@ use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::ShipRole;
-use common::types::ship_tasks::{DockAtEntity, MoveToEntity, MoveToSector};
+use common::types::ship_tasks::{DockAtEntity, Follow, MoveToEntity, MoveToSector};
 use economy::{Inventory, PriceSetting};
 use game_data::{
     ConstructableModuleId, DOCKING_MODULE_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID,
@@ -240,12 +240,25 @@ fn create_busy_universe() -> App {
         "Idler",
         ShipBehaviorSaveData::HoldPosition,
     );
+    universe.add_ship(
+        MOCK_TRANSPORT_SHIP_CONFIG_ID,
+        left(0.0, 40.0),
+        "Escort",
+        ShipBehaviorSaveData::HoldPosition,
+    );
 
     let mut app = universe.build();
     app.insert_resource(LocalPlayerFaction {
         faction_id: faction,
     });
+    follow(&mut app, "Escort", "Trader 0");
     app
+}
+
+fn follow(app: &mut App, ship: &str, target: &str) {
+    let [ship, target] = [ship, target].map(|x| find_by_name(app, x));
+    let target = target.into();
+    command(app, ship, Follow { target }, TaskInsertionMode::Append);
 }
 
 fn task_name(task: &TaskSaveData) -> String {
@@ -366,6 +379,7 @@ fn nothing_changes_by_saving_and_loading() {
         "active Construct",
         "active DockAtEntity",
         "active ExchangeWares",
+        "active Follow",
         "active HarvestGas",
         "active MineAsteroid",
         "active MoveToEntity",
@@ -392,7 +406,7 @@ fn nothing_changes_by_saving_and_loading() {
         .collect();
     assert!(missing.is_empty(), "{missing:?} never happened: {cases:?}");
     assert!(
-        count::<bevy::prelude::With<Ship>>(&mut app) > 15 * 4 + 2,
+        count::<bevy::prelude::With<Ship>>(&mut app) > 15 * 4 + 3,
         "The shipyard should have built something"
     );
 }
@@ -411,6 +425,11 @@ fn create_universe_with_followers() -> App {
             };
             command(&mut app, ship, follow, TaskInsertionMode::Append);
         }
+        follow(
+            &mut app,
+            &format!("Other Harvester {i}"),
+            &format!("Trader {i}"),
+        );
     }
     app
 }

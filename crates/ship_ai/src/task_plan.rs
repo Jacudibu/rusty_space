@@ -70,6 +70,10 @@ impl TaskPlanner<'_, '_> {
                     // If the target leaves the sector in the meantime, the ship is going to follow it.
                     position = self.position(data.target).unwrap_or(position);
                 }
+                TaskKind::Follow { data } => {
+                    // Nobody knows for how long, so where it is right now is the best guess we have.
+                    position = self.position(data.target).unwrap_or(position);
+                }
                 TaskKind::MoveToPosition { data } => {
                     position = data.sector_position;
                 }

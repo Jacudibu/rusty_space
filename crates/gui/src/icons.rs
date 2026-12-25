@@ -37,6 +37,7 @@ pub struct UiIcons {
 
     pub awaiting_signal: SizedTexture,
     pub construct: SizedTexture,
+    pub follow: SizedTexture,
     pub idle: SizedTexture,
     pub move_to: SizedTexture,
     pub buy: SizedTexture,
@@ -74,6 +75,7 @@ impl UiIcons {
             TaskKind::DockAtEntity { .. } => self.dock_at,
             TaskKind::Undock { .. } => self.undock,
             TaskKind::Construct { .. } => self.construct,
+            TaskKind::Follow { .. } => self.follow,
         }
     }
 }
@@ -95,8 +97,9 @@ fn load_icons(mut contexts: EguiContexts, mut commands: Commands, sprites: Res<S
         awaiting_signal: icon(&sprites.tasks.awaiting_signal),
         idle: icon(&sprites.tasks.idle),
         move_to: icon(&sprites.tasks.move_to),
-        dock_at: icon(&sprites.tasks.move_to), // TODO
-        undock: icon(&sprites.tasks.move_to),  // TODO
+        follow: icon(&sprites.tasks.follow),
+        dock_at: icon(&sprites.tasks.dock_at),
+        undock: icon(&sprites.tasks.undock),
         buy: icon(&sprites.tasks.buy),
         sell: icon(&sprites.tasks.sell),
         construct: icon(&sprites.construction_site),

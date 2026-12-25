@@ -38,6 +38,9 @@ pub(crate) fn collect_task(
             },
             finishes_at: data.finishes_at,
         },
+        TaskKind::Follow { data } => TaskSaveData::Follow {
+            target: targets.ids.ships.get_id(&data.target).copied(),
+        },
         TaskKind::HarvestGas { data } => TaskSaveData::HarvestGas {
             target: targets.ids.celestials.get_id(&data.target).copied(),
             gas: data.gas,
@@ -120,6 +123,10 @@ pub(crate) fn create_task(task: TaskSaveData, ids: &AllEntityIdMaps) -> TaskKind
                 ExchangeWareSaveData::Buy(item, amount) => ExchangeWareData::Buy(item, amount),
                 ExchangeWareSaveData::Sell(item, amount) => ExchangeWareData::Sell(item, amount),
             },
+        }
+        .into(),
+        TaskSaveData::Follow { target } => Follow {
+            target: unwrap_or_destroyed(target.and_then(|x| ids.ships.get_entity(&x))).into(),
         }
         .into(),
         TaskSaveData::HarvestGas {

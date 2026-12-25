@@ -9,11 +9,12 @@ use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::{
     PersistentAsteroidId, PersistentCelestialId, PersistentConstructionSiteId, PersistentEntityId,
+    PersistentShipId,
 };
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::{
-    Construct, DockAtEntity, ExchangeWares, HarvestGas, MineAsteroid, MoveToEntity, MoveToPosition,
-    MoveToSector,
+    Construct, DockAtEntity, ExchangeWares, Follow, HarvestGas, MineAsteroid, MoveToEntity,
+    MoveToPosition, MoveToSector,
 };
 use economy::ExchangeWareData;
 use game_data::{ItemId, ItemManifest};
@@ -36,6 +37,10 @@ pub enum RequestedTask {
         target: PersistentEntityId,
         /// From the ship's point of view.
         data: ExchangeWareData,
+    },
+    /// Stays close to the target until the ship gets something else to do.
+    Follow {
+        target: PersistentShipId,
     },
     HarvestGas {
         target: PersistentCelestialId,
@@ -82,6 +87,10 @@ impl TaskResolver<'_> {
                 self.check_item(data.item_id())?;
                 ExchangeWares::new(self.target(target)?, *data).into()
             }
+            RequestedTask::Follow { target } => Follow {
+                target: found(self.ids.ships.get_entity(target), target)?,
+            }
+            .into(),
             RequestedTask::HarvestGas { target, gas } => {
                 let target = found(self.ids.celestials.get_entity(target), target)?;
                 HarvestGas::new(target, *gas).into()
@@ -188,6 +197,7 @@ mod test {
         gas_giant: PersistentCelestialId,
         star: PersistentCelestialId,
         station: PersistentStationId,
+        transporter: PersistentShipId,
     }
 
     impl TestUniverse {
@@ -248,6 +258,7 @@ mod test {
             }
 
             let station = get::<Station>(&app, station_entity).id();
+            let transporter = find_by_name(&mut app, TRANSPORTER);
             app.world_mut().write_message(IssuedPlayerCommand {
                 faction: owner,
                 command: PlayerCommand::ChangeBuildOrder {
@@ -272,6 +283,7 @@ mod test {
                 gas_giant: get::<Celestial>(&app, gas_giant).id,
                 star: get::<Celestial>(&app, star).id,
                 station,
+                transporter: get::<Ship>(&app, transporter).id(),
                 app,
             }
         }
@@ -320,6 +332,7 @@ mod test {
     #[case::harvest(|x: &TestUniverse| RequestedTask::HarvestGas { target: x.gas_giant, gas: HYDROGEN }, &[HARVESTER])]
     #[case::mine(|x: &TestUniverse| RequestedTask::MineAsteroid { target: x.asteroid }, &[MINER])]
     #[case::dock(|x: &TestUniverse| RequestedTask::DockAtEntity { target: x.station.into() }, &EVERYONE)]
+    #[case::follow(|x: &TestUniverse| RequestedTask::Follow { target: x.transporter }, &[MINER, HARVESTER, BUILDER])]
     #[case::buy(|x: &TestUniverse| exchange(x, Buy(IRON, 1)), &EVERYONE)]
     #[case::sell(|x: &TestUniverse| exchange(x, Sell(IRON, 1)), &EVERYONE)]
     #[case::move_to_entity(|x: &TestUniverse| RequestedTask::MoveToEntity { target: x.star.into() }, &EVERYONE)]
@@ -339,6 +352,7 @@ mod test {
     #[case::missing_asteroid(|_: &TestUniverse| RequestedTask::MineAsteroid { target: PersistentAsteroidId::next() })]
     #[case::missing_celestial(|_: &TestUniverse| RequestedTask::HarvestGas { target: PersistentCelestialId::next(), gas: HYDROGEN })]
     #[case::missing_construction_site(|_: &TestUniverse| RequestedTask::Construct { target: missing_construction_site() })]
+    #[case::missing_ship(|_: &TestUniverse| RequestedTask::Follow { target: PersistentShipId::next() })]
     #[case::missing_station(|_: &TestUniverse| RequestedTask::DockAtEntity { target: PersistentStationId::next().into() })]
     #[case::missing_sector(|_: &TestUniverse| RequestedTask::MoveToSector { sector: Hex::new(5, 5) })]
     #[case::missing_sector_of_position(|_: &TestUniverse| move_to_position(LocalHexPosition::new(Hex::new(5, 5), Vec2::ZERO)))]

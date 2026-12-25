@@ -133,6 +133,7 @@ fn draw_gizmos_for_task(
     match task {
         TaskKind::MoveToEntity { data } => draw_line_to_entity(data.target.into()),
         TaskKind::DockAtEntity { data } => draw_line_to_entity(data.target.into()),
+        TaskKind::Follow { data } => draw_line_to_entity(data.target.into()),
         TaskKind::MoveToPosition { data } => {
             let sector = all_sectors.get(data.sector_position.sector.into()).ok()?;
             let target_position =

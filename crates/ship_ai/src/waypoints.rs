@@ -1,22 +1,18 @@
 //! Players can tell ships to fly somewhere, and change their mind before the ship has arrived.
 
-use crate::TaskKindExt;
-use crate::task_cancellation::stop_active_task;
+use crate::detours::{Detour, PlannedTask};
 use crate::task_lifecycle::warn_about_error;
-use crate::task_plan::{TaskPlan, TaskPlanner};
+use crate::task_plan::TaskPlanner;
 use crate::tasks::apply_next_task;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{BevyError, Commands, Entity, Message, MessageReader, Query, ResMut, debug};
 use common::components::task_kind::TaskKind;
-use common::components::task_queue::{QueuedTask, TaskQueue};
-use common::events::task_events::{
-    AllTaskCancelledMessageWriters, AllTaskStartedMessageWriters, CancelledTaskState,
-};
+use common::components::task_queue::TaskQueue;
+use common::events::task_events::{AllTaskCancelledMessageWriters, AllTaskStartedMessageWriters};
 use common::types::entity_wrappers::ShipEntity;
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::sector_position::SectorPosition;
 use common::types::task_id::TaskId;
-use std::ops::Range;
 
 /// The ship should fly somewhere else, but still do everything that comes after that.
 ///
@@ -36,33 +32,10 @@ pub enum WaypointChange {
     Remove,
 }
 
-/// Something a ship is going to do, or would do if a waypoint was somewhere else.
-#[derive(Clone)]
-pub struct PlannedTask {
-    /// None if this task isn't part of the [TaskQueue] yet.
-    pub id: Option<TaskId>,
-    pub kind: TaskKind,
-}
-
-impl From<&QueuedTask> for PlannedTask {
-    fn from(value: &QueuedTask) -> Self {
-        Self {
-            id: Some(value.id),
-            kind: value.kind.clone(),
-        }
-    }
-}
-
 /// Knows what happens to the tasks of a ship if one of its waypoints changes.
 #[derive(SystemParam)]
 pub struct WaypointPlanner<'w, 's> {
     planner: TaskPlanner<'w, 's>,
-}
-
-/// A part of the tasks that's replaced by something else.
-struct Detour {
-    replaced: Range<usize>,
-    tasks: Vec<PlannedTask>,
 }
 
 impl WaypointPlanner<'_, '_> {
@@ -83,7 +56,7 @@ impl WaypointPlanner<'_, '_> {
     ) -> bool {
         match self.plan(ship, tasks, waypoint, change) {
             Ok(Some(detour)) => {
-                tasks.splice(detour.replaced, detour.tasks);
+                detour.apply_to(tasks);
                 true
             }
             Ok(None) => true,
@@ -91,9 +64,6 @@ impl WaypointPlanner<'_, '_> {
         }
     }
 
-    /// Only the way to the waypoint and the way from there to the next target depend on where it is.
-    /// The ship ends up at the same position as before after that, so all the other tasks don't have to change.
-    ///
     /// # Returns
     /// None if there's no such waypoint.
     fn plan(
@@ -110,63 +80,11 @@ impl WaypointPlanner<'_, '_> {
             return Ok(None);
         }
 
-        let is_travelling = |index: usize| is_way_to_another_sector(tasks, index);
-        let mut start = position;
-        while start > 0 && is_travelling(start - 1) {
-            start -= 1;
-        }
-        if start == 0 && !tasks[0].kind.can_task_be_cancelled_while_active() {
-            // Too late to turn around, the ship is already inside the gate.
-            start = 1;
-        }
-        let mut end = position + 1;
-        while end < tasks.len() && is_travelling(end) {
-            end += 1;
-        }
-
-        let state_after = |amount: usize| {
-            let tasks = tasks[..amount].iter().map(|x| &x.kind);
-            self.planner.state_after_tasks(ship, tasks)
+        let new_target = match change {
+            WaypointChange::MoveTo(target) => Some(target),
+            WaypointChange::Remove => None,
         };
-        let mut plan = TaskPlan::new(&self.planner, ship, state_after(start)?);
-        if let WaypointChange::MoveTo(target) = change {
-            plan.move_to_position(target)?;
-        }
-
-        if end > position + 1 || end < tasks.len() {
-            let next_target = match tasks.get(end).map(|x| &x.kind) {
-                Some(TaskKind::MoveToPosition { data }) => Some(data.sector_position),
-                Some(TaskKind::MoveToEntity { data }) => self.planner.position(data.target),
-                _ => None,
-            };
-            match next_target {
-                Some(x) => plan.move_to_sector(x.sector, Some(x.local_position))?,
-                None => plan.move_to_sector(state_after(end)?.position.sector, None)?,
-            }
-        }
-
-        let tasks = plan.into_tasks().into_iter().map(|kind| PlannedTask {
-            // It's still the same waypoint for the player, everything else is just the way there.
-            id: matches!(kind, TaskKind::MoveToPosition { .. }).then_some(waypoint),
-            kind,
-        });
-        Ok(Some(Detour {
-            replaced: start..end,
-            tasks: tasks.collect(),
-        }))
-    }
-}
-
-/// Whether the task is only there to get to another sector, see [TaskPlan::move_to_sector].
-fn is_way_to_another_sector(tasks: &[PlannedTask], index: usize) -> bool {
-    let is_gate = |index: usize| {
-        let task = tasks.get(index).map(|x| &x.kind);
-        matches!(task, Some(TaskKind::UseGate { .. }))
-    };
-    match tasks[index].kind {
-        TaskKind::UseGate { .. } => true,
-        TaskKind::MoveToEntity { .. } => is_gate(index + 1),
-        _ => false,
+        Detour::plan(&self.planner, ship, tasks, position, new_target).map(Some)
     }
 }
 
@@ -201,10 +119,9 @@ pub(crate) fn change_waypoints(
             }
         };
 
-        take_detour(
+        detour.take(
             ship,
             &mut queue,
-            detour,
             &mut commands,
             &mut next_ids,
             &mut cancelled_writers,
@@ -218,36 +135,6 @@ pub(crate) fn change_waypoints(
             );
         }
     }
-}
-
-fn take_detour(
-    ship: ShipEntity,
-    queue: &mut TaskQueue,
-    detour: Detour,
-    commands: &mut Commands,
-    next_ids: &mut NextPersistentIds,
-    cancelled_writers: &mut AllTaskCancelledMessageWriters,
-) {
-    // The active task isn't part of the inner queue
-    let active_tasks = usize::from(queue.active_task().is_some());
-    let start = detour.replaced.start.saturating_sub(active_tasks);
-    let end = detour.replaced.end - active_tasks;
-    let later_tasks = queue.queue.split_off(end);
-    for task in queue.queue.drain(start..).rev() {
-        cancelled_writers.write_event(ship, task.kind, CancelledTaskState::Queued);
-    }
-    if detour.replaced.start == 0
-        && let Some(active_task) = queue.take_active_task()
-    {
-        stop_active_task(commands, ship, active_task.kind, cancelled_writers);
-    }
-
-    let tasks = detour.tasks.into_iter().map(|x| QueuedTask {
-        id: x.id.unwrap_or_else(|| next_ids.task()),
-        kind: x.kind,
-    });
-    queue.queue.extend(tasks);
-    queue.queue.extend(later_tasks);
 }
 
 #[cfg(test)]

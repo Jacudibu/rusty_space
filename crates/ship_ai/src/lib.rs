@@ -1,4 +1,5 @@
 mod behaviors;
+mod detours;
 mod plugin;
 mod roles;
 mod ship_destruction;
@@ -13,8 +14,9 @@ mod test_helpers;
 mod utility;
 mod waypoints;
 
+pub use detours::{PlannedTask, has_tasks_to_finish};
 pub use plugin::ShipAiPlugin;
 pub use roles::{AvailableRoles, ChangeRoleCommand};
 pub use task_cancellation::CancelTaskCommand;
 pub use task_kind_extension::TaskKindExt;
-pub use waypoints::{ChangeWaypointCommand, PlannedTask, WaypointChange, WaypointPlanner};
+pub use waypoints::{ChangeWaypointCommand, WaypointChange, WaypointPlanner};

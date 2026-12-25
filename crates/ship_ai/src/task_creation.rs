@@ -1,4 +1,5 @@
 use crate::TaskKindExt;
+use crate::detours::{Detour, PlannedTask};
 use crate::task_cancellation::{clear_task_queue, stop_active_task};
 use crate::task_kind_extension::TaskKindExtInternal;
 use crate::task_lifecycle::warn_about_error;
@@ -49,6 +50,7 @@ pub(crate) enum TaskCreationErrorReason {
     TargetHasNoDockingBay,
     NoPathToTarget,
     NothingToExchange,
+    ShipCanNotFollowItself,
     ShipIsNotEquippedForThis,
     TargetDoesNotProvideThis,
 }
@@ -145,10 +147,25 @@ impl TaskCreator<'_, '_> {
 
         match command.insertion_mode {
             TaskInsertionMode::Append => {
-                let state = self.planner.state_after_tasks(ship, queue.kinds())?;
+                let mut previous_tasks = queue.iter().map(PlannedTask::from).collect();
+                let detours =
+                    Detour::plan_to_stop_following(&self.planner, ship, &mut previous_tasks)?;
+                let state = self
+                    .planner
+                    .state_after_tasks(ship, previous_tasks.iter().map(|x| &x.kind))?;
                 let mut plan = TaskPlan::new(&self.planner, ship, state);
                 command.task.create_tasks(&mut plan, &mut self.params)?;
                 let tasks = plan.into_tasks().into_iter();
+
+                for detour in detours {
+                    detour.take(
+                        ship.into(),
+                        &mut queue,
+                        &mut self.commands,
+                        &mut self.next_ids,
+                        &mut self.cancelled_writers,
+                    );
+                }
                 let tasks = tasks.map(|x| QueuedTask::new(x, &mut self.next_ids));
                 queue.queue.extend(tasks);
             }
