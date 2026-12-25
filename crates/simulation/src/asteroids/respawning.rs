@@ -1,9 +1,9 @@
 use bevy::math::Vec2;
 use bevy::prelude::{Commands, Entity, Query, Res, ResMut};
 use common::components::{Sector, SectorWithAsteroids};
-use common::geometry;
+use common::constants::ASTEROID_AREA_RADIUS;
 use common::shared_logic::{
-    LARGE_VELOCITY_MULTIPLIER, calculate_milliseconds_until_asteroid_leaves_hexagon,
+    calculate_milliseconds_until_asteroid_leaves_hexagon, find_asteroid_exit,
 };
 use common::simulation_time::SimulationTime;
 use common::types::entity_id_map::AsteroidIdMap;
@@ -45,10 +45,15 @@ pub fn respawn_asteroids(
                     .unwrap()
                     .0;
 
+                let local_position = move_closer_to_center(
+                    map_layout.hex_edge_vertices,
+                    next.local_respawn_position,
+                    next.velocity,
+                );
                 let millis_until_asteroid_leaves_again =
                     calculate_milliseconds_until_asteroid_leaves_hexagon(
                         map_layout.hex_edge_vertices,
-                        next.local_respawn_position,
+                        local_position,
                         next.velocity,
                     );
 
@@ -58,7 +63,7 @@ pub fn respawn_asteroids(
                     next_ids.asteroid(),
                     next.item_id,
                     &asteroid_manifest,
-                    SectorPosition::new(sector_entity.into(), next.local_respawn_position),
+                    SectorPosition::new(sector_entity.into(), local_position),
                     next.velocity,
                     next.ore_max,
                     next.ore_max,
@@ -71,27 +76,33 @@ pub fn respawn_asteroids(
     }
 }
 
+/// Asteroids always take the same way through their sector. If that way only touched a corner, they would disappear
+/// again right after they appeared, every single time. So in that case, they enter the sector closer to its center.
+fn move_closer_to_center(
+    local_hexagon_edges: [[Vec2; 2]; 6],
+    local_respawn_position: Vec2,
+    velocity: Vec2,
+) -> Vec2 {
+    let direction = velocity.normalize_or_zero();
+    let closest_to_center =
+        local_respawn_position - direction * local_respawn_position.dot(direction);
+    let distance = closest_to_center.length();
+    if distance <= ASTEROID_AREA_RADIUS {
+        return local_respawn_position;
+    }
+
+    let closest_to_center = closest_to_center * (ASTEROID_AREA_RADIUS / distance);
+    find_asteroid_exit(local_hexagon_edges, closest_to_center, -velocity)
+        .unwrap_or(closest_to_center)
+}
+
 pub fn calculate_local_asteroid_respawn_position_asteroid_was_mined(
     local_hexagon_edges: [[Vec2; 2]; 6],
     local_current_position: Vec2,
     velocity: Vec2,
 ) -> Vec2 {
-    let mut despawn_intersection = None;
-
-    for edge in local_hexagon_edges.iter() {
-        if let Some(intersection) = geometry::intersect_lines(
-            local_current_position,
-            local_current_position + velocity * LARGE_VELOCITY_MULTIPLIER,
-            edge[0],
-            edge[1],
-        ) {
-            despawn_intersection = Some(intersection);
-            break;
-        }
-    }
-
-    if let Some(result) = despawn_intersection {
-        Vec2::new(-result.x, -result.y)
+    if let Some(exit) = find_asteroid_exit(local_hexagon_edges, local_current_position, velocity) {
+        -exit
     } else {
         // Super rare edge case when asteroid was mined right on sector edge
         calculate_local_asteroid_respawn_position_asteroid_left_sector(local_current_position)
@@ -102,4 +113,52 @@ pub fn calculate_local_asteroid_respawn_position_asteroid_left_sector(
     local_current_position: Vec2,
 ) -> Vec2 {
     Vec2::new(-local_current_position.x, -local_current_position.y)
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use common::constants::SECTOR_SIZE;
+
+    const VELOCITY: f32 = 1.5;
+
+    #[test]
+    fn asteroids_which_only_touch_a_sector_enter_it_closer_to_the_center() {
+        let layout = MapLayout::default();
+        let edges = layout.hex_edge_vertices;
+
+        for angle in 0..360 {
+            let direction = Vec2::from_angle((angle as f32).to_radians());
+            for corner in edges.map(|[corner, _]| corner) {
+                let position = corner * 0.9999;
+                let entry = move_closer_to_center(edges, position, direction * VELOCITY);
+
+                // It still appears at the border, flies into the same direction, and needs some time for its way
+                let lifetime = calculate_milliseconds_until_asteroid_leaves_hexagon(
+                    edges,
+                    entry,
+                    direction * VELOCITY,
+                );
+                if entry != position {
+                    assert!(!layout.is_within_sector(entry * 1.02), "{angle}");
+                }
+                if entry != position || position.dot(direction) < 0.0 {
+                    assert!(lifetime > 200_000, "{angle}: {lifetime}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn everyone_else_stays_where_they_are() {
+        let edges = MapLayout::default().hex_edge_vertices;
+        for position in [
+            Vec2::new(-SECTOR_SIZE, 0.0),
+            Vec2::new(-SECTOR_SIZE, ASTEROID_AREA_RADIUS),
+            Vec2::new(-SECTOR_SIZE, -ASTEROID_AREA_RADIUS),
+        ] {
+            let result = move_closer_to_center(edges, position, Vec2::new(VELOCITY, 0.0));
+            assert_eq!(position, result);
+        }
+    }
 }

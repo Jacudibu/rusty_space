@@ -31,6 +31,9 @@ pub const MINIMUM_DISTANCE_BETWEEN_STATIONS: f32 = 100.0;
 pub const STATION_GATE_PLANET_RADIUS: f32 = 16.0;
 
 pub const ASTEROID_RESPAWN_TIME: Milliseconds = 5000;
+/// All asteroids come at least this close to the center of their sector.
+/// Needs to be smaller than [SECTOR_INCIRCLE_RADIUS], otherwise their way through the sector might be too short.
+pub const ASTEROID_AREA_RADIUS: f32 = SECTOR_SIZE * 0.8;
 
 /// Basically a multiplier for orbit speeds
 pub const GRAVITATIONAL_CONSTANT: f32 = 0.066743;
