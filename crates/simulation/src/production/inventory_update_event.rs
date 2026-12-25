@@ -162,7 +162,7 @@ fn start_item_production(
 
             let finished_at = now.add_milliseconds(recipe.duration);
             module.running_recipes.push(RunningProductionQueueElement {
-                recipe: recipe.id,
+                recipe: next_queue_element.recipe,
                 finished_at,
             });
 

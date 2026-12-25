@@ -1,9 +1,12 @@
 # Game Data
 Everything in here is loaded when the game starts, so there's no need to recompile anything after changing these files.
 
-- Every entry is identified by its `id` (or its `name` for things which don't have a separate id yet), which has to be unique within its file.
-- That's also how entries reference each other, e.g. the ingredients of a recipe are the names of items inside `items.ron`.
-- The game refuses to start if something doesn't add up, and tells you which entry needs fixing.
+- There's one folder for every kind of thing, and one file for every single thing in there.
+- The name of a file (without `.ron`) is the id of whatever it defines. Renaming the file changes the id.
+- That's also how entries reference each other: the ingredients of a recipe are the names of files inside [items](items).
+- Everything that shows up in the game uses the `name` inside the file instead, so that one can be changed at any time.
+- Some ids are also used in the code, e.g. by the test universe. Search for `create_id_constants!` before renaming a file.
+- The game refuses to start if something doesn't add up, and tells you which file needs fixing.
 - Durations are in milliseconds.
 - Stations are neither able to store anything nor can they be docked at without storage and docking modules.
   Building those should only require raw materials, as nobody would be able to produce anything else otherwise.

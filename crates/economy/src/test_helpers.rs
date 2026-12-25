@@ -10,7 +10,6 @@ create_id_constants!(ItemId, ITEM_WITH_SIZE_26);
 
 fn create_item(name: &str, size: u32) -> ItemData {
     ItemData {
-        id: ItemId::from_name(name),
         name: name.into(),
         icon: Default::default(),
         price: PriceRange::new(10, 20),
@@ -21,11 +20,13 @@ fn create_item(name: &str, size: u32) -> ItemData {
 #[fixture]
 #[once]
 pub fn item_manifest() -> ItemManifest {
-    ItemManifest::new([
-        create_item(ITEM_WITH_SIZE_1_NAME, 1),
-        create_item(ITEM_WITH_SIZE_2_NAME, 2),
-        create_item(ITEM_WITH_SIZE_25_NAME, 25),
-        create_item(ITEM_WITH_SIZE_26_NAME, 26),
-    ])
-    .unwrap()
+    [
+        (ITEM_WITH_SIZE_1_NAME, 1),
+        (ITEM_WITH_SIZE_2_NAME, 2),
+        (ITEM_WITH_SIZE_25_NAME, 25),
+        (ITEM_WITH_SIZE_26_NAME, 26),
+    ]
+    .into_iter()
+    .map(|(name, size)| (ItemId::from_name(name), create_item(name, size)))
+    .collect()
 }

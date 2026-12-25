@@ -1,95 +1,123 @@
-use bevy::app::{App, TaskPoolPlugin};
-use bevy::asset::{AssetApp, AssetPlugin};
-use bevy::image::Image;
+use bevy::prelude::World;
 use game_data::{
-    GameData, GameDataError, IRON_ORE_ITEM_ID, ItemManifest, REFINED_METALS_RECIPE_ID,
-    RecipeManifest,
+    GameData, GameDataError, IRON_ORE_ITEM_ID, ItemId, ItemManifest, REFINED_METALS_RECIPE_ID,
+    RecipeManifest, SILICA_ITEM_ID,
 };
+use rstest::rstest;
 use std::path::{Path, PathBuf};
 
 const DATA_DIRECTORY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/data");
 
-fn create_app() -> App {
-    let mut app = App::new();
-    app.add_plugins((TaskPoolPlugin::default(), AssetPlugin::default()));
-    app.init_asset::<Image>();
-    app
-}
-
-/// Creates a copy of the actual game data, with one file being modified.
-fn load_modified(test_name: &str, file: &str, from: &str, to: &str) -> Result<(), GameDataError> {
+/// Creates a copy of the actual game data, which can then be modified.
+fn copy_game_data(test_name: &str) -> PathBuf {
     let directory = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test_name);
-    std::fs::create_dir_all(&directory).unwrap();
-    for entry in std::fs::read_dir(DATA_DIRECTORY).unwrap() {
-        let entry = entry.unwrap();
-        let mut content = std::fs::read_to_string(entry.path()).unwrap();
-        if entry.file_name() == file {
-            assert!(content.contains(from));
-            content = content.replace(from, to);
-        }
-        std::fs::write(directory.join(entry.file_name()), content).unwrap();
+    if directory.exists() {
+        std::fs::remove_dir_all(&directory).unwrap();
     }
 
-    GameData::load(&directory, create_app().world_mut())
+    for folder in std::fs::read_dir(DATA_DIRECTORY).unwrap() {
+        let folder = folder.unwrap();
+        if !folder.file_type().unwrap().is_dir() {
+            continue;
+        }
+
+        let target = directory.join(folder.file_name());
+        std::fs::create_dir_all(&target).unwrap();
+        for file in std::fs::read_dir(folder.path()).unwrap() {
+            let file = file.unwrap();
+            std::fs::copy(file.path(), target.join(file.file_name())).unwrap();
+        }
+    }
+    directory
+}
+
+fn load(directory: &Path) -> Result<World, GameDataError> {
+    let mut world = World::new();
+    GameData::load(directory, &mut world)?;
+    Ok(world)
+}
+
+/// Loads a copy of the actual game data, with one file being modified.
+fn load_modified(
+    test_name: &str,
+    file: &str,
+    from: &str,
+    to: &str,
+) -> Result<World, GameDataError> {
+    let directory = copy_game_data(test_name);
+    let file = directory.join(file);
+    let content = std::fs::read_to_string(&file).unwrap();
+    assert!(content.contains(from));
+    std::fs::write(file, content.replace(from, to)).unwrap();
+
+    load(&directory)
 }
 
 #[test]
 fn game_data_is_valid() {
-    let mut app = create_app();
-    GameData::load(Path::new(DATA_DIRECTORY), app.world_mut()).unwrap();
+    let world = load(Path::new(DATA_DIRECTORY)).unwrap();
 
-    let items = app.world().resource::<ItemManifest>();
+    let items = world.resource::<ItemManifest>();
     assert_eq!(20, items[IRON_ORE_ITEM_ID].size);
 
-    let recipes = app.world().resource::<RecipeManifest>();
+    let recipes = world.resource::<RecipeManifest>();
     let recipe = recipes.get(&REFINED_METALS_RECIPE_ID).unwrap();
     assert_eq!(IRON_ORE_ITEM_ID, recipe.input[0].item_id);
 }
 
 #[test]
-fn unknown_references_are_rejected() {
-    let error = load_modified(
-        "unknown_references",
-        "recipes.ron",
-        "iron_ore_item",
-        "irno_ore_item",
-    )
-    .unwrap_err();
-    assert!(error.to_string().contains("5 ORE -> 13 RM"), "{error}");
+fn file_names_are_ids() {
+    let directory = copy_game_data("file_names_are_ids");
+    let items = directory.join("items");
+    std::fs::copy(items.join("silica_item.ron"), items.join("sand_item.ron")).unwrap();
+    std::fs::write(items.join("notes.txt"), "This isn't an item").unwrap();
+
+    let world = load(&directory).unwrap();
+    let items = world.resource::<ItemManifest>();
+    assert_eq!("Silica", items[ItemId::from_name("sand_item")].name);
+    assert_eq!("Silica", items[SILICA_ITEM_ID].name);
+    assert!(items.get(&ItemId::from_name("notes")).is_none());
+}
+
+/// The invalid file needs to be mentioned, since nobody wants to search through all of them.
+#[rstest]
+#[case::unknown_item("recipes/refined_metals_recipe.ron", "iron_ore_item", "irno_ore_item")]
+#[case::unknown_material_of_module(
+    "production_modules/silica_production_module.ron",
+    "crystal_ore_item",
+    "crystal_item"
+)]
+#[case::unknown_material_of_hull("ship_hulls/ship_hull_miner.ron", "wafer_item", "waffle_item")]
+#[case::unknown_material_of_weapon("ship_weapons/gas_collector.ron", "silica_item", "sand_item")]
+#[case::unknown_recipe(
+    "production_modules/silica_production_module.ron",
+    "silica_recipe",
+    "sliica_recipe"
+)]
+#[case::unknown_material_of_asteroid(
+    "asteroids/iron_asteroid.ron",
+    "iron_ore_item",
+    "irno_ore_item"
+)]
+#[case::missing_field("asteroids/iron_asteroid.ron", "amount:", "amuont:")]
+#[case::misspelled_optional_field(
+    "ship_weapons/ore_mining_laser.ron",
+    "asteroid_mining_strength",
+    "asteroid_minning_strength"
+)]
+#[case::no_storage_space("storage_modules/storage_module.ron", "capacity: 25000", "capacity: 0")]
+fn mistakes_are_rejected(#[case] file: &str, #[case] from: &str, #[case] to: &str) {
+    let test_name = format!("{file}_{from}").replace(['/', '.', ':', ' '], "_");
+    let error = load_modified(&test_name, file, from, to).unwrap_err();
+    let file_name = file.rsplit('/').next().unwrap();
+    assert!(error.to_string().contains(file_name), "{error}");
 }
 
 #[test]
-fn duplicate_ids_are_rejected() {
-    let error = load_modified(
-        "duplicate_ids",
-        "items.ron",
-        "\"silica_item\"",
-        "\"wafer_item\"",
-    )
-    .unwrap_err();
-    assert!(error.to_string().contains("wafer_item"), "{error}");
-}
+fn missing_folders_are_rejected() {
+    let directory = copy_game_data("missing_folders");
+    std::fs::remove_dir_all(directory.join("recipes")).unwrap();
 
-#[test]
-fn syntax_errors_mention_the_file() {
-    let error = load_modified("syntax_errors", "asteroids.ron", "amount_min:", "min:").unwrap_err();
-    assert!(error.to_string().contains("asteroids.ron"), "{error}");
-}
-
-#[test]
-fn missing_files_are_rejected() {
-    let result = GameData::load(Path::new("does/not/exist"), create_app().world_mut());
-    assert!(matches!(result, Err(GameDataError::UnableToRead(_, _))));
-}
-
-#[test]
-fn useless_modules_are_rejected() {
-    let error = load_modified(
-        "useless_modules",
-        "storage_modules.ron",
-        "capacity: 25000",
-        "capacity: 0",
-    )
-    .unwrap_err();
-    assert!(error.to_string().contains("Storage"), "{error}");
+    let error = load(&directory).unwrap_err();
+    assert!(matches!(&error, GameDataError::UnableToRead(path, _) if path.ends_with("recipes")));
 }

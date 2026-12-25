@@ -1,27 +1,22 @@
 use crate::manifest::{Manifest, ManifestEntry};
 use crate::{
-    AsteroidData, AsteroidManifest, ConstructableSiteData, DockingModuleData,
-    DockingModuleManifest, ItemData, ItemManifest, ProductionModuleData, ProductionModuleManifest,
-    RecipeData, RecipeElement, RecipeManifest, ShipHullData, ShipHullManifest, ShipWeaponData,
-    ShipWeaponManifest, ShipyardModuleData, ShipyardModuleManifest, StorageModuleData,
-    StorageModuleManifest,
+    AsteroidData, ConstructableSiteData, DockingModuleData, Id, ItemData, ProductionModuleData,
+    RecipeData, RecipeElement, ShipHullData, ShipWeaponData, ShipyardModuleData, StorageModuleData,
 };
-use serde::Deserialize;
+use bevy::platform::collections::HashMap;
+use bevy::prelude::World;
+use std::ffi::OsStr;
 use std::fmt::{Display, Formatter};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug)]
 pub enum GameDataError {
-    /// The file is missing or cannot be accessed.
+    /// The file or folder is missing or cannot be accessed.
     UnableToRead(PathBuf, std::io::Error),
     /// The content of the file isn't what we are expecting.
     UnableToParse(PathBuf, String),
     /// Something within the file doesn't make any sense.
-    InvalidEntry {
-        file: &'static str,
-        entry: String,
-        reason: String,
-    },
+    InvalidEntry(PathBuf, &'static str),
 }
 
 impl Display for GameDataError {
@@ -33,154 +28,192 @@ impl Display for GameDataError {
             GameDataError::UnableToParse(path, error) => {
                 write!(f, "Unable to parse {}: {error}", path.display())
             }
-            GameDataError::InvalidEntry {
-                file,
-                entry,
-                reason,
-            } => write!(f, "Invalid entry '{entry}' in {file}: {reason}"),
+            GameDataError::InvalidEntry(path, reason) => {
+                write!(f, "Invalid entry in {}: {reason}", path.display())
+            }
         }
     }
 }
 
 impl std::error::Error for GameDataError {}
 
-/// Reads all entries from their file, which is a simple list.
-pub(crate) fn load_manifest<T: ManifestEntry>(
-    directory: &Path,
-) -> Result<Manifest<T>, GameDataError> {
-    let path = directory.join(T::FILE_NAME);
-    let text = std::fs::read_to_string(&path)
-        .map_err(|error| GameDataError::UnableToRead(path.clone(), error))?;
-    let entries = parse::<Vec<T::Raw>>(&text)
-        .map_err(|error| GameDataError::UnableToParse(path.clone(), error))?;
-
-    Manifest::new(entries.into_iter().map(Into::into))
-        .map_err(|error| GameDataError::UnableToParse(path, error.to_string()))
+/// Everything from a folder which contains one file for each entry.
+struct DataFolder<T> {
+    manifest: Manifest<T>,
+    /// Ids don't know their name, but error messages should be readable.
+    files: HashMap<Id<T>, PathBuf>,
 }
 
-fn parse<T: for<'de> Deserialize<'de>>(text: &str) -> Result<T, String> {
-    ron::from_str(text).map_err(|error| error.to_string())
+impl<T: ManifestEntry> DataFolder<T> {
+    fn load(data_directory: &Path) -> Result<Self, GameDataError> {
+        let mut entries = Vec::new();
+        let mut files = HashMap::new();
+
+        for path in find_data_files(&data_directory.join(T::DIRECTORY))? {
+            let text = match std::fs::read_to_string(&path) {
+                Ok(text) => text,
+                Err(error) => return Err(GameDataError::UnableToRead(path, error)),
+            };
+            let entry: T = match ron::from_str(&text) {
+                Ok(entry) => entry,
+                Err(error) => return Err(GameDataError::UnableToParse(path, error.to_string())),
+            };
+
+            let name = path.file_stem().unwrap_or_default().to_string_lossy();
+            let id = Id::from_name(&name);
+            entries.push((id, entry));
+            files.insert(id, path);
+        }
+
+        Ok(Self {
+            manifest: Manifest::from_iter(entries),
+            files,
+        })
+    }
+
+    fn contains(&self, id: &Id<T>) -> bool {
+        self.manifest.get(id).is_some()
+    }
+
+    fn validate(
+        &self,
+        validate_entry: impl Fn(&T) -> Result<(), &'static str>,
+    ) -> Result<(), GameDataError> {
+        for (id, entry) in self.manifest.iter() {
+            validate_entry(entry)
+                .map_err(|reason| GameDataError::InvalidEntry(self.files[id].clone(), reason))?;
+        }
+        Ok(())
+    }
 }
 
-/// All manifests which reference each other.
-pub(crate) struct ManifestReferences<'a> {
-    pub items: &'a ItemManifest,
-    pub item_recipes: &'a RecipeManifest,
-    pub production_modules: &'a ProductionModuleManifest,
-    pub ship_hulls: &'a ShipHullManifest,
-    pub ship_weapons: &'a ShipWeaponManifest,
-    pub shipyard_modules: &'a ShipyardModuleManifest,
-    pub storage_modules: &'a StorageModuleManifest,
-    pub docking_modules: &'a DockingModuleManifest,
-    pub asteroids: &'a AsteroidManifest,
+/// Anything that isn't a data file gets ignored, as some editors and operating systems leave their own files behind.
+fn find_data_files(directory: &Path) -> Result<Vec<PathBuf>, GameDataError> {
+    let mut result = std::fs::read_dir(directory)
+        .and_then(|entries| {
+            entries
+                .map(|entry| entry.map(|x| x.path()))
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .map_err(|error| GameDataError::UnableToRead(directory.into(), error))?;
+
+    result.retain(|x| x.extension() == Some(OsStr::new("ron")));
+    // Every file system has its own opinion about the order
+    result.sort();
+    Ok(result)
 }
 
-impl ManifestReferences<'_> {
+/// The content of all data files, before anything of it is used.
+pub(crate) struct DataFolders {
+    items: DataFolder<ItemData>,
+    recipes: DataFolder<RecipeData>,
+    production_modules: DataFolder<ProductionModuleData>,
+    ship_hulls: DataFolder<ShipHullData>,
+    ship_weapons: DataFolder<ShipWeaponData>,
+    shipyard_modules: DataFolder<ShipyardModuleData>,
+    storage_modules: DataFolder<StorageModuleData>,
+    docking_modules: DataFolder<DockingModuleData>,
+    asteroids: DataFolder<AsteroidData>,
+}
+
+impl DataFolders {
+    pub fn load(directory: &Path) -> Result<Self, GameDataError> {
+        Ok(Self {
+            items: DataFolder::load(directory)?,
+            recipes: DataFolder::load(directory)?,
+            production_modules: DataFolder::load(directory)?,
+            ship_hulls: DataFolder::load(directory)?,
+            ship_weapons: DataFolder::load(directory)?,
+            shipyard_modules: DataFolder::load(directory)?,
+            storage_modules: DataFolder::load(directory)?,
+            docking_modules: DataFolder::load(directory)?,
+            asteroids: DataFolder::load(directory)?,
+        })
+    }
+
+    pub fn insert_into(self, world: &mut World) {
+        world.insert_resource(self.items.manifest);
+        world.insert_resource(self.recipes.manifest);
+        world.insert_resource(self.production_modules.manifest);
+        world.insert_resource(self.ship_hulls.manifest);
+        world.insert_resource(self.ship_weapons.manifest);
+        world.insert_resource(self.shipyard_modules.manifest);
+        world.insert_resource(self.storage_modules.manifest);
+        world.insert_resource(self.docking_modules.manifest);
+        world.insert_resource(self.asteroids.manifest);
+    }
+
     /// Ids are generated from names, so without this typos would only be noticed way later.
     pub fn validate(&self) -> Result<(), GameDataError> {
-        for (_, item) in self.items.iter() {
-            let is_valid = item.size > 0 && item.price.min <= item.price.max;
-            check::<ItemData>(&item.name, is_valid, "The size or price range is invalid")?;
-        }
+        self.items.validate(|item| {
+            check(
+                item.size > 0 && item.price.min <= item.price.max,
+                "The size or price range is invalid",
+            )
+        })?;
 
-        for (_, recipe) in self.item_recipes.iter() {
-            self.check_items::<RecipeData>(&recipe.name, &recipe.input)?;
-            self.check_items::<RecipeData>(&recipe.name, &recipe.output)?;
-        }
+        self.recipes.validate(|recipe| {
+            self.check_items(&recipe.input)?;
+            self.check_items(&recipe.output)
+        })?;
 
-        for (_, module) in self.production_modules.iter() {
-            self.check_construction::<ProductionModuleData>(
-                &module.name,
-                &module.constructable_data,
-            )?;
-            check::<ProductionModuleData>(
-                &module.name,
+        self.production_modules.validate(|module| {
+            self.check_construction(&module.constructable_data)?;
+            check(
                 module
                     .available_recipes
                     .iter()
-                    .all(|x| self.item_recipes.get(x).is_some()),
+                    .all(|x| self.recipes.contains(x)),
                 "It uses a recipe that doesn't exist",
-            )?;
-        }
+            )
+        })?;
 
-        for (_, module) in self.shipyard_modules.iter() {
-            self.check_construction::<ShipyardModuleData>(
-                &module.name,
-                &module.constructable_data,
-            )?;
-        }
+        self.shipyard_modules
+            .validate(|module| self.check_construction(&module.constructable_data))?;
 
-        for (_, module) in self.storage_modules.iter() {
-            self.check_construction::<StorageModuleData>(&module.name, &module.constructable_data)?;
-            check::<StorageModuleData>(
-                &module.name,
-                module.capacity > 0,
-                "It doesn't provide any storage space",
-            )?;
-        }
+        self.storage_modules.validate(|module| {
+            self.check_construction(&module.constructable_data)?;
+            check(module.capacity > 0, "It doesn't provide any storage space")
+        })?;
 
-        for (_, module) in self.docking_modules.iter() {
-            self.check_construction::<DockingModuleData>(&module.name, &module.constructable_data)?;
-            check::<DockingModuleData>(
-                &module.name,
+        self.docking_modules.validate(|module| {
+            self.check_construction(&module.constructable_data)?;
+            check(
                 module.ship_capacity > 0 && module.simultaneous_interactions > 0,
                 "Ships wouldn't be able to dock at a station which only has this module",
-            )?;
-        }
+            )
+        })?;
 
-        for (_, hull) in self.ship_hulls.iter() {
-            self.check_items::<ShipHullData>(&hull.name, &hull.required_materials)?;
-        }
+        self.ship_hulls
+            .validate(|hull| self.check_items(&hull.required_materials))?;
 
-        for (id, weapon) in self.ship_weapons.iter() {
-            self.check_items::<ShipWeaponData>(&format!("{id:?}"), &weapon.required_materials)?;
-        }
+        self.ship_weapons
+            .validate(|weapon| self.check_items(&weapon.required_materials))?;
 
-        for (_, asteroid) in self.asteroids.iter() {
-            check::<AsteroidData>(
-                &asteroid.name,
-                self.items.get(&asteroid.material).is_some(),
+        self.asteroids.validate(|asteroid| {
+            check(
+                self.items.contains(&asteroid.material),
                 "It consists of an item that doesn't exist",
-            )?;
-        }
-
-        Ok(())
+            )
+        })
     }
 
-    fn check_construction<T: ManifestEntry>(
-        &self,
-        entry: &str,
-        data: &ConstructableSiteData,
-    ) -> Result<(), GameDataError> {
-        check::<T>(
-            entry,
+    fn check_construction(&self, data: &ConstructableSiteData) -> Result<(), &'static str> {
+        check(
             data.required_build_power > 0,
             "Building it needs to require some build power",
         )?;
-        self.check_items::<T>(entry, &data.required_materials)
+        self.check_items(&data.required_materials)
     }
 
-    fn check_items<T: ManifestEntry>(
-        &self,
-        entry: &str,
-        items: &[RecipeElement],
-    ) -> Result<(), GameDataError> {
-        check::<T>(
-            entry,
-            items.iter().all(|x| self.items.get(&x.item_id).is_some()),
+    fn check_items(&self, items: &[RecipeElement]) -> Result<(), &'static str> {
+        check(
+            items.iter().all(|x| self.items.contains(&x.item_id)),
             "It requires or produces an item that doesn't exist",
         )
     }
 }
 
-fn check<T: ManifestEntry>(entry: &str, is_valid: bool, reason: &str) -> Result<(), GameDataError> {
-    if is_valid {
-        Ok(())
-    } else {
-        Err(GameDataError::InvalidEntry {
-            file: T::FILE_NAME,
-            entry: entry.into(),
-            reason: reason.into(),
-        })
-    }
+fn check(is_valid: bool, reason: &'static str) -> Result<(), &'static str> {
+    if is_valid { Ok(()) } else { Err(reason) }
 }

@@ -253,7 +253,7 @@ impl Inventory {
 mod test {
     use super::*;
     use crate::test_helpers::*;
-    use game_data::{RecipeElement, RecipeId};
+    use game_data::RecipeElement;
     use rstest::rstest;
 
     #[rstest]
@@ -291,7 +291,6 @@ mod test {
 
     fn recipe(output: &[(ItemId, u32)]) -> RecipeData {
         RecipeData {
-            id: RecipeId::from_name("test"),
             name: "test".into(),
             duration: 1,
             input: Vec::new(),

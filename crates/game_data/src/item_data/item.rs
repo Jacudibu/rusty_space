@@ -1,12 +1,11 @@
-use crate::item_data::raw_item::RawItemData;
+use crate::PriceRange;
 use crate::manifest::ManifestEntry;
-use crate::{Id, ItemId, PriceRange};
+use serde::Deserialize;
 use std::path::PathBuf;
 
 /// Holds all relevant data for one specific item.
+#[derive(Deserialize)]
 pub struct ItemData {
-    pub id: ItemId,
-
     /// User-Facing Name for this item
     /// TODO: Should be determined through i18n and not stored here to allow language switching without restarts (?).
     pub name: String,
@@ -22,26 +21,5 @@ pub struct ItemData {
 }
 
 impl ManifestEntry for ItemData {
-    const FILE_NAME: &'static str = "items.ron";
-    type Raw = RawItemData;
-
-    fn id(&self) -> Id<Self> {
-        self.id
-    }
-
-    fn name(&self) -> String {
-        self.name.clone()
-    }
-}
-
-impl From<RawItemData> for ItemData {
-    fn from(raw: RawItemData) -> Self {
-        Self {
-            id: ItemId::from_name(&raw.name),
-            name: raw.name,
-            icon: raw.icon,
-            price: PriceRange::new(raw.price_min, raw.price_max),
-            size: raw.size,
-        }
-    }
+    const DIRECTORY: &'static str = "items";
 }

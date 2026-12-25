@@ -1,15 +1,10 @@
-use crate::Id;
 use crate::manifest::ManifestEntry;
-use crate::serde_ids::id_from_name;
-use crate::{Constructable, ConstructableSiteData, DockingModuleId};
+use crate::{Constructable, ConstructableSiteData};
 use serde::Deserialize;
 
 /// Defines the costs and capabilities of a module which allows more ships to dock at a station.
 #[derive(Deserialize)]
 pub struct DockingModuleData {
-    /// Unique ID to differentiate between modules
-    #[serde(deserialize_with = "id_from_name")]
-    pub id: DockingModuleId,
     /// User Facing name thingy
     pub name: String,
     /// How many additional ships may be docked at once.
@@ -22,16 +17,7 @@ pub struct DockingModuleData {
 }
 
 impl ManifestEntry for DockingModuleData {
-    const FILE_NAME: &'static str = "docking_modules.ron";
-    type Raw = Self;
-
-    fn id(&self) -> Id<Self> {
-        self.id
-    }
-
-    fn name(&self) -> String {
-        self.name.clone()
-    }
+    const DIRECTORY: &'static str = "docking_modules";
 }
 
 impl Constructable for DockingModuleData {

@@ -1,0 +1,6 @@
+(
+    name: "Silica",
+    icon: "sprites/items/silica.svg",
+    price: (min: 5, max: 1000),
+    size: 5,
+)

@@ -1,4 +1,4 @@
-//! Data files reference other entries by their name rather than their hashed [Id], as nobody wants to write (or read) those.
+//! Data files reference other entries by their file name rather than their hashed [Id], as nobody wants to write (or read) those.
 
 use crate::Id;
 use serde::{Deserialize, Deserializer};

@@ -1,5 +1,4 @@
 mod item;
-mod raw_item;
 
 use crate::{Id, Manifest, create_id_constants};
 pub use item::ItemData;

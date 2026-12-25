@@ -1,0 +1,8 @@
+(
+    name: "Metal Refinery",
+    available_recipes: ["refined_metals_recipe"],
+    construction: (
+        required_build_power: 1000,
+        required_materials: [(item: "iron_ore_item", amount: 100)],
+    ),
+)

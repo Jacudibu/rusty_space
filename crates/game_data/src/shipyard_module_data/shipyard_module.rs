@@ -1,15 +1,10 @@
-use crate::Id;
 use crate::manifest::ManifestEntry;
-use crate::serde_ids::id_from_name;
-use crate::{Constructable, ConstructableSiteData, ShipyardModuleId};
+use crate::{Constructable, ConstructableSiteData};
 use serde::Deserialize;
 
 /// Defines the costs and capabilities of a single ship production line
 #[derive(Deserialize)]
 pub struct ShipyardModuleData {
-    /// Unique ID to differentiate between recipes
-    #[serde(deserialize_with = "id_from_name")]
-    pub id: ShipyardModuleId,
     /// User Facing name thingy
     pub name: String,
     /// Stuff required to construct this module.
@@ -19,16 +14,7 @@ pub struct ShipyardModuleData {
 }
 
 impl ManifestEntry for ShipyardModuleData {
-    const FILE_NAME: &'static str = "shipyard_modules.ron";
-    type Raw = Self;
-
-    fn id(&self) -> Id<Self> {
-        self.id
-    }
-
-    fn name(&self) -> String {
-        self.name.clone()
-    }
+    const DIRECTORY: &'static str = "shipyard_modules";
 }
 
 impl Constructable for ShipyardModuleData {

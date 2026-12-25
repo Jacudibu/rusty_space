@@ -187,7 +187,6 @@ impl From<ItemFlows> for StockPlan {
 mod test {
     use super::*;
     use crate::test_helpers::*;
-    use game_data::RecipeId;
     use rstest::rstest;
 
     fn recipe(duration: u64, input: &[(ItemId, u32)], output: &[(ItemId, u32)]) -> RecipeData {
@@ -202,7 +201,6 @@ mod test {
         };
 
         RecipeData {
-            id: RecipeId::from_name("test"),
             name: "test".into(),
             duration,
             input: elements(input),

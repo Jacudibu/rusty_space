@@ -178,13 +178,13 @@ mod test {
     #[test]
     fn seeds_always_lead_to_the_same_asteroids() {
         let asteroid = AsteroidData {
-            name: "iron_asteroid".to_string(),
+            name: "Iron Asteroid".to_string(),
             material: IRON_ORE_ITEM_ID,
             amount: 0..1,
             sprite: PathBuf::new(),
             sprite_color: Color::WHITE,
         };
-        let manifest = AsteroidManifest::new([asteroid]).unwrap();
+        let manifest = AsteroidManifest::from_iter([(IRON_ASTEROID_ID, asteroid)]);
         let asteroids = SectorAsteroidBuilder::new().add_random_live_asteroids(
             Hex::new(1, -2),
             1000,

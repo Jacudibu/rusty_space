@@ -1,16 +1,11 @@
-use crate::Id;
 use crate::manifest::ManifestEntry;
-use crate::production_module_data::ProductionModuleId;
-use crate::serde_ids::{id_from_name, ids_from_names};
+use crate::serde_ids::ids_from_names;
 use crate::{Constructable, ConstructableSiteData, RecipeId};
 use serde::Deserialize;
 
 /// Defines the costs and capabilities of a single Production Line
 #[derive(Deserialize)]
 pub struct ProductionModuleData {
-    /// Unique ID to differentiate between recipes
-    #[serde(deserialize_with = "id_from_name")]
-    pub id: ProductionModuleId,
     /// User Facing name thingy
     pub name: String,
     /// List of things that can be produced
@@ -22,16 +17,7 @@ pub struct ProductionModuleData {
 }
 
 impl ManifestEntry for ProductionModuleData {
-    const FILE_NAME: &'static str = "production_modules.ron";
-    type Raw = Self;
-
-    fn id(&self) -> Id<Self> {
-        self.id
-    }
-
-    fn name(&self) -> String {
-        self.name.clone()
-    }
+    const DIRECTORY: &'static str = "production_modules";
 }
 
 impl Constructable for ProductionModuleData {

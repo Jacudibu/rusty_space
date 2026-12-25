@@ -1,0 +1,6 @@
+(
+    name: "5 ORE -> 13 RM",
+    duration: 20000,
+    input: [(item: "iron_ore_item", amount: 5)],
+    output: [(item: "refined_metals_item", amount: 13)],
+)

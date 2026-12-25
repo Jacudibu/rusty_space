@@ -1,5 +1,4 @@
 mod asteroid_data_struct;
-mod raw_asteroid_data;
 
 use crate::{Id, Manifest, create_id_constants};
 pub use asteroid_data_struct::AsteroidData;

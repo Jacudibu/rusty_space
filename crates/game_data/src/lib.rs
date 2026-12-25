@@ -17,12 +17,12 @@ mod ship_weapon_data;
 mod shipyard_module_data;
 mod storage_module_data;
 
-use crate::loading::{ManifestReferences, load_manifest};
+use crate::loading::DataFolders;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Res, World};
 pub use id::Id;
 pub use loading::GameDataError;
-pub use manifest::{DuplicateIdError, Manifest, ManifestEntry};
+pub use manifest::{Manifest, ManifestEntry};
 pub use price_range::PriceRange;
 pub use ship_size::ShipSize;
 
@@ -100,39 +100,9 @@ impl GameData<'_> {
     /// Loads all data files from the provided directory.
     /// Resources are only inserted into the world if everything is valid.
     pub fn load(directory: &Path, world: &mut World) -> Result<(), GameDataError> {
-        let items: ItemManifest = load_manifest(directory)?;
-        let item_recipes: RecipeManifest = load_manifest(directory)?;
-        let production_modules: ProductionModuleManifest = load_manifest(directory)?;
-        let ship_hulls: ShipHullManifest = load_manifest(directory)?;
-        let ship_weapons: ShipWeaponManifest = load_manifest(directory)?;
-        let shipyard_modules: ShipyardModuleManifest = load_manifest(directory)?;
-        let storage_modules: StorageModuleManifest = load_manifest(directory)?;
-        let docking_modules: DockingModuleManifest = load_manifest(directory)?;
-        let asteroids: AsteroidManifest = load_manifest(directory)?;
-
-        ManifestReferences {
-            items: &items,
-            item_recipes: &item_recipes,
-            production_modules: &production_modules,
-            ship_hulls: &ship_hulls,
-            ship_weapons: &ship_weapons,
-            shipyard_modules: &shipyard_modules,
-            storage_modules: &storage_modules,
-            docking_modules: &docking_modules,
-            asteroids: &asteroids,
-        }
-        .validate()?;
-
-        world.insert_resource(items);
-        world.insert_resource(item_recipes);
-        world.insert_resource(production_modules);
-        world.insert_resource(ship_hulls);
-        world.insert_resource(ship_weapons);
-        world.insert_resource(shipyard_modules);
-        world.insert_resource(storage_modules);
-        world.insert_resource(docking_modules);
-        world.insert_resource(asteroids);
-
+        let data = DataFolders::load(directory)?;
+        data.validate()?;
+        data.insert_into(world);
         Ok(())
     }
 }

@@ -1,0 +1,11 @@
+(
+    name: "Wafer Production",
+    available_recipes: ["wafers_recipe"],
+    construction: (
+        required_build_power: 1000,
+        required_materials: [
+            (item: "refined_metals_item", amount: 100),
+            (item: "silica_item", amount: 42),
+        ],
+    ),
+)

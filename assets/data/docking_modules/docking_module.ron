@@ -1,0 +1,12 @@
+(
+    name: "Docking Bay",
+    ship_capacity: 10,
+    simultaneous_interactions: 2,
+    construction: (
+        required_build_power: 1000,
+        required_materials: [
+            (item: "iron_ore_item", amount: 100),
+            (item: "crystal_ore_item", amount: 50),
+        ],
+    ),
+)
