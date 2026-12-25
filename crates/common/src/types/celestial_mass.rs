@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize};
 
+/// A Solar Mass equals about 332,946 Earth Masses, and a Stellar Mass is a hundredth of that.
+const EARTH_MASSES_PER_STELLAR_MASS: f32 = 3329.46;
+
 /// Enum to differentiate between different classes of mass.
 #[derive(Copy, Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
 pub enum CelestialMass {
@@ -7,6 +10,17 @@ pub enum CelestialMass {
     SolarMass(SolarMass),
     /// Mass given as [EarthMass]
     EarthMass(EarthMass),
+}
+
+impl CelestialMass {
+    /// This mass in Stellar Masses (0.01 Solar Masses), no matter which class it belongs to.
+    /// Use this to compare masses or to do calculations with them.
+    pub fn as_stellar_mass(&self) -> f32 {
+        match self {
+            CelestialMass::SolarMass(mass) => mass.inner() as f32,
+            CelestialMass::EarthMass(mass) => mass.as_earth_mass() / EARTH_MASSES_PER_STELLAR_MASS,
+        }
+    }
 }
 
 /// Solar Mass represented as integer.
@@ -45,5 +59,22 @@ impl EarthMass {
 
     pub fn inner(&self) -> u32 {
         self.0
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0)), 100.0)]
+    #[case(CelestialMass::SolarMass(SolarMass::from_solar_mass(0, 8)), 8.0)]
+    // About as heavy as the smallest stars
+    #[case(CelestialMass::EarthMass(EarthMass::from_earth_mass(26_636, 0)), 8.0)]
+    #[case(CelestialMass::EarthMass(EarthMass::from_earth_mass(1, 0)), 0.0003)]
+    fn as_stellar_mass_works_for_all_classes(#[case] mass: CelestialMass, #[case] expected: f32) {
+        let result = mass.as_stellar_mass();
+        assert!((result - expected).abs() < expected * 0.01, "{result}");
     }
 }
