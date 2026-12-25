@@ -112,7 +112,7 @@ impl TaskLifecycle for ExchangeWares {
                     target.get(&item_id).map_or(0, |x| x.available_right_now()),
                 ),
                 // Previous tasks within our own queue might have to pick these up first.
-                TradeIntent::Sell => (target, ship.amount_available_for_sale(&item_id)),
+                TradeIntent::Sell => (target, plan.amount_available_for_sale(ship, item_id)),
             };
 
             self.exchange_data
@@ -215,6 +215,7 @@ mod test {
     use bevy::prelude::App;
     use common::components::task_kind::TaskKind;
     use common::components::task_queue::TaskQueue;
+    use common::events::task_events::TaskInsertionMode;
     use common::types::entity_wrappers::TypedEntity;
     use economy::ExchangeWareData::{Buy, Sell};
     use game_data::IRON_ORE_ITEM_ID as IRON;
@@ -234,6 +235,16 @@ mod test {
             give(&mut app, entity, IRON, amount);
         }
         (app, station, ship)
+    }
+
+    fn planned_trades(app: &App, ship: Entity) -> Vec<ExchangeWareData> {
+        get::<TaskQueue>(app, ship)
+            .iter()
+            .filter_map(|x| match x {
+                TaskKind::ExchangeWares { data } => Some(data.exchange_data),
+                _ => None,
+            })
+            .collect()
     }
 
     #[rstest]
@@ -303,14 +314,57 @@ mod test {
         plan(&mut app, ship, trade(station, Buy(IRON, 20)));
         plan(&mut app, ship, trade(station, Buy(IRON, 20)));
 
-        let amounts: Vec<u32> = get::<TaskQueue>(&app, ship)
-            .iter()
-            .filter_map(|x| match x {
-                TaskKind::ExchangeWares { data } => Some(data.exchange_data.amount()),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(vec![20, 10], amounts);
+        assert_eq!(
+            vec![Buy(IRON, 20), Buy(IRON, 10)],
+            planned_trades(&app, ship)
+        );
+    }
+
+    #[rstest]
+    #[case::goods_are_bought_later(0, vec![Buy(IRON, 20)], 0)]
+    #[case::some_goods_are_already_on_board(5, vec![Buy(IRON, 20)], 5)]
+    #[case::goods_are_needed_later(15, vec![Sell(IRON, 10)], 5)]
+    #[case::goods_are_needed_before_there_are_new_ones(15, vec![Sell(IRON, 10), Buy(IRON, 20)], 5)]
+    #[case::goods_are_replaced_in_time(5, vec![Buy(IRON, 20), Sell(IRON, 20)], 5)]
+    #[case::not_enough_goods_are_replaced_in_time(5, vec![Buy(IRON, 20), Sell(IRON, 25)], 0)]
+    fn prepended_sales_do_not_interfere_with_later_trades(
+        #[case] iron_of_ship: u32,
+        #[case] later_trades: Vec<ExchangeWareData>,
+        #[case] expected: u32,
+        #[values(true, false)] is_cancelled: bool,
+    ) {
+        let (mut app, station, ship) = create_app(iron_of_ship, 50);
+        for data in &later_trades {
+            plan(&mut app, ship, trade(station, *data));
+        }
+        assert_eq!(later_trades, planned_trades(&app, ship));
+
+        let sale = trade(station, Sell(IRON, 100));
+        command(&mut app, ship, sale, TaskInsertionMode::Prepend);
+        app.update();
+
+        let mut expected_trades = later_trades;
+        if expected > 0 {
+            expected_trades.insert(0, Sell(IRON, expected));
+        }
+        assert_eq!(expected_trades, planned_trades(&app, ship));
+
+        if is_cancelled {
+            cancel(&mut app, ship);
+            assert_eq!(iron_of_ship, stored(&app, ship, IRON));
+        } else {
+            run_until(&mut app, 1000, "all trades to be completed", |app| {
+                is_idle(app, ship)
+            });
+            let iron = expected_trades
+                .iter()
+                .fold(iron_of_ship, |iron, trade| match trade {
+                    Buy(_, amount) => iron + amount,
+                    Sell(_, amount) => iron - amount,
+                });
+            assert_eq!(iron, stored(&app, ship, IRON));
+        }
+        assert_eq!(0, total_planned(&mut app, IRON));
     }
 
     #[rstest]

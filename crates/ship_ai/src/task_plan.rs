@@ -11,6 +11,8 @@ use common::types::entity_wrappers::{SectorEntity, ShipEntity, TypedEntity};
 use common::types::ship_tasks::{
     DockAtEntity, MoveToEntity, RequestAccess, RequestAccessGoal, Undock, UseGate,
 };
+use economy::{ExchangeWareData, Inventory, TradeIntent};
+use game_data::ItemId;
 use std::collections::VecDeque;
 
 /// Where a ship is, or where it is going to be once it has executed some tasks.
@@ -125,6 +127,8 @@ pub(crate) struct TaskPlan<'a, 'w, 's> {
     /// The state of our ship after all the tasks which have been planned so far.
     state: ShipState,
     tasks: VecDeque<TaskKind>,
+    /// Everything the ship is going to buy and sell once it's done with this plan, see [Self::followed_by].
+    later_trades: Vec<ExchangeWareData>,
 }
 
 impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
@@ -134,7 +138,20 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
             ship,
             state,
             tasks: VecDeque::new(),
+            later_trades: Vec::new(),
         }
+    }
+
+    /// Needs to be called if the ship already has other tasks which are going to be executed after this plan.
+    pub fn followed_by<'t>(mut self, later_tasks: impl IntoIterator<Item = &'t TaskKind>) -> Self {
+        self.later_trades = later_tasks
+            .into_iter()
+            .filter_map(|task| match task {
+                TaskKind::ExchangeWares { data } => Some(data.exchange_data),
+                _ => None,
+            })
+            .collect();
+        self
     }
 
     pub fn into_tasks(self) -> VecDeque<TaskKind> {
@@ -156,6 +173,27 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
             .get(entity.into())
             .map(|x| x.sector)
             .map_err(|_| self.error(TaskCreationErrorReason::TargetNotFound))
+    }
+
+    /// How much our ship is able to sell at this point of its schedule.
+    /// This includes everything it's going to buy until then, but nothing that's needed to fulfill any later sales.
+    pub fn amount_available_for_sale(&self, inventory: &Inventory, item_id: ItemId) -> u32 {
+        // The inventory only knows how much is left over in the end, so we have to go back in time from there.
+        let mut amount = inventory.amount_available_for_sale(&item_id);
+        let mut lowest_amount = amount;
+
+        for trade in self.later_trades.iter().rev() {
+            if trade.item_id() != item_id {
+                continue;
+            }
+            match trade.intent() {
+                TradeIntent::Buy => amount = amount.saturating_sub(trade.amount()),
+                TradeIntent::Sell => amount += trade.amount(),
+            }
+            lowest_amount = lowest_amount.min(amount);
+        }
+
+        lowest_amount
     }
 
     /// Adds a task without any preconditions.
