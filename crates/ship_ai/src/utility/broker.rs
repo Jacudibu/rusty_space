@@ -10,7 +10,8 @@ use common::events::task_events::{InsertTaskIntoQueueCommand, TaskInsertionMode}
 use common::types::entity_wrappers::TypedEntity;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
 use common::types::ship_tasks::ExchangeWares;
-use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders};
+use economy::{BuyOrders, ExchangeWareData, SellOrders};
+use pathfinding::Distances;
 
 /// Finds the best deals for ships, and makes sure that they are going to fulfill them.
 ///
@@ -36,6 +37,7 @@ pub(crate) struct Broker<'w, 's> {
         ),
     >,
     task_creator: TaskCreator<'w, 's>,
+    distances: Distances<'w, 's>,
 }
 
 impl Broker<'_, '_> {
@@ -63,10 +65,19 @@ impl Broker<'_, '_> {
 
     /// Makes the ship buy something in order to sell it somewhere else, if there's any profit in doing so.
     pub fn buy_and_sell(&mut self, market: &mut Market, ship: Entity) {
-        let Some(plan) = self
-            .inventory(ship)
-            .and_then(|x| market.find_best_trade_run(x, &self.inventories().item_manifest))
-        else {
+        let inventories = &self.task_creator.params.inventories;
+        let (Ok(inventory), Some(location)) = (
+            inventories.inventories.get(ship),
+            self.distances.location_of(ship),
+        ) else {
+            return;
+        };
+        let Some(plan) = market.find_best_trade_run(
+            location,
+            inventory,
+            &inventories.item_manifest,
+            |from, to| self.distances.between(from, to),
+        ) else {
             return;
         };
 
@@ -83,10 +94,16 @@ impl Broker<'_, '_> {
     ///
     /// This only takes care of a single item and buyer, so there might still be something left afterwards.
     pub fn sell_cargo(&mut self, market: &mut Market, ship: Entity) {
-        let Some(sale) = self
-            .inventory(ship)
-            .and_then(|x| market.find_best_sale(ship, x))
-        else {
+        let inventories = &self.task_creator.params.inventories;
+        let (Ok(inventory), Some(location)) = (
+            inventories.inventories.get(ship),
+            self.distances.location_of(ship),
+        ) else {
+            return;
+        };
+        let Some(sale) = market.find_best_sale(ship, location, inventory, |from, to| {
+            self.distances.between(from, to)
+        }) else {
             return;
         };
 
@@ -98,10 +115,6 @@ impl Broker<'_, '_> {
 
     pub fn inventories(&self) -> &InventoryParams<'_, '_> {
         &self.task_creator.params.inventories
-    }
-
-    fn inventory(&self, entity: Entity) -> Option<&Inventory> {
-        self.inventories().inventories.get(entity).ok()
     }
 
     fn exchange_wares(
@@ -136,9 +149,12 @@ impl Broker<'_, '_> {
 
     fn update_market(&self, market: &mut Market, entity: Entity) {
         let inventories = self.inventories();
-        if let Ok(inventory) = inventories.inventories.get(entity) {
+        if let Ok(inventory) = inventories.inventories.get(entity)
+            && let Some(location) = self.distances.location_of(entity)
+        {
             market.update(
                 entity,
+                location,
                 inventory,
                 inventories.buy_orders.get(entity).ok(),
                 inventories.sell_orders.get(entity).ok(),
@@ -158,7 +174,7 @@ mod test {
         MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
     };
     use common::types::persistent_entity_id::PersistentFactionId;
-    use economy::TradeOrder;
+    use economy::{Inventory, TradeOrder};
     use game_data::{
         DOCKING_MODULE_ID, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, ItemId, STORAGE_MODULE_ID,
     };
@@ -184,7 +200,7 @@ mod test {
         (HYDROGEN_ITEM_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, behavior)
     }
 
-    /// Two empty stations in need of the same item, and a bunch of ships which want to get rid of it.
+    /// Two empty stations in need of the same item, and a bunch of ships right in between which want to get rid of it.
     fn create_app(
         (item, config, behavior): (ItemId, ShipConfigId, ShipBehaviorSaveData),
         ships: usize,
@@ -193,7 +209,7 @@ mod test {
         universe.sectors.add(LEFT_SECTOR);
 
         for (i, name) in BUYERS.into_iter().enumerate() {
-            let position = left(i as f32 * 100.0, 200.0);
+            let position = left(i as f32 * 400.0 - 200.0, 0.0);
             let station = universe
                 .stations
                 .add(position, name, PersistentFactionId::next());
@@ -209,7 +225,7 @@ mod test {
                 .ships
                 .add(
                     config,
-                    left(i as f32, 0.0),
+                    left(0.0, i as f32),
                     0.0,
                     format!("Ship {i}"),
                     behavior,
