@@ -1,17 +1,20 @@
+use crate::broken_images::BrokenImages;
 use crate::highlighted_corners;
-use crate::svg::Svg;
-use bevy::asset::{AssetServer, Assets, Handle};
+use crate::svg::{Svg, SvgLoader, SvgSettings};
+use bevy::app::App;
+use bevy::asset::{AssetApp, AssetServer, Assets, Handle};
 use bevy::color::Color;
 use bevy::image::Image;
 use bevy::math::Vec2;
 use bevy::platform::collections::HashMap;
-use bevy::prelude::{Resource, Sprite, World, error};
+use bevy::prelude::{Mut, Resource, Sprite, World};
 use common::components::SelectableEntity;
 use common::session_data::ShipConfigurationManifest;
 use game_data::{
-    AsteroidDataId, AsteroidManifest, ItemId, ItemManifest, ShipHullId, ShipHullManifest,
+    AsteroidDataId, AsteroidManifest, Id, ItemId, ItemManifest, Manifest, ShipHullId,
+    ShipHullManifest,
 };
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The images for everything that's displayed inside the universe.
 #[derive(Resource)]
@@ -23,9 +26,24 @@ pub struct SpriteHandles {
     pub asteroids: HashMap<AsteroidDataId, SelectableSprite>,
     pub ship_hulls: HashMap<ShipHullId, SelectableSprite>,
     pub items: HashMap<ItemId, Handle<Image>>,
+    pub tasks: TaskIcons,
     pub construction_site: Handle<Image>,
     pub icon_unknown: Handle<Image>,
     pub icon_ship: Handle<Image>,
+}
+
+/// What a ship is doing, or wants to do. These are only used by the UI, which expects premultiplied colors.
+pub struct TaskIcons {
+    pub awaiting_signal: Handle<Image>,
+    pub buy: Handle<Image>,
+    pub idle: Handle<Image>,
+    pub move_to: Handle<Image>,
+    pub sell: Handle<Image>,
+}
+
+/// Shows up in error messages about images that aren't mentioned in any data file.
+fn this_file() -> &'static Path {
+    Path::new(file!())
 }
 
 /// The size of everything in [SpriteHandles] that's only an icon for something else.
@@ -42,30 +60,6 @@ pub struct SelectableSprite {
 }
 
 impl SelectableSprite {
-    fn load(
-        path: &Path,
-        asset_directory: &Path,
-        asset_server: &AssetServer,
-        images: &mut Assets<Image>,
-    ) -> Self {
-        let default = asset_server.load(path.to_path_buf());
-        match Svg::read(&asset_directory.join(path)) {
-            Ok(svg) => Self {
-                default,
-                selected: images.add(highlighted_corners::generate(&svg)),
-                size: svg.size(),
-            },
-            Err(e) => {
-                error!("Unable to load {}: {e}", path.display());
-                Self {
-                    selected: default.clone(),
-                    default,
-                    size: ICON_SIZE,
-                }
-            }
-        }
-    }
-
     pub fn create_sprite(&self, color: Color) -> Sprite {
         Sprite {
             image: self.default.clone(),
@@ -87,40 +81,139 @@ impl SelectableSprite {
     }
 }
 
-impl SpriteHandles {
-    /// Loads the images for everything that's part of the already loaded [GameData](game_data::GameData).
-    pub(crate) fn load(asset_directory: &Path, world: &mut World) -> Self {
-        let asset_server = world.resource::<AssetServer>().clone();
-        world.resource_scope::<Assets<Image>, _>(|world, mut images| {
-            let mut load_selectable = |path: &Path| {
-                SelectableSprite::load(path, asset_directory, &asset_server, &mut images)
-            };
+/// Loads images and remembers which ones didn't work, so all of them can be fixed at once.
+struct ImageLoader<'a> {
+    asset_directory: &'a Path,
+    asset_server: AssetServer,
+    images: Mut<'a, Assets<Image>>,
+    broken_images: BrokenImages,
+}
 
-            Self {
-                gate: load_selectable(Path::new("sprites/gate.svg")),
-                planet: load_selectable(Path::new("sprites/planet.svg")),
-                star: load_selectable(Path::new("sprites/star.svg")),
-                station: load_selectable(Path::new("sprites/station.svg")),
-                asteroids: world
-                    .resource::<AsteroidManifest>()
-                    .iter()
-                    .map(|(id, asteroid)| (*id, load_selectable(&asteroid.sprite)))
-                    .collect(),
-                ship_hulls: world
-                    .resource::<ShipHullManifest>()
-                    .iter()
-                    .map(|(id, hull)| (*id, load_selectable(&hull.sprite)))
-                    .collect(),
-                items: world
-                    .resource::<ItemManifest>()
-                    .iter()
-                    .map(|(id, item)| (*id, asset_server.load(item.icon.clone())))
-                    .collect(),
-                construction_site: asset_server.load("sprites/construction_site.svg"),
-                icon_unknown: asset_server.load("sprites/items/unknown.svg"),
-                icon_ship: asset_server.load("sprites/ships/ship_fighter.svg"),
-            }
-        })
+impl ImageLoader<'_> {
+    /// The asset server only notices broken files later on, and doesn't know who needs them. So we need to have a look
+    /// ourselves. Anything that's returned for a broken image won't ever be used, as there's going to be an error.
+    fn read(&mut self, path: &Path, used_by: &Path) -> Option<Svg> {
+        Svg::read(&self.asset_directory.join(path))
+            .map_err(|error| self.broken_images.add(path, used_by, error))
+            .ok()
+    }
+
+    fn load(&mut self, path: &Path, used_by: &Path) -> Handle<Image> {
+        match self.read(path, used_by) {
+            Some(_) => self.asset_server.load(path.to_path_buf()),
+            None => Handle::default(),
+        }
+    }
+
+    fn load_selectable(&mut self, path: &Path, used_by: &Path) -> SelectableSprite {
+        match self.read(path, used_by) {
+            Some(svg) => SelectableSprite {
+                default: self.asset_server.load(path.to_path_buf()),
+                selected: self.images.add(highlighted_corners::generate(&svg)),
+                size: svg.size(),
+            },
+            None => SelectableSprite {
+                default: Handle::default(),
+                selected: Handle::default(),
+                size: ICON_SIZE,
+            },
+        }
+    }
+
+    fn load_task_icon(&mut self, name: &str) -> Handle<Image> {
+        let path = PathBuf::from(format!("sprites/task_icons/{name}.svg"));
+        match self.read(&path, this_file()) {
+            Some(_) => self
+                .asset_server
+                .load_builder()
+                .with_settings(|x: &mut SvgSettings| x.is_premultiplied = true)
+                .load(path),
+            None => Handle::default(),
+        }
+    }
+
+    /// Loads an image for every entry of a manifest.
+    fn load_all<T, IMAGE>(
+        &mut self,
+        manifest: &Manifest<T>,
+        get_path: impl Fn(&T) -> &Path,
+        load: impl Fn(&mut Self, &Path, &Path) -> IMAGE,
+    ) -> HashMap<Id<T>, IMAGE> {
+        manifest
+            .iter()
+            .map(|(id, entry)| {
+                let used_by = manifest.file(id).unwrap_or(this_file());
+                (*id, load(self, get_path(entry), used_by))
+            })
+            .collect()
+    }
+}
+
+impl SpriteHandles {
+    /// Loads all images. Fails if any of them is missing or broken.
+    ///
+    /// The [GameData](game_data::GameData) needs to be loaded before this, as it decides about some of them.
+    /// The asset server has to use the same directory.
+    pub fn load(asset_directory: &Path, app: &mut App) -> Result<(), BrokenImages> {
+        app.register_asset_loader(SvgLoader);
+
+        let world = app.world_mut();
+        let asset_server = world.resource::<AssetServer>().clone();
+        let (sprites, broken_images) = world.resource_scope::<Assets<Image>, _>(|world, images| {
+            let mut loader = ImageLoader {
+                asset_directory,
+                asset_server,
+                images,
+                broken_images: BrokenImages::new(asset_directory),
+            };
+            (
+                Self::load_everything(world, &mut loader),
+                loader.broken_images,
+            )
+        });
+
+        broken_images.into_result()?;
+        world.insert_resource(sprites);
+        Ok(())
+    }
+
+    fn load_everything(world: &World, loader: &mut ImageLoader) -> Self {
+        let selectable = |loader: &mut ImageLoader, path: &str| {
+            loader.load_selectable(Path::new(path), this_file())
+        };
+        let icon = |loader: &mut ImageLoader, path: &str| loader.load(Path::new(path), this_file());
+
+        Self {
+            gate: selectable(loader, "sprites/gate.svg"),
+            planet: selectable(loader, "sprites/planet.svg"),
+            star: selectable(loader, "sprites/star.svg"),
+            station: selectable(loader, "sprites/station.svg"),
+            asteroids: loader.load_all(
+                world.resource::<AsteroidManifest>(),
+                |x| &x.sprite,
+                ImageLoader::load_selectable,
+            ),
+            ship_hulls: loader.load_all(
+                world.resource::<ShipHullManifest>(),
+                |x| &x.sprite,
+                ImageLoader::load_selectable,
+            ),
+            items: loader.load_all(
+                world.resource::<ItemManifest>(),
+                |x| &x.icon,
+                ImageLoader::load,
+            ),
+            tasks: TaskIcons {
+                awaiting_signal: loader.load_task_icon("awaiting_signal"),
+                buy: loader.load_task_icon("buy"),
+                idle: loader.load_task_icon("idle"),
+                move_to: loader.load_task_icon("move_to"),
+                sell: loader.load_task_icon("sell"),
+            },
+            construction_site: icon(loader, "sprites/construction_site.svg"),
+            icon_unknown: icon(loader, "sprites/items/unknown.svg"),
+            icon_ship: icon(loader, "sprites/ships/ship_fighter.svg"),
+        }
     }
 
     pub fn get(

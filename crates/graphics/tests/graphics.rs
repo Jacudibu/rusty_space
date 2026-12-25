@@ -78,7 +78,8 @@ fn create_test_app() -> (TestApp, PersistentFactionId) {
             });
             app.init_asset::<Image>();
             app.init_asset::<GizmoAsset>();
-            app.add_plugins(GraphicsPlugin { asset_directory });
+            SpriteHandles::load(&asset_directory, app).unwrap();
+            app.add_plugins(GraphicsPlugin);
 
             app.add_plugins((InputPlugin, PlayerInputPlugin));
             app.insert_state(MouseCursorOverUiState::NotOverUI);

@@ -3,7 +3,6 @@ use crate::{
     AsteroidData, ConstructableSiteData, DockingModuleData, Id, ItemData, ProductionModuleData,
     RecipeData, RecipeElement, ShipHullData, ShipWeaponData, ShipyardModuleData, StorageModuleData,
 };
-use bevy::platform::collections::HashMap;
 use bevy::prelude::World;
 use std::ffi::OsStr;
 use std::fmt::{Display, Formatter};
@@ -37,18 +36,10 @@ impl Display for GameDataError {
 
 impl std::error::Error for GameDataError {}
 
-/// Everything from a folder which contains one file for each entry.
-struct DataFolder<T> {
-    manifest: Manifest<T>,
-    /// Ids don't know their name, but error messages should be readable.
-    files: HashMap<Id<T>, PathBuf>,
-}
-
-impl<T: ManifestEntry> DataFolder<T> {
+impl<T: ManifestEntry> Manifest<T> {
+    /// Loads everything from a folder which contains one file for each entry.
     fn load(data_directory: &Path) -> Result<Self, GameDataError> {
-        let mut entries = Vec::new();
-        let mut files = HashMap::new();
-
+        let mut result = Self::default();
         for path in find_data_files(&data_directory.join(T::DIRECTORY))? {
             let text = match std::fs::read_to_string(&path) {
                 Ok(text) => text,
@@ -60,28 +51,20 @@ impl<T: ManifestEntry> DataFolder<T> {
             };
 
             let name = path.file_stem().unwrap_or_default().to_string_lossy();
-            let id = Id::from_name(&name);
-            entries.push((id, entry));
-            files.insert(id, path);
+            result.insert(Id::from_name(&name), entry, path);
         }
-
-        Ok(Self {
-            manifest: Manifest::from_iter(entries),
-            files,
-        })
-    }
-
-    fn contains(&self, id: &Id<T>) -> bool {
-        self.manifest.get(id).is_some()
+        Ok(result)
     }
 
     fn validate(
         &self,
         validate_entry: impl Fn(&T) -> Result<(), &'static str>,
     ) -> Result<(), GameDataError> {
-        for (id, entry) in self.manifest.iter() {
-            validate_entry(entry)
-                .map_err(|reason| GameDataError::InvalidEntry(self.files[id].clone(), reason))?;
+        for (id, entry) in self.iter() {
+            validate_entry(entry).map_err(|reason| {
+                let file = self.file(id).unwrap_or(Path::new(T::DIRECTORY));
+                GameDataError::InvalidEntry(file.into(), reason)
+            })?;
         }
         Ok(())
     }
@@ -105,42 +88,42 @@ fn find_data_files(directory: &Path) -> Result<Vec<PathBuf>, GameDataError> {
 
 /// The content of all data files, before anything of it is used.
 pub(crate) struct DataFolders {
-    items: DataFolder<ItemData>,
-    recipes: DataFolder<RecipeData>,
-    production_modules: DataFolder<ProductionModuleData>,
-    ship_hulls: DataFolder<ShipHullData>,
-    ship_weapons: DataFolder<ShipWeaponData>,
-    shipyard_modules: DataFolder<ShipyardModuleData>,
-    storage_modules: DataFolder<StorageModuleData>,
-    docking_modules: DataFolder<DockingModuleData>,
-    asteroids: DataFolder<AsteroidData>,
+    items: Manifest<ItemData>,
+    recipes: Manifest<RecipeData>,
+    production_modules: Manifest<ProductionModuleData>,
+    ship_hulls: Manifest<ShipHullData>,
+    ship_weapons: Manifest<ShipWeaponData>,
+    shipyard_modules: Manifest<ShipyardModuleData>,
+    storage_modules: Manifest<StorageModuleData>,
+    docking_modules: Manifest<DockingModuleData>,
+    asteroids: Manifest<AsteroidData>,
 }
 
 impl DataFolders {
     pub fn load(directory: &Path) -> Result<Self, GameDataError> {
         Ok(Self {
-            items: DataFolder::load(directory)?,
-            recipes: DataFolder::load(directory)?,
-            production_modules: DataFolder::load(directory)?,
-            ship_hulls: DataFolder::load(directory)?,
-            ship_weapons: DataFolder::load(directory)?,
-            shipyard_modules: DataFolder::load(directory)?,
-            storage_modules: DataFolder::load(directory)?,
-            docking_modules: DataFolder::load(directory)?,
-            asteroids: DataFolder::load(directory)?,
+            items: Manifest::load(directory)?,
+            recipes: Manifest::load(directory)?,
+            production_modules: Manifest::load(directory)?,
+            ship_hulls: Manifest::load(directory)?,
+            ship_weapons: Manifest::load(directory)?,
+            shipyard_modules: Manifest::load(directory)?,
+            storage_modules: Manifest::load(directory)?,
+            docking_modules: Manifest::load(directory)?,
+            asteroids: Manifest::load(directory)?,
         })
     }
 
     pub fn insert_into(self, world: &mut World) {
-        world.insert_resource(self.items.manifest);
-        world.insert_resource(self.recipes.manifest);
-        world.insert_resource(self.production_modules.manifest);
-        world.insert_resource(self.ship_hulls.manifest);
-        world.insert_resource(self.ship_weapons.manifest);
-        world.insert_resource(self.shipyard_modules.manifest);
-        world.insert_resource(self.storage_modules.manifest);
-        world.insert_resource(self.docking_modules.manifest);
-        world.insert_resource(self.asteroids.manifest);
+        world.insert_resource(self.items);
+        world.insert_resource(self.recipes);
+        world.insert_resource(self.production_modules);
+        world.insert_resource(self.ship_hulls);
+        world.insert_resource(self.ship_weapons);
+        world.insert_resource(self.shipyard_modules);
+        world.insert_resource(self.storage_modules);
+        world.insert_resource(self.docking_modules);
+        world.insert_resource(self.asteroids);
     }
 
     /// Ids are generated from names, so without this typos would only be noticed way later.
