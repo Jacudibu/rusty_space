@@ -9,7 +9,7 @@ All of this happens within the `SimulationSystems` sets (common), in this order:
 
 1. `TaskLifecycle::update` works on all active tasks and tells whether they are finished.
 2. `TaskLifecycle::on_completed` wraps up finished tasks, and the next task within the queue becomes active.
-3. Behaviors send `InsertTaskIntoQueueCommand`s for idle ships.
+3. Behaviors send `InsertTaskIntoQueueCommand`s for idle ships. Those of players come from `player_commands`, and are already there at the start of the tick.
 4. Cancelled tasks are removed from the queues.
 5. `TaskLifecycle::create_tasks` turns commands into a `TaskPlan`, which adds whatever else is necessary, such as undocking or travelling through gates.
    The plan starts at the state the ship is going to be in once it has completed everything that's already queued up.

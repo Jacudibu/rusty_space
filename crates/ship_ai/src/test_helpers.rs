@@ -5,9 +5,8 @@ use crate::task_cancellation::{
     AbortTasksRequest, TaskCancellationWhileActiveRequest, TaskCancellationWhileInQueueRequest,
 };
 use crate::tasks::apply_next_task;
-use bevy::input::ButtonInput;
 use bevy::prelude::{
-    App, Commands, Entity, FixedUpdate, IntoScheduleConfigs, KeyCode, Message, MessageReader, Query,
+    App, Commands, Entity, FixedUpdate, IntoScheduleConfigs, Message, MessageReader, Query,
 };
 use common::components::interaction_queue::{InteractionQueue, InteractionQueueResult};
 use common::components::ship_task::ShipTask;
@@ -35,7 +34,6 @@ pub fn create_test_app() -> TestApp {
     TestApp::default()
         .with_one_tick_per_update()
         .with_setup(|app| {
-            app.init_resource::<ButtonInput<KeyCode>>();
             app.add_plugins((SimulationPlugin, ShipAiPlugin));
             app.add_message::<ExecuteTasks>();
             app.add_systems(

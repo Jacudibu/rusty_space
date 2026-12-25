@@ -1,6 +1,7 @@
 use crate::types::entity_wrappers::StationEntity;
 use bevy::prelude::Message;
 use game_data::ConstructableModuleId;
+use serde::{Deserialize, Serialize};
 
 /// Changes which modules are going to be built for a station.
 /// If there's no construction site yet, a new one will be created.
@@ -11,7 +12,7 @@ pub struct ChangeBuildOrderMessage {
 }
 
 /// A single modification of a list of modules that are going to be built.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
 pub enum BuildOrderChange {
     /// Adds another module to the end.
     Add(ConstructableModuleId),

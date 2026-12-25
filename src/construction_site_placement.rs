@@ -1,30 +1,23 @@
 use crate::station_planner::{PlannedStation, is_anything_planned};
 use bevy::app::{App, Plugin};
-use bevy::ecs::query::QueryFilter;
 use bevy::input::ButtonInput;
-use bevy::log::warn;
 use bevy::prelude::{
     AppExtStates, AppGizmoBuilder, BevyError, Commands, Component, DespawnOnExit, Entity,
     GizmoConfig, GizmoConfigGroup, GizmoLineConfig, GizmoLineStyle, Gizmos, IntoScheduleConfigs,
-    Isometry2d, KeyCode, MouseButton, Name, NextState, OnEnter, OnExit, Or, Query, Reflect, Res,
+    Isometry2d, KeyCode, MouseButton, Name, NextState, OnEnter, OnExit, Query, Reflect, Res,
     ResMut, Resource, State, States, Transform, Update, Vec2, Visibility, With, Without, in_state,
 };
 use bevy::sprite::Sprite;
-use common::components::celestials::{Celestial, Planet, Star};
-use common::components::{
-    ConstantOrbit, Gate, LocalPlayerFaction, Sector, SectorWithCelestials, Station,
-};
+use common::components::celestials::{Planet, Star};
+use common::components::{ConstantOrbit, Gate, Sector, SectorWithCelestials, Station};
+use common::constants;
 use common::states::{ApplicationState, MouseCursorOverUiState};
-use common::stock_planner::StockPlanner;
-use common::types::entity_id_map::{ConstructionSiteIdMap, StationIdMap};
-use common::types::map_layout::MapLayout;
-use common::types::persistent_entity_id::NextPersistentIds;
+use common::types::local_hex_position::LocalHexPosition;
 use common::types::polar_coordinates::PolarCoordinates;
-use common::types::sector_position::SectorPosition;
 use common::types::sprite_handles::SpriteHandles;
-use common::{constants, geometry};
-use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
-use game_data::ConstructableModules;
+use player_commands::{
+    ConstructionSitePositionError, ConstructionSitePositions, PlayerCommand, PlayerCommandWriter,
+};
 use player_input::MouseCursor;
 
 /// Plugin for placing new Construction Sites.
@@ -56,7 +49,7 @@ impl Plugin for ConstructionSitePlacementPlugin {
                 (
                     update_target_position,
                     update_preview_entity.after(update_target_position),
-                    spawn_construction_site_on_mouse_click
+                    place_construction_site_on_mouse_click
                         .after(update_target_position)
                         .run_if(in_state(MouseCursorOverUiState::NotOverUI))
                         .run_if(is_anything_planned),
@@ -133,9 +126,11 @@ enum PreviewGizmos {
 
 #[derive(Resource)]
 struct PreviewTargetPosition {
+    /// The global position of the preview. None if the mouse isn't pointing at anything.
     pub world_pos: Option<Vec2>,
-    pub sector_pos: Option<SectorPosition>,
-    pub position_state: Result<(), PositionValidationError>,
+    /// None if this isn't within any sector.
+    pub sector_pos: Option<LocalHexPosition>,
+    pub position_state: Result<(), ConstructionSitePositionError>,
     pub gizmos: Vec<PreviewGizmos>,
 }
 
@@ -144,7 +139,7 @@ impl Default for PreviewTargetPosition {
         PreviewTargetPosition {
             world_pos: None,
             sector_pos: None,
-            position_state: Err(PositionValidationError::InvalidPosition),
+            position_state: Err(ConstructionSitePositionError::NotWithinSector),
             gizmos: Vec::default(),
         }
     }
@@ -170,26 +165,22 @@ fn update_preview_entity(
     let (mut preview_transform, mut preview_sprite, mut preview_visibility) =
         preview_query.single_mut()?;
 
-    match &preview_target.position_state {
-        Ok(_) => {}
-        Err(e) => match e {
-            PositionValidationError::InvalidPosition => {
-                *preview_visibility = Visibility::Hidden;
-                return Ok(());
-            }
-            PositionValidationError::NotWithinSector => {}
-            PositionValidationError::TooCloseToSectorEdge => {}
-            PositionValidationError::TooCloseTo(conflicts) => {
-                for pos in conflicts {
-                    gizmos.circle_2d(
-                        Isometry2d::from_translation(*pos),
-                        constants::STATION_GATE_PLANET_RADIUS,
-                        constants::colors::INVALID_PREVIEW_COLOR,
-                    );
-                }
-            }
-        },
+    let Some(world_pos) = preview_target.world_pos else {
+        *preview_visibility = Visibility::Hidden;
+        return Ok(());
     };
+
+    if let Err(ConstructionSitePositionError::TooCloseTo(conflicts)) =
+        &preview_target.position_state
+    {
+        for pos in conflicts {
+            gizmos.circle_2d(
+                Isometry2d::from_translation(*pos),
+                constants::STATION_GATE_PLANET_RADIUS,
+                constants::colors::INVALID_PREVIEW_COLOR,
+            );
+        }
+    }
 
     *preview_visibility = Visibility::Visible;
 
@@ -201,7 +192,6 @@ fn update_preview_entity(
 
     preview_sprite.color = color;
 
-    let world_pos = preview_target.world_pos.unwrap();
     preview_transform.translation = world_pos.extend(constants::z_layers::TRANSPARENT_PREVIEW_ITEM);
     gizmos.circle_2d(
         Isometry2d::from_translation(world_pos),
@@ -209,7 +199,7 @@ fn update_preview_entity(
         color,
     );
 
-    let Some(sector_pos) = preview_target.sector_pos else {
+    let Some(sector_pos) = &preview_target.sector_pos else {
         return Ok(());
     };
 
@@ -241,102 +231,38 @@ fn update_preview_entity(
 }
 
 /// Creates a new Construction Site when the player clicks the left mouse button.
-#[allow(clippy::too_many_arguments)]
-fn spawn_construction_site_on_mouse_click(
-    mut commands: Commands,
-    mut sector_query: Query<(&mut Sector, Option<&SectorWithCelestials>)>,
-    mut station_id_map: ResMut<StationIdMap>,
-    mut construction_site_id_map: ResMut<ConstructionSiteIdMap>,
-    mut next_ids: ResMut<NextPersistentIds>,
-    sprites: Res<SpriteHandles>,
-    constructable_modules: ConstructableModules,
-    stock_planner: StockPlanner,
-    local_player_faction: Res<LocalPlayerFaction>,
+fn place_construction_site_on_mouse_click(
     mouse: Res<ButtonInput<MouseButton>>,
     preview_target: Res<PreviewTargetPosition>,
     planned_station: Res<PlannedStation>,
+    mut player_commands: PlayerCommandWriter,
 ) {
-    if preview_target.position_state.is_err() {
-        return;
+    if mouse.just_pressed(MouseButton::Left)
+        && preview_target.position_state.is_ok()
+        && let Some(position) = &preview_target.sector_pos
+    {
+        player_commands.send(PlayerCommand::PlaceConstructionSite {
+            position: position.clone(),
+            name: planned_station.name().to_string(),
+            build_order: planned_station.build_order.clone(),
+        });
     }
-
-    if !mouse.just_pressed(MouseButton::Left) {
-        return;
-    }
-
-    // TODO: This should fire an event, which is then either processed locally or sent to the server
-    let Some(sector_pos) = &preview_target.sector_pos else {
-        return;
-    };
-
-    let construction_spawn_data = ConstructionSiteSpawnData::new(
-        next_ids.construction_site(),
-        planned_station.build_order.clone(),
-        0.0,
-        &constructable_modules,
-        &stock_planner.items,
-    );
-    let station_data = StationSpawnData::new(
-        next_ids.station(),
-        planned_station.name(),
-        local_player_faction.faction_id,
-        construction_spawn_data,
-        *sector_pos,
-    );
-
-    spawn_station(
-        &mut commands,
-        &mut sector_query,
-        &mut station_id_map,
-        &mut construction_site_id_map,
-        &sprites,
-        &stock_planner,
-        &constructable_modules,
-        station_data,
-    );
-}
-
-enum PositionValidationError {
-    /// The world position is invalid, for whatever reason
-    InvalidPosition,
-
-    /// The position is not within a sector
-    NotWithinSector,
-
-    /// The position is too close to one of the sector edges
-    TooCloseToSectorEdge,
-
-    /// The position is too close to one or more existing objects at the given positions.
-    TooCloseTo(Vec<Vec2>),
-}
-
-/// A [QueryFilter] which filters for all objects big enough to block a construction site.
-#[derive(QueryFilter)]
-#[allow(clippy::type_complexity)]
-struct ConstructionBlockingItemFilter {
-    tuple: (Or<(With<Station>, With<Celestial>, With<Gate>)>,),
 }
 
 /// Updates the [PreviewTargetPosition] resource before any of the systems depending on it are run.
-#[allow(clippy::too_many_arguments)]
 fn update_target_position(
     mut preview_target: ResMut<PreviewTargetPosition>,
     mouse_cursor: Res<MouseCursor>,
     all_sectors: Query<(&Sector, Option<&SectorWithCelestials>)>,
     orbiting_objects: Query<&ConstantOrbit>,
-    potentially_blocking_transforms: Query<&Transform, ConstructionBlockingItemFilter>,
-    map_layout: Res<MapLayout>,
+    construction_site_positions: ConstructionSitePositions,
 ) {
     preview_target.gizmos.clear();
-    let Some(world_pos) = mouse_cursor.world_space else {
-        preview_target.position_state = Err(PositionValidationError::InvalidPosition);
-        return;
-    };
+    preview_target.world_pos = mouse_cursor.world_space;
+    preview_target.sector_pos = None;
+    preview_target.position_state = Err(ConstructionSitePositionError::NotWithinSector);
 
     let Some(sector_pos) = &mouse_cursor.sector_space else {
-        preview_target.world_pos = Some(world_pos);
-        preview_target.sector_pos = None;
-        preview_target.position_state = Err(PositionValidationError::NotWithinSector);
         return;
     };
 
@@ -344,13 +270,9 @@ fn update_target_position(
         .get(sector_pos.sector_position.sector.into())
         .expect("Sector Position within mouse sector pos should always be valid!");
 
-    let blocking_entities = collect_blocking_sector_entities(sector, sector_with_celestials);
-
-    // TODO: Add a definitive marker component for orbit mechanics rather than just checking the star. That way we could easily orbit other things in the future!
-    let has_orbit_mechanics = sector_with_celestials.is_some();
-    let local_target_pos = if has_orbit_mechanics {
+    let local_target_pos = if sector_with_celestials.is_some() {
         let polar = calculate_snapped_polar_coordinates(
-            &blocking_entities,
+            &collect_blocking_sector_entities(sector, sector_with_celestials),
             sector_pos.sector_position.local_position,
             &orbiting_objects,
         );
@@ -362,20 +284,10 @@ fn update_target_position(
         sector_pos.sector_position.local_position
     };
 
-    preview_target.world_pos = Some(local_target_pos + sector.world_pos);
-    preview_target.sector_pos = Some(SectorPosition {
-        local_position: local_target_pos,
-        sector: sector_pos.sector_position.sector,
-    });
-    preview_target.position_state = is_construction_site_position_valid(
-        sector.world_pos,
-        local_target_pos,
-        local_target_pos + sector.world_pos,
-        blocking_entities,
-        &map_layout,
-        has_orbit_mechanics,
-        &potentially_blocking_transforms,
-    );
+    let position = LocalHexPosition::new(sector.coordinate, local_target_pos);
+    preview_target.world_pos = Some(construction_site_positions.to_global_position(&position));
+    preview_target.position_state = construction_site_positions.validate(&position);
+    preview_target.sector_pos = Some(position);
 }
 
 fn collect_blocking_sector_entities(
@@ -435,62 +347,4 @@ fn calculate_snapped_polar_coordinates(
     }
 
     closest_position.unwrap_or(desired_polar_pos)
-}
-
-#[allow(clippy::type_complexity)]
-fn is_construction_site_position_valid(
-    sector_world_pos: Vec2,
-    site_local_pos: Vec2,
-    site_world_pos: Vec2,
-    blocking_entities: Vec<Entity>,
-    map_layout: &MapLayout,
-    has_orbit_mechanic: bool,
-    potentially_blocking_transforms: &Query<&Transform, ConstructionBlockingItemFilter>,
-) -> Result<(), PositionValidationError> {
-    // Sector Edges
-    if has_orbit_mechanic {
-        if site_local_pos.length()
-            > constants::SECTOR_INCIRCLE_RADIUS - constants::MINIMUM_DISTANCE_BETWEEN_STATIONS
-        {
-            return Err(PositionValidationError::TooCloseToSectorEdge);
-        }
-    } else {
-        for edge in map_layout.hex_edge_vertices {
-            if geometry::intersect_line_with_circle(
-                edge[0] + sector_world_pos,
-                edge[1] + sector_world_pos,
-                site_world_pos,
-                constants::MINIMUM_DISTANCE_BETWEEN_STATIONS,
-            ) {
-                return Err(PositionValidationError::TooCloseToSectorEdge);
-            }
-        }
-    }
-
-    let mut conflicts = Vec::new();
-    for entity in blocking_entities {
-        let Ok(transform) = potentially_blocking_transforms.get(entity) else {
-            warn!(
-                "Object that should block construction in sector with ID {:?} did not exist!",
-                entity
-            );
-            continue;
-        };
-
-        if is_item_too_close(transform, site_world_pos) {
-            conflicts.push(transform.translation.truncate());
-        }
-    }
-
-    if conflicts.is_empty() {
-        Ok(())
-    } else {
-        Err(PositionValidationError::TooCloseTo(conflicts))
-    }
-}
-
-#[inline]
-fn is_item_too_close(construction_pos: &Transform, pos: Vec2) -> bool {
-    pos.distance(construction_pos.translation.truncate())
-        < constants::MINIMUM_DISTANCE_BETWEEN_STATIONS + constants::STATION_GATE_PLANET_RADIUS
 }

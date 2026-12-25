@@ -19,6 +19,13 @@ Next up, we need to get our clients connected with each other. This can happen e
 
 With perfectly deterministic lockstep, this would be enough. Asteroids and Stations will probably run fine forever without much intervention. However, ships probably are going to struggle due to floating point headaches.
 
+### Player Commands
+Everything players do to the universe is a `PlayerCommand` (see the [readme of `player_commands`](../../crates/player_commands/README.md)). They only use persistent ids, know which faction they belong to, and are executed at the start of a tick after checking whether the faction is allowed to do so.
+
+Right now, they are executed as soon as possible. In multiplayer, the host needs to assign a tick to every command, and send them to everyone else. As long as everyone executes the same commands in the same order at the start of the same tick, they all end up with the same universe.
+
+Pausing affects everyone as well, but there aren't any ticks whilst the game is paused. That's why `SetPaused` is executed right away, and needs some special treatment once there are multiple players.
+
 ### Determinism
 Two copies of the same save file turn into the same universe, as long as they run on the same kind of machine. `copies_of_a_universe_stay_the_same` (universe_saver) makes sure that it stays like this.
 

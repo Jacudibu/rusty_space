@@ -2,13 +2,12 @@ use crate::station_planner::{draw_build_order_editor, draw_expected_result};
 use bevy::app::App;
 use bevy::camera::visibility::RenderLayers;
 use bevy::ecs::query::QueryData;
-use bevy::ecs::system::SystemParam;
 use bevy::input::InputSystems;
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::{
     AppExtStates, AssetId, AssetServer, ButtonInput, Camera, Camera2d, Commands, Entity, Image,
-    IntoScheduleConfigs, KeyCode, MessageReader, MessageWriter, Name, NextState, Plugin, PreUpdate,
-    Query, Res, ResMut, Resource, Startup, With, on_message,
+    IntoScheduleConfigs, KeyCode, MessageReader, Name, NextState, Plugin, PreUpdate, Query, Res,
+    ResMut, Resource, Startup, With, on_message,
 };
 use bevy_egui::egui::load::SizedTexture;
 use bevy_egui::egui::{Align2, Shadow, Ui};
@@ -24,11 +23,11 @@ use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    Asteroid, ConstructionSite, ConstructionSiteStatus, DockingBay, Gate, InSector,
-    LocalPlayerFaction, Owner, SelectableEntity, Ship, Station, StationExtensions,
+    Asteroid, ConstructionSite, ConstructionSiteStatus, DockingBay, Gate, InSector, Owner,
+    SelectableEntity, Ship, Station, StationExtensions,
 };
 use common::constants::BevyResult;
-use common::events::{ChangeBuildOrderMessage, DestroyShipMessage};
+use common::events::BuildOrderChange;
 use common::session_data::ship_configs::ShipConfigurationAddedEvent;
 use common::session_data::{
     SessionData, ShipConfigId, ShipConfiguration, ShipConfigurationManifest,
@@ -36,16 +35,16 @@ use common::session_data::{
 use common::simulation_time::SimulationTime;
 use common::states::MouseCursorOverUiState;
 use common::stock_planner::StockPlanner;
+use common::types::persistent_entity_id::ComponentWithPersistentId;
 use common::types::sprite_handles::SpriteHandles;
 use economy::ExchangeWareData;
 use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
 use game_data::{
     AsteroidDataId, AsteroidManifest, ConstructableModules, GameData, IRON_ASTEROID_ID,
 };
+use player_commands::{CancelledTask, PlayerCommand, PlayerCommandWriter};
 use player_input::{EntityIsSelected, MouseCursor};
-use ship_ai::{
-    TaskCancellationWhileActiveRequest, TaskCancellationWhileInQueueRequest, TaskKindExt,
-};
+use ship_ai::TaskKindExt;
 
 pub struct GUIPlugin;
 impl Plugin for GUIPlugin {
@@ -399,9 +398,8 @@ fn list_selection_details(
     construction_sites: Query<&ConstructionSite>,
     constructable_modules: ConstructableModules,
     names: Query<&Name>,
-    mut cancellation_writers: TaskCancellationWriters,
-    mut build_order_params: BuildOrderParams,
-    mut destroy_ship_writer: MessageWriter<DestroyShipMessage>,
+    stock_planner: StockPlanner,
+    mut player_commands: PlayerCommandWriter,
 ) -> BevyResult {
     let counts = selected.iter().fold(
         SelectableCount::new(&game_data.asteroids, &gui_data),
@@ -644,10 +642,27 @@ fn list_selection_details(
                         });
                     }
 
-                    build_order_params.draw(ui, &item, &construction_sites, &constructable_modules);
-                    let is_ours = build_order_params.is_ours(&item);
+                    let is_ours = item.owner.is_some_and(|x| player_commands.owns(x));
+                    if let Some(station) = item.station
+                        && is_ours
+                        && let Some(change) = draw_station_expansion(
+                            ui,
+                            &item,
+                            station,
+                            &construction_sites,
+                            &constructable_modules,
+                            &stock_planner,
+                        )
+                    {
+                        player_commands.send(PlayerCommand::ChangeBuildOrder {
+                            station: station.id,
+                            change,
+                        });
+                    }
 
                     if let Some(task_queue) = item.task_queue {
+                        let ship_id = item.ship.filter(|_| is_ours).map(|x| x.id());
+                        let mut cancelled_task = None;
                         ui.heading("Tasks");
 
                         match task_queue.active_task() {
@@ -655,43 +670,46 @@ fn list_selection_details(
                                 ui.image(images.idle);
                                 ui.label("Idle");
                             }
-                            Some(task) => {
-                                print_task_list_element(
-                                    &game_data,
-                                    &images,
-                                    &names,
-                                    ui,
-                                    task,
-                                    item.entity,
-                                    is_ours,
-                                    TaskListElementKind::ActiveTask,
-                                    &mut cancellation_writers,
-                                );
-                                for (index, task) in task_queue.queue.iter().enumerate() {
-                                    print_task_list_element(
-                                        &game_data,
-                                        &images,
-                                        &names,
-                                        ui,
-                                        task,
-                                        item.entity,
-                                        is_ours,
-                                        TaskListElementKind::QueueElement { index },
-                                        &mut cancellation_writers,
-                                    );
+                            Some(active_task) => {
+                                let can_be_cancelled =
+                                    active_task.can_task_be_cancelled_while_active();
+                                let active_task =
+                                    (active_task, CancelledTask::Active, can_be_cancelled);
+                                let queued_tasks =
+                                    task_queue.queue.iter().enumerate().map(|(index, x)| {
+                                        (x, CancelledTask::Queued { index }, true)
+                                    });
+
+                                for (task, position, can_be_cancelled) in
+                                    std::iter::once(active_task).chain(queued_tasks)
+                                {
+                                    ui.horizontal(|ui| {
+                                        print_task(&game_data, &images, &names, ui, task);
+                                        if can_be_cancelled
+                                            && ship_id.is_some()
+                                            && ui.button("x").clicked()
+                                        {
+                                            cancelled_task = Some(position);
+                                        }
+                                    });
                                 }
                             }
                         }
+
+                        if let (Some(ship), Some(task)) = (ship_id, cancelled_task) {
+                            player_commands.send(PlayerCommand::CancelTask { ship, task });
+                        }
                     }
 
-                    if item.ship.is_some() && is_ours {
+                    if let Some(ship) = item.ship
+                        && is_ours
+                    {
                         ui.separator();
                         // The button is inside a menu, so nobody will press it by accident.
                         ui.menu_button("Self-Destruct", |ui| {
                             if ui.button("Destroy this ship and its cargo").clicked() {
-                                destroy_ship_writer.write(DestroyShipMessage {
-                                    ship: item.entity.into(),
-                                });
+                                player_commands
+                                    .send(PlayerCommand::DestroyShip { ship: ship.id() });
                             }
                         });
                     }
@@ -716,68 +734,45 @@ fn list_selection_details(
     Ok(())
 }
 
-/// Everything that's needed to change the build order of our own stations.
-#[derive(SystemParam)]
-struct BuildOrderParams<'w> {
-    player_faction: Res<'w, LocalPlayerFaction>,
-    stock_planner: StockPlanner<'w>,
-    writer: MessageWriter<'w, ChangeBuildOrderMessage>,
-}
+/// Displays the modules which are going to be added to the station.
+///
+/// # Returns
+/// The change requested by the player, if there is any.
+fn draw_station_expansion(
+    ui: &mut Ui,
+    item: &SelectableComponentsItem,
+    station: &Station,
+    construction_sites: &Query<&ConstructionSite>,
+    modules: &ConstructableModules,
+    stock_planner: &StockPlanner,
+) -> Option<BuildOrderChange> {
+    let construction_site = station
+        .construction_site
+        .and_then(|x| construction_sites.get(x.into()).ok());
+    let build_order = construction_site.map_or(&[][..], |x| &x.build_order);
+    let modules_in_progress = construction_site.map_or(0, |x| x.modules_in_progress());
 
-impl BuildOrderParams<'_> {
-    fn is_ours(&self, item: &SelectableComponentsItem) -> bool {
-        item.owner.is_some_and(|x| self.player_faction.owns(x))
-    }
-
-    fn draw(
-        &mut self,
-        ui: &mut Ui,
-        item: &SelectableComponentsItem,
-        construction_sites: &Query<&ConstructionSite>,
-        modules: &ConstructableModules,
-    ) {
-        let Some(station) = item.station.filter(|_| self.is_ours(item)) else {
-            return;
-        };
-
-        let construction_site = station
-            .construction_site
-            .and_then(|x| construction_sites.get(x.into()).ok());
-        let build_order = construction_site.map_or(&[][..], |x| &x.build_order);
-        let modules_in_progress = construction_site.map_or(0, |x| x.modules_in_progress());
-
-        egui::CollapsingHeader::new("Expand Station")
-            .id_salt("build_order")
-            .show(ui, |ui| {
-                if let Some(change) =
-                    draw_build_order_editor(ui, modules, build_order, modules_in_progress)
-                {
-                    self.writer.write(ChangeBuildOrderMessage {
-                        station: item.entity.into(),
-                        change,
-                    });
-                }
-                if !build_order.is_empty()
-                    && let Some(extensions) = item.extensions
-                {
-                    draw_expected_result(
-                        ui,
-                        &self.stock_planner,
-                        modules,
-                        item.production,
-                        item.shipyard,
-                        extensions,
-                        build_order,
-                    );
-                }
-            });
-    }
-}
-
-#[derive(SystemParam)]
-struct TaskCancellationWriters<'w> {
-    active_task: MessageWriter<'w, TaskCancellationWhileActiveRequest>,
-    queued_task: MessageWriter<'w, TaskCancellationWhileInQueueRequest>,
+    egui::CollapsingHeader::new("Expand Station")
+        .id_salt("build_order")
+        .show(ui, |ui| {
+            let change = draw_build_order_editor(ui, modules, build_order, modules_in_progress);
+            if !build_order.is_empty()
+                && let Some(extensions) = item.extensions
+            {
+                draw_expected_result(
+                    ui,
+                    stock_planner,
+                    modules,
+                    item.production,
+                    item.shipyard,
+                    extensions,
+                    build_order,
+                );
+            }
+            change
+        })
+        .body_returned
+        .flatten()
 }
 
 /// The entity might have been destroyed already even though something is still referencing it.
@@ -787,104 +782,66 @@ fn get_name<'a>(names: &'a Query<&Name>, entity: impl Into<Entity>) -> &'a str {
         .map_or("[Destroyed]", |name| name.as_str())
 }
 
-enum TaskListElementKind {
-    ActiveTask,
-    QueueElement { index: usize },
-}
-
-#[allow(clippy::too_many_arguments)]
-fn print_task_list_element(
+fn print_task(
     game_data: &GameData,
     images: &Res<UiIcons>,
     names: &Query<&Name>,
     ui: &mut Ui,
     task: &TaskKind,
-    entity: Entity,
-    is_ours: bool,
-    task_list_element_kind: TaskListElementKind,
-    cancellation_writers: &mut TaskCancellationWriters,
 ) {
-    ui.horizontal(|ui| {
-        ui.image(images.get_task_icon(task));
-        ui.label(match task {
-            TaskKind::UseGate { data } => {
-                format!("Using gate to {}", get_name(names, data.exit_sector))
-            }
-            TaskKind::MoveToEntity { data } => {
-                format!("Move to {}", get_name(names, data.target))
-            }
-            TaskKind::MoveToPosition { data } => {
-                format!(
-                    "Move to [{:.0},{:.0}]",
-                    data.sector_position.local_position.x, data.sector_position.local_position.y
-                )
-            }
-            TaskKind::MoveToSector { data } => {
-                format!("Move to {}", get_name(names, data.sector))
-            }
-            TaskKind::DockAtEntity { data } => {
-                format!("Dock at {}", get_name(names, data.target))
-            }
-            TaskKind::Undock { .. } => "Undock".to_string(),
-            TaskKind::ExchangeWares { data } => match data.exchange_data {
-                ExchangeWareData::Buy(item_id, amount) => {
-                    format!(
-                        "Buy {amount}x{}",
-                        game_data.items.get_by_ref(&item_id).unwrap().name
-                    )
-                }
-                ExchangeWareData::Sell(item_id, amount) => {
-                    format!(
-                        "Sell {amount}x{}",
-                        game_data.items.get_by_ref(&item_id).unwrap().name
-                    )
-                }
-            },
-            TaskKind::MineAsteroid { data } => {
-                format!("Mining {}", get_name(names, data.target))
-            }
-            TaskKind::HarvestGas { data } => {
-                format!(
-                    "Harvesting {} from {}",
-                    game_data.items.get_by_ref(&data.gas).unwrap().name,
-                    get_name(names, data.target)
-                )
-            }
-            TaskKind::AwaitingSignal { data } => {
-                format!("Awaiting Signal from {}", get_name(names, data.from))
-            }
-            TaskKind::RequestAccess { data } => {
-                format!("Requesting Access to {}", get_name(names, data.target))
-            }
-            TaskKind::Construct { data } => {
-                format!("Constructing {}", get_name(names, data.target))
-            }
-        });
-
-        if !is_ours {
-            return;
+    ui.image(images.get_task_icon(task));
+    ui.label(match task {
+        TaskKind::UseGate { data } => {
+            format!("Using gate to {}", get_name(names, data.exit_sector))
         }
-
-        match task_list_element_kind {
-            TaskListElementKind::ActiveTask => {
-                if task.can_task_be_cancelled_while_active() && ui.button("x").clicked() {
-                    cancellation_writers
-                        .active_task
-                        .write(TaskCancellationWhileActiveRequest {
-                            entity: entity.into(),
-                        });
-                }
+        TaskKind::MoveToEntity { data } => {
+            format!("Move to {}", get_name(names, data.target))
+        }
+        TaskKind::MoveToPosition { data } => {
+            format!(
+                "Move to [{:.0},{:.0}]",
+                data.sector_position.local_position.x, data.sector_position.local_position.y
+            )
+        }
+        TaskKind::MoveToSector { data } => {
+            format!("Move to {}", get_name(names, data.sector))
+        }
+        TaskKind::DockAtEntity { data } => {
+            format!("Dock at {}", get_name(names, data.target))
+        }
+        TaskKind::Undock { .. } => "Undock".to_string(),
+        TaskKind::ExchangeWares { data } => match data.exchange_data {
+            ExchangeWareData::Buy(item_id, amount) => {
+                format!(
+                    "Buy {amount}x{}",
+                    game_data.items.get_by_ref(&item_id).unwrap().name
+                )
             }
-            TaskListElementKind::QueueElement { index } => {
-                if ui.button("x").clicked() {
-                    cancellation_writers
-                        .queued_task
-                        .write(TaskCancellationWhileInQueueRequest {
-                            entity: entity.into(),
-                            task_position_in_queue: index,
-                        });
-                }
+            ExchangeWareData::Sell(item_id, amount) => {
+                format!(
+                    "Sell {amount}x{}",
+                    game_data.items.get_by_ref(&item_id).unwrap().name
+                )
             }
+        },
+        TaskKind::MineAsteroid { data } => {
+            format!("Mining {}", get_name(names, data.target))
+        }
+        TaskKind::HarvestGas { data } => {
+            format!(
+                "Harvesting {} from {}",
+                game_data.items.get_by_ref(&data.gas).unwrap().name,
+                get_name(names, data.target)
+            )
+        }
+        TaskKind::AwaitingSignal { data } => {
+            format!("Awaiting Signal from {}", get_name(names, data.from))
+        }
+        TaskKind::RequestAccess { data } => {
+            format!("Requesting Access to {}", get_name(names, data.target))
+        }
+        TaskKind::Construct { data } => {
+            format!("Constructing {}", get_name(names, data.target))
         }
     });
 }

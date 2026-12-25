@@ -1,0 +1,45 @@
+//! The common entry point for everything players can do to the universe.
+
+mod command;
+mod construction_site_position;
+mod execution;
+
+use bevy::app::{App, FixedUpdate, Plugin, Update};
+use bevy::prelude::{IntoScheduleConfigs, Messages, OnExit, ResMut, in_state, on_message};
+use common::states::ApplicationState;
+use common::system_sets::{SimulationSystems, SimulationSystemsPlugin};
+
+pub use command::{CancelledTask, PlayerCommand, PlayerCommandMessage, PlayerCommandWriter};
+pub use construction_site_position::{ConstructionSitePositionError, ConstructionSitePositions};
+
+/// Executes all [PlayerCommand]s.
+pub struct PlayerCommandsPlugin;
+impl Plugin for PlayerCommandsPlugin {
+    fn build(&self, app: &mut App) {
+        SimulationSystemsPlugin::ensure_is_added(app);
+        app.add_message::<PlayerCommandMessage>();
+
+        app.add_systems(
+            FixedUpdate,
+            (
+                execution::execute_commands,
+                execution::place_construction_sites,
+            )
+                .chain()
+                .in_set(SimulationSystems::PlayerCommands)
+                .run_if(on_message::<PlayerCommandMessage>),
+        );
+        app.add_systems(
+            Update,
+            execution::set_paused
+                .run_if(in_state(ApplicationState::InGame))
+                .run_if(on_message::<PlayerCommandMessage>),
+        );
+        app.add_systems(OnExit(ApplicationState::InGame), forget_commands);
+    }
+}
+
+/// These were meant for a universe that doesn't exist anymore.
+fn forget_commands(mut messages: ResMut<Messages<PlayerCommandMessage>>) {
+    messages.clear();
+}
