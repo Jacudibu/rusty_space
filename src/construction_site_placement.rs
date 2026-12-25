@@ -106,11 +106,9 @@ fn spawn_construction_preview_entity(mut commands: Commands, sprites: Res<Sprite
         Name::new("Construction Site Preview"),
         ConstructionSitePreviewEntity {},
         DespawnOnExit(ConstructionMode::On),
-        Sprite {
-            image: sprites.station.default.clone(),
-            color: constants::colors::INVALID_PREVIEW_COLOR,
-            ..Default::default()
-        },
+        sprites
+            .station
+            .create_sprite(constants::colors::INVALID_PREVIEW_COLOR),
     ));
 
     commands.insert_resource(PreviewTargetPosition::default());

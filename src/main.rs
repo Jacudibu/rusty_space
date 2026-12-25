@@ -1,7 +1,7 @@
 use bevy::DefaultPlugins;
 use bevy::app::Plugins;
 use bevy::asset::io::file::FileAssetReader;
-use bevy::prelude::{App, AppExit, ImagePlugin, PluginGroup, Window, WindowPlugin, error};
+use bevy::prelude::{App, AppExit, PluginGroup, Window, WindowPlugin, error};
 use common::session_data;
 use game_data::{GameData, GameDataError};
 use graphics::GraphicsPlugin;
@@ -30,15 +30,13 @@ fn main() -> AppExit {
         }
     };
 
-    let default_plugins = DefaultPlugins
-        .set(WindowPlugin {
-            primary_window: Some(Window {
-                title: get_window_title(&settings),
-                ..Default::default()
-            }),
+    let default_plugins = DefaultPlugins.set(WindowPlugin {
+        primary_window: Some(Window {
+            title: get_window_title(&settings),
             ..Default::default()
-        })
-        .set(ImagePlugin::default_nearest());
+        }),
+        ..Default::default()
+    });
 
     match create_app(settings, default_plugins) {
         Ok(mut app) => app.run(),
@@ -112,8 +110,8 @@ mod test {
     use bevy::input::keyboard::{Key, KeyboardInput, NativeKey};
     use bevy::log::LogPlugin;
     use bevy::prelude::{
-        AssetPlugin, Component, Entity, IntoScheduleConfigs, KeyCode, NextState, PreUpdate, Query,
-        Res, ResMut, Resource, State, Vec2, With,
+        AssetPlugin, AssetServer, Component, Entity, Image, IntoScheduleConfigs, KeyCode,
+        NextState, PreUpdate, Query, Res, ResMut, Resource, State, Vec2, With,
     };
     use bevy::render::RenderPlugin;
     use bevy::render::settings::{RenderCreation, WgpuSettings};
@@ -227,6 +225,14 @@ mod test {
             .count();
         assert!(busy_ships > 0);
         assert!(app.world().resource::<DrawnUiFrames>().0 > 300);
+
+        // Nothing but the UI is using these, so they'd disappear if it didn't keep them.
+        let asset_server = app.world().resource::<AssetServer>();
+        for icon in ["awaiting_signal", "buy", "idle", "move_to", "sell"] {
+            let path = format!("sprites/task_icons/{icon}.svg");
+            let image = asset_server.get_handle::<Image>(path);
+            assert!(image.is_some_and(|x| asset_server.is_loaded(&x)), "{icon}");
+        }
 
         assert!(find_ui_window(&mut app, "Station Planner").is_some());
 

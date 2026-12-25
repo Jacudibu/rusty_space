@@ -1,74 +1,44 @@
-use bevy::asset::{Assets, Handle, RenderAssetUsages};
+use crate::svg::Svg;
 use bevy::image::Image;
-use bevy::prelude::warn;
-use std::path::Path;
+use bevy::math::{Rect, Vec2};
+use resvg::tiny_skia::{self, Paint, Pixmap, Transform};
 
+/// The images of selected entities are larger on every side, as they need some space for the corners.
+pub const BORDER: f32 = 3.0;
+
+/// Draws the SVG surrounded by highlighted corners.
 #[must_use]
-fn is_on_edge(a: u32, b: u32, a_max: u32, b_max: u32, offset_to_edge: u32, length: u32) -> bool {
-    if a == offset_to_edge || a == a_max - 1 - offset_to_edge {
-        if b <= length - offset_to_edge {
-            return true;
-        }
-        if b >= b_max - 1 - length + offset_to_edge {
-            return true;
-        }
-    }
+pub fn generate(svg: &Svg) -> Image {
+    let size = svg.size() + 2.0 * BORDER;
+    svg.rasterize_with_border(BORDER, |pixmap, transform| {
+        let mut draw = |offset, length, color| {
+            let mut paint = Paint::default();
+            paint.set_color(color);
+            for line in create_corners(size, offset, length) {
+                fill(pixmap, transform, line, &paint);
+            }
+        };
 
-    false
+        // White corners right at the edge
+        draw(0.0, 6.0, tiny_skia::Color::WHITE);
+        // Black corners inside the white corners for contrast
+        draw(1.0, 4.0, tiny_skia::Color::BLACK);
+    })
 }
 
-#[must_use]
-fn is_in_corner(
-    x: u32,
-    y: u32,
-    width: u32,
-    height: u32,
-    offset_to_corner: u32,
-    corner_length: u32,
-) -> bool {
-    is_on_edge(x, y, width, height, offset_to_corner, corner_length)
-        || is_on_edge(y, x, height, width, offset_to_corner, corner_length)
+/// Every corner consists of a horizontal and a vertical line.
+fn create_corners(size: Vec2, offset_to_edge: f32, length: f32) -> impl Iterator<Item = Rect> {
+    [Vec2::ZERO, Vec2::X, Vec2::Y, Vec2::ONE]
+        .into_iter()
+        .flat_map(move |corner| {
+            let direction = Vec2::ONE - 2.0 * corner;
+            let start = corner * size + direction * offset_to_edge;
+            [Vec2::new(length, 1.0), Vec2::new(1.0, length)]
+                .map(|line| Rect::from_corners(start, start + direction * line))
+        })
 }
 
-/// Generates an [Image] with highlighted corners from an image file at the provided path and returns the strong [Handle] to it.
-#[must_use]
-pub fn generate(path: &Path, assets: &mut Assets<Image>) -> Handle<Image> {
-    const DISTANCE_TO_EDGE: u32 = 3;
-    const LEN: u32 = 5;
-
-    let original = match image::open(path) {
-        Ok(original) => original.into_rgba8(),
-        Err(e) => {
-            warn!("Unable to parse image asset: {e:?}");
-            return Handle::default();
-        }
-    };
-
-    let width = original.width() + DISTANCE_TO_EDGE * 2;
-    let height = original.height() + DISTANCE_TO_EDGE * 2;
-
-    let mut outlined_image = image::ImageBuffer::from_fn(width, height, |x, y| {
-        if is_in_corner(x, y, width, height, 0, LEN) {
-            // White corners right at the edge
-            image::Rgba([255, 255, 255, 255])
-        } else if is_in_corner(x, y, width, height, 1, LEN) {
-            // Black corners inside the white corners for contrast
-            image::Rgba([0, 0, 0, 255])
-        } else {
-            image::Rgba([0, 0, 0, 0])
-        }
-    });
-
-    image::imageops::overlay(
-        &mut outlined_image,
-        &original,
-        DISTANCE_TO_EDGE as i64,
-        DISTANCE_TO_EDGE as i64,
-    );
-
-    assets.add(Image::from_dynamic(
-        outlined_image.into(),
-        false,
-        RenderAssetUsages::RENDER_WORLD,
-    ))
+fn fill(pixmap: &mut Pixmap, transform: Transform, rect: Rect, paint: &Paint) {
+    let rect = tiny_skia::Rect::from_ltrb(rect.min.x, rect.min.y, rect.max.x, rect.max.y);
+    pixmap.fill_rect(rect.expect("Lines have a length"), paint, transform, None);
 }

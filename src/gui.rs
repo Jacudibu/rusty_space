@@ -41,7 +41,7 @@ use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
 use game_data::{
     AsteroidDataId, AsteroidManifest, ConstructableModules, GameData, IRON_ASTEROID_ID,
 };
-use graphics::SpriteHandles;
+use graphics::{SpriteHandles, SvgSettings};
 use player_commands::{CancelledTask, PlayerCommand, PlayerCommandWriter};
 use player_input::{EntityIsSelected, MouseCursor};
 use ship_ai::TaskKindExt;
@@ -204,19 +204,17 @@ fn initialize(
         .ctx_mut()?
         .all_styles_mut(|style| style.visuals.window_shadow = Shadow::NONE);
 
-    let awaiting_signal = EguiTextureHandle::Weak(
-        asset_server
-            .load("sprites/task_icons/awaiting_signal.png")
-            .id(),
-    );
-    let idle = EguiTextureHandle::Weak(asset_server.load("sprites/task_icons/idle.png").id());
-    let move_to = EguiTextureHandle::Weak(asset_server.load("sprites/task_icons/move_to.png").id());
-    let dock_at = EguiTextureHandle::Weak(asset_server.load("sprites/task_icons/move_to.png").id()); // TODO
-    let undock = EguiTextureHandle::Weak(asset_server.load("sprites/task_icons/move_to.png").id()); // TODO
-    let buy = EguiTextureHandle::Weak(asset_server.load("sprites/task_icons/buy.png").id());
-    let sell = EguiTextureHandle::Weak(asset_server.load("sprites/task_icons/sell.png").id());
-    let construct =
-        EguiTextureHandle::Weak(asset_server.load("sprites/construction_site.png").id());
+    // Nobody else is using these images, so they'd be unloaded again without strong handles.
+    let load_icon = |contexts: &mut EguiContexts, path: &'static str| {
+        let image = asset_server
+            .load_builder()
+            .with_settings(|x: &mut SvgSettings| x.is_premultiplied = true)
+            .load(path);
+        SizedTexture::new(
+            contexts.add_image(EguiTextureHandle::Strong(image)),
+            ICON_SIZE,
+        )
+    };
 
     let icons = UiIcons {
         asteroids: sprites
@@ -229,14 +227,14 @@ fn initialize(
         planet: create_icon(&mut contexts, &sprites.planet.default),
         star: create_icon(&mut contexts, &sprites.star.default),
         station: create_icon(&mut contexts, &sprites.station.default),
-        awaiting_signal: SizedTexture::new(contexts.add_image(awaiting_signal), ICON_SIZE),
-        idle: SizedTexture::new(contexts.add_image(idle), ICON_SIZE),
-        move_to: SizedTexture::new(contexts.add_image(move_to), ICON_SIZE),
-        dock_at: SizedTexture::new(contexts.add_image(dock_at), ICON_SIZE),
-        undock: SizedTexture::new(contexts.add_image(undock), ICON_SIZE),
-        buy: SizedTexture::new(contexts.add_image(buy), ICON_SIZE),
-        sell: SizedTexture::new(contexts.add_image(sell), ICON_SIZE),
-        construct: SizedTexture::new(contexts.add_image(construct), ICON_SIZE),
+        awaiting_signal: load_icon(&mut contexts, "sprites/task_icons/awaiting_signal.svg"),
+        idle: load_icon(&mut contexts, "sprites/task_icons/idle.svg"),
+        move_to: load_icon(&mut contexts, "sprites/task_icons/move_to.svg"),
+        dock_at: load_icon(&mut contexts, "sprites/task_icons/move_to.svg"), // TODO
+        undock: load_icon(&mut contexts, "sprites/task_icons/move_to.svg"),  // TODO
+        buy: load_icon(&mut contexts, "sprites/task_icons/buy.svg"),
+        sell: load_icon(&mut contexts, "sprites/task_icons/sell.svg"),
+        construct: create_icon(&mut contexts, &sprites.construction_site),
     };
 
     commands.insert_resource(icons);

@@ -5,7 +5,9 @@ edition = "2024"
 
 [dependencies]
 bevy = { workspace = true }
-image = { workspace = true }
+# Without its default features there's no support for text and embedded images, neither of which we are using.
+resvg = { version = "0.51", default-features = false }
+serde = { workspace = true }
 
 # internal dependencies
 common = { workspace = true }

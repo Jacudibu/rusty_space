@@ -1,6 +1,9 @@
 use crate::interpolation::create_transform;
+use crate::sprite_handles::ICON_SIZE;
 use crate::{SpriteHandles, z_layers};
+use bevy::asset::Handle;
 use bevy::color::Color;
+use bevy::image::Image;
 use bevy::math::{Vec2, Vec3};
 use bevy::prelude::{
     Added, Commands, Entity, Name, Or, Query, RemovedComponents, Res, Sprite, Transform,
@@ -50,16 +53,19 @@ pub fn add_sprites_to_selectable_entities(
         };
 
         commands.entity(entity).insert((
-            Sprite {
-                image: sprites
-                    .get(selectable, &ship_configurations)
-                    .default
-                    .clone(),
-                color,
-                ..Default::default()
-            },
+            sprites
+                .get(selectable, &ship_configurations)
+                .create_sprite(color),
             create_transform(transform, scale, z_layer(selectable)),
         ));
+    }
+}
+
+fn create_icon(image: &Handle<Image>) -> Sprite {
+    Sprite {
+        image: image.clone(),
+        custom_size: Some(ICON_SIZE),
+        ..Default::default()
     }
 }
 
@@ -70,7 +76,7 @@ pub fn add_sprites_to_construction_sites(
 ) {
     for (entity, transform, scale) in &new_sites {
         commands.entity(entity).insert((
-            Sprite::from_image(sprites.construction_site.clone()),
+            create_icon(&sprites.construction_site),
             // The station itself should still be visible
             Anchor(Vec2::splat(-0.7)),
             create_transform(transform, scale, z_layers::BUILD_SITE),
@@ -121,7 +127,7 @@ pub fn add_icons_to_stations(
         // TODO: Players should be able to change this icon, so it needs to become a part of the simulation and its save files
         commands.entity(entity).with_child((
             Name::new(format!("{name} (Icon)")),
-            Sprite::from_image(icon.clone()),
+            create_icon(icon),
             Transform::from_translation(Vec3::new(0.0, 0.0, z_layers::STATION_ICON)),
         ));
     }
