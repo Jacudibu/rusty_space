@@ -25,7 +25,7 @@ use player_commands::{PlayerCommand, PlayerCommandWriter, Waypoint};
 use ship_ai::{PlannedTask, WaypointChange, WaypointPlanner};
 
 /// The radius of a handle in pixels, no matter how far we have zoomed out.
-const HANDLE_RADIUS: f32 = 8.0;
+const HANDLE_RADIUS: f32 = 10.0;
 /// Clicking right next to a handle is good enough. That's also in pixels.
 const TOLERANCE: f32 = 4.0;
 /// How many pixels the mouse has to move until the player is really dragging something, and not just clicking on it.

@@ -537,7 +537,7 @@ fn waypoints_have_a_handle() {
 
     let is_handle = |app: &App, position: Vec2, color: Srgba| {
         let radius = app.world().resource::<WaypointHandles>().radius();
-        is_circle(&drawn_points(app, color), position, radius)
+        is_cross(&drawn_points(app, color), position, radius)
     };
     app.update();
     assert!(is_handle(
@@ -670,6 +670,19 @@ fn is_circle(points: &[Vec2], center: Vec2, radius: f32) -> bool {
         && points
             .iter()
             .all(|x| (x.distance(center) - radius).abs() < 0.1)
+}
+
+/// Whether these are the ends of two lines which form an X.
+fn is_cross(points: &[Vec2], center: Vec2, radius: f32) -> bool {
+    let [a, b, c, d] = points else {
+        return false;
+    };
+    let are_opposite = |a: &Vec2, b: &Vec2| a.midpoint(*b).distance(center) < 0.1;
+    let is_right_angle = (a - center).dot(c - center).abs() < 0.1;
+    let have_radius = [a, c]
+        .iter()
+        .all(|x| (x.distance(center) - radius).abs() < 0.1);
+    are_opposite(a, b) && are_opposite(c, d) && is_right_angle && have_radius
 }
 
 #[test]

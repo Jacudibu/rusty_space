@@ -1,6 +1,6 @@
 use bevy::app::{App, Startup, Update};
 use bevy::color::palettes::css;
-use bevy::math::Vec3;
+use bevy::math::{Vec2, Vec3};
 use bevy::prelude::{
     AppGizmoBuilder, Entity, GizmoConfigGroup, GizmoConfigStore, Gizmos, IntoScheduleConfigs,
     Plugin, Query, Reflect, Res, ResMut, Srgba, Transform, With, in_state,
@@ -69,17 +69,22 @@ fn draw_selected_ship_task(
     }
 }
 
+/// Draws an X for each of them. Circles would look like gates.
 fn draw_waypoint_handles(
     mut gizmos: Gizmos<SelectedShipTaskGizmos>,
     waypoint_handles: Res<WaypointHandles>,
 ) {
-    let radius = waypoint_handles.radius();
+    // From the center to two of the corners, the other two are on the opposite side.
+    let corners = [Vec2::new(1.0, 1.0), Vec2::new(1.0, -1.0)]
+        .map(|x| x.normalize() * waypoint_handles.radius());
     for handle in waypoint_handles.iter() {
         let color = match handle.is_active {
             true => ACTIVE_HANDLE_COLOR,
             false => HANDLE_COLOR,
         };
-        gizmos.circle_2d(handle.position, radius, color);
+        for corner in corners {
+            gizmos.line_2d(handle.position - corner, handle.position + corner, color);
+        }
     }
 }
 
