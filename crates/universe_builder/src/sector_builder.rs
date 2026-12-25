@@ -5,7 +5,7 @@ use common::shared_logic::calculate_milliseconds_until_asteroid_leaves_hexagon;
 use common::simulation_time::SimulationTimestamp;
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
-use common::types::universe_seed::UniverseSeed;
+use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
 use game_data::{AsteroidDataId, AsteroidManifest};
 use hexx::Hex;
 use leafwing_manifest::manifest::Manifest;
@@ -111,8 +111,10 @@ impl SectorAsteroidBuilder {
         asteroid_data_id: AsteroidDataId,
     ) -> Self {
         let shape = Circle::new(constants::SECTOR_SIZE * 0.8);
-        let position_rng = universe_seed.for_sector(sector_hex, "positions");
-        let mut inner_rng = universe_seed.for_sector(sector_hex, "everything_else");
+        let position_rng =
+            universe_seed.for_sector(sector_hex, RandomNumbersFor::AsteroidPositions);
+        let mut inner_rng =
+            universe_seed.for_sector(sector_hex, RandomNumbersFor::AsteroidProperties);
 
         let manifest = asteroid_manifest.get(asteroid_data_id).unwrap();
         if !self.asteroid_materials.contains(&manifest.material) {
@@ -165,8 +167,42 @@ impl SectorAsteroidBuilder {
 #[cfg(test)]
 mod test {
     use super::*;
+    use bevy::platform::collections::HashMap;
+    use bevy::prelude::Color;
     use common::types::celestial_mass::{CelestialMass, SolarMass};
+    use game_data::{AsteroidData, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID};
     use persistence::data::CelestialKindSaveData;
+    use std::path::PathBuf;
+
+    /// The same seed should create the same universe for everyone.
+    ///
+    /// If this fails after updating a dependency, all universes with random numbers are going to look different from now on.
+    #[test]
+    fn seeds_always_lead_to_the_same_asteroids() {
+        let asteroid = AsteroidData {
+            name: "Iron".to_string(),
+            material: IRON_ORE_ITEM_ID,
+            amount: 0..1,
+            sprite: PathBuf::new(),
+            sprite_color: Color::WHITE,
+        };
+        let manifest = HashMap::from([(IRON_ASTEROID_ID, asteroid)]);
+        let asteroids = SectorAsteroidBuilder::new().add_random_live_asteroids(
+            Hex::new(1, -2),
+            1000,
+            &UniverseSeed::from_seed(42),
+            &MapLayout::default(),
+            &manifest.into(),
+            IRON_ASTEROID_ID,
+        );
+
+        let asteroid = asteroids.live_asteroids.last().unwrap();
+        assert_eq!(Vec2::new(308.88467, 48.092987), asteroid.position);
+        assert_eq!(Vec2::new(0.8994568, 0.90302986), asteroid.velocity);
+        assert_eq!(0.00052979763, asteroid.angular_velocity);
+        assert_eq!(437, asteroid.ore_current);
+        assert_eq!(SimulationTimestamp::from(228508), asteroid.lifetime);
+    }
 
     #[test]
     fn everything_orbits_around_the_heaviest_celestial() {

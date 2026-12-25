@@ -1,12 +1,23 @@
-use bevy::prelude::{PartialReflect, Resource};
+use bevy::prelude::Resource;
 use hexx::Hex;
 use rand::SeedableRng;
-use rand::prelude::StdRng;
+use rand::rngs::ChaCha8Rng;
 
 /// The seed used for all random generation.
+///
+/// The same seed always leads to the same numbers, no matter which machine or which version of our dependencies we are using.
 #[derive(Resource)]
 pub struct UniverseSeed {
     seed: u64,
+}
+
+/// Everything in here gets its own random numbers, so when something needs more of them it doesn't change all the others.
+///
+/// The values are part of what leads to these numbers. Changing them would change all existing seeds.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum RandomNumbersFor {
+    AsteroidPositions = 0,
+    AsteroidProperties = 1,
 }
 
 impl UniverseSeed {
@@ -14,9 +25,39 @@ impl UniverseSeed {
         Self { seed }
     }
 
-    pub fn for_sector(&self, coordinates: Hex, kind: &str) -> StdRng {
-        let string = format!("{}:{kind}:{}.{}", self.seed, coordinates.x, coordinates.y);
-        let seed = string.reflect_hash().unwrap();
-        StdRng::seed_from_u64(seed)
+    pub fn for_sector(&self, coordinates: Hex, purpose: RandomNumbersFor) -> ChaCha8Rng {
+        // Hashes would be shorter, but they are free to change with every update.
+        let mut seed = [0; 32];
+        seed[0..8].copy_from_slice(&self.seed.to_le_bytes());
+        seed[8..12].copy_from_slice(&coordinates.x.to_le_bytes());
+        seed[12..16].copy_from_slice(&coordinates.y.to_le_bytes());
+
+        let mut rng = ChaCha8Rng::from_seed(seed);
+        rng.set_stream(purpose as u64);
+        rng
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use RandomNumbersFor::{AsteroidPositions, AsteroidProperties};
+    use rand::Rng;
+    use rstest::rstest;
+
+    /// Any change in here means that all existing seeds lead to another universe.
+    #[rstest]
+    #[case::positions(42, Hex::new(1, -2), AsteroidPositions, 16_082_976_681_982_040_770)]
+    #[case::properties(42, Hex::new(1, -2), AsteroidProperties, 4_449_949_741_032_095_088)]
+    #[case::other_sector(42, Hex::new(-2, 1), AsteroidPositions, 15_307_184_440_654_287_187)]
+    #[case::other_seed(43, Hex::new(1, -2), AsteroidPositions, 4_047_036_573_109_650_333)]
+    fn seeds_always_lead_to_the_same_numbers(
+        #[case] seed: u64,
+        #[case] sector: Hex,
+        #[case] purpose: RandomNumbersFor,
+        #[case] expected: u64,
+    ) {
+        let mut rng = UniverseSeed::from_seed(seed).for_sector(sector, purpose);
+        assert_eq!(expected, rng.next_u64());
     }
 }

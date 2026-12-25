@@ -3112,7 +3112,6 @@ dependencies = [
  "js-sys",
  "libc",
  "r-efi 7.2.0",
- "rand_core",
  "wasm-bindgen",
 ]
 

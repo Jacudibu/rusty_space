@@ -36,7 +36,9 @@ use std::collections::BTreeMap;
 use std::path::Path;
 #[allow(unused)]
 pub use {
-    asteroid_data::{AsteroidDataId, AsteroidManifest, CRYSTAL_ASTEROID_ID, IRON_ASTEROID_ID},
+    asteroid_data::{
+        AsteroidData, AsteroidDataId, AsteroidManifest, CRYSTAL_ASTEROID_ID, IRON_ASTEROID_ID,
+    },
     docking_module_data::{
         DOCKING_MODULE_ID, DockingModuleData, DockingModuleId, DockingModuleManifest,
     },
