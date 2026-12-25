@@ -8,11 +8,12 @@ use common::types::persistent_entity_id::{
     PersistentEntityId, PersistentFactionId, PersistentGateId, PersistentPlayerId,
     PersistentShipId, PersistentStationId,
 };
+use common::types::queued_module::QueuedModule;
 use common::types::task_id::TaskId;
 use economy::PriceSetting;
 use game_data::{
-    AsteroidDataId, ConstructableModuleId, DockingModuleId, ItemId, ProductionModuleId, RecipeId,
-    ShipyardModuleId, StorageModuleId,
+    AsteroidDataId, DockingModuleId, ItemId, ProductionModuleId, RecipeId, ShipyardModuleId,
+    StorageModuleId,
 };
 use hexx::Hex;
 use serde::{Deserialize, Serialize};
@@ -290,7 +291,7 @@ pub struct ShipyardSaveData {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ConstructionSiteSaveData {
     pub id: PersistentConstructionSiteId,
-    pub queue: Vec<ConstructableModuleId>,
+    pub queue: Vec<QueuedModule>,
     pub current_progress: f32,
     /// Which materials are going to be consumed next. If it's None, this depends on the progress.
     pub next_construction_step: Option<usize>,

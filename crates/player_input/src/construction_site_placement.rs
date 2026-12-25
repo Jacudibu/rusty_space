@@ -120,7 +120,7 @@ fn remove_target(mut commands: Commands) {
 }
 
 fn is_anything_planned(planned_station: Res<PlannedStation>) -> bool {
-    !planned_station.build_order.is_empty()
+    !planned_station.build_order().is_empty()
 }
 
 /// Creates a new Construction Site when the player clicks the left mouse button.
@@ -137,7 +137,7 @@ fn place_construction_site_on_mouse_click(
         player_commands.send(PlayerCommand::PlaceConstructionSite {
             position: position.clone(),
             name: planned_station.name().to_string(),
-            build_order: planned_station.build_order.clone(),
+            build_order: planned_station.modules().collect(),
         });
     }
 }
@@ -221,6 +221,7 @@ mod test {
     use super::*;
     use crate::MouseSectorPosition;
     use bevy::prelude::Messages;
+    use common::commands::BuildOrderChange;
     use common::components::LocalPlayerFaction;
     use common::types::persistent_entity_id::PersistentFactionId;
     use hexx::Hex;
@@ -317,7 +318,7 @@ mod test {
     #[test]
     fn clicking_places_the_planned_station() {
         let mut app = create_app();
-        let build_order = app.world().resource::<PlannedStation>().build_order.clone();
+        let build_order = app.world().resource::<PlannedStation>().modules().collect();
         point_at(&mut app, LEFT_SECTOR, Vec2::new(200.0, 50.0));
 
         app.update();
@@ -361,10 +362,10 @@ mod test {
     fn nothing_is_placed_without_any_modules() {
         let mut app = create_app();
         point_at(&mut app, LEFT_SECTOR, Vec2::new(200.0, 50.0));
-        app.world_mut()
-            .resource_mut::<PlannedStation>()
-            .build_order
-            .clear();
+        let mut planned_station = app.world_mut().resource_mut::<PlannedStation>();
+        for module in planned_station.build_order().to_vec() {
+            planned_station.change(BuildOrderChange::Remove(module.id));
+        }
         assert!(click(&mut app).is_empty());
     }
 

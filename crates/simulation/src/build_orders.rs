@@ -51,7 +51,7 @@ pub fn change_build_orders(
         let Some(site_entity) = station.construction_site else {
             let mut build_order = Vec::new();
             for change in changes {
-                change.apply(&mut build_order, 0);
+                change.apply(&mut build_order, 0, &mut next_ids);
             }
             if build_order.is_empty() {
                 continue;
@@ -84,7 +84,7 @@ pub fn change_build_orders(
 
         let modules_in_progress = site.modules_in_progress();
         for change in changes {
-            change.apply(&mut site.build_order, modules_in_progress);
+            change.apply(&mut site.build_order, modules_in_progress, &mut next_ids);
         }
 
         if site.build_order.is_empty() {

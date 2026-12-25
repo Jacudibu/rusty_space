@@ -22,7 +22,7 @@ impl StockPlanner<'_> {
         &self,
         production: Option<&ProductionFacility>,
         shipyard: Option<&Shipyard>,
-        planned_modules: &[ConstructableModuleId],
+        planned_modules: impl IntoIterator<Item = ConstructableModuleId>,
     ) -> StockPlan {
         let mut flows = ItemFlows::default();
         let mut has_shipyard = shipyard.is_some_and(|x| !x.modules.is_empty());
@@ -32,7 +32,7 @@ impl StockPlanner<'_> {
                 ConstructableModuleId::ProductionModule(id) => {
                     let recipes: Vec<_> = self
                         .production_modules
-                        .get(id)
+                        .get(&id)
                         .iter()
                         .flat_map(|x| &x.available_recipes)
                         .filter_map(|x| self.recipes.get(x))

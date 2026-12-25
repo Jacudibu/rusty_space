@@ -67,7 +67,11 @@ fn construction_site_updater(
     let delta = time.delta_secs();
 
     for (entity, mut site, mut inventory, mut buy_orders) in all_construction_sites.iter_mut() {
-        let Some(constructable_data) = site.build_order.first().and_then(|x| modules.get(x)) else {
+        let Some(constructable_data) = site
+            .build_order
+            .first()
+            .and_then(|x| modules.get(&x.module))
+        else {
             error!("Construction Site {entity:?} doesn't have anything valid to build!");
             continue;
         };
@@ -205,7 +209,7 @@ fn construction_site_finisher(
             );
             continue;
         }
-        let finished_module = construction_site.build_order.remove(0);
+        let finished_module = construction_site.build_order.remove(0).module;
         let station_entity = Entity::from(construction_site.station);
 
         match all_stations.get_mut(station_entity) {
@@ -352,7 +356,7 @@ fn update_trade_orders(
             let items = &stock_planner.items;
             if is_automatic {
                 (*buys, *sells) = stock_planner
-                    .create_plan(production, shipyard, &[])
+                    .create_plan(production, shipyard, [])
                     .apply(&mut inventory, items);
             } else {
                 // Someone decided what should be traded, so this may only change how much space there is for it.

@@ -1,4 +1,6 @@
 use crate::types::entity_wrappers::StationEntity;
+use crate::types::persistent_entity_id::NextPersistentIds;
+use crate::types::queued_module::{QueuedModule, QueuedModuleId};
 use bevy::prelude::Message;
 use game_data::ConstructableModuleId;
 use serde::{Deserialize, Serialize};
@@ -16,34 +18,43 @@ pub struct ChangeBuildOrderCommand {
 pub enum BuildOrderChange {
     /// Adds another module to the end.
     Add(ConstructableModuleId),
-    /// Removes the module at the given index.
-    Remove(usize),
-    /// Swaps the module at the given index with the one in front of it.
-    MoveForward(usize),
+    /// Removes a module.
+    Remove(QueuedModuleId),
+    /// Swaps a module with the one in front of it.
+    MoveForward(QueuedModuleId),
 }
 
 impl BuildOrderChange {
     /// Changing the order isn't possible anymore for the first `modules_in_progress`.
+    /// Nothing happens if the module has already been finished or removed.
     ///
     /// # Returns
     /// Whether the order has actually been changed.
     pub fn apply(
         &self,
-        build_order: &mut Vec<ConstructableModuleId>,
+        build_order: &mut Vec<QueuedModule>,
         modules_in_progress: usize,
+        next_ids: &mut NextPersistentIds,
     ) -> bool {
+        let find = |id| {
+            build_order
+                .iter()
+                .position(|x| x.id == id)
+                .filter(|x| *x >= modules_in_progress)
+        };
+
         match *self {
-            BuildOrderChange::Add(module) => build_order.push(module),
-            BuildOrderChange::Remove(index) => {
-                if index < modules_in_progress || index >= build_order.len() {
+            BuildOrderChange::Add(module) => build_order.push(next_ids.queued_module(module)),
+            BuildOrderChange::Remove(id) => {
+                let Some(index) = find(id) else {
                     return false;
-                }
+                };
                 build_order.remove(index);
             }
-            BuildOrderChange::MoveForward(index) => {
-                if index <= modules_in_progress || index >= build_order.len() {
+            BuildOrderChange::MoveForward(id) => {
+                let Some(index) = find(id).filter(|x| *x > modules_in_progress) else {
                     return false;
-                }
+                };
                 build_order.swap(index, index - 1);
             }
         }
@@ -66,29 +77,51 @@ mod test {
     const SHIPYARD: ConstructableModuleId =
         ConstructableModuleId::ShipyardModule(MOCK_SHIPYARD_MODULE_ID);
 
+    const FINISHED: QueuedModuleId = QueuedModuleId(0);
+    const FIRST: QueuedModuleId = QueuedModuleId(1);
+    const SECOND: QueuedModuleId = QueuedModuleId(2);
+    const THIRD: QueuedModuleId = QueuedModuleId(3);
+    const NEW: QueuedModuleId = QueuedModuleId(4);
+
+    /// The first and the last one are the same kind of module.
     #[rstest]
-    #[case::add(BuildOrderChange::Add(METALS), 0, Some(vec![METALS, SILICA, SHIPYARD, METALS]))]
-    #[case::remove(BuildOrderChange::Remove(1), 0, Some(vec![METALS, SHIPYARD]))]
-    #[case::remove_first(BuildOrderChange::Remove(0), 0, Some(vec![SILICA, SHIPYARD]))]
-    #[case::remove_in_progress(BuildOrderChange::Remove(0), 1, None)]
-    #[case::remove_missing(BuildOrderChange::Remove(3), 0, None)]
-    #[case::move_forward(BuildOrderChange::MoveForward(1), 0, Some(vec![SILICA, METALS, SHIPYARD]))]
-    #[case::move_behind_in_progress(BuildOrderChange::MoveForward(2), 1, Some(vec![METALS, SHIPYARD, SILICA]))]
-    #[case::move_past_in_progress(BuildOrderChange::MoveForward(1), 1, None)]
-    #[case::move_first(BuildOrderChange::MoveForward(0), 0, None)]
-    #[case::move_missing(BuildOrderChange::MoveForward(3), 0, None)]
+    #[case::add(BuildOrderChange::Add(SILICA), 0, Some(vec![FIRST, SECOND, THIRD, NEW]))]
+    #[case::remove(BuildOrderChange::Remove(SECOND), 0, Some(vec![FIRST, THIRD]))]
+    #[case::remove_first(BuildOrderChange::Remove(FIRST), 0, Some(vec![SECOND, THIRD]))]
+    #[case::remove_last(BuildOrderChange::Remove(THIRD), 0, Some(vec![FIRST, SECOND]))]
+    #[case::remove_in_progress(BuildOrderChange::Remove(FIRST), 1, None)]
+    #[case::remove_finished(BuildOrderChange::Remove(FINISHED), 0, None)]
+    #[case::move_forward(BuildOrderChange::MoveForward(SECOND), 0, Some(vec![SECOND, FIRST, THIRD]))]
+    #[case::move_behind_in_progress(BuildOrderChange::MoveForward(THIRD), 1, Some(vec![FIRST, THIRD, SECOND]))]
+    #[case::move_past_in_progress(BuildOrderChange::MoveForward(SECOND), 1, None)]
+    #[case::move_in_progress(BuildOrderChange::MoveForward(FIRST), 1, None)]
+    #[case::move_first(BuildOrderChange::MoveForward(FIRST), 0, None)]
+    #[case::move_finished(BuildOrderChange::MoveForward(FINISHED), 0, None)]
     fn apply(
         #[case] change: BuildOrderChange,
         #[case] modules_in_progress: usize,
-        #[case] expected: Option<Vec<ConstructableModuleId>>,
+        #[case] expected: Option<Vec<QueuedModuleId>>,
     ) {
-        let before = vec![METALS, SILICA, SHIPYARD];
-        let mut build_order = before.clone();
+        let mut next_ids = NextPersistentIds::default();
+        let mut build_order: Vec<_> = [SHIPYARD, METALS, SILICA, METALS]
+            .map(|x| next_ids.queued_module(x))
+            .into();
+        build_order.remove(0);
+        let before = build_order.clone();
 
         assert_eq!(
             expected.is_some(),
-            change.apply(&mut build_order, modules_in_progress)
+            change.apply(&mut build_order, modules_in_progress, &mut next_ids)
         );
-        assert_eq!(expected.unwrap_or(before), build_order);
+        let modules = [METALS, SILICA, METALS, SILICA];
+        let expected = expected.map_or(before, |ids| {
+            ids.iter()
+                .map(|id| QueuedModule {
+                    id: *id,
+                    module: modules[id.0 as usize - 1],
+                })
+                .collect()
+        });
+        assert_eq!(expected, build_order);
     }
 }

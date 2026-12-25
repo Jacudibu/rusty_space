@@ -6,7 +6,8 @@ use bevy_egui::{EguiContexts, EguiPrimaryContextPass, egui};
 use common::components::StationExtensions;
 use common::constants::BevyResult;
 use common::stock_planner::StockPlanner;
-use game_data::{ConstructableModuleId, ConstructableModules, ItemManifest};
+use common::types::queued_module::QueuedModule;
+use game_data::{ConstructableModules, ItemManifest};
 use player_input::{ConstructionMode, PlannedStation};
 
 /// Provides a UI to choose the modules of new stations.
@@ -40,12 +41,12 @@ fn draw_station_planner(
                 });
 
                 if let Some(change) =
-                    draw_build_order_editor(ui, &modules, &planned_station.build_order, 0)
+                    draw_build_order_editor(ui, &modules, planned_station.build_order(), 0)
                 {
-                    change.apply(&mut planned_station.build_order, 0);
+                    planned_station.change(change);
                 }
 
-                if planned_station.build_order.is_empty() {
+                if planned_station.build_order().is_empty() {
                     ui.label("Add at least one module to place this station.");
                     return;
                 }
@@ -54,7 +55,7 @@ fn draw_station_planner(
                     ui,
                     &modules,
                     &stock_planner.items,
-                    &planned_station.build_order,
+                    planned_station.build_order(),
                 );
                 draw_expected_result(
                     ui,
@@ -63,7 +64,7 @@ fn draw_station_planner(
                     None,
                     None,
                     &StationExtensions::default(),
-                    &planned_station.build_order,
+                    planned_station.build_order(),
                 );
                 ui.separator();
                 ui.label("Click on the map to place it, press V to cancel.");
@@ -77,10 +78,10 @@ fn draw_required_materials(
     ui: &mut Ui,
     modules: &ConstructableModules,
     items: &ItemManifest,
-    build_order: &[ConstructableModuleId],
+    build_order: &[QueuedModule],
 ) {
     ui.strong("Required Materials");
-    for (item, amount) in modules.required_materials(build_order) {
+    for (item, amount) in modules.required_materials(build_order.iter().map(|x| x.module)) {
         ui.label(format!("{amount} x {}", items[item].name));
     }
 }

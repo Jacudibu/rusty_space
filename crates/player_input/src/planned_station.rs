@@ -1,4 +1,7 @@
 use bevy::prelude::Resource;
+use common::commands::BuildOrderChange;
+use common::types::persistent_entity_id::NextPersistentIds;
+use common::types::queued_module::QueuedModule;
 use game_data::{
     ConstructableModuleId, DOCKING_MODULE_ID, SILICA_PRODUCTION_MODULE_ID, STORAGE_MODULE_ID,
 };
@@ -8,24 +11,43 @@ use game_data::{
 pub struct PlannedStation {
     /// Whatever the player has typed so far, which might be nothing at all. The station is going to be called [Self::name].
     pub entered_name: String,
-    pub build_order: Vec<ConstructableModuleId>,
+    build_order: Vec<QueuedModule>,
+    /// The simulation doesn't know anything about these modules yet, so their ids are only valid in here.
+    next_ids: NextPersistentIds,
 }
 
 impl Default for PlannedStation {
     fn default() -> Self {
-        Self {
+        let mut result = Self {
             entered_name: Self::DEFAULT_NAME.into(),
-            build_order: vec![
-                ConstructableModuleId::StorageModule(STORAGE_MODULE_ID),
-                ConstructableModuleId::DockingModule(DOCKING_MODULE_ID),
-                ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_ID),
-            ],
+            build_order: Vec::new(),
+            next_ids: NextPersistentIds::default(),
+        };
+        for module in [
+            ConstructableModuleId::StorageModule(STORAGE_MODULE_ID),
+            ConstructableModuleId::DockingModule(DOCKING_MODULE_ID),
+            ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_ID),
+        ] {
+            result.change(BuildOrderChange::Add(module));
         }
+        result
     }
 }
 
 impl PlannedStation {
     const DEFAULT_NAME: &'static str = "Fancy Station";
+
+    pub fn build_order(&self) -> &[QueuedModule] {
+        &self.build_order
+    }
+
+    pub fn modules(&self) -> impl Iterator<Item = ConstructableModuleId> {
+        self.build_order.iter().map(|x| x.module)
+    }
+
+    pub fn change(&mut self, change: BuildOrderChange) {
+        change.apply(&mut self.build_order, 0, &mut self.next_ids);
+    }
 
     pub fn name(&self) -> &str {
         let name = self.entered_name.trim();
@@ -53,5 +75,18 @@ mod test {
             ..Default::default()
         };
         assert_eq!(expected, station.name());
+    }
+
+    #[test]
+    fn only_the_chosen_module_is_removed() {
+        let mut station = PlannedStation::default();
+        let mut expected: Vec<_> = station.modules().collect();
+
+        for index in (0..expected.len()).rev() {
+            let id = station.build_order()[index].id;
+            station.change(BuildOrderChange::Remove(id));
+            expected.remove(index);
+            assert_eq!(expected, station.modules().collect::<Vec<_>>());
+        }
     }
 }

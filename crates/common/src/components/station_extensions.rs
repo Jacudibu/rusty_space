@@ -35,11 +35,14 @@ impl From<DockingCapacity> for DockingBay {
 
 impl StationExtensions {
     /// Adds all storage and docking modules, and ignores everything else.
-    pub fn with_modules(mut self, modules: &[ConstructableModuleId]) -> Self {
+    pub fn with_modules(
+        mut self,
+        modules: impl IntoIterator<Item = ConstructableModuleId>,
+    ) -> Self {
         for module in modules {
             match module {
-                ConstructableModuleId::StorageModule(id) => self.add_storage_module(*id),
-                ConstructableModuleId::DockingModule(id) => self.add_docking_module(*id),
+                ConstructableModuleId::StorageModule(id) => self.add_storage_module(id),
+                ConstructableModuleId::DockingModule(id) => self.add_docking_module(id),
                 ConstructableModuleId::ProductionModule(_)
                 | ConstructableModuleId::ShipyardModule(_) => {}
             }

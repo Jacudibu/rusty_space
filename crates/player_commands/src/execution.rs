@@ -245,9 +245,14 @@ pub(crate) fn place_construction_sites(
         }
 
         new_stations.push(position.clone());
+        let next_ids = &mut spawner.next_ids;
+        let build_order = build_order
+            .iter()
+            .map(|x| next_ids.queued_module(*x))
+            .collect();
         let construction_site = ConstructionSiteSpawnData::new(
             spawner.next_ids.construction_site(),
-            build_order.clone(),
+            build_order,
             0.0,
             &spawner.modules,
             &spawner.stock_planner.items,

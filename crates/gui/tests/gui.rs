@@ -17,7 +17,7 @@ use bevy::window::{WindowPlugin, WindowResolution};
 use bevy_egui::{EguiFullOutput, EguiInput, EguiPostUpdateSet, egui};
 use common::commands::BuildOrderChange;
 use common::components::task_queue::TaskQueue;
-use common::components::{Faction, LocalPlayerFaction, Ship, Station};
+use common::components::{ConstructionSite, Faction, LocalPlayerFaction, Ship, Station};
 use common::constants;
 use common::session_data::ship_configs::{
     MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipConfigurationAddedEvent,
@@ -89,6 +89,11 @@ fn remember_commands(
 
 /// There's a station and a ship called "Our ...", and the same thing for somebody else.
 fn create_app() -> App {
+    create_app_with_build_order(vec![])
+}
+
+/// Our own station is going to be expanded with these modules.
+fn create_app_with_build_order(build_order: Vec<ConstructableModuleId>) -> App {
     let [player, someone_else] = [PersistentFactionId::next(), PersistentFactionId::next()];
     let mut app = TestApp::default()
         .with_one_tick_per_update()
@@ -156,9 +161,13 @@ fn create_app() -> App {
         });
     app.sectors.add(LEFT_SECTOR);
     for (name, y, faction) in [("Our", 100.0, player), ("Their", -100.0, someone_else)] {
-        app.stations
+        let station = app
+            .stations
             .add(left(0.0, y), format!("{name} Station"), faction)
             .with_basic_modules();
+        if faction == player && !build_order.is_empty() {
+            station.with_construction_site(build_order.clone(), 0.0);
+        }
         app.ships.add(
             MOCK_TRANSPORT_SHIP_CONFIG_ID,
             left(100.0, y),
@@ -201,22 +210,25 @@ fn find_text(app: &App, text: &str) -> egui::Rect {
 
 fn click(app: &mut App, text: &str) {
     let position = find_text(app, text).center();
-    let button = |pressed| egui::Event::PointerButton {
-        pos: position,
-        button: egui::PointerButton::Primary,
-        pressed,
-        modifiers: Default::default(),
-    };
-    for event in [
-        egui::Event::PointerMoved(position),
-        button(true),
-        button(false),
-    ] {
-        send_event(app, event);
-        app.update();
-    }
+    send_event(app, egui::Event::PointerMoved(position));
+    app.update();
+    press_mouse_button(app, position, true);
+    press_mouse_button(app, position, false);
     // Some things need a moment to unfold
     run_ticks(app, 5);
+}
+
+fn press_mouse_button(app: &mut App, position: egui::Pos2, pressed: bool) {
+    send_event(
+        app,
+        egui::Event::PointerButton {
+            pos: position,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        },
+    );
+    app.update();
 }
 
 fn send_event(app: &mut App, event: egui::Event) {
@@ -460,9 +472,57 @@ fn our_own_stations_can_be_expanded() {
 }
 
 #[test]
+fn build_orders_can_be_changed() {
+    let module = ConstructableModuleId::StorageModule(STORAGE_MODULE_ID);
+    let mut app = create_app_with_build_order(vec![module; 3]);
+    let station = select(&mut app, "Our Station");
+    let construction_site = get::<Station>(&app, station).construction_site.unwrap();
+    let build_order = |app: &App| {
+        let site = get::<ConstructionSite>(app, construction_site.into());
+        site.build_order.clone()
+    };
+    let expected = |app: &App, change: BuildOrderChange| {
+        vec![PlayerCommand::ChangeBuildOrder {
+            station: get::<Station>(app, station).id,
+            change,
+        }]
+    };
+    click(&mut app, "Expand Station");
+
+    // Only the first arrow is disabled, and it doesn't do anything
+    click(&mut app, "⬆");
+    assert!(take_commands(&mut app).is_empty());
+
+    click(&mut app, "x");
+    let first = build_order(&app)[0].id;
+    let expected_commands = expected(&app, BuildOrderChange::Remove(first));
+    assert_eq!(expected_commands, take_commands(&mut app));
+
+    // The order changes while the mouse button is still held down, so there's another module at the same position
+    let position = find_text(&app, "x").center();
+    press_mouse_button(&mut app, position, true);
+    app.world_mut()
+        .get_mut::<ConstructionSite>(construction_site.into())
+        .unwrap()
+        .build_order
+        .rotate_left(1);
+    run_ticks(&mut app, 2);
+    assert_eq!(position, find_text(&app, "x").center());
+    press_mouse_button(&mut app, position, false);
+    assert!(take_commands(&mut app).is_empty());
+
+    click(&mut app, "x");
+    let expected_commands = expected(&app, BuildOrderChange::Remove(build_order(&app)[0].id));
+    assert_eq!(expected_commands, take_commands(&mut app));
+}
+
+#[test]
 fn new_stations_can_be_planned() {
     let mut app = create_app();
-    let planned = |app: &App| app.world().resource::<PlannedStation>().build_order.clone();
+    let planned = |app: &App| -> Vec<_> {
+        let planned_station = app.world().resource::<PlannedStation>();
+        planned_station.modules().collect()
+    };
     let mut expected = planned(&app);
 
     app.world_mut()
@@ -477,6 +537,14 @@ fn new_stations_can_be_planned() {
 
     click(&mut app, "x");
     expected.remove(0);
+    assert_eq!(expected, planned(&app));
+
+    click(&mut app, "⬆");
+    assert_eq!(expected, planned(&app), "The first one can't be moved");
+    click(&mut app, "+ Storage");
+    click(&mut app, "x");
+    expected.remove(0);
+    expected.push(ConstructableModuleId::StorageModule(STORAGE_MODULE_ID));
     assert_eq!(expected, planned(&app));
 }
 

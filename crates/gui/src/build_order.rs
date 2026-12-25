@@ -4,8 +4,9 @@ use common::components::StationExtensions;
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::stock_planner::StockPlanner;
+use common::types::queued_module::QueuedModule;
 use economy::StockUsage;
-use game_data::{ConstructableModuleId, ConstructableModules};
+use game_data::ConstructableModules;
 use std::ops::Not;
 
 const WARNING_COLOR: Color32 = Color32::ORANGE;
@@ -18,14 +19,15 @@ const WARNING_COLOR: Color32 = Color32::ORANGE;
 pub fn draw_build_order_editor(
     ui: &mut Ui,
     modules: &ConstructableModules,
-    build_order: &[ConstructableModuleId],
+    build_order: &[QueuedModule],
     modules_in_progress: usize,
 ) -> Option<BuildOrderChange> {
     let mut result = None;
 
     ui.strong("Build Order");
-    for (index, module) in build_order.iter().enumerate() {
-        ui.push_id(("build_order", index), |ui| {
+    for (index, QueuedModule { id, module }) in build_order.iter().enumerate() {
+        // Modules might be finished while the mouse button is held down, and the next one takes their place
+        ui.push_id(("build_order", id), |ui| {
             ui.horizontal(|ui| {
                 let is_in_progress = index < modules_in_progress;
                 let can_be_moved = index > modules_in_progress;
@@ -33,13 +35,13 @@ pub fn draw_build_order_editor(
                     .add_enabled(can_be_moved, egui::Button::new("⬆").small())
                     .clicked()
                 {
-                    result = Some(BuildOrderChange::MoveForward(index));
+                    result = Some(BuildOrderChange::MoveForward(*id));
                 }
                 if ui
                     .add_enabled(is_in_progress.not(), egui::Button::new("x").small())
                     .clicked()
                 {
-                    result = Some(BuildOrderChange::Remove(index));
+                    result = Some(BuildOrderChange::Remove(*id));
                 }
                 ui.label(format!("{}. {}", index + 1, modules.name(module)));
             });
@@ -64,11 +66,12 @@ pub fn draw_expected_result(
     production: Option<&ProductionFacility>,
     shipyard: Option<&Shipyard>,
     extensions: &StationExtensions,
-    build_order: &[ConstructableModuleId],
+    build_order: &[QueuedModule],
 ) {
     ui.strong("Once everything is built");
 
-    let extensions = extensions.clone().with_modules(build_order);
+    let planned_modules = build_order.iter().map(|x| x.module);
+    let extensions = extensions.clone().with_modules(planned_modules.clone());
     match extensions.storage_capacity(modules) {
         0 => ui.colored_label(
             WARNING_COLOR,
@@ -84,7 +87,7 @@ pub fn draw_expected_result(
         )),
     };
 
-    let plan = stock_planner.create_plan(production, shipyard, build_order);
+    let plan = stock_planner.create_plan(production, shipyard, planned_modules);
     for (item, usage) in plan.items() {
         let description = match usage {
             StockUsage::Buy => "Buys",
