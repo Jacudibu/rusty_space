@@ -1,21 +1,99 @@
 use crate::task_creation::{TaskCreationErrorReason, TaskCreationParams};
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
+use crate::task_requirements::TaskRequirements;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, MessageWriter, Query, Res, With};
-use common::components::IsDocked;
 use common::components::ship_task::ShipTask;
+use common::components::{ConstructionSite, IsDocked};
 use common::constants::BevyResult;
 use common::events::InventoryForProductionChangedEvent;
 use common::events::task_events::CancelledTaskState;
 use common::simulation_time::SimulationTime;
-use common::types::entity_wrappers::ShipEntity;
+use common::types::entity_wrappers::{ShipEntity, TypedEntity};
+use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::ExchangeWares;
 use economy::ExchangeWareData;
 use economy::TradeIntent;
 use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
-use game_data::ItemManifest;
+use game_data::{ItemId, ItemManifest};
+
+/// Tells how much could be loaded and unloaded before anyone asks a ship to do it.
+///
+/// It's always about what the ship wants to do: `Buy` means that it gets something from its target.
+#[derive(SystemParam)]
+pub struct ExchangeLimits<'w, 's> {
+    item_manifest: Res<'w, ItemManifest>,
+    inventories: Query<'w, 's, &'static Inventory>,
+    construction_sites: Query<'w, 's, &'static BuyOrders, With<ConstructionSite>>,
+}
+
+impl ExchangeLimits<'_, '_> {
+    /// Everything that might be inside of the inventory, in no particular order.
+    pub fn items_of(&self, entity: impl Into<Entity>) -> impl Iterator<Item = ItemId> {
+        let inventory = self.inventories.get(entity.into()).ok();
+        inventory
+            .into_iter()
+            .flat_map(|x| x.inventory().keys().copied())
+    }
+
+    /// How much the ship is able to take in or to hand over after everything it has already planned.
+    pub fn of_ship(&self, ship: ShipEntity, intent: TradeIntent, item_id: ItemId) -> u32 {
+        let Ok(inventory) = self.inventories.get(ship.into()) else {
+            return 0;
+        };
+        match intent {
+            TradeIntent::Buy => inventory.remaining_space_for(&item_id, &self.item_manifest),
+            TradeIntent::Sell => inventory.amount_available_for_sale(&item_id),
+        }
+    }
+
+    /// How much is there for the ship to load, or how much space is left for its cargo.
+    pub fn of_target(&self, target: TypedEntity, intent: TradeIntent, item_id: ItemId) -> u32 {
+        let Ok(inventory) = self.inventories.get(target.into()) else {
+            return 0;
+        };
+        let demand = self.construction_sites.get(target.into()).ok();
+        limit_of_target(inventory, demand, intent, item_id, &self.item_manifest)
+    }
+
+    /// How much of the requested amount would actually be exchanged.
+    pub(crate) fn possible_amount(&self, ship: ShipEntity, task: &ExchangeWares) -> u32 {
+        let data = &task.exchange_data;
+        let (intent, item_id) = (data.intent(), data.item_id());
+        data.amount()
+            .min(self.of_ship(ship, intent, item_id))
+            .min(self.of_target(task.target, intent, item_id))
+    }
+}
+
+/// See [ExchangeLimits::of_target].
+///
+/// Construction sites have an infinite amount of space, but whatever they don't need would be lost as soon as they're done.
+/// That's why these also have a `demand`, and don't accept anything else.
+fn limit_of_target(
+    inventory: &Inventory,
+    demand: Option<&BuyOrders>,
+    intent: TradeIntent,
+    item_id: ItemId,
+    item_manifest: &ItemManifest,
+) -> u32 {
+    match intent {
+        // We can't rely on whatever our trading partner is going to produce or purchase in the future.
+        TradeIntent::Buy => inventory
+            .get(&item_id)
+            .map_or(0, |x| x.available_right_now()),
+        TradeIntent::Sell => {
+            let demand = demand.map_or(u32::MAX, |x| {
+                x.orders().get(&item_id).map_or(0, |x| x.amount)
+            });
+            inventory
+                .remaining_space_for(&item_id, item_manifest)
+                .min(demand)
+        }
+    }
+}
 
 /// Everything that's needed to keep inventories and the orders depending on them in sync.
 #[derive(SystemParam)]
@@ -24,6 +102,7 @@ pub struct InventoryParams<'w, 's> {
     pub inventories: Query<'w, 's, &'static mut Inventory>,
     pub buy_orders: Query<'w, 's, &'static mut BuyOrders>,
     pub sell_orders: Query<'w, 's, &'static mut SellOrders>,
+    construction_sites: Query<'w, 's, (), With<ConstructionSite>>,
 }
 
 impl InventoryParams<'_, '_> {
@@ -89,6 +168,14 @@ impl TaskLifecycle for ExchangeWares {
     type CompletionParams = CompletionParams<'static, 'static>;
     type CancellationParams = InventoryParams<'static, 'static>;
 
+    fn check(
+        &self,
+        _ship: ShipEntity,
+        requirements: &TaskRequirements,
+    ) -> Result<SectorPosition, TaskCreationErrorReason> {
+        requirements.find_docking_bay(self.target)
+    }
+
     fn create_tasks(mut self, plan: &mut TaskPlan, params: &mut TaskCreationParams) -> BevyResult {
         let params = &mut params.inventories;
         let item_id = self.exchange_data.item_id();
@@ -105,20 +192,23 @@ impl TaskLifecycle for ExchangeWares {
                 .get(self.target.into())
                 .map_err(|_| plan.error(TaskCreationErrorReason::TargetNotFound))?;
 
-            let (buyer, available_amount) = match intent {
-                // We can't rely on whatever our trading partner is going to produce or purchase in the future.
-                TradeIntent::Buy => (
-                    ship,
-                    target.get(&item_id).map_or(0, |x| x.available_right_now()),
-                ),
+            let limit_of_ship = match intent {
+                TradeIntent::Buy => ship.remaining_space_for(&item_id, &params.item_manifest),
                 // Previous tasks within our own queue might have to pick these up first.
-                TradeIntent::Sell => (target, plan.amount_available_for_sale(ship, item_id)),
+                TradeIntent::Sell => plan.amount_available_for_sale(ship, item_id),
             };
+            let demand = params
+                .buy_orders
+                .get(self.target.into())
+                .ok()
+                .filter(|_| params.construction_sites.contains(self.target.into()));
+            let limit_of_target =
+                limit_of_target(target, demand, intent, item_id, &params.item_manifest);
 
             self.exchange_data
                 .amount()
-                .min(available_amount)
-                .min(buyer.remaining_space_for(&item_id, &params.item_manifest))
+                .min(limit_of_ship)
+                .min(limit_of_target)
         };
 
         if amount == 0 {

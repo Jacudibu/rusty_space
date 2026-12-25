@@ -1,8 +1,8 @@
 use crate::detours::{Detour, PlannedTask};
 use crate::task_cancellation::cancel_all_tasks;
-use crate::task_creation::ShipEquipment;
 use crate::task_lifecycle::warn_about_error;
 use crate::task_plan::TaskPlanner;
+use crate::task_requirements::ShipEquipment;
 use crate::tasks::apply_next_task;
 use bevy::ecs::entity::EntityHashMap;
 use bevy::ecs::system::SystemParam;

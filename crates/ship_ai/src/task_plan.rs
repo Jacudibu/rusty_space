@@ -1,10 +1,10 @@
 use crate::task_creation::{TaskCreationError, TaskCreationErrorReason};
 use bevy::ecs::system::SystemParam;
 use bevy::math::Vec2;
-use bevy::prelude::{BevyError, Entity, Query, With, Without};
+use bevy::prelude::{BevyError, Entity, Query, Without};
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::QueuedTask;
-use common::components::{DespawningAsteroid, DockingBay, Gate, IsDocked};
+use common::components::{DespawningAsteroid, Gate, IsDocked};
 use common::constants;
 use common::constants::BevyResult;
 use common::types::entity_wrappers::{SectorEntity, ShipEntity, TypedEntity};
@@ -40,7 +40,6 @@ pub(crate) struct TaskPlanner<'w, 's> {
     gate_network: GateNetwork<'w, 's>,
     /// Asteroids which are fading out are still there, but nobody should fly to them anymore.
     positions: Query<'w, 's, &'static SectorPosition, Without<DespawningAsteroid>>,
-    docking_bays: Query<'w, 's, (), With<DockingBay>>,
 }
 
 impl TaskPlanner<'_, '_> {
@@ -215,9 +214,6 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
         if self.state.is_docked_at(target) {
             // Nothing to do, yay!
             return Ok(());
-        }
-        if !self.planner.docking_bays.contains(target.into()) {
-            return Err(self.error(TaskCreationErrorReason::TargetHasNoDockingBay));
         }
 
         self.move_to_entity(target)?;

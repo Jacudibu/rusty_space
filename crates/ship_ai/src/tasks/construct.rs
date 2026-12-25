@@ -1,6 +1,7 @@
 use crate::task_creation::{TaskCreationErrorReason, TaskCreationParams};
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
+use crate::task_requirements::TaskRequirements;
 use crate::tasks::move_next_to;
 use crate::utility::task_result::TaskResult;
 use bevy::ecs::system::SystemParam;
@@ -36,11 +37,18 @@ impl TaskLifecycle for Construct {
 
     const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = true;
 
-    fn create_tasks(self, plan: &mut TaskPlan, params: &mut TaskCreationParams) -> BevyResult {
-        if !params.equipment.can_construct(plan.ship()) {
-            return Err(plan.error(TaskCreationErrorReason::ShipIsNotEquippedForThis));
+    fn check(
+        &self,
+        ship: ShipEntity,
+        requirements: &TaskRequirements,
+    ) -> Result<SectorPosition, TaskCreationErrorReason> {
+        if !requirements.equipment.can_construct(ship) {
+            return Err(TaskCreationErrorReason::ShipIsNotEquippedForThis);
         }
+        requirements.find(self.target)
+    }
 
+    fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
         plan.move_to_entity(self.target.into())?;
         plan.push(self);
         Ok(())

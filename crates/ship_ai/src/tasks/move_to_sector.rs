@@ -1,13 +1,15 @@
-use crate::task_creation::TaskCreationParams;
+use crate::task_creation::{TaskCreationErrorReason, TaskCreationParams};
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
+use crate::task_requirements::TaskRequirements;
 use crate::utility::task_result::TaskResult;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Entity, Query};
+use bevy::prelude::{Entity, Query, Vec2};
 use common::components::ship_task::ShipTask;
 use common::components::{InSector, Ship};
 use common::constants::BevyResult;
 use common::types::entity_wrappers::ShipEntity;
+use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::MoveToSector;
 
 #[derive(SystemParam)]
@@ -30,6 +32,14 @@ impl TaskLifecycle for MoveToSector {
     type CancellationParams = ();
 
     const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = true;
+
+    fn check(
+        &self,
+        _ship: ShipEntity,
+        _requirements: &TaskRequirements,
+    ) -> Result<SectorPosition, TaskCreationErrorReason> {
+        Ok(SectorPosition::new(self.sector, Vec2::ZERO))
+    }
 
     /// This only adds the tasks required to travel through the necessary gates, but not this task itself.
     fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {

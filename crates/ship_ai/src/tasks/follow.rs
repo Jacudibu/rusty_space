@@ -1,6 +1,7 @@
 use crate::task_creation::{TaskCreationErrorReason, TaskCreationParams};
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
+use crate::task_requirements::TaskRequirements;
 use crate::tasks::move_to_entity::{MovementTarget, move_ship};
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
@@ -41,11 +42,18 @@ impl TaskLifecycle for Follow {
 
     const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = true;
 
-    fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
-        if self.target == plan.ship() {
-            return Err(plan.error(TaskCreationErrorReason::ShipCanNotFollowItself));
+    fn check(
+        &self,
+        ship: ShipEntity,
+        requirements: &TaskRequirements,
+    ) -> Result<SectorPosition, TaskCreationErrorReason> {
+        if self.target == ship {
+            return Err(TaskCreationErrorReason::ShipCanNotFollowItself);
         }
+        requirements.find(self.target)
+    }
 
+    fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
         let target = plan.position_of(self.target.into())?;
         plan.move_to_sector(target.sector, Some(target.local_position))?;
         plan.push(self);

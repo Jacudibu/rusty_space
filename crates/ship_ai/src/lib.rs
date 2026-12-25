@@ -8,6 +8,7 @@ mod task_creation;
 mod task_kind_extension;
 mod task_lifecycle;
 mod task_plan;
+mod task_requirements;
 mod tasks;
 #[cfg(test)]
 mod test_helpers;
@@ -19,4 +20,6 @@ pub use plugin::ShipAiPlugin;
 pub use roles::{AvailableRoles, ChangeRoleCommand};
 pub use task_cancellation::CancelTaskCommand;
 pub use task_kind_extension::TaskKindExt;
+pub use task_requirements::ShipAbilities;
+pub use tasks::exchange_wares::ExchangeLimits;
 pub use waypoints::{ChangeWaypointCommand, WaypointChange, WaypointPlanner};
