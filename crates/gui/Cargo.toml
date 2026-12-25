@@ -1,0 +1,23 @@
+[package]
+name = "gui"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bevy = { workspace = true }
+bevy_egui = { workspace = true }
+
+# internal dependencies
+common = { workspace = true }
+economy = { workspace = true }
+game_data = { workspace = true }
+graphics = { workspace = true }
+persistence = { workspace = true }
+player_commands = { workspace = true }
+player_input = { workspace = true }
+ship_ai = { workspace = true }
+universe_loader = { workspace = true }
+universe_saver = { workspace = true }
+
+[dev-dependencies]
+test_utils = { workspace = true }

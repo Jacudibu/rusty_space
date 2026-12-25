@@ -1,0 +1,292 @@
+use crate::icons::UiIcons;
+use crate::scroll_area::create_scroll_area;
+use crate::selection::{station, tasks};
+use bevy::ecs::query::QueryData;
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::{Entity, Name, Query, Res, With};
+use bevy_egui::egui::{Align2, Ui};
+use bevy_egui::{EguiContexts, egui};
+use common::components::interaction_queue::InteractionQueue;
+use common::components::production_facility::ProductionFacility;
+use common::components::ship_velocity::ShipVelocity;
+use common::components::shipyard::Shipyard;
+use common::components::task_kind::TaskKind;
+use common::components::task_queue::TaskQueue;
+use common::components::{
+    Asteroid, ConstructionSite, DockingBay, Owner, SelectableEntity, Ship, Station,
+    StationExtensions,
+};
+use common::constants::BevyResult;
+use common::session_data::{SessionData, ShipConfiguration};
+use common::simulation_time::SimulationTime;
+use common::stock_planner::StockPlanner;
+use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentShipId};
+use common::types::sector_position::SectorPosition;
+use economy::{BuyOrders, Inventory, SellOrders};
+use game_data::{ConstructableModules, GameData};
+use player_commands::{PlayerCommand, PlayerCommandWriter};
+use player_input::EntityIsSelected;
+
+#[derive(QueryData)]
+pub struct SelectableComponents {
+    pub entity: Entity,
+    pub selectable: &'static SelectableEntity,
+    pub name: &'static Name,
+    pub ship: Option<&'static Ship>,
+    pub inventory: Option<&'static Inventory>,
+    pub asteroid: Option<&'static Asteroid>,
+    pub ship_velocity: Option<&'static ShipVelocity>,
+    pub task_queue: Option<&'static TaskQueue>,
+    pub buy_orders: Option<&'static BuyOrders>,
+    pub sell_orders: Option<&'static SellOrders>,
+    pub station: Option<&'static Station>,
+    pub extensions: Option<&'static StationExtensions>,
+    pub owner: Option<&'static Owner>,
+    pub production: Option<&'static ProductionFacility>,
+    pub shipyard: Option<&'static Shipyard>,
+    pub position: Option<&'static SectorPosition>,
+    pub interaction_queue: Option<&'static InteractionQueue>,
+    pub docking_bay: Option<&'static DockingBay>,
+}
+
+/// Everything that's required to describe an entity, no matter what it is.
+#[derive(SystemParam)]
+pub struct DetailsContext<'w, 's> {
+    pub game_data: GameData<'w>,
+    pub session_data: SessionData<'w>,
+    pub simulation_time: Res<'w, SimulationTime>,
+    pub icons: Res<'w, UiIcons>,
+    pub constructable_modules: ConstructableModules<'w>,
+    pub stock_planner: StockPlanner<'w>,
+    pub construction_sites: Query<
+        'w,
+        's,
+        (
+            &'static ConstructionSite,
+            Option<&'static BuyOrders>,
+            Option<&'static SellOrders>,
+        ),
+    >,
+    names: Query<'w, 's, &'static Name>,
+}
+
+impl DetailsContext<'_, '_> {
+    /// The entity might have been destroyed already even though something is still referencing it.
+    pub fn name_of(&self, entity: impl Into<Entity>) -> &str {
+        self.names
+            .get(entity.into())
+            .map_or("[Destroyed]", |name| name.as_str())
+    }
+}
+
+/// Displays everything there is to know about a single entity, or a list if there's more than one.
+pub fn draw_selection_details(
+    mut egui: EguiContexts,
+    context: DetailsContext,
+    selected: Query<SelectableComponents, With<EntityIsSelected>>,
+    mut player_commands: PlayerCommandWriter,
+) -> BevyResult {
+    if selected.is_empty() {
+        return Ok(());
+    }
+
+    let window = egui::Window::new("Selection Details")
+        .anchor(Align2::LEFT_CENTER, egui::Vec2::ZERO)
+        .title_bar(false)
+        .collapsible(false)
+        .resizable(false);
+
+    if let Ok(item) = selected.single() {
+        window.show(egui.ctx_mut()?, |ui| {
+            create_scroll_area(ui).show(ui, |ui| {
+                draw_details(ui, &context, &item, &mut player_commands);
+            });
+        });
+    } else {
+        window.vscroll(true).show(egui.ctx_mut()?, |ui| {
+            for item in &selected {
+                draw_summary_row(ui, &context.icons, &item);
+            }
+        });
+    }
+
+    Ok(())
+}
+
+fn draw_details(
+    ui: &mut Ui,
+    context: &DetailsContext,
+    item: &SelectableComponentsItem,
+    player_commands: &mut PlayerCommandWriter,
+) {
+    let is_ours = item.owner.is_some_and(|x| player_commands.owns(x));
+
+    draw_summary_row(ui, &context.icons, item);
+    draw_sector(ui, context, item);
+    if let Some(interaction_queue) = item.interaction_queue {
+        draw_interaction_queue(ui, interaction_queue);
+    }
+    if let Some(docking_bay) = item.docking_bay {
+        station::draw_docking_bay(ui, context, docking_bay);
+    } else if item.station.is_some() {
+        ui.label("No Docking Bay");
+    }
+    if let Some(inventory) = item.inventory {
+        draw_inventory(ui, context, inventory);
+    }
+    if let Some(asteroid) = item.asteroid {
+        draw_asteroid(ui, context, asteroid);
+    }
+    if let Some(extensions) = item.extensions {
+        station::draw_extensions(ui, context, extensions);
+    }
+    if let Some(production) = item.production {
+        station::draw_production(ui, context, production);
+    }
+    station::draw_orders(ui, context, item.buy_orders, item.sell_orders);
+    if let Some(shipyard) = item.shipyard {
+        station::draw_shipyard(ui, context, shipyard);
+    }
+    if let Some(ship) = item.ship {
+        let configurations = &context.session_data.ship_configurations;
+        draw_ship_config_stats(ui, configurations.get_by_id(&ship.config_id()).unwrap());
+    }
+    if let Some(station) = item.station {
+        station::draw_construction_site(ui, context, station);
+        if is_ours {
+            station::draw_station_expansion(ui, context, item, station, player_commands);
+        }
+    }
+
+    let our_ship = item.ship.filter(|_| is_ours).map(|x| x.id());
+    if let Some(task_queue) = item.task_queue {
+        tasks::draw_tasks(ui, context, task_queue, our_ship, player_commands);
+    }
+    if let Some(ship) = our_ship {
+        draw_self_destruct_button(ui, ship, player_commands);
+    }
+}
+
+fn draw_sector(ui: &mut Ui, context: &DetailsContext, item: &SelectableComponentsItem) {
+    // Ships inside a gate aren't there yet
+    let is_using_gate = item
+        .task_queue
+        .is_some_and(|x| matches!(x.active_task(), Some(TaskKind::UseGate { .. })));
+    if let Some(position) = item.position
+        && !is_using_gate
+    {
+        ui.label(format!("In sector {}", context.name_of(position.sector)));
+    }
+}
+
+fn draw_interaction_queue(ui: &mut Ui, interaction_queue: &InteractionQueue) {
+    ui.label(format!(
+        "Interaction Queue at {}/{}",
+        interaction_queue.currently_interacting(),
+        interaction_queue.maximum_interactions()
+    ));
+}
+
+fn draw_inventory(ui: &mut Ui, context: &DetailsContext, inventory: &Inventory) {
+    ui.heading("Inventory");
+    ui.label(format!(
+        "{}/{} used",
+        inventory.total_used_space(),
+        inventory.capacity()
+    ));
+    let inventory = inventory.inventory();
+    if inventory.is_empty() {
+        ui.label("Empty");
+    } else {
+        for (item_id, amount) in inventory {
+            let item = context.game_data.items.get_by_ref(item_id).unwrap();
+            let limit = amount
+                .storage_limit
+                .map_or(String::new(), |x| format!(" [{x} max]"));
+            ui.label(format!(
+                "{} x {} (+{}, -{}){limit}",
+                item.name, amount.current, amount.planned_incoming, amount.planned_selling,
+            ));
+        }
+    }
+}
+
+fn draw_asteroid(ui: &mut Ui, context: &DetailsContext, asteroid: &Asteroid) {
+    ui.label(format!(
+        "Material: {}",
+        context
+            .game_data
+            .items
+            .get_by_ref(&asteroid.ore_item_id)
+            .unwrap()
+            .name
+    ));
+
+    ui.label(format!("Amount: {}", asteroid.ore_remaining));
+}
+
+fn draw_summary_row(ui: &mut Ui, icons: &UiIcons, item: &SelectableComponentsItem) {
+    ui.horizontal(|ui| {
+        ui.image(icons.get_selectable(item.selectable));
+        ui.label(format!("{} ({})", item.name, item.entity));
+
+        if let Some(task_queue) = item.task_queue
+            && let Some(task) = task_queue.active_task()
+        {
+            ui.image(icons.get_task_icon(task));
+            if let TaskKind::MoveToEntity { .. } = task
+                && let Some(next_task) = task_queue.queue.front()
+            {
+                ui.image(icons.get_task_icon(next_task));
+            }
+        }
+
+        if let Some(inventory) = item.inventory {
+            ui.label(format!("{:.0}%", inventory.ratio() * 100.0));
+        }
+
+        if let Some(velocity) = item.ship_velocity {
+            ui.label(format!("{:.0}u/s", velocity.forward));
+        }
+    });
+}
+
+fn draw_ship_config_stats(ui: &mut Ui, config: &ShipConfiguration) {
+    ui.heading("Stats");
+    ui.label(format!(
+        "Ship Config: {} (v{})",
+        config.name, config.id.version
+    ));
+    ui.label(format!(
+        "Inventory Size: {}",
+        config.computed_stats.inventory_size
+    ));
+    ui.label(format!(
+        "Engine: Fw{}|Acc{}|Rot{}|RotAcc{}",
+        config.computed_stats.engine.max_speed,
+        config.computed_stats.engine.acceleration,
+        config.computed_stats.engine.max_angular_speed,
+        config.computed_stats.engine.angular_acceleration,
+    ));
+
+    if let Some(ore_miner) = config.computed_stats.asteroid_mining_amount {
+        ui.label(format!("Ore Mining Strength: {}", ore_miner));
+    }
+    if let Some(gas_harvester) = config.computed_stats.gas_harvesting_amount {
+        ui.label(format!("Gas Harvesting Strength: {}", gas_harvester));
+    }
+}
+
+fn draw_self_destruct_button(
+    ui: &mut Ui,
+    ship: PersistentShipId,
+    player_commands: &mut PlayerCommandWriter,
+) {
+    ui.separator();
+    // The button is inside a menu, so nobody will press it by accident.
+    ui.menu_button("Self-Destruct", |ui| {
+        if ui.button("Destroy this ship and its cargo").clicked() {
+            player_commands.send(PlayerCommand::DestroyShip { ship });
+        }
+    });
+}

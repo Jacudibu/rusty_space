@@ -1,83 +1,14 @@
-use crate::gui::create_scroll_area;
-use bevy::prelude::{App, IntoScheduleConfigs, Plugin, ResMut, in_state};
-use bevy_egui::egui::{Align2, Color32, Ui};
-use bevy_egui::{EguiContexts, EguiPrimaryContextPass, egui};
+use bevy_egui::egui::{self, Color32, Ui};
 use common::commands::BuildOrderChange;
 use common::components::StationExtensions;
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
-use common::constants::BevyResult;
 use common::stock_planner::StockPlanner;
 use economy::StockUsage;
-use game_data::{ConstructableModuleId, ConstructableModules, ItemManifest};
-use player_input::{ConstructionMode, PlannedStation};
+use game_data::{ConstructableModuleId, ConstructableModules};
 use std::ops::Not;
 
 const WARNING_COLOR: Color32 = Color32::ORANGE;
-
-/// Provides a UI to choose the modules of new stations.
-pub struct StationPlannerPlugin;
-impl Plugin for StationPlannerPlugin {
-    fn build(&self, app: &mut App) {
-        app.add_systems(
-            EguiPrimaryContextPass,
-            draw_station_planner.run_if(in_state(ConstructionMode::On)),
-        );
-    }
-}
-
-fn draw_station_planner(
-    mut context: EguiContexts,
-    mut planned_station: ResMut<PlannedStation>,
-    modules: ConstructableModules,
-    stock_planner: StockPlanner,
-) -> BevyResult {
-    egui::Window::new("Station Planner")
-        .anchor(Align2::RIGHT_CENTER, egui::Vec2::ZERO)
-        .title_bar(false)
-        .collapsible(false)
-        .resizable(false)
-        .show(context.ctx_mut()?, |ui| {
-            create_scroll_area(ui).show(ui, |ui| {
-                ui.heading("New Station");
-                ui.horizontal(|ui| {
-                    ui.label("Name");
-                    ui.text_edit_singleline(&mut planned_station.entered_name);
-                });
-
-                if let Some(change) =
-                    draw_build_order_editor(ui, &modules, &planned_station.build_order, 0)
-                {
-                    change.apply(&mut planned_station.build_order, 0);
-                }
-
-                if planned_station.build_order.is_empty() {
-                    ui.label("Add at least one module to place this station.");
-                    return;
-                }
-
-                draw_required_materials(
-                    ui,
-                    &modules,
-                    &stock_planner.items,
-                    &planned_station.build_order,
-                );
-                draw_expected_result(
-                    ui,
-                    &stock_planner,
-                    &modules,
-                    None,
-                    None,
-                    &StationExtensions::default(),
-                    &planned_station.build_order,
-                );
-                ui.separator();
-                ui.label("Click on the map to place it, press V to cancel.");
-            });
-        });
-
-    Ok(())
-}
 
 /// Lists all the modules which are going to be built, and those which could be added.
 ///
@@ -123,18 +54,6 @@ pub fn draw_build_order_editor(
     }
 
     result
-}
-
-fn draw_required_materials(
-    ui: &mut Ui,
-    modules: &ConstructableModules,
-    items: &ItemManifest,
-    build_order: &[ConstructableModuleId],
-) {
-    ui.strong("Required Materials");
-    for (item, amount) in modules.required_materials(build_order) {
-        ui.label(format!("{amount} x {}", items[item].name));
-    }
 }
 
 /// Describes what the station is going to be capable of once all planned modules have been built.

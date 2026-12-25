@@ -1,0 +1,115 @@
+use crate::icons::UiIcons;
+use bevy::platform::collections::HashMap;
+use bevy::prelude::{Query, Res, With};
+use bevy_egui::egui::Align2;
+use bevy_egui::{EguiContexts, egui};
+use common::components::SelectableEntity;
+use common::constants::BevyResult;
+use common::session_data::ShipConfigId;
+use game_data::{AsteroidDataId, AsteroidManifest};
+use player_input::EntityIsSelected;
+
+struct SelectableCount {
+    pub asteroids: HashMap<AsteroidDataId, u32>,
+    pub gates: u32,
+    pub stations: u32,
+    pub ships: HashMap<ShipConfigId, u32>,
+    pub planets: u32,
+    pub stars: u32,
+}
+
+impl SelectableCount {
+    // TODO: manifest argument results should just be cached somewhere
+    pub fn new(asteroid_manifest: &AsteroidManifest, icons: &UiIcons) -> Self {
+        Self {
+            asteroids: asteroid_manifest.iter().map(|(id, _)| (*id, 0)).collect(),
+            gates: 0,
+            ships: icons.ships.keys().map(|id| (*id, 0)).collect(),
+            stations: 0,
+            planets: 0,
+            stars: 0,
+        }
+    }
+
+    pub fn total(&self) -> u32 {
+        self.stations
+            + self.ships.values().sum::<u32>()
+            + self.gates
+            + self.asteroids.values().sum::<u32>()
+            + self.stars
+            + self.planets
+    }
+
+    pub fn add(mut self, selectable_entity: &SelectableEntity) -> Self {
+        match selectable_entity {
+            SelectableEntity::Asteroid(id) => *self.asteroids.get_mut(id).unwrap() += 1,
+            SelectableEntity::Gate => self.gates += 1,
+            SelectableEntity::Celestial => self.planets += 1,
+            SelectableEntity::Ship(id) => *self.ships.get_mut(id).unwrap() += 1,
+            SelectableEntity::Star => self.stars += 1,
+            SelectableEntity::Station => self.stations += 1,
+        }
+        self
+    }
+}
+
+/// Displays how many entities of every kind are selected.
+pub fn draw_selection_counts(
+    mut context: EguiContexts,
+    images: Res<UiIcons>,
+    selected: Query<&SelectableEntity, With<EntityIsSelected>>,
+    asteroid_manifest: Res<AsteroidManifest>,
+) -> BevyResult {
+    let counts = selected.iter().fold(
+        SelectableCount::new(&asteroid_manifest, &images),
+        |acc, x| acc.add(x),
+    );
+
+    if counts.total() == 0 {
+        return Ok(());
+    }
+
+    egui::Window::new("Selection Icons and Counts")
+        .anchor(Align2::CENTER_BOTTOM, egui::Vec2::ZERO)
+        .title_bar(false)
+        .collapsible(false)
+        .resizable(false)
+        .show(context.ctx_mut()?, |ui| {
+            ui.horizontal(|ui| {
+                if counts.stations > 0 {
+                    ui.image(images.station);
+                    ui.label(format!("x {}", counts.stations));
+                }
+                if counts.planets > 0 {
+                    ui.image(images.planet);
+                    ui.label(format!("x {}", counts.planets));
+                }
+                if counts.stars > 0 {
+                    ui.image(images.star);
+                    ui.label(format!("x {}", counts.stars));
+                }
+                if counts.gates > 0 {
+                    ui.image(images.gate);
+                    ui.label(format!("x {}", counts.gates));
+                }
+                for (id, count) in &counts.ships {
+                    if count == &0 {
+                        continue;
+                    }
+
+                    ui.image(images.ships[id]);
+                    ui.label(format!("x {}", count));
+                }
+                for (id, count) in &counts.asteroids {
+                    if count == &0 {
+                        continue;
+                    }
+
+                    ui.image(images.asteroids[id]);
+                    ui.label(format!("x {}", count));
+                }
+            });
+        });
+
+    Ok(())
+}
