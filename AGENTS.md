@@ -1,0 +1,112 @@
+# Rusty Space, for coding agents
+
+An economy-focused 2D space sandbox in Rust and Bevy 0.20. Ships and stations run a simulated economy at 10 ticks per second. Multiplayer is planned, so the simulation has to stay deterministic. The simulation knows nothing about graphics, and players can only change it through commands.
+
+## Commands
+
+- Rust 1.97.1 or newer: `rustup update stable`
+- Linux packages: `pkg-config libwayland-dev libxkbcommon-dev libasound2-dev libudev-dev`, and `libxkbcommon-x11-0` to run the game on X11
+- `cargo run` starts a small test universe, `cargo run -- --help` lists its settings
+- While you are working: `cargo test -p <crate>`. The slow ones are `simulation` (economy.rs), `universe_saver` and the main crate. `cargo nextest run` takes about half the time, if it's installed.
+- Before you are done, all of these have to pass, just like in CI:
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --no-deps --all-targets --locked -- -D warnings
+cargo test --workspace --locked -- --include-ignored
+```
+
+## Where things are
+
+Every crate has a README. Read it before you change something in there.
+
+| Path | Content |
+|---|---|
+| `assets/data/*.ron` | Items, recipes, modules, ships, asteroids |
+| `crates/game_data` | Loads and validates that data |
+| `crates/economy` | Inventories, prices, trade orders |
+| `crates/common` | Components, persistent ids, simulation time, tasks, commands and events, order of a tick |
+| `crates/pathfinding` | Ways between sectors (`find_path`), estimated distances (`Distances`) |
+| `crates/ship_ai` | Behaviors (what does a ship want), tasks (how does it do that), trade decisions |
+| `crates/simulation` | Production, construction, asteroids, physics |
+| `crates/entity_spawners` | Creates ships, stations and so on |
+| `crates/persistence` | Format of save files |
+| `crates/universe_saver`, `crates/universe_loader` | Universe to save data, and back |
+| `crates/universe_builder` | Creates universes in code, used by the test universe and by tests |
+| `crates/player_commands` | `PlayerCommand`: everything a player can do to the universe |
+| `crates/player_input` | Camera, selection, right clicks |
+| `crates/graphics` | Sprites, SVG files, colors, interpolation. Only reads the simulation |
+| `crates/test_utils` | `TestApp` and helpers for tests |
+| `src` | UI, gizmos, placing stations, command line |
+| `assets/sprites` | SVG files, see the README in there |
+
+Files in `docs/design` and `docs/technical/asset_structure.md` describe ideas, not the current state. If they disagree with the code, the code is right.
+
+## Rules of the simulation
+
+1. Everything that changes the universe runs in `FixedUpdate`, inside one of the `SimulationSystems` sets (`common/src/system_sets.rs`). Physics run in `FixedPostUpdate`. `Update` is only for input, drawing and loading.
+2. Use `SimulationTime` to remember when something is going to happen. `Time` is only meant for the length of the current tick, for example to move something. Never use the system clock.
+3. The same save has to lead to the same universe on every machine (`docs/technical/networking.md`):
+   - Whenever the order has an effect, sort by something that's part of the save, usually the persistent id. Never by `Entity`, and never rely on the order of a query or a hash map.
+   - In `par_iter_mut`, only change the entity itself. Collect everything else with `ParallelTaskResults`.
+   - New ids come from the `NextPersistentIds` resource. The static `next()` functions are only for building a new universe.
+   - Use `bevy::math::ops` for functions like `sin` or `powf`. The ones of `f32` depend on the operating system, and clippy rejects them.
+   - Random numbers need a seed that comes from the universe.
+4. An `Entity` is only valid in this process. Whatever is saved or sent uses persistent ids (`PersistentShipId` and so on). Whoever spawns or despawns something also updates its id map (`ShipIdMap` and so on).
+5. `SimulationTransform` is the real position, in global coordinates. `Transform` is only for drawing, and lags behind on purpose.
+6. `InSector<Ship>` tells where a ship is. Insert a new one to move it, Bevy keeps `SectorContents<Ship>` up to date. The same goes for stations, gates, asteroids and celestials.
+7. A ship isn't in any sector while it is inside a gate, so `InSector` can be missing.
+8. Simulation crates must not depend on `graphics`, `player_input` or `bevy_egui`.
+
+## Commands and events
+
+- `...Command`: somebody wants something. `...Event`: something has happened. This is about the meaning, not about the mechanism in Bevy.
+- Input and UI only change the universe with `PlayerCommandWriter`. A new action is a new variant of `PlayerCommand`. `execution.rs` checks who owns the target, and that check needs a test.
+- Commands are executed in the order in which they were sent.
+
+## Economy
+
+- An inventory keeps track of what's there (`current`), what's promised to buyers (`planned_selling`) and what's on its way (`planned_incoming`).
+- Every trade is reserved for both partners when it's planned, and has to be completed or cancelled for both of them.
+- Production doesn't reserve anything. It takes what isn't promised to somebody else.
+- After changing the inventory of a station, send `InventoryForProductionChangedEvent`, or its production may never start again.
+- After changing the modules of a station, send `StationModulesChangedEvent`.
+- Ships compare targets by profit per travel time (`Income`), and take into account who is already on the way (`Assignments`).
+- Stations with `AutomaticTradeOrders` derive their orders from their modules. Orders that were set by hand must not be overwritten.
+
+## Adding a ship task
+
+1. Struct in `common/src/types/ship_tasks.rs`, variant in `common/src/components/task_kind.rs`
+2. `TaskLifecycle` in `ship_ai/src/tasks/`. Don't forget `create_tasks` if the task can be requested with a command, nothing reminds you of it.
+3. Follow the compiler: save data in `persistence`, conversions in `universe_saver/src/snapshot.rs` and `universe_loader/src/tasks.rs`, gizmo, UI text and icon
+4. `add_all_event_writers_for_tests` in `test_utils`
+5. Add it to `universe_saver/tests/round_trip.rs`, and increase `SAVE_FILE_VERSION`
+6. Tests: the normal case, cancelled while active, cancelled in the queue, target destroyed, not enough goods or space
+
+`on_cancelled` has to return everything the task has reserved, for both partners.
+
+## Adding graphics
+
+Spawn the entity without a sprite. A system in `graphics` looks for `Added<YourComponent>` and attaches it. One unit in an SVG file is one unit in a sector, and sprites always need a `custom_size`.
+
+## Changing what's saved
+
+1. Can it be calculated from something else? Then don't save it.
+2. `persistence/src/data/v1.rs`, `universe_saver/src/snapshot.rs`, `universe_loader`
+3. Increase `SAVE_FILE_VERSION`. There are no migrations, old files are rejected.
+4. Extend `round_trip.rs`
+
+## Tests
+
+- Start with `TestApp` and the helpers in `test_utils::helpers`: `find_by_name`, `command`, `give`, `run_ticks`, `run_until`, `stored`, `is_idle`.
+- `with_one_tick_per_update()` makes one `app.update()` one tick.
+- `copies_of_a_universe_stay_the_same` in `round_trip.rs` finds differences between two copies of a save. Add new features to its universes.
+- Test what a player would notice, not which function was called.
+- Values from data files can be wrong. Return an error that names the file and the id, don't `unwrap`.
+- Old save files don't have to work until the game data has settled.
+
+## Don't
+
+- Don't add build profiles to `Cargo.toml`.
+- Don't put rules into the UI. It may hide a button, but the check belongs where the command is executed.
+- Don't implement something from `docs/design` that says TODO or has open questions. Ask first.
