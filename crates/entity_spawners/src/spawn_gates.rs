@@ -1,13 +1,15 @@
+use crate::orbit::create_orbit;
 use bevy::prelude::{Bundle, Commands, Name, Query};
 use common::components::{
-    ConstantOrbit, Gate, GateConnection, InSector, MovingGateConnection, Sector,
-    SectorWithCelestials, SelectableEntity, SimulationScale,
+    Gate, GateConnection, InSector, MovingGateConnection, Sector, SectorWithCelestials,
+    SelectableEntity, SimulationScale,
 };
+use common::simulation_time::SimulationTime;
 use common::types::entity_id_map::GateIdMap;
 use common::types::entity_wrappers::GateEntity;
 use common::types::persistent_entity_id::PersistentGateId;
-use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_position::SectorPosition;
+use persistence::data::OrbitSaveData;
 
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_gate_pair(
@@ -16,8 +18,11 @@ pub fn spawn_gate_pair(
     sectors: &Query<(&Sector, Option<&SectorWithCelestials>)>,
     from_id: PersistentGateId,
     from_pos: SectorPosition,
+    from_orbit: Option<OrbitSaveData>,
     to_id: PersistentGateId,
     to_pos: SectorPosition,
+    to_orbit: Option<OrbitSaveData>,
+    simulation_time: &SimulationTime,
 ) {
     let [(from_sector, from_celestial), (to_sector, to_celestial)] = sectors
         .get_many([from_pos.sector.into(), to_pos.sector.into()])
@@ -51,15 +56,16 @@ pub fn spawn_gate_pair(
         from_sector,
     ));
 
-    for (gate, position, celestial) in [
-        (from_gate, from_pos, from_celestial),
-        (to_gate, to_pos, to_celestial),
+    for (gate, position, orbit, celestial) in [
+        (from_gate, from_pos, from_orbit, from_celestial),
+        (to_gate, to_pos, to_orbit, to_celestial),
     ] {
         if let Some(celestial) = celestial {
-            let polar_coordinates = PolarCoordinates::from_cartesian(&position.local_position);
-            commands.entity(gate.into()).insert(ConstantOrbit::new(
-                polar_coordinates,
+            commands.entity(gate.into()).insert(create_orbit(
+                orbit,
+                position.local_position,
                 &celestial.center_mass,
+                simulation_time,
             ));
         }
     }

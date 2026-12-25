@@ -10,6 +10,7 @@ use bevy::prelude::{
 use common::commands::InsertTaskIntoQueueCommand;
 use common::commands::{ChangeBuildOrderCommand, DestroyShipCommand};
 use common::components::{Owner, SectorWithCelestials};
+use common::simulation_time::SimulationTime;
 use common::states::SimulationState;
 use common::stock_planner::StockPlanner;
 use common::types::entity_id_map::{
@@ -177,6 +178,7 @@ pub(crate) struct StationSpawner<'w, 's> {
     next_ids: ResMut<'w, NextPersistentIds>,
     modules: ConstructableModules<'w>,
     stock_planner: StockPlanner<'w>,
+    simulation_time: Res<'w, SimulationTime>,
 }
 
 /// Everyone is allowed to build new stations, as long as there's enough space for them.
@@ -242,6 +244,7 @@ pub(crate) fn place_construction_sites(
             &mut spawner.construction_site_ids,
             &spawner.stock_planner,
             &spawner.modules,
+            &spawner.simulation_time,
             station,
         );
     }
@@ -279,20 +282,25 @@ mod test {
     use common::components::{ConstructionSite, Ship, Station};
     use common::constants;
     use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
+    use common::types::celestial_mass::{CelestialMass, SolarMass};
     use common::types::entity_id_map::ShipIdMap;
     use common::types::local_hex_position::LocalHexPosition;
     use common::types::persistent_entity_id::ComponentWithPersistentId;
     use game_data::{ConstructableModuleId, SILICA_PRODUCTION_MODULE_ID};
     use hexx::Hex;
-    use persistence::data::{ShipBehaviorSaveData, TaskSaveData};
+    use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData, TaskSaveData};
     use rstest::rstest;
     use ship_ai::ShipAiPlugin;
     use simulation::plugin::SimulationPlugin;
     use test_utils::helpers::*;
     use test_utils::test_app::TestApp;
+    use universe_builder::celestial_builder::SectorCelestialBuilder;
 
     const MODULE: ConstructableModuleId =
         ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_ID);
+
+    /// There's a star in its center.
+    const STAR_SECTOR: Hex = Hex::new(0, 1);
 
     /// There's a ship and a station, both of which belong to the same player.
     struct TestUniverse {
@@ -311,6 +319,10 @@ mod test {
                 });
             universe.sectors.add(LEFT_SECTOR);
             universe.sectors.add(RIGHT_SECTOR);
+            universe.sectors.add(STAR_SECTOR).with_celestial(
+                SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
+                    .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0))),
+            );
 
             let owner = PersistentFactionId::next();
             universe
@@ -447,6 +459,23 @@ mod test {
         let owner = get::<Owner>(&universe.app, station);
         assert_eq!(faction, owner.faction_id);
         assert_eq!((2, 1), universe.stations_and_modules());
+    }
+
+    #[test]
+    fn new_stations_start_to_orbit_from_where_they_have_been_placed() {
+        let mut universe = TestUniverse::new();
+        run_ticks(&mut universe.app, 1000);
+        let start = LocalHexPosition::new(STAR_SECTOR, Vec2::new(0.0, 300.0));
+        universe.execute(universe.owner, place_construction_site(start.clone()));
+
+        let app = &mut universe.app;
+        let station = find_by_name(app, "New Station");
+        let position = |app: &App| position_of(app, station).local_position;
+        assert!(position(app).distance(start.local_position) < 0.1);
+
+        run_ticks(app, 1000);
+        assert!(position(app).distance(start.local_position) > 10.0);
+        assert!((position(app).length() - 300.0).abs() < 0.1);
     }
 
     #[rstest]

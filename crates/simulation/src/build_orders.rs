@@ -3,7 +3,7 @@ use bevy::prelude::{
     Commands, MessageReader, MessageWriter, Name, Query, Res, ResMut, Without, error,
 };
 use common::commands::{BuildOrderChange, ChangeBuildOrderCommand};
-use common::components::{ConstructionSite, SectorWithCelestials, Station};
+use common::components::{ConstantOrbit, ConstructionSite, Station};
 use common::events::InventoryForProductionChangedEvent;
 use common::types::entity_id_map::ConstructionSiteIdMap;
 use common::types::entity_wrappers::StationEntity;
@@ -21,14 +21,19 @@ pub fn change_build_orders(
     mut commands: Commands,
     mut messages: MessageReader<ChangeBuildOrderCommand>,
     mut stations: Query<
-        (&mut Station, &mut Inventory, &Name, &SectorPosition),
+        (
+            &mut Station,
+            &mut Inventory,
+            &Name,
+            &SectorPosition,
+            Option<&ConstantOrbit>,
+        ),
         Without<ConstructionSite>,
     >,
     mut construction_sites: Query<
         (&mut ConstructionSite, &mut BuyOrders, &Inventory),
         Without<Station>,
     >,
-    sectors_with_celestials: Query<&SectorWithCelestials>,
     mut construction_site_id_map: ResMut<ConstructionSiteIdMap>,
     mut next_ids: ResMut<NextPersistentIds>,
     mut inventory_update_writer: MessageWriter<InventoryForProductionChangedEvent>,
@@ -36,7 +41,7 @@ pub fn change_build_orders(
     items: Res<ItemManifest>,
 ) {
     for (station_entity, changes) in group_by_station(messages.read()) {
-        let Ok((mut station, mut station_inventory, name, position)) =
+        let Ok((mut station, mut station_inventory, name, position, orbit)) =
             stations.get_mut(station_entity.into())
         else {
             error!("Unable to change the build order of {station_entity:?}, it's not a station!");
@@ -52,14 +57,13 @@ pub fn change_build_orders(
                 continue;
             }
 
-            let celestials = sectors_with_celestials.get(position.sector.into()).ok();
             station.construction_site = Some(spawn_construction_site(
                 &mut commands,
                 &mut construction_site_id_map,
                 name,
                 *position,
                 station_entity,
-                celestials.map(|x| &x.center_mass),
+                orbit.copied(),
                 ConstructionSiteSpawnData::new(
                     next_ids.construction_site(),
                     build_order,

@@ -9,6 +9,7 @@ use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard, ShipyardModule};
 use common::components::{Sector, SectorWithCelestials, SimulationScale, StationExtensions};
 use common::session_data::ShipConfigurationManifest;
+use common::simulation_time::SimulationTime;
 use common::stock_planner::StockPlanner;
 use common::types::auto_mine_state::AutoMineState;
 use common::types::behavior_builder::BehaviorBuilder;
@@ -36,6 +37,7 @@ pub(crate) struct SpawnAllSectorArgs<'w, 's> {
     commands: Commands<'w, 's>,
     map_layout: Res<'w, MapLayout>,
     asteroid_manifest: Res<'w, AsteroidManifest>,
+    simulation_time: Res<'w, SimulationTime>,
     sector_id_map: ResMut<'w, SectorIdMap>,
     asteroid_id_map: ResMut<'w, AsteroidIdMap>,
     planet_id_map: ResMut<'w, CelestialIdMap>,
@@ -65,6 +67,7 @@ pub(crate) fn spawn_all_sectors(
         &mut args.planet_id_map,
         &args.asteroid_manifest,
         next.owner,
+        &args.simulation_time,
     );
     args.sector_id_map.insert(coordinate, entity);
 
@@ -79,6 +82,7 @@ pub(crate) fn spawn_all_sectors(
 pub(crate) struct SpawnAllGatesArgs<'w, 's> {
     commands: Commands<'w, 's>,
     sectors: Query<'w, 's, (&'static Sector, Option<&'static SectorWithCelestials>)>,
+    simulation_time: Res<'w, SimulationTime>,
 
     sector_id_map: ResMut<'w, SectorIdMap>,
     gate_id_map: ResMut<'w, GateIdMap>,
@@ -102,8 +106,11 @@ pub(crate) fn spawn_all_gates(
         &args.sectors,
         next.from_id,
         next.from_position.to_sector_position(&args.sector_id_map),
+        next.from_orbit,
         next.to_id,
         next.to_position.to_sector_position(&args.sector_id_map),
+        next.to_orbit,
+        &args.simulation_time,
     )
 }
 
@@ -114,6 +121,7 @@ pub(crate) struct SpawnAllStationsArgs<'w, 's> {
     sector_id_map: Res<'w, SectorIdMap>,
     stock_planner: StockPlanner<'w>,
     constructable_modules: ConstructableModules<'w>,
+    simulation_time: Res<'w, SimulationTime>,
 
     station_id_map: ResMut<'w, StationIdMap>,
     construction_site_id_map: ResMut<'w, ConstructionSiteIdMap>,
@@ -175,6 +183,7 @@ pub(crate) fn spawn_all_stations(
             sector: *sector_entity,
             local_position: next.position.local_position,
         },
+        orbit: next.orbit,
         extensions: StationExtensions {
             storage_modules: next.storage_modules.into_iter().collect(),
             docking_modules: next.docking_modules.into_iter().collect(),
@@ -213,6 +222,7 @@ pub(crate) fn spawn_all_stations(
         &mut args.construction_site_id_map,
         &args.stock_planner,
         &args.constructable_modules,
+        &args.simulation_time,
         next,
     );
 }

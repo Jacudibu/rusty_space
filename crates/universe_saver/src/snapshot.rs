@@ -107,24 +107,25 @@ impl<'a, 'w> Targets<'a, 'w> {
 #[derive(SystemParam)]
 struct Positions<'w, 's> {
     sectors: Query<'w, 's, &'static Sector>,
-    entities: Query<'w, 's, (&'static SectorPosition, Option<&'static ConstantOrbit>)>,
+    positions: Query<'w, 's, &'static SectorPosition>,
+    orbits: Query<'w, 's, &'static ConstantOrbit>,
 }
 
 impl Positions<'_, '_> {
     fn get(&self, entity: impl Into<Entity>) -> LocalHexPosition {
-        let (position, orbit) = self
-            .entities
+        let position = self
+            .positions
             .get(entity.into())
             .expect("Everything should have a position");
+        self.convert(position)
+    }
 
-        match orbit {
-            // The position is only an approximation of this.
-            Some(orbit) => LocalHexPosition::new(
-                self.coordinate(position.sector),
-                orbit.polar_coordinates.to_cartesian(),
-            ),
-            None => self.convert(position),
-        }
+    /// Not everything has something to orbit around.
+    fn orbit(&self, entity: impl Into<Entity>) -> Option<OrbitSaveData> {
+        self.orbits.get(entity.into()).ok().map(|x| OrbitSaveData {
+            radius: x.radius(),
+            start_angle: x.start_angle(),
+        })
     }
 
     fn convert(&self, position: &SectorPosition) -> LocalHexPosition {
@@ -323,6 +324,7 @@ impl SectorParams<'_, '_> {
                     name: name.to_string(),
                     mass: celestial.mass,
                     local_position: positions.get(entity).local_position,
+                    orbit: positions.orbit(entity),
                     interaction_queue: queue.map_or(Default::default(), |x| {
                         InteractionQueueSaveData {
                             currently_interacting: x.currently_interacting(),
@@ -347,8 +349,10 @@ impl SectorParams<'_, '_> {
             .map(|connection| GatePairSaveData {
                 from_id: self.gate_id(connection.from),
                 from_position: positions.get(connection.from),
+                from_orbit: positions.orbit(connection.from),
                 to_id: self.gate_id(connection.to),
                 to_position: positions.get(connection.to),
+                to_orbit: positions.orbit(connection.to),
             })
             .collect();
         result.sort_by_key(|x| x.from_id);
@@ -428,6 +432,7 @@ impl StationParams<'_, '_> {
                     name: name.to_string(),
                     owner: owner.faction_id,
                     position: positions.get(entity),
+                    orbit: positions.orbit(entity),
                     inventory: Some(collect_inventory(inventory)),
                     docking_bay: docking_bay
                         .map(|x| collect_docking_bay(x, ids))

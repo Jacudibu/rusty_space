@@ -75,43 +75,17 @@ fn wait_for_loaded_universe(app: &mut App) -> UniverseSaveData {
         .0
 }
 
-/// Everything that orbits a star is saved with its position instead of its angle, which isn't perfectly accurate.
+/// Not even the last digit of a number may change.
 fn assert_equal(expected: UniverseSaveData, actual: UniverseSaveData, context: &str) {
-    assert_equal_within_tolerance(0.001, expected, actual, context);
-}
-
-fn assert_equal_within_tolerance(
-    tolerance: f64,
-    expected: UniverseSaveData,
-    actual: UniverseSaveData,
-    context: &str,
-) {
     let to_text =
         |x| ron::ser::to_string_pretty(x, ron::ser::PrettyConfig::default().struct_names(true));
     let expected = to_text(&expected).unwrap();
     let actual = to_text(&actual).unwrap();
 
-    let is_equal = |a: &str, b: &str| {
-        let separators = |x: char| "(),[]{}: ".contains(x);
-        let mut a = a.split(separators);
-        let mut b = b.split(separators);
-        loop {
-            match (a.next(), b.next()) {
-                (None, None) => return true,
-                (Some(a), Some(b)) if a == b => {}
-                (Some(a), Some(b)) => match (a.parse::<f64>(), b.parse::<f64>()) {
-                    (Ok(a), Ok(b)) if (a - b).abs() < tolerance => {}
-                    _ => return false,
-                },
-                _ => return false,
-            }
-        }
-    };
-
     let expected: Vec<_> = expected.lines().collect();
     let actual: Vec<_> = actual.lines().collect();
     for (i, (a, b)) in expected.iter().zip(&actual).enumerate() {
-        if !is_equal(a, b) {
+        if a != b {
             let start = i.saturating_sub(25);
             panic!(
                 "Difference in line {i} ({context})!\nExpected:\n{}\n\nActual:\n{}",
@@ -525,32 +499,24 @@ fn shuffle_query_order(world: &mut World) {
 ///
 /// That includes whoever has created the save file, and just keeps on playing.
 #[rstest]
-// Orbits lose some accuracy whilst they are being saved, so everyone needs to load the same file.
-#[case::busy(create_busy_universe, true)]
-#[case::symmetric(create_symmetric_universe, false)]
-fn copies_of_a_universe_stay_the_same(
-    #[case] create_universe: fn() -> App,
-    #[case] has_orbits: bool,
-) {
+#[case::busy(create_busy_universe)]
+#[case::symmetric(create_symmetric_universe)]
+fn copies_of_a_universe_stay_the_same(#[case] create_universe: fn() -> App) {
     let mut original = create_universe();
     run_ticks(&mut original, 100);
     let snapshot = create_snapshot(original.world_mut());
 
     let mut copy = create_busy_universe();
     shuffle_unused_entities(copy.world_mut());
-    load(&mut copy, snapshot.clone());
+    load(&mut copy, snapshot);
     shuffle_query_order(copy.world_mut());
 
-    if has_orbits {
-        load(&mut original, snapshot);
-    } else {
-        // The first tick happens right after loading
-        run_ticks(&mut original, 1);
-    }
+    // The first tick happens right after loading
+    run_ticks(&mut original, 1);
 
     for i in 0..=30 {
         let [first, second] = [&mut original, &mut copy].map(|x| create_snapshot(x.world_mut()));
-        assert_equal_within_tolerance(0.0, first, second, &format!("tick {}", i * 50));
+        assert_equal(first, second, &format!("tick {}", i * 50));
         run_ticks(&mut original, 50);
         run_ticks(&mut copy, 50);
     }

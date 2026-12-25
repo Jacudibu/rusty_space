@@ -1,19 +1,17 @@
-use bevy::prelude::{Fixed, Query, Res, Time};
+use bevy::prelude::{Query, Res};
 use common::components::ConstantOrbit;
+use common::simulation_time::SimulationTime;
 use common::types::precomputed_orbit_directions::PrecomputedOrbitDirections;
 use common::types::sector_position::SectorPosition;
 
 pub fn orbit_system(
-    time: Res<Time<Fixed>>,
+    time: Res<SimulationTime>,
     orbit_directions: Res<PrecomputedOrbitDirections>,
-    mut orbits: Query<(&mut ConstantOrbit, &mut SectorPosition)>,
+    mut orbits: Query<(&ConstantOrbit, &mut SectorPosition)>,
 ) {
-    let delta = time.delta_secs();
-
-    orbits.par_iter_mut().for_each(|(mut orbit, mut position)| {
-        orbit.advance(delta);
+    orbits.par_iter_mut().for_each(|(orbit, mut position)| {
         position.local_position =
-            orbit_directions.convert_polar_to_local_cartesian(&orbit.polar_coordinates);
+            orbit_directions.local_position(orbit.radius(), orbit.angle_at(&time));
     })
 }
 

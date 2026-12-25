@@ -1,3 +1,4 @@
+mod orbit;
 pub mod spawn_asteroid;
 mod spawn_celestial;
 pub mod spawn_gates;

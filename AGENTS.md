@@ -45,7 +45,7 @@ Files in `docs/design` and `docs/technical/asset_structure.md` describe ideas, n
 ## Rules of the simulation
 
 1. Everything that changes the universe runs in `FixedUpdate`, inside one of the `SimulationSystems` sets (`common/src/system_sets.rs`). Physics run in `FixedPostUpdate`. `Update` is only for input, drawing and loading.
-2. Use `SimulationTime` to remember when something is going to happen. `Time` is only meant for the length of the current tick, for example to move something. Never use the system clock.
+2. Use `SimulationTime` to remember when something is going to happen. `Time` is only meant for the length of the current tick, for example to move something. Never use the system clock. If something moves on a fixed path, calculate where it is from the `SimulationTime`, like `ConstantOrbit` does. Adding a tiny step in every tick loses precision.
 3. The same save has to lead to the same universe on every machine (`docs/technical/networking.md`):
    - Whenever the order has an effect, sort by something that's part of the save, usually the persistent id. Never by `Entity`, and never rely on the order of a query or a hash map.
    - In `par_iter_mut`, only change the entity itself. Collect everything else with `ParallelTaskResults`.

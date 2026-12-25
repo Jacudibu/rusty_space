@@ -1,12 +1,13 @@
+use crate::orbit::create_orbit;
 use bevy::prelude::{Commands, Name};
 use common::components::celestials::{Celestial, GasGiant, Planet, Star};
 use common::components::interaction_queue::InteractionQueue;
-use common::components::{ConstantOrbit, InSector, SelectableEntity, SimulationScale};
+use common::components::{InSector, SelectableEntity, SimulationScale};
 use common::constants;
+use common::simulation_time::SimulationTime;
 use common::types::celestial_mass::CelestialMass;
 use common::types::entity_id_map::CelestialIdMap;
 use common::types::entity_wrappers::{CelestialEntity, SectorEntity};
-use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_position::SectorPosition;
 use persistence::data::{CelestialKindSaveData, IndividualSectorCelestialSaveData};
 
@@ -17,6 +18,7 @@ pub fn spawn_celestial(
     celestial_data: &IndividualSectorCelestialSaveData,
     sector: SectorEntity,
     orbit_mass: Option<CelestialMass>,
+    simulation_time: &SimulationTime,
 ) {
     let entity = commands
         .spawn((
@@ -34,11 +36,12 @@ pub fn spawn_celestial(
     if let Some(orbit_mass) = orbit_mass {
         // Prevent the center object from receiving unnecessary orbit logic
         if celestial_data.local_position.length_squared() > 5.0 {
-            let polar_coordinates =
-                PolarCoordinates::from_cartesian(&celestial_data.local_position);
-            commands
-                .entity(entity)
-                .insert(ConstantOrbit::new(polar_coordinates, &orbit_mass));
+            commands.entity(entity).insert(create_orbit(
+                celestial_data.orbit,
+                celestial_data.local_position,
+                &orbit_mass,
+                simulation_time,
+            ));
         }
     }
 

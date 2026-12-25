@@ -72,8 +72,20 @@ impl<T> Default for SaveDataCollection<T> {
 pub struct GatePairSaveData {
     pub from_id: PersistentGateId,
     pub from_position: LocalHexPosition,
+    pub from_orbit: Option<OrbitSaveData>,
     pub to_id: PersistentGateId,
     pub to_position: LocalHexPosition,
+    pub to_orbit: Option<OrbitSaveData>,
+}
+
+/// Everything inside a sector with a star or a planet in its center orbits around it.
+///
+/// If there is no such data, the orbit starts at the current position. That's the case for everything in new universes.
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]
+pub struct OrbitSaveData {
+    pub radius: f32,
+    /// The angle when the simulation started, in degrees. That way it never changes.
+    pub start_angle: f64,
 }
 
 /// The planned trades aren't part of this, as they are derived from the tasks of all ships.
@@ -126,6 +138,7 @@ pub struct IndividualSectorCelestialSaveData {
     pub name: String,
     pub mass: CelestialMass,
     pub local_position: Vec2,
+    pub orbit: Option<OrbitSaveData>,
     pub interaction_queue: InteractionQueueSaveData,
 }
 
@@ -290,6 +303,8 @@ pub struct StationSaveData {
     pub name: String,
     pub owner: PersistentFactionId,
     pub position: LocalHexPosition,
+    /// Also applies to the construction site.
+    pub orbit: Option<OrbitSaveData>,
     /// If there's nothing specified, the station will be filled with some mock data.
     pub inventory: Option<InventorySaveData>,
     pub docking_bay: DockingBaySaveData,
