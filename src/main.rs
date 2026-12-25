@@ -8,7 +8,6 @@ use graphics::GraphicsPlugin;
 use settings::Settings;
 
 mod construction_site_placement;
-mod gizmos;
 mod gui;
 mod loading_window;
 mod save_menu;
@@ -68,7 +67,6 @@ fn create_app<M>(
         bevy_egui::EguiPlugin::default(),
         construction_site_placement::ConstructionSitePlacementPlugin,
         common::CommonPlugin,
-        gizmos::GizmoPlugin,
         GraphicsPlugin { asset_directory },
         gui::GUIPlugin,
         loading_window::LoadingWindowPlugin,

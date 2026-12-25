@@ -2,15 +2,20 @@
 
 use bevy::asset::{AssetApp, AssetPlugin, AssetServer, Assets};
 use bevy::color::Alpha;
+use bevy::color::palettes::css;
+use bevy::gizmos::GizmoAsset;
 use bevy::image::Image;
 use bevy::prelude::{
-    App, Children, Color, Component, Entity, Fixed, FixedUpdate, Handle, Query, Sprite, Time,
-    Transform, Vec2, ViewVisibility, Visibility, With, Without,
+    App, Children, Color, Component, Entity, Fixed, FixedUpdate, Gizmo, Handle, Query, Sprite,
+    Time, Transform, Vec2, ViewVisibility, Visibility, With, Without,
 };
 use bevy::time::TimeUpdateStrategy;
+use common::components::celestials::Planet;
+use common::components::task_kind::TaskKind;
+use common::components::task_queue::TaskQueue;
 use common::components::{
-    Asteroid, ConstructionSite, DespawningAsteroid, Faction, Gate, IsDocked, Rotation, Sector,
-    SelectableEntity, Ship, SimulationScale, Station,
+    Asteroid, ConstantOrbit, ConstructionSite, DespawningAsteroid, Faction, Gate, GateConnection,
+    IsDocked, Rotation, Sector, SelectableEntity, Ship, SimulationScale, Station,
 };
 use common::constants;
 use common::session_data::ship_configs::{
@@ -21,6 +26,7 @@ use common::types::entity_id_map::FactionIdMap;
 use common::types::entity_wrappers::{SectorEntity, TypedEntity};
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
 use common::types::sector_position::SectorPosition;
+use common::types::ship_tasks::MoveToEntity;
 use game_data::{
     ConstructableModuleId, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID,
     REFINED_METALS_PRODUCTION_MODULE_ID, SILICA_ITEM_ID,
@@ -65,6 +71,7 @@ fn create_test_app() -> (TestApp, PersistentFactionId) {
                 ..Default::default()
             });
             app.init_asset::<Image>();
+            app.init_asset::<GizmoAsset>();
             app.add_plugins(GraphicsPlugin { asset_directory });
         });
     (app, faction_id)
@@ -88,7 +95,8 @@ fn create_app_with_everything() -> App {
                 resources: Vec::new(),
             },
             Vec2::new(0.0, 100.0),
-        ));
+        ))
+        .with_owner(faction);
     app.sectors.add(RIGHT_SECTOR);
     app.gate_pairs.add(left(200.0, 0.0), right(-200.0, 0.0));
     app.stations
@@ -387,6 +395,143 @@ fn asteroids_fade_in_and_out() {
     assert!((0.4..0.7).contains(&current), "{current}");
     run_ticks(&mut app, 10);
     assert_eq!(1.0, alpha(&app, respawned));
+}
+
+#[test]
+fn sectors_are_outlined_in_the_color_of_their_owner() {
+    let mut app = create_app_with_everything();
+
+    for (coordinate, color) in [
+        (LEFT_SECTOR, FACTION_COLOR),
+        (RIGHT_SECTOR, constants::NEUTRAL_COLOR),
+    ] {
+        let sector = find_sector(&mut app, coordinate);
+        let outlines: Vec<_> = get::<Children>(&app, sector)
+            .iter()
+            .filter_map(|x| app.world().get::<Gizmo>(*x))
+            .collect();
+        assert_eq!(1, outlines.len());
+
+        let outline = app
+            .world()
+            .resource::<Assets<GizmoAsset>>()
+            .get(&outlines[0].handle)
+            .unwrap()
+            .buffer();
+        assert_eq!(vec![color.to_linear(); 12], outline.list_colors);
+        assert_eq!(12, outline.list_positions.len());
+    }
+}
+
+/// Returns the corners of all lines of the given color, in global space. Doesn't contain the outlines of sectors.
+fn drawn_points(app: &App, color: impl Into<Color>) -> Vec<Vec2> {
+    let color = color.into().to_linear();
+    let mut result = Vec::new();
+    for (_, gizmo) in app.world().resource::<Assets<GizmoAsset>>().iter() {
+        let buffer = gizmo.buffer();
+        let lines = buffer.list_positions.iter().zip(&buffer.list_colors);
+        let strips = buffer.strip_positions.iter().zip(&buffer.strip_colors);
+        result.extend(
+            lines
+                .chain(strips)
+                .filter(|(position, x)| **x == color && position.is_finite())
+                .map(|(position, _)| position.truncate()),
+        );
+    }
+    result
+}
+
+fn position_on_screen(app: &App, entity: Entity) -> Vec2 {
+    get::<Transform>(app, entity).translation.truncate()
+}
+
+fn assert_close(expected: Vec2, actual: Vec2) {
+    let distance = expected.distance(actual);
+    assert!(distance < 0.1, "{expected} != {actual}");
+}
+
+#[test]
+fn gates_are_connected_by_a_line() {
+    let mut app = create_app_with_everything();
+    let connection = single::<GateConnection>(&mut app);
+    let connection = get::<GateConnection>(&app, connection);
+    let (from, to) = (connection.from.into(), connection.to.into());
+
+    let assert_line_connects_gates = |app: &App| {
+        let line = drawn_points(app, css::GREY);
+        assert_close(position_on_screen(app, from), *line.first().unwrap());
+        assert_close(position_on_screen(app, to), *line.last().unwrap());
+    };
+    assert_line_connects_gates(&app);
+
+    // This one orbits a star, so the line has to move along.
+    let previous_position = position_on_screen(&app, from);
+    app.world_mut()
+        .get_mut::<SectorPosition>(from)
+        .unwrap()
+        .local_position = Vec2::new(0.0, 200.0);
+    run_ticks(&mut app, 3);
+    assert!(position_on_screen(&app, from).distance(previous_position) > 100.0);
+    assert_line_connects_gates(&app);
+}
+
+#[test]
+fn selected_ships_show_where_they_are_going() {
+    let mut app = create_app_with_everything();
+    let ship = find_by_name(&mut app, "Transport");
+    let station = find_by_name(&mut app, "Station");
+    let sector = sector_of(&app, ship);
+    let position = Vec2::new(-100.0, -100.0);
+    let tasks = [
+        move_to(sector, position).into(),
+        TaskKind::from(MoveToEntity {
+            target: TypedEntity::Station(station.into()),
+            stop_at_target: true,
+            desired_distance_to_target: 0.0,
+        }),
+    ];
+    app.world_mut()
+        .get_mut::<TaskQueue>(ship)
+        .unwrap()
+        .queue
+        .extend(tasks);
+    app.update();
+    assert!(drawn_points(&app, css::CORNFLOWER_BLUE).is_empty());
+
+    app.world_mut().entity_mut(ship).insert(EntityIsSelected {});
+    app.update();
+    let lines = drawn_points(&app, css::CORNFLOWER_BLUE);
+    let sector_center = get::<Sector>(&app, sector).world_pos;
+    let expected = [
+        position_on_screen(&app, ship),
+        sector_center + position,
+        sector_center + position,
+        position_on_screen(&app, station),
+    ];
+    assert_eq!(expected.len(), lines.len());
+    for (expected, actual) in expected.into_iter().zip(lines) {
+        assert_close(expected, actual);
+    }
+}
+
+#[test]
+fn selected_entities_show_their_orbit() {
+    let mut app = create_app_with_everything();
+    let planet = single::<Planet>(&mut app);
+    let radius = get::<ConstantOrbit>(&app, planet).radius();
+    let sector_center = get::<Sector>(&app, sector_of(&app, planet)).world_pos;
+    assert!(drawn_points(&app, constants::colors::ORBIT_PREVIEW_COLOR).is_empty());
+
+    app.world_mut()
+        .entity_mut(planet)
+        .insert(EntityIsSelected {});
+    app.update();
+
+    let circle = drawn_points(&app, constants::colors::ORBIT_PREVIEW_COLOR);
+    assert!(circle.len() > 32);
+    for point in circle {
+        assert!((point.distance(sector_center) - radius).abs() < 0.1);
+    }
 }
 
 #[test]

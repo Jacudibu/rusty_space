@@ -35,9 +35,9 @@ Every crate has a README. Read it before you change something in there.
 | `crates/universe_builder` | Creates universes in code, used by the test universe and by tests |
 | `crates/player_commands` | `PlayerCommand`: everything a player can do to the universe |
 | `crates/player_input` | Camera, selection, right clicks |
-| `crates/graphics` | Sprites, SVG files, colors, interpolation. Only reads the simulation |
+| `crates/graphics` | Sprites, SVG files, colors, gizmos, interpolation. Only reads the simulation |
 | `crates/test_utils` | `TestApp` and helpers for tests |
-| `src` | UI, gizmos, placing stations, command line |
+| `src` | UI, placing stations, command line |
 | `assets/sprites` | SVG files, see the README in there |
 
 Files in `docs/design` and `docs/technical/asset_structure.md` describe ideas, not the current state. If they disagree with the code, the code is right.

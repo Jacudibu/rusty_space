@@ -2,6 +2,7 @@
 
 mod asteroid_fading;
 mod faction_colors;
+mod gizmos;
 mod highlighted_corners;
 mod selection;
 mod simulation_transform;
@@ -33,6 +34,8 @@ impl Plugin for GraphicsPlugin {
         app.register_asset_loader(svg::SvgLoader);
         let sprites = SpriteHandles::load(&self.asset_directory, app.world_mut());
         app.insert_resource(sprites);
+
+        app.add_plugins(gizmos::GizmoPlugin);
 
         app.add_systems(
             FixedLast,
