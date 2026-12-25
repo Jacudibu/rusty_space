@@ -1,3 +1,4 @@
+use crate::task_creation::TaskCreationParams;
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::utility::task_result::TaskResult;
@@ -6,7 +7,6 @@ use bevy::prelude::{Entity, Query};
 use common::components::InSector;
 use common::components::ship_task::ShipTask;
 use common::constants::BevyResult;
-use common::events::task_events::InsertTaskIntoQueueCommand;
 use common::types::entity_wrappers::ShipEntity;
 use common::types::ship_tasks::MoveToSector;
 
@@ -16,7 +16,6 @@ pub struct UpdateParams<'w, 's> {
 }
 
 impl TaskLifecycle for MoveToSector {
-    type CreationParams = ();
     type StartParams = ();
     type UpdateParams = UpdateParams<'static, 'static>;
     type CompletionParams = ();
@@ -25,12 +24,8 @@ impl TaskLifecycle for MoveToSector {
     const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = true;
 
     /// This only adds the tasks required to travel through the necessary gates, but not this task itself.
-    fn create_tasks(
-        command: &InsertTaskIntoQueueCommand<Self>,
-        plan: &mut TaskPlan,
-        _params: &mut (),
-    ) -> BevyResult {
-        plan.move_to_sector(command.task_data.sector, None)
+    fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
+        plan.move_to_sector(self.sector, None)
     }
 
     /// As this task is never added to a queue by [Self::create_tasks], all we need to do is to verify that we are where we want to be.

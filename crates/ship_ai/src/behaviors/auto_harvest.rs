@@ -20,17 +20,16 @@ pub fn handle_idle_ships(
     all_gas_giants: Query<(&Celestial, &GasGiant)>,
     all_transforms: Query<&SimulationTransform>,
     mut broker: Broker,
-    mut harvest_gas_event_writer: MessageWriter<InsertTaskIntoQueueCommand<HarvestGas>>,
-    mut move_to_sector_event_writer: MessageWriter<InsertTaskIntoQueueCommand<MoveToSector>>,
+    mut task_writer: MessageWriter<InsertTaskIntoQueueCommand>,
 ) {
     let mut market = None;
 
     for mut ship in ships.take_due() {
-        let ship_inventory = broker.inventories.inventories.get(ship.entity).unwrap();
+        let ship_inventory = broker.inventories().inventories.get(ship.entity).unwrap();
         let used_space = ship_inventory.total_used_space();
         let remaining_space = ship_inventory.remaining_space_for(
             &ship.behavior.harvested_gas,
-            &broker.inventories.item_manifest,
+            &broker.inventories().item_manifest,
         );
 
         ship.behavior
@@ -60,13 +59,11 @@ pub fn handle_idle_ships(
                             (distance, celestial.id)
                         })
                     {
-                        harvest_gas_event_writer.write(InsertTaskIntoQueueCommand {
+                        task_writer.write(InsertTaskIntoQueueCommand {
                             entity: ship.entity,
+                            task: HarvestGas::new(*closest_planet, ship.behavior.harvested_gas)
+                                .into(),
                             insertion_mode: TaskInsertionMode::Append,
-                            task_data: HarvestGas::new(
-                                *closest_planet,
-                                ship.behavior.harvested_gas,
-                            ),
                         });
                         continue;
                     }
@@ -83,12 +80,13 @@ pub fn handle_idle_ships(
                     continue;
                 };
 
-                move_to_sector_event_writer.write(InsertTaskIntoQueueCommand {
+                task_writer.write(InsertTaskIntoQueueCommand {
                     entity: ship.entity,
-                    insertion_mode: TaskInsertionMode::Append,
-                    task_data: MoveToSector {
+                    task: MoveToSector {
                         sector: target_sector,
-                    },
+                    }
+                    .into(),
+                    insertion_mode: TaskInsertionMode::Append,
                 });
             }
             auto_mine_state::AutoMineState::Trading => {

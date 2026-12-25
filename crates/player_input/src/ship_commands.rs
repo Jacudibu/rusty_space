@@ -25,7 +25,7 @@ pub(crate) fn send_move_command(
     keyboard_input: Res<ButtonInput<KeyCode>>,
     selected_ships: Query<Entity, (With<EntityIsSelected>, With<TaskQueue>)>,
     mouse_cursor: Res<MouseCursor>,
-    mut event_writer: MessageWriter<InsertTaskIntoQueueCommand<MoveToPosition>>,
+    mut event_writer: MessageWriter<InsertTaskIntoQueueCommand>,
     map_layout: Res<MapLayout>,
 ) {
     if !mouse_input.just_released(MouseButton::Right) {
@@ -39,22 +39,21 @@ pub(crate) fn send_move_command(
     let global_position = position.sector_position.local_position
         + map_layout.hex_layout.hex_to_world_pos(position.coordinates);
 
-    event_writer.write_batch(
-        selected_ships
-            .iter()
-            .map(|entity| InsertTaskIntoQueueCommand::<MoveToPosition> {
-                entity,
-                task_data: MoveToPosition {
-                    sector_position: position.sector_position,
-                    global_position,
-                },
-                insertion_mode: if keyboard_input.pressed(KeyCode::ControlLeft) {
-                    TaskInsertionMode::Prepend
-                } else {
-                    TaskInsertionMode::Append
-                },
-            }),
-    );
+    event_writer.write_batch(selected_ships.iter().map(|entity| {
+        InsertTaskIntoQueueCommand {
+            entity,
+            task: MoveToPosition {
+                sector_position: position.sector_position,
+                global_position,
+            }
+            .into(),
+            insertion_mode: if keyboard_input.pressed(KeyCode::ControlLeft) {
+                TaskInsertionMode::Prepend
+            } else {
+                TaskInsertionMode::Append
+            },
+        }
+    }));
 }
 
 #[cfg(test)]
@@ -64,6 +63,7 @@ mod tests {
     use crate::{MouseCursor, MouseSectorPosition};
     use bevy::input::ButtonInput;
     use bevy::prelude::{MouseButton, Vec2};
+    use common::components::task_kind::TaskKind;
     use common::types::entity_wrappers::SectorEntity;
     use common::types::sector_position::SectorPosition;
     use hexx::Hex;
@@ -72,7 +72,7 @@ mod tests {
     fn build_test_app() -> App {
         let mut app = App::new();
         app.add_plugins(ShipCommandsPlugin);
-        app.add_message::<InsertTaskIntoQueueCommand<MoveToPosition>>();
+        app.add_message::<InsertTaskIntoQueueCommand>();
         app.insert_resource(ButtonInput::<MouseButton>::default());
         app.insert_resource(ButtonInput::<KeyCode>::default());
         app.insert_resource(MouseCursor::default());
@@ -104,7 +104,7 @@ mod tests {
 
         app.update();
 
-        test_events::<InsertTaskIntoQueueCommand<MoveToPosition>, _>(&mut app, |mut events| {
+        test_events::<InsertTaskIntoQueueCommand, _>(&mut app, |mut events| {
             assert!(events.next().is_none())
         });
 
@@ -114,17 +114,18 @@ mod tests {
 
         app.update();
 
-        test_events::<InsertTaskIntoQueueCommand<MoveToPosition>, _>(&mut app, |mut events| {
+        test_events::<InsertTaskIntoQueueCommand, _>(&mut app, |mut events| {
             let event = events.next().unwrap();
             assert_eq!(event.entity, entity);
+
+            let TaskKind::MoveToPosition { data } = &event.task else {
+                panic!("Unexpected task: {}", event.task.name());
+            };
             assert_eq!(
-                event.task_data.sector_position.local_position,
+                data.sector_position.local_position,
                 sector_position.local_position
             );
-            assert_eq!(
-                event.task_data.sector_position.sector,
-                sector_position.sector
-            );
+            assert_eq!(data.sector_position.sector, sector_position.sector);
         });
     }
 }

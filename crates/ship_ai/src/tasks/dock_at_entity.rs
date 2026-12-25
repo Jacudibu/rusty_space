@@ -1,3 +1,4 @@
+use crate::task_creation::TaskCreationParams;
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::tasks::move_to_entity::{MovementTarget, move_ship};
@@ -11,7 +12,7 @@ use common::components::{DockingBay, Engine, IsDocked};
 use common::constants;
 use common::constants::BevyResult;
 use common::events::send_signal_event::SendSignalEvent;
-use common::events::task_events::{CancelledTaskState, InsertTaskIntoQueueCommand};
+use common::events::task_events::CancelledTaskState;
 use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::types::entity_wrappers::ShipEntity;
 use common::types::ship_tasks::DockAtEntity;
@@ -57,7 +58,6 @@ pub struct CancellationParams<'w, 's> {
 }
 
 impl TaskLifecycle for DockAtEntity {
-    type CreationParams = ();
     type StartParams = ();
     type UpdateParams = UpdateParams<'static, 'static>;
     type CompletionParams = CompletionParams<'static, 'static>;
@@ -65,12 +65,8 @@ impl TaskLifecycle for DockAtEntity {
 
     // TODO: Technically, this could be cancelled: Just insert undock with inverted starting progress
 
-    fn create_tasks(
-        command: &InsertTaskIntoQueueCommand<Self>,
-        plan: &mut TaskPlan,
-        _params: &mut (),
-    ) -> BevyResult {
-        plan.dock_at(command.task_data.target)
+    fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
+        plan.dock_at(self.target)
     }
 
     fn update(mut params: UpdateParams) -> Vec<(ShipEntity, TaskResult)> {

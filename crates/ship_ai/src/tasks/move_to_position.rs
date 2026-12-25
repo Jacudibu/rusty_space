@@ -1,3 +1,4 @@
+use crate::task_creation::TaskCreationParams;
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::tasks::move_to_entity::{MovementTarget, move_ship};
@@ -9,7 +10,6 @@ use common::components::Engine;
 use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
 use common::constants::BevyResult;
-use common::events::task_events::InsertTaskIntoQueueCommand;
 use common::simulation_transform::SimulationTransform;
 use common::types::entity_wrappers::ShipEntity;
 use common::types::ship_tasks::MoveToPosition;
@@ -31,7 +31,6 @@ pub struct UpdateParams<'w, 's> {
 }
 
 impl TaskLifecycle for MoveToPosition {
-    type CreationParams = ();
     type StartParams = ();
     type UpdateParams = UpdateParams<'static, 'static>;
     type CompletionParams = ();
@@ -39,16 +38,9 @@ impl TaskLifecycle for MoveToPosition {
 
     const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = true;
 
-    fn create_tasks(
-        command: &InsertTaskIntoQueueCommand<Self>,
-        plan: &mut TaskPlan,
-        _params: &mut (),
-    ) -> BevyResult {
-        plan.move_to_sector(
-            command.task_data.sector_position.sector,
-            Some(command.task_data.global_position),
-        )?;
-        plan.push(command.task_data.clone());
+    fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
+        plan.move_to_sector(self.sector_position.sector, Some(self.global_position))?;
+        plan.push(self);
         Ok(())
     }
 

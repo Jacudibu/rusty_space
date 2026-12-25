@@ -120,7 +120,6 @@ impl EnterSectorParams<'_, '_> {
 }
 
 impl TaskLifecycle for UseGate {
-    type CreationParams = ();
     type StartParams = StartParams<'static, 'static>;
     type UpdateParams = UpdateParams<'static, 'static>;
     type CompletionParams = EnterSectorParams<'static, 'static>;

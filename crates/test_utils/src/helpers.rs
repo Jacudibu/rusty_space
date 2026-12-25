@@ -11,7 +11,7 @@ use common::simulation_transform::SimulationTransform;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::PersistentAsteroidId;
 use common::types::sector_position::SectorPosition;
-use common::types::ship_tasks::{MoveToPosition, ShipTaskData};
+use common::types::ship_tasks::MoveToPosition;
 use economy::{Inventory, InventoryElement};
 use game_data::{IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemId, ItemManifest};
 use hexx::Hex;
@@ -114,15 +114,15 @@ pub fn get<T: Component>(app: &App, entity: Entity) -> &T {
     app.world().get::<T>(entity).unwrap()
 }
 
-pub fn command<T: ShipTaskData>(
+pub fn command(
     app: &mut App,
     entity: Entity,
-    task_data: T,
+    task: impl Into<TaskKind>,
     insertion_mode: TaskInsertionMode,
 ) {
     app.world_mut().write_message(InsertTaskIntoQueueCommand {
         entity,
-        task_data,
+        task: task.into(),
         insertion_mode,
     });
 }

@@ -618,18 +618,14 @@ fn commands_of_the_player_are_restored() {
 
     use common::events::task_events::TaskInsertionMode::Append;
     use common::types::ship_tasks::{DockAtEntity, MoveToSector};
-    // Different kinds of commands are only executed in order if they are sent during different ticks
     let target = move_to(&app, right_sector, Vec2::new(100.0, -150.0));
     command(&mut app, ship, target, Append);
-    run_ticks(&mut app, 1);
     let to_other_sector = MoveToSector {
         sector: left_sector.into(),
     };
     command(&mut app, ship, to_other_sector, Append);
-    run_ticks(&mut app, 1);
     let target = move_to(&app, left_sector, Vec2::new(20.0, -200.0));
     command(&mut app, ship, target, Append);
-    run_ticks(&mut app, 1);
     let dock = DockAtEntity {
         target: common::types::entity_wrappers::TypedEntity::Station(station.into()),
     };

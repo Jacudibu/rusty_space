@@ -45,9 +45,10 @@ Struct Members vary depending on the Task.
 Enum containing variants (containing data) for all tasks, used anywhere where we don't want to handle generics.
 
 # Events & Task Lifecycle
-- `InsertTaskIntoQueueCommand<TaskData>`
-Task Creation **always** happens through. 
-These make sure the TaskQueues are filled properly, and affected entities are informed about incoming ships (when applicable).
+- `InsertTaskIntoQueueCommand`
+Task Creation **always** happens through these. 
+They make sure the TaskQueues are filled properly, and affected entities are informed about incoming ships (when applicable).
+Commands are executed in the order in which they've been sent, no matter which task they ask for.
 
 - `TaskCancellationWhileActiveRequest`
 Sent when a running Task needs to be aborted.

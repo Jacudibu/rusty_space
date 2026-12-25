@@ -7,7 +7,7 @@ use common::components::{DockingBay, InSector, IsDocked, Sector};
 use common::constants;
 use common::constants::BevyResult;
 use common::simulation_transform::SimulationTransform;
-use common::types::entity_wrappers::{SectorEntity, TypedEntity};
+use common::types::entity_wrappers::{SectorEntity, ShipEntity, TypedEntity};
 use common::types::ship_tasks::{
     DockAtEntity, MoveToEntity, RequestAccess, RequestAccessGoal, Undock, UseGate,
 };
@@ -145,6 +145,19 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
         TaskCreationError::into_bevy_error(self.ship, reason)
     }
 
+    pub fn ship(&self) -> ShipEntity {
+        self.ship.into()
+    }
+
+    /// The sector in which the provided entity is right now.
+    pub fn sector_of(&self, entity: TypedEntity) -> Result<SectorEntity, BevyError> {
+        self.planner
+            .in_sector
+            .get(entity.into())
+            .map(|x| x.sector)
+            .map_err(|_| self.error(TaskCreationErrorReason::TargetNotFound))
+    }
+
     /// Adds a task without any preconditions.
     pub fn push(&mut self, task: impl Into<TaskKind>) {
         self.tasks.push_back(task.into());
@@ -190,14 +203,13 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
 
     /// Adds all the necessary tasks to stop right next to the provided entity.
     pub fn move_to_entity(&mut self, target: TypedEntity) -> BevyResult {
-        let (Ok(in_sector), Some(position)) = (
-            self.planner.in_sector.get(target.into()),
-            self.planner.position(target),
-        ) else {
-            return Err(self.error(TaskCreationErrorReason::TargetNotFound));
-        };
+        let sector = self.sector_of(target)?;
+        let position = self
+            .planner
+            .position(target)
+            .ok_or_else(|| self.error(TaskCreationErrorReason::TargetNotFound))?;
 
-        self.move_to_sector(in_sector.sector, Some(position))?;
+        self.move_to_sector(sector, Some(position))?;
 
         // TODO: MoveToEntity needs it's own subtask if it's not stationary, so we can listen for sector changes
         self.push(MoveToEntity {

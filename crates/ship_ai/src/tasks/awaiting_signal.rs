@@ -29,7 +29,6 @@ pub struct CancellationParams<'w, 's> {
 }
 
 impl TaskLifecycle for AwaitingSignal {
-    type CreationParams = ();
     type StartParams = ();
     type UpdateParams = UpdateParams<'static, 'static>;
     type CompletionParams = ();

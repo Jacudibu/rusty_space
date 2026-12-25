@@ -1,5 +1,5 @@
 use crate::task_cancellation::AbortTasksRequest;
-use crate::task_creation;
+use crate::task_creation::{self, TaskCreationParams};
 use crate::task_plan::TaskPlan;
 use crate::tasks::apply_next_task;
 use crate::utility::task_result::TaskResult;
@@ -25,6 +25,7 @@ use common::system_sets::SimulationSystems;
 use common::types::entity_wrappers::ShipEntity;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
 use common::types::ship_tasks::*;
+use std::any::type_name;
 
 /// Implementing this is all that's necessary to define how a task behaves.
 ///
@@ -34,8 +35,6 @@ use common::types::ship_tasks::*;
 ///
 /// Each step may request custom parameters. Just set these to `()` if they aren't needed.
 pub(crate) trait TaskLifecycle: ShipTaskData + Into<TaskKind> {
-    /// The parameters used by [Self::create_tasks].
-    type CreationParams: SystemParam + 'static;
     /// The parameters used by [Self::on_started].
     type StartParams: SystemParam + 'static;
     /// The parameters used by [Self::update].
@@ -52,11 +51,7 @@ pub(crate) trait TaskLifecycle: ShipTaskData + Into<TaskKind> {
     ///
     /// Needs to be implemented for all tasks which can be requested through an [InsertTaskIntoQueueCommand].
     /// Nothing should be changed if this returns an error, as the plan won't be executed.
-    fn create_tasks(
-        _command: &InsertTaskIntoQueueCommand<Self>,
-        plan: &mut TaskPlan,
-        _params: &mut SystemParamItem<Self::CreationParams>,
-    ) -> BevyResult {
+    fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
         Err(plan.error(task_creation::TaskCreationErrorReason::CreationOfThisTaskIsNotSupported))
     }
 
@@ -112,10 +107,11 @@ pub(crate) trait TaskLifecycle: ShipTaskData + Into<TaskKind> {
 
 /// Registers all events and systems for every existing task.
 pub(crate) fn register_all_tasks(app: &mut App) {
+    app.add_message::<InsertTaskIntoQueueCommand>();
+
     macro_rules! register_all_tasks {
         ($(($variant:ident, $snake_case_variant:ident)),*) => {
             $(
-                app.add_message::<InsertTaskIntoQueueCommand<$variant>>();
                 app.add_message::<TaskStartedEvent<$variant>>();
                 app.add_message::<TaskCompletedEvent<$variant>>();
                 app.add_message::<TaskCancelledEvent<$variant>>();
@@ -130,8 +126,8 @@ pub(crate) fn register_all_tasks(app: &mut App) {
                 ($(complete_tasks::<$variant>.run_if(on_message::<TaskCompletedEvent<$variant>>),)*)
                     .chain()
                     .in_set(SimulationSystems::TaskCompletion),
-                ($(task_creation::create_tasks::<$variant>.run_if(on_message::<InsertTaskIntoQueueCommand<$variant>>),)*)
-                    .chain()
+                task_creation::create_tasks
+                    .run_if(on_message::<InsertTaskIntoQueueCommand>)
                     .in_set(SimulationSystems::TaskCreation),
                 ($(cancel_tasks::<$variant>.run_if(on_message::<TaskCancelledEvent<$variant>>),)*)
                     .chain()
@@ -193,7 +189,7 @@ pub(crate) fn complete_tasks<Task: TaskLifecycle>(
         };
 
         if let Err(error) = Task::on_completed(ship, task, &mut params) {
-            warn_about_error::<Task>("completing", ship, error);
+            warn_about_error("completing", type_name::<Task>(), ship, error);
             abort_writer.write(AbortTasksRequest { entity: ship });
             continue;
         }
@@ -222,7 +218,7 @@ pub(crate) fn start_tasks<Task: TaskLifecycle>(
         };
 
         if let Err(error) = Task::on_started(event.entity, &mut task, &mut params) {
-            warn_about_error::<Task>("starting", event.entity, error);
+            warn_about_error("starting", type_name::<Task>(), event.entity, error);
             abort_writer.write(AbortTasksRequest {
                 entity: event.entity,
             });
@@ -238,14 +234,16 @@ fn cancel_tasks<Task: TaskLifecycle>(
         if let Err(error) =
             Task::on_cancelled(event.entity, &event.task_data, event.state, &mut params)
         {
-            warn_about_error::<Task>("cancelling", event.entity, error);
+            warn_about_error("cancelling", type_name::<Task>(), event.entity, error);
         }
     }
 }
 
-pub(crate) fn warn_about_error<Task>(action: &str, ship: impl std::fmt::Debug, error: BevyError) {
-    warn!(
-        "Error whilst {action} {} for {ship:?}: {error}",
-        std::any::type_name::<Task>()
-    );
+pub(crate) fn warn_about_error(
+    action: &str,
+    task: &str,
+    ship: impl std::fmt::Debug,
+    error: BevyError,
+) {
+    warn!("Error whilst {action} {task} for {ship:?}: {error}");
 }

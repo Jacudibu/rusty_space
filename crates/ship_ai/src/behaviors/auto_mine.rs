@@ -19,8 +19,7 @@ pub fn handle_idle_ships(
     all_sectors: Query<&Sector>,
     all_transforms: Query<&SimulationTransform>,
     mut broker: Broker,
-    mut mine_asteroid_event_writer: MessageWriter<InsertTaskIntoQueueCommand<MineAsteroid>>,
-    mut move_to_sector_event_writer: MessageWriter<InsertTaskIntoQueueCommand<MoveToSector>>,
+    mut task_writer: MessageWriter<InsertTaskIntoQueueCommand>,
 ) {
     let now = simulation_time.now();
     let mut market = None;
@@ -29,10 +28,12 @@ pub fn handle_idle_ships(
     let max_asteroid_age = now.add_milliseconds(15000);
 
     for mut ship in ships.take_due() {
-        let ship_inventory = broker.inventories.inventories.get(ship.entity).unwrap();
+        let ship_inventory = broker.inventories().inventories.get(ship.entity).unwrap();
         let used_space = ship_inventory.total_used_space();
-        let remaining_space = ship_inventory
-            .remaining_space_for(&ship.behavior.mined_ore, &broker.inventories.item_manifest);
+        let remaining_space = ship_inventory.remaining_space_for(
+            &ship.behavior.mined_ore,
+            &broker.inventories().item_manifest,
+        );
 
         ship.behavior
             .state
@@ -57,10 +58,10 @@ pub fn handle_idle_ships(
                             entity_distance_to_ship_squared(&all_transforms, ship_pos, asteroid)
                         })
                     {
-                        mine_asteroid_event_writer.write(InsertTaskIntoQueueCommand {
+                        task_writer.write(InsertTaskIntoQueueCommand {
                             entity: ship.entity,
+                            task: MineAsteroid::new(closest_asteroid.entity).into(),
                             insertion_mode: TaskInsertionMode::Append,
-                            task_data: MineAsteroid::new(closest_asteroid.entity),
                         });
                         continue;
                     }
@@ -76,12 +77,13 @@ pub fn handle_idle_ships(
                     continue;
                 };
 
-                move_to_sector_event_writer.write(InsertTaskIntoQueueCommand {
+                task_writer.write(InsertTaskIntoQueueCommand {
                     entity: ship.entity,
-                    insertion_mode: TaskInsertionMode::Append,
-                    task_data: MoveToSector {
+                    task: MoveToSector {
                         sector: target_sector,
-                    },
+                    }
+                    .into(),
+                    insertion_mode: TaskInsertionMode::Append,
                 });
             }
             AutoMineState::Trading => {
