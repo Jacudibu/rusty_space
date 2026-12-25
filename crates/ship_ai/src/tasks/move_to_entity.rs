@@ -3,7 +3,7 @@ use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
-use bevy::math::{Rot2, Vec2};
+use bevy::math::{Rot2, Vec2, ops};
 use bevy::prelude::{Entity, Query, Res, Time, warn};
 use common::components::Engine;
 use common::components::ship_task::ShipTask;
@@ -103,7 +103,7 @@ fn calculate_required_rotation_to_face_target(
     delta_position_to_target: &Vec2,
 ) -> f32 {
     let own_rotation = own_transform_rotation.as_radians() + FRAC_PI_2;
-    let ideal_rotation = delta_position_to_target.y.atan2(delta_position_to_target.x);
+    let ideal_rotation = ops::atan2(delta_position_to_target.y, delta_position_to_target.x);
     let missing_rotation = ideal_rotation - own_rotation;
 
     // Normalize missing rotation to [-pi, pi]

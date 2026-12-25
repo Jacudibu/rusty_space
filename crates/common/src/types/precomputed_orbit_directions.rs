@@ -1,5 +1,5 @@
 use crate::types::polar_coordinates::PolarCoordinates;
-use bevy::math::VectorSpace;
+use bevy::math::{VectorSpace, ops};
 use bevy::prelude::{Dir2, Resource, Vec2};
 
 /// Contains 360 precomputed values pointing at the outline of a uniform sphere, allowing us to skip computing these values multiple times per frame.
@@ -14,8 +14,8 @@ impl Default for PrecomputedOrbitDirections {
             directions: std::array::from_fn(|i| {
                 let angle = (i as f32).to_radians();
                 Dir2::new_unchecked(Vec2 {
-                    x: angle.cos(),
-                    y: angle.sin(),
+                    x: ops::cos(angle),
+                    y: ops::sin(angle),
                 })
             }),
         }
