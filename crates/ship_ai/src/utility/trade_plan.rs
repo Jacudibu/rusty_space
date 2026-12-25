@@ -5,7 +5,7 @@ use game_data::ItemId;
 /// The time it takes to get going, slow down, dock and trade with someone.
 /// In units of distance a ship could have travelled in the meantime, just like the costs to pass through a gate.
 // TODO: Same as for gates, this should depend on the ship.
-const STOP_COST: u32 = (constants::SECTOR_SIZE * 2.0) as u32;
+pub(crate) const STOP_COST: u32 = (constants::SECTOR_SIZE * 2.0) as u32;
 
 /// Describes a complete trade run - first we buy cheap, then we sell high!
 pub struct TradePlan {
@@ -33,7 +33,7 @@ pub struct SalePlan {
     pub buyer: TypedEntity,
 }
 
-/// How much money there is to be made, in relation to the time that's necessary to do so.
+/// How much money (or anything else) there is to be made, in relation to the time that's necessary to do so.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Income {
     pub profit: u64,

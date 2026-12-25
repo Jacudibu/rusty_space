@@ -58,7 +58,7 @@ pub(crate) struct TaskCreator<'w, 's> {
     pub params: TaskCreationParams<'w, 's>,
     planner: TaskPlanner<'w, 's>,
     commands: Commands<'w, 's>,
-    task_queues: Query<'w, 's, &'static mut TaskQueue>,
+    task_queues: Query<'w, 's, (Entity, &'static mut TaskQueue)>,
     started_writers: AllTaskStartedMessageWriters<'w>,
     cancelled_writers: AllTaskCancelledMessageWriters<'w>,
 }
@@ -76,11 +76,15 @@ pub(crate) fn create_tasks(
 }
 
 impl TaskCreator<'_, '_> {
+    pub fn task_queues(&self) -> impl Iterator<Item = (Entity, &TaskQueue)> {
+        self.task_queues.iter()
+    }
+
     /// Adds all tasks which are necessary to fulfill the command to the queue.
     /// The queue stays as it is if this returns an error.
     pub fn execute(&mut self, command: &InsertTaskIntoQueueCommand) -> BevyResult {
         let ship = command.entity;
-        let Ok(mut queue) = self.task_queues.get_mut(ship) else {
+        let Ok((_, mut queue)) = self.task_queues.get_mut(ship) else {
             // The ship has been destroyed
             return Ok(());
         };

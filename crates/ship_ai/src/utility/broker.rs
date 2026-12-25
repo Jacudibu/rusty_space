@@ -4,6 +4,7 @@ use crate::tasks::exchange_wares::InventoryParams;
 use crate::utility::market::Market;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Or, Query, With};
+use common::components::task_queue::TaskQueue;
 use common::components::{ConstructionSite, DockingBay, InSector, Station};
 use common::constants::BevyResult;
 use common::events::task_events::{InsertTaskIntoQueueCommand, TaskInsertionMode};
@@ -115,6 +116,11 @@ impl Broker<'_, '_> {
 
     pub fn inventories(&self) -> &InventoryParams<'_, '_> {
         &self.task_creator.params.inventories
+    }
+
+    /// The tasks of all ships.
+    pub fn task_queues(&self) -> impl Iterator<Item = (Entity, &TaskQueue)> {
+        self.task_creator.task_queues()
     }
 
     fn exchange_wares(
