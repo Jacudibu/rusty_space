@@ -17,6 +17,7 @@ bevy = { workspace = true, features = ["debug"] } # required to shuffle systems
 hexx = { workspace = true }
 persistence = { workspace = true }
 player_commands = { workspace = true }
+rstest = { workspace = true }
 ship_ai = { workspace = true }
 test_utils = { workspace = true }
 universe_builder = { workspace = true }

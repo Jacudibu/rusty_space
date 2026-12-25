@@ -109,7 +109,7 @@ impl SectorAsteroidBuilder {
         asteroid_manifest: &AsteroidManifest,
         asteroid_data_id: AsteroidDataId,
     ) -> Self {
-        let shape = Circle::new(constants::SECTOR_SIZE * 0.8);
+        let shape = Circle::new(constants::ASTEROID_AREA_RADIUS);
         let position_rng =
             universe_seed.for_sector(sector_hex, RandomNumbersFor::AsteroidPositions);
         let mut inner_rng =

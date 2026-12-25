@@ -5514,6 +5514,7 @@ dependencies = [
  "hexx",
  "persistence",
  "player_commands",
+ "rstest",
  "ship_ai",
  "test_utils",
  "universe_builder",
