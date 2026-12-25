@@ -14,7 +14,7 @@ Use `cargo run --release -- --stress-test` to see how well your machine copes wi
 Press F5 to save, and F9 to load. There's only a single save file for now, which is located at `saves/quicksave.ron`.
 Save files only work with the version of the game that created them.
 
-F1 shows or hides the frame rate.
+F1 shows or hides the frame rate and the speed of the simulation.
 
 Items, recipes, modules and ships are defined in [assets/data](assets/data).
 

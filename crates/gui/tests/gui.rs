@@ -12,16 +12,17 @@ use bevy::prelude::{
     PostUpdate, Query, ResMut, Resource, State, Time, Vec2, Virtual, Window,
 };
 use bevy::shader::Shader;
-use bevy::time::TimeUpdateStrategy;
+use bevy::time::{Fixed, TimeUpdateStrategy};
 use bevy::window::{WindowPlugin, WindowResolution};
 use bevy_egui::{EguiFullOutput, EguiInput, EguiPostUpdateSet, egui};
 use common::commands::BuildOrderChange;
 use common::components::task_queue::TaskQueue;
 use common::components::{Faction, LocalPlayerFaction, Ship, Station};
+use common::constants;
 use common::session_data::ship_configs::{
     MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipConfigurationAddedEvent,
 };
-use common::states::MouseCursorOverUiState;
+use common::states::{MouseCursorOverUiState, SimulationState};
 use common::types::entity_id_map::FactionIdMap;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentFactionId};
 use game_data::{ConstructableModuleId, STORAGE_MODULE_ID};
@@ -36,6 +37,9 @@ use test_utils::helpers::*;
 use test_utils::test_app::TestApp;
 use universe_loader::{LoadingBudget, LoadingState, MinStepDuration, load_universe};
 use universe_saver::{UniverseSaverPlugin, create_snapshot};
+
+/// Every update takes 100 milliseconds in here.
+const FRAME_RATE: &str = "FPS: 10 (~100.0ms, 100ms max)";
 
 /// All text that's visible right now, and where it is.
 #[derive(Resource, Default)]
@@ -116,6 +120,7 @@ fn create_app() -> App {
                 UniverseSaverPlugin,
                 GuiPlugin,
             ));
+            app.insert_resource(Time::<Fixed>::from_hz(constants::TICKS_PER_SECOND));
             app.add_message::<IssuedPlayerCommand>();
             app.insert_resource(LocalPlayerFaction { faction_id: player });
             for faction_id in [player, someone_else] {
@@ -250,12 +255,33 @@ fn take_commands(app: &mut App) -> Vec<PlayerCommand> {
 fn nothing_is_displayed_without_a_reason() {
     let mut app = create_app();
     run_ticks(&mut app, 5);
-    // Every update takes 100 milliseconds in here
-    let frame_rate = "10 FPS\n100.0 ms (slowest: 100.0 ms)";
-    assert_eq!(
-        vec![frame_rate, "Save (F5)", "Load (F9)"],
-        visible_text(&app)
-    );
+    let performance = [FRAME_RATE, "Sim: ..."];
+    let save_menu = ["Save (F5)", "Load (F9)"];
+    assert_eq!([performance, save_menu].concat(), visible_text(&app));
+}
+
+#[test]
+fn simulation_speed_is_measured_unless_it_is_paused() {
+    let mut app = create_app();
+    run_ticks(&mut app, 20);
+    let text = visible_text(&app)[1];
+    assert!(text.starts_with("Sim: 10 (~"), "{text}");
+
+    let mut set_paused = |is_paused, ticks| {
+        app.world_mut()
+            .resource_mut::<NextState<SimulationState>>()
+            .set(if is_paused {
+                SimulationState::Paused
+            } else {
+                SimulationState::Running
+            });
+        run_ticks(&mut app, ticks);
+        visible_text(&app)[1].to_string()
+    };
+    assert_eq!("Sim: paused", set_paused(true, 20));
+    // The break doesn't count as a slow tick
+    assert_eq!("Sim: ...", set_paused(false, 5));
+    assert!(set_paused(false, 15).starts_with("Sim: 10 (~"));
 }
 
 #[test]
@@ -269,15 +295,15 @@ fn frame_rate_is_updated_while_the_game_is_paused() {
         run_ticks(&mut app, times);
         visible_text(&app)[0].to_string()
     };
-    assert_eq!("50 FPS\n20.0 ms (slowest: 20.0 ms)", update(20, 150));
+    assert_eq!("FPS: 50 (~20.0ms, 20ms max)", update(20, 150));
 
     // A single slow frame doesn't change the average that much
     update(140, 1);
-    assert_eq!("48 FPS\n21.0 ms (slowest: 140.0 ms)", update(20, 20));
+    assert_eq!("FPS: 48 (~21.0ms, 140ms max)", update(20, 20));
 }
 
 #[test]
-fn frame_rate_does_not_block_the_mouse() {
+fn performance_does_not_block_the_mouse() {
     let mut app = create_app();
     run_ticks(&mut app, 5);
     let mut is_mouse_over_ui = |text: &str| {
@@ -288,11 +314,11 @@ fn frame_rate_does_not_block_the_mouse() {
         state.get() == &MouseCursorOverUiState::OverUI
     };
     assert!(is_mouse_over_ui("Save (F5)"));
-    assert!(!is_mouse_over_ui("10 FPS\n100.0 ms (slowest: 100.0 ms)"));
+    assert!(!is_mouse_over_ui(FRAME_RATE));
 }
 
 #[test]
-fn frame_rate_can_be_hidden() {
+fn performance_can_be_hidden() {
     let mut app = create_app();
     run_ticks(&mut app, 5);
     for is_visible in [true, false, true] {
