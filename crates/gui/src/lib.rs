@@ -1,6 +1,7 @@
 //! All windows of the game.
 
 mod build_order;
+mod frame_rate;
 mod icons;
 mod input;
 mod loading_screen;
@@ -26,6 +27,7 @@ impl Plugin for GuiPlugin {
         app.add_plugins(EguiPlugin::default());
         app.add_systems(Startup, (spawn_egui_camera, set_style).chain());
         app.add_plugins((
+            frame_rate::FrameRatePlugin,
             icons::IconPlugin,
             input::InputPlugin,
             loading_screen::LoadingScreenPlugin,

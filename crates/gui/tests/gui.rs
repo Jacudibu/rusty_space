@@ -1,6 +1,7 @@
 //! Looks at the text inside the windows and clicks on their buttons, all without having an actual window.
 
 use bevy::asset::{AssetApp, AssetPlugin};
+use bevy::diagnostic::FrameCountPlugin;
 use bevy::gizmos::GizmoAsset;
 use bevy::image::Image;
 use bevy::input::keyboard::{Key, KeyboardInput};
@@ -8,9 +9,10 @@ use bevy::input::{ButtonState, InputPlugin};
 use bevy::mesh::Mesh;
 use bevy::prelude::{
     App, Color, Entity, IntoScheduleConfigs, KeyCode, Last, MessageReader, Name, NextState,
-    PostUpdate, Query, ResMut, Resource, State, Vec2, Window,
+    PostUpdate, Query, ResMut, Resource, State, Time, Vec2, Virtual, Window,
 };
 use bevy::shader::Shader;
+use bevy::time::TimeUpdateStrategy;
 use bevy::window::{WindowPlugin, WindowResolution};
 use bevy_egui::{EguiFullOutput, EguiInput, EguiPostUpdateSet, egui};
 use common::commands::BuildOrderChange;
@@ -19,6 +21,7 @@ use common::components::{Faction, LocalPlayerFaction, Ship, Station};
 use common::session_data::ship_configs::{
     MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipConfigurationAddedEvent,
 };
+use common::states::MouseCursorOverUiState;
 use common::types::entity_id_map::FactionIdMap;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentFactionId};
 use game_data::{ConstructableModuleId, STORAGE_MODULE_ID};
@@ -93,6 +96,7 @@ fn create_app() -> App {
                     file_path: asset_directory.to_string_lossy().into(),
                     ..Default::default()
                 },
+                FrameCountPlugin,
                 InputPlugin,
                 WindowPlugin {
                     primary_window: Some(Window {
@@ -179,15 +183,18 @@ fn is_visible(app: &App, text: &str) -> bool {
     visible_text(app).iter().any(|x| x.contains(text))
 }
 
-fn click(app: &mut App, text: &str) {
+fn find_text(app: &App, text: &str) -> egui::Rect {
     let visible_text = app.world().resource::<VisibleText>();
-    let position = visible_text
+    visible_text
         .0
         .iter()
         .find(|(x, _)| x == text)
-        .map(|(_, rect)| rect.center())
-        .unwrap_or_else(|| panic!("{text} isn't visible: {:#?}", self::visible_text(app)));
+        .map(|(_, rect)| *rect)
+        .unwrap_or_else(|| panic!("{text} isn't visible: {:#?}", self::visible_text(app)))
+}
 
+fn click(app: &mut App, text: &str) {
+    let position = find_text(app, text).center();
     let button = |pressed| egui::Event::PointerButton {
         pos: position,
         button: egui::PointerButton::Primary,
@@ -215,6 +222,25 @@ fn send_event(app: &mut App, event: egui::Event) {
         .push(event);
 }
 
+fn press_key(app: &mut App, key_code: KeyCode, logical_key: Key) {
+    let window = single::<Window>(app);
+    let text = match &logical_key {
+        Key::Character(text) => Some(text.clone()),
+        _ => None,
+    };
+    for state in [ButtonState::Pressed, ButtonState::Released] {
+        app.world_mut().write_message(KeyboardInput {
+            key_code,
+            logical_key: logical_key.clone(),
+            text: text.clone(),
+            repeat: false,
+            state,
+            window,
+        });
+        run_ticks(app, 2);
+    }
+}
+
 /// Returns everything the player wanted to do since the last time this was called.
 fn take_commands(app: &mut App) -> Vec<PlayerCommand> {
     std::mem::take(&mut app.world_mut().resource_mut::<SentCommands>().0)
@@ -224,7 +250,55 @@ fn take_commands(app: &mut App) -> Vec<PlayerCommand> {
 fn nothing_is_displayed_without_a_reason() {
     let mut app = create_app();
     run_ticks(&mut app, 5);
-    assert_eq!(vec!["Save (F5)", "Load (F9)"], visible_text(&app));
+    // Every update takes 100 milliseconds in here
+    let frame_rate = "10 FPS\n100.0 ms (slowest: 100.0 ms)";
+    assert_eq!(
+        vec![frame_rate, "Save (F5)", "Load (F9)"],
+        visible_text(&app)
+    );
+}
+
+#[test]
+fn frame_rate_is_updated_while_the_game_is_paused() {
+    let mut app = create_app();
+    app.world_mut().resource_mut::<Time<Virtual>>().pause();
+
+    let mut update = |milliseconds, times| {
+        let duration = Duration::from_millis(milliseconds);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(duration));
+        run_ticks(&mut app, times);
+        visible_text(&app)[0].to_string()
+    };
+    assert_eq!("50 FPS\n20.0 ms (slowest: 20.0 ms)", update(20, 150));
+
+    // A single slow frame doesn't change the average that much
+    update(140, 1);
+    assert_eq!("48 FPS\n21.0 ms (slowest: 140.0 ms)", update(20, 20));
+}
+
+#[test]
+fn frame_rate_does_not_block_the_mouse() {
+    let mut app = create_app();
+    run_ticks(&mut app, 5);
+    let mut is_mouse_over_ui = |text: &str| {
+        let position = find_text(&app, text).center();
+        send_event(&mut app, egui::Event::PointerMoved(position));
+        run_ticks(&mut app, 3);
+        let state = app.world().resource::<State<MouseCursorOverUiState>>();
+        state.get() == &MouseCursorOverUiState::OverUI
+    };
+    assert!(is_mouse_over_ui("Save (F5)"));
+    assert!(!is_mouse_over_ui("10 FPS\n100.0 ms (slowest: 100.0 ms)"));
+}
+
+#[test]
+fn frame_rate_can_be_hidden() {
+    let mut app = create_app();
+    run_ticks(&mut app, 5);
+    for is_visible in [true, false, true] {
+        assert_eq!(is_visible, self::is_visible(&app, "FPS"));
+        press_key(&mut app, KeyCode::F1, Key::F1);
+    }
 }
 
 #[test]
@@ -388,29 +462,14 @@ fn shortcuts_are_ignored_while_typing() {
         .set(ConstructionMode::On);
     run_ticks(&mut app, 5);
 
-    let press_v = |app: &mut App| {
-        let window = single::<Window>(app);
-        for state in [ButtonState::Pressed, ButtonState::Released] {
-            app.world_mut().write_message(KeyboardInput {
-                key_code: KeyCode::KeyV,
-                logical_key: Key::Character("v".into()),
-                text: Some("v".into()),
-                repeat: false,
-                state,
-                window,
-            });
-            run_ticks(app, 2);
-        }
-    };
-
     click(&mut app, "Fancy Station");
-    press_v(&mut app);
+    press_key(&mut app, KeyCode::KeyV, Key::Character("v".into()));
     let name = app.world().resource::<PlannedStation>().name();
     assert_eq!("Fancy Station".len() + 1, name.len(), "{name}");
     assert!(is_visible(&app, "New Station"));
 
     // Clicking on something else ends the input
     click(&mut app, "New Station");
-    press_v(&mut app);
+    press_key(&mut app, KeyCode::KeyV, Key::Character("v".into()));
     assert!(!is_visible(&app, "New Station"));
 }
