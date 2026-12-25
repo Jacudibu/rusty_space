@@ -24,10 +24,9 @@ use common::types::task_id::TaskId;
 use player_commands::{PlayerCommand, PlayerCommandWriter, Waypoint};
 use ship_ai::{PlannedTask, WaypointChange, WaypointPlanner};
 
-/// The radius of a handle in pixels, no matter how far we have zoomed out.
-const HANDLE_RADIUS: f32 = 10.0;
-/// Clicking right next to a handle is good enough. That's also in pixels.
-const TOLERANCE: f32 = 4.0;
+/// How many pixels the mouse may be away from the center of a handle, no matter how far we have zoomed out.
+/// That's a lot more than what's visible, nobody wants to aim for something that small.
+const GRAB_RADIUS: f32 = 14.0;
 /// How many pixels the mouse has to move until the player is really dragging something, and not just clicking on it.
 const MINIMUM_DRAG_DISTANCE: f32 = 2.0;
 
@@ -55,7 +54,7 @@ pub struct WaypointHandleSystems;
 #[derive(Resource, Default)]
 pub struct WaypointHandles {
     handles: Vec<WaypointHandle>,
-    radius: f32,
+    pixel_size: f32,
     /// What ships are going to do as soon as they know about the changes.
     changed_routes: EntityHashMap<Vec<PlannedTask>>,
 
@@ -102,9 +101,9 @@ impl WaypointHandles {
         self.handles.iter()
     }
 
-    /// The radius of all handles in world space.
-    pub fn radius(&self) -> f32 {
-        self.radius
+    /// The size of a logical pixel in world space. Handles should have the same size on every zoom level.
+    pub fn pixel_size(&self) -> f32 {
+        self.pixel_size
     }
 
     /// What the ship is going to do with all the changes that aren't part of its [TaskQueue] yet.
@@ -160,7 +159,7 @@ impl Input<'_, '_> {
         }
     }
 
-    /// The size of a pixel in world space.
+    /// The size of a logical pixel in world space.
     fn pixel_size(&self) -> f32 {
         match *self.camera {
             Projection::Orthographic(x) => x.scale,
@@ -292,7 +291,7 @@ fn update_waypoint_handles(
 
     let cursor = input.cursor();
     let pixel_size = input.pixel_size();
-    let max_distance = (HANDLE_RADIUS + TOLERANCE) * pixel_size;
+    let max_distance = GRAB_RADIUS * pixel_size;
     let hovered = cursor
         .and_then(|x| find_handle(&handles, x, max_distance))
         .map(|x| &handles[x]);
@@ -389,7 +388,7 @@ fn update_waypoint_handles(
     }
 
     state.handles = handles;
-    state.radius = HANDLE_RADIUS * pixel_size;
+    state.pixel_size = pixel_size;
     state.changed_routes = routes;
 }
 
@@ -849,7 +848,7 @@ mod test {
         let mut universe = Universe::with_waypoints([FIRST]);
         universe.point_at(LEFT_SECTOR, FIRST + 10.0 * NEARBY);
         let handles = universe.app.world().resource::<WaypointHandles>();
-        assert_eq!(HANDLE_RADIUS, handles.radius());
+        assert_eq!(1.0, handles.pixel_size());
         assert!(!handles.handles[0].is_active);
 
         let camera = single::<MainCamera>(&mut universe.app);
@@ -866,7 +865,7 @@ mod test {
             .run_system_once(update_waypoint_handles)
             .unwrap();
         let handles = universe.app.world().resource::<WaypointHandles>();
-        assert_eq!(10.0 * HANDLE_RADIUS, handles.radius());
+        assert_eq!(10.0, handles.pixel_size());
         assert!(handles.handles[0].is_active);
     }
 }

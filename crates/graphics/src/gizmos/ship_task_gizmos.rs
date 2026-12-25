@@ -3,13 +3,14 @@ use bevy::color::palettes::css;
 use bevy::math::{Vec2, Vec3};
 use bevy::prelude::{
     AppGizmoBuilder, Entity, GizmoConfigGroup, GizmoConfigStore, Gizmos, IntoScheduleConfigs,
-    Plugin, Query, Reflect, Res, ResMut, Srgba, Transform, With, in_state,
+    Plugin, Query, Reflect, Res, ResMut, Srgba, Transform, Window, With, in_state,
 };
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{Gate, Sector};
 use common::states::ApplicationState;
 use player_input::{EntityIsSelected, WaypointHandleSystems, WaypointHandles};
+use std::f32::consts::FRAC_PI_3;
 
 pub struct ShipTaskGizmoPlugin;
 impl Plugin for ShipTaskGizmoPlugin {
@@ -30,12 +31,15 @@ impl Plugin for ShipTaskGizmoPlugin {
 struct SelectedShipTaskGizmos;
 
 const GIZMO_COLOR: Srgba = css::CORNFLOWER_BLUE;
-const HANDLE_COLOR: Srgba = css::LIGHT_SKY_BLUE;
 const ACTIVE_HANDLE_COLOR: Srgba = css::WHITE;
+/// In physical pixels, because that's what Bevy uses for gizmos.
+const LINE_WIDTH: f32 = 4.0;
+/// In logical pixels, on every zoom level.
+const HANDLE_RADIUS: f32 = 6.0;
 
 fn configure(mut config_store: ResMut<GizmoConfigStore>) {
     let (config, _) = config_store.config_mut::<SelectedShipTaskGizmos>();
-    config.line.width = 4.0;
+    config.line.width = LINE_WIDTH;
 }
 
 fn draw_selected_ship_task(
@@ -69,21 +73,43 @@ fn draw_selected_ship_task(
     }
 }
 
-/// Draws an X for each of them. Circles would look like gates.
 fn draw_waypoint_handles(
     mut gizmos: Gizmos<SelectedShipTaskGizmos>,
     waypoint_handles: Res<WaypointHandles>,
+    windows: Query<&Window>,
 ) {
-    // From the center to two of the corners, the other two are on the opposite side.
-    let corners = [Vec2::new(1.0, 1.0), Vec2::new(1.0, -1.0)]
-        .map(|x| x.normalize() * waypoint_handles.radius());
+    let scale_factor = windows.iter().next().map_or(1.0, Window::scale_factor);
+    let line_width = LINE_WIDTH / scale_factor * waypoint_handles.pixel_size();
+    let radius = HANDLE_RADIUS * waypoint_handles.pixel_size();
     for handle in waypoint_handles.iter() {
         let color = match handle.is_active {
             true => ACTIVE_HANDLE_COLOR,
-            false => HANDLE_COLOR,
+            false => GIZMO_COLOR,
         };
-        for corner in corners {
-            gizmos.line_2d(handle.position - corner, handle.position + corner, color);
+        draw_filled_hexagon(&mut gizmos, handle.position, radius, line_width, color);
+    }
+}
+
+/// Gizmos can't be filled, so this uses enough lines to leave no gaps.
+/// The advantage is that they are always drawn on top of the line to the waypoint.
+fn draw_filled_hexagon(
+    gizmos: &mut Gizmos<SelectedShipTaskGizmos>,
+    center: Vec2,
+    radius: f32,
+    line_width: f32,
+    color: Srgba,
+) {
+    // Three rectangles between opposite edges cover the entire hexagon. The edges are as long as the radius.
+    let distance_to_edge = radius * 3.0_f32.sqrt() / 2.0;
+    let lines = (radius / line_width).ceil().max(1.0) as u32;
+    let gap = (radius - line_width).max(0.0) / (lines - 1).max(1) as f32;
+
+    for direction in [0.0, 1.0, 2.0].map(|x| Vec2::from_angle(x * FRAC_PI_3)) {
+        for line in 0..lines {
+            let offset = (line as f32 - (lines - 1) as f32 / 2.0) * gap;
+            let middle = center + direction.perp() * offset;
+            let to_edge = direction * distance_to_edge;
+            gizmos.line_2d(middle - to_edge, middle + to_edge, color);
         }
     }
 }
