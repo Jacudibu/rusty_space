@@ -28,6 +28,8 @@ pub fn handle_idle_ships(
     for mut ship in ships.take_due() {
         let ship_inventory = broker.inventories().inventories.get(ship.entity).unwrap();
         let used_space = ship_inventory.total_used_space();
+        let harvested_gas = ship_inventory.get(&ship.behavior.harvested_gas);
+        let is_carrying_gas = harvested_gas.is_some_and(|x| x.current > 0);
         let remaining_space = ship_inventory.remaining_space_for(
             &ship.behavior.harvested_gas,
             &broker.inventories().item_manifest,
@@ -73,7 +75,11 @@ pub fn handle_idle_ships(
             }
             AutoMineState::Trading => {
                 let market = market.get_or_insert_with(|| broker.create_market());
-                broker.sell_cargo(market, ship.entity);
+                let is_selling = broker.sell_cargo(market, ship.entity);
+                if !is_selling && !is_carrying_gas {
+                    // Nobody wants the rest of our cargo right now, but that's no reason to stop working.
+                    ship.behavior.state = AutoMineState::Mining;
+                }
             }
         }
     }
@@ -127,7 +133,7 @@ mod test {
     use common::simulation_time::SimulationTimestamp;
     use common::types::auto_mine_state::AutoMineState;
     use common::types::ship_behaviors::AutoHarvestBehavior;
-    use game_data::{HYDROGEN_ITEM_ID as HYDROGEN, IRON_ORE_ITEM_ID, ItemId};
+    use game_data::{HYDROGEN_ITEM_ID as HYDROGEN, IRON_ORE_ITEM_ID, ItemId, SILICA_ITEM_ID};
     use hexx::Hex;
     use persistence::data::CelestialKindSaveData;
     use universe_builder::celestial_builder::SectorCelestialBuilder;
@@ -169,10 +175,14 @@ mod test {
     }
 
     fn start_harvesting(app: &mut App, ships: &[Entity]) {
+        start(app, ships, AutoMineState::Mining);
+    }
+
+    fn start(app: &mut App, ships: &[Entity], state: AutoMineState) {
         for ship in ships {
             let behavior = AutoHarvestBehavior {
                 harvested_gas: HYDROGEN,
-                state: AutoMineState::Mining,
+                state,
             };
             app.world_mut()
                 .entity_mut(*ship)
@@ -246,5 +256,25 @@ mod test {
         let (mut app, ships) = create_app::<1>(&[wrong_gas, OTHER_SECTOR]);
         start_harvesting(&mut app, &ships);
         assert_eq!([0, 1], harvesters(&mut app));
+    }
+
+    #[test]
+    fn harvesters_wait_until_somebody_wants_their_gas() {
+        let (mut app, [ship]) = create_app(&[CLOSE]);
+        give(&mut app, ship, HYDROGEN, 1);
+        start(&mut app, &[ship], AutoMineState::Trading);
+        run_ticks(&mut app, 100);
+        assert!(is_idle(&app, ship));
+    }
+
+    /// They might have been traders before.
+    #[test]
+    fn cargo_that_nobody_wants_does_not_stop_ships_from_harvesting() {
+        let (mut app, [ship]) = create_app(&[CLOSE]);
+        give(&mut app, ship, SILICA_ITEM_ID, 1);
+        start(&mut app, &[ship], AutoMineState::Trading);
+        run_ticks(&mut app, 100);
+        assert_eq!([1], harvesters(&mut app));
+        assert_eq!(1, stored(&app, ship, SILICA_ITEM_ID));
     }
 }

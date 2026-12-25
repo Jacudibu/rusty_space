@@ -4,7 +4,7 @@ use crate::production::{
 };
 use bevy::app::{App, Plugin};
 use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, OnEnter};
-use common::events::InventoryForProductionChangedEvent;
+use common::events::{InventoryForProductionChangedEvent, ShipWasBuiltEvent};
 use common::states::ApplicationState;
 use common::system_sets::SimulationSystems;
 
@@ -14,6 +14,7 @@ impl Plugin for ProductionPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<production_started_event::ProductionStartedEvent>()
             .add_message::<InventoryForProductionChangedEvent>()
+            .add_message::<ShipWasBuiltEvent>()
             .insert_resource(GlobalProductionState::default())
             .add_systems(
                 OnEnter(ApplicationState::InGame),

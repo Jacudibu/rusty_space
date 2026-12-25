@@ -8,6 +8,7 @@ use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
     PersistentFactionId, PersistentShipId, PersistentStationId,
 };
+use common::types::ship_role::ShipRole;
 use common::types::task_id::TaskId;
 use game_data::ConstructableModuleId;
 use serde::{Deserialize, Serialize};
@@ -37,6 +38,13 @@ pub enum PlayerCommand {
     /// Unlike [Self::CancelTask], this doesn't affect any other tasks.
     RemoveWaypoints {
         waypoints: Vec<Waypoint>,
+    },
+    /// Ships that aren't equipped for this will ignore it.
+    ChangeRole {
+        ship: PersistentShipId,
+        role: ShipRole,
+        /// Whether the ship should drop everything it's doing, or finish that first.
+        cancel_tasks: bool,
     },
     ChangeBuildOrder {
         station: PersistentStationId,
