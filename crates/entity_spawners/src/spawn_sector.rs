@@ -52,7 +52,6 @@ pub fn spawn_sector(
                 x.manifest_id,
                 asteroid_manifest,
                 x.position,
-                &mut component,
                 sector,
                 x.velocity,
                 x.ore_current,
@@ -83,12 +82,9 @@ pub fn spawn_sector(
 
     if let Some(celestials) = &features.celestials {
         let center_mass = Some(celestials.center_mass);
-        let mut component = SectorWithCelestials::new(celestials.center_mass);
-
         for celestial_data in &celestials.celestials {
             spawn_celestial(
                 commands,
-                &mut component,
                 celestial_id_map,
                 celestial_data,
                 position,
@@ -97,7 +93,9 @@ pub fn spawn_sector(
             );
         }
 
-        commands.entity(sector_entity).insert(component);
+        commands
+            .entity(sector_entity)
+            .insert(SectorWithCelestials::new(celestials.center_mass));
     }
 
     sector

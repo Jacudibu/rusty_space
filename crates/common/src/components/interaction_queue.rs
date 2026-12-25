@@ -104,7 +104,7 @@ mod test {
     use crate::components::interaction_queue::{InteractionQueue, InteractionQueueResult};
     use bevy::prelude::{Component, Entity};
 
-    use crate::types::entity_wrappers::typed_entity_wrapper::TypedEntityWrapper;
+    use crate::types::entity_wrappers::TypedEntityWrapper;
 
     // TODO: That's a duplicate from test_utils due to circular dependency shenanigans.
     //       Might need to move structs with logic somewhere else or move the logic elsewhere

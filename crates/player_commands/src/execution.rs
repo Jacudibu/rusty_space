@@ -175,7 +175,7 @@ pub(crate) fn execute_commands(
 #[derive(SystemParam)]
 pub(crate) struct StationSpawner<'w, 's> {
     commands: Commands<'w, 's>,
-    sectors: Query<'w, 's, (&'static mut Sector, Option<&'static SectorWithCelestials>)>,
+    sectors: Query<'w, 's, (&'static Sector, Option<&'static SectorWithCelestials>)>,
     station_ids: ResMut<'w, StationIdMap>,
     construction_site_ids: ResMut<'w, ConstructionSiteIdMap>,
     next_ids: ResMut<'w, NextPersistentIds>,
@@ -241,7 +241,7 @@ pub(crate) fn place_construction_sites(
         );
         spawn_station(
             &mut spawner.commands,
-            &mut spawner.sectors,
+            &spawner.sectors,
             &mut spawner.station_ids,
             &mut spawner.construction_site_ids,
             &spawner.stock_planner,

@@ -12,12 +12,12 @@ use common::components::interaction_queue::{InteractionQueue, InteractionQueueRe
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
-use common::components::{DockingBay, IsDocked, Sector};
+use common::components::{DockingBay, Gate, IsDocked, SectorContents};
 use common::events::task_events::{AllTaskStartedMessageWriters, TaskInsertionMode};
 use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
 use common::system_sets::SimulationSystems;
-use common::types::entity_wrappers::{SectorEntity, TypedEntity};
+use common::types::entity_wrappers::TypedEntity;
 use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::ship_tasks::*;
 use game_data::IRON_ORE_ITEM_ID;
@@ -105,9 +105,9 @@ impl ConnectedSectors {
 
     /// Returns the gates which need to be used to go from left to right.
     pub fn gates(&self) -> (Entity, Entity) {
-        let pair = &get::<Sector>(&self.app, self.left_sector).gates
-            [&SectorEntity::from(self.right_sector)];
-        (pair.from.into(), pair.to.into())
+        let mut gates = get::<SectorContents<Gate>>(&self.app, self.left_sector).iter();
+        let gate = gates.next().unwrap().into();
+        (gate, get::<Gate>(&self.app, gate).exit().into())
     }
 }
 

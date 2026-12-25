@@ -1,3 +1,4 @@
+use crate::types::entity_wrappers::GateEntity;
 use crate::types::persistent_entity_id::{
     ComponentWithPersistentId, PersistentGateId, TypedPersistentEntityId,
 };
@@ -7,6 +8,7 @@ use bevy::prelude::{Component, CubicCurve, Vec2};
 #[derive(Component)]
 pub struct Gate {
     id: PersistentGateId,
+    exit: GateEntity,
     /// The curve ships will use for their sector transition after entering this gate.
     pub transit_curve: CubicCurve<Vec2>,
 }
@@ -20,7 +22,17 @@ impl ComponentWithPersistentId<Gate> for Gate {
 
 impl Gate {
     #[inline]
-    pub fn new(id: PersistentGateId, transit_curve: CubicCurve<Vec2>) -> Self {
-        Self { id, transit_curve }
+    pub fn new(id: PersistentGateId, exit: GateEntity, transit_curve: CubicCurve<Vec2>) -> Self {
+        Self {
+            id,
+            exit,
+            transit_curve,
+        }
+    }
+
+    /// The gate on the other side, which is where ships end up after entering this one.
+    #[inline]
+    pub fn exit(&self) -> GateEntity {
+        self.exit
     }
 }

@@ -4,7 +4,7 @@ use bevy::ecs::query::QueryFilter;
 use bevy::prelude::{App, Component, Entity, Name, Vec2, With};
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
-use common::components::{InSector, Sector};
+use common::components::{AnyInSector, Sector};
 use common::events::task_events::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::simulation_time::SimulationTimestamp;
 use common::simulation_transform::SimulationTransform;
@@ -190,7 +190,8 @@ pub fn move_to(app: &App, sector: Entity, local_position: Vec2) -> MoveToPositio
 }
 
 pub fn sector_of(app: &App, entity: Entity) -> Entity {
-    get::<InSector>(app, entity).sector.into()
+    let in_sector = app.world().entity(entity).get_components::<AnyInSector>();
+    in_sector.unwrap().sector().into()
 }
 
 pub fn distance(app: &App, ship: Entity, global_position: Vec2) -> f32 {

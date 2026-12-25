@@ -1,8 +1,8 @@
+use crate::gate_network::GateNetwork;
 use bevy::ecs::query::{QueryData, ReadOnlyQueryData};
 use bevy::platform::collections::HashSet;
 use bevy::platform::hash::FixedHasher;
 use bevy::prelude::Query;
-use common::components::Sector;
 use common::types::entity_wrappers::SectorEntity;
 use hexx::Hex;
 use std::cmp::Ordering;
@@ -35,7 +35,7 @@ impl PartialOrd for SearchResult {
 /// A Vec containing the [`SearchResult`]s matching the provided `search_fn`, ordered by their sector distance to `from`.
 /// Those with the same distance are ordered by their coordinate.
 pub fn surrounding_sector_search<'a, TSearchQueryData, TSearchFunction>(
-    all_sectors: &Query<&Sector>,
+    network: &GateNetwork,
     from: SectorEntity,
     min_range: u8,
     max_range: u8,
@@ -55,7 +55,7 @@ where
     while current_depth <= max_range && next.is_empty().not() {
         let mut next_next = Vec::new();
         for sector_entity in next {
-            let Ok(sector) = all_sectors.get(sector_entity.into()) else {
+            let Some(sector) = network.sector(sector_entity) else {
                 continue;
             };
 
@@ -71,9 +71,9 @@ where
                 });
             }
 
-            for to_sector in sector.gates.keys() {
-                if visited.insert(*to_sector) {
-                    next_next.push(*to_sector);
+            for connection in network.connections(sector_entity) {
+                if visited.insert(connection.exit_sector) {
+                    next_next.push(connection.exit_sector);
                 }
             }
         }
@@ -91,10 +91,11 @@ where
 
 #[cfg(test)]
 mod test {
+    use crate::gate_network::GateNetwork;
     use crate::surrounding_sector_search::surrounding_sector_search;
     use bevy::ecs::system::RunSystemOnce;
     use bevy::prelude::{Query, Res, Vec2, World};
-    use common::components::{Sector, SectorWithAsteroids};
+    use common::components::SectorWithAsteroids;
     use common::types::entity_id_map::SectorIdMap;
     use common::types::local_hex_position::LocalHexPosition;
     use hexx::Hex;
@@ -118,13 +119,13 @@ mod test {
     ) {
         world
             .run_system_once(
-                move |sectors: Query<&Sector>,
+                move |network: GateNetwork,
                       sector_id_map: Res<SectorIdMap>,
                       search_query: Query<&SectorWithAsteroids>| {
                     let from_entity = sector_id_map.id_to_entity()[&from_sector];
 
                     let result = surrounding_sector_search(
-                        &sectors,
+                        &network,
                         from_entity,
                         min_range,
                         max_range,

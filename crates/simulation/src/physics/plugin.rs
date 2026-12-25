@@ -5,7 +5,7 @@ use bevy::prelude::{
 };
 use common::components::constant_velocity::ConstantVelocity;
 use common::components::ship_velocity::ShipVelocity;
-use common::components::{InSector, IsDocked};
+use common::components::{InSector, IsDocked, Ship};
 use common::simulation_transform::SimulationTransform;
 use common::states::SimulationState;
 
@@ -32,7 +32,7 @@ fn move_ships(
     time: Res<Time>,
     mut ships: Query<
         (&mut SimulationTransform, &ShipVelocity),
-        (With<InSector>, Without<IsDocked>),
+        (With<InSector<Ship>>, Without<IsDocked>),
     >,
 ) {
     ships.par_iter_mut().for_each(|(mut transform, velocity)| {

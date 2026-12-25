@@ -8,8 +8,8 @@ use bevy::prelude::{
 use common::components::production_facility::{ProductionFacility, ProductionModule};
 use common::components::shipyard::{Shipyard, ShipyardModule};
 use common::components::{
-    AutomaticTradeOrders, ConstructionSite, ConstructionSiteStatus, DockingBay, InSector, Sector,
-    Station, StationExtensions,
+    AutomaticTradeOrders, ConstructionSite, ConstructionSiteStatus, DockingBay, Station,
+    StationExtensions,
 };
 use common::events::send_signal_event::SendSignalEvent;
 use common::events::{
@@ -176,12 +176,8 @@ struct StationComponents {
 fn construction_site_finisher(
     mut commands: Commands,
     mut events: MessageReader<ConstructionFinishedEvent>,
-    mut all_construction_sites: Query<
-        (&mut ConstructionSite, &InSector, &Inventory),
-        Without<Station>,
-    >,
+    mut all_construction_sites: Query<(&mut ConstructionSite, &Inventory), Without<Station>>,
     mut all_stations: Query<StationComponents>,
-    mut all_sectors: Query<&mut Sector>,
     mut construction_site_id_map: ResMut<ConstructionSiteIdMap>,
     mut modules_changed_writer: MessageWriter<StationModulesChangedMessage>,
     mut signal_writer: MessageWriter<SendSignalEvent>,
@@ -196,7 +192,7 @@ fn construction_site_finisher(
             continue;
         }
 
-        let Ok((mut construction_site, in_sector, site_inventory)) =
+        let Ok((mut construction_site, site_inventory)) =
             all_construction_sites.get_mut(event.entity.into())
         else {
             error!("Finished Construction Site {:?} is gone!", event.entity);
@@ -231,25 +227,19 @@ fn construction_site_finisher(
                     station.station.construction_site = None;
 
                     // Ships which are still working on this will notice that it's gone.
-                    if let Ok(mut sector) = all_sectors.get_mut(in_sector.into()) {
-                        remove_construction_site(
-                            &mut commands,
-                            &mut sector,
-                            &mut construction_site_id_map,
-                            event.entity,
-                            site_inventory,
-                            &mut station.inventory,
-                            &item_manifest,
-                        );
-                    }
+                    remove_construction_site(
+                        &mut commands,
+                        &mut construction_site_id_map,
+                        event.entity,
+                        site_inventory,
+                        &mut station.inventory,
+                        &item_manifest,
+                    );
                     despawned_sites.insert(event.entity);
                 }
             }
             Err(_) => {
                 error!("Construction Site {:?} lost its station!", event.entity);
-                if let Ok(mut sector) = all_sectors.get_mut(in_sector.into()) {
-                    sector.remove_construction_site(event.entity);
-                }
                 construction_site_id_map.remove_by_entity(&event.entity);
                 commands.entity(event.entity.into()).despawn();
                 despawned_sites.insert(event.entity);
@@ -261,7 +251,6 @@ fn construction_site_finisher(
 /// Removes a construction site that isn't needed anymore. Materials which haven't been used are handed over to the station.
 pub(crate) fn remove_construction_site(
     commands: &mut Commands,
-    sector: &mut Sector,
     construction_site_id_map: &mut ConstructionSiteIdMap,
     construction_site: ConstructionSiteEntity,
     construction_site_inventory: &Inventory,
@@ -274,7 +263,6 @@ pub(crate) fn remove_construction_site(
         }
     }
 
-    sector.remove_construction_site(construction_site);
     construction_site_id_map.remove_by_entity(&construction_site);
     commands.entity(construction_site.into()).despawn();
 }

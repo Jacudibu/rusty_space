@@ -1,11 +1,11 @@
 use bevy::math::Vec2;
 use bevy::prelude::{Commands, Name, Rot2};
 use common::components::constant_velocity::ConstantVelocity;
-use common::components::{Asteroid, SectorWithAsteroids, SelectableEntity};
+use common::components::{Asteroid, InSector, SelectableEntity};
 use common::simulation_time::SimulationTimestamp;
 use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::types::entity_id_map::AsteroidIdMap;
-use common::types::entity_wrappers::{AsteroidEntity, AsteroidEntityWithTimestamp, SectorEntity};
+use common::types::entity_wrappers::{AsteroidEntity, SectorEntity};
 use common::types::persistent_entity_id::PersistentAsteroidId;
 use game_data::{AsteroidDataId, AsteroidManifest};
 use leafwing_manifest::manifest::Manifest;
@@ -18,8 +18,7 @@ pub fn spawn_asteroid(
     asteroid_data_id: AsteroidDataId,
     asteroid_manifest: &AsteroidManifest,
     global_pos: Vec2,
-    asteroid_feature: &mut SectorWithAsteroids,
-    sector_entity: SectorEntity,
+    sector: SectorEntity,
     velocity: Vec2,
     ore_current: u32,
     ore_max: u32,
@@ -28,11 +27,10 @@ pub fn spawn_asteroid(
     despawn_at: SimulationTimestamp,
 ) -> AsteroidEntity {
     let manifest = asteroid_manifest.get(asteroid_data_id).unwrap();
-    let ore_item_id = manifest.material;
     let asteroid = Asteroid::new(
         asteroid_id,
         asteroid_data_id,
-        ore_item_id,
+        manifest.material,
         ore_current,
         ore_max,
         despawn_at,
@@ -47,19 +45,10 @@ pub fn spawn_asteroid(
             SimulationTransform::new(global_pos, Rot2::radians(rotation)),
             SimulationScale::from(scale),
             asteroid,
+            InSector::<Asteroid>::new(sector),
         ))
         .id();
 
     asteroid_id_map.insert(asteroid_id, AsteroidEntity::from(entity));
-    asteroid_feature.add_asteroid(
-        commands,
-        sector_entity,
-        AsteroidEntityWithTimestamp {
-            entity: AsteroidEntity::from(entity),
-            timestamp: despawn_at,
-        },
-        ore_item_id,
-    );
-
     AsteroidEntity::from(entity)
 }

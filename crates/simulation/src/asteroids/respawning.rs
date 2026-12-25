@@ -58,7 +58,6 @@ pub fn respawn_asteroids(
                     next.item_id,
                     &asteroid_manifest,
                     next.local_respawn_position + sector.world_pos,
-                    &mut asteroid_component,
                     sector_entity.into(),
                     next.velocity,
                     next.ore_max,

@@ -2,9 +2,10 @@ use crate::utility::assignments::Assignments;
 use crate::utility::broker::Broker;
 use crate::utility::idle_ships::IdleShips;
 use crate::utility::trade_plan::Income;
+use bevy::platform::collections::HashMap;
 use bevy::prelude::{Entity, MessageWriter, Query, Res, Vec2};
 use common::components::task_kind::TaskKind;
-use common::components::{Asteroid, InSector, Sector, SectorWithAsteroids};
+use common::components::{Asteroid, InSector, SectorContents, SectorWithAsteroids};
 use common::events::task_events::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::simulation_time::SimulationTime;
 use common::simulation_transform::SimulationTransform;
@@ -14,13 +15,16 @@ use common::types::persistent_entity_id::ComponentWithPersistentId;
 use common::types::ship_behaviors::AutoMineBehavior;
 use common::types::ship_tasks::{MineAsteroid, MoveToSector};
 use game_data::ItemId;
+use pathfinding::GateNetwork;
 
 #[allow(clippy::too_many_arguments)]
 pub fn handle_idle_ships(
     simulation_time: Res<SimulationTime>,
     mut ships: IdleShips<AutoMineBehavior>,
     all_sectors_with_asteroids: Query<&SectorWithAsteroids>,
-    all_sectors: Query<&Sector>,
+    sector_contents: Query<&SectorContents<Asteroid>>,
+    asteroids_in_sectors: Query<(&InSector<Asteroid>, &Asteroid)>,
+    gate_network: GateNetwork,
     all_transforms: Query<&SimulationTransform>,
     all_asteroids: Query<&Asteroid>,
     mut broker: Broker,
@@ -29,6 +33,7 @@ pub fn handle_idle_ships(
     let now = simulation_time.now();
     let mut market = None;
     let mut claimed_ore = None;
+    let mut asteroid_counts = None;
 
     // Avoids selecting an asteroid which is close to leaving the sector
     let max_asteroid_age = now.add_milliseconds(15000);
@@ -47,23 +52,20 @@ pub fn handle_idle_ships(
 
         match ship.behavior.state {
             AutoMineState::Mining => {
-                if let Ok(asteroid_component) =
-                    all_sectors_with_asteroids.get(ship.in_sector.sector.into())
-                {
+                if let Ok(contents) = sector_contents.get(ship.in_sector.sector().into()) {
                     let ship_pos = all_transforms.get(ship.entity).unwrap().translation;
                     let claimed_ore = claimed_ore
                         .get_or_insert_with(|| count_claimed_ore(&broker, &all_asteroids));
 
-                    let asteroids = asteroid_component
-                        .asteroids
-                        .get(&ship.behavior.mined_ore)
-                        .into_iter()
-                        .flatten()
-                        .filter(|x| max_asteroid_age.has_not_passed(&x.timestamp))
-                        .map(|x| x.entity);
+                    let asteroids = contents
+                        .iter()
+                        .filter_map(|entity| Some((entity, all_asteroids.get(entity.into()).ok()?)))
+                        .filter(|(_, asteroid)| {
+                            asteroid.ore_item_id == ship.behavior.mined_ore
+                                && max_asteroid_age.has_not_passed(&asteroid.despawn_timestamp)
+                        });
                     if let Some(asteroid) = find_best_asteroid(
                         asteroids,
-                        &all_asteroids,
                         &all_transforms,
                         claimed_ore,
                         ship_pos,
@@ -80,10 +82,13 @@ pub fn handle_idle_ships(
                 }
 
                 // There's nothing left for us in the current sector, go somewhere else!
+                let asteroid_counts =
+                    asteroid_counts.get_or_insert_with(|| count_asteroids(asteroids_in_sectors));
                 let Some(target_sector) = find_nearby_sector_with_asteroids(
                     &all_sectors_with_asteroids,
-                    &all_sectors,
-                    ship.in_sector,
+                    asteroid_counts,
+                    &gate_network,
+                    ship.in_sector.sector(),
                     &ship.behavior.mined_ore,
                 ) else {
                     continue;
@@ -122,11 +127,24 @@ fn count_claimed_ore(broker: &Broker, all_asteroids: &Query<&Asteroid>) -> Assig
     })
 }
 
+/// How many asteroids of each kind are inside the sectors right now.
+#[must_use]
+fn count_asteroids(
+    asteroids: Query<(&InSector<Asteroid>, &Asteroid)>,
+) -> HashMap<(SectorEntity, ItemId), usize> {
+    let mut result = HashMap::new();
+    for (in_sector, asteroid) in &asteroids {
+        *result
+            .entry((in_sector.sector(), asteroid.ore_item_id))
+            .or_default() += 1;
+    }
+    result
+}
+
 /// Finds the asteroid that yields the most ore per travel time, after everyone else took their share.
 #[must_use]
-fn find_best_asteroid(
-    asteroids: impl Iterator<Item = AsteroidEntity>,
-    all_asteroids: &Query<&Asteroid>,
+fn find_best_asteroid<'a>(
+    asteroids: impl Iterator<Item = (AsteroidEntity, &'a Asteroid)>,
     all_transforms: &Query<&SimulationTransform>,
     claimed_ore: &Assignments,
     ship_pos: Vec2,
@@ -135,11 +153,8 @@ fn find_best_asteroid(
     let mut best_income = Income::NONE;
     let mut best_asteroid = None;
 
-    for entity in asteroids {
-        let (Ok(asteroid), Ok(transform)) = (
-            all_asteroids.get(entity.into()),
-            all_transforms.get(entity.into()),
-        ) else {
+    for (entity, asteroid) in asteroids {
+        let Ok(transform) = all_transforms.get(entity.into()) else {
             continue;
         };
 
@@ -150,7 +165,7 @@ fn find_best_asteroid(
         let distance = transform.translation.distance(ship_pos) as u32;
         let income = Income::new(ore as u64, distance, 1);
 
-        // Asteroids which leave the sector at the same time aren't in the same order on every machine
+        // Asteroids aren't in the same order on every machine
         let is_better = income.is_better_than(&best_income)
             || (!best_income.is_better_than(&income)
                 && best_asteroid.is_some_and(|(id, _)| asteroid.id() < id));
@@ -166,14 +181,15 @@ fn find_best_asteroid(
 #[must_use]
 fn find_nearby_sector_with_asteroids(
     all_sectors_with_asteroids: &Query<&SectorWithAsteroids>,
-    all_sectors: &Query<&Sector>,
-    in_sector: &InSector,
+    asteroid_counts: &HashMap<(SectorEntity, ItemId), usize>,
+    gate_network: &GateNetwork,
+    from: SectorEntity,
     requested_material: &ItemId,
 ) -> Option<SectorEntity> {
     let nearby_sectors_with_asteroids =
         pathfinding::surrounding_sector_search::surrounding_sector_search(
-            all_sectors,
-            in_sector.sector,
+            gate_network,
+            from,
             1,
             u8::MAX, // TODO: Should be limited
             all_sectors_with_asteroids,
@@ -183,7 +199,11 @@ fn find_nearby_sector_with_asteroids(
     let target_sector = nearby_sectors_with_asteroids.iter().min_by_key(|item| {
         let asteroid_data = all_sectors_with_asteroids.get(item.sector.into()).unwrap();
 
-        let health = asteroid_data.remaining_percentage(requested_material);
+        let asteroid_count = asteroid_counts.get(&(item.sector, *requested_material));
+        let health = asteroid_data.remaining_percentage(
+            requested_material,
+            asteroid_count.copied().unwrap_or_default(),
+        );
         let distance = item.distance as u32;
 
         if health > 0.4 {

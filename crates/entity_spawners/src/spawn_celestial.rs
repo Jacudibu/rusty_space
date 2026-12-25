@@ -2,7 +2,7 @@ use bevy::math::Vec2;
 use bevy::prelude::{Commands, Name};
 use common::components::celestials::{Celestial, GasGiant, Planet, Star};
 use common::components::interaction_queue::InteractionQueue;
-use common::components::{ConstantOrbit, SectorWithCelestials, SelectableEntity};
+use common::components::{ConstantOrbit, InSector, SelectableEntity};
 use common::constants;
 use common::simulation_transform::SimulationScale;
 use common::simulation_transform::SimulationTransform;
@@ -15,11 +15,10 @@ use persistence::data::{CelestialKindSaveData, IndividualSectorCelestialSaveData
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_celestial(
     commands: &mut Commands,
-    sector_with_celestials: &mut SectorWithCelestials,
     celestial_id_map: &mut CelestialIdMap,
     celestial_data: &IndividualSectorCelestialSaveData,
     sector_pos: Vec2,
-    sector_entity: SectorEntity,
+    sector: SectorEntity,
     orbit_mass: Option<CelestialMass>,
 ) {
     let entity = commands
@@ -31,6 +30,7 @@ pub fn spawn_celestial(
                 mass: celestial_data.mass,
                 id: celestial_data.id,
             },
+            InSector::<Celestial>::new(sector),
         ))
         .id();
 
@@ -50,13 +50,11 @@ pub fn spawn_celestial(
             commands
                 .entity(entity)
                 .insert((Star {}, SelectableEntity::Star));
-            sector_with_celestials.add_star(commands, sector_entity, entity.into());
         }
         CelestialKindSaveData::Terrestrial => {
             commands
                 .entity(entity)
                 .insert((Planet {}, SelectableEntity::Celestial));
-            sector_with_celestials.add_planet(commands, sector_entity, entity.into());
         }
         CelestialKindSaveData::GasGiant { resources } => {
             commands.entity(entity).insert((
@@ -66,7 +64,6 @@ pub fn spawn_celestial(
                 SelectableEntity::Celestial,
                 InteractionQueue::new(constants::SIMULTANEOUS_PLANET_INTERACTIONS),
             ));
-            sector_with_celestials.add_gas_giant(commands, sector_entity, entity.into());
         }
     };
 

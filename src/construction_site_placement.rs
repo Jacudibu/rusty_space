@@ -2,14 +2,14 @@ use crate::station_planner::{PlannedStation, is_anything_planned};
 use bevy::app::{App, Plugin};
 use bevy::input::ButtonInput;
 use bevy::prelude::{
-    AppExtStates, AppGizmoBuilder, BevyError, Commands, Component, DespawnOnExit, Entity,
-    GizmoConfig, GizmoConfigGroup, GizmoLineConfig, GizmoLineStyle, Gizmos, IntoScheduleConfigs,
-    Isometry2d, KeyCode, MouseButton, Name, NextState, OnEnter, OnExit, Query, Reflect, Res,
-    ResMut, Resource, State, States, Transform, Update, Vec2, Visibility, With, Without, in_state,
+    AppExtStates, AppGizmoBuilder, BevyError, Commands, Component, DespawnOnExit, GizmoConfig,
+    GizmoConfigGroup, GizmoLineConfig, GizmoLineStyle, Gizmos, IntoScheduleConfigs, Isometry2d,
+    KeyCode, MouseButton, Name, NextState, OnEnter, OnExit, Query, Reflect, Res, ResMut, Resource,
+    State, States, Transform, Update, Vec2, Visibility, With, Without, in_state,
 };
 use bevy::sprite::Sprite;
 use common::components::celestials::{Planet, Star};
-use common::components::{ConstantOrbit, Gate, Sector, SectorWithCelestials, Station};
+use common::components::{AnyInSector, ConstantOrbit, Gate, Sector, SectorWithCelestials, Station};
 use common::constants;
 use common::states::{ApplicationState, MouseCursorOverUiState};
 use common::types::local_hex_position::LocalHexPosition;
@@ -254,7 +254,7 @@ fn update_target_position(
     mut preview_target: ResMut<PreviewTargetPosition>,
     mouse_cursor: Res<MouseCursor>,
     all_sectors: Query<(&Sector, Option<&SectorWithCelestials>)>,
-    orbiting_objects: Query<&ConstantOrbit>,
+    orbiting_objects: Query<(AnyInSector, &ConstantOrbit)>,
     construction_site_positions: ConstructionSitePositions,
 ) {
     preview_target.gizmos.clear();
@@ -266,15 +266,18 @@ fn update_target_position(
         return;
     };
 
+    let sector_entity = sector_pos.sector_position.sector;
     let (sector, sector_with_celestials) = all_sectors
-        .get(sector_pos.sector_position.sector.into())
+        .get(sector_entity.into())
         .expect("Sector Position within mouse sector pos should always be valid!");
 
     let local_target_pos = if sector_with_celestials.is_some() {
         let polar = calculate_snapped_polar_coordinates(
-            &collect_blocking_sector_entities(sector, sector_with_celestials),
+            orbiting_objects
+                .iter()
+                .filter(|(in_sector, _)| in_sector.sector() == sector_entity)
+                .map(|(_, orbit)| orbit.polar_coordinates.radial_distance),
             sector_pos.sector_position.local_position,
-            &orbiting_objects,
         );
         preview_target.gizmos.push(PreviewGizmos::PolarRadius {
             radius: polar.radial_distance,
@@ -290,43 +293,16 @@ fn update_target_position(
     preview_target.sector_pos = Some(position);
 }
 
-fn collect_blocking_sector_entities(
-    sector: &Sector,
-    sector_celestials: Option<&SectorWithCelestials>,
-) -> Vec<Entity> {
-    let mut blocking_celestials: Vec<Entity> = sector
-        .stations
-        .iter()
-        .map(Entity::from)
-        .chain(sector.gates.iter().map(|x| Entity::from(x.1.from)))
-        .collect();
-
-    if let Some(sector_celestials) = sector_celestials {
-        blocking_celestials.extend(sector_celestials.planets.iter().map(Entity::from));
-        blocking_celestials.extend(sector_celestials.stars.iter().map(Entity::from));
-        blocking_celestials.extend(sector_celestials.gas_giants.iter().map(Entity::from));
-    }
-
-    blocking_celestials
-}
-
 /// Calculates the polar coordinates for our new station within a sector with orbit mechanics
 fn calculate_snapped_polar_coordinates(
-    sector_celestials: &Vec<Entity>,
+    orbit_distances: impl Iterator<Item = f32>,
     local_pos: Vec2,
-    orbiting_objects: &Query<&ConstantOrbit>,
 ) -> PolarCoordinates {
     let desired_polar_pos = PolarCoordinates::from_cartesian(&local_pos);
 
     let mut closest_position = None;
     let mut closest_distance = f32::MAX;
-    for entity in sector_celestials {
-        let Ok(orbit) = orbiting_objects.get(*entity) else {
-            // Must be the star
-            continue;
-        };
-
-        let orbit_distance = orbit.polar_coordinates.radial_distance;
+    for orbit_distance in orbit_distances {
         let min = orbit_distance - constants::MINIMUM_DISTANCE_BETWEEN_STATIONS;
         let max = orbit_distance + constants::MINIMUM_DISTANCE_BETWEEN_STATIONS;
 

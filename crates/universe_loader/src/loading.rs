@@ -78,7 +78,7 @@ pub(crate) fn spawn_all_sectors(
 #[derive(SystemParam)]
 pub(crate) struct SpawnAllGatesArgs<'w, 's> {
     commands: Commands<'w, 's>,
-    sectors: Query<'w, 's, (&'static mut Sector, Option<&'static SectorWithCelestials>)>,
+    sectors: Query<'w, 's, (&'static Sector, Option<&'static SectorWithCelestials>)>,
 
     sector_id_map: ResMut<'w, SectorIdMap>,
     gate_id_map: ResMut<'w, GateIdMap>,
@@ -99,7 +99,7 @@ pub(crate) fn spawn_all_gates(
     spawn_gate_pair(
         &mut args.commands,
         &mut args.gate_id_map,
-        &mut args.sectors,
+        &args.sectors,
         next.from_id,
         next.from_position.to_sector_position(&args.sector_id_map),
         next.to_id,
@@ -110,7 +110,7 @@ pub(crate) fn spawn_all_gates(
 #[derive(SystemParam)]
 pub(crate) struct SpawnAllStationsArgs<'w, 's> {
     commands: Commands<'w, 's>,
-    sectors: Query<'w, 's, (&'static mut Sector, Option<&'static SectorWithCelestials>)>,
+    sectors: Query<'w, 's, (&'static Sector, Option<&'static SectorWithCelestials>)>,
     sector_id_map: Res<'w, SectorIdMap>,
     stock_planner: StockPlanner<'w>,
     constructable_modules: ConstructableModules<'w>,
@@ -208,7 +208,7 @@ pub(crate) fn spawn_all_stations(
 
     spawn_station(
         &mut args.commands,
-        &mut args.sectors,
+        &args.sectors,
         &mut args.station_id_map,
         &mut args.construction_site_id_map,
         &args.stock_planner,
@@ -220,7 +220,7 @@ pub(crate) fn spawn_all_stations(
 #[derive(SystemParam)]
 pub(crate) struct SpawnAllShipsArgs<'w, 's> {
     commands: Commands<'w, 's>,
-    sectors: Query<'w, 's, &'static mut Sector>,
+    sectors: Query<'w, 's, &'static Sector>,
     sector_id_map: Res<'w, SectorIdMap>,
     ship_configurations: Res<'w, ShipConfigurationManifest>,
 
@@ -255,7 +255,7 @@ pub(crate) fn spawn_all_ships(
             &mut args.commands,
             next.id,
             next.name,
-            &mut args.sectors,
+            &args.sectors,
             args.sector_id_map.id_to_entity()[&next.position.sector],
             next.position.local_position,
             next.rotation,

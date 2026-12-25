@@ -28,7 +28,7 @@ pub fn change_build_orders(
             &mut Inventory,
             &Name,
             &SimulationTransform,
-            &InSector,
+            &InSector<Station>,
         ),
         Without<ConstructionSite>,
     >,
@@ -36,7 +36,7 @@ pub fn change_build_orders(
         (&mut ConstructionSite, &mut BuyOrders, &Inventory),
         Without<Station>,
     >,
-    mut sectors: Query<(&mut Sector, Option<&SectorWithCelestials>)>,
+    sectors: Query<(&Sector, Option<&SectorWithCelestials>)>,
     mut construction_site_id_map: ResMut<ConstructionSiteIdMap>,
     mut next_ids: ResMut<NextPersistentIds>,
     mut inventory_update_writer: MessageWriter<InventoryUpdateForProductionMessage>,
@@ -50,7 +50,7 @@ pub fn change_build_orders(
             error!("Unable to change the build order of {station_entity:?}, it's not a station!");
             continue;
         };
-        let Ok((mut sector, celestials)) = sectors.get_mut(in_sector.into()) else {
+        let Ok((sector, celestials)) = sectors.get(in_sector.sector().into()) else {
             error!("Station {station_entity:?} is not inside a valid sector!");
             continue;
         };
@@ -65,13 +65,13 @@ pub fn change_build_orders(
             }
 
             let sector_position = SectorPosition {
-                sector: in_sector.sector,
+                sector: in_sector.sector(),
                 local_position: transform.translation - sector.world_pos,
             };
             station.construction_site = Some(spawn_construction_site(
                 &mut commands,
                 &mut construction_site_id_map,
-                &mut sector,
+                sector,
                 name,
                 sector_position,
                 station_entity,
@@ -103,7 +103,6 @@ pub fn change_build_orders(
             station.construction_site = None;
             remove_construction_site(
                 &mut commands,
-                &mut sector,
                 &mut construction_site_id_map,
                 site_entity,
                 site_inventory,

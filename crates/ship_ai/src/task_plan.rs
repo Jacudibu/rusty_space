@@ -3,7 +3,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::math::Vec2;
 use bevy::prelude::{BevyError, Entity, Query, With};
 use common::components::task_kind::TaskKind;
-use common::components::{DockingBay, InSector, IsDocked, Sector};
+use common::components::{AnyInSector, DockingBay, Gate, IsDocked};
 use common::constants;
 use common::constants::BevyResult;
 use common::simulation_transform::SimulationTransform;
@@ -13,6 +13,7 @@ use common::types::ship_tasks::{
 };
 use economy::{ExchangeWareData, Inventory, TradeIntent};
 use game_data::ItemId;
+use pathfinding::GateNetwork;
 use std::collections::VecDeque;
 
 /// Where a ship is, or where it is going to be once it has executed some tasks.
@@ -35,9 +36,10 @@ impl ShipState {
 /// A collection of system parameters necessary to do all generalized precondition checks and pathfinding
 #[derive(SystemParam)]
 pub(crate) struct TaskPlanner<'w, 's> {
-    in_sector: Query<'w, 's, &'static InSector>,
+    in_sector: Query<'w, 's, AnyInSector>,
     is_docked: Query<'w, 's, &'static IsDocked>,
-    all_sectors: Query<'w, 's, &'static Sector>,
+    gates: Query<'w, 's, &'static Gate>,
+    gate_network: GateNetwork<'w, 's>,
     all_transforms: Query<'w, 's, &'static SimulationTransform>,
     docking_bays: Query<'w, 's, (), With<DockingBay>>,
 }
@@ -53,7 +55,7 @@ impl TaskPlanner<'_, '_> {
             || TaskCreationError::into_bevy_error(ship, TaskCreationErrorReason::OwnEntityNotFound);
 
         // Ships which are travelling through a gate aren't inside any sector right now.
-        let mut sector = self.in_sector.get(ship).ok().map(|x| x.sector);
+        let mut sector = self.in_sector.get(ship).ok().map(|x| x.sector());
         let mut position = self.position(ship).ok_or_else(error)?;
         let mut docked_at = self.is_docked.get(ship).ok().map(|x| x.at);
 
@@ -106,16 +108,8 @@ impl TaskPlanner<'_, '_> {
     }
 
     fn gate_exit_position(&self, data: &UseGate) -> Option<Vec2> {
-        let exit_gate = self
-            .all_sectors
-            .get(data.exit_sector.into())
-            .ok()?
-            .gates
-            .values()
-            .find(|x| x.to == data.enter_gate)?
-            .from;
-
-        self.position(exit_gate)
+        let enter_gate = self.gates.get(data.enter_gate.into()).ok()?;
+        self.position(enter_gate.exit())
     }
 }
 
@@ -171,7 +165,7 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
         self.planner
             .in_sector
             .get(entity.into())
-            .map(|x| x.sector)
+            .map(|x| x.sector())
             .map_err(|_| self.error(TaskCreationErrorReason::TargetNotFound))
     }
 
@@ -273,8 +267,7 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
         self.undock_if_necessary();
 
         let path = pathfinding::find_path(
-            &self.planner.all_sectors,
-            &self.planner.all_transforms,
+            &self.planner.gate_network,
             self.state.sector,
             self.state.position,
             target_sector,
