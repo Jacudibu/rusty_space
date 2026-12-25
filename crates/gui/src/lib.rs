@@ -3,7 +3,7 @@
 mod build_order;
 mod icons;
 mod input;
-mod loading_window;
+mod loading_screen;
 mod save_menu;
 mod scroll_area;
 mod sector_info;
@@ -28,7 +28,7 @@ impl Plugin for GuiPlugin {
         app.add_plugins((
             icons::IconPlugin,
             input::InputPlugin,
-            loading_window::LoadingWindowPlugin,
+            loading_screen::LoadingScreenPlugin,
             save_menu::SaveMenuPlugin,
             sector_info::SectorInfoPlugin,
             selection::SelectionPlugin,

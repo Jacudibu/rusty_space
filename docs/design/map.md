@@ -10,6 +10,8 @@ Ownership doesn't directly change anything mechanics wise, but factions will be 
 ### Sector Borders
 **Lore:** Every sector is a bubble of space which is only stable within a certain range. There's nothing beyond its edge, so that's where every ship comes to a halt. Gates are the only connection between two bubbles.
 
+The loading screen tells players about it (`crates/gui/src/loading_screen.rs`).
+
 **In the game:** Ships are stopped as soon as they reach the border. They are still able to turn around and fly away from it on their own, nothing pulls them back.
 It's hard to notice during normal gameplay, since every target is inside of a sector. It's mostly for ships which are about to enter a gate and then get other orders: They don't slow down on their way to a gate, and our current transport ships need about 170 units to stop.
 

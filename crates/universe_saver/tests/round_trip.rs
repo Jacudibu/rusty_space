@@ -34,12 +34,12 @@ use ship_ai::ShipAiPlugin;
 use simulation::plugin::SimulationPlugin;
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use test_utils::helpers::*;
 use test_utils::test_app::TestApp;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::sector_builder::SectorAsteroidBuilder;
-use universe_loader::{LoadingBudget, load_universe};
+use universe_loader::{LoadingBudget, MinStepDuration, load_universe};
 use universe_saver::{SaveFileCommand, SaveFileStatus, UniverseSaverPlugin, create_snapshot};
 
 /// What the universe looked like before its first tick.
@@ -548,18 +548,19 @@ fn copies_of_a_universe_stay_the_same(#[case] create_universe: fn() -> App) {
 
 /// Faster computers load more things during every frame, which must not make any difference.
 #[test]
-fn the_time_budget_does_not_change_the_universe() {
+fn loading_speed_does_not_change_the_universe() {
     let mut original = create_busy_universe();
     run_ticks(&mut original, 100);
     let snapshot = create_snapshot(original.world_mut());
-    let steps = snapshot.sectors.len()
-        + snapshot.gate_pairs.len()
-        + snapshot.stations.len()
-        + snapshot.ships.len();
+    let count_entries = |x: &UniverseSaveData| {
+        x.sectors.len() + x.gate_pairs.len() + x.stations.len() + x.ships.len()
+    };
+    let entries = count_entries(&snapshot);
 
-    let load_with_budget = |budget: Duration| {
+    let load_with_budget = |budget: Duration, min_step_duration: Duration| {
         let mut app = create_busy_universe();
         app.insert_resource(LoadingBudget(budget));
+        app.insert_resource(MinStepDuration(min_step_duration));
         load_universe(app.world_mut(), snapshot.clone());
 
         let mut frames = 0;
@@ -569,16 +570,36 @@ fn the_time_budget_does_not_change_the_universe() {
         }
         (app, frames)
     };
-    let (mut slow, slow_frames) = load_with_budget(Duration::ZERO);
-    let (mut fast, fast_frames) = load_with_budget(Duration::MAX);
-    assert!(slow_frames > steps, "{slow_frames}");
+    let (mut slow, slow_frames) = load_with_budget(Duration::ZERO, Duration::ZERO);
+    let (mut fast, fast_frames) = load_with_budget(Duration::MAX, Duration::ZERO);
+    assert!(slow_frames > entries, "{slow_frames}");
     assert!(fast_frames <= 10, "{fast_frames}");
 
+    let start = Instant::now();
+    let step = Duration::from_millis(20);
+    let (mut delayed, _) = load_with_budget(Duration::MAX, step);
+    assert!(start.elapsed() >= 7 * step);
+
+    // Steps may end while we are still spawning things
+    for microseconds in 1..=20 {
+        let step = Duration::from_micros(microseconds * 100);
+        let (mut app, _) = load_with_budget(Duration::MAX, step);
+        let loaded = create_snapshot(app.world_mut());
+        assert_eq!(entries, count_entries(&loaded), "{step:?}");
+    }
+
     for i in 0..=5 {
-        let [slow_data, fast_data] = [&mut slow, &mut fast].map(|x| create_snapshot(x.world_mut()));
-        assert_equal(slow_data, fast_data, &format!("tick {}", i * 50));
-        run_ticks(&mut slow, 50);
-        run_ticks(&mut fast, 50);
+        let [slow_data, fast_data, delayed_data] =
+            [&mut slow, &mut fast, &mut delayed].map(|x| create_snapshot(x.world_mut()));
+        assert_equal(slow_data, fast_data.clone(), &format!("tick {}", i * 50));
+        assert_equal(
+            delayed_data,
+            fast_data,
+            &format!("tick {}, delayed", i * 50),
+        );
+        for app in [&mut slow, &mut fast, &mut delayed] {
+            run_ticks(app, 50);
+        }
     }
 }
 

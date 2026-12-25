@@ -3236,9 +3236,11 @@ dependencies = [
  "economy",
  "game_data",
  "graphics",
+ "hexx",
  "persistence",
  "player_commands",
  "player_input",
+ "rstest",
  "ship_ai",
  "test_utils",
  "universe_loader",
@@ -6182,6 +6184,7 @@ dependencies = [
  "game_data",
  "hexx",
  "persistence",
+ "rstest",
 ]
 
 [[package]]

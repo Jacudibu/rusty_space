@@ -1,5 +1,5 @@
-use crate::LoadingState;
 use crate::references::{PendingReferences, PendingShip, PendingTrades};
+use crate::{LoadingProgress, LoadingState};
 use bevy::ecs::system::SystemParam;
 use bevy::platform::time::Instant;
 use bevy::prelude::{
@@ -49,6 +49,48 @@ impl Default for LoadingBudget {
     }
 }
 
+/// How long every step of loading takes at least.
+///
+/// That's zero, unless somebody wants to have a closer look at the loading screen.
+#[derive(Resource, Default)]
+pub struct MinStepDuration(pub Duration);
+
+/// Keeps track of how much time has been spent on the current step.
+#[derive(Resource)]
+pub(crate) struct CurrentStep {
+    started_at: Instant,
+    /// How many entries there were in the beginning.
+    entries: Option<usize>,
+}
+
+impl Default for CurrentStep {
+    fn default() -> Self {
+        Self {
+            started_at: Instant::now(),
+            entries: None,
+        }
+    }
+}
+
+impl CurrentStep {
+    pub fn restart(mut step: ResMut<Self>) {
+        *step = Self::default();
+    }
+
+    pub fn has_taken_long_enough(step: Res<Self>, min_duration: Res<MinStepDuration>) -> bool {
+        step.started_at.elapsed() >= min_duration.0
+    }
+}
+
+/// Spreads the entries evenly across the given duration, and returns how many of them are left after some time.
+fn entries_after(time: Duration, entries: usize, duration: Duration) -> usize {
+    let remaining_time = duration.saturating_sub(time);
+    if remaining_time.is_zero() {
+        return 0;
+    }
+    (entries as f32 * remaining_time.div_duration_f32(duration)).ceil() as usize
+}
+
 /// Calls the given system for one entry of the save data after another, until there are none left.
 /// Continues during the next frame if our [LoadingBudget] is used up.
 pub(crate) fn spawn_all<T: Send + Sync + 'static, M: 'static>(
@@ -57,13 +99,29 @@ pub(crate) fn spawn_all<T: Send + Sync + 'static, M: 'static>(
     move |world| {
         let started_at = Instant::now();
         let budget = world.resource::<LoadingBudget>().0;
+        let min_duration = world.resource::<MinStepDuration>().0;
+        let entries = world.resource::<SaveDataCollection<T>>().data.len();
 
-        while let Some(next) = world.resource_mut::<SaveDataCollection<T>>().data.pop() {
+        let mut step = world.resource_mut::<CurrentStep>();
+        let total_entries = *step.entries.get_or_insert(entries);
+        // Time also passes whilst spawning, but anything that isn't due by now has to wait for the next frame
+        let step_time = step.started_at.elapsed();
+        let entries_for_later = entries_after(step_time, total_entries, min_duration);
+
+        for _ in entries_for_later..entries {
+            let Some(next) = world.resource_mut::<SaveDataCollection<T>>().data.pop() else {
+                break;
+            };
             // Most of the work happens when the commands of the system are applied, which is part of this call.
             world.run_system_cached_with(spawn, next)?;
+            world.resource_mut::<LoadingProgress>().spawned += 1;
             if started_at.elapsed() >= budget {
                 return Ok(());
             }
+        }
+
+        if step_time < min_duration {
+            return Ok(());
         }
 
         let next_state = world.resource::<State<LoadingState>>().next();
@@ -377,5 +435,30 @@ pub fn parse_active_shipyard_order(
     OngoingShipConstructionOrder {
         ship_config: data.ship_config,
         finished_at: data.finished_at,
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case::start(0, 10, 2000, 10)]
+    #[case::shortly_before_the_first_entry(199, 10, 2000, 10)]
+    #[case::first_entry(200, 10, 2000, 9)]
+    #[case::half_time(1000, 10, 2000, 5)]
+    #[case::end(2000, 10, 2000, 0)]
+    #[case::too_late(5000, 10, 2000, 0)]
+    #[case::no_entries(1000, 0, 2000, 0)]
+    #[case::as_fast_as_possible(0, 10, 0, 0)]
+    fn entries_are_spread_evenly(
+        #[case] time: u64,
+        #[case] entries: usize,
+        #[case] duration: u64,
+        #[case] expected: usize,
+    ) {
+        let [time, duration] = [time, duration].map(Duration::from_millis);
+        assert_eq!(expected, entries_after(time, entries, duration));
     }
 }

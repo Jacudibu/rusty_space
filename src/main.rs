@@ -7,6 +7,8 @@ use game_data::{GameData, GameDataError};
 use graphics::GraphicsPlugin;
 use gui::GuiPlugin;
 use settings::Settings;
+use std::time::Duration;
+use universe_loader::MinStepDuration;
 
 mod settings;
 mod test_universe;
@@ -54,6 +56,10 @@ fn create_app<M>(
     }
 
     app.add_plugins(default_plugins);
+
+    if settings.slow_loading {
+        app.insert_resource(MinStepDuration(Duration::from_secs(2)));
+    }
 
     let asset_directory = FileAssetReader::get_base_path().join("assets");
     GameData::load(&asset_directory.join("data"), app.world_mut())?;
@@ -109,7 +115,6 @@ mod test {
     use common::states::{ApplicationState, MouseCursorOverUiState};
     use gui::QuicksavePath;
     use player_input::{ConstructionMode, EntityIsSelected};
-    use std::time::Duration;
     use universe_saver::SaveFileStatus;
 
     #[derive(Resource, Default)]

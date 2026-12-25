@@ -7,8 +7,8 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input::{ButtonState, InputPlugin};
 use bevy::mesh::Mesh;
 use bevy::prelude::{
-    App, Color, Entity, IntoScheduleConfigs, KeyCode, Last, MessageReader, NextState, PostUpdate,
-    Query, ResMut, Resource, Vec2, Window,
+    App, Color, Entity, IntoScheduleConfigs, KeyCode, Last, MessageReader, Name, NextState,
+    PostUpdate, Query, ResMut, Resource, State, Vec2, Window,
 };
 use bevy::shader::Shader;
 use bevy::window::{WindowPlugin, WindowResolution};
@@ -28,29 +28,44 @@ use persistence::data::ShipBehaviorSaveData;
 use player_commands::{IssuedPlayerCommand, PlayerCommand};
 use player_input::{ConstructionMode, EntityIsSelected, PlannedStation, PlayerInputPlugin};
 use std::path::PathBuf;
+use std::time::Duration;
 use test_utils::helpers::*;
 use test_utils::test_app::TestApp;
-use universe_saver::UniverseSaverPlugin;
+use universe_loader::{LoadingBudget, LoadingState, MinStepDuration, load_universe};
+use universe_saver::{UniverseSaverPlugin, create_snapshot};
 
 /// All text that's visible right now, and where it is.
 #[derive(Resource, Default)]
 struct VisibleText(Vec<(String, egui::Rect)>);
 
-fn read_visible_text(outputs: Query<&EguiFullOutput>, mut result: ResMut<VisibleText>) {
-    fn read(shape: &egui::Shape, result: &mut Vec<(String, egui::Rect)>) {
+/// The positions of all bubbles in the background of the loading screen.
+#[derive(Resource, Default)]
+struct VisibleBubbles(Vec<egui::Pos2>);
+
+fn read_visible_shapes(
+    outputs: Query<&EguiFullOutput>,
+    mut texts: ResMut<VisibleText>,
+    mut bubbles: ResMut<VisibleBubbles>,
+) {
+    fn read(shape: &egui::Shape, texts: &mut VisibleText, bubbles: &mut VisibleBubbles) {
         match shape {
-            egui::Shape::Vec(shapes) => shapes.iter().for_each(|x| read(x, result)),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|x| read(x, texts, bubbles)),
             egui::Shape::Text(text) => {
-                result.push((text.galley.text().to_string(), text.visual_bounding_rect()));
+                let rect = text.visual_bounding_rect();
+                texts.0.push((text.galley.text().to_string(), rect));
+            }
+            egui::Shape::Path(path) if path.points.len() == 6 => {
+                bubbles.0.push(path.visual_bounding_rect().center());
             }
             _ => {}
         }
     }
 
-    result.0.clear();
+    texts.0.clear();
+    bubbles.0.clear();
     for output in outputs.iter().filter_map(|x| x.0.as_ref()) {
         for shape in &output.shapes {
-            read(&shape.shape, &mut result.0);
+            read(&shape.shape, &mut texts, &mut bubbles);
         }
     }
 }
@@ -100,11 +115,14 @@ fn create_app() -> App {
             app.add_message::<IssuedPlayerCommand>();
             app.insert_resource(LocalPlayerFaction { faction_id: player });
             for faction_id in [player, someone_else] {
-                let faction = app.world_mut().spawn(Faction {
-                    faction_id,
-                    players: Vec::new(),
-                    faction_color: Color::WHITE,
-                });
+                let faction = app.world_mut().spawn((
+                    Name::new("Some faction"),
+                    Faction {
+                        faction_id,
+                        players: Vec::new(),
+                        faction_color: Color::WHITE,
+                    },
+                ));
                 let faction = faction.id().into();
                 app.world_mut()
                     .resource_mut::<FactionIdMap>()
@@ -118,9 +136,10 @@ fn create_app() -> App {
             app.init_resource::<SentCommands>();
             app.add_systems(Last, remember_commands);
             app.init_resource::<VisibleText>();
+            app.init_resource::<VisibleBubbles>();
             app.add_systems(
                 PostUpdate,
-                read_visible_text
+                read_visible_shapes
                     .after(EguiPostUpdateSet::EndPass)
                     .before(EguiPostUpdateSet::ProcessOutput),
             );
@@ -180,16 +199,20 @@ fn click(app: &mut App, text: &str) {
         button(true),
         button(false),
     ] {
-        app.world_mut()
-            .query::<&mut EguiInput>()
-            .single_mut(app.world_mut())
-            .unwrap()
-            .events
-            .push(event);
+        send_event(app, event);
         app.update();
     }
     // Some things need a moment to unfold
     run_ticks(app, 5);
+}
+
+fn send_event(app: &mut App, event: egui::Event) {
+    app.world_mut()
+        .query::<&mut EguiInput>()
+        .single_mut(app.world_mut())
+        .unwrap()
+        .events
+        .push(event);
 }
 
 /// Returns everything the player wanted to do since the last time this was called.
@@ -202,6 +225,62 @@ fn nothing_is_displayed_without_a_reason() {
     let mut app = create_app();
     run_ticks(&mut app, 5);
     assert_eq!(vec!["Save (F5)", "Load (F9)"], visible_text(&app));
+}
+
+#[test]
+fn loading_screen_is_visible_until_everything_is_loaded() {
+    let mut app = create_app();
+    let data = create_snapshot(app.world_mut());
+    // Loads a single thing per frame
+    app.insert_resource(LoadingBudget(Duration::ZERO));
+    load_universe(app.world_mut(), data);
+
+    let mut progress = Vec::new();
+    app.update();
+    while app.world().contains_resource::<State<LoadingState>>() {
+        assert!(is_visible(&app, "Rusty Space"));
+        assert!(!is_visible(&app, "Save (F5)"));
+        let percentage = visible_text(&app)
+            .iter()
+            .find_map(|x| x.strip_suffix('%'))
+            .map(|x| x.parse::<u32>().unwrap());
+        progress.push(percentage.unwrap());
+        app.update();
+    }
+    progress.dedup();
+    // A sector, two stations and two ships
+    assert_eq!(vec![0, 20, 40, 60, 80, 100], progress);
+
+    assert!(!is_visible(&app, "Rusty Space"));
+    assert!(is_visible(&app, "Save (F5)"));
+}
+
+#[test]
+fn background_of_the_loading_screen_moves_with_the_mouse() {
+    let mut app = create_app();
+    let data = create_snapshot(app.world_mut());
+    app.insert_resource(MinStepDuration(Duration::MAX));
+    load_universe(app.world_mut(), data);
+    app.update();
+
+    let bubble_after_a_while = |app: &mut App| {
+        for _ in 0..30 {
+            app.update();
+        }
+        app.world().resource::<VisibleBubbles>().0[0]
+    };
+    let without_mouse = bubble_after_a_while(&mut app);
+
+    let top_right = egui::pos2(100_000.0, -100_000.0);
+    send_event(&mut app, egui::Event::PointerMoved(top_right));
+    let mouse_at_the_top_right = bubble_after_a_while(&mut app);
+    assert!(mouse_at_the_top_right.x < without_mouse.x - 10.0);
+    assert!(mouse_at_the_top_right.y > without_mouse.y + 10.0);
+
+    // The mouse left the window
+    send_event(&mut app, egui::Event::PointerGone);
+    let without_mouse_again = bubble_after_a_while(&mut app);
+    assert!(without_mouse.distance(without_mouse_again) < 0.1);
 }
 
 #[test]

@@ -13,3 +13,6 @@ economy = { workspace = true }
 game_data = { workspace = true }
 entity_spawners = { workspace = true }
 persistence = { workspace = true }
+
+[dev-dependencies]
+rstest = { workspace = true }
