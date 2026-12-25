@@ -9,7 +9,7 @@ It has no idea how any of this looks, that's up to the `graphics` crate.
 Updates Asteroids: Movement and (re-/de-)spawning them.
 
 ### physics
-Updates orbits and provides some 2d collision methods.
+Moves ships and everything in orbit. Ships have to stop at the border of their [sector](../../docs/design/map.md).
 
 ### production
 Provides systems which handle material and ship production systems.
