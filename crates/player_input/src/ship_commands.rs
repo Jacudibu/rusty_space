@@ -7,8 +7,7 @@ use common::commands::TaskInsertionMode;
 use common::components::{Owner, Ship};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
-use persistence::data::TaskSaveData;
-use player_commands::{PlayerCommand, PlayerCommandWriter};
+use player_commands::{PlayerCommand, PlayerCommandWriter, RequestedTask};
 
 /// Adds ways through which the user can control ships manually.
 pub struct ShipCommandsPlugin;
@@ -45,7 +44,7 @@ pub(crate) fn send_move_command(
 
     commands.send(PlayerCommand::GiveTask {
         ships: our_ships,
-        task: TaskSaveData::MoveToPosition {
+        task: RequestedTask::MoveToPosition {
             position: LocalHexPosition::new(
                 position.coordinates,
                 position.sector_position.local_position,
@@ -124,7 +123,7 @@ mod tests {
                 faction: player_faction,
                 command: PlayerCommand::GiveTask {
                     ships: vec![our_ship],
-                    task: TaskSaveData::MoveToPosition {
+                    task: RequestedTask::MoveToPosition {
                         position: LocalHexPosition::new(coordinates, local_position),
                     },
                     insertion_mode: TaskInsertionMode::Append,

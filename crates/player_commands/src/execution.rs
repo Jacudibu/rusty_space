@@ -2,13 +2,15 @@ use crate::command::{IssuedPlayerCommand, PlayerCommand};
 use crate::construction_site_position::{
     ConstructionSitePositionError, ConstructionSitePositions, is_too_close,
 };
+use crate::requested_task::TaskResolver;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{
     Commands, Entity, MessageReader, MessageWriter, NextState, Query, Res, ResMut, Time, Virtual,
     warn,
 };
-use common::commands::InsertTaskIntoQueueCommand;
-use common::commands::{ChangeBuildOrderCommand, DestroyShipCommand};
+use common::commands::{
+    BuildOrderChange, ChangeBuildOrderCommand, DestroyShipCommand, InsertTaskIntoQueueCommand,
+};
 use common::components::{Owner, SectorWithCelestials};
 use common::simulation_time::SimulationTime;
 use common::states::SimulationState;
@@ -19,19 +21,24 @@ use common::types::entity_id_map::{
 use common::types::entity_wrappers::{ShipEntity, StationEntity};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
-    NextPersistentIds, PersistentFactionId, PersistentShipId, PersistentStationId,
+    NextPersistentIds, PersistentEntityId, PersistentFactionId, PersistentShipId,
+    PersistentStationId,
 };
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
-use game_data::ConstructableModules;
+use game_data::{ConstructableModuleId, ConstructableModules, ItemId};
 use ship_ai::CancelTaskCommand;
 use std::fmt::{Display, Formatter};
 
 /// Tells why a command has been ignored.
 #[derive(Debug, PartialEq)]
-enum PlayerCommandError {
+pub(crate) enum PlayerCommandError {
     ShipDoesNotExist(PersistentShipId),
     StationDoesNotExist(PersistentStationId),
+    TargetDoesNotExist(PersistentEntityId),
     BelongsToSomeoneElse,
+    NotWithinSector,
+    UnknownItem(ItemId),
+    UnknownModule(ConstructableModuleId),
     NothingToBuild,
     InvalidPosition(ConstructionSitePositionError),
 }
@@ -41,7 +48,11 @@ impl Display for PlayerCommandError {
         match self {
             Self::ShipDoesNotExist(id) => write!(f, "{id:?} doesn't exist"),
             Self::StationDoesNotExist(id) => write!(f, "{id:?} doesn't exist"),
+            Self::TargetDoesNotExist(id) => write!(f, "{id:?} doesn't exist"),
             Self::BelongsToSomeoneElse => write!(f, "It belongs to someone else"),
+            Self::NotWithinSector => write!(f, "The position isn't within any sector"),
+            Self::UnknownItem(id) => write!(f, "There's no item like {id:?}"),
+            Self::UnknownModule(id) => write!(f, "There's no module like {id:?}"),
             Self::NothingToBuild => write!(f, "The build order is empty"),
             Self::InvalidPosition(error) => write!(f, "{error}"),
         }
@@ -106,6 +117,8 @@ pub(crate) struct InternalMessageWriters<'w> {
 pub(crate) fn execute_commands(
     mut messages: MessageReader<IssuedPlayerCommand>,
     permissions: Permissions,
+    task_resolver: TaskResolver,
+    modules: ConstructableModules,
     mut writers: InternalMessageWriters,
 ) {
     for message in messages.read() {
@@ -115,8 +128,7 @@ pub(crate) fn execute_commands(
                 ships,
                 task,
                 insertion_mode,
-            } => {
-                let task = universe_loader::create_task(task.clone(), &permissions.ids);
+            } => task_resolver.resolve(task).map(|task| {
                 for ship in ships {
                     // The other ships shouldn't have to suffer if one of them doesn't exist anymore
                     match permissions.ship(faction, *ship) {
@@ -130,8 +142,7 @@ pub(crate) fn execute_commands(
                         Err(error) => warn_about_ignored_command(message, error),
                     }
                 }
-                Ok(())
-            }
+            }),
             PlayerCommand::CancelTask { ship, task } => {
                 permissions.ship(faction, *ship).map(|entity| {
                     writers.cancel_task.write(CancelTaskCommand {
@@ -141,11 +152,15 @@ pub(crate) fn execute_commands(
                 })
             }
             PlayerCommand::ChangeBuildOrder { station, change } => {
-                permissions.station(faction, *station).map(|station| {
+                permissions.station(faction, *station).and_then(|station| {
+                    if let BuildOrderChange::Add(module) = change {
+                        check_module(module, &modules)?;
+                    }
                     writers.change_build_order.write(ChangeBuildOrderCommand {
                         station,
                         change: *change,
                     });
+                    Ok(())
                 })
             }
             PlayerCommand::DestroyShip { ship } => permissions.ship(faction, *ship).map(|ship| {
@@ -158,6 +173,16 @@ pub(crate) fn execute_commands(
         if let Err(error) = result {
             warn_about_ignored_command(message, error);
         }
+    }
+}
+
+fn check_module(
+    module: &ConstructableModuleId,
+    modules: &ConstructableModules,
+) -> Result<(), PlayerCommandError> {
+    match modules.get(module) {
+        Some(_) => Ok(()),
+        None => Err(PlayerCommandError::UnknownModule(*module)),
     }
 }
 
@@ -194,6 +219,11 @@ pub(crate) fn place_construction_sites(
         };
         if build_order.is_empty() {
             warn_about_ignored_command(message, PlayerCommandError::NothingToBuild);
+            continue;
+        }
+        let mut modules = build_order.iter();
+        if let Err(error) = modules.try_for_each(|x| check_module(x, &spawner.modules)) {
+            warn_about_ignored_command(message, error);
             continue;
         }
 
@@ -266,9 +296,8 @@ pub(crate) fn set_paused(
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::PlayerCommandsPlugin;
+    use crate::{PlayerCommandsPlugin, RequestedTask};
     use bevy::prelude::{App, State, Vec2, With};
-    use common::commands::BuildOrderChange;
     use common::commands::TaskInsertionMode;
     use common::components::task_queue::TaskQueue;
     use common::components::{ConstructionSite, Ship, Station};
@@ -278,9 +307,9 @@ mod test {
     use common::types::entity_id_map::ShipIdMap;
     use common::types::local_hex_position::LocalHexPosition;
     use common::types::persistent_entity_id::ComponentWithPersistentId;
-    use game_data::{ConstructableModuleId, SILICA_PRODUCTION_MODULE_ID};
+    use game_data::{ProductionModuleId, SILICA_PRODUCTION_MODULE_ID};
     use hexx::Hex;
-    use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData, TaskSaveData};
+    use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
     use rstest::rstest;
     use ship_ai::ShipAiPlugin;
     use simulation::plugin::SimulationPlugin;
@@ -388,7 +417,7 @@ mod test {
     fn move_somewhere(ships: Vec<PersistentShipId>) -> PlayerCommand {
         PlayerCommand::GiveTask {
             ships,
-            task: TaskSaveData::MoveToPosition {
+            task: RequestedTask::MoveToPosition {
                 position: left(300.0, 0.0),
             },
             insertion_mode: TaskInsertionMode::Append,
@@ -479,6 +508,7 @@ mod test {
     #[case::too_close_to_the_edge(left(0.0, constants::SECTOR_SIZE - 1.0))]
     #[case::outside_of_the_sector(left(constants::SECTOR_SIZE * 10.0, 0.0))]
     #[case::missing_sector(LocalHexPosition::new(Hex::new(5, 5), Vec2::ZERO))]
+    #[case::not_a_position(left(f32::NAN, f32::NAN))]
     fn stations_can_not_be_placed_everywhere(#[case] position: LocalHexPosition) {
         let mut universe = TestUniverse::new();
         universe.execute(universe.owner, place_construction_site(position));
@@ -507,6 +537,31 @@ mod test {
                 position: left(0.0, 300.0),
                 name: "Nothing".to_string(),
                 build_order: Vec::new(),
+            },
+        );
+        assert_eq!((1, 0), universe.stations_and_modules());
+    }
+
+    /// Every player has their own data files, so they might know something we don't.
+    #[test]
+    fn unknown_modules_can_not_be_built() {
+        let mut universe = TestUniverse::new();
+        let unknown_module =
+            ConstructableModuleId::ProductionModule(ProductionModuleId::from_name("unknown"));
+
+        universe.execute(
+            universe.owner,
+            PlayerCommand::ChangeBuildOrder {
+                station: universe.station,
+                change: BuildOrderChange::Add(unknown_module),
+            },
+        );
+        universe.execute(
+            universe.owner,
+            PlayerCommand::PlaceConstructionSite {
+                position: left(0.0, 300.0),
+                name: "Unknown".to_string(),
+                build_order: vec![MODULE, unknown_module],
             },
         );
         assert_eq!((1, 0), universe.stations_and_modules());

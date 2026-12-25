@@ -21,7 +21,6 @@ mod session;
 mod tasks;
 
 pub use session::load_universe;
-pub use tasks::create_task;
 
 #[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Hash, SubStates)]
 #[source(ApplicationState = ApplicationState::LoadingUniverse)]

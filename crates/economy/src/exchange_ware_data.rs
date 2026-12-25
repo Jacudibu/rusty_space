@@ -1,7 +1,8 @@
 use crate::TradeIntent;
 use game_data::ItemId;
+use serde::{Deserialize, Serialize};
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
 pub enum ExchangeWareData {
     Buy(ItemId, u32),
     Sell(ItemId, u32),

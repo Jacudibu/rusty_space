@@ -5,18 +5,18 @@ edition = "2024"
 
 [dependencies]
 bevy = { workspace = true }
+hexx = { workspace = true }
 serde = { workspace = true }
 
 # internal dependencies
 common = { workspace = true }
+economy = { workspace = true }
 entity_spawners = { workspace = true }
 game_data = { workspace = true }
-persistence = { workspace = true }
 ship_ai = { workspace = true }
-universe_loader = { workspace = true }
 
 [dev-dependencies]
-hexx = { workspace = true }
+persistence = { workspace = true }
 ron = { workspace = true }
 rstest = { workspace = true }
 simulation = { workspace = true }

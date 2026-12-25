@@ -4907,6 +4907,7 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "common",
+ "economy",
  "entity_spawners",
  "game_data",
  "hexx",
@@ -4918,7 +4919,6 @@ dependencies = [
  "simulation",
  "test_utils",
  "universe_builder",
- "universe_loader",
 ]
 
 [[package]]

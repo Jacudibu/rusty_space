@@ -63,7 +63,7 @@ Files in `docs/design` and `docs/technical/asset_structure.md` describe ideas, n
 ## Commands and events
 
 - `...Command`: somebody wants something. `...Event`: something has happened. This is about the meaning, not about the mechanism in Bevy.
-- Input and UI only change the universe with `PlayerCommandWriter`. A new action is a new variant of `PlayerCommand`. `execution.rs` checks who owns the target, and that check needs a test.
+- Input and UI only change the universe with `PlayerCommandWriter`. A new action is a new variant of `PlayerCommand`. `execution.rs` checks who owns the target and whether everything inside the command exists, and both checks need a test. A command from another player must never be able to cause a panic.
 - Commands are executed in the order in which they were sent.
 
 ## Economy
@@ -79,11 +79,12 @@ Files in `docs/design` and `docs/technical/asset_structure.md` describe ideas, n
 ## Adding a ship task
 
 1. Struct in `common/src/types/ship_tasks.rs`, variant in `common/src/components/task_kind.rs`
-2. `TaskLifecycle` in `ship_ai/src/tasks/`. Don't forget `create_tasks` if the task can be requested with a command, nothing reminds you of it.
-3. Follow the compiler: save data in `persistence`, conversions in `universe_saver/src/snapshot.rs` and `universe_loader/src/tasks.rs`, gizmo in `graphics`, text and icon in `gui`
-4. `add_all_event_writers_for_tests` in `test_utils`
-5. Add it to `universe_saver/tests/round_trip.rs`, and increase `SAVE_FILE_VERSION`
-6. Tests: the normal case, cancelled while active, cancelled in the queue, target destroyed, not enough goods or space
+2. `TaskLifecycle` in `ship_ai/src/tasks/`. If the task can be requested with a command, `create_tasks` is needed too, nothing reminds you of it. It also checks whether the ship has the right equipment.
+3. If players may ask for it, add it to `RequestedTask` in `player_commands`
+4. Follow the compiler: save data in `persistence`, conversions in `universe_saver/src/snapshot.rs` and `universe_loader/src/tasks.rs`, gizmo in `graphics`, text and icon in `gui`
+5. `add_all_event_writers_for_tests` in `test_utils`
+6. Add it to `universe_saver/tests/round_trip.rs`, and increase `SAVE_FILE_VERSION`
+7. Tests: the normal case, a ship without the right equipment, cancelled while active, cancelled in the queue, target destroyed, not enough goods or space
 
 `on_cancelled` has to return everything the task has reserved, for both partners.
 

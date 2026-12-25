@@ -1,3 +1,4 @@
+use crate::requested_task::RequestedTask;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Message, MessageWriter, Res};
 use common::commands::BuildOrderChange;
@@ -9,18 +10,16 @@ use common::types::persistent_entity_id::{
 };
 use common::types::task_id::TaskId;
 use game_data::ConstructableModuleId;
-use persistence::data::TaskSaveData;
 use serde::{Deserialize, Serialize};
 
 /// Everything a player can do to the universe.
 /// Only uses persistent ids, so it means the same thing on every machine.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum PlayerCommand {
-    /// Ships will also do everything that's necessary to get there, just like with
-    /// [InsertTaskIntoQueueCommand](common::commands::InsertTaskIntoQueueCommand).
+    /// Ships which aren't able to do this will ignore it.
     GiveTask {
         ships: Vec<PersistentShipId>,
-        task: TaskSaveData,
+        task: RequestedTask,
         insertion_mode: TaskInsertionMode,
     },
     /// Everything after the cancelled task will be cancelled as well.
