@@ -13,4 +13,5 @@ pub mod precomputed_orbit_directions;
 pub mod sector_position;
 pub mod ship_behaviors;
 pub mod ship_tasks;
+pub mod task_id;
 pub mod universe_seed;

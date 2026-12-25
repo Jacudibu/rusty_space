@@ -4,7 +4,7 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::types::persistent_entity_id::PersistentShipId;
 use economy::ExchangeWareData;
-use player_commands::{CancelledTask, PlayerCommand, PlayerCommandWriter};
+use player_commands::{PlayerCommand, PlayerCommandWriter};
 use ship_ai::TaskKindExt;
 
 /// Lists everything a ship is about to do. Players may only cancel the tasks of their own ships.
@@ -18,31 +18,21 @@ pub fn draw_tasks(
     let mut cancelled_task = None;
     ui.heading("Tasks");
 
-    match task_queue.active_task() {
-        None => {
-            ui.image(context.icons.idle);
-            ui.label("Idle");
-        }
-        Some(active_task) => {
-            let can_be_cancelled = active_task.can_task_be_cancelled_while_active();
-            let active_task = (active_task, CancelledTask::Active, can_be_cancelled);
-            let queued_tasks = task_queue
-                .queue
-                .iter()
-                .enumerate()
-                .map(|(index, x)| (x, CancelledTask::Queued { index }, true));
+    if task_queue.active_task().is_none() {
+        ui.image(context.icons.idle);
+        ui.label("Idle");
+    }
 
-            for (task, position, can_be_cancelled) in
-                std::iter::once(active_task).chain(queued_tasks)
-            {
-                ui.horizontal(|ui| {
-                    draw_task(ui, context, task);
-                    if can_be_cancelled && our_ship.is_some() && ui.button("x").clicked() {
-                        cancelled_task = Some(position);
-                    }
-                });
+    for (index, task) in task_queue.iter().enumerate() {
+        let is_active = index == 0;
+        let can_be_cancelled = !is_active || task.kind.can_task_be_cancelled_while_active();
+
+        ui.horizontal(|ui| {
+            draw_task(ui, context, &task.kind);
+            if can_be_cancelled && our_ship.is_some() && ui.button("x").clicked() {
+                cancelled_task = Some(task.id);
             }
-        }
+        });
     }
 
     if let (Some(ship), Some(task)) = (our_ship, cancelled_task) {

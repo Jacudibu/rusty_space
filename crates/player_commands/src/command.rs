@@ -7,6 +7,7 @@ use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
     PersistentFactionId, PersistentShipId, PersistentStationId,
 };
+use common::types::task_id::TaskId;
 use game_data::ConstructableModuleId;
 use persistence::data::TaskSaveData;
 use serde::{Deserialize, Serialize};
@@ -25,7 +26,7 @@ pub enum PlayerCommand {
     /// Everything after the cancelled task will be cancelled as well.
     CancelTask {
         ship: PersistentShipId,
-        task: CancelledTask,
+        task: TaskId,
     },
     ChangeBuildOrder {
         station: PersistentStationId,
@@ -42,13 +43,6 @@ pub enum PlayerCommand {
         ship: PersistentShipId,
     },
     SetPaused(bool),
-}
-
-/// Which one of the tasks inside a [TaskQueue](common::components::task_queue::TaskQueue) should be cancelled?
-#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]
-pub enum CancelledTask {
-    Active,
-    Queued { index: usize },
 }
 
 /// Something one of the players wants to do. Use the [PlayerCommandWriter] to send commands of the local player.

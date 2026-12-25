@@ -1,4 +1,4 @@
-use crate::command::{CancelledTask, IssuedPlayerCommand, PlayerCommand};
+use crate::command::{IssuedPlayerCommand, PlayerCommand};
 use crate::construction_site_position::{
     ConstructionSitePositionError, ConstructionSitePositions, is_too_close,
 };
@@ -23,7 +23,7 @@ use common::types::persistent_entity_id::{
 };
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
 use game_data::ConstructableModules;
-use ship_ai::{CancelActiveTaskCommand, CancelQueuedTaskCommand};
+use ship_ai::CancelTaskCommand;
 use std::fmt::{Display, Formatter};
 
 /// Tells why a command has been ignored.
@@ -97,8 +97,7 @@ impl Permissions<'_, '_> {
 #[derive(SystemParam)]
 pub(crate) struct InternalMessageWriters<'w> {
     insert_task: MessageWriter<'w, InsertTaskIntoQueueCommand>,
-    cancel_active_task: MessageWriter<'w, CancelActiveTaskCommand>,
-    cancel_queued_task: MessageWriter<'w, CancelQueuedTaskCommand>,
+    cancel_task: MessageWriter<'w, CancelTaskCommand>,
     change_build_order: MessageWriter<'w, ChangeBuildOrderCommand>,
     destroy_ship: MessageWriter<'w, DestroyShipCommand>,
 }
@@ -134,18 +133,11 @@ pub(crate) fn execute_commands(
                 Ok(())
             }
             PlayerCommand::CancelTask { ship, task } => {
-                permissions.ship(faction, *ship).map(|entity| match *task {
-                    CancelledTask::Active => {
-                        writers
-                            .cancel_active_task
-                            .write(CancelActiveTaskCommand { entity });
-                    }
-                    CancelledTask::Queued { index } => {
-                        writers.cancel_queued_task.write(CancelQueuedTaskCommand {
-                            entity,
-                            task_position_in_queue: index,
-                        });
-                    }
+                permissions.ship(faction, *ship).map(|entity| {
+                    writers.cancel_task.write(CancelTaskCommand {
+                        entity,
+                        task: *task,
+                    });
                 })
             }
             PlayerCommand::ChangeBuildOrder { station, change } => {
@@ -360,11 +352,21 @@ mod test {
             self.app.update();
         }
 
-        fn planned_tasks(&self) -> Option<Vec<&'static str>> {
+        fn ship_entity(&self) -> Option<Entity> {
             let ships = self.app.world().resource::<ShipIdMap>();
-            let ship = (*ships.get_entity(&self.ship)?).into();
-            let queue = self.app.world().get::<TaskQueue>(ship)?;
-            Some(queue.iter().map(|x| x.name()).collect())
+            ships.get_entity(&self.ship).map(|x| (*x).into())
+        }
+
+        fn cancel_task(&self, position: usize) -> PlayerCommand {
+            PlayerCommand::CancelTask {
+                ship: self.ship,
+                task: task_id(&self.app, self.ship_entity().unwrap(), position).unwrap(),
+            }
+        }
+
+        fn planned_tasks(&self) -> Option<Vec<&'static str>> {
+            let queue = self.app.world().get::<TaskQueue>(self.ship_entity()?)?;
+            Some(queue.kinds().map(|x| x.name()).collect())
         }
 
         fn stations_and_modules(&mut self) -> (usize, usize) {
@@ -404,14 +406,8 @@ mod test {
     /// Nobody should be able to do any of this with things that belong to someone else.
     #[rstest]
     #[case::give_task(|x: &TestUniverse| move_somewhere(vec![x.ship]))]
-    #[case::cancel_active_task(|x: &TestUniverse| PlayerCommand::CancelTask {
-        ship: x.ship,
-        task: CancelledTask::Active,
-    })]
-    #[case::cancel_queued_task(|x: &TestUniverse| PlayerCommand::CancelTask {
-        ship: x.ship,
-        task: CancelledTask::Queued { index: 0 },
-    })]
+    #[case::cancel_active_task(|x: &TestUniverse| x.cancel_task(0))]
+    #[case::cancel_queued_task(|x: &TestUniverse| x.cancel_task(1))]
     #[case::change_build_order(|x: &TestUniverse| PlayerCommand::ChangeBuildOrder {
         station: x.station,
         change: BuildOrderChange::Add(MODULE),
@@ -543,7 +539,7 @@ mod test {
             move_somewhere(vec![universe.ship]),
             PlayerCommand::CancelTask {
                 ship: universe.ship,
-                task: CancelledTask::Queued { index: 3 },
+                task: NextPersistentIds::default().task(),
             },
             PlayerCommand::ChangeBuildOrder {
                 station: universe.station,

@@ -239,7 +239,7 @@ mod test {
 
     fn planned_trades(app: &App, ship: Entity) -> Vec<ExchangeWareData> {
         get::<TaskQueue>(app, ship)
-            .iter()
+            .kinds()
             .filter_map(|x| match x {
                 TaskKind::ExchangeWares { data } => Some(data.exchange_data),
                 _ => None,
@@ -272,7 +272,7 @@ mod test {
             plan(&mut app, ship, trade(station, data))
         );
 
-        let task = get::<TaskQueue>(&app, ship).queue.back();
+        let task = get::<TaskQueue>(&app, ship).kinds().last();
         assert!(matches!(
             task,
             Some(TaskKind::ExchangeWares { data }) if data.exchange_data.amount() == expected

@@ -11,7 +11,7 @@ use common::commands::SendSignalCommand;
 use common::components::interaction_queue::InteractionQueue;
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
-use common::components::task_queue::TaskQueue;
+use common::components::task_queue::{QueuedTask, TaskQueue};
 use common::components::{ConstructionSite, DockingBay, InSector, IsDocked, Ship};
 use common::session_data::ShipConfigurationManifest;
 use common::types::entity_id_map::AllEntityIdMaps;
@@ -23,8 +23,8 @@ use common::types::ship_tasks::*;
 use economy::{BuyOrders, Inventory, SellOrders, TradeIntent, TradeOrder};
 use game_data::ItemManifest;
 use persistence::data::{
-    DockingBaySaveData, InteractionQueueSaveData, InventorySaveData, SerializedBuyOrder,
-    SerializedSellOrder, TaskSaveData,
+    DockingBaySaveData, InteractionQueueSaveData, InventorySaveData, QueuedTaskSaveData,
+    SerializedBuyOrder, SerializedSellOrder,
 };
 
 /// Collects everything that needs to be restored once all entities have been spawned.
@@ -40,8 +40,8 @@ pub(crate) struct PendingReferences {
 pub(crate) struct PendingShip {
     pub entity: ShipEntity,
     pub docked_at: Option<PersistentEntityId>,
-    pub active_task: Option<TaskSaveData>,
-    pub queued_tasks: Vec<TaskSaveData>,
+    pub active_task: Option<QueuedTaskSaveData>,
+    pub queued_tasks: Vec<QueuedTaskSaveData>,
 }
 
 pub(crate) struct PendingTrades {
@@ -159,20 +159,23 @@ impl RestoreReferencesArgs<'_, '_> {
         planned_trades: &mut Vec<(ShipEntity, ExchangeWares)>,
     ) {
         let ship = data.entity;
-        let active_task = data.active_task.map(|x| create_task(x, &self.ids));
-        let queued_tasks: Vec<_> = data
-            .queued_tasks
-            .into_iter()
-            .map(|x| create_task(x, &self.ids))
-            .collect();
+        let restore_task = |x: QueuedTaskSaveData| QueuedTask {
+            id: x.id,
+            kind: create_task(x.task, &self.ids),
+        };
+        let task_queue = TaskQueue::new(
+            data.active_task.map(restore_task),
+            data.queued_tasks.into_iter().map(restore_task).collect(),
+        );
+        let active_task = task_queue.active_task().map(|x| &x.kind);
 
-        for task in active_task.iter().chain(&queued_tasks) {
+        for task in task_queue.kinds() {
             if let TaskKind::ExchangeWares { data } = task {
                 planned_trades.push((ship, data.clone()));
             }
         }
 
-        match &active_task {
+        match active_task {
             Some(TaskKind::UseGate { .. }) => {
                 // Ships aren't part of any sector whilst they are on their way to the next one.
                 self.commands.entity(ship.into()).remove::<InSector<Ship>>();
@@ -201,10 +204,10 @@ impl RestoreReferencesArgs<'_, '_> {
                 docking_bay.restore_docked_ship(ship);
             }
         }
-        if let Some(active_task) = &active_task {
+        if let Some(active_task) = active_task {
             active_task.add_task_to_entity(&mut entity_commands);
         }
-        entity_commands.insert(TaskQueue::new(active_task, queued_tasks.into()));
+        entity_commands.insert(task_queue);
     }
 
     /// All incoming goods need to be known first, as ships might be planning to sell what they are about to buy.

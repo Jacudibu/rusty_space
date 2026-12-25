@@ -25,7 +25,7 @@ use game_data::{ConstructableModuleId, STORAGE_MODULE_ID};
 use graphics::GraphicsPlugin;
 use gui::GuiPlugin;
 use persistence::data::ShipBehaviorSaveData;
-use player_commands::{CancelledTask, IssuedPlayerCommand, PlayerCommand};
+use player_commands::{IssuedPlayerCommand, PlayerCommand};
 use player_input::{ConstructionMode, EntityIsSelected, PlannedStation, PlayerInputPlugin};
 use std::path::PathBuf;
 use test_utils::helpers::*;
@@ -227,11 +227,7 @@ fn tasks_of_our_own_ships_can_be_cancelled() {
     let select_busy_ship = |app: &mut App, name| {
         let ship = select(app, name);
         let tasks = [1.0, 2.0, 3.0].map(|x| move_to(sector, Vec2::new(x, 0.0)).into());
-        app.world_mut()
-            .get_mut::<TaskQueue>(ship)
-            .unwrap()
-            .queue
-            .extend(tasks);
+        enqueue(app, ship, tasks);
         app.world_mut()
             .get_mut::<TaskQueue>(ship)
             .unwrap()
@@ -248,7 +244,7 @@ fn tasks_of_our_own_ships_can_be_cancelled() {
     click(&mut app, "x");
     let expected = PlayerCommand::CancelTask {
         ship: get::<Ship>(&app, ship).id(),
-        task: CancelledTask::Active,
+        task: task_id(&app, ship, 0).unwrap(),
     };
     assert_eq!(vec![expected], take_commands(&mut app));
     app.world_mut()

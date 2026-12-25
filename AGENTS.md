@@ -53,7 +53,7 @@ Files in `docs/design` and `docs/technical/asset_structure.md` describe ideas, n
    - New ids come from the `NextPersistentIds` resource. The static `next()` functions are only for building a new universe.
    - Use `bevy::math::ops` for functions like `sin` or `powf`. The ones of `f32` depend on the operating system, and clippy rejects them.
    - Random numbers need a seed that comes from the universe.
-4. An `Entity` is only valid in this process. Whatever is saved or sent uses persistent ids (`PersistentShipId` and so on). Whoever spawns or despawns something also updates its id map (`ShipIdMap` and so on).
+4. An `Entity` is only valid in this process. Whatever is saved or sent uses persistent ids (`PersistentShipId` and so on). Whoever spawns or despawns something also updates its id map (`ShipIdMap` and so on). Tasks have a `TaskId`. Never refer to a task by its position in the queue, because it might have moved before a command arrives.
 5. `SectorPosition` is the real position of everything: a sector, and the position relative to its center. `Rotation` is the direction it's facing. Don't calculate with global positions. To compare positions in different sectors, use `SectorPosition::relative_to`.
 6. `InSector<Ship>` only exists to find out who is inside a sector, Bevy keeps `SectorContents<Ship>` up to date. The same goes for stations, gates, asteroids and celestials. Whoever changes the sector of something has to change both components. Right now, gates are the only ones who do that.
 7. A ship isn't in any sector while it is inside a gate, so `InSector` is missing. Its `SectorPosition` is already relative to the sector it's going to.
@@ -100,7 +100,7 @@ Spawn the entity without a sprite. A system in `graphics` looks for `Added<YourC
 
 ## Tests
 
-- Start with `TestApp` and the helpers in `test_utils::helpers`: `find_by_name`, `command`, `give`, `run_ticks`, `run_until`, `stored`, `is_idle`.
+- Start with `TestApp` and the helpers in `test_utils::helpers`: `find_by_name`, `command`, `give`, `run_ticks`, `run_until`, `stored`, `is_idle`, `task_id`.
 - `with_one_tick_per_update()` makes one `app.update()` one tick.
 - `copies_of_a_universe_stay_the_same` in `round_trip.rs` finds differences between two copies of a save. Add new features to its universes.
 - Test what a player would notice, not which function was called. `crates/gui/tests/gui.rs` reads the text inside of windows and clicks on buttons, `crates/graphics/tests/graphics.rs` checks sprites and lines. Neither of them needs a screen.

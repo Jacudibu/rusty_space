@@ -1,25 +1,23 @@
 //! Everything that's needed to test individual tasks, without having to rely on any of the others to get there.
 
 use crate::ShipAiPlugin;
-use crate::task_cancellation::{
-    AbortTasksCommand, CancelActiveTaskCommand, CancelQueuedTaskCommand,
-};
+use crate::task_cancellation::{AbortTasksCommand, CancelTaskCommand};
 use crate::tasks::apply_next_task;
 use bevy::prelude::{
-    App, Commands, Entity, FixedUpdate, IntoScheduleConfigs, Message, MessageReader, Query,
+    App, Commands, Entity, FixedUpdate, IntoScheduleConfigs, Message, MessageReader, Query, ResMut,
 };
 use common::commands::TaskInsertionMode;
 use common::components::interaction_queue::{InteractionQueue, InteractionQueueResult};
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
-use common::components::task_queue::TaskQueue;
+use common::components::task_queue::{QueuedTask, TaskQueue};
 use common::components::{DockingBay, Gate, IsDocked, SectorContents};
 use common::events::task_events::AllTaskStartedMessageWriters;
 use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
 use common::system_sets::SimulationSystems;
 use common::types::entity_wrappers::TypedEntity;
-use common::types::persistent_entity_id::PersistentFactionId;
+use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId};
 use common::types::ship_tasks::*;
 use game_data::IRON_ORE_ITEM_ID;
 use persistence::data::ShipBehaviorSaveData;
@@ -122,6 +120,7 @@ fn execute_tasks(
     mut messages: MessageReader<ExecuteTasksCommand>,
     mut commands: Commands,
     mut task_queues: Query<&mut TaskQueue>,
+    mut next_ids: ResMut<NextPersistentIds>,
     mut started_writers: AllTaskStartedMessageWriters,
 ) {
     for message in messages.read() {
@@ -131,7 +130,8 @@ fn execute_tasks(
             "Ships need to be idle before they are able to execute something else"
         );
 
-        queue.queue = message.tasks.clone().into();
+        let tasks = message.tasks.iter().cloned();
+        queue.queue = tasks.map(|x| QueuedTask::new(x, &mut next_ids)).collect();
         apply_next_task(
             &mut queue,
             message.ship.into(),
@@ -163,7 +163,7 @@ pub fn plan(app: &mut App, ship: Entity, task: impl Into<TaskKind>) -> Vec<&'sta
 
 /// The names of all tasks in the order in which they are going to be executed, starting with the active one.
 pub fn planned_tasks(app: &App, ship: Entity) -> Vec<&'static str> {
-    names(get::<TaskQueue>(app, ship).iter())
+    names(get::<TaskQueue>(app, ship).kinds())
 }
 
 pub fn names<'a>(tasks: impl IntoIterator<Item = &'a TaskKind>) -> Vec<&'static str> {
@@ -218,17 +218,19 @@ pub fn abort(app: &mut App, ship: Entity) {
 
 /// The player wants the ship to stop.
 pub fn cancel(app: &mut App, ship: Entity) {
-    app.world_mut().write_message(CancelActiveTaskCommand {
-        entity: ship.into(),
-    });
-    app.update();
+    cancel_task(app, ship, 0);
 }
 
 /// The player wants to remove everything but the active task.
 pub fn cancel_queue(app: &mut App, ship: Entity) {
-    app.world_mut().write_message(CancelQueuedTaskCommand {
+    cancel_task(app, ship, 1);
+}
+
+fn cancel_task(app: &mut App, ship: Entity, position: usize) {
+    let task = task_id(app, ship, position).expect("There should be something to cancel");
+    app.world_mut().write_message(CancelTaskCommand {
         entity: ship.into(),
-        task_position_in_queue: 0,
+        task,
     });
     app.update();
 }

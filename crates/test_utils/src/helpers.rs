@@ -5,12 +5,13 @@ use bevy::prelude::{App, Component, Entity, Name, Vec2, With};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::components::Sector;
 use common::components::task_kind::TaskKind;
-use common::components::task_queue::TaskQueue;
+use common::components::task_queue::{QueuedTask, TaskQueue};
 use common::simulation_time::SimulationTimestamp;
 use common::types::local_hex_position::LocalHexPosition;
-use common::types::persistent_entity_id::PersistentAsteroidId;
+use common::types::persistent_entity_id::{NextPersistentIds, PersistentAsteroidId};
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::MoveToPosition;
+use common::types::task_id::TaskId;
 use economy::{Inventory, InventoryElement};
 use game_data::{IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemId, ItemManifest};
 use hexx::Hex;
@@ -199,6 +200,23 @@ pub fn distance(app: &App, entity: Entity, to: SectorPosition) -> f32 {
     from.local_position.distance(to.local_position)
 }
 
+/// The id of a single task. The active one is at position 0, everything after that is inside the queue.
+pub fn task_id(app: &App, ship: Entity, position: usize) -> Option<TaskId> {
+    let task = get::<TaskQueue>(app, ship).iter().nth(position);
+    task.map(|x| x.id)
+}
+
+/// Adds these tasks to the queue as they are. Nobody checks whether they make sense, and the ship won't start on its own.
+pub fn enqueue(app: &mut App, ship: Entity, tasks: impl IntoIterator<Item = TaskKind>) {
+    for task in tasks {
+        let mut next_ids = app.world_mut().resource_mut::<NextPersistentIds>();
+        let task = QueuedTask::new(task, &mut next_ids);
+        let mut queue = app.world_mut().get_mut::<TaskQueue>(ship).unwrap();
+        queue.queue.push_back(task);
+    }
+}
+
 pub fn active_task(app: &App, ship: Entity) -> Option<&TaskKind> {
-    get::<TaskQueue>(app, ship).active_task()
+    let active_task = get::<TaskQueue>(app, ship).active_task();
+    active_task.map(|x| &x.kind)
 }

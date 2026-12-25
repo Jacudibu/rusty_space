@@ -17,7 +17,7 @@ pub fn handle_idle_ships(mut ships: IdleShips<AutoTradeBehavior>, mut broker: Br
 
 #[cfg(test)]
 mod test {
-    use crate::CancelQueuedTaskCommand;
+    use crate::CancelTaskCommand;
     use crate::test_helpers::*;
     use bevy::prelude::{App, Entity};
     use common::components::task_kind::TaskKind;
@@ -238,10 +238,10 @@ mod test {
         });
         let cargo = stored(&app, ship, IRON);
 
-        let sale = get::<TaskQueue>(&app, ship).queue.len() - 1;
-        app.world_mut().write_message(CancelQueuedTaskCommand {
+        let sale = get::<TaskQueue>(&app, ship).queue.back().unwrap().id;
+        app.world_mut().write_message(CancelTaskCommand {
             entity: ship.into(),
-            task_position_in_queue: sale,
+            task: sale,
         });
         app.update();
         assert_eq!(0, planned_incoming(&mut app, "Buyer"));

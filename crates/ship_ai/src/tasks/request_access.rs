@@ -1,14 +1,14 @@
 use crate::task_lifecycle::TaskLifecycle;
 use crate::utility::task_result::TaskResult;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Entity, Query};
+use bevy::prelude::{Entity, Query, ResMut};
 use common::components::interaction_queue::{InteractionQueue, InteractionQueueResult};
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
-use common::components::task_queue::TaskQueue;
+use common::components::task_queue::{QueuedTask, TaskQueue};
 use common::components::{DockingBay, Ship};
 use common::types::entity_wrappers::ShipEntity;
-use common::types::persistent_entity_id::ComponentWithPersistentId;
+use common::types::persistent_entity_id::{ComponentWithPersistentId, NextPersistentIds};
 use common::types::ship_tasks::{AwaitingSignal, RequestAccess, RequestAccessGoal};
 
 #[derive(SystemParam)]
@@ -25,6 +25,7 @@ pub struct UpdateParams<'w, 's> {
     >,
     interaction_queues: Query<'w, 's, &'static mut InteractionQueue>,
     docking_bays: Query<'w, 's, &'static mut DockingBay>,
+    next_ids: ResMut<'w, NextPersistentIds>,
 }
 
 impl TaskLifecycle for RequestAccess {
@@ -68,12 +69,14 @@ impl TaskLifecycle for RequestAccess {
             let result = match access {
                 Ok(InteractionQueueResult::ProceedImmediately) => TaskResult::Finished,
                 Ok(InteractionQueueResult::EnteredQueuePleaseAddAwaitingSignalToQueue) => {
-                    task_queue.queue.push_front(TaskKind::AwaitingSignal {
+                    let wait_for_our_turn = TaskKind::AwaitingSignal {
                         data: AwaitingSignal {
                             from: task.target,
                             goal: task.goal,
                         },
-                    });
+                    };
+                    let next_task = QueuedTask::new(wait_for_our_turn, &mut params.next_ids);
+                    task_queue.queue.push_front(next_task);
                     TaskResult::Finished
                 }
                 // The target doesn't exist anymore

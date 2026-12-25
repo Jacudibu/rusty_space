@@ -1,6 +1,4 @@
-use crate::task_cancellation::{
-    AbortTasksCommand, CancelActiveTaskCommand, CancelQueuedTaskCommand,
-};
+use crate::task_cancellation::{AbortTasksCommand, CancelTaskCommand};
 use crate::utility::stop_idle_ships;
 use crate::{behaviors, ship_destruction, task_cancellation, task_lifecycle};
 use bevy::app::App;
@@ -19,8 +17,7 @@ impl Plugin for ShipAiPlugin {
         app.add_message::<SendSignalCommand>();
         app.add_message::<DestroyShipCommand>();
         app.add_message::<AbortTasksCommand>();
-        app.add_message::<CancelActiveTaskCommand>();
-        app.add_message::<CancelQueuedTaskCommand>();
+        app.add_message::<CancelTaskCommand>();
 
         task_lifecycle::register_all_tasks(app);
 
@@ -38,8 +35,7 @@ impl Plugin for ShipAiPlugin {
                     .in_set(SimulationSystems::Behaviors),
                 (
                     task_cancellation::abort_tasks,
-                    task_cancellation::cancel_queued_tasks,
-                    task_cancellation::cancel_active_tasks,
+                    task_cancellation::cancel_requested_tasks,
                     ship_destruction::cancel_tasks_of_destroyed_ships,
                 )
                     .chain()
