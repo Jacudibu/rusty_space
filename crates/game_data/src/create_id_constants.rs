@@ -13,7 +13,7 @@
 #[macro_export]
 macro_rules! create_id_constants {
     ($type_name:ident $(, $name:ident )+) => {
-        $crate::paste::paste! {
+        $crate::pastey::paste! {
             $(
                 const [<$name _NAME>]: &str = stringify!([<$name:lower>]);
                 pub const [<$name _ID>]: $type_name = $type_name::from_name([<$name _NAME>]);

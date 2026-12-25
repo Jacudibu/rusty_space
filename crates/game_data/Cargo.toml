@@ -7,7 +7,7 @@ edition = "2024"
 bevy = { workspace = true }
 image = { workspace = true }
 leafwing_manifest = { workspace = true }
-paste = { workspace = true }
+pastey = { workspace = true }
 ron = { workspace = true }
 serde = { workspace = true }
 

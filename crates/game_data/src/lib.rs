@@ -27,7 +27,7 @@ pub use ship_size::ShipSize;
 
 /// Required by [create_id_constants].
 #[doc(hidden)]
-pub use paste;
+pub use pastey;
 
 /// All durations within the simulation are measured in milliseconds.
 pub type Milliseconds = u64;
