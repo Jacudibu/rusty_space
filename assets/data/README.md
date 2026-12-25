@@ -7,6 +7,7 @@ Everything in here is loaded when the game starts, so there's no need to recompi
 - Everything that shows up in the game uses the `name` inside the file instead, so that one can be changed at any time.
 - Some ids are also used in the code, e.g. by the test universe. Search for `create_id_constants!` before renaming a file.
 - The game refuses to start if something doesn't add up, and tells you which file needs fixing.
+- That's also the case if an image is missing or broken. There's going to be a list with all of them, and the files that use them.
 - Durations are in milliseconds.
 - Stations are neither able to store anything nor can they be docked at without storage and docking modules.
   Building those should only require raw materials, as nobody would be able to produce anything else otherwise.

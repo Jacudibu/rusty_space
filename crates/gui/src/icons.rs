@@ -1,23 +1,21 @@
 use bevy::app::{App, Plugin, Startup};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{
-    AssetServer, Commands, Handle, Image, IntoScheduleConfigs, MessageReader, Res, ResMut,
-    Resource, on_message,
+    Commands, Handle, Image, IntoScheduleConfigs, MessageReader, Res, ResMut, Resource, on_message,
 };
 use bevy_egui::egui::load::SizedTexture;
 use bevy_egui::{EguiContexts, EguiPrimaryContextPass, EguiTextureHandle};
 use common::components::SelectableEntity;
 use common::components::task_kind::TaskKind;
-use common::constants::BevyResult;
 use common::session_data::ship_configs::ShipConfigurationAddedEvent;
 use common::session_data::{ShipConfigId, ShipConfigurationManifest};
 use economy::ExchangeWareData;
 use game_data::{AsteroidDataId, IRON_ASTEROID_ID};
-use graphics::{SpriteHandles, SvgSettings};
+use graphics::SpriteHandles;
 
 const ICON_SIZE: [f32; 2] = [16.0, 16.0];
 
-/// Loads all [UiIcons].
+/// Provides all [UiIcons].
 pub struct IconPlugin;
 impl Plugin for IconPlugin {
     fn build(&self, app: &mut App) {
@@ -80,49 +78,32 @@ impl UiIcons {
     }
 }
 
-fn load_icons(
-    mut contexts: EguiContexts,
-    mut commands: Commands,
-    sprites: Res<SpriteHandles>,
-    asset_server: Res<AssetServer>,
-) -> BevyResult {
-    // Nobody else is using these images, so they'd be unloaded again without strong handles.
-    let load_icon = |contexts: &mut EguiContexts, path: &'static str| {
-        let image = asset_server
-            .load_builder()
-            .with_settings(|x: &mut SvgSettings| x.is_premultiplied = true)
-            .load(path);
-        SizedTexture::new(
-            contexts.add_image(EguiTextureHandle::Strong(image)),
-            ICON_SIZE,
-        )
-    };
+fn load_icons(mut contexts: EguiContexts, mut commands: Commands, sprites: Res<SpriteHandles>) {
+    let mut icon = |image: &Handle<Image>| create_icon(&mut contexts, image);
 
-    let icons = UiIcons {
+    commands.insert_resource(UiIcons {
         asteroids: sprites
             .asteroids
             .iter()
-            .map(|(id, sprite)| (*id, create_icon(&mut contexts, &sprite.default)))
+            .map(|(id, sprite)| (*id, icon(&sprite.default)))
             .collect(),
         ships: HashMap::default(),
-        gate: create_icon(&mut contexts, &sprites.gate.default),
-        planet: create_icon(&mut contexts, &sprites.planet.default),
-        star: create_icon(&mut contexts, &sprites.star.default),
-        station: create_icon(&mut contexts, &sprites.station.default),
-        awaiting_signal: load_icon(&mut contexts, "sprites/task_icons/awaiting_signal.svg"),
-        idle: load_icon(&mut contexts, "sprites/task_icons/idle.svg"),
-        move_to: load_icon(&mut contexts, "sprites/task_icons/move_to.svg"),
-        dock_at: load_icon(&mut contexts, "sprites/task_icons/move_to.svg"), // TODO
-        undock: load_icon(&mut contexts, "sprites/task_icons/move_to.svg"),  // TODO
-        buy: load_icon(&mut contexts, "sprites/task_icons/buy.svg"),
-        sell: load_icon(&mut contexts, "sprites/task_icons/sell.svg"),
-        construct: create_icon(&mut contexts, &sprites.construction_site),
-    };
-
-    commands.insert_resource(icons);
-    Ok(())
+        gate: icon(&sprites.gate.default),
+        planet: icon(&sprites.planet.default),
+        star: icon(&sprites.star.default),
+        station: icon(&sprites.station.default),
+        awaiting_signal: icon(&sprites.tasks.awaiting_signal),
+        idle: icon(&sprites.tasks.idle),
+        move_to: icon(&sprites.tasks.move_to),
+        dock_at: icon(&sprites.tasks.move_to), // TODO
+        undock: icon(&sprites.tasks.move_to),  // TODO
+        buy: icon(&sprites.tasks.buy),
+        sell: icon(&sprites.tasks.sell),
+        construct: icon(&sprites.construction_site),
+    });
 }
 
+/// [SpriteHandles] takes care of keeping the images around.
 fn create_icon(contexts: &mut EguiContexts, image: &Handle<Image>) -> SizedTexture {
     SizedTexture::new(
         contexts.add_image(EguiTextureHandle::Weak(image.id())),

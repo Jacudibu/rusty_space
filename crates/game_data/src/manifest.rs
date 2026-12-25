@@ -4,6 +4,7 @@ use bevy::platform::collections::hash_map::Iter;
 use bevy::prelude::Resource;
 use serde::de::DeserializeOwned;
 use std::ops::Index;
+use std::path::{Path, PathBuf};
 
 /// Something that's defined in the data files.
 pub trait ManifestEntry: DeserializeOwned + Send + Sync + 'static {
@@ -15,6 +16,8 @@ pub trait ManifestEntry: DeserializeOwned + Send + Sync + 'static {
 #[derive(Resource)]
 pub struct Manifest<T> {
     entries: HashMap<Id<T>, T>,
+    /// Ids don't know their name, but error messages should be readable.
+    files: HashMap<Id<T>, PathBuf>,
 }
 
 impl<T> Manifest<T> {
@@ -22,6 +25,22 @@ impl<T> Manifest<T> {
     #[inline]
     pub fn get(&self, id: &Id<T>) -> Option<&T> {
         self.entries.get(id)
+    }
+
+    #[must_use]
+    pub fn contains(&self, id: &Id<T>) -> bool {
+        self.entries.contains_key(id)
+    }
+
+    /// The file which defines this entry. Those that were created in code don't have one.
+    #[must_use]
+    pub fn file(&self, id: &Id<T>) -> Option<&Path> {
+        self.files.get(id).map(|x| x.as_path())
+    }
+
+    pub(crate) fn insert(&mut self, id: Id<T>, entry: T, file: PathBuf) {
+        self.entries.insert(id, entry);
+        self.files.insert(id, file);
     }
 
     /// All entries, in no particular order.
@@ -32,10 +51,20 @@ impl<T> Manifest<T> {
     }
 }
 
+impl<T> Default for Manifest<T> {
+    fn default() -> Self {
+        Self {
+            entries: HashMap::default(),
+            files: HashMap::default(),
+        }
+    }
+}
+
 impl<T> FromIterator<(Id<T>, T)> for Manifest<T> {
     fn from_iter<I: IntoIterator<Item = (Id<T>, T)>>(entries: I) -> Self {
         Self {
             entries: entries.into_iter().collect(),
+            files: HashMap::default(),
         }
     }
 }

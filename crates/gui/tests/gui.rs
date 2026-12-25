@@ -26,7 +26,7 @@ use common::states::{MouseCursorOverUiState, SimulationState};
 use common::types::entity_id_map::FactionIdMap;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentFactionId};
 use game_data::{ConstructableModuleId, STORAGE_MODULE_ID};
-use graphics::GraphicsPlugin;
+use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::GuiPlugin;
 use persistence::data::ShipBehaviorSaveData;
 use player_commands::{IssuedPlayerCommand, PlayerCommand};
@@ -114,8 +114,9 @@ fn create_app() -> App {
                 .init_asset::<Mesh>()
                 .init_asset::<Shader>()
                 .init_asset::<GizmoAsset>();
+            SpriteHandles::load(&asset_directory, app).unwrap();
             app.add_plugins((
-                GraphicsPlugin { asset_directory },
+                GraphicsPlugin,
                 PlayerInputPlugin,
                 UniverseSaverPlugin,
                 GuiPlugin,

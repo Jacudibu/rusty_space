@@ -2,7 +2,7 @@
 Everything about how the universe looks. The simulation doesn't know about any of this, so it's able to run without a window, images or a graphics card, for example during tests or on a dedicated server.
 
 - `svg`: Turns .svg files into textures while loading them, so nothing else has to care about vector graphics. There are 8 pixels for every unit, which is enough for the closest zoom on a high resolution monitor. The [sprites folder](../../assets/sprites) explains what the files should look like.
-- `sprite_handles`: Loads all images, and generates the highlighted versions for everything that can be selected. The definitions in `game_data` only contain the paths of their images.
+- `sprite_handles`: Loads all images, and generates the highlighted versions for everything that can be selected. The definitions in `game_data` only contain the paths of their images. If any image is missing or broken, the game refuses to start and lists all of them, together with the files that use them (`broken_images`). So images shouldn't be loaded anywhere else.
 - `sprites`: Attaches sprites to whatever has been spawned by the simulation, and hides docked ships.
 - `faction_colors`, `selection`, `asteroid_fading`: Change these sprites depending on what's going on.
 - `construction_site_preview`: Shows where the next station would be placed, and what's in the way.

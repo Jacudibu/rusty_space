@@ -3,10 +3,11 @@ use bevy::app::Plugins;
 use bevy::asset::io::file::FileAssetReader;
 use bevy::prelude::{App, AppExit, PluginGroup, Window, WindowPlugin, error};
 use common::session_data;
-use game_data::{GameData, GameDataError};
-use graphics::GraphicsPlugin;
+use game_data::GameData;
+use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::GuiPlugin;
 use settings::Settings;
+use std::error::Error;
 use std::time::Duration;
 use universe_loader::MinStepDuration;
 
@@ -44,10 +45,11 @@ fn main() -> AppExit {
     }
 }
 
+/// Fails if there's something wrong with our assets.
 fn create_app<M>(
     settings: Settings,
     default_plugins: impl Plugins<M>,
-) -> Result<App, GameDataError> {
+) -> Result<App, Box<dyn Error>> {
     let mut app = App::new();
     if !cfg!(debug_assertions) {
         // By default, any error returned by a system and any panic within one crashes the game.
@@ -63,11 +65,12 @@ fn create_app<M>(
 
     let asset_directory = FileAssetReader::get_base_path().join("assets");
     GameData::load(&asset_directory.join("data"), app.world_mut())?;
+    SpriteHandles::load(&asset_directory, &mut app)?;
     app.insert_resource(settings);
 
     app.add_plugins((
         common::CommonPlugin,
-        GraphicsPlugin { asset_directory },
+        GraphicsPlugin,
         GuiPlugin,
         session_data::SessionDataPlugin,
         ship_ai::ShipAiPlugin,

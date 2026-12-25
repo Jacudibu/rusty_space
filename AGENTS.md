@@ -90,7 +90,7 @@ Files in `docs/design` and `docs/technical/asset_structure.md` describe ideas, n
 
 ## Adding graphics
 
-Spawn the entity without a sprite. A system in `graphics` looks for `Added<YourComponent>` and attaches it. One unit in an SVG file is one unit in a sector, and sprites always need a `custom_size`.
+Spawn the entity without a sprite. A system in `graphics` looks for `Added<YourComponent>` and attaches it. One unit in an SVG file is one unit in a sector, and sprites always need a `custom_size`. All images are loaded by `SpriteHandles::load`, which makes sure that none of them is missing.
 
 ## Changing what's saved
 
