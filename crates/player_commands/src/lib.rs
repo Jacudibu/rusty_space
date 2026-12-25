@@ -10,7 +10,7 @@ use bevy::prelude::{IntoScheduleConfigs, Messages, OnExit, ResMut, in_state, on_
 use common::states::ApplicationState;
 use common::system_sets::{SimulationSystems, SimulationSystemsPlugin};
 
-pub use command::{IssuedPlayerCommand, PlayerCommand, PlayerCommandWriter};
+pub use command::{IssuedPlayerCommand, PlayerCommand, PlayerCommandWriter, Waypoint};
 pub use construction_site_position::{ConstructionSitePositionError, ConstructionSitePositions};
 pub use requested_task::RequestedTask;
 

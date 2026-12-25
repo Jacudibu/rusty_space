@@ -34,7 +34,7 @@ Every crate has a README. Read it before you change something in there.
 | `crates/save_games` | Universe to save data and back, files, loading a universe |
 | `crates/universe_builder` | Creates universes in code, used by the test universe and by tests |
 | `crates/player_commands` | `PlayerCommand`: everything a player can do to the universe |
-| `crates/player_input` | Camera, selection, right clicks, placing stations |
+| `crates/player_input` | Camera, selection, right clicks, waypoints on the map, placing stations |
 | `crates/graphics` | Sprites, SVG files, colors, gizmos, interpolation. Only reads the simulation |
 | `crates/gui` | All windows, icons, saving and loading with a key |
 | `crates/test_utils` | `TestApp` and helpers for tests |

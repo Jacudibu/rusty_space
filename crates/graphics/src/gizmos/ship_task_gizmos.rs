@@ -1,44 +1,59 @@
 use bevy::app::{App, Startup, Update};
-use bevy::math::Vec3;
+use bevy::color::palettes::css;
+use bevy::math::{Vec2, Vec3};
 use bevy::prelude::{
-    AppGizmoBuilder, Entity, GizmoConfigGroup, GizmoConfigStore, Gizmos, Plugin, Query, Reflect,
-    ResMut, Srgba, Transform, With,
+    AppGizmoBuilder, Entity, GizmoConfigGroup, GizmoConfigStore, Gizmos, IntoScheduleConfigs,
+    Plugin, Query, Reflect, Res, ResMut, Srgba, Transform, Window, With, in_state,
 };
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{Gate, Sector};
-use player_input::EntityIsSelected;
+use common::states::ApplicationState;
+use player_input::{EntityIsSelected, WaypointHandleSystems, WaypointHandles};
+use std::f32::consts::FRAC_PI_3;
 
 pub struct ShipTaskGizmoPlugin;
 impl Plugin for ShipTaskGizmoPlugin {
     fn build(&self, app: &mut App) {
         app.init_gizmo_group::<SelectedShipTaskGizmos>();
         app.add_systems(Startup, configure);
-        app.add_systems(Update, draw_selected_ship_task);
+        app.add_systems(
+            Update,
+            (draw_selected_ship_task, draw_waypoint_handles)
+                .chain()
+                .after(WaypointHandleSystems)
+                .run_if(in_state(ApplicationState::InGame)),
+        );
     }
 }
 
 #[derive(Default, Reflect, GizmoConfigGroup)]
 struct SelectedShipTaskGizmos;
 
-const GIZMO_COLOR: Srgba = bevy::color::palettes::css::CORNFLOWER_BLUE;
+const GIZMO_COLOR: Srgba = css::CORNFLOWER_BLUE;
+const ACTIVE_HANDLE_COLOR: Srgba = css::WHITE;
+/// In physical pixels, because that's what Bevy uses for gizmos.
+const LINE_WIDTH: f32 = 4.0;
+/// In logical pixels, on every zoom level.
+const HANDLE_RADIUS: f32 = 6.0;
 
 fn configure(mut config_store: ResMut<GizmoConfigStore>) {
     let (config, _) = config_store.config_mut::<SelectedShipTaskGizmos>();
-    config.line.width = 4.0;
+    config.line.width = LINE_WIDTH;
 }
 
 fn draw_selected_ship_task(
     mut gizmos: Gizmos<SelectedShipTaskGizmos>,
-    selected_ships: Query<(&TaskQueue, &Transform), With<EntityIsSelected>>,
+    selected_ships: Query<(Entity, &TaskQueue, &Transform), With<EntityIsSelected>>,
+    waypoint_handles: Res<WaypointHandles>,
     all_transforms: Query<&Transform>,
     all_gates: Query<&Gate>,
     all_sectors: Query<&Sector>,
 ) {
-    for (task_queue, transform) in selected_ships.iter() {
+    for (ship, task_queue, transform) in selected_ships.iter() {
         let mut current_position = transform.translation;
 
-        for task in task_queue.kinds() {
+        let mut draw_task = |task: &TaskKind| {
             // The target might have been destroyed already, in which case there's nothing to draw
             if let Some(new_position) = draw_gizmos_for_task(
                 &mut gizmos,
@@ -50,6 +65,51 @@ fn draw_selected_ship_task(
             ) {
                 current_position = new_position;
             }
+        };
+        match waypoint_handles.changed_route(ship) {
+            Some(tasks) => tasks.for_each(&mut draw_task),
+            None => task_queue.kinds().for_each(&mut draw_task),
+        }
+    }
+}
+
+fn draw_waypoint_handles(
+    mut gizmos: Gizmos<SelectedShipTaskGizmos>,
+    waypoint_handles: Res<WaypointHandles>,
+    windows: Query<&Window>,
+) {
+    let scale_factor = windows.iter().next().map_or(1.0, Window::scale_factor);
+    let line_width = LINE_WIDTH / scale_factor * waypoint_handles.pixel_size();
+    let radius = HANDLE_RADIUS * waypoint_handles.pixel_size();
+    for handle in waypoint_handles.iter() {
+        let color = match handle.is_active {
+            true => ACTIVE_HANDLE_COLOR,
+            false => GIZMO_COLOR,
+        };
+        draw_filled_hexagon(&mut gizmos, handle.position, radius, line_width, color);
+    }
+}
+
+/// Gizmos can't be filled, so this uses enough lines to leave no gaps.
+/// The advantage is that they are always drawn on top of the line to the waypoint.
+fn draw_filled_hexagon(
+    gizmos: &mut Gizmos<SelectedShipTaskGizmos>,
+    center: Vec2,
+    radius: f32,
+    line_width: f32,
+    color: Srgba,
+) {
+    // Three rectangles between opposite edges cover the entire hexagon. The edges are as long as the radius.
+    let distance_to_edge = radius * 3.0_f32.sqrt() / 2.0;
+    let lines = (radius / line_width).ceil().max(1.0) as u32;
+    let gap = (radius - line_width).max(0.0) / (lines - 1).max(1) as f32;
+
+    for direction in [0.0, 1.0, 2.0].map(|x| Vec2::from_angle(x * FRAC_PI_3)) {
+        for line in 0..lines {
+            let offset = (line as f32 - (lines - 1) as f32 / 2.0) * gap;
+            let middle = center + direction.perp() * offset;
+            let to_edge = direction * distance_to_edge;
+            gizmos.line_2d(middle - to_edge, middle + to_edge, color);
         }
     }
 }

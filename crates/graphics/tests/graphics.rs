@@ -5,12 +5,15 @@ use bevy::color::Alpha;
 use bevy::color::palettes::css;
 use bevy::gizmos::GizmoAsset;
 use bevy::image::Image;
-use bevy::input::InputPlugin;
+use bevy::input::mouse::MouseButtonInput;
+use bevy::input::{ButtonState, InputPlugin};
 use bevy::prelude::{
-    App, AppExtStates, Children, Color, Component, Entity, Fixed, FixedUpdate, Gizmo, Handle, Name,
-    NextState, Query, Sprite, Time, Transform, Vec2, ViewVisibility, Visibility, With, Without,
+    App, AppExtStates, Children, Color, Component, Entity, Fixed, FixedUpdate, Gizmo, Handle,
+    MouseButton, Name, NextState, Query, Sprite, Time, Transform, Vec2, ViewVisibility, Visibility,
+    Window, With, Without,
 };
 use bevy::time::TimeUpdateStrategy;
+use bevy::window::WindowResolution;
 use common::components::celestials::Planet;
 use common::components::task_kind::TaskKind;
 use common::components::{
@@ -516,10 +519,72 @@ fn selected_ships_show_where_they_are_going() {
         sector_center + position,
         position_on_screen(&app, station),
     ];
-    assert_eq!(expected.len(), lines.len());
+    // Everything after that is the handle of the waypoint
+    assert!(expected.len() <= lines.len());
     for (expected, actual) in expected.into_iter().zip(lines) {
         assert_close(expected, actual);
     }
+}
+
+#[rstest]
+#[case::normal_monitor(1.0)]
+#[case::high_resolution_monitor(2.0)]
+#[case::scaled_desktop(1.5)]
+fn waypoints_have_a_handle(#[case] scale_factor: f32) {
+    let mut app = create_app_with_everything();
+    app.world_mut().spawn(Window {
+        resolution: WindowResolution::default().with_scale_factor_override(scale_factor),
+        ..Default::default()
+    });
+    let ship = find_by_name(&mut app, "Transport");
+    let sector = sector_of(&app, ship);
+    let sector_center = get::<Sector>(&app, sector).world_pos;
+    let position = sector_center + Vec2::new(-100.0, -100.0);
+    let task = move_to(sector, position - sector_center);
+    enqueue(&mut app, ship, [task.into()]);
+    app.world_mut().entity_mut(ship).insert(EntityIsSelected {});
+    app.update();
+
+    let points = drawn_points(&app, css::CORNFLOWER_BLUE);
+    let (line, handle) = points.split_at(2);
+    assert_close(position_on_screen(&app, ship), line[0]);
+    assert_close(position, line[1]);
+    // Bevy draws lines with a width of physical pixels
+    assert!(is_filled_hexagon(handle, position, 6.0, 4.0 / scale_factor));
+}
+
+#[test]
+fn waypoints_can_be_dragged() {
+    let mut app = create_app_with_everything();
+    let ship = find_by_name(&mut app, "Transport");
+    let sector = sector_of(&app, ship);
+    let sector_center = get::<Sector>(&app, sector).world_pos;
+    let position = Vec2::new(-100.0, -100.0);
+    enqueue(&mut app, ship, [move_to(sector, position).into()]);
+    app.world_mut().entity_mut(ship).insert(EntityIsSelected {});
+    app.update();
+    assert!(drawn_points(&app, css::WHITE).is_empty());
+
+    let is_highlighted = |app: &App, position: Vec2| {
+        is_filled_hexagon(&drawn_points(app, css::WHITE), position, 6.0, 4.0)
+    };
+    point_at(&mut app, RIGHT_SECTOR, position);
+    assert!(is_highlighted(&app, sector_center + position));
+
+    // The line follows the handle, even though the ship doesn't know about it yet.
+    app.world_mut().write_message(MouseButtonInput {
+        button: MouseButton::Left,
+        state: ButtonState::Pressed,
+        window: Entity::PLACEHOLDER,
+    });
+    app.update();
+    let position = Vec2::new(0.0, 200.0);
+    point_at(&mut app, RIGHT_SECTOR, position);
+    assert!(is_highlighted(&app, sector_center + position));
+    let line = drawn_points(&app, css::CORNFLOWER_BLUE);
+    assert_eq!(2, line.len());
+    assert_close(position_on_screen(&app, ship), line[0]);
+    assert_close(sector_center + position, line[1]);
 }
 
 #[test]
@@ -627,6 +692,33 @@ fn is_circle(points: &[Vec2], center: Vec2, radius: f32) -> bool {
         && points
             .iter()
             .all(|x| (x.distance(center) - radius).abs() < 0.1)
+}
+
+/// Whether these lines fill a hexagon with a corner at the top, without any gaps and without leaving it.
+fn is_filled_hexagon(points: &[Vec2], center: Vec2, radius: f32, line_width: f32) -> bool {
+    let (lines, []) = points.as_chunks::<2>() else {
+        return false;
+    };
+    let is_covered = |x: Vec2| {
+        lines.iter().any(|[from, to]| {
+            let direction = (to - from).normalize();
+            let (along, across) = ((x - from).dot(direction), (x - from).perp_dot(direction));
+            (0.0..=from.distance(*to)).contains(&along) && across.abs() <= line_width / 2.0
+        })
+    };
+
+    let samples = (-20..=20).flat_map(|x| (-20..=20).map(move |y| Vec2::new(x as f32, y as f32)));
+    let mut samples = samples.map(|x| x / 20.0 * 1.5 * radius);
+    samples.all(|x| {
+        // How far it is to the closest edge, relative to the distance between the edges and the center
+        let distance = [0.0, 60.0, 120.0]
+            .map(|angle: f32| x.dot(Vec2::from_angle(angle.to_radians())).abs())
+            .into_iter()
+            .fold(0.0, f32::max)
+            / (radius * 0.866);
+        // It doesn't matter what happens right at the edge
+        (0.98..1.02).contains(&distance) || is_covered(center + x) == (distance < 1.0)
+    })
 }
 
 #[test]

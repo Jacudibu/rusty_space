@@ -4896,6 +4896,8 @@ dependencies = [
  "persistence",
  "player_commands",
  "rstest",
+ "ship_ai",
+ "simulation",
  "test_utils",
  "universe_builder",
 ]

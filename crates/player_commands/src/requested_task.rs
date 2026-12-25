@@ -95,21 +95,27 @@ impl TaskResolver<'_> {
                 desired_distance_to_target: constants::DOCKING_DISTANCE_TO_STATION,
             }
             .into(),
-            RequestedTask::MoveToPosition { position } => {
-                let sector = self.sector(position.sector)?;
-                if !self.map_layout.is_within_sector(position.local_position) {
-                    return Err(PlayerCommandError::NotWithinSector);
-                }
-                MoveToPosition {
-                    sector_position: SectorPosition::new(sector, position.local_position),
-                }
-                .into()
+            RequestedTask::MoveToPosition { position } => MoveToPosition {
+                sector_position: self.position(position)?,
             }
+            .into(),
             RequestedTask::MoveToSector { sector } => MoveToSector {
                 sector: self.sector(*sector)?,
             }
             .into(),
         })
+    }
+
+    /// Makes sure that it's possible for ships to be there.
+    pub fn position(
+        &self,
+        position: &LocalHexPosition,
+    ) -> Result<SectorPosition, PlayerCommandError> {
+        let sector = self.sector(position.sector)?;
+        if !self.map_layout.is_within_sector(position.local_position) {
+            return Err(PlayerCommandError::NotWithinSector);
+        }
+        Ok(SectorPosition::new(sector, position.local_position))
     }
 
     fn target(&self, id: &PersistentEntityId) -> Result<TypedEntity, PlayerCommandError> {

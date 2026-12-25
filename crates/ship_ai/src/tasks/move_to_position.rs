@@ -40,12 +40,7 @@ impl TaskLifecycle for MoveToPosition {
     const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = true;
 
     fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
-        plan.move_to_sector(
-            self.sector_position.sector,
-            Some(self.sector_position.local_position),
-        )?;
-        plan.push(self);
-        Ok(())
+        plan.move_to_position(self.sector_position)
     }
 
     fn update(mut params: UpdateParams) -> Vec<(ShipEntity, TaskResult)> {

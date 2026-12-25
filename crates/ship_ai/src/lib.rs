@@ -10,7 +10,9 @@ mod tasks;
 #[cfg(test)]
 mod test_helpers;
 mod utility;
+mod waypoints;
 
 pub use plugin::ShipAiPlugin;
 pub use task_cancellation::CancelTaskCommand;
 pub use task_kind_extension::TaskKindExt;
+pub use waypoints::{ChangeWaypointCommand, PlannedTask, WaypointChange, WaypointPlanner};

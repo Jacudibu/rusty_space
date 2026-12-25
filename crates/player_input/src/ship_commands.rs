@@ -1,8 +1,9 @@
 use crate::EntityIsSelected;
 use crate::MouseCursor;
+use crate::waypoints::{WaypointHandleSystems, WaypointHandles};
 use bevy::app::App;
 use bevy::input::ButtonInput;
-use bevy::prelude::{KeyCode, MouseButton, Plugin, Query, Res, Update, With};
+use bevy::prelude::{IntoScheduleConfigs, KeyCode, MouseButton, Plugin, Query, Res, Update, With};
 use common::commands::TaskInsertionMode;
 use common::components::{Owner, Ship};
 use common::types::local_hex_position::LocalHexPosition;
@@ -13,7 +14,7 @@ use player_commands::{PlayerCommand, PlayerCommandWriter, RequestedTask};
 pub struct ShipCommandsPlugin;
 impl Plugin for ShipCommandsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Update, send_move_command);
+        app.add_systems(Update, send_move_command.after(WaypointHandleSystems));
     }
 }
 
@@ -23,9 +24,12 @@ pub(crate) fn send_move_command(
     keyboard_input: Res<ButtonInput<KeyCode>>,
     selected_ships: Query<(&Ship, &Owner), With<EntityIsSelected>>,
     mouse_cursor: Res<MouseCursor>,
+    waypoint_handles: Res<WaypointHandles>,
     mut commands: PlayerCommandWriter,
 ) {
-    if !mouse_input.just_released(MouseButton::Right) {
+    if !mouse_input.just_released(MouseButton::Right)
+        || waypoint_handles.has_caught_click(MouseButton::Right)
+    {
         return;
     }
 
@@ -84,6 +88,7 @@ mod tests {
         });
         app.init_resource::<ButtonInput<MouseButton>>();
         app.init_resource::<ButtonInput<KeyCode>>();
+        app.init_resource::<WaypointHandles>();
 
         let coordinates = Hex::new(1, 2);
         let local_position = Vec2::new(50.0, 50.0);

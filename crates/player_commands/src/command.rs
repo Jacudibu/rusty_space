@@ -27,6 +27,17 @@ pub enum PlayerCommand {
         ship: PersistentShipId,
         task: TaskId,
     },
+    /// Everything the ships are going to do after that stays the same.
+    ///
+    /// Ships which are already done with the task, or which can't get there, will ignore it.
+    MoveWaypoints {
+        waypoints: Vec<Waypoint>,
+        position: LocalHexPosition,
+    },
+    /// Unlike [Self::CancelTask], this doesn't affect any other tasks.
+    RemoveWaypoints {
+        waypoints: Vec<Waypoint>,
+    },
     ChangeBuildOrder {
         station: PersistentStationId,
         change: BuildOrderChange,
@@ -42,6 +53,16 @@ pub enum PlayerCommand {
         ship: PersistentShipId,
     },
     SetPaused(bool),
+}
+
+/// A position to which a ship was told to fly.
+///
+/// If multiple ships get the same order, all of them have a waypoint of their own at the same position.
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Waypoint {
+    pub ship: PersistentShipId,
+    /// The [RequestedTask::MoveToPosition] of this ship.
+    pub task: TaskId,
 }
 
 /// Something one of the players wants to do. Use the [PlayerCommandWriter] to send commands of the local player.
