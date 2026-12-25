@@ -1,12 +1,16 @@
 use common::components::GatePairInSector;
 use common::constants;
 use common::types::entity_wrappers::SectorEntity;
+use hexx::Hex;
 use std::cmp::Ordering;
 
 pub struct SearchNode {
     pub sector: SectorEntity,
     pub gate_pair: GatePairInSector,
     pub cost: u32,
+    /// The coordinates of the sectors which are connected by the gate pair.
+    /// Entities are different every time a universe is loaded, so they can't be used to choose between equally good paths.
+    pub coordinates: (Hex, Hex),
 }
 
 /// How many units of distance a ship could have travelled in the time it takes to pass through a gate.
@@ -30,15 +34,12 @@ impl PartialOrd for SearchNode {
 
 impl Ord for SearchNode {
     fn cmp(&self, other: &Self) -> Ordering {
+        let key = |x: &Self| {
+            let (from, to) = x.coordinates;
+            (x.cost, to.x, to.y, from.x, from.y)
+        };
+
         // Since we use this in a binary heap, everything needs to be inverted
-        other.cost.cmp(&self.cost).then_with(|| {
-            other.sector.cmp(&self.sector).then_with(|| {
-                other
-                    .gate_pair
-                    .from
-                    .cmp(&self.gate_pair.from)
-                    .then_with(|| other.gate_pair.to.cmp(&self.gate_pair.to))
-            })
-        })
+        key(other).cmp(&key(self))
     }
 }

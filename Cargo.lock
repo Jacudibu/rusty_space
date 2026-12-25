@@ -6017,6 +6017,7 @@ dependencies = [
  "hexx",
  "persistence",
  "ron",
+ "rstest",
  "ship_ai",
  "simulation",
  "test_utils",

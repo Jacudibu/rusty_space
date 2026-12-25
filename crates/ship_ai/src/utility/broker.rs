@@ -5,10 +5,11 @@ use crate::tasks::exchange_wares::InventoryParams;
 use crate::utility::market::Market;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Or, Query, With};
-use common::components::{DockingBay, InSector};
+use common::components::{ConstructionSite, DockingBay, InSector, Station};
 use common::constants::BevyResult;
 use common::events::task_events::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::types::entity_wrappers::TypedEntity;
+use common::types::persistent_entity_id::ComponentWithPersistentId;
 use common::types::ship_tasks::ExchangeWares;
 use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders};
 
@@ -24,7 +25,11 @@ pub(crate) struct Broker<'w, 's> {
     traders: Query<
         'w,
         's,
-        Entity,
+        (
+            Entity,
+            Option<&'static Station>,
+            Option<&'static ConstructionSite>,
+        ),
         (
             With<InSector>,
             With<DockingBay>,
@@ -43,8 +48,17 @@ impl Broker<'_, '_> {
     /// It's also rather expensive, so it shouldn't be done unless there's a ship that wants to trade.
     #[must_use]
     pub fn create_market(&self) -> Market {
+        // If multiple traders ask for the same price, the first one is preferred.
+        // Entities are different every time a universe is loaded, so they need to be sorted by their persistent ids.
+        let mut traders: Vec<_> = self
+            .traders
+            .iter()
+            .map(|(entity, station, site)| (station.map(|x| x.id()), site.map(|x| x.id), entity))
+            .collect();
+        traders.sort_unstable();
+
         let mut market = Market::default();
-        for entity in &self.traders {
+        for (_, _, entity) in traders {
             self.update_market(&mut market, entity);
         }
         market

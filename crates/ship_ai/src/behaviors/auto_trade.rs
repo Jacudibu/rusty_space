@@ -1,37 +1,21 @@
 use crate::utility::broker::Broker;
-use crate::utility::task_filters::ShipIsIdleFilter;
-use bevy::prelude::{Entity, Query, Res};
-use common::components::ship_behavior::ShipBehavior;
-use common::constants;
-use common::simulation_time::SimulationTime;
+use crate::utility::idle_ships::IdleShips;
 use common::types::ship_behaviors::AutoTradeBehavior;
 
-pub fn handle_idle_ships(
-    simulation_time: Res<SimulationTime>,
-    mut ships: Query<(Entity, &mut ShipBehavior<AutoTradeBehavior>), ShipIsIdleFilter>,
-    mut broker: Broker,
-) {
-    let now = simulation_time.now();
+pub fn handle_idle_ships(mut ships: IdleShips<AutoTradeBehavior>, mut broker: Broker) {
     let mut market = None;
 
-    ships
-        .iter_mut()
-        .filter(|(_, behavior)| now.has_passed(behavior.next_idle_update))
-        .for_each(|(ship, mut behavior)| {
-            // Avoids trying the same thing again every single tick in case it cannot be done
-            behavior.next_idle_update =
-                now.add_seconds(constants::SECONDS_BETWEEN_SHIP_BEHAVIOR_IDLE_UPDATES);
-
-            let market = market.get_or_insert_with(|| broker.create_market());
-            broker.buy_and_sell(market, ship);
-        });
+    for ship in ships.take_due() {
+        let market = market.get_or_insert_with(|| broker.create_market());
+        broker.buy_and_sell(market, ship.entity);
+    }
 }
 
 #[cfg(test)]
 mod test {
-    use super::*;
     use crate::test_helpers::*;
     use bevy::prelude::App;
+    use common::constants;
     use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
     use common::types::persistent_entity_id::PersistentFactionId;
     use economy::{SellOrders, TradeOrder};

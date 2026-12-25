@@ -27,11 +27,10 @@ impl ParallelTaskResults {
         }
     }
 
-    /// Returns all results, sorted by entity. Without sorting, the order would depend on the thread timings.
-    pub fn into_sorted(mut self) -> Vec<(ShipEntity, TaskResult)> {
+    /// Returns all results. Their order depends on the thread timings.
+    pub fn into_vec(mut self) -> Vec<(ShipEntity, TaskResult)> {
         let mut result = Vec::new();
         self.results.drain_into(&mut result);
-        result.sort_unstable_by_key(|(ship, _)| *ship);
         result
     }
 }

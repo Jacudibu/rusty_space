@@ -6,14 +6,16 @@ use crate::production::state::{GlobalProductionState, SingleProductionState};
 use common::components::production_facility::ProductionFacility;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::Shipyard;
-use common::components::{InSector, Owner, Sector};
+use common::components::{InSector, Owner, Sector, Station};
 use common::events::InventoryUpdateForProductionMessage;
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime, SimulationTimestamp};
 use common::simulation_transform::SimulationTransform;
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_id_map::ShipIdMap;
-use common::types::persistent_entity_id::{PersistentFactionId, PersistentShipId};
+use common::types::persistent_entity_id::{
+    ComponentWithPersistentId, NextPersistentIds, PersistentFactionId,
+};
 use entity_spawners::spawn_ship::spawn_ship;
 use game_data::ShipyardModuleId;
 
@@ -22,12 +24,14 @@ pub fn check_if_production_is_finished_and_start_new_one(
     mut commands: Commands,
     mut sector_query: Query<&mut Sector>,
     mut ship_id_map: ResMut<ShipIdMap>,
+    mut next_ids: ResMut<NextPersistentIds>,
     simulation_time: Res<SimulationTime>,
     mut global_production_state: ResMut<GlobalProductionState>,
     ship_configs: Res<ShipConfigurationManifest>,
     mut inventory_update_writer: MessageWriter<InventoryUpdateForProductionMessage>,
     mut producer_query: Query<
         (
+            &Station,
             Option<&mut Shipyard>,
             &SimulationTransform,
             &InSector,
@@ -37,14 +41,17 @@ pub fn check_if_production_is_finished_and_start_new_one(
     >,
 ) {
     let now = simulation_time.now();
-    while let Some(next) = global_production_state.peek() {
-        if now.has_not_passed(next.finished_at) {
-            break;
-        }
 
-        let next = global_production_state.pop().unwrap();
+    // New ships receive their ids in this order, so it has to be the same one on every machine
+    let mut finished: Vec<_> =
+        std::iter::from_fn(|| global_production_state.pop_finished(now)).collect();
+    finished.sort_by_cached_key(|x| {
+        let station = producer_query.get(x.entity).ok().map(|x| x.0.id());
+        (x.finished_at, station, x.kind)
+    });
 
-        let Ok((shipyard, transform, in_sector, owner)) = producer_query.get_mut(next.entity)
+    for next in finished {
+        let Ok((_, shipyard, transform, in_sector, owner)) = producer_query.get_mut(next.entity)
         else {
             error!(
                 "Was unable to find producer {} for scheduled production completion!",
@@ -61,6 +68,7 @@ pub fn check_if_production_is_finished_and_start_new_one(
                 &mut commands,
                 &mut sector_query,
                 &mut ship_id_map,
+                &mut next_ids,
                 &ship_configs,
                 now,
                 &next,
@@ -81,6 +89,7 @@ fn process_finished_ship_production(
     commands: &mut Commands,
     sector_query: &mut Query<&mut Sector>,
     ship_id_map: &mut ResMut<ShipIdMap>,
+    next_ids: &mut NextPersistentIds,
     ship_configs: &ShipConfigurationManifest,
     now: CurrentSimulationTimestamp,
     next: &SingleProductionState,
@@ -129,7 +138,7 @@ fn process_finished_ship_production(
 
     spawn_ship(
         commands,
-        PersistentShipId::next(),
+        next_ids.ship(),
         ship_configuration.name.clone(),
         sector_query,
         in_sector.get(),

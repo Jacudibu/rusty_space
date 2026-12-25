@@ -10,6 +10,7 @@ use common::components::{
 use common::simulation_time::SimulationTime;
 use common::states::ApplicationState;
 use common::types::entity_id_map::{FactionIdMap, PlayerIdMap};
+use common::types::persistent_entity_id::NextPersistentIds;
 use persistence::data::{SaveDataCollection, SessionSaveData, UniverseSaveData};
 
 /// Leaves the current universe and starts to load another one, which is going to take a couple of frames.
@@ -63,13 +64,14 @@ pub(crate) fn unload_universe(
     time.unpause();
 }
 
-/// There's no session data when starting a new universe, in which case all of this has already been set up.
+/// There's no session data when starting a new universe, in which case almost all of this has already been set up.
 pub(crate) fn restore_session(mut commands: Commands, session: Option<Res<SessionSaveData>>) {
     let Some(session) = session else {
+        commands.insert_resource(NextPersistentIds::after_building_universe());
         return;
     };
 
-    session.next_ids.restore();
+    commands.insert_resource(session.next_ids.clone());
     commands.insert_resource(SimulationTime::restore(
         session.simulation_time,
         session.tick,

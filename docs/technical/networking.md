@@ -17,15 +17,28 @@ Next up, we need to get our clients connected with each other. This can happen e
    - Clients download map from host
    - Host simulation pauses during download to avoid needing to catch up.
 
-With perfectly deterministic lockstep, this would be enough. Asteroids and Stations will probably run fine forever without much intervention. However, ships and task creation probably is going to struggle due to floating point and multithreading headaches.
+With perfectly deterministic lockstep, this would be enough. Asteroids and Stations will probably run fine forever without much intervention. However, ships probably are going to struggle due to floating point headaches.
+
+### Determinism
+Two copies of the same save file turn into the same universe, as long as they run on the same kind of machine. `copies_of_a_universe_stay_the_same` (universe_saver) makes sure that it stays like this.
+
+"The same kind" also includes the operating system: Functions like `sin` come from its C library, and the ones of Ubuntu 24.04 and 26.04 already return slightly different results. After a thousand ticks, the same ships are doing something else because of that.
+
+Floating points aside, there's one rule to follow: **Whenever the order makes a difference, sort by something that's part of the save file.** 
+That's usually the persistent id, or the coordinate for sectors. All of these are different on every machine, or every time a universe is loaded:
+- `Entity`, and with that also the order in which a `Query` returns them
+- The iteration order of a `HashMap` or `HashSet`, use their `BTree` counterparts instead
+- The order in which threads finish their work
+
+The order makes a difference as soon as things compete with each other (the first ship gets the best trade), new ids are assigned, or something needs to be chosen out of multiple equally good options.
+
+New ids come from the `NextPersistentIds` resource. The static `next()` functions are shared by the entire process, and only meant to be used whilst building a new universe.
 
 ### Experiment
 - Change Simulation Logic to only use fixed floating points. Either via the [`fixed` crate](https://crates.io/crates/fixed) or by just scaling local coordinates by factor 100000 and storing them as i32 or so.
   - Avoids all the terrible things about floating point imprecision
   - Might be a lot of work to get right
-- Task Creation is probably going to be the biggest headache.
-  1) Let Task Creation run on every client, but ensure entities are sorted
-  2) Only let task creation run on host, sync results to clients
+- If running Task Creation on every client turns out to be a headache despite everything being sorted, only let it run on the host and sync the results to clients
 - Periodically sync units (one by one, never all at once), depending on available network bandwidth
 - If a client detects something might be off with a specific entity based on incoming commands, request immediate sync
 - If a client selects an entity, immediately sync it

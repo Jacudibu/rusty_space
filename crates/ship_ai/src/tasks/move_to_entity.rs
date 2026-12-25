@@ -195,7 +195,7 @@ impl TaskLifecycle for MoveToEntity {
                 results.add(entity, result);
             });
 
-        results.into_sorted()
+        results.into_vec()
     }
 
     fn target_position(&self, all_transforms: &Query<&SimulationTransform>) -> Option<Vec2> {

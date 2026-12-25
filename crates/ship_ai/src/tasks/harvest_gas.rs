@@ -135,7 +135,7 @@ impl TaskLifecycle for HarvestGas {
                 results.add(entity, result);
             });
 
-        results.into_sorted()
+        results.into_vec()
     }
 
     fn on_completed(_ship: ShipEntity, task: &Self, params: &mut LeaveOrbitParams) -> BevyResult {

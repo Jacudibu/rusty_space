@@ -54,13 +54,14 @@ pub struct StationSpawnData {
 impl StationSpawnData {
     /// Creates a new instance of [StationSpawnData] with defaults for all values which should only be set when loading save games.
     pub fn new(
+        id: PersistentStationId,
         name: impl Into<String>,
         owner: PersistentFactionId,
         construction_site: ConstructionSiteSpawnData,
         sector_position: SectorPosition,
     ) -> Self {
         Self {
-            id: PersistentStationId::next(),
+            id,
             name: name.into(),
             owner,
             sector_position,
@@ -76,7 +77,7 @@ impl StationSpawnData {
 
 /// Spawn Data for new Construction Sites.
 pub struct ConstructionSiteSpawnData {
-    /// The [PersistentEntityId] our construction site will have. Defaults to the next available id.
+    /// The [PersistentEntityId] our construction site will have.
     pub id: PersistentConstructionSiteId,
     /// The modules which should be built. This should never be empty.
     pub build_order: Vec<ConstructableModuleId>,
@@ -94,6 +95,7 @@ impl ConstructionSiteSpawnData {
     /// Validates the provided arguments and returns a new instance of [ConstructionSiteSpawnData].
     /// The current progress should only be above 0 when loading save games.
     pub fn new(
+        id: PersistentConstructionSiteId,
         build_order: Vec<ConstructableModuleId>,
         current_progress: f32,
         modules: &ConstructableModules,
@@ -105,7 +107,7 @@ impl ConstructionSiteSpawnData {
             .map_or(0, |x| x.next_step_at_progress(current_progress));
 
         Self::at_construction_step(
-            PersistentConstructionSiteId::next(),
+            id,
             build_order,
             current_progress,
             next_construction_step,

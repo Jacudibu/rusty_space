@@ -3,9 +3,10 @@ use crate::production::production_started_event::ProductionStartedEvent;
 use bevy::prelude::{Entity, Query, ResMut, Resource};
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
-use common::simulation_time::SimulationTimestamp;
+use common::simulation_time::{CurrentSimulationTimestamp, SimulationTimestamp};
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
+use std::collections::binary_heap::PeekMut;
 
 /// Keeps track of all ongoing production runs within in the ECS.
 ///
@@ -28,11 +29,13 @@ impl GlobalProductionState {
     pub fn insert(&mut self, value: SingleProductionState) {
         self.elements.push(value);
     }
-    pub fn peek(&self) -> Option<&SingleProductionState> {
-        self.elements.peek()
-    }
-    pub fn pop(&mut self) -> Option<SingleProductionState> {
-        self.elements.pop()
+    /// Removes the next production run that's already finished. The order of runs which finished at the same time is random.
+    pub fn pop_finished(
+        &mut self,
+        now: CurrentSimulationTimestamp,
+    ) -> Option<SingleProductionState> {
+        let next = self.elements.peek_mut()?;
+        now.has_passed(next.finished_at).then(|| PeekMut::pop(next))
     }
 }
 

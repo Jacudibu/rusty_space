@@ -10,6 +10,7 @@ use bevy::prelude::{
     BevyError, Commands, FixedUpdate, IntoScheduleConfigs, MessageReader, MessageWriter, Query,
     Vec2, on_message, warn,
 };
+use common::components::Ship;
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
@@ -22,6 +23,7 @@ use common::impl_all_task_kinds;
 use common::simulation_transform::SimulationTransform;
 use common::system_sets::SimulationSystems;
 use common::types::entity_wrappers::ShipEntity;
+use common::types::persistent_entity_id::ComponentWithPersistentId;
 use common::types::ship_tasks::*;
 
 /// Implementing this is all that's necessary to define how a task behaves.
@@ -71,7 +73,7 @@ pub(crate) trait TaskLifecycle: ShipTaskData + Into<TaskKind> {
     /// Called once every tick to update **all** ships with this task.
     ///
     /// # Returns
-    /// The result for all ships, in a deterministic order. [TaskResult::Ongoing] may be omitted.
+    /// The result for all ships, in any order. [TaskResult::Ongoing] may be omitted.
     fn update(params: SystemParamItem<Self::UpdateParams>) -> Vec<(ShipEntity, TaskResult)>;
 
     /// Called after the task has been completed.
@@ -146,10 +148,16 @@ pub(crate) fn register_all_tasks(app: &mut App) {
 
 fn update_tasks<Task: TaskLifecycle>(
     params: StaticSystemParam<Task::UpdateParams>,
+    ships: Query<&Ship>,
     mut completed_writer: MessageWriter<TaskCompletedEvent<Task>>,
     mut abort_writer: MessageWriter<AbortTasksRequest>,
 ) {
-    for (ship, result) in Task::update(params.into_inner()) {
+    // Everything that happens from here on might affect other ships, so the order has to be the same on every machine.
+    // It would depend on thread timings otherwise, or on the entities, which are different every time a universe is loaded.
+    let mut results = Task::update(params.into_inner());
+    results.sort_by_cached_key(|(ship, _)| ships.get((*ship).into()).ok().map(|x| x.id()));
+
+    for (ship, result) in results {
         match result {
             TaskResult::Ongoing => {}
             TaskResult::Finished => {

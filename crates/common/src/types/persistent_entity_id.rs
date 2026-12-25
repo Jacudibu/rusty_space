@@ -1,6 +1,6 @@
 use crate::components::celestials::Celestial;
 use crate::components::{Asteroid, ConstructionSite, Faction, Gate, Player, Ship, Station};
-use bevy::prelude::Component;
+use bevy::prelude::{Component, Resource};
 use hexx::Hex;
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -37,6 +37,8 @@ macro_rules! impl_typed_persistent_entity_id {
         static $name: AtomicU32 = AtomicU32::new(0);
 
         impl TypedPersistentEntityId<$entity_type> {
+            /// Only meant to be used whilst building a new universe.
+            /// Use [NextPersistentIds] for everything that's created whilst the simulation is running.
             pub fn next() -> Self {
                 Self($name.fetch_add(1, Ordering::Relaxed), PhantomData)
             }
@@ -103,37 +105,49 @@ impl_typed_persistent_entity_id!(Faction, NEXT_FACTION_ID);
 impl_traits!(Hex, Sector);
 
 macro_rules! impl_next_persistent_ids {
-    ($(($field:ident, $name:ident)),*) => {
-        /// The ids which will be assigned to the next entities. Needs to be persisted, so ids are never used twice.
-        #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+    ($(($field:ident, $id:ty, $name:ident)),*) => {
+        /// The ids which will be assigned to the next entities of a running universe.
+        ///
+        /// Needs to be persisted, so ids are never used twice, and so everyone who loads the same universe assigns the same ids from there on.
+        /// That's why every universe has its own one, no matter what else is going on inside the same process.
+        #[derive(Resource, Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
         pub struct NextPersistentIds {
             $($field: u32),*
         }
 
         impl NextPersistentIds {
-            pub fn current() -> Self {
+            /// Continues with the ids which haven't been in use whilst building a new universe.
+            pub fn after_building_universe() -> Self {
                 Self {
                     $($field: $name.load(Ordering::Relaxed)),*
                 }
             }
 
-            /// Makes sure that none of the ids which have already been in use at this point will be used again.
-            pub fn restore(&self) {
-                $($name.fetch_max(self.$field, Ordering::Relaxed);)*
-            }
+            $(
+                #[must_use]
+                pub fn $field(&mut self) -> $id {
+                    let id = TypedPersistentEntityId(self.$field, PhantomData);
+                    self.$field += 1;
+                    id
+                }
+            )*
         }
     };
 }
 
 impl_next_persistent_ids!(
-    (asteroid, NEXT_ASTEROID_ID),
-    (gate, NEXT_GATE_ID),
-    (celestial, NEXT_PLANET_ID),
-    (ship, NEXT_SHIP_ID),
-    (station, NEXT_STATION_ID),
-    (construction_site, NEXT_CONSTRUCTION_SITE_ID),
-    (player, NEXT_PLAYER_ID),
-    (faction, NEXT_FACTION_ID)
+    (asteroid, PersistentAsteroidId, NEXT_ASTEROID_ID),
+    (gate, PersistentGateId, NEXT_GATE_ID),
+    (celestial, PersistentCelestialId, NEXT_PLANET_ID),
+    (ship, PersistentShipId, NEXT_SHIP_ID),
+    (station, PersistentStationId, NEXT_STATION_ID),
+    (
+        construction_site,
+        PersistentConstructionSiteId,
+        NEXT_CONSTRUCTION_SITE_ID
+    ),
+    (player, PersistentPlayerId, NEXT_PLAYER_ID),
+    (faction, PersistentFactionId, NEXT_FACTION_ID)
 );
 
 impl<T: Component> Copy for TypedPersistentEntityId<T> {}

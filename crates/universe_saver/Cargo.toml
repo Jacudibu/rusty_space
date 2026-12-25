@@ -16,6 +16,7 @@ universe_loader = { workspace = true }
 
 [dev-dependencies]
 ron = { workspace = true }
+rstest = { workspace = true }
 ship_ai = { workspace = true }
 simulation = { workspace = true }
 test_utils = { workspace = true }

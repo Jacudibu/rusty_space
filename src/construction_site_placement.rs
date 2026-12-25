@@ -18,6 +18,7 @@ use common::states::{ApplicationState, MouseCursorOverUiState};
 use common::stock_planner::StockPlanner;
 use common::types::entity_id_map::{ConstructionSiteIdMap, StationIdMap};
 use common::types::map_layout::MapLayout;
+use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_position::SectorPosition;
 use common::types::sprite_handles::SpriteHandles;
@@ -246,6 +247,7 @@ fn spawn_construction_site_on_mouse_click(
     mut sector_query: Query<(&mut Sector, Option<&SectorWithCelestials>)>,
     mut station_id_map: ResMut<StationIdMap>,
     mut construction_site_id_map: ResMut<ConstructionSiteIdMap>,
+    mut next_ids: ResMut<NextPersistentIds>,
     sprites: Res<SpriteHandles>,
     constructable_modules: ConstructableModules,
     stock_planner: StockPlanner,
@@ -268,12 +270,14 @@ fn spawn_construction_site_on_mouse_click(
     };
 
     let construction_spawn_data = ConstructionSiteSpawnData::new(
+        next_ids.construction_site(),
         planned_station.build_order.clone(),
         0.0,
         &constructable_modules,
         &stock_planner.items,
     );
     let station_data = StationSpawnData::new(
+        next_ids.station(),
         planned_station.name(),
         local_player_faction.faction_id,
         construction_spawn_data,

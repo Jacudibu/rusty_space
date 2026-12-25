@@ -9,6 +9,7 @@ use common::events::{
 use common::simulation_transform::SimulationTransform;
 use common::types::entity_id_map::ConstructionSiteIdMap;
 use common::types::entity_wrappers::StationEntity;
+use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::sector_position::SectorPosition;
 use common::types::sprite_handles::SpriteHandles;
 use economy::{BuyOrders, Inventory, TradeOrder};
@@ -38,6 +39,7 @@ pub fn change_build_orders(
     >,
     mut sectors: Query<(&mut Sector, Option<&SectorWithCelestials>)>,
     mut construction_site_id_map: ResMut<ConstructionSiteIdMap>,
+    mut next_ids: ResMut<NextPersistentIds>,
     mut inventory_update_writer: MessageWriter<InventoryUpdateForProductionMessage>,
     sprites: Res<SpriteHandles>,
     modules: ConstructableModules,
@@ -77,7 +79,13 @@ pub fn change_build_orders(
                 sector_position,
                 station_entity,
                 celestials.map(|x| &x.center_mass),
-                ConstructionSiteSpawnData::new(build_order, 0.0, &modules, &items),
+                ConstructionSiteSpawnData::new(
+                    next_ids.construction_site(),
+                    build_order,
+                    0.0,
+                    &modules,
+                    &items,
+                ),
             ));
             continue;
         };
