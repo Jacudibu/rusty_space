@@ -30,6 +30,9 @@ use game_data::{
 use hexx::Hex;
 use persistence::data::*;
 use rstest::rstest;
+use save_games::{
+    LoadingBudget, MinStepDuration, SaveFileCommand, SaveFileStatus, create_snapshot, load_universe,
+};
 use ship_ai::ShipAiPlugin;
 use simulation::plugin::SimulationPlugin;
 use std::collections::HashSet;
@@ -39,8 +42,6 @@ use test_utils::helpers::*;
 use test_utils::test_app::TestApp;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::sector_builder::SectorAsteroidBuilder;
-use universe_loader::{LoadingBudget, MinStepDuration, load_universe};
-use universe_saver::{SaveFileCommand, SaveFileStatus, UniverseSaverPlugin, create_snapshot};
 
 /// What the universe looked like before its first tick.
 #[derive(Resource)]
@@ -50,7 +51,7 @@ fn create_test_app() -> TestApp {
     TestApp::default()
         .with_one_tick_per_update()
         .with_setup(|app| {
-            app.add_plugins((SimulationPlugin, ShipAiPlugin, UniverseSaverPlugin));
+            app.add_plugins((SimulationPlugin, ShipAiPlugin));
             app.add_systems(OnEnter(ApplicationState::InGame), |world: &mut World| {
                 let snapshot = create_snapshot(world);
                 world.insert_resource(SnapshotAfterLoading(snapshot));

@@ -15,9 +15,8 @@ game_data = { workspace = true }
 graphics = { workspace = true }
 player_commands = { workspace = true }
 player_input = { workspace = true }
+save_games = { workspace = true }
 ship_ai = { workspace = true }
-universe_loader = { workspace = true }
-universe_saver = { workspace = true }
 
 [dev-dependencies]
 persistence = { workspace = true }

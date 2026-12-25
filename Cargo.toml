@@ -35,12 +35,11 @@ navigation = { path = "crates/navigation" }
 persistence = { path = "crates/persistence" }
 player_commands = { path = "crates/player_commands" }
 player_input = { path = "crates/player_input" }
+save_games = { path = "crates/save_games" }
 ship_ai = { path = "crates/ship_ai" }
 simulation = { path = "crates/simulation" }
 test_utils = { path = "crates/test_utils" }
 universe_builder = { path = "crates/universe_builder" }
-universe_loader = { path = "crates/universe_loader" }
-universe_saver = { path = "crates/universe_saver" }
 
 [dependencies]
 bevy = { workspace = true }
@@ -54,11 +53,10 @@ gui = { workspace = true }
 persistence = { workspace = true }
 player_commands = { workspace = true }
 player_input = { workspace = true }
+save_games = { workspace = true }
 ship_ai = { workspace = true }
 simulation = { workspace = true }
 universe_builder = { workspace = true }
-universe_loader = { workspace = true }
-universe_saver = { workspace = true }
 
 [dev-dependencies]
 bevy_egui = { workspace = true }

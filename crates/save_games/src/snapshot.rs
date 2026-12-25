@@ -1,3 +1,4 @@
+use crate::tasks::collect_task;
 use bevy::color::ColorToComponents;
 use bevy::ecs::system::SystemParam;
 use bevy::platform::collections::HashSet;
@@ -23,7 +24,6 @@ use common::types::entity_id_map::AllEntityIdMaps;
 use common::types::entity_wrappers::{
     AsteroidEntity, GateEntity, SectorEntity, ShipEntity, TypedEntity,
 };
-use common::types::gate_traversal_state::GateTraversalState;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, NextPersistentIds, PersistentAsteroidId, PersistentEntityId,
@@ -34,8 +34,7 @@ use common::types::ship_behaviors::{
     AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior, AutoTradeBehavior,
     HoldPositionBehavior,
 };
-use common::types::ship_tasks::RequestAccessGoal;
-use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders, TradeOrder};
+use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
 use hexx::Hex;
 use persistence::data::*;
 
@@ -71,8 +70,8 @@ fn collect(
 }
 
 /// Finds the ids of everything ships are interacting with.
-struct Targets<'a, 'w> {
-    ids: &'a AllEntityIdMaps<'w>,
+pub(crate) struct Targets<'a, 'w> {
+    pub ids: &'a AllEntityIdMaps<'w>,
     /// Doesn't contain any asteroids which are fading out. These still exist for a moment, but won't be saved.
     asteroids: HashSet<PersistentAsteroidId>,
 }
@@ -90,14 +89,14 @@ impl<'a, 'w> Targets<'a, 'w> {
         }
     }
 
-    fn get_id(&self, entity: &TypedEntity) -> Option<PersistentEntityId> {
+    pub fn get_id(&self, entity: &TypedEntity) -> Option<PersistentEntityId> {
         match entity {
             TypedEntity::Asteroid(asteroid) => self.get_asteroid_id(asteroid).map(Into::into),
             _ => self.ids.get_id(entity),
         }
     }
 
-    fn get_asteroid_id(&self, asteroid: &AsteroidEntity) -> Option<PersistentAsteroidId> {
+    pub fn get_asteroid_id(&self, asteroid: &AsteroidEntity) -> Option<PersistentAsteroidId> {
         let id = self.ids.asteroids.get_id(asteroid)?;
         self.asteroids.contains(id).then_some(*id)
     }
@@ -105,7 +104,7 @@ impl<'a, 'w> Targets<'a, 'w> {
 
 /// Turns positions into something that can be saved.
 #[derive(SystemParam)]
-struct Positions<'w, 's> {
+pub(crate) struct Positions<'w, 's> {
     sectors: Query<'w, 's, &'static Sector>,
     positions: Query<'w, 's, &'static SectorPosition>,
     orbits: Query<'w, 's, &'static ConstantOrbit>,
@@ -128,11 +127,11 @@ impl Positions<'_, '_> {
         })
     }
 
-    fn convert(&self, position: &SectorPosition) -> LocalHexPosition {
+    pub fn convert(&self, position: &SectorPosition) -> LocalHexPosition {
         LocalHexPosition::new(self.coordinate(position.sector), position.local_position)
     }
 
-    fn coordinate(&self, sector: SectorEntity) -> Hex {
+    pub fn coordinate(&self, sector: SectorEntity) -> Hex {
         self.sectors
             .get(sector.into())
             .expect("Sectors should never disappear")
@@ -695,76 +694,5 @@ fn collect_queued_task(
     QueuedTaskSaveData {
         id: task.id,
         task: collect_task(&task.kind, positions, targets),
-    }
-}
-
-fn collect_task(task: &TaskKind, positions: &Positions, targets: &Targets) -> TaskSaveData {
-    match task {
-        TaskKind::AwaitingSignal { data } => TaskSaveData::AwaitingSignal {
-            from: targets.get_id(&data.from),
-            goal: collect_goal(data.goal),
-        },
-        TaskKind::Construct { data } => TaskSaveData::Construct {
-            target: targets.ids.construction_sites.get_id(&data.target).copied(),
-        },
-        TaskKind::DockAtEntity { data } => TaskSaveData::DockAtEntity {
-            target: targets.get_id(&data.target),
-        },
-        TaskKind::ExchangeWares { data } => TaskSaveData::ExchangeWares {
-            target: targets.get_id(&data.target),
-            data: match data.exchange_data {
-                ExchangeWareData::Buy(item, amount) => ExchangeWareSaveData::Buy(item, amount),
-                ExchangeWareData::Sell(item, amount) => ExchangeWareSaveData::Sell(item, amount),
-            },
-            finishes_at: data.finishes_at,
-        },
-        TaskKind::HarvestGas { data } => TaskSaveData::HarvestGas {
-            target: targets.ids.celestials.get_id(&data.target).copied(),
-            gas: data.gas,
-            next_update: data.next_update,
-        },
-        TaskKind::MineAsteroid { data } => TaskSaveData::MineAsteroid {
-            target: targets.get_asteroid_id(&data.target),
-            next_update: data.next_update,
-        },
-        TaskKind::MoveToEntity { data } => TaskSaveData::MoveToEntity {
-            target: targets.get_id(&data.target),
-            stop_at_target: data.stop_at_target,
-            desired_distance_to_target: data.desired_distance_to_target,
-        },
-        TaskKind::MoveToPosition { data } => TaskSaveData::MoveToPosition {
-            position: positions.convert(&data.sector_position),
-        },
-        TaskKind::MoveToSector { data } => TaskSaveData::MoveToSector {
-            sector: positions.coordinate(data.sector),
-        },
-        TaskKind::RequestAccess { data } => TaskSaveData::RequestAccess {
-            target: targets.get_id(&data.target),
-            goal: collect_goal(data.goal),
-        },
-        TaskKind::Undock { data } => TaskSaveData::Undock {
-            from: targets.get_id(&data.from),
-            start_position: data.start_position,
-        },
-        TaskKind::UseGate { data } => TaskSaveData::UseGate {
-            enter_gate: targets.ids.gates.get_id(&data.enter_gate).copied(),
-            exit_sector: positions.coordinate(data.exit_sector),
-            progress: data.progress,
-            traversal_state: match data.traversal_state {
-                GateTraversalState::JustCreated => GateTraversalSaveData::JustCreated,
-                GateTraversalState::BlendingIntoMotion { origin } => {
-                    GateTraversalSaveData::BlendingIntoMotion { origin }
-                }
-                GateTraversalState::TraversingLine => GateTraversalSaveData::TraversingLine,
-            },
-        },
-    }
-}
-
-fn collect_goal(goal: RequestAccessGoal) -> RequestAccessGoalSaveData {
-    match goal {
-        RequestAccessGoal::Docking => RequestAccessGoalSaveData::Docking,
-        RequestAccessGoal::Undocking => RequestAccessGoalSaveData::Undocking,
-        RequestAccessGoal::PlanetOrbit => RequestAccessGoalSaveData::PlanetOrbit,
     }
 }

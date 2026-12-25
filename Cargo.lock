@@ -3241,10 +3241,9 @@ dependencies = [
  "player_commands",
  "player_input",
  "rstest",
+ "save_games",
  "ship_ai",
  "test_utils",
- "universe_loader",
- "universe_saver",
 ]
 
 [[package]]
@@ -5347,11 +5346,10 @@ dependencies = [
  "persistence",
  "player_commands",
  "player_input",
+ "save_games",
  "ship_ai",
  "simulation",
  "universe_builder",
- "universe_loader",
- "universe_saver",
 ]
 
 [[package]]
@@ -5370,6 +5368,25 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
+]
+
+[[package]]
+name = "save_games"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "common",
+ "economy",
+ "entity_spawners",
+ "game_data",
+ "hexx",
+ "persistence",
+ "ron",
+ "rstest",
+ "ship_ai",
+ "simulation",
+ "test_utils",
+ "universe_builder",
 ]
 
 [[package]]
@@ -5793,8 +5810,8 @@ dependencies = [
  "game_data",
  "hexx",
  "persistence",
+ "save_games",
  "universe_builder",
- "universe_loader",
 ]
 
 [[package]]
@@ -6172,39 +6189,6 @@ dependencies = [
  "hexx",
  "persistence",
  "rand",
-]
-
-[[package]]
-name = "universe_loader"
-version = "0.1.0"
-dependencies = [
- "bevy",
- "common",
- "economy",
- "entity_spawners",
- "game_data",
- "hexx",
- "persistence",
- "rstest",
-]
-
-[[package]]
-name = "universe_saver"
-version = "0.1.0"
-dependencies = [
- "bevy",
- "common",
- "economy",
- "game_data",
- "hexx",
- "persistence",
- "ron",
- "rstest",
- "ship_ai",
- "simulation",
- "test_utils",
- "universe_builder",
- "universe_loader",
 ]
 
 [[package]]

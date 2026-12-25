@@ -1,5 +1,5 @@
-use crate::references::{PendingReferences, PendingShip, PendingTrades};
-use crate::{LoadingProgress, LoadingState};
+use super::references::{PendingReferences, PendingShip, PendingTrades};
+use super::{LoadingProgress, LoadingState};
 use bevy::ecs::system::SystemParam;
 use bevy::platform::time::Instant;
 use bevy::prelude::{

@@ -8,4 +8,4 @@ State that can be derived from the rest, such as planned trades and prices, isn'
 
 There are no migrations yet: `SAVE_FILE_VERSION` needs to be increased for every change within `data`, and files with any other version are rejected.
 
-Use `universe_saver` to create this data from a running universe, and `universe_loader` to turn it into one.
+Use `save_games` to create this data from a running universe, and to turn it back into one.

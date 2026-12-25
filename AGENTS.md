@@ -7,7 +7,7 @@ An economy-focused 2D space sandbox in Rust and Bevy 0.20. Ships and stations ru
 - Rust 1.97.1 or newer: `rustup update stable`
 - Linux packages: `pkg-config libwayland-dev libxkbcommon-dev libasound2-dev libudev-dev`, and `libxkbcommon-x11-0` to run the game on X11
 - `cargo run` starts a small test universe, `cargo run -- --help` lists its settings
-- While you are working: `cargo test -p <crate>`. The slow ones are `simulation` (economy.rs), `universe_saver` and the main crate. `cargo nextest run` takes about half the time, if it's installed.
+- While you are working: `cargo test -p <crate>`. The slow ones are `simulation` (economy.rs), `save_games` and the main crate. `cargo nextest run` takes about half the time, if it's installed.
 - Before you are done, all of these have to pass, just like in CI:
 
 ```sh
@@ -31,7 +31,7 @@ Every crate has a README. Read it before you change something in there.
 | `crates/simulation` | Production, construction, asteroids, physics |
 | `crates/entity_spawners` | Creates ships, stations and so on |
 | `crates/persistence` | Format of save files |
-| `crates/universe_saver`, `crates/universe_loader` | Universe to save data, and back |
+| `crates/save_games` | Universe to save data and back, files, loading a universe |
 | `crates/universe_builder` | Creates universes in code, used by the test universe and by tests |
 | `crates/player_commands` | `PlayerCommand`: everything a player can do to the universe |
 | `crates/player_input` | Camera, selection, right clicks, placing stations |
@@ -81,9 +81,9 @@ Files in `docs/design` and `docs/technical/asset_structure.md` describe ideas, n
 1. Struct in `common/src/types/ship_tasks.rs`, variant in `common/src/components/task_kind.rs`
 2. `TaskLifecycle` in `ship_ai/src/tasks/`. If the task can be requested with a command, `create_tasks` is needed too, nothing reminds you of it. It also checks whether the ship has the right equipment. If the target might end up in another sector, return `TaskResult::NeedsNewPlan` when it does.
 3. If players may ask for it, add it to `RequestedTask` in `player_commands`
-4. Follow the compiler: save data in `persistence`, conversions in `universe_saver/src/snapshot.rs` and `universe_loader/src/tasks.rs`, gizmo in `graphics`, text and icon in `gui`
+4. Follow the compiler: save data in `persistence`, both conversions in `save_games/src/tasks.rs`, gizmo in `graphics`, text and icon in `gui`
 5. `add_all_event_writers_for_tests` in `test_utils`
-6. Add it to `universe_saver/tests/round_trip.rs`, and increase `SAVE_FILE_VERSION`
+6. Add it to `save_games/tests/round_trip.rs`, and increase `SAVE_FILE_VERSION`
 7. Tests: the normal case, a ship without the right equipment, cancelled while active, cancelled in the queue, target destroyed, not enough goods or space
 
 `on_cancelled` has to return everything the task has reserved, for both partners.
@@ -95,7 +95,7 @@ Spawn the entity without a sprite. A system in `graphics` looks for `Added<YourC
 ## Changing what's saved
 
 1. Can it be calculated from something else? Then don't save it.
-2. `persistence/src/data/v1.rs`, `universe_saver/src/snapshot.rs`, `universe_loader`
+2. `persistence/src/data/v1.rs`, `save_games/src/snapshot.rs`, `save_games/src/loading`
 3. Increase `SAVE_FILE_VERSION`. There are no migrations, old files are rejected.
 4. Extend `round_trip.rs`
 

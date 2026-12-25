@@ -6,8 +6,8 @@ use bevy_egui::egui::{Align2, Button};
 use bevy_egui::{EguiContexts, EguiPrimaryContextPass, egui};
 use common::constants::BevyResult;
 use common::states::ApplicationState;
+use save_games::{SaveFileCommand, SaveFileStatus};
 use std::path::PathBuf;
-use universe_saver::{SaveFileCommand, SaveFileStatus};
 
 const SAVE_KEY: KeyCode = KeyCode::F5;
 const LOAD_KEY: KeyCode = KeyCode::F9;

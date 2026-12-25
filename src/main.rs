@@ -6,10 +6,10 @@ use common::session_data;
 use game_data::GameData;
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::GuiPlugin;
+use save_games::{MinStepDuration, SaveGamesPlugin};
 use settings::Settings;
 use std::error::Error;
 use std::time::Duration;
-use universe_loader::MinStepDuration;
 
 mod settings;
 mod test_universe;
@@ -72,14 +72,13 @@ fn create_app<M>(
         common::CommonPlugin,
         GraphicsPlugin,
         GuiPlugin,
+        SaveGamesPlugin,
         session_data::SessionDataPlugin,
         ship_ai::ShipAiPlugin,
         player_commands::PlayerCommandsPlugin,
         player_input::PlayerInputPlugin,
         simulation::plugin::SimulationPlugin,
         test_universe::TestUniverseDataPlugin,
-        universe_loader::UniverseLoadingPlugin,
-        universe_saver::UniverseSaverPlugin,
     ));
 
     Ok(app)
@@ -118,7 +117,7 @@ mod test {
     use common::states::{ApplicationState, MouseCursorOverUiState};
     use gui::QuicksavePath;
     use player_input::{ConstructionMode, EntityIsSelected};
-    use universe_saver::SaveFileStatus;
+    use save_games::SaveFileStatus;
 
     #[derive(Resource, Default)]
     struct DrawnUiFrames(u32);
