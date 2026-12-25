@@ -1,4 +1,8 @@
 # Asteroids
+💡 **Idea**
+
+## Behavior
+✅ **Implemented**
 
 *For the sake of simplicity, every asteroid only contains one specific ore, but sectors might have multiple types of
 asteroid inside them. Asteroids float through the sector, spawning at one edge and moving slowly to the other, at which
@@ -7,8 +11,9 @@ will respawn at the same time and position it would have done if it wasn't harve
 the sector, it respawns closer to the center, so there's enough time to mine it. This means the total amount of
 asteroids / minerals available per sector is limited, which should become noticeable during the late-mid game, where sectors might be immediately cleared of any asteroids starting to float through them.*
 
+## Types
 Scientifically, Asteroids can be classified into 3 overarching Types: C, M and S. Would be fun if we could have all
-three of them to some degree.
+three of them to some degree. So far, there's only iron ore and crystal ore.
 
 ## C-Type Asteroids (Cabonaceous)
 

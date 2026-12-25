@@ -1,4 +1,6 @@
 # Races 
+💡 **Idea**
+
 > Disclaimer: These are a very low priority as of right now.
 
 If we implement them, Races should matter.

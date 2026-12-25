@@ -41,7 +41,7 @@ Every crate has a README. Read it before you change something in there.
 | `src` | Puts everything together, command line, test universe |
 | `assets/sprites` | SVG files, see the README in there |
 
-Files in `docs/design` and `docs/technical/asset_structure.md` describe ideas, not the current state. If they disagree with the code, the code is right.
+`docs` describes what the game is going to be, start with `docs/README.md`. The marks in there tell what's implemented, what's planned, and what's just an idea. If they disagree with the code, the code is right. Whoever implements something changes its mark in the same pull request.
 
 ## Rules of the simulation
 
@@ -112,4 +112,4 @@ Spawn the entity without a sprite. A system in `graphics` looks for `Added<YourC
 
 - Don't add build profiles to `Cargo.toml`.
 - Don't put rules into the UI. It may hide a button, but the check belongs where the command is executed.
-- Don't implement something from `docs/design` that says TODO or has open questions. Ask first.
+- Don't implement something from `docs` that's only marked as an idea, says TODO or has open questions. Ask first.

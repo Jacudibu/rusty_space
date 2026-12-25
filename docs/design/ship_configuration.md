@@ -1,6 +1,9 @@
 # Ship Configuration
+💡 **Idea**
 
 Ships can be assembled from a multitude of different tiles and thus be specialized to do one specific thing very well.
+
+✅ **Implemented:** Every ship has a hull, and the tools in its weapon slots decide what it's able to do. There are transporters, miners, gas harvesters and construction ships so far, and nobody can design new ones.
 
 # Ship Configuration in Other Games
 ## EVE Online
@@ -35,6 +38,7 @@ which can be filled more or (for borons) less freely with modules. There's a doz
 
 
 # --> We have
+💡 **Idea**
 
 Damage Types: 
 - Energy (Lasers. High Energy, Low CPU. Strong against Shields.)
@@ -74,13 +78,22 @@ Max Speed         Turning
 
 ### Weapon Slots
 #### Mining Laser
+✅ **Implemented**
+
 Only ships equipped with mining lasers can mine asteroids. Those are too weak to deal any significant damage to properly armored or shielded ships, but perfect for cutting defenseless rocks floating through space.
 
 #### Gas Collector
+✅ **Implemented**
+
 Functioning like a vacuum cleaner, only ships equipped with a gas collector can harvest from gas giants.
 
+#### Construction Tool
+✅ **Implemented**
+
+Only ships equipped with a construction tool can help to build stations.
+
 #### TODO: Actual Weapons
-Pew Pew!
+Pew Pew! ([#29](https://github.com/Jacudibu/rusty_space/issues/29))
 
 ### Hull Modifications Slots
 #### Cargo Bays
@@ -108,6 +121,8 @@ Increases the amount of drones this ship can launch. Costs Power and CPU.
 
 
 # In-Game Configurator
+💡 **Idea**
+
 - Ship Icon can be freely set (and combined with small icons) by the player
 - Ships can be upgraded to different configurations.
 
