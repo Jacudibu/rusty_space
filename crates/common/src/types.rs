@@ -10,6 +10,7 @@ pub mod map_layout;
 pub mod persistent_entity_id;
 pub mod polar_coordinates;
 pub mod precomputed_orbit_directions;
+pub mod queued_module;
 pub mod sector_position;
 pub mod ship_behaviors;
 pub mod ship_tasks;

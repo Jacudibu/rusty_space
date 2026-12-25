@@ -1,7 +1,9 @@
 use crate::components::celestials::Celestial;
 use crate::components::{Asteroid, ConstructionSite, Faction, Gate, Player, Ship, Station};
+use crate::types::queued_module::{NEXT_QUEUED_MODULE_ID, QueuedModule, QueuedModuleId};
 use crate::types::task_id::TaskId;
 use bevy::prelude::{Component, Resource};
+use game_data::ConstructableModuleId;
 use hexx::Hex;
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -114,6 +116,7 @@ macro_rules! impl_next_persistent_ids {
         #[derive(Resource, Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
         pub struct NextPersistentIds {
             $($field: u32,)*
+            queued_module: u64,
             task: u64,
         }
 
@@ -122,6 +125,7 @@ macro_rules! impl_next_persistent_ids {
             pub fn after_building_universe() -> Self {
                 Self {
                     $($field: $name.load(Ordering::Relaxed),)*
+                    queued_module: NEXT_QUEUED_MODULE_ID.load(Ordering::Relaxed),
                     // Ships only receive tasks once the simulation is running
                     task: 0,
                 }
@@ -135,6 +139,14 @@ macro_rules! impl_next_persistent_ids {
                     id
                 }
             )*
+
+            /// Turns a module into something that can be added to a build order.
+            #[must_use]
+            pub fn queued_module(&mut self, module: ConstructableModuleId) -> QueuedModule {
+                let id = QueuedModuleId(self.queued_module);
+                self.queued_module += 1;
+                QueuedModule { id, module }
+            }
 
             #[must_use]
             pub fn task(&mut self) -> TaskId {

@@ -154,11 +154,14 @@ impl ConstructableModules<'_> {
     }
 
     /// All the materials it takes to build the provided modules.
-    pub fn required_materials(&self, modules: &[ConstructableModuleId]) -> BTreeMap<ItemId, u32> {
+    pub fn required_materials(
+        &self,
+        modules: impl IntoIterator<Item = ConstructableModuleId>,
+    ) -> BTreeMap<ItemId, u32> {
         let mut result = BTreeMap::new();
         for material in modules
-            .iter()
-            .filter_map(|x| self.get(x))
+            .into_iter()
+            .filter_map(|x| self.get(&x))
             .flat_map(|x| &x.required_materials)
         {
             *result.entry(material.item_id).or_default() += material.amount;

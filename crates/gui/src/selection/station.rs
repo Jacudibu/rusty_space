@@ -114,7 +114,7 @@ pub fn draw_construction_site(ui: &mut Ui, context: &DetailsContext, station: &S
     let Some(constructable) = construction_site
         .build_order
         .first()
-        .and_then(|x| context.constructable_modules.get(x))
+        .and_then(|x| context.constructable_modules.get(&x.module))
     else {
         return;
     };

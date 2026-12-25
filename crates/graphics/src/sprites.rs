@@ -108,7 +108,9 @@ pub fn add_icons_to_stations(
                 let planned_modules = station
                     .construction_site
                     .and_then(|x| construction_sites.get(x.into()).ok())
-                    .map_or(&[][..], |x| &x.build_order);
+                    .map_or(&[][..], |x| &x.build_order)
+                    .iter()
+                    .map(|x| x.module);
                 stock_planner
                     .create_plan(production, shipyard, planned_modules)
                     .items()

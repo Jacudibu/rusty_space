@@ -17,10 +17,11 @@ use common::types::entity_wrappers::{ConstructionSiteEntity, StationEntity};
 use common::types::persistent_entity_id::{
     PersistentConstructionSiteId, PersistentFactionId, PersistentStationId,
 };
+use common::types::queued_module::QueuedModule;
 use common::types::sector_position::SectorPosition;
 use economy::PriceSetting;
 use economy::{BuyOrderData, BuyOrders, Inventory, StockPlan};
-use game_data::{ConstructableModuleId, ConstructableModules, ItemId, ItemManifest};
+use game_data::{ConstructableModules, ItemId, ItemManifest};
 use persistence::data::OrbitSaveData;
 use std::ops::Not;
 
@@ -80,7 +81,7 @@ pub struct ConstructionSiteSpawnData {
     /// The [PersistentEntityId] our construction site will have.
     pub id: PersistentConstructionSiteId,
     /// The modules which should be built. This should never be empty.
-    pub build_order: Vec<ConstructableModuleId>,
+    pub build_order: Vec<QueuedModule>,
     /// The current progress in building this site. Defaults to 0.
     pub current_progress: f32,
     /// The materials required to build this construction site.
@@ -96,14 +97,14 @@ impl ConstructionSiteSpawnData {
     /// The current progress should only be above 0 when loading save games.
     pub fn new(
         id: PersistentConstructionSiteId,
-        build_order: Vec<ConstructableModuleId>,
+        build_order: Vec<QueuedModule>,
         current_progress: f32,
         modules: &ConstructableModules,
         item_manifest: &ItemManifest,
     ) -> Self {
         let next_construction_step = build_order
             .first()
-            .and_then(|x| modules.get(x))
+            .and_then(|x| modules.get(&x.module))
             .map_or(0, |x| x.next_step_at_progress(current_progress));
 
         Self::at_construction_step(
@@ -119,7 +120,7 @@ impl ConstructionSiteSpawnData {
     /// Same as [Self::new] for construction sites which have already consumed the materials for some steps.
     pub fn at_construction_step(
         id: PersistentConstructionSiteId,
-        build_order: Vec<ConstructableModuleId>,
+        build_order: Vec<QueuedModule>,
         current_progress: f32,
         next_construction_step: usize,
         modules: &ConstructableModules,
@@ -132,7 +133,7 @@ impl ConstructionSiteSpawnData {
 
         let progress_until_next_step = build_order
             .first()
-            .and_then(|x| modules.get(x))
+            .and_then(|x| modules.get(&x.module))
             .map_or(0.0, |x| {
                 x.progress_required_for_step(next_construction_step)
             });
@@ -157,15 +158,15 @@ impl ConstructionSiteSpawnData {
 
 /// Creates orders for everything that's still required to finish the provided modules.
 pub fn create_buy_orders_for_remaining_materials(
-    build_order: &[ConstructableModuleId],
+    build_order: &[QueuedModule],
     next_construction_step: usize,
     modules: &ConstructableModules,
     item_manifest: &ItemManifest,
 ) -> BuyOrders {
     let mut remaining_materials = HashMap::<ItemId, u32>::new();
-    for (index, module) in build_order.iter().enumerate() {
-        let Some(module) = modules.get(module) else {
-            error!("Unable to find module data for {module:?}!");
+    for (index, queued_module) in build_order.iter().enumerate() {
+        let Some(module) = modules.get(&queued_module.module) else {
+            error!("Unable to find module data for {queued_module:?}!");
             continue;
         };
 
@@ -233,7 +234,7 @@ pub fn spawn_station(
 
     let has_manual_trades = data.manual_trades.is_some();
     let stock_plan = data.manual_trades.unwrap_or_else(|| {
-        stock_planner.create_plan(data.production.as_ref(), data.shipyard.as_ref(), &[])
+        stock_planner.create_plan(data.production.as_ref(), data.shipyard.as_ref(), [])
     });
 
     let entity = commands

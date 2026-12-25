@@ -3,6 +3,7 @@ use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
     PersistentConstructionSiteId, PersistentFactionId, PersistentStationId,
 };
+use common::types::queued_module::{QueuedModule, QueuedModuleId};
 use game_data::{
     ConstructableModuleId, DOCKING_MODULE_ID, DockingModuleId, ItemId, ProductionModuleId,
     RecipeId, STORAGE_MODULE_ID, ShipyardModuleId, StorageModuleId,
@@ -177,7 +178,13 @@ impl IndividualStationBuilder {
         // There's no need to persist any buy orders, they are derived from whatever still needs to be built.
         self.construction_site = Some(ConstructionSiteSaveData {
             id: PersistentConstructionSiteId::next(),
-            queue,
+            queue: queue
+                .into_iter()
+                .map(|module| QueuedModule {
+                    id: QueuedModuleId::next(),
+                    module,
+                })
+                .collect(),
             current_progress,
             next_construction_step: None,
             inventory: InventorySaveData::default(),
