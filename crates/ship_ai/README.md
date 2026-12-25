@@ -19,7 +19,7 @@ All of this happens within the `SimulationSystems` sets (common), in this order:
 If something goes wrong along the way, all tasks of the affected ship are cancelled and its behavior decides what to do next.
 
 #### How ships pick their targets
-- Traders look for the highest profit per travel time (`Broker` and `Market`).
+- Traders look for the highest profit per travel time (`Broker` and `Market`). If there's still something on board, they sell that first.
 - Builders share the work: Every ship that's already on its way makes a construction site less attractive for the others.
 - Miners look for the asteroid that yields the most ore per travel time, without the ore that other miners are about to take. If there's nothing left, they go to another sector.
 

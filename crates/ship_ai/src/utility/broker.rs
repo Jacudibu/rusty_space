@@ -94,24 +94,28 @@ impl Broker<'_, '_> {
     /// Makes the ship sell whatever is the most valuable thing inside its inventory.
     ///
     /// This only takes care of a single item and buyer, so there might still be something left afterwards.
-    pub fn sell_cargo(&mut self, market: &mut Market, ship: Entity) {
+    ///
+    /// # Returns
+    /// Whether there is someone who wants to have any of it.
+    pub fn sell_cargo(&mut self, market: &mut Market, ship: Entity) -> bool {
         let inventories = &self.task_creator.params.inventories;
         let (Ok(inventory), Some(location)) = (
             inventories.inventories.get(ship),
             self.distances.location_of(ship),
         ) else {
-            return;
+            return false;
         };
         let Some(sale) = market.find_best_sale(ship, location, inventory, |from, to| {
             self.distances.between(from, to)
         }) else {
-            return;
+            return false;
         };
 
         let sell = ExchangeWareData::Sell(sale.item_id, sale.amount);
         let result = self.exchange_wares(ship, sale.buyer, sell);
 
         self.finish_trade(market, ship, [sale.buyer], result);
+        true
     }
 
     pub fn inventories(&self) -> &InventoryParams<'_, '_> {

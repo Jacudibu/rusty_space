@@ -7,25 +7,48 @@ pub fn handle_idle_ships(mut ships: IdleShips<AutoTradeBehavior>, mut broker: Br
 
     for ship in ships.take_due() {
         let market = market.get_or_insert_with(|| broker.create_market());
-        broker.buy_and_sell(market, ship.entity);
+
+        // Someone else might want to have whatever is still on board, for example after a sale has been cancelled.
+        if !broker.sell_cargo(market, ship.entity) {
+            broker.buy_and_sell(market, ship.entity);
+        }
     }
 }
 
 #[cfg(test)]
 mod test {
+    use crate::CancelQueuedTaskCommand;
     use crate::test_helpers::*;
-    use bevy::prelude::App;
+    use bevy::prelude::{App, Entity};
+    use common::components::task_kind::TaskKind;
+    use common::components::task_queue::TaskQueue;
     use common::constants;
     use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
     use common::types::persistent_entity_id::PersistentFactionId;
     use economy::{PriceSetting, SellOrders, TradeOrder};
-    use game_data::{DOCKING_MODULE_ID, IRON_ORE_ITEM_ID as IRON, STORAGE_MODULE_ID};
+    use game_data::{
+        DOCKING_MODULE_ID, IRON_ORE_ITEM_ID as IRON, ItemId, SILICA_ITEM_ID, STORAGE_MODULE_ID,
+    };
     use persistence::data::{InventorySaveData, ShipBehaviorSaveData};
     use rstest::rstest;
+    use test_utils::test_app::TestApp;
 
     /// Stations are described by a name and the amount of iron in there.
     /// None of them has enough space for more than 1250, and each ship is able to carry 25 of them.
     fn create_app(sellers: &[(&str, u32)], buyers: &[(&str, u32)], ships: usize) -> App {
+        create_universe(sellers, buyers, ships).build()
+    }
+
+    /// A seller, a buyer, and a ship with the provided cargo in between them.
+    fn create_app_with_cargo(cargo: (ItemId, u32)) -> (App, Entity) {
+        let mut universe = create_universe(&[("Seller", 1000)], &[("Buyer", 0)], 1);
+        universe.ships.data[0].inventory.items = vec![cargo];
+        let mut app = universe.build();
+        let ship = find_by_name(&mut app, "Ship 0");
+        (app, ship)
+    }
+
+    fn create_universe(sellers: &[(&str, u32)], buyers: &[(&str, u32)], ships: usize) -> TestApp {
         let mut universe = create_test_app();
         universe.sectors.add(LEFT_SECTOR);
 
@@ -60,7 +83,7 @@ mod test {
                 ShipBehaviorSaveData::AutoTrade,
             );
         }
-        universe.build()
+        universe
     }
 
     fn planned_incoming(app: &mut App, name: &str) -> u32 {
@@ -180,6 +203,52 @@ mod test {
             sold < 1125 + 1060,
             "Nobody should trade without making profit"
         );
+    }
+
+    #[test]
+    fn ships_get_rid_of_their_cargo_before_buying_anything_new() {
+        let (mut app, ship) = create_app_with_cargo((IRON, 10));
+        run_ticks(&mut app, 2);
+
+        assert_eq!(10, planned_incoming(&mut app, "Buyer"));
+        assert_eq!(0, planned_selling(&mut app, "Seller"));
+
+        run_until(&mut app, 2000, "The next trade run", |app| {
+            planned_selling(app, "Seller") > 0
+        });
+        assert_eq!(0, stored(&app, ship, IRON));
+    }
+
+    #[test]
+    fn cargo_that_nobody_wants_does_not_stop_ships_from_trading() {
+        let (mut app, ship) = create_app_with_cargo((SILICA_ITEM_ID, 1));
+        run_ticks(&mut app, 2);
+
+        assert!(planned_selling(&mut app, "Seller") > 0);
+        assert_eq!(1, stored(&app, ship, SILICA_ITEM_ID));
+    }
+
+    #[test]
+    fn ships_sell_their_cargo_after_their_sale_has_been_cancelled() {
+        let mut app = create_app(&[("Seller", 1000)], &[("Buyer", 0)], 1);
+        let ship = find_by_name(&mut app, "Ship 0");
+        run_until(&mut app, 1000, "The way to the buyer", |app| {
+            stored(app, ship, IRON) > 0
+                && matches!(active_task(app, ship), Some(TaskKind::MoveToEntity { .. }))
+        });
+        let cargo = stored(&app, ship, IRON);
+
+        let sale = get::<TaskQueue>(&app, ship).queue.len() - 1;
+        app.world_mut().write_message(CancelQueuedTaskCommand {
+            entity: ship.into(),
+            task_position_in_queue: sale,
+        });
+        app.update();
+        assert_eq!(0, planned_incoming(&mut app, "Buyer"));
+
+        run_until(&mut app, 1000, "Another sale", |app| {
+            planned_incoming(app, "Buyer") == cargo
+        });
     }
 
     #[test]
