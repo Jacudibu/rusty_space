@@ -34,11 +34,12 @@ use ship_ai::ShipAiPlugin;
 use simulation::plugin::SimulationPlugin;
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::time::Duration;
 use test_utils::helpers::*;
 use test_utils::test_app::TestApp;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::sector_builder::SectorAsteroidBuilder;
-use universe_loader::load_universe;
+use universe_loader::{LoadingBudget, load_universe};
 use universe_saver::{SaveFileCommand, SaveFileStatus, UniverseSaverPlugin, create_snapshot};
 
 /// What the universe looked like before its first tick.
@@ -542,6 +543,42 @@ fn copies_of_a_universe_stay_the_same(#[case] create_universe: fn() -> App) {
         assert_equal(first, second, &format!("tick {}", i * 50));
         run_ticks(&mut original, 50);
         run_ticks(&mut copy, 50);
+    }
+}
+
+/// Faster computers load more things during every frame, which must not make any difference.
+#[test]
+fn the_time_budget_does_not_change_the_universe() {
+    let mut original = create_busy_universe();
+    run_ticks(&mut original, 100);
+    let snapshot = create_snapshot(original.world_mut());
+    let steps = snapshot.sectors.len()
+        + snapshot.gate_pairs.len()
+        + snapshot.stations.len()
+        + snapshot.ships.len();
+
+    let load_with_budget = |budget: Duration| {
+        let mut app = create_busy_universe();
+        app.insert_resource(LoadingBudget(budget));
+        load_universe(app.world_mut(), snapshot.clone());
+
+        let mut frames = 0;
+        while !is_in_game(&app) || frames == 0 {
+            app.update();
+            frames += 1;
+        }
+        (app, frames)
+    };
+    let (mut slow, slow_frames) = load_with_budget(Duration::ZERO);
+    let (mut fast, fast_frames) = load_with_budget(Duration::MAX);
+    assert!(slow_frames > steps, "{slow_frames}");
+    assert!(fast_frames <= 10, "{fast_frames}");
+
+    for i in 0..=5 {
+        let [slow_data, fast_data] = [&mut slow, &mut fast].map(|x| create_snapshot(x.world_mut()));
+        assert_equal(slow_data, fast_data, &format!("tick {}", i * 50));
+        run_ticks(&mut slow, 50);
+        run_ticks(&mut fast, 50);
     }
 }
 
