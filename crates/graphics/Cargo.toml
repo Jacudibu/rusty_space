@@ -16,7 +16,9 @@ game_data = { workspace = true }
 player_input = { workspace = true }
 
 [dev-dependencies]
+hexx = { workspace = true }
 persistence = { workspace = true }
+player_commands = { workspace = true }
 rstest = { workspace = true }
 test_utils = { workspace = true }
 universe_builder = { workspace = true }

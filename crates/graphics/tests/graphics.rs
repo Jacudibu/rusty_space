@@ -5,9 +5,10 @@ use bevy::color::Alpha;
 use bevy::color::palettes::css;
 use bevy::gizmos::GizmoAsset;
 use bevy::image::Image;
+use bevy::input::InputPlugin;
 use bevy::prelude::{
-    App, Children, Color, Component, Entity, Fixed, FixedUpdate, Gizmo, Handle, Query, Sprite,
-    Time, Transform, Vec2, ViewVisibility, Visibility, With, Without,
+    App, AppExtStates, Children, Color, Component, Entity, Fixed, FixedUpdate, Gizmo, Handle, Name,
+    NextState, Query, Sprite, Time, Transform, Vec2, ViewVisibility, Visibility, With, Without,
 };
 use bevy::time::TimeUpdateStrategy;
 use common::components::celestials::Planet;
@@ -15,13 +16,15 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
     Asteroid, ConstantOrbit, ConstructionSite, DespawningAsteroid, Faction, Gate, GateConnection,
-    IsDocked, Rotation, Sector, SelectableEntity, Ship, SimulationScale, Station,
+    IsDocked, LocalPlayerFaction, Rotation, Sector, SelectableEntity, Ship, SimulationScale,
+    Station,
 };
 use common::constants;
 use common::session_data::ship_configs::{
     MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
 use common::simulation_time::SimulationTimestamp;
+use common::states::MouseCursorOverUiState;
 use common::types::entity_id_map::FactionIdMap;
 use common::types::entity_wrappers::{SectorEntity, TypedEntity};
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
@@ -32,8 +35,12 @@ use game_data::{
     REFINED_METALS_PRODUCTION_MODULE_ID, SILICA_ITEM_ID,
 };
 use graphics::{GraphicsPlugin, SpriteHandles, z_layers};
+use hexx::Hex;
 use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
-use player_input::EntityIsSelected;
+use player_commands::IssuedPlayerCommand;
+use player_input::{
+    ConstructionMode, EntityIsSelected, MouseCursor, MouseSectorPosition, PlayerInputPlugin,
+};
 use rstest::rstest;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -73,6 +80,11 @@ fn create_test_app() -> (TestApp, PersistentFactionId) {
             app.init_asset::<Image>();
             app.init_asset::<GizmoAsset>();
             app.add_plugins(GraphicsPlugin { asset_directory });
+
+            app.add_plugins((InputPlugin, PlayerInputPlugin));
+            app.insert_state(MouseCursorOverUiState::NotOverUI);
+            app.add_message::<IssuedPlayerCommand>();
+            app.insert_resource(LocalPlayerFaction { faction_id });
         });
     (app, faction_id)
 }
@@ -597,4 +609,100 @@ fn movement_is_interpolated_between_ticks() {
         app.update();
         assert_eq!(position, get::<Transform>(&app, ship).translation.x);
     }
+}
+
+fn point_at(app: &mut App, coordinates: Hex, local_position: Vec2) {
+    let sector = find_sector(app, coordinates);
+    let world_pos = get::<Sector>(app, sector).world_pos + local_position;
+    app.insert_resource(MouseCursor {
+        world_space: Some(world_pos),
+        sector_space: Some(MouseSectorPosition {
+            coordinates,
+            sector_position: SectorPosition::new(sector.into(), local_position),
+        }),
+        ..Default::default()
+    });
+    app.update();
+}
+
+/// Whether all of these points are on a circle, and there are enough of them to draw one.
+fn is_circle(points: &[Vec2], center: Vec2, radius: f32) -> bool {
+    points.len() > 30
+        && points
+            .iter()
+            .all(|x| (x.distance(center) - radius).abs() < 0.1)
+}
+
+#[test]
+fn new_stations_have_a_preview() {
+    const VALID: Color = constants::colors::VALID_PREVIEW_COLOR;
+    const INVALID: Color = constants::colors::INVALID_PREVIEW_COLOR;
+    const NAME: &str = "Construction Site Preview";
+
+    let mut app = create_app_with_everything();
+    let set_mode = |app: &mut App, mode| {
+        app.world_mut()
+            .resource_mut::<NextState<ConstructionMode>>()
+            .set(mode);
+        app.update();
+    };
+    let center_of = |app: &mut App, coordinates| {
+        let sector = find_sector(app, coordinates);
+        get::<Sector>(app, sector).world_pos
+    };
+
+    // It's invisible for as long as the mouse is outside the window
+    set_mode(&mut app, ConstructionMode::On);
+    let preview = find_by_name(&mut app, NAME);
+    assert_eq!(&Visibility::Hidden, get::<Visibility>(&app, preview));
+
+    let center = center_of(&mut app, RIGHT_SECTOR);
+    let position = Vec2::new(150.0, -100.0);
+    point_at(&mut app, RIGHT_SECTOR, position);
+    assert_eq!(&Visibility::Visible, get::<Visibility>(&app, preview));
+    assert_eq!(VALID, get::<Sprite>(&app, preview).color);
+    assert_eq!(center + position, position_on_screen(&app, preview));
+    assert!(is_circle(
+        &drawn_points(&app, VALID),
+        center + position,
+        constants::MINIMUM_DISTANCE_BETWEEN_STATIONS
+    ));
+
+    // Too close to the station, so there's another circle around that one.
+    let station = Vec2::new(0.0, 100.0);
+    let position = Vec2::new(0.0, 50.0);
+    point_at(&mut app, RIGHT_SECTOR, position);
+    assert_eq!(INVALID, get::<Sprite>(&app, preview).color);
+    assert!(drawn_points(&app, VALID).is_empty());
+    let (around_station, around_preview): (Vec<_>, Vec<_>) = drawn_points(&app, INVALID)
+        .into_iter()
+        .partition(|x| x.distance(center + station) < constants::STATION_GATE_PLANET_RADIUS + 1.0);
+    assert!(is_circle(
+        &around_station,
+        center + station,
+        constants::STATION_GATE_PLANET_RADIUS
+    ));
+    assert!(is_circle(
+        &around_preview,
+        center + position,
+        constants::MINIMUM_DISTANCE_BETWEEN_STATIONS
+    ));
+    assert!(drawn_points(&app, constants::colors::ORBIT_PREVIEW_COLOR).is_empty());
+
+    // It would orbit the star, together with the planet that's already there.
+    let center = center_of(&mut app, LEFT_SECTOR);
+    point_at(&mut app, LEFT_SECTOR, Vec2::new(-120.0, 0.0));
+    let orbits = drawn_points(&app, constants::colors::ORBIT_PREVIEW_COLOR);
+    for radius in [100.0, 100.0 + constants::MINIMUM_DISTANCE_BETWEEN_STATIONS] {
+        let orbit: Vec<_> = orbits
+            .iter()
+            .copied()
+            .filter(|x| (x.distance(center) - radius).abs() < 1.0)
+            .collect();
+        assert!(is_circle(&orbit, center, radius));
+    }
+
+    set_mode(&mut app, ConstructionMode::Off);
+    let mut names = app.world_mut().query::<&Name>();
+    assert!(names.iter(app.world()).all(|x| x.as_str() != NAME));
 }

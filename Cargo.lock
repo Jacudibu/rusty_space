@@ -3240,7 +3240,9 @@ dependencies = [
  "common",
  "economy",
  "game_data",
+ "hexx",
  "persistence",
+ "player_commands",
  "player_input",
  "resvg",
  "rstest",
@@ -4906,10 +4908,13 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "common",
+ "game_data",
  "hexx",
  "persistence",
  "player_commands",
+ "rstest",
  "test_utils",
+ "universe_builder",
 ]
 
 [[package]]

@@ -1,6 +1,7 @@
 //! Turns the simulation into something we can look at.
 
 mod asteroid_fading;
+mod construction_site_preview;
 mod faction_colors;
 mod gizmos;
 mod highlighted_corners;
@@ -35,7 +36,10 @@ impl Plugin for GraphicsPlugin {
         let sprites = SpriteHandles::load(&self.asset_directory, app.world_mut());
         app.insert_resource(sprites);
 
-        app.add_plugins(gizmos::GizmoPlugin);
+        app.add_plugins((
+            construction_site_preview::ConstructionSitePreviewPlugin,
+            gizmos::GizmoPlugin,
+        ));
 
         app.add_systems(
             FixedLast,
