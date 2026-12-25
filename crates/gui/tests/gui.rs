@@ -1,6 +1,7 @@
 //! Looks at the text inside the windows and clicks on their buttons, all without having an actual window.
 
 use bevy::asset::{AssetApp, AssetPlugin};
+use bevy::diagnostic::FrameCountPlugin;
 use bevy::gizmos::GizmoAsset;
 use bevy::image::Image;
 use bevy::input::keyboard::{Key, KeyboardInput};
@@ -8,17 +9,20 @@ use bevy::input::{ButtonState, InputPlugin};
 use bevy::mesh::Mesh;
 use bevy::prelude::{
     App, Color, Entity, IntoScheduleConfigs, KeyCode, Last, MessageReader, Name, NextState,
-    PostUpdate, Query, ResMut, Resource, State, Vec2, Window,
+    PostUpdate, Query, ResMut, Resource, State, Time, Vec2, Virtual, Window,
 };
 use bevy::shader::Shader;
+use bevy::time::{Fixed, TimeUpdateStrategy};
 use bevy::window::{WindowPlugin, WindowResolution};
 use bevy_egui::{EguiFullOutput, EguiInput, EguiPostUpdateSet, egui};
 use common::commands::BuildOrderChange;
 use common::components::task_queue::TaskQueue;
 use common::components::{Faction, LocalPlayerFaction, Ship, Station};
+use common::constants;
 use common::session_data::ship_configs::{
     MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipConfigurationAddedEvent,
 };
+use common::states::{MouseCursorOverUiState, SimulationState};
 use common::types::entity_id_map::FactionIdMap;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentFactionId};
 use game_data::{ConstructableModuleId, STORAGE_MODULE_ID};
@@ -33,6 +37,9 @@ use test_utils::helpers::*;
 use test_utils::test_app::TestApp;
 use universe_loader::{LoadingBudget, LoadingState, MinStepDuration, load_universe};
 use universe_saver::{UniverseSaverPlugin, create_snapshot};
+
+/// Every update takes 100 milliseconds in here.
+const FRAME_RATE: &str = "FPS: 10 (~100.0ms, 100ms max)";
 
 /// All text that's visible right now, and where it is.
 #[derive(Resource, Default)]
@@ -93,6 +100,7 @@ fn create_app() -> App {
                     file_path: asset_directory.to_string_lossy().into(),
                     ..Default::default()
                 },
+                FrameCountPlugin,
                 InputPlugin,
                 WindowPlugin {
                     primary_window: Some(Window {
@@ -112,6 +120,7 @@ fn create_app() -> App {
                 UniverseSaverPlugin,
                 GuiPlugin,
             ));
+            app.insert_resource(Time::<Fixed>::from_hz(constants::TICKS_PER_SECOND));
             app.add_message::<IssuedPlayerCommand>();
             app.insert_resource(LocalPlayerFaction { faction_id: player });
             for faction_id in [player, someone_else] {
@@ -179,15 +188,18 @@ fn is_visible(app: &App, text: &str) -> bool {
     visible_text(app).iter().any(|x| x.contains(text))
 }
 
-fn click(app: &mut App, text: &str) {
+fn find_text(app: &App, text: &str) -> egui::Rect {
     let visible_text = app.world().resource::<VisibleText>();
-    let position = visible_text
+    visible_text
         .0
         .iter()
         .find(|(x, _)| x == text)
-        .map(|(_, rect)| rect.center())
-        .unwrap_or_else(|| panic!("{text} isn't visible: {:#?}", self::visible_text(app)));
+        .map(|(_, rect)| *rect)
+        .unwrap_or_else(|| panic!("{text} isn't visible: {:#?}", self::visible_text(app)))
+}
 
+fn click(app: &mut App, text: &str) {
+    let position = find_text(app, text).center();
     let button = |pressed| egui::Event::PointerButton {
         pos: position,
         button: egui::PointerButton::Primary,
@@ -215,6 +227,25 @@ fn send_event(app: &mut App, event: egui::Event) {
         .push(event);
 }
 
+fn press_key(app: &mut App, key_code: KeyCode, logical_key: Key) {
+    let window = single::<Window>(app);
+    let text = match &logical_key {
+        Key::Character(text) => Some(text.clone()),
+        _ => None,
+    };
+    for state in [ButtonState::Pressed, ButtonState::Released] {
+        app.world_mut().write_message(KeyboardInput {
+            key_code,
+            logical_key: logical_key.clone(),
+            text: text.clone(),
+            repeat: false,
+            state,
+            window,
+        });
+        run_ticks(app, 2);
+    }
+}
+
 /// Returns everything the player wanted to do since the last time this was called.
 fn take_commands(app: &mut App) -> Vec<PlayerCommand> {
     std::mem::take(&mut app.world_mut().resource_mut::<SentCommands>().0)
@@ -224,7 +255,76 @@ fn take_commands(app: &mut App) -> Vec<PlayerCommand> {
 fn nothing_is_displayed_without_a_reason() {
     let mut app = create_app();
     run_ticks(&mut app, 5);
-    assert_eq!(vec!["Save (F5)", "Load (F9)"], visible_text(&app));
+    let performance = [FRAME_RATE, "Sim: ..."];
+    let save_menu = ["Save (F5)", "Load (F9)"];
+    assert_eq!([performance, save_menu].concat(), visible_text(&app));
+}
+
+#[test]
+fn simulation_speed_is_measured_unless_it_is_paused() {
+    let mut app = create_app();
+    run_ticks(&mut app, 20);
+    let text = visible_text(&app)[1];
+    assert!(text.starts_with("Sim: 10 (~"), "{text}");
+
+    let mut set_paused = |is_paused, ticks| {
+        app.world_mut()
+            .resource_mut::<NextState<SimulationState>>()
+            .set(if is_paused {
+                SimulationState::Paused
+            } else {
+                SimulationState::Running
+            });
+        run_ticks(&mut app, ticks);
+        visible_text(&app)[1].to_string()
+    };
+    assert_eq!("Sim: paused", set_paused(true, 20));
+    // The break doesn't count as a slow tick
+    assert_eq!("Sim: ...", set_paused(false, 5));
+    assert!(set_paused(false, 15).starts_with("Sim: 10 (~"));
+}
+
+#[test]
+fn frame_rate_is_updated_while_the_game_is_paused() {
+    let mut app = create_app();
+    app.world_mut().resource_mut::<Time<Virtual>>().pause();
+
+    let mut update = |milliseconds, times| {
+        let duration = Duration::from_millis(milliseconds);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(duration));
+        run_ticks(&mut app, times);
+        visible_text(&app)[0].to_string()
+    };
+    assert_eq!("FPS: 50 (~20.0ms, 20ms max)", update(20, 150));
+
+    // A single slow frame doesn't change the average that much
+    update(140, 1);
+    assert_eq!("FPS: 48 (~21.0ms, 140ms max)", update(20, 20));
+}
+
+#[test]
+fn performance_does_not_block_the_mouse() {
+    let mut app = create_app();
+    run_ticks(&mut app, 5);
+    let mut is_mouse_over_ui = |text: &str| {
+        let position = find_text(&app, text).center();
+        send_event(&mut app, egui::Event::PointerMoved(position));
+        run_ticks(&mut app, 3);
+        let state = app.world().resource::<State<MouseCursorOverUiState>>();
+        state.get() == &MouseCursorOverUiState::OverUI
+    };
+    assert!(is_mouse_over_ui("Save (F5)"));
+    assert!(!is_mouse_over_ui(FRAME_RATE));
+}
+
+#[test]
+fn performance_can_be_hidden() {
+    let mut app = create_app();
+    run_ticks(&mut app, 5);
+    for is_visible in [true, false, true] {
+        assert_eq!(is_visible, self::is_visible(&app, "FPS"));
+        press_key(&mut app, KeyCode::F1, Key::F1);
+    }
 }
 
 #[test]
@@ -388,29 +488,14 @@ fn shortcuts_are_ignored_while_typing() {
         .set(ConstructionMode::On);
     run_ticks(&mut app, 5);
 
-    let press_v = |app: &mut App| {
-        let window = single::<Window>(app);
-        for state in [ButtonState::Pressed, ButtonState::Released] {
-            app.world_mut().write_message(KeyboardInput {
-                key_code: KeyCode::KeyV,
-                logical_key: Key::Character("v".into()),
-                text: Some("v".into()),
-                repeat: false,
-                state,
-                window,
-            });
-            run_ticks(app, 2);
-        }
-    };
-
     click(&mut app, "Fancy Station");
-    press_v(&mut app);
+    press_key(&mut app, KeyCode::KeyV, Key::Character("v".into()));
     let name = app.world().resource::<PlannedStation>().name();
     assert_eq!("Fancy Station".len() + 1, name.len(), "{name}");
     assert!(is_visible(&app, "New Station"));
 
     // Clicking on something else ends the input
     click(&mut app, "New Station");
-    press_v(&mut app);
+    press_key(&mut app, KeyCode::KeyV, Key::Character("v".into()));
     assert!(!is_visible(&app, "New Station"));
 }
