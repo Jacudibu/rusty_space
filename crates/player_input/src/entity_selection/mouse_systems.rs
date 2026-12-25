@@ -3,6 +3,7 @@ use crate::entity_selection::DOUBLE_CLICK_TIME;
 use crate::entity_selection::components::EntityIsSelected;
 use crate::entity_selection::mouse_cursor::MouseCursor;
 use crate::entity_selection::mouse_interaction::{LastMouseInteraction, MouseInteraction};
+use crate::waypoints::WaypointHandles;
 use bevy::input::ButtonState;
 use bevy::input::mouse::MouseButtonInput;
 use bevy::prelude::{
@@ -32,6 +33,7 @@ pub(crate) fn process_mouse_clicks(
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
     selected_entities: Query<Entity, With<EntityIsSelected>>,
     mouse_cursor_over_ui_state: Res<State<MouseCursorOverUiState>>,
+    waypoint_handles: Res<WaypointHandles>,
 ) -> BevyResult {
     for event in mouse_button_messages.read() {
         if event.button != MouseButton::Left {
@@ -46,6 +48,10 @@ pub(crate) fn process_mouse_clicks(
             ButtonState::Pressed => {
                 if mouse_cursor_over_ui_state.get() == &MouseCursorOverUiState::OverUI {
                     return Ok(());
+                }
+                if waypoint_handles.has_caught_click(MouseButton::Left) {
+                    // The ships need to stay selected whilst dragging their waypoints around
+                    continue;
                 }
 
                 commands.insert_resource(MouseInteraction::new(cursor_world_pos, time.elapsed()));

@@ -33,7 +33,7 @@ pub fn apply_next_task(
 }
 
 /// Used to resume tasks which require the ship to be close to their target.
-fn move_next_to(target: impl Into<TypedEntity>) -> TaskKind {
+pub(crate) fn move_next_to(target: impl Into<TypedEntity>) -> TaskKind {
     MoveToEntity {
         target: target.into(),
         stop_at_target: true,

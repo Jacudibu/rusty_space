@@ -11,9 +11,11 @@ hexx = { workspace = true }
 common = { workspace = true }
 game_data = { workspace = true }
 player_commands = { workspace = true }
+ship_ai = { workspace = true }
 
 [dev-dependencies]
 persistence = { workspace = true }
 rstest = { workspace = true }
+simulation = { workspace = true }
 test_utils = { workspace = true }
 universe_builder = { workspace = true }

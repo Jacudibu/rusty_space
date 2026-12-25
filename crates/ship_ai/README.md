@@ -19,6 +19,10 @@ All of this happens within the `SimulationSystems` sets (common), in this order:
 
 If the target of a ship leaves the sector, the ship can't just fly straight towards it, since gates are the only way to get there. So `TaskLifecycle::update` returns `TaskResult::NeedsNewPlan`, and right before step 5, the active task is replaced by a new plan to achieve the same thing. Everything after it stays in the queue. If these tasks were planned for another sector, they are going to ask for a new plan as well once it's their turn.
 
+#### Changing waypoints
+Players can move or remove a single `MoveToPosition` with a `ChangeWaypointCommand` (`waypoints`), right after new plans have been made and before step 5. Everything after it stays in the queue, only the way there and the way to the next target are planned again. `WaypointPlanner::preview` does the same thing without changing anything, so players see what they are about to do.
+
+#### When something goes wrong
 If something goes wrong along the way, all tasks of the affected ship are cancelled and its behavior decides what to do next.
 
 #### How ships pick their targets

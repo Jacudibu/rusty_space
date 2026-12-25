@@ -5,10 +5,12 @@ use bevy::color::Alpha;
 use bevy::color::palettes::css;
 use bevy::gizmos::GizmoAsset;
 use bevy::image::Image;
-use bevy::input::InputPlugin;
+use bevy::input::mouse::MouseButtonInput;
+use bevy::input::{ButtonState, InputPlugin};
 use bevy::prelude::{
-    App, AppExtStates, Children, Color, Component, Entity, Fixed, FixedUpdate, Gizmo, Handle, Name,
-    NextState, Query, Sprite, Time, Transform, Vec2, ViewVisibility, Visibility, With, Without,
+    App, AppExtStates, Children, Color, Component, Entity, Fixed, FixedUpdate, Gizmo, Handle,
+    MouseButton, Name, NextState, Query, Sprite, Srgba, Time, Transform, Vec2, ViewVisibility,
+    Visibility, With, Without,
 };
 use bevy::time::TimeUpdateStrategy;
 use common::components::celestials::Planet;
@@ -39,6 +41,7 @@ use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
 use player_commands::IssuedPlayerCommand;
 use player_input::{
     ConstructionMode, EntityIsSelected, MouseCursor, MouseSectorPosition, PlayerInputPlugin,
+    WaypointHandles,
 };
 use rstest::rstest;
 use std::path::PathBuf;
@@ -520,6 +523,46 @@ fn selected_ships_show_where_they_are_going() {
     for (expected, actual) in expected.into_iter().zip(lines) {
         assert_close(expected, actual);
     }
+}
+
+#[test]
+fn waypoints_have_a_handle() {
+    let mut app = create_app_with_everything();
+    let ship = find_by_name(&mut app, "Transport");
+    let sector = sector_of(&app, ship);
+    let sector_center = get::<Sector>(&app, sector).world_pos;
+    let position = Vec2::new(-100.0, -100.0);
+    enqueue(&mut app, ship, [move_to(sector, position).into()]);
+    app.world_mut().entity_mut(ship).insert(EntityIsSelected {});
+
+    let is_handle = |app: &App, position: Vec2, color: Srgba| {
+        let radius = app.world().resource::<WaypointHandles>().radius();
+        is_circle(&drawn_points(app, color), position, radius)
+    };
+    app.update();
+    assert!(is_handle(
+        &app,
+        sector_center + position,
+        css::LIGHT_SKY_BLUE
+    ));
+
+    point_at(&mut app, RIGHT_SECTOR, position);
+    assert!(is_handle(&app, sector_center + position, css::WHITE));
+
+    // The line follows the handle, even though the ship doesn't know about it yet.
+    app.world_mut().write_message(MouseButtonInput {
+        button: MouseButton::Left,
+        state: ButtonState::Pressed,
+        window: Entity::PLACEHOLDER,
+    });
+    app.update();
+    let position = Vec2::new(0.0, 200.0);
+    point_at(&mut app, RIGHT_SECTOR, position);
+    assert!(is_handle(&app, sector_center + position, css::WHITE));
+    let line = drawn_points(&app, css::CORNFLOWER_BLUE);
+    assert_eq!(2, line.len());
+    assert_close(position_on_screen(&app, ship), line[0]);
+    assert_close(sector_center + position, line[1]);
 }
 
 #[test]

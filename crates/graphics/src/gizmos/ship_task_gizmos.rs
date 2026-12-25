@@ -1,27 +1,37 @@
 use bevy::app::{App, Startup, Update};
+use bevy::color::palettes::css;
 use bevy::math::Vec3;
 use bevy::prelude::{
-    AppGizmoBuilder, Entity, GizmoConfigGroup, GizmoConfigStore, Gizmos, Plugin, Query, Reflect,
-    ResMut, Srgba, Transform, With,
+    AppGizmoBuilder, Entity, GizmoConfigGroup, GizmoConfigStore, Gizmos, IntoScheduleConfigs,
+    Plugin, Query, Reflect, Res, ResMut, Srgba, Transform, With, in_state,
 };
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{Gate, Sector};
-use player_input::EntityIsSelected;
+use common::states::ApplicationState;
+use player_input::{EntityIsSelected, WaypointHandleSystems, WaypointHandles};
 
 pub struct ShipTaskGizmoPlugin;
 impl Plugin for ShipTaskGizmoPlugin {
     fn build(&self, app: &mut App) {
         app.init_gizmo_group::<SelectedShipTaskGizmos>();
         app.add_systems(Startup, configure);
-        app.add_systems(Update, draw_selected_ship_task);
+        app.add_systems(
+            Update,
+            (draw_selected_ship_task, draw_waypoint_handles)
+                .chain()
+                .after(WaypointHandleSystems)
+                .run_if(in_state(ApplicationState::InGame)),
+        );
     }
 }
 
 #[derive(Default, Reflect, GizmoConfigGroup)]
 struct SelectedShipTaskGizmos;
 
-const GIZMO_COLOR: Srgba = bevy::color::palettes::css::CORNFLOWER_BLUE;
+const GIZMO_COLOR: Srgba = css::CORNFLOWER_BLUE;
+const HANDLE_COLOR: Srgba = css::LIGHT_SKY_BLUE;
+const ACTIVE_HANDLE_COLOR: Srgba = css::WHITE;
 
 fn configure(mut config_store: ResMut<GizmoConfigStore>) {
     let (config, _) = config_store.config_mut::<SelectedShipTaskGizmos>();
@@ -30,15 +40,16 @@ fn configure(mut config_store: ResMut<GizmoConfigStore>) {
 
 fn draw_selected_ship_task(
     mut gizmos: Gizmos<SelectedShipTaskGizmos>,
-    selected_ships: Query<(&TaskQueue, &Transform), With<EntityIsSelected>>,
+    selected_ships: Query<(Entity, &TaskQueue, &Transform), With<EntityIsSelected>>,
+    waypoint_handles: Res<WaypointHandles>,
     all_transforms: Query<&Transform>,
     all_gates: Query<&Gate>,
     all_sectors: Query<&Sector>,
 ) {
-    for (task_queue, transform) in selected_ships.iter() {
+    for (ship, task_queue, transform) in selected_ships.iter() {
         let mut current_position = transform.translation;
 
-        for task in task_queue.kinds() {
+        let mut draw_task = |task: &TaskKind| {
             // The target might have been destroyed already, in which case there's nothing to draw
             if let Some(new_position) = draw_gizmos_for_task(
                 &mut gizmos,
@@ -50,7 +61,25 @@ fn draw_selected_ship_task(
             ) {
                 current_position = new_position;
             }
+        };
+        match waypoint_handles.changed_route(ship) {
+            Some(tasks) => tasks.for_each(&mut draw_task),
+            None => task_queue.kinds().for_each(&mut draw_task),
         }
+    }
+}
+
+fn draw_waypoint_handles(
+    mut gizmos: Gizmos<SelectedShipTaskGizmos>,
+    waypoint_handles: Res<WaypointHandles>,
+) {
+    let radius = waypoint_handles.radius();
+    for handle in waypoint_handles.iter() {
+        let color = match handle.is_active {
+            true => ACTIVE_HANDLE_COLOR,
+            false => HANDLE_COLOR,
+        };
+        gizmos.circle_2d(handle.position, radius, color);
     }
 }
 

@@ -1,4 +1,4 @@
-use crate::command::{IssuedPlayerCommand, PlayerCommand};
+use crate::command::{IssuedPlayerCommand, PlayerCommand, Waypoint};
 use crate::construction_site_position::{
     ConstructionSitePositionError, ConstructionSitePositions, is_too_close,
 };
@@ -26,7 +26,7 @@ use common::types::persistent_entity_id::{
 };
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
 use game_data::{ConstructableModuleId, ConstructableModules, ItemId};
-use ship_ai::CancelTaskCommand;
+use ship_ai::{CancelTaskCommand, ChangeWaypointCommand, WaypointChange};
 use std::fmt::{Display, Formatter};
 
 /// Tells why a command has been ignored.
@@ -109,6 +109,7 @@ impl Permissions<'_, '_> {
 pub(crate) struct InternalMessageWriters<'w> {
     insert_task: MessageWriter<'w, InsertTaskIntoQueueCommand>,
     cancel_task: MessageWriter<'w, CancelTaskCommand>,
+    change_waypoint: MessageWriter<'w, ChangeWaypointCommand>,
     change_build_order: MessageWriter<'w, ChangeBuildOrderCommand>,
     destroy_ship: MessageWriter<'w, DestroyShipCommand>,
 }
@@ -151,6 +152,18 @@ pub(crate) fn execute_commands(
                     });
                 })
             }
+            PlayerCommand::MoveWaypoints {
+                waypoints,
+                position,
+            } => task_resolver.position(position).map(|position| {
+                let change = WaypointChange::MoveTo(position);
+                change_waypoints(message, waypoints, change, &permissions, &mut writers);
+            }),
+            PlayerCommand::RemoveWaypoints { waypoints } => {
+                let change = WaypointChange::Remove;
+                change_waypoints(message, waypoints, change, &permissions, &mut writers);
+                Ok(())
+            }
             PlayerCommand::ChangeBuildOrder { station, change } => {
                 permissions.station(faction, *station).and_then(|station| {
                     if let BuildOrderChange::Add(module) = change {
@@ -172,6 +185,27 @@ pub(crate) fn execute_commands(
 
         if let Err(error) = result {
             warn_about_ignored_command(message, error);
+        }
+    }
+}
+
+fn change_waypoints(
+    message: &IssuedPlayerCommand,
+    waypoints: &[Waypoint],
+    change: WaypointChange,
+    permissions: &Permissions,
+    writers: &mut InternalMessageWriters,
+) {
+    for Waypoint { ship, task } in waypoints {
+        match permissions.ship(message.faction, *ship) {
+            Ok(entity) => {
+                writers.change_waypoint.write(ChangeWaypointCommand {
+                    entity,
+                    task: *task,
+                    change,
+                });
+            }
+            Err(error) => warn_about_ignored_command(message, error),
         }
     }
 }
@@ -304,6 +338,7 @@ mod test {
     use crate::{PlayerCommandsPlugin, RequestedTask};
     use bevy::prelude::{App, State, Vec2, With};
     use common::commands::TaskInsertionMode;
+    use common::components::task_kind::TaskKind;
     use common::components::task_queue::TaskQueue;
     use common::components::{ConstructionSite, Ship, Station};
     use common::constants;
@@ -398,6 +433,22 @@ mod test {
             }
         }
 
+        fn waypoint(&self, position: usize) -> Waypoint {
+            Waypoint {
+                ship: self.ship,
+                task: task_id(&self.app, self.ship_entity().unwrap(), position).unwrap(),
+            }
+        }
+
+        fn waypoint_positions(&self) -> Option<Vec<Vec2>> {
+            let queue = self.app.world().get::<TaskQueue>(self.ship_entity()?)?;
+            let positions = queue.kinds().filter_map(|x| match x {
+                TaskKind::MoveToPosition { data } => Some(data.sector_position.local_position),
+                _ => None,
+            });
+            Some(positions.collect())
+        }
+
         fn planned_tasks(&self) -> Option<Vec<&'static str>> {
             let queue = self.app.world().get::<TaskQueue>(self.ship_entity()?)?;
             Some(queue.kinds().map(|x| x.name()).collect())
@@ -429,6 +480,13 @@ mod test {
         }
     }
 
+    fn move_waypoints(waypoints: Vec<Waypoint>, position: LocalHexPosition) -> PlayerCommand {
+        PlayerCommand::MoveWaypoints {
+            waypoints,
+            position,
+        }
+    }
+
     fn place_construction_site(position: LocalHexPosition) -> PlayerCommand {
         PlayerCommand::PlaceConstructionSite {
             position,
@@ -442,6 +500,10 @@ mod test {
     #[case::give_task(|x: &TestUniverse| move_somewhere(vec![x.ship]))]
     #[case::cancel_active_task(|x: &TestUniverse| x.cancel_task(0))]
     #[case::cancel_queued_task(|x: &TestUniverse| x.cancel_task(1))]
+    #[case::move_waypoint(|x: &TestUniverse| move_waypoints(vec![x.waypoint(0)], left(200.0, 0.0)))]
+    #[case::remove_waypoint(|x: &TestUniverse| PlayerCommand::RemoveWaypoints {
+        waypoints: vec![x.waypoint(1)],
+    })]
     #[case::change_build_order(|x: &TestUniverse| PlayerCommand::ChangeBuildOrder {
         station: x.station,
         change: BuildOrderChange::Add(MODULE),
@@ -455,7 +517,10 @@ mod test {
             universe.execute(universe.owner, move_somewhere(vec![universe.ship]));
         }
         let state = |universe: &mut TestUniverse| {
-            (universe.planned_tasks(), universe.stations_and_modules())
+            (
+                universe.waypoint_positions(),
+                universe.stations_and_modules(),
+            )
         };
         let before = state(&mut universe);
         assert_eq!(2, before.0.as_ref().unwrap().len());
@@ -477,6 +542,49 @@ mod test {
             move_somewhere(vec![missing_ship, universe.ship]),
         );
         assert_eq!(Some(vec!["MoveToPosition"]), universe.planned_tasks());
+    }
+
+    /// Everything else inside the same command should still work.
+    #[test]
+    fn missing_ships_and_tasks_do_not_affect_other_waypoints() {
+        let mut universe = TestUniverse::new();
+        for _ in 0..2 {
+            universe.execute(universe.owner, move_somewhere(vec![universe.ship]));
+        }
+        let waypoint = universe.waypoint(1);
+        let missing_ship = Waypoint {
+            ship: PersistentShipId::next(),
+            ..waypoint
+        };
+        let mut next_ids = universe.app.world_mut().resource_mut::<NextPersistentIds>();
+        let missing_task = Waypoint {
+            task: next_ids.task(),
+            ..waypoint
+        };
+        let waypoints = vec![missing_ship, missing_task, waypoint];
+
+        let command = move_waypoints(waypoints.clone(), left(0.0, 200.0));
+        universe.execute(universe.owner, command);
+        let expected = vec![Vec2::new(300.0, 0.0), Vec2::new(0.0, 200.0)];
+        assert_eq!(Some(expected), universe.waypoint_positions());
+
+        universe.execute(universe.owner, PlayerCommand::RemoveWaypoints { waypoints });
+        let expected = vec![Vec2::new(300.0, 0.0)];
+        assert_eq!(Some(expected), universe.waypoint_positions());
+    }
+
+    #[rstest]
+    #[case::outside_of_the_sector(left(constants::SECTOR_SIZE * 10.0, 0.0))]
+    #[case::missing_sector(LocalHexPosition::new(Hex::new(5, 5), Vec2::ZERO))]
+    #[case::not_a_position(left(f32::NAN, f32::NAN))]
+    fn waypoints_can_not_be_everywhere(#[case] position: LocalHexPosition) {
+        let mut universe = TestUniverse::new();
+        universe.execute(universe.owner, move_somewhere(vec![universe.ship]));
+        let before = universe.waypoint_positions();
+
+        let command = move_waypoints(vec![universe.waypoint(0)], position);
+        universe.execute(universe.owner, command);
+        assert_eq!(before, universe.waypoint_positions());
     }
 
     #[test]
@@ -595,11 +703,19 @@ mod test {
     #[test]
     fn commands_can_be_serialized() {
         let universe = TestUniverse::new();
+        let waypoint = Waypoint {
+            ship: universe.ship,
+            task: NextPersistentIds::default().task(),
+        };
         for command in [
             move_somewhere(vec![universe.ship]),
             PlayerCommand::CancelTask {
                 ship: universe.ship,
-                task: NextPersistentIds::default().task(),
+                task: waypoint.task,
+            },
+            move_waypoints(vec![waypoint], left(1.0, 2.0)),
+            PlayerCommand::RemoveWaypoints {
+                waypoints: vec![waypoint],
             },
             PlayerCommand::ChangeBuildOrder {
                 station: universe.station,

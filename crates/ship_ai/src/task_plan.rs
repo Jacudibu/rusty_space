@@ -10,7 +10,7 @@ use common::constants::BevyResult;
 use common::types::entity_wrappers::{SectorEntity, ShipEntity, TypedEntity};
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::{
-    DockAtEntity, MoveToEntity, RequestAccess, RequestAccessGoal, Undock, UseGate,
+    DockAtEntity, MoveToEntity, MoveToPosition, RequestAccess, RequestAccessGoal, Undock, UseGate,
 };
 use economy::{ExchangeWareData, Inventory, TradeIntent};
 use game_data::ItemId;
@@ -99,7 +99,7 @@ impl TaskPlanner<'_, '_> {
         })
     }
 
-    fn position(&self, entity: impl Into<Entity>) -> Option<SectorPosition> {
+    pub fn position(&self, entity: impl Into<Entity>) -> Option<SectorPosition> {
         self.positions.get(entity.into()).ok().copied()
     }
 
@@ -238,6 +238,18 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
             desired_distance_to_target: constants::DOCKING_DISTANCE_TO_STATION,
         });
         self.state.position = position;
+
+        Ok(())
+    }
+
+    /// Adds all the necessary tasks to stop at a specific position.
+    pub fn move_to_position(&mut self, target: SectorPosition) -> BevyResult {
+        self.move_to_sector(target.sector, Some(target.local_position))?;
+
+        self.push(MoveToPosition {
+            sector_position: target,
+        });
+        self.state.position = target;
 
         Ok(())
     }

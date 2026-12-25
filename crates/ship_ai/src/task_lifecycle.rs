@@ -3,6 +3,7 @@ use crate::task_creation::{self, PlanAgainCommand, TaskCreationParams};
 use crate::task_plan::TaskPlan;
 use crate::tasks::apply_next_task;
 use crate::utility::task_result::TaskResult;
+use crate::waypoints::{self, ChangeWaypointCommand};
 use bevy::app::App;
 use bevy::ecs::entity::EntityHashSet;
 use bevy::ecs::system::{StaticSystemParam, SystemParam, SystemParamItem};
@@ -130,6 +131,7 @@ pub(crate) fn register_all_tasks(app: &mut App) {
                     .in_set(SimulationSystems::TaskCompletion),
                 (
                     task_creation::plan_again.run_if(on_message::<PlanAgainCommand>),
+                    waypoints::change_waypoints.run_if(on_message::<ChangeWaypointCommand>),
                     task_creation::create_tasks.run_if(on_message::<InsertTaskIntoQueueCommand>),
                 )
                     .chain()

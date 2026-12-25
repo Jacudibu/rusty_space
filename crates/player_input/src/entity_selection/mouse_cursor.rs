@@ -22,6 +22,7 @@ pub struct MouseCursor {
 
 /// Component for our [MouseCursor].
 /// Contains a [SectorPosition] and the [Hex] associated with that sector to avoid evaluating one of them in other systems.
+#[derive(Copy, Clone)]
 pub struct MouseSectorPosition {
     /// The [SectorPosition] represented by this instance.
     pub sector_position: SectorPosition,
@@ -59,8 +60,8 @@ pub(crate) fn update_mouse_cursor_position(
     Ok(())
 }
 
-/// Converts the position of the mouse cursor to a sector position. None if there is no sector at the position.
-fn calculate_sector_pos(
+/// Converts a position in world space to a sector position. None if there is no sector at the position.
+pub(crate) fn calculate_sector_pos(
     world_pos: Vec2,
     map: &MapLayout,
     sectors: &SectorIdMap,

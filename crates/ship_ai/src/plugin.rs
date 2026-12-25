@@ -1,5 +1,6 @@
 use crate::task_cancellation::{AbortTasksCommand, CancelTaskCommand};
 use crate::utility::stop_idle_ships;
+use crate::waypoints::ChangeWaypointCommand;
 use crate::{behaviors, ship_destruction, task_cancellation, task_lifecycle};
 use bevy::app::App;
 use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, Plugin};
@@ -18,6 +19,7 @@ impl Plugin for ShipAiPlugin {
         app.add_message::<DestroyShipCommand>();
         app.add_message::<AbortTasksCommand>();
         app.add_message::<CancelTaskCommand>();
+        app.add_message::<ChangeWaypointCommand>();
 
         task_lifecycle::register_all_tasks(app);
 
