@@ -5,7 +5,7 @@ use crate::tasks::move_to_entity::{MovementTarget, move_ship};
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
 use bevy::math::Vec2;
-use bevy::prelude::{Commands, Entity, FloatExt, MessageWriter, Query, Res, Time, Visibility};
+use bevy::prelude::{Commands, Entity, FloatExt, MessageWriter, Query, Res, Time};
 use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::{DockingBay, Engine, IsDocked};
@@ -45,7 +45,6 @@ pub struct UpdateParams<'w, 's> {
 #[derive(SystemParam)]
 pub struct CompletionParams<'w, 's> {
     commands: Commands<'w, 's>,
-    visibilities: Query<'w, 's, &'static mut Visibility>,
     docking_bays: Query<'w, 's, &'static mut DockingBay>,
     signal_writer: MessageWriter<'w, SendSignalEvent>,
 }
@@ -116,8 +115,6 @@ impl TaskLifecycle for DockAtEntity {
             .commands
             .entity(ship.into())
             .insert(IsDocked::new(task.target));
-
-        *params.visibilities.get_mut(ship.into())? = Visibility::Hidden;
 
         Ok(())
     }
@@ -198,7 +195,6 @@ mod test {
 
         let mut previous_scale = 1.0;
         run_while_executing::<DockAtEntity>(&mut app, ship, |app| {
-            assert_eq!(Visibility::Inherited, *get::<Visibility>(app, ship));
             assert!(app.world().get::<IsDocked>(ship).is_none());
             assert!(scale(app, ship) <= previous_scale);
             previous_scale = scale(app, ship);
@@ -206,7 +202,6 @@ mod test {
 
         assert!(is_idle(&app, ship));
         assert_eq!(0.0, scale(&app, ship));
-        assert_eq!(Visibility::Hidden, *get::<Visibility>(&app, ship));
         assert_eq!(0.0, get::<ShipVelocity>(&app, ship).forward);
         assert!(get::<IsDocked>(&app, ship).at == TypedEntity::Station(station.into()));
         assert!(
@@ -281,6 +276,5 @@ mod test {
 
         assert!(is_idle(&app, ship));
         assert_eq!(1.0, scale(&app, ship));
-        assert_eq!(Visibility::Inherited, *get::<Visibility>(&app, ship));
     }
 }

@@ -1,0 +1,20 @@
+[package]
+name = "graphics"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bevy = { workspace = true }
+image = { workspace = true }
+
+# internal dependencies
+common = { workspace = true }
+economy = { workspace = true }
+game_data = { workspace = true }
+player_input = { workspace = true }
+
+[dev-dependencies]
+persistence = { workspace = true }
+rstest = { workspace = true }
+test_utils = { workspace = true }
+universe_builder = { workspace = true }

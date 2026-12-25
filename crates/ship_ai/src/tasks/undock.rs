@@ -3,7 +3,7 @@ use crate::task_lifecycle::TaskLifecycle;
 use crate::tasks::dock_at_entity;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Commands, Entity, MessageWriter, Query, Res, Rot2, Time, Visibility};
+use bevy::prelude::{Commands, Entity, MessageWriter, Query, Res, Rot2, Time};
 use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_queue::TaskQueue;
@@ -48,7 +48,6 @@ pub struct StartParams<'w, 's> {
     commands: Commands<'w, 's>,
     task_queues: Query<'w, 's, &'static TaskQueue>,
     docking_bays: Query<'w, 's, &'static mut DockingBay>,
-    visibilities: Query<'w, 's, &'static mut Visibility>,
     all_transforms: Query<'w, 's, &'static mut SimulationTransform>,
 }
 
@@ -104,7 +103,6 @@ impl TaskLifecycle for Undock {
         transform.rotation = Rot2::radians(direction.to_angle() - FRAC_PI_2);
         task.start_position = Some(origin);
 
-        *params.visibilities.get_mut(ship.into())? = Visibility::Inherited;
         params.commands.entity(ship.into()).remove::<IsDocked>();
 
         if let Ok(mut docking_bay) = params.docking_bays.get_mut(task.from.into()) {
@@ -197,7 +195,6 @@ mod test {
         execute(&mut app, ship, tasks);
 
         assert!(app.world().get::<IsDocked>(ship).is_none());
-        assert_eq!(Visibility::Inherited, *get::<Visibility>(&app, ship));
         assert!(get::<DockingBay>(&app, station).docked().is_empty());
         assert_eq!(
             Some(station_position),
@@ -291,7 +288,6 @@ mod test {
         assert_eq!(vec!["AwaitingSignal"], planned_tasks(&app, ship));
         assert!(app.world().get::<IsDocked>(ship).is_none());
         assert_eq!(1.0, get::<SimulationScale>(&app, ship).scale);
-        assert_eq!(Visibility::Inherited, *get::<Visibility>(&app, ship));
     }
 
     #[test]

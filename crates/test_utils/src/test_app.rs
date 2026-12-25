@@ -1,6 +1,4 @@
 use bevy::app::{Plugins, TaskPoolPlugin};
-use bevy::asset::{AssetApp, AssetPlugin};
-use bevy::image::Image;
 use bevy::prelude::{App, AppExtStates, Resource, State};
 use bevy::state::app::StatesPlugin;
 use bevy::time::{TimePlugin, TimeUpdateStrategy};
@@ -12,7 +10,6 @@ use common::types::entity_id_map::{FactionIdMap, PlayerIdMap};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::precomputed_orbit_directions::PrecomputedOrbitDirections;
-use common::types::sprite_handles::SpriteHandles;
 use game_data::GameData;
 use persistence::data::ShipBehaviorSaveData;
 use std::path::Path;
@@ -106,19 +103,12 @@ impl TestApp {
 
     /// Transforms the TestApp into a Bevy app, including the minimal set of resources and plugins necessary to run logic.
     pub fn build(mut self) -> App {
-        self.app.insert_resource(create_empty_sprite_handles());
         self.app.init_resource::<PrecomputedOrbitDirections>();
 
-        // all of these are required to get GameData::from_world working
         self.app.add_plugins(TaskPoolPlugin::default());
         self.app.add_plugins(StatesPlugin);
         self.app.add_plugins(TimePlugin);
         self.app.add_plugins(CommonPlugin);
-        self.app.add_plugins(AssetPlugin {
-            // file_path: "../assets/".into(),
-            ..Default::default()
-        });
-        self.app.init_asset::<Image>();
 
         GameData::load(Path::new(GAME_DATA_DIRECTORY), self.app.world_mut()).unwrap();
         SessionData::initialize_mock_data(self.app.world_mut());
@@ -153,20 +143,4 @@ fn still_loading(app: &App) -> bool {
         .unwrap()
         .get()
         == &ApplicationState::LoadingUniverse
-}
-
-fn create_empty_sprite_handles() -> SpriteHandles {
-    SpriteHandles {
-        gate: Default::default(),
-        gate_selected: Default::default(),
-        planet: Default::default(),
-        planet_selected: Default::default(),
-        star: Default::default(),
-        star_selected: Default::default(),
-        station: Default::default(),
-        station_selected: Default::default(),
-        construction_site: Default::default(),
-        icon_unknown: Default::default(),
-        icon_ship: Default::default(),
-    }
 }

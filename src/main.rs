@@ -1,19 +1,16 @@
 use bevy::DefaultPlugins;
 use bevy::app::Plugins;
-use bevy::asset::AssetServer;
 use bevy::asset::io::file::FileAssetReader;
-use bevy::prelude::{
-    App, AppExit, Assets, Commands, Image, ImagePlugin, PluginGroup, Res, ResMut, Startup, Window,
-    WindowPlugin, error,
-};
+use bevy::prelude::{App, AppExit, ImagePlugin, PluginGroup, Window, WindowPlugin, error};
 use common::session_data;
-use common::types::sprite_handles::SpriteHandles;
-use game_data::{GameData, GameDataError, image_generator};
+use game_data::{GameData, GameDataError};
+use graphics::GraphicsPlugin;
 use settings::Settings;
 
 mod construction_site_placement;
 mod gizmos;
 mod gui;
+mod loading_window;
 mod save_menu;
 mod settings;
 mod station_planner;
@@ -65,10 +62,8 @@ fn create_app<M>(
 
     app.add_plugins(default_plugins);
 
-    GameData::load(
-        &FileAssetReader::get_base_path().join("assets/data"),
-        app.world_mut(),
-    )?;
+    let asset_directory = FileAssetReader::get_base_path().join("assets");
+    GameData::load(&asset_directory.join("data"), app.world_mut())?;
     app.insert_resource(settings);
 
     app.add_plugins((
@@ -76,7 +71,9 @@ fn create_app<M>(
         construction_site_placement::ConstructionSitePlacementPlugin,
         common::CommonPlugin,
         gizmos::GizmoPlugin,
+        GraphicsPlugin { asset_directory },
         gui::GUIPlugin,
+        loading_window::LoadingWindowPlugin,
         save_menu::SaveMenuPlugin,
         session_data::SessionDataPlugin,
         ship_ai::ShipAiPlugin,
@@ -89,9 +86,7 @@ fn create_app<M>(
             universe_loader::UniverseLoadingPlugin,
             universe_saver::UniverseSaverPlugin,
         ),
-        entity_spawners::plugin,
-    ))
-    .add_systems(Startup, initialize_data);
+    ));
 
     Ok(app)
 }
@@ -106,39 +101,6 @@ fn get_window_title(settings: &Settings) -> String {
     format!("{} ships [{config}]", settings.total_ships())
 }
 
-pub fn initialize_data(
-    mut commands: Commands,
-    asset_server: Res<AssetServer>,
-    mut image_assets: ResMut<Assets<Image>>,
-) {
-    let sprites = SpriteHandles {
-        gate: asset_server.load("sprites/gate.png"),
-        gate_selected: image_generator::generate_image_with_highlighted_corners_from_asset_path(
-            "sprites/gate.png",
-            &mut image_assets,
-        ),
-        planet: asset_server.load("sprites/planet.png"),
-        planet_selected: image_generator::generate_image_with_highlighted_corners_from_asset_path(
-            "sprites/planet.png",
-            &mut image_assets,
-        ),
-        star: asset_server.load("sprites/star.png"),
-        star_selected: image_generator::generate_image_with_highlighted_corners_from_asset_path(
-            "sprites/star.png",
-            &mut image_assets,
-        ),
-        station: asset_server.load("sprites/station.png"),
-        station_selected: image_generator::generate_image_with_highlighted_corners_from_asset_path(
-            "sprites/station.png",
-            &mut image_assets,
-        ),
-        construction_site: asset_server.load("sprites/construction_site.png"),
-        icon_unknown: asset_server.load("sprites/items/unknown.png"),
-        icon_ship: asset_server.load("sprites/ships/ship_fighter.png"),
-    };
-    commands.insert_resource(sprites);
-}
-
 #[cfg(test)]
 mod test {
     use super::*;
@@ -151,7 +113,7 @@ mod test {
     use bevy::log::LogPlugin;
     use bevy::prelude::{
         AssetPlugin, Component, Entity, IntoScheduleConfigs, KeyCode, NextState, PreUpdate, Query,
-        Resource, State, Vec2, With,
+        Res, ResMut, Resource, State, Vec2, With,
     };
     use bevy::render::RenderPlugin;
     use bevy::render::settings::{RenderCreation, WgpuSettings};

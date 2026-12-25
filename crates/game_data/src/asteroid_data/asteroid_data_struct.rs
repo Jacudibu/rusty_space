@@ -1,15 +1,14 @@
 use crate::ItemId;
-use bevy::asset::Handle;
 use bevy::color::Color;
-use bevy::prelude::Image;
 use std::ops::Range;
+use std::path::PathBuf;
 
 /// Mainly used during universe generation to spawn asteroids.
 pub struct AsteroidData {
     pub name: String,
     pub material: ItemId,
     pub amount: Range<u32>,
-    pub sprite: Handle<Image>,
-    pub sprite_selected: Handle<Image>,
+    /// The path of the image inside the assets folder.
+    pub sprite: PathBuf,
     pub sprite_color: Color,
 }

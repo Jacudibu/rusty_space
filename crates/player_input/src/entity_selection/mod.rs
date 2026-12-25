@@ -4,7 +4,6 @@ pub mod mouse_cursor;
 mod mouse_interaction;
 mod mouse_systems;
 pub mod plugin;
-mod selection_change_listener;
 
 /// The maximum delay allowed for a click to count as double-click in milliseconds.
 ///

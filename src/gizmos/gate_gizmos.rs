@@ -1,9 +1,10 @@
 use bevy::app::App;
 use bevy::prelude::{
-    AppGizmoBuilder, GizmoConfigGroup, Gizmos, IntoScheduleConfigs, Plugin, Query, Reflect,
-    Transform, Update, With,
+    Added, AppGizmoBuilder, Commands, Component, CubicCurve, Entity, GizmoConfigGroup, Gizmos,
+    IntoScheduleConfigs, Plugin, Query, Reflect, Transform, Update, Vec2, Vec3, With,
 };
 use common::components::{Gate, GateConnection, MovingGateConnection};
+use graphics::z_layers;
 
 pub struct GateGizmoPlugin;
 impl Plugin for GateGizmoPlugin {
@@ -11,17 +12,51 @@ impl Plugin for GateGizmoPlugin {
         app.init_gizmo_group::<GateConnectionGizmos>();
         app.add_systems(
             Update,
-            (update_render_positions, draw_gate_connections).chain(),
+            (
+                add_lines_to_gate_connections,
+                update_moving_lines,
+                draw_gate_connections,
+            )
+                .chain(),
         );
     }
 }
 
+/// The line that's displayed in between two gates.
+#[derive(Component)]
+struct GateConnectionLine(Vec<Vec3>);
+
+impl From<&CubicCurve<Vec2>> for GateConnectionLine {
+    fn from(curve: &CubicCurve<Vec2>) -> Self {
+        Self(
+            curve
+                .iter_positions(20)
+                .map(|x| x.extend(z_layers::GATE_CONNECTION))
+                .collect(),
+        )
+    }
+}
+
+fn add_lines_to_gate_connections(
+    mut commands: Commands,
+    new_connections: Query<(Entity, &GateConnection), Added<GateConnection>>,
+    gates: Query<&Gate>,
+) {
+    for (entity, connection) in &new_connections {
+        if let Ok(from) = gates.get(connection.from.into()) {
+            commands
+                .entity(entity)
+                .insert(GateConnectionLine::from(&from.transit_curve));
+        }
+    }
+}
+
 /// Uses the interpolated [Transform]s, as the lines wouldn't stay attached to moving gates otherwise.
-fn update_render_positions(
-    mut connections: Query<&mut GateConnection, With<MovingGateConnection>>,
+fn update_moving_lines(
+    mut connections: Query<(&GateConnection, &mut GateConnectionLine), With<MovingGateConnection>>,
     gate_transforms: Query<&Transform, With<Gate>>,
 ) {
-    for mut connection in connections.iter_mut() {
+    for (connection, mut line) in &mut connections {
         let Ok([from_transform, to_transform]) =
             gate_transforms.get_many([connection.from.into(), connection.to.into()])
         else {
@@ -33,7 +68,7 @@ fn update_render_positions(
             to_transform.translation.truncate(),
         );
 
-        connection.render_positions = GateConnection::calculate_render_positions(&from_curve);
+        *line = GateConnectionLine::from(&from_curve);
     }
 }
 
@@ -42,13 +77,10 @@ struct GateConnectionGizmos;
 
 fn draw_gate_connections(
     mut gizmos: Gizmos<GateConnectionGizmos>,
-    gate_connections: Query<&GateConnection>,
+    lines: Query<&GateConnectionLine>,
 ) {
-    for connection in gate_connections.iter() {
+    for line in &lines {
         // TODO: Only do this if the connection is visible
-        gizmos.linestrip(
-            connection.render_positions.iter().copied(),
-            bevy::color::palettes::css::GREY,
-        );
+        gizmos.linestrip(line.0.iter().copied(), bevy::color::palettes::css::GREY);
     }
 }

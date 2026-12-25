@@ -1,7 +1,6 @@
-use crate::initialize_data;
 use crate::settings::Settings;
 use bevy::app::{App, Plugin};
-use bevy::prelude::{IntoScheduleConfigs, Name, Startup, World};
+use bevy::prelude::{Name, Startup, World};
 use common::components::{Faction, LocalPlayerFaction, Player};
 use common::session_data::SessionData;
 use common::types::entity_id_map::{FactionIdMap, PlayerIdMap};
@@ -17,7 +16,7 @@ mod station_test_data;
 pub struct TestUniverseDataPlugin;
 impl Plugin for TestUniverseDataPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, load_test_universe.after(initialize_data));
+        app.add_systems(Startup, load_test_universe);
     }
 }
 

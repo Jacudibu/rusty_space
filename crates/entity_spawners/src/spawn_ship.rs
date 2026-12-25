@@ -1,11 +1,10 @@
 use bevy::math::Vec2;
-use bevy::prelude::{Bundle, Commands, Name, Query, Rot2, Sprite, Transform};
+use bevy::prelude::{Bundle, Commands, Name, Query, Rot2};
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_queue::TaskQueue;
 use common::components::{
     AsteroidMiner, Engine, GasHarvester, Owner, Sector, SelectableEntity, Ship,
 };
-use common::constants;
 use common::session_data::ShipConfiguration;
 use common::simulation_time::SimulationTimestamp;
 use common::simulation_transform::SimulationScale;
@@ -28,8 +27,6 @@ struct ShipSpawnDataBundle {
     selectable_entity: SelectableEntity,
     task_queue: TaskQueue,
     velocity: ShipVelocity,
-    sprite: Sprite,
-    transform: Transform,
     simulation_transform: SimulationTransform,
     simulation_scale: SimulationScale,
 }
@@ -62,10 +59,8 @@ pub fn spawn_ship(
         inventory: Inventory::new(ship_configuration.computed_stats.inventory_size),
         selectable_entity: SelectableEntity::Ship(ship_configuration.id),
         velocity,
-        transform: simulation_transform.as_bevy_transform(constants::z_layers::SHIP),
         simulation_transform,
         simulation_scale: SimulationScale::default(),
-        sprite: Sprite::from_image(ship_configuration.sprite.clone()),
         owner: Owner {
             faction_id: faction,
         },

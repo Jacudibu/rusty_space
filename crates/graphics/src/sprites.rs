@@ -1,0 +1,148 @@
+use crate::interpolation::create_transform;
+use crate::{SpriteHandles, z_layers};
+use bevy::color::Color;
+use bevy::math::{Vec2, Vec3};
+use bevy::prelude::{
+    Added, Commands, Entity, Name, Or, Query, RemovedComponents, Res, Sprite, Transform,
+    Visibility, With,
+};
+use bevy::sprite::Anchor;
+use common::components::production_facility::ProductionFacility;
+use common::components::shipyard::Shipyard;
+use common::components::{ConstructionSite, IsDocked, SelectableEntity, Station};
+use common::session_data::ShipConfigurationManifest;
+use common::simulation_transform::{SimulationScale, SimulationTransform};
+use common::stock_planner::StockPlanner;
+use economy::{SellOrders, StockUsage, TradeOrder};
+use game_data::AsteroidManifest;
+
+/// The only things without an entry in here are construction sites, as nobody is able to select them.
+fn z_layer(entity: &SelectableEntity) -> f32 {
+    match entity {
+        SelectableEntity::Asteroid(_) => z_layers::ASTEROID,
+        SelectableEntity::Gate => z_layers::GATE,
+        SelectableEntity::Celestial | SelectableEntity::Star => z_layers::PLANET_AND_STARS,
+        SelectableEntity::Ship(_) => z_layers::SHIP,
+        SelectableEntity::Station => z_layers::STATION,
+    }
+}
+
+#[allow(clippy::type_complexity)]
+pub fn add_sprites_to_selectable_entities(
+    mut commands: Commands,
+    sprites: Res<SpriteHandles>,
+    asteroids: Res<AsteroidManifest>,
+    ship_configurations: Res<ShipConfigurationManifest>,
+    new_entities: Query<
+        (
+            Entity,
+            &SelectableEntity,
+            &SimulationTransform,
+            &SimulationScale,
+        ),
+        Added<SelectableEntity>,
+    >,
+) {
+    for (entity, selectable, transform, scale) in &new_entities {
+        let color = match selectable {
+            SelectableEntity::Asteroid(id) => asteroids[id].sprite_color,
+            _ => Color::WHITE,
+        };
+
+        commands.entity(entity).insert((
+            Sprite {
+                image: sprites
+                    .get(selectable, &ship_configurations)
+                    .default
+                    .clone(),
+                color,
+                ..Default::default()
+            },
+            create_transform(transform, scale, z_layer(selectable)),
+        ));
+    }
+}
+
+pub fn add_sprites_to_construction_sites(
+    mut commands: Commands,
+    sprites: Res<SpriteHandles>,
+    new_sites: Query<(Entity, &SimulationTransform, &SimulationScale), Added<ConstructionSite>>,
+) {
+    for (entity, transform, scale) in &new_sites {
+        commands.entity(entity).insert((
+            Sprite::from_image(sprites.construction_site.clone()),
+            // The station itself should still be visible
+            Anchor(Vec2::splat(-0.7)),
+            create_transform(transform, scale, z_layers::BUILD_SITE),
+        ));
+    }
+}
+
+/// Stations display whatever they are selling, or what they are going to sell once everything has been built.
+#[allow(clippy::type_complexity)]
+pub fn add_icons_to_stations(
+    mut commands: Commands,
+    sprites: Res<SpriteHandles>,
+    stock_planner: StockPlanner,
+    construction_sites: Query<&ConstructionSite>,
+    new_stations: Query<
+        (
+            Entity,
+            &Name,
+            &Station,
+            Option<&SellOrders>,
+            Option<&ProductionFacility>,
+            Option<&Shipyard>,
+        ),
+        Added<Station>,
+    >,
+) {
+    for (entity, name, station, sell_orders, production, shipyard) in &new_stations {
+        let sold_item = sell_orders
+            .and_then(|x| x.orders().keys().min().copied())
+            .or_else(|| {
+                let planned_modules = station
+                    .construction_site
+                    .and_then(|x| construction_sites.get(x.into()).ok())
+                    .map_or(&[][..], |x| &x.build_order);
+                stock_planner
+                    .create_plan(production, shipyard, planned_modules)
+                    .items()
+                    .find(|(_, usage)| matches!(usage, StockUsage::Sell | StockUsage::SellSurplus))
+                    .map(|(item, _)| item)
+            });
+
+        let icon = match sold_item {
+            Some(item) => &sprites.items[&item],
+            None if shipyard.is_some() => &sprites.icon_ship,
+            None => &sprites.icon_unknown,
+        };
+
+        // TODO: Players should be able to change this icon, so it needs to become a part of the simulation and its save files
+        commands.entity(entity).with_child((
+            Name::new(format!("{name} (Icon)")),
+            Sprite::from_image(icon.clone()),
+            Transform::from_translation(Vec3::new(0.0, 0.0, z_layers::STATION_ICON)),
+        ));
+    }
+}
+
+#[allow(clippy::type_complexity)]
+pub fn hide_docked_ships(
+    mut visibilities: Query<&mut Visibility>,
+    new_docked_ships: Query<Entity, (With<IsDocked>, Or<(Added<Sprite>, Added<IsDocked>)>)>,
+    mut undocked_ships: RemovedComponents<IsDocked>,
+) {
+    for entity in undocked_ships.read() {
+        if let Ok(mut visibility) = visibilities.get_mut(entity) {
+            *visibility = Visibility::Inherited;
+        }
+    }
+
+    // Ships might leave and dock again within the same frame, so this needs to happen last.
+    for entity in &new_docked_ships {
+        if let Ok(mut visibility) = visibilities.get_mut(entity) {
+            *visibility = Visibility::Hidden;
+        }
+    }
+}

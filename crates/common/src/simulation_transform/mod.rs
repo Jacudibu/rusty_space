@@ -1,10 +1,10 @@
 pub mod plugin;
 
-use bevy::math::{Dir2, Quat, Rot2, Vec2, Vec3};
-use bevy::prelude::{Component, FloatExt, Transform};
+use bevy::math::{Dir2, Rot2, Vec2};
+use bevy::prelude::{Component, FloatExt};
 
 /// Describes the 2D position of an object within the simulation.
-/// (bevy's default [Transform] is only used for rendering in this project.)
+/// (bevy's default [Transform](bevy::prelude::Transform) is only used for rendering in this project.)
 #[derive(Component)]
 pub struct SimulationTransform {
     pub translation: Vec2,
@@ -80,49 +80,25 @@ impl SimulationTransform {
         self.rotation * Dir2::Y
     }
 
-    /// Create a 3D Transform based on self, with the z position set to the provided z_layer.
+    /// Returns the position and rotation in between the last two ticks.
+    /// 0.0 is where this was before the last tick, 1.0 is where it is right now.
     #[inline]
     #[must_use]
-    pub fn as_bevy_transform(&self, z_layer: f32) -> Transform {
-        self.as_scaled_transform(z_layer, 1.0)
-    }
-
-    /// Create a 3D Transform based on self, with the z position set to the provided z_layer.
-    #[inline]
-    #[must_use]
-    pub fn as_scaled_transform(&self, z_layer: f32, scale: f32) -> Transform {
-        Transform {
-            translation: self.translation.extend(z_layer),
-            rotation: Quat::from_rotation_z(self.rotation.as_radians()),
-            scale: Vec3::splat(scale),
-        }
-    }
-
-    /// Updates the transform if there were any changes detected during [Self::copy_old_values].
-    #[inline]
-    pub fn update_transform(&self, transform: &mut Transform, overstep_fraction: f32) {
-        let interpolated_position = self
-            .last_translation
-            .lerp(self.translation, overstep_fraction);
-        transform.translation.x = interpolated_position.x;
-        transform.translation.y = interpolated_position.y;
-
-        let rotation = self.last_rotation.nlerp(self.rotation, overstep_fraction);
-
-        let theta = rotation.as_radians();
-        let half_theta = theta * 0.5;
-        transform.rotation.w = half_theta.cos();
-        transform.rotation.z = half_theta.sin();
+    pub fn interpolate(&self, overstep_fraction: f32) -> (Vec2, Rot2) {
+        (
+            self.last_translation
+                .lerp(self.translation, overstep_fraction),
+            self.last_rotation.nlerp(self.rotation, overstep_fraction),
+        )
     }
 }
 
 impl SimulationScale {
+    /// Returns the scale in between the last two ticks, see [SimulationTransform::interpolate].
     #[inline]
-    pub fn update_transform(&self, transform: &mut Transform, overstep_fraction: f32) {
-        let scale = self.last_scale.lerp(self.scale, overstep_fraction);
-        transform.scale.x = scale;
-        transform.scale.y = scale;
-        transform.scale.z = scale;
+    #[must_use]
+    pub fn interpolate(&self, overstep_fraction: f32) -> f32 {
+        self.last_scale.lerp(self.scale, overstep_fraction)
     }
 
     #[inline]

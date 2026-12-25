@@ -5,8 +5,7 @@ use crate::tasks::create_task;
 use bevy::ecs::entity::EntityHashSet;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{
-    Commands, Entity, MessageWriter, NextState, Query, Res, ResMut, Resource, State, Visibility,
-    With, warn,
+    Commands, Entity, MessageWriter, NextState, Query, Res, ResMut, Resource, State, With, warn,
 };
 use common::components::interaction_queue::InteractionQueue;
 use common::components::ship_task::ShipTask;
@@ -206,7 +205,7 @@ impl RestoreReferencesArgs<'_, '_> {
         let docked_at = data.docked_at.and_then(|x| self.ids.get_entity(&x));
         let mut entity_commands = self.commands.entity(ship.into());
         if let Some(docked_at) = docked_at {
-            entity_commands.insert((IsDocked::new(docked_at), Visibility::Hidden));
+            entity_commands.insert(IsDocked::new(docked_at));
             if let Ok(mut docking_bay) = self.docking_bays.get_mut(docked_at.into()) {
                 docking_bay.restore_docked_ship(ship);
             }

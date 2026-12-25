@@ -1,6 +1,6 @@
 use crate::spawn_asteroid::spawn_asteroid;
 use crate::spawn_celestial::spawn_celestial;
-use bevy::prelude::{Commands, Name, Vec2};
+use bevy::prelude::{Commands, Name};
 use common::components::{
     Owner, RespawningAsteroidData, Sector, SectorWithAsteroids, SectorWithCelestials,
 };
@@ -8,7 +8,6 @@ use common::simulation_transform::SimulationTransform;
 use common::types::entity_id_map::{AsteroidIdMap, CelestialIdMap};
 use common::types::entity_wrappers::SectorEntity;
 use common::types::persistent_entity_id::PersistentFactionId;
-use common::types::sprite_handles::SpriteHandles;
 use game_data::AsteroidManifest;
 use hexx::{Hex, HexLayout};
 use persistence::data::SectorFeatureSaveData;
@@ -19,7 +18,6 @@ pub fn spawn_sector(
     layout: &HexLayout,
     coordinate: Hex,
     features: &SectorFeatureSaveData, // Create a feature list if we ever want to spawn sectors from something else than save data, but for now that's enough
-    sprites: &SpriteHandles,
     asteroid_id_map: &mut AsteroidIdMap,
     celestial_id_map: &mut CelestialIdMap,
     asteroid_manifest: &AsteroidManifest,
@@ -27,14 +25,10 @@ pub fn spawn_sector(
 ) -> SectorEntity {
     let position = layout.hex_to_world_pos(coordinate);
 
-    let simulation_transform =
-        SimulationTransform::from_translation(Vec2::new(position.x, position.y));
-
     let mut entity_commands = commands.spawn((
         Name::new(format!("[{},{}]", coordinate.x, coordinate.y)),
         Sector::new(coordinate, position),
-        simulation_transform.as_bevy_transform(0.0),
-        simulation_transform,
+        SimulationTransform::from_translation(position),
     ));
 
     if let Some(owner) = owner {
@@ -66,7 +60,6 @@ pub fn spawn_sector(
                 x.rotation,
                 x.angular_velocity,
                 x.lifetime,
-                false,
             );
         }
 
@@ -97,7 +90,6 @@ pub fn spawn_sector(
                 commands,
                 &mut component,
                 celestial_id_map,
-                sprites,
                 celestial_data,
                 position,
                 sector,

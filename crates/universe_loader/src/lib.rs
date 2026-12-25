@@ -2,10 +2,9 @@ use crate::references::PendingReferences;
 use bevy::app::{App, Plugin, Update};
 use bevy::prelude::{
     AppExtStates, Commands, IntoScheduleConfigs, NextState, OnEnter, OnExit, Res, ResMut, Resource,
-    State, SystemCondition,
+    State,
 };
 use bevy::prelude::{SubStates, in_state};
-use bevy_egui::EguiPrimaryContextPass;
 use common::events::send_signal_event::SendSignalEvent;
 use common::states::ApplicationState;
 use common::types::entity_id_map::{
@@ -17,7 +16,6 @@ use persistence::data::{
 };
 
 mod loading;
-mod loading_gui;
 mod references;
 mod session;
 mod tasks;
@@ -27,7 +25,7 @@ pub use tasks::create_task;
 
 #[derive(Debug, Clone, Copy, Default, Eq, PartialEq, Hash, SubStates)]
 #[source(ApplicationState = ApplicationState::LoadingUniverse)]
-pub(crate) enum LoadingState {
+pub enum LoadingState {
     #[default]
     Initialize,
     Sectors,
@@ -79,27 +77,17 @@ impl Plugin for UniverseLoadingPlugin {
             references::resend_signals,
         );
         app.add_systems(OnExit(ApplicationState::InGame), session::unload_universe);
-
-        app.add_systems(
-            EguiPrimaryContextPass,
-            loading_gui::display_loading_information.run_if(
-                in_state(LoadingState::Sectors)
-                    .or_else(in_state(LoadingState::Gates))
-                    .or_else(in_state(LoadingState::Stations))
-                    .or_else(in_state(LoadingState::Ships))
-                    .or_else(in_state(LoadingState::References)),
-            ),
-        );
     }
 }
 
-// Counts how many objects needs to be loaded in total in order to calculate progress.
+/// Counts how many objects need to be loaded in total in order to calculate progress.
+/// Only exists whilst loading.
 #[derive(Resource)]
-struct LoadingCounts {
-    sector_count: usize,
-    gate_count: usize,
-    station_count: usize,
-    ship_count: usize,
+pub struct LoadingCounts {
+    pub sector_count: usize,
+    pub gate_count: usize,
+    pub station_count: usize,
+    pub ship_count: usize,
 }
 
 /// The first step during loading. This is where we initialize our resources.

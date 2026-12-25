@@ -6,7 +6,6 @@ use crate::entity_selection::mouse_interaction::MouseInteraction;
 use crate::entity_selection::mouse_systems::{
     process_mouse_clicks, update_active_mouse_interaction,
 };
-use crate::entity_selection::selection_change_listener::on_selection_changed;
 use bevy::prelude::{
     App, AppGizmoBuilder, Commands, IntoScheduleConfigs, OnExit, Plugin, PreUpdate, Update,
     in_state,
@@ -31,9 +30,6 @@ impl Plugin for EntitySelectionPlugin {
                     process_mouse_clicks,
                     update_active_mouse_interaction,
                     draw_mouse_interactions,
-                    on_selection_changed
-                        .after(process_mouse_clicks)
-                        .after(update_active_mouse_interaction),
                 )
                     .run_if(in_state(ApplicationState::InGame)),
             );

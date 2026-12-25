@@ -20,7 +20,6 @@ use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::{
     NextPersistentIds, PersistentFactionId, PersistentShipId, PersistentStationId,
 };
-use common::types::sprite_handles::SpriteHandles;
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
 use game_data::ConstructableModules;
 use ship_ai::{TaskCancellationWhileActiveRequest, TaskCancellationWhileInQueueRequest};
@@ -180,7 +179,6 @@ pub(crate) struct StationSpawner<'w, 's> {
     station_ids: ResMut<'w, StationIdMap>,
     construction_site_ids: ResMut<'w, ConstructionSiteIdMap>,
     next_ids: ResMut<'w, NextPersistentIds>,
-    sprites: Res<'w, SpriteHandles>,
     modules: ConstructableModules<'w>,
     stock_planner: StockPlanner<'w>,
 }
@@ -246,7 +244,6 @@ pub(crate) fn place_construction_sites(
             &mut spawner.sectors,
             &mut spawner.station_ids,
             &mut spawner.construction_site_ids,
-            &spawner.sprites,
             &spawner.stock_planner,
             &spawner.modules,
             station,

@@ -1,7 +1,6 @@
 use crate::ItemId;
 use crate::PriceRange;
-use bevy::asset::Handle;
-use bevy::prelude::Image;
+use std::path::PathBuf;
 
 /// Holds all relevant data for one specific item.
 pub struct ItemData {
@@ -11,8 +10,8 @@ pub struct ItemData {
     /// TODO: Should be determined through i18n and not stored here to allow language switching without restarts (?).
     pub name: String,
 
-    /// Handle to the loaded image for the icon
-    pub icon: Handle<Image>,
+    /// The path of the image inside the assets folder.
+    pub icon: PathBuf,
 
     /// Min-Max [PriceRange] for this item.
     pub price: PriceRange,

@@ -1,4 +1,3 @@
-use crate::asteroids::fading::FadingAsteroidsIn;
 use bevy::math::Vec2;
 use bevy::prelude::{Commands, Entity, Query, Res, ResMut};
 use common::components::{Sector, SectorWithAsteroids};
@@ -19,7 +18,6 @@ pub fn respawn_asteroids(
     mut asteroid_id_map: ResMut<AsteroidIdMap>,
     mut next_ids: ResMut<NextPersistentIds>,
     asteroid_manifest: Res<AsteroidManifest>,
-    mut fading_asteroids: ResMut<FadingAsteroidsIn>,
     mut sectors_with_asteroids: Query<(Entity, &Sector, &mut SectorWithAsteroids)>,
     simulation_time: Res<SimulationTime>,
     map_layout: Res<MapLayout>,
@@ -53,7 +51,7 @@ pub fn respawn_asteroids(
                         next.velocity,
                     );
 
-                let asteroid_entity = spawn_asteroid(
+                spawn_asteroid(
                     &mut commands,
                     &mut asteroid_id_map,
                     next_ids.asteroid(),
@@ -68,10 +66,7 @@ pub fn respawn_asteroids(
                     next.angular_velocity * std::f32::consts::PI * 1000.0,
                     next.angular_velocity,
                     next.timestamp + millis_until_asteroid_leaves_again,
-                    true,
                 );
-
-                fading_asteroids.asteroids.insert(asteroid_entity);
             }
         }
     }

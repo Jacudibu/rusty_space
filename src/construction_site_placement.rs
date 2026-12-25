@@ -14,7 +14,7 @@ use common::constants;
 use common::states::{ApplicationState, MouseCursorOverUiState};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::polar_coordinates::PolarCoordinates;
-use common::types::sprite_handles::SpriteHandles;
+use graphics::{SpriteHandles, z_layers};
 use player_commands::{
     ConstructionSitePositionError, ConstructionSitePositions, PlayerCommand, PlayerCommandWriter,
 };
@@ -107,7 +107,7 @@ fn spawn_construction_preview_entity(mut commands: Commands, sprites: Res<Sprite
         ConstructionSitePreviewEntity {},
         DespawnOnExit(ConstructionMode::On),
         Sprite {
-            image: sprites.station.clone(),
+            image: sprites.station.default.clone(),
             color: constants::colors::INVALID_PREVIEW_COLOR,
             ..Default::default()
         },
@@ -192,7 +192,7 @@ fn update_preview_entity(
 
     preview_sprite.color = color;
 
-    preview_transform.translation = world_pos.extend(constants::z_layers::TRANSPARENT_PREVIEW_ITEM);
+    preview_transform.translation = world_pos.extend(z_layers::TRANSPARENT_PREVIEW_ITEM);
     gizmos.circle_2d(
         Isometry2d::from_translation(world_pos),
         constants::MINIMUM_DISTANCE_BETWEEN_STATIONS,

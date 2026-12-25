@@ -5,7 +5,7 @@ use bevy::ecs::query::QueryData;
 use bevy::input::InputSystems;
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::{
-    AppExtStates, AssetId, AssetServer, ButtonInput, Camera, Camera2d, Commands, Entity, Image,
+    AppExtStates, AssetServer, ButtonInput, Camera, Camera2d, Commands, Entity, Handle, Image,
     IntoScheduleConfigs, KeyCode, MessageReader, Name, NextState, Plugin, PreUpdate, Query, Res,
     ResMut, Resource, Startup, With, on_message,
 };
@@ -36,12 +36,12 @@ use common::simulation_time::SimulationTime;
 use common::states::MouseCursorOverUiState;
 use common::stock_planner::StockPlanner;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
-use common::types::sprite_handles::SpriteHandles;
 use economy::ExchangeWareData;
 use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
 use game_data::{
     AsteroidDataId, AsteroidManifest, ConstructableModules, GameData, IRON_ASTEROID_ID,
 };
+use graphics::SpriteHandles;
 use player_commands::{CancelledTask, PlayerCommand, PlayerCommandWriter};
 use player_input::{EntityIsSelected, MouseCursor};
 use ship_ai::TaskKindExt;
@@ -57,9 +57,7 @@ impl Plugin for GUIPlugin {
                 Startup,
                 (
                     spawn_egui_camera,
-                    initialize
-                        .after(EguiStartupSet::InitContexts)
-                        .after(crate::initialize_data),
+                    initialize.after(EguiStartupSet::InitContexts),
                 )
                     .chain(),
             )
@@ -201,7 +199,6 @@ fn initialize(
     mut commands: Commands,
     sprites: Res<SpriteHandles>,
     asset_server: Res<AssetServer>,
-    asteroid_manifest: Res<AsteroidManifest>,
 ) -> BevyResult {
     contexts
         .ctx_mut()?
@@ -222,15 +219,16 @@ fn initialize(
         EguiTextureHandle::Weak(asset_server.load("sprites/construction_site.png").id());
 
     let icons = UiIcons {
-        asteroids: asteroid_manifest
+        asteroids: sprites
+            .asteroids
             .iter()
-            .map(|(id, data)| (*id, create_icon(&mut contexts, data.sprite.id())))
+            .map(|(id, sprite)| (*id, create_icon(&mut contexts, &sprite.default)))
             .collect(),
         ships: HashMap::default(),
-        gate: create_icon(&mut contexts, sprites.gate.id()),
-        planet: create_icon(&mut contexts, sprites.planet.id()),
-        star: create_icon(&mut contexts, sprites.star.id()),
-        station: create_icon(&mut contexts, sprites.station.id()),
+        gate: create_icon(&mut contexts, &sprites.gate.default),
+        planet: create_icon(&mut contexts, &sprites.planet.default),
+        star: create_icon(&mut contexts, &sprites.star.default),
+        station: create_icon(&mut contexts, &sprites.station.default),
         awaiting_signal: SizedTexture::new(contexts.add_image(awaiting_signal), ICON_SIZE),
         idle: SizedTexture::new(contexts.add_image(idle), ICON_SIZE),
         move_to: SizedTexture::new(contexts.add_image(move_to), ICON_SIZE),
@@ -245,9 +243,9 @@ fn initialize(
     Ok(())
 }
 
-fn create_icon(contexts: &mut EguiContexts, asset: AssetId<Image>) -> SizedTexture {
+fn create_icon(contexts: &mut EguiContexts, image: &Handle<Image>) -> SizedTexture {
     SizedTexture::new(
-        contexts.add_image(EguiTextureHandle::Weak(asset)),
+        contexts.add_image(EguiTextureHandle::Weak(image.id())),
         ICON_SIZE,
     )
 }
@@ -288,14 +286,15 @@ pub struct GuiDataCache {
 pub fn on_ship_configuration_added(
     mut events: MessageReader<ShipConfigurationAddedEvent>,
     ship_configs: Res<ShipConfigurationManifest>,
+    sprites: Res<SpriteHandles>,
     mut context: EguiContexts,
     mut images: ResMut<UiIcons>,
     mut gui_data: ResMut<GuiDataCache>,
 ) {
     for event in events.read() {
         gui_data.ships_configs.insert(event.id);
-        let data = ship_configs.get_by_id(&event.id).unwrap();
-        let image = create_icon(&mut context, data.sprite.id());
+        let sprite = sprites.get(&SelectableEntity::Ship(event.id), &ship_configs);
+        let image = create_icon(&mut context, &sprite.default);
         images.ships.insert(event.id, image);
     }
 }
