@@ -1,13 +1,12 @@
-use crate::generic_manifest_without_raw_data::DataCanBeUsedAsRawData;
+use crate::Id;
+use crate::manifest::ManifestEntry;
 use crate::production_module_data::ProductionModuleId;
 use crate::serde_ids::{id_from_name, ids_from_names};
 use crate::{Constructable, ConstructableSiteData, RecipeId};
-use bevy::prelude::TypePath;
-use leafwing_manifest::identifier::Id;
 use serde::Deserialize;
 
 /// Defines the costs and capabilities of a single Production Line
-#[derive(TypePath, Deserialize)]
+#[derive(Deserialize)]
 pub struct ProductionModuleData {
     /// Unique ID to differentiate between recipes
     #[serde(deserialize_with = "id_from_name")]
@@ -22,8 +21,9 @@ pub struct ProductionModuleData {
     pub constructable_data: ConstructableSiteData,
 }
 
-impl DataCanBeUsedAsRawData for ProductionModuleData {
+impl ManifestEntry for ProductionModuleData {
     const FILE_NAME: &'static str = "production_modules.ron";
+    type Raw = Self;
 
     fn id(&self) -> Id<Self> {
         self.id

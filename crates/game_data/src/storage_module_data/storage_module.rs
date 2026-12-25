@@ -1,12 +1,11 @@
-use crate::generic_manifest_without_raw_data::DataCanBeUsedAsRawData;
+use crate::Id;
+use crate::manifest::ManifestEntry;
 use crate::serde_ids::id_from_name;
 use crate::{Constructable, ConstructableSiteData, StorageModuleId};
-use bevy::prelude::TypePath;
-use leafwing_manifest::identifier::Id;
 use serde::Deserialize;
 
 /// Defines the costs and capabilities of a module which increases the storage space of a station.
-#[derive(TypePath, Deserialize)]
+#[derive(Deserialize)]
 pub struct StorageModuleData {
     /// Unique ID to differentiate between modules
     #[serde(deserialize_with = "id_from_name")]
@@ -20,8 +19,9 @@ pub struct StorageModuleData {
     pub constructable_data: ConstructableSiteData,
 }
 
-impl DataCanBeUsedAsRawData for StorageModuleData {
+impl ManifestEntry for StorageModuleData {
     const FILE_NAME: &'static str = "storage_modules.ron";
+    type Raw = Self;
 
     fn id(&self) -> Id<Self> {
         self.id

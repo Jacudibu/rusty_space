@@ -112,7 +112,7 @@ fn store_finished_yields(
             if now.has_not_passed(run.finished_at) {
                 return true;
             }
-            let Some(recipe) = recipes.get_by_ref(&run.recipe) else {
+            let Some(recipe) = recipes.get(&run.recipe) else {
                 error!("Removing a finished production run with an unknown recipe!");
                 return false;
             };
@@ -147,7 +147,7 @@ fn start_item_production(
             let Some(next_queue_element) = module.queued_recipes.first() else {
                 break;
             };
-            let Some(recipe) = recipes.get_by_ref(&next_queue_element.recipe) else {
+            let Some(recipe) = recipes.get(&next_queue_element.recipe) else {
                 error!("Removing an unknown recipe from the production queue of {entity}!");
                 module.queued_recipes.remove(0);
                 continue;

@@ -52,11 +52,11 @@ impl ShipConfigurationParts {
         ship_hulls: &ShipHullManifest,
         ship_weapons: &ShipWeaponManifest,
     ) -> ShipConfigurationComputedStats {
-        let hull = ship_hulls.get_by_ref(&self.hull).unwrap();
+        let hull = ship_hulls.get(&self.hull).unwrap();
         let weapons: Vec<_> = self
             .weapons
             .iter()
-            .filter_map(|x| ship_weapons.get_by_ref(x))
+            .filter_map(|x| ship_weapons.get(x))
             .collect();
 
         ShipConfigurationComputedStats {

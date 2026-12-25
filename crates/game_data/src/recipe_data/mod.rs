@@ -1,12 +1,12 @@
 mod recipe;
-mod recipe_manifest;
 
-use leafwing_manifest::identifier::Id;
-
-use crate::create_id_constants;
-pub use {recipe::*, recipe_manifest::*};
+use crate::{Id, Manifest, create_id_constants};
+pub use recipe::{RecipeData, RecipeElement};
 
 pub type RecipeId = Id<RecipeData>;
+
+/// Contains all parsed crafting recipes.
+pub type RecipeManifest = Manifest<RecipeData>;
 
 create_id_constants!(
     RecipeId,

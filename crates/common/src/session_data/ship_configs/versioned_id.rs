@@ -1,5 +1,5 @@
 use crate::session_data::ship_configs::version::{INITIAL_VERSION, Version};
-use leafwing_manifest::identifier::Id;
+use game_data::Id;
 use serde::ser::SerializeStruct;
 use serde::{Deserialize, Serialize, Serializer};
 use std::fmt::{Debug, Formatter};

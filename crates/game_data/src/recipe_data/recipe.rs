@@ -1,14 +1,13 @@
+use crate::Id;
 use crate::ItemId;
 use crate::Milliseconds;
-use crate::generic_manifest_without_raw_data::DataCanBeUsedAsRawData;
+use crate::manifest::ManifestEntry;
 use crate::recipe_data::RecipeId;
 use crate::serde_ids::id_from_name;
-use bevy::prelude::TypePath;
-use leafwing_manifest::identifier::Id;
 use serde::Deserialize;
 
 /// Defines a single production step.
-#[derive(TypePath, Deserialize)]
+#[derive(Deserialize)]
 #[allow(dead_code)]
 pub struct RecipeData {
     /// Unique ID to differentiate between recipes
@@ -24,8 +23,9 @@ pub struct RecipeData {
     pub output: Vec<RecipeElement>,
 }
 
-impl DataCanBeUsedAsRawData for RecipeData {
+impl ManifestEntry for RecipeData {
     const FILE_NAME: &'static str = "recipes.ron";
+    type Raw = Self;
 
     fn id(&self) -> Id<Self> {
         self.id

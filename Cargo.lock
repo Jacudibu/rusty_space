@@ -254,12 +254,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "anyhow"
-version = "1.0.98"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e16d2d3311acee920a9eb8d33b8cbc1787ce4a264e85f964c2404b969bdcd487"
-
-[[package]]
 name = "approx"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -691,20 +685,6 @@ dependencies = [
  "serde",
  "thiserror 2.0.23",
  "wgpu-types",
-]
-
-[[package]]
-name = "bevy_common_assets"
-version = "0.18.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7704257ada15a12c1028a05c8cf8c3c10ad2ab2e9d06bb62763d5a2c5e0b7afb"
-dependencies = [
- "anyhow",
- "bevy_app",
- "bevy_asset",
- "bevy_reflect",
- "serde",
- "thiserror 2.0.23",
 ]
 
 [[package]]
@@ -2280,7 +2260,6 @@ dependencies = [
  "economy",
  "game_data",
  "hexx",
- "leafwing_manifest",
  "rand",
  "rstest",
  "serde",
@@ -2631,7 +2610,6 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "game_data",
- "leafwing_manifest",
  "rstest",
  "serde",
 ]
@@ -2711,7 +2689,6 @@ dependencies = [
  "economy",
  "game_data",
  "hexx",
- "leafwing_manifest",
  "persistence",
 ]
 
@@ -3073,7 +3050,6 @@ name = "game_data"
 version = "0.1.0"
 dependencies = [
  "bevy",
- "leafwing_manifest",
  "pastey",
  "ron",
  "rstest",
@@ -3839,18 +3815,6 @@ name = "lazy_static"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbd2bcb4c963f2ddae06a2efc7e9f3591312473c50c6685e1f298068316e66fe"
-
-[[package]]
-name = "leafwing_manifest"
-version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ca2cb02c4b6a7110a8bcaab13ff9323a0e9e4ae70bd7d41b6ec43af826019e21"
-dependencies = [
- "bevy",
- "bevy_common_assets",
- "serde",
- "thiserror 1.0.69",
-]
 
 [[package]]
 name = "lexical"
@@ -6203,7 +6167,6 @@ dependencies = [
  "common",
  "game_data",
  "hexx",
- "leafwing_manifest",
  "persistence",
  "rand",
 ]

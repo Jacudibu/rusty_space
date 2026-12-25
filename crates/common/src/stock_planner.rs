@@ -32,10 +32,10 @@ impl StockPlanner<'_> {
                 ConstructableModuleId::ProductionModule(id) => {
                     let recipes: Vec<_> = self
                         .production_modules
-                        .get_by_ref(id)
+                        .get(id)
                         .iter()
                         .flat_map(|x| &x.available_recipes)
-                        .filter_map(|x| self.recipes.get_by_ref(x))
+                        .filter_map(|x| self.recipes.get(x))
                         .collect();
                     flows.add_production(&recipes, 1);
                 }
@@ -50,7 +50,7 @@ impl StockPlanner<'_> {
             let recipes: Vec<_> = module
                 .queued_recipes
                 .iter()
-                .filter_map(|x| self.recipes.get_by_ref(&x.recipe))
+                .filter_map(|x| self.recipes.get(&x.recipe))
                 .collect();
             flows.add_production(&recipes, module.amount);
         }

@@ -66,10 +66,10 @@ fn draw_task(ui: &mut Ui, context: &DetailsContext, task: &TaskKind) {
         TaskKind::Undock { .. } => "Undock".to_string(),
         TaskKind::ExchangeWares { data } => match data.exchange_data {
             ExchangeWareData::Buy(item_id, amount) => {
-                format!("Buy {amount}x{}", items.get_by_ref(&item_id).unwrap().name)
+                format!("Buy {amount}x{}", items.get(&item_id).unwrap().name)
             }
             ExchangeWareData::Sell(item_id, amount) => {
-                format!("Sell {amount}x{}", items.get_by_ref(&item_id).unwrap().name)
+                format!("Sell {amount}x{}", items.get(&item_id).unwrap().name)
             }
         },
         TaskKind::MineAsteroid { data } => {
@@ -78,7 +78,7 @@ fn draw_task(ui: &mut Ui, context: &DetailsContext, task: &TaskKind) {
         TaskKind::HarvestGas { data } => {
             format!(
                 "Harvesting {} from {}",
-                items.get_by_ref(&data.gas).unwrap().name,
+                items.get(&data.gas).unwrap().name,
                 context.name_of(data.target)
             )
         }

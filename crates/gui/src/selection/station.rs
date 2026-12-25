@@ -49,10 +49,10 @@ pub fn draw_production(ui: &mut Ui, context: &DetailsContext, production: &Produ
 
     ui.heading("Production");
     for (id, module) in &production.modules {
-        let definition = game_data.production_modules.get_by_ref(id).unwrap();
+        let definition = game_data.production_modules.get(id).unwrap();
         ui.label(format!("  {}x {}", module.amount, definition.name));
         for running in &module.running_recipes {
-            let recipe = game_data.item_recipes.get_by_ref(&running.recipe).unwrap();
+            let recipe = game_data.item_recipes.get(&running.recipe).unwrap();
             if now.has_passed(running.finished_at) {
                 ui.label(format!(
                     "    -> {} is waiting for storage space",
@@ -67,7 +67,7 @@ pub fn draw_production(ui: &mut Ui, context: &DetailsContext, production: &Produ
             }
         }
         for queued in &module.queued_recipes {
-            let recipe = game_data.item_recipes.get_by_ref(&queued.recipe).unwrap();
+            let recipe = game_data.item_recipes.get(&queued.recipe).unwrap();
             ui.label(format!(
                 "    {} (Queued{})",
                 recipe.name,
@@ -82,7 +82,7 @@ pub fn draw_shipyard(ui: &mut Ui, context: &DetailsContext, shipyard: &Shipyard)
 
     ui.heading("Ship Construction");
     for (id, module) in &shipyard.modules {
-        let definition = context.game_data.shipyard_modules.get_by_ref(id).unwrap();
+        let definition = context.game_data.shipyard_modules.get(id).unwrap();
         ui.label(format!("{}x {}", module.amount, definition.name));
 
         for order in &module.active {
@@ -137,7 +137,7 @@ pub fn draw_construction_site(ui: &mut Ui, context: &DetailsContext, station: &S
                     for x in missing_materials {
                         ui.label(format!(
                             "- {}",
-                            context.game_data.items.get_by_ref(x).unwrap().name
+                            context.game_data.items.get(x).unwrap().name
                         ));
                     }
                 }
@@ -211,7 +211,7 @@ pub fn draw_orders(
             ui.label(format!(
                 "Buying {}x{} for {}C",
                 data.amount,
-                items.get_by_ref(item_id).unwrap().name,
+                items.get(item_id).unwrap().name,
                 data.price
             ));
         }
@@ -223,7 +223,7 @@ pub fn draw_orders(
             ui.label(format!(
                 "Selling {}x{} for {}C",
                 data.amount,
-                items.get_by_ref(item_id).unwrap().name,
+                items.get(item_id).unwrap().name,
                 data.price
             ));
         }

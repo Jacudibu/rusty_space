@@ -7,18 +7,14 @@ use crate::session_data::ship_configs::{
     version,
 };
 use crate::session_data::{ShipConfigId, ShipConfiguration, ShipConfigurationVersions};
-use bevy::asset::Asset;
 use bevy::platform::collections::HashMap;
-use bevy::prelude::{Message, MessageWriter, Resource, TypePath, World};
+use bevy::prelude::{Message, MessageWriter, Resource, World};
 use game_data::{
-    CONSTRUCTION_TOOL_ID, GAS_COLLECTOR_ID, ORE_MINING_LASER_ID, SHIP_HULL_MINER_ID,
+    CONSTRUCTION_TOOL_ID, GAS_COLLECTOR_ID, Id, ORE_MINING_LASER_ID, SHIP_HULL_MINER_ID,
     SHIP_HULL_TRANSPORT_ID, ShipHullManifest, ShipWeaponManifest,
 };
-use leafwing_manifest::identifier::Id;
-use leafwing_manifest::manifest::{Manifest, ManifestFormat};
-use serde::Deserialize;
 
-#[derive(Resource, Asset, TypePath, Deserialize, Default)]
+#[derive(Resource, Default)]
 pub struct ShipConfigurationManifest {
     items: HashMap<Id<ShipConfigurationVersions>, ShipConfigurationVersions>,
 }
@@ -72,7 +68,20 @@ impl ShipConfigurationManifest {
             world.resource::<ShipWeaponManifest>(),
         );
 
-        Self::from_raw_manifest(mock_data, world).unwrap()
+        let events: Vec<_> = mock_data
+            .items
+            .iter()
+            .flat_map(|(id, configs)| {
+                configs.versions.keys().map(|version| {
+                    let (id, version) = (*id, *version);
+                    ShipConfigurationAddedEvent {
+                        id: ShipConfigId { id, version },
+                    }
+                })
+            })
+            .collect();
+        world.write_message_batch(events);
+        mock_data
     }
 
     fn create_mock_data(hulls: &ShipHullManifest, weapons: &ShipWeaponManifest) -> Self {
@@ -134,40 +143,5 @@ impl ShipConfigurationManifest {
         );
 
         Self { items: mock_data }
-    }
-}
-
-impl Manifest for ShipConfigurationManifest {
-    type RawManifest = ShipConfigurationManifest;
-    type RawItem = ShipConfigurationVersions;
-    type Item = ShipConfigurationVersions;
-    type ConversionError = std::convert::Infallible;
-    const FORMAT: ManifestFormat = ManifestFormat::Custom;
-
-    fn from_raw_manifest(
-        raw_manifest: Self::RawManifest,
-        world: &mut World,
-    ) -> Result<Self, Self::ConversionError> {
-        let mut result = Self::default();
-        let mut events = Vec::new();
-
-        for (id, configs) in raw_manifest.items {
-            events.extend(configs.versions.iter().map(|(version, _)| {
-                ShipConfigurationAddedEvent {
-                    id: ShipConfigId {
-                        id,
-                        version: *version,
-                    },
-                }
-            }));
-            result.items.insert(id, configs);
-        }
-
-        world.write_message_batch(events);
-        Ok(result)
-    }
-
-    fn get(&self, id: Id<Self::Item>) -> Option<&Self::Item> {
-        self.items.get(&id)
     }
 }

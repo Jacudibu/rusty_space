@@ -122,7 +122,7 @@ impl TaskResolver<'_> {
     }
 
     fn check_item(&self, item: ItemId) -> Result<(), PlayerCommandError> {
-        match self.items.get_by_ref(&item) {
+        match self.items.get(&item) {
             Some(_) => Ok(()),
             None => Err(PlayerCommandError::UnknownItem(item)),
         }

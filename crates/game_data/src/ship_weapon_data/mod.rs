@@ -1,12 +1,12 @@
-use leafwing_manifest::identifier::Id;
-
 mod ship_weapon;
-mod ship_weapon_manifest;
+
+use crate::{Id, Manifest, create_id_constants};
+pub use ship_weapon::ShipWeaponData;
 
 pub type ShipWeaponId = Id<ShipWeaponData>;
 
-use crate::create_id_constants;
-pub use {ship_weapon::ShipWeaponData, ship_weapon_manifest::ShipWeaponManifest};
+/// Contains all parsed Ship Weapons.
+pub type ShipWeaponManifest = Manifest<ShipWeaponData>;
 
 create_id_constants!(
     ShipWeaponId,
