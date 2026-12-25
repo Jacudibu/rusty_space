@@ -3,12 +3,12 @@
 mod helpers;
 
 use bevy::prelude::{App, Entity, Or, Sprite, Transform, Vec2, With};
+use common::commands::TaskInsertionMode;
 use common::components::ConstructionSite;
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::task_queue::TaskQueue;
-use common::events::InventoryUpdateForProductionMessage;
-use common::events::task_events::TaskInsertionMode;
+use common::events::InventoryForProductionChangedEvent;
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
@@ -24,7 +24,7 @@ use game_data::{
 };
 use helpers::*;
 use persistence::data::ShipBehaviorSaveData;
-use ship_ai::{TaskCancellationWhileActiveRequest, TaskCancellationWhileInQueueRequest};
+use ship_ai::{CancelActiveTaskCommand, CancelQueuedTaskCommand};
 
 const SHIP_COUNT: usize = 8;
 
@@ -185,17 +185,15 @@ fn interrupting_ships_neither_loses_goods_nor_leaks_reservations() {
         let ship = ships[i % SHIP_COUNT];
         match i % 3 {
             0 => {
-                app.world_mut()
-                    .write_message(TaskCancellationWhileActiveRequest {
-                        entity: ship.into(),
-                    });
+                app.world_mut().write_message(CancelActiveTaskCommand {
+                    entity: ship.into(),
+                });
             }
             1 => {
-                app.world_mut()
-                    .write_message(TaskCancellationWhileInQueueRequest {
-                        entity: ship.into(),
-                        task_position_in_queue: i % 7,
-                    });
+                app.world_mut().write_message(CancelQueuedTaskCommand {
+                    entity: ship.into(),
+                    task_position_in_queue: i % 7,
+                });
             }
             _ => {
                 let sector = find_sector(&mut app, [LEFT_SECTOR, RIGHT_SECTOR][i % 2]);
@@ -346,7 +344,7 @@ fn take(app: &mut App, entity: Entity, item: ItemId, amount: u32) {
                 .remove_item(item, amount, &items);
         });
     app.world_mut()
-        .write_message(InventoryUpdateForProductionMessage::new(entity));
+        .write_message(InventoryForProductionChangedEvent::new(entity));
 }
 
 /// A station with nothing but a construction site, and everything it takes to turn that into a running business.

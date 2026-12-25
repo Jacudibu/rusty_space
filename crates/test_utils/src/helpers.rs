@@ -2,10 +2,10 @@
 
 use bevy::ecs::query::QueryFilter;
 use bevy::prelude::{App, Component, Entity, Name, Vec2, With};
+use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{AnyInSector, Sector};
-use common::events::task_events::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::simulation_time::SimulationTimestamp;
 use common::simulation_transform::SimulationTransform;
 use common::types::local_hex_position::LocalHexPosition;

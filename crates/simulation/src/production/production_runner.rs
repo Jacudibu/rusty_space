@@ -7,7 +7,7 @@ use common::components::production_facility::ProductionFacility;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::Shipyard;
 use common::components::{InSector, Owner, Sector, Station};
-use common::events::InventoryUpdateForProductionMessage;
+use common::events::InventoryForProductionChangedEvent;
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime, SimulationTimestamp};
 use common::simulation_transform::SimulationTransform;
@@ -28,7 +28,7 @@ pub fn check_if_production_is_finished_and_start_new_one(
     simulation_time: Res<SimulationTime>,
     mut global_production_state: ResMut<GlobalProductionState>,
     ship_configs: Res<ShipConfigurationManifest>,
-    mut inventory_update_writer: MessageWriter<InventoryUpdateForProductionMessage>,
+    mut inventory_update_writer: MessageWriter<InventoryForProductionChangedEvent>,
     mut producer_query: Query<
         (
             &Station,
@@ -80,7 +80,7 @@ pub fn check_if_production_is_finished_and_start_new_one(
             ),
         }
 
-        inventory_update_writer.write(InventoryUpdateForProductionMessage::new(next.entity));
+        inventory_update_writer.write(InventoryForProductionChangedEvent::new(next.entity));
     }
 }
 

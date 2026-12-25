@@ -5,16 +5,15 @@ use bevy::prelude::{
     App, Commands, Entity, FixedUpdate, Has, IntoScheduleConfigs, Message, MessageReader,
     MessageWriter, Plugin, Query, Res, ResMut, Time, Without, error,
 };
+use common::commands::ChangeBuildOrderCommand;
+use common::commands::SendSignalCommand;
 use common::components::production_facility::{ProductionFacility, ProductionModule};
 use common::components::shipyard::{Shipyard, ShipyardModule};
 use common::components::{
     AutomaticTradeOrders, ConstructionSite, ConstructionSiteStatus, DockingBay, Station,
     StationExtensions,
 };
-use common::events::send_signal_event::SendSignalEvent;
-use common::events::{
-    ChangeBuildOrderMessage, InventoryUpdateForProductionMessage, StationModulesChangedMessage,
-};
+use common::events::{InventoryForProductionChangedEvent, StationModulesChangedEvent};
 use common::stock_planner::StockPlanner;
 use common::system_sets::SimulationSystems;
 use common::types::entity_id_map::ConstructionSiteIdMap;
@@ -30,9 +29,9 @@ pub struct ConstructionSiteUpdaterPlugin;
 impl Plugin for ConstructionSiteUpdaterPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<ConstructionFinishedEvent>()
-            .add_message::<SendSignalEvent>()
-            .add_message::<StationModulesChangedMessage>()
-            .add_message::<ChangeBuildOrderMessage>()
+            .add_message::<SendSignalCommand>()
+            .add_message::<StationModulesChangedEvent>()
+            .add_message::<ChangeBuildOrderCommand>()
             .add_systems(
                 FixedUpdate,
                 (
@@ -179,8 +178,8 @@ fn construction_site_finisher(
     mut all_construction_sites: Query<(&mut ConstructionSite, &Inventory), Without<Station>>,
     mut all_stations: Query<StationComponents>,
     mut construction_site_id_map: ResMut<ConstructionSiteIdMap>,
-    mut modules_changed_writer: MessageWriter<StationModulesChangedMessage>,
-    mut signal_writer: MessageWriter<SendSignalEvent>,
+    mut modules_changed_writer: MessageWriter<StationModulesChangedEvent>,
+    mut signal_writer: MessageWriter<SendSignalCommand>,
     production_modules: Res<ProductionModuleManifest>,
     modules: ConstructableModules,
     item_manifest: Res<ItemManifest>,
@@ -219,7 +218,7 @@ fn construction_site_finisher(
                     &modules,
                     &mut signal_writer,
                 );
-                modules_changed_writer.write(StationModulesChangedMessage {
+                modules_changed_writer.write(StationModulesChangedEvent {
                     station: construction_site.station,
                 });
 
@@ -273,7 +272,7 @@ fn add_module_to_station(
     module: ConstructableModuleId,
     production_modules: &ProductionModuleManifest,
     modules: &ConstructableModules,
-    signal_writer: &mut MessageWriter<SendSignalEvent>,
+    signal_writer: &mut MessageWriter<SendSignalCommand>,
 ) {
     let entity = station.entity;
     match module {
@@ -332,7 +331,7 @@ fn add_module_to_station(
 /// Stations start to buy and sell whatever is required to keep their current set of modules running.
 #[allow(clippy::type_complexity)]
 fn update_trade_orders(
-    mut changed_stations: MessageReader<StationModulesChangedMessage>,
+    mut changed_stations: MessageReader<StationModulesChangedEvent>,
     mut stations: Query<(
         Option<&ProductionFacility>,
         Option<&Shipyard>,
@@ -342,7 +341,7 @@ fn update_trade_orders(
         Has<AutomaticTradeOrders>,
     )>,
     stock_planner: StockPlanner,
-    mut inventory_update_writer: MessageWriter<InventoryUpdateForProductionMessage>,
+    mut inventory_update_writer: MessageWriter<InventoryForProductionChangedEvent>,
 ) {
     for message in changed_stations.read() {
         let station = Entity::from(message.station);
@@ -368,6 +367,6 @@ fn update_trade_orders(
         }
 
         // New modules might be able to start right away
-        inventory_update_writer.write(InventoryUpdateForProductionMessage::new(station));
+        inventory_update_writer.write(InventoryForProductionChangedEvent::new(station));
     }
 }

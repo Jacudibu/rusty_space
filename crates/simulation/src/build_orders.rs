@@ -2,10 +2,9 @@ use crate::construction_sites::remove_construction_site;
 use bevy::prelude::{
     Commands, MessageReader, MessageWriter, Name, Query, Res, ResMut, Without, error,
 };
+use common::commands::{BuildOrderChange, ChangeBuildOrderCommand};
 use common::components::{ConstructionSite, InSector, Sector, SectorWithCelestials, Station};
-use common::events::{
-    BuildOrderChange, ChangeBuildOrderMessage, InventoryUpdateForProductionMessage,
-};
+use common::events::InventoryForProductionChangedEvent;
 use common::simulation_transform::SimulationTransform;
 use common::types::entity_id_map::ConstructionSiteIdMap;
 use common::types::entity_wrappers::StationEntity;
@@ -21,7 +20,7 @@ use game_data::{ConstructableModules, ItemManifest};
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn change_build_orders(
     mut commands: Commands,
-    mut messages: MessageReader<ChangeBuildOrderMessage>,
+    mut messages: MessageReader<ChangeBuildOrderCommand>,
     mut stations: Query<
         (
             &mut Station,
@@ -39,7 +38,7 @@ pub fn change_build_orders(
     sectors: Query<(&Sector, Option<&SectorWithCelestials>)>,
     mut construction_site_id_map: ResMut<ConstructionSiteIdMap>,
     mut next_ids: ResMut<NextPersistentIds>,
-    mut inventory_update_writer: MessageWriter<InventoryUpdateForProductionMessage>,
+    mut inventory_update_writer: MessageWriter<InventoryForProductionChangedEvent>,
     modules: ConstructableModules,
     items: Res<ItemManifest>,
 ) {
@@ -109,7 +108,7 @@ pub fn change_build_orders(
                 &mut station_inventory,
                 &items,
             );
-            inventory_update_writer.write(InventoryUpdateForProductionMessage::new(
+            inventory_update_writer.write(InventoryForProductionChangedEvent::new(
                 station_entity.into(),
             ));
         } else {
@@ -126,7 +125,7 @@ pub fn change_build_orders(
 
 /// New construction sites only exist after all commands have been applied, so everything that belongs together needs to be processed at once.
 fn group_by_station<'a>(
-    messages: impl Iterator<Item = &'a ChangeBuildOrderMessage>,
+    messages: impl Iterator<Item = &'a ChangeBuildOrderCommand>,
 ) -> Vec<(StationEntity, Vec<BuildOrderChange>)> {
     let mut result: Vec<(StationEntity, Vec<BuildOrderChange>)> = Vec::new();
     for message in messages {

@@ -11,7 +11,7 @@ use common::components::task_kind::TaskKind;
 use common::components::{Asteroid, AsteroidMiner, Ship};
 use common::constants;
 use common::constants::BevyResult;
-use common::events::asteroid_was_fully_mined_event::AsteroidWasFullyMinedEvent;
+use common::events::AsteroidWasFullyMinedEvent;
 use common::simulation_time::{CurrentSimulationTimestamp, Milliseconds, SimulationTime};
 use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::types::entity_wrappers::ShipEntity;

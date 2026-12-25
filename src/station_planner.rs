@@ -3,11 +3,11 @@ use crate::gui::create_scroll_area;
 use bevy::prelude::{App, IntoScheduleConfigs, Plugin, Res, ResMut, Resource, in_state};
 use bevy_egui::egui::{Align2, Color32, Ui};
 use bevy_egui::{EguiContexts, EguiPrimaryContextPass, egui};
+use common::commands::BuildOrderChange;
 use common::components::StationExtensions;
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::constants::BevyResult;
-use common::events::BuildOrderChange;
 use common::stock_planner::StockPlanner;
 use economy::StockUsage;
 use game_data::{

@@ -1,14 +1,10 @@
-pub mod asteroid_was_fully_mined_event;
-mod change_build_order_message;
-pub use change_build_order_message::{BuildOrderChange, ChangeBuildOrderMessage};
+//! Messages about what has already happened. The names of all of them end with `Event`, no matter in which crate they are.
 
-mod destroy_ship_message;
-pub use destroy_ship_message::DestroyShipMessage;
-
-mod inventory_update_for_production_message;
-mod station_modules_changed_message;
-pub use inventory_update_for_production_message::InventoryUpdateForProductionMessage;
-pub use station_modules_changed_message::StationModulesChangedMessage;
-
-pub mod send_signal_event;
+mod asteroid_was_fully_mined_event;
+mod inventory_for_production_changed_event;
+mod station_modules_changed_event;
 pub mod task_events;
+
+pub use asteroid_was_fully_mined_event::AsteroidWasFullyMinedEvent;
+pub use inventory_for_production_changed_event::InventoryForProductionChangedEvent;
+pub use station_modules_changed_event::StationModulesChangedEvent;

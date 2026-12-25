@@ -1,6 +1,6 @@
+use crate::commands::SendSignalCommand;
 use crate::components::DockingCapacity;
 use crate::components::interaction_queue::InteractionQueueResult;
-use crate::events::send_signal_event::SendSignalEvent;
 use crate::types::entity_wrappers::ShipEntity;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::{Component, MessageWriter};
@@ -126,7 +126,7 @@ impl DockingBay {
     pub fn finish_docking(
         &mut self,
         ship: ShipEntity,
-        event_writer: &mut MessageWriter<SendSignalEvent>,
+        event_writer: &mut MessageWriter<SendSignalCommand>,
     ) {
         self.inbound_ships.remove(&ship);
         self.docked.insert(ship);
@@ -142,7 +142,7 @@ impl DockingBay {
     pub fn remove_docked_ship(
         &mut self,
         ship: ShipEntity,
-        event_writer: &mut MessageWriter<SendSignalEvent>,
+        event_writer: &mut MessageWriter<SendSignalCommand>,
     ) {
         self.docked.remove(&ship);
         self.notify_next_ships_in_queue(event_writer);
@@ -152,7 +152,7 @@ impl DockingBay {
     pub fn finish_undocking(
         &mut self,
         ship: ShipEntity,
-        event_writer: &mut MessageWriter<SendSignalEvent>,
+        event_writer: &mut MessageWriter<SendSignalCommand>,
     ) {
         self.outbound_ships.remove(&ship);
         self.notify_next_ships_in_queue(event_writer);
@@ -164,7 +164,7 @@ impl DockingBay {
     pub fn cancel_access(
         &mut self,
         ship: ShipEntity,
-        event_writer: &mut MessageWriter<SendSignalEvent>,
+        event_writer: &mut MessageWriter<SendSignalCommand>,
     ) {
         self.dock_queue.retain(|x| x != &ship);
         self.undock_queue.retain(|x| x != &ship);
@@ -177,14 +177,14 @@ impl DockingBay {
     pub fn set_capacity(
         &mut self,
         capacity: DockingCapacity,
-        event_writer: &mut MessageWriter<SendSignalEvent>,
+        event_writer: &mut MessageWriter<SendSignalCommand>,
     ) {
         self.capacity = capacity.ships;
         self.simultaneous_inbound_and_outbound_capacity = capacity.simultaneous_interactions;
         self.notify_next_ships_in_queue(event_writer);
     }
 
-    fn notify_next_ships_in_queue(&mut self, event_writer: &mut MessageWriter<SendSignalEvent>) {
+    fn notify_next_ships_in_queue(&mut self, event_writer: &mut MessageWriter<SendSignalCommand>) {
         while self.can_support_more_inbound_or_outbound_ships() {
             let next = if let Some(next) = self.undock_queue.pop_front() {
                 self.outbound_ships.insert(next);
@@ -198,7 +198,7 @@ impl DockingBay {
                 return;
             };
 
-            event_writer.write(SendSignalEvent { entity: next });
+            event_writer.write(SendSignalCommand { entity: next });
         }
     }
 }
@@ -217,18 +217,18 @@ mod test {
     /// Runs the test function and returns all ships which received a signal.
     fn run(
         mut bay: DockingBay,
-        test: impl Fn(&mut DockingBay, &mut MessageWriter<SendSignalEvent>) + Send + Sync + 'static,
+        test: impl Fn(&mut DockingBay, &mut MessageWriter<SendSignalCommand>) + Send + Sync + 'static,
     ) -> Vec<ShipEntity> {
         let mut app = App::new();
-        app.add_message::<SendSignalEvent>();
+        app.add_message::<SendSignalCommand>();
         app.world_mut()
-            .run_system_once(move |mut writer: MessageWriter<SendSignalEvent>| {
+            .run_system_once(move |mut writer: MessageWriter<SendSignalCommand>| {
                 test(&mut bay, &mut writer)
             })
             .unwrap();
 
         app.world_mut()
-            .resource_mut::<Messages<SendSignalEvent>>()
+            .resource_mut::<Messages<SendSignalCommand>>()
             .drain()
             .map(|x| x.entity)
             .collect()

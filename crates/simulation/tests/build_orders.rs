@@ -3,13 +3,13 @@
 mod helpers;
 
 use bevy::prelude::{App, Entity};
+use common::commands::BuildOrderChange::{Add, MoveForward, Remove};
+use common::commands::TaskInsertionMode;
+use common::commands::{BuildOrderChange, ChangeBuildOrderCommand};
 use common::components::production_facility::ProductionFacility;
 use common::components::ship_task::ShipTask;
 use common::components::shipyard::Shipyard;
 use common::components::{ConstructionSite, DockingBay, IsDocked, SectorContents, Station};
-use common::events::BuildOrderChange::{Add, MoveForward, Remove};
-use common::events::task_events::TaskInsertionMode;
-use common::events::{BuildOrderChange, ChangeBuildOrderMessage};
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
@@ -66,7 +66,7 @@ fn create_app(build_order: Vec<ConstructableModuleId>) -> (App, Entity) {
 
 fn change(app: &mut App, station: Entity, changes: &[BuildOrderChange]) {
     for change in changes {
-        app.world_mut().write_message(ChangeBuildOrderMessage {
+        app.world_mut().write_message(ChangeBuildOrderCommand {
             station: station.into(),
             change: *change,
         });

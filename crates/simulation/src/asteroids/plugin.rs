@@ -1,7 +1,7 @@
 use crate::asteroids::{despawning, respawning};
 use bevy::app::{App, Plugin};
 use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, on_message};
-use common::events::asteroid_was_fully_mined_event::AsteroidWasFullyMinedEvent;
+use common::events::AsteroidWasFullyMinedEvent;
 use common::system_sets::SimulationSystems;
 
 /// ### General Idea

@@ -3,6 +3,6 @@ use bevy::prelude::Message;
 
 /// Destroys a ship together with its cargo. Everything it has been working on will be cancelled.
 #[derive(Message)]
-pub struct DestroyShipMessage {
+pub struct DestroyShipCommand {
     pub ship: ShipEntity,
 }

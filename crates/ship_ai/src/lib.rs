@@ -12,7 +12,5 @@ mod test_helpers;
 mod utility;
 
 pub use plugin::ShipAiPlugin;
-pub use task_cancellation::{
-    TaskCancellationWhileActiveRequest, TaskCancellationWhileInQueueRequest,
-};
+pub use task_cancellation::{CancelActiveTaskCommand, CancelQueuedTaskCommand};
 pub use task_kind_extension::TaskKindExt;

@@ -5,7 +5,7 @@ use common::components::{
     Asteroid, DespawningAsteroid, InSector, RespawningAsteroidData, Sector, SectorWithAsteroids,
 };
 use common::constants;
-use common::events::asteroid_was_fully_mined_event::AsteroidWasFullyMinedEvent;
+use common::events::AsteroidWasFullyMinedEvent;
 use common::simulation_time::{CurrentSimulationTimestamp, Milliseconds, SimulationTime};
 use common::simulation_transform::SimulationTransform;
 use common::types::entity_id_map::AsteroidIdMap;

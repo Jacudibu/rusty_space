@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 /// Changes which modules are going to be built for a station.
 /// If there's no construction site yet, a new one will be created.
 #[derive(Message)]
-pub struct ChangeBuildOrderMessage {
+pub struct ChangeBuildOrderCommand {
     pub station: StationEntity,
     pub change: BuildOrderChange,
 }

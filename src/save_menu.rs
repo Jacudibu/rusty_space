@@ -7,7 +7,7 @@ use bevy_egui::{EguiContexts, EguiPrimaryContextPass, egui};
 use common::constants::BevyResult;
 use common::states::ApplicationState;
 use std::path::PathBuf;
-use universe_saver::{SaveFileRequest, SaveFileStatus};
+use universe_saver::{SaveFileCommand, SaveFileStatus};
 
 const SAVE_KEY: KeyCode = KeyCode::F5;
 const LOAD_KEY: KeyCode = KeyCode::F9;
@@ -41,12 +41,12 @@ impl Default for QuicksavePath {
 fn handle_shortcuts(
     keys: Res<ButtonInput<KeyCode>>,
     path: Res<QuicksavePath>,
-    mut requests: MessageWriter<SaveFileRequest>,
+    mut save_commands: MessageWriter<SaveFileCommand>,
 ) {
     if keys.just_pressed(SAVE_KEY) {
-        requests.write(SaveFileRequest::Save(path.0.clone()));
+        save_commands.write(SaveFileCommand::Save(path.0.clone()));
     } else if keys.just_pressed(LOAD_KEY) {
-        requests.write(SaveFileRequest::Load(path.0.clone()));
+        save_commands.write(SaveFileCommand::Load(path.0.clone()));
     }
 }
 
@@ -54,7 +54,7 @@ fn draw_save_menu(
     mut context: EguiContexts,
     path: Res<QuicksavePath>,
     status: Res<SaveFileStatus>,
-    mut requests: MessageWriter<SaveFileRequest>,
+    mut save_commands: MessageWriter<SaveFileCommand>,
 ) -> BevyResult {
     egui::Window::new("Save Menu")
         .anchor(Align2::RIGHT_TOP, egui::Vec2::ZERO)
@@ -65,10 +65,10 @@ fn draw_save_menu(
             ui.horizontal(|ui| {
                 let enabled = !status.is_busy();
                 if ui.add_enabled(enabled, Button::new("Save (F5)")).clicked() {
-                    requests.write(SaveFileRequest::Save(path.0.clone()));
+                    save_commands.write(SaveFileCommand::Save(path.0.clone()));
                 }
                 if ui.add_enabled(enabled, Button::new("Load (F9)")).clicked() {
-                    requests.write(SaveFileRequest::Load(path.0.clone()));
+                    save_commands.write(SaveFileCommand::Load(path.0.clone()));
                 }
             });
 

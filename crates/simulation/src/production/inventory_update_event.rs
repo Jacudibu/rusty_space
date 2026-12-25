@@ -6,7 +6,7 @@ use bevy::log::error;
 use bevy::prelude::{Added, Entity, MessageReader, MessageWriter, Or, Query, Res, With};
 use common::components::production_facility::{ProductionFacility, RunningProductionQueueElement};
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard};
-use common::events::InventoryUpdateForProductionMessage;
+use common::events::InventoryForProductionChangedEvent;
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
 use economy::{BuyOrders, Inventory, SellOrders};
@@ -16,10 +16,10 @@ use game_data::{ItemManifest, RecipeElement, RecipeManifest};
 #[allow(clippy::type_complexity)]
 pub fn start_production_in_new_facilities(
     new_facilities: Query<Entity, Or<(Added<ProductionFacility>, Added<Shipyard>)>>,
-    mut inventory_update_writer: MessageWriter<InventoryUpdateForProductionMessage>,
+    mut inventory_update_writer: MessageWriter<InventoryForProductionChangedEvent>,
 ) {
     for entity in &new_facilities {
-        inventory_update_writer.write(InventoryUpdateForProductionMessage::new(entity));
+        inventory_update_writer.write(InventoryForProductionChangedEvent::new(entity));
     }
 }
 
@@ -28,7 +28,7 @@ pub fn handle_inventory_updates(
     simulation_time: Res<SimulationTime>,
     recipes: Res<RecipeManifest>,
     ship_configs: Res<ShipConfigurationManifest>,
-    mut event_reader: MessageReader<InventoryUpdateForProductionMessage>,
+    mut event_reader: MessageReader<InventoryForProductionChangedEvent>,
     mut production_start_event_writer: MessageWriter<ProductionStartedEvent>,
     mut query: Query<
         (

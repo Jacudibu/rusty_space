@@ -44,26 +44,25 @@ Struct Members vary depending on the Task.
 ## TaskKind
 Enum containing variants (containing data) for all tasks, used anywhere where we don't want to handle generics.
 
-# Events & Task Lifecycle
+# Commands, Events & Task Lifecycle
+Commands are sent when somebody wants something, events are sent once something has happened.
+
 - `InsertTaskIntoQueueCommand`
 Task Creation **always** happens through these. 
 They make sure the TaskQueues are filled properly, and affected entities are informed about incoming ships (when applicable).
 Commands are executed in the order in which they've been sent, no matter which task they ask for.
 
-- `TaskCancellationWhileActiveRequest`
-Sent when a running Task needs to be aborted.
-- `TaskCancellationWhileInQueueRequest`
-Sent when a task that's queued up needs to be cancelled.
+- `CancelActiveTaskCommand`
+Sent when a running Task should be aborted.
+- `CancelQueuedTaskCommand`
+Sent when a task that's queued up should be cancelled.
 
 - `TaskStartedEvent<TaskData>`
 A task has been started.
 - `TaskCompletedEvent<TaskData>`
 A task has been completed.
-- `TaskCanceledWhileInQueueEvent<TaskData>`
-A task **inside the Queue** was cancelled. Rarely needs special handling.
-- `TaskCanceledWhileActiveEvent<TaskData>`
-An **active** task was cancelled. Rarely needs special handling usually the same treatment as if it was canceled whilst being active.
-- `TaskMovedBackIntoQueueEvent<TaskData>`
-Sent when another task with a higher priority was added to the queue, such as fleeing from attackers.
+- `TaskCancelledEvent<TaskData>`
+A task has been cancelled. Its `state` tells whether that happened **inside the Queue** or whilst it was **active**. 
+Active tasks are also cancelled when another task with a higher priority was added to the front of the queue, such as fleeing from attackers. They are going to be resumed later on.
 
 Active Tasks are added to ship Entities through a `TaskComponent<TaskData>`. There's an individual system to update the ships for each task, usually utilizing `par_iter_mut` in some way.

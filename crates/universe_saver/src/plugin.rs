@@ -18,13 +18,13 @@ use universe_loader::load_universe;
 pub struct UniverseSaverPlugin;
 impl Plugin for UniverseSaverPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<SaveFileRequest>();
+        app.add_message::<SaveFileCommand>();
         app.init_resource::<SaveFileStatus>();
         app.add_systems(
             Last,
             (
                 // Everything that happened during this frame has already been applied, and the next tick hasn't started yet.
-                (finish_active_task, handle_requests)
+                (finish_active_task, execute_commands)
                     .chain()
                     .run_if(in_state(ApplicationState::InGame)),
                 wait_for_unfinished_saves.run_if(on_message::<AppExit>),
@@ -34,16 +34,16 @@ impl Plugin for UniverseSaverPlugin {
     }
 }
 
-/// Requests are ignored for as long as another one is still being processed.
+/// Commands are ignored for as long as another one is still being processed.
 #[derive(Message, Clone, Debug)]
-pub enum SaveFileRequest {
+pub enum SaveFileCommand {
     /// Creates or replaces the file at the given path.
     Save(PathBuf),
     /// Replaces the current universe with the one inside the given file.
     Load(PathBuf),
 }
 
-/// What we are working on, or the result of the most recent [SaveFileRequest].
+/// What we are working on, or the result of the most recent [SaveFileCommand].
 #[derive(Resource, Default)]
 pub enum SaveFileStatus {
     #[default]
@@ -82,26 +82,26 @@ impl SaveFileStatus {
     }
 }
 
-fn handle_requests(world: &mut World) {
-    let requests: Vec<_> = world
-        .resource_mut::<Messages<SaveFileRequest>>()
+fn execute_commands(world: &mut World) {
+    let commands: Vec<_> = world
+        .resource_mut::<Messages<SaveFileCommand>>()
         .drain()
         .collect();
 
-    for request in requests {
+    for command in commands {
         if world.resource::<SaveFileStatus>().is_busy() {
-            info!("Ignoring {request:?}, there's another one that's still being processed.");
+            info!("Ignoring {command:?}, there's another one that's still being processed.");
             continue;
         }
 
-        let status = match request {
-            SaveFileRequest::Save(path) => {
+        let status = match command {
+            SaveFileCommand::Save(path) => {
                 let snapshot = create_snapshot(world);
                 SaveFileStatus::Saving(ActiveTask::spawn(move || {
                     save_file::write(&path, &snapshot)
                 }))
             }
-            SaveFileRequest::Load(path) => SaveFileStatus::Loading(ActiveTask::spawn(move || {
+            SaveFileCommand::Load(path) => SaveFileStatus::Loading(ActiveTask::spawn(move || {
                 save_file::read(&path).map(Box::new)
             })),
         };

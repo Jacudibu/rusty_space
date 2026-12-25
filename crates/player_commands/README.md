@@ -4,7 +4,7 @@ Everything a player can do to the universe is a `PlayerCommand`. No matter wheth
 Behaviors of ships and everything else that's part of the simulation doesn't need any of this.
 
 #### What happens to a command
-1. `PlayerCommandWriter` adds the faction of the local player and sends it as a `PlayerCommandMessage`.
+1. `PlayerCommandWriter` adds the faction of the local player and sends it as an `IssuedPlayerCommand`.
 2. At the start of the next tick, `SimulationSystems::PlayerCommands` (common) checks whether the faction is allowed to do this. If it isn't, the command is ignored and there's a warning in the log.
 3. Commands are then translated into the messages the simulation is using internally, which will be processed within the very same tick.
 

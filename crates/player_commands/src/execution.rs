@@ -1,4 +1,4 @@
-use crate::command::{CancelledTask, PlayerCommand, PlayerCommandMessage};
+use crate::command::{CancelledTask, IssuedPlayerCommand, PlayerCommand};
 use crate::construction_site_position::{
     ConstructionSitePositionError, ConstructionSitePositions, is_too_close,
 };
@@ -7,9 +7,9 @@ use bevy::prelude::{
     Commands, Entity, MessageReader, MessageWriter, NextState, Query, Res, ResMut, Time, Virtual,
     warn,
 };
+use common::commands::InsertTaskIntoQueueCommand;
+use common::commands::{ChangeBuildOrderCommand, DestroyShipCommand};
 use common::components::{Owner, Sector, SectorWithCelestials};
-use common::events::task_events::InsertTaskIntoQueueCommand;
-use common::events::{ChangeBuildOrderMessage, DestroyShipMessage};
 use common::states::SimulationState;
 use common::stock_planner::StockPlanner;
 use common::types::entity_id_map::{
@@ -22,7 +22,7 @@ use common::types::persistent_entity_id::{
 };
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
 use game_data::ConstructableModules;
-use ship_ai::{TaskCancellationWhileActiveRequest, TaskCancellationWhileInQueueRequest};
+use ship_ai::{CancelActiveTaskCommand, CancelQueuedTaskCommand};
 use std::fmt::{Display, Formatter};
 
 /// Tells why a command has been ignored.
@@ -47,8 +47,8 @@ impl Display for PlayerCommandError {
     }
 }
 
-fn warn_about_ignored_command(message: &PlayerCommandMessage, error: PlayerCommandError) {
-    let PlayerCommandMessage { faction, command } = message;
+fn warn_about_ignored_command(message: &IssuedPlayerCommand, error: PlayerCommandError) {
+    let IssuedPlayerCommand { faction, command } = message;
     warn!("Ignored a command of {faction:?}: {error} ({command:?})");
 }
 
@@ -96,15 +96,15 @@ impl Permissions<'_, '_> {
 #[derive(SystemParam)]
 pub(crate) struct InternalMessageWriters<'w> {
     insert_task: MessageWriter<'w, InsertTaskIntoQueueCommand>,
-    cancel_active_task: MessageWriter<'w, TaskCancellationWhileActiveRequest>,
-    cancel_queued_task: MessageWriter<'w, TaskCancellationWhileInQueueRequest>,
-    change_build_order: MessageWriter<'w, ChangeBuildOrderMessage>,
-    destroy_ship: MessageWriter<'w, DestroyShipMessage>,
+    cancel_active_task: MessageWriter<'w, CancelActiveTaskCommand>,
+    cancel_queued_task: MessageWriter<'w, CancelQueuedTaskCommand>,
+    change_build_order: MessageWriter<'w, ChangeBuildOrderCommand>,
+    destroy_ship: MessageWriter<'w, DestroyShipCommand>,
 }
 
 /// Translates commands into messages for the simulation, in case the player is allowed to send them.
 pub(crate) fn execute_commands(
-    mut messages: MessageReader<PlayerCommandMessage>,
+    mut messages: MessageReader<IssuedPlayerCommand>,
     permissions: Permissions,
     map_layout: Res<MapLayout>,
     mut writers: InternalMessageWriters,
@@ -139,28 +139,26 @@ pub(crate) fn execute_commands(
                     CancelledTask::Active => {
                         writers
                             .cancel_active_task
-                            .write(TaskCancellationWhileActiveRequest { entity });
+                            .write(CancelActiveTaskCommand { entity });
                     }
                     CancelledTask::Queued { index } => {
-                        writers
-                            .cancel_queued_task
-                            .write(TaskCancellationWhileInQueueRequest {
-                                entity,
-                                task_position_in_queue: index,
-                            });
+                        writers.cancel_queued_task.write(CancelQueuedTaskCommand {
+                            entity,
+                            task_position_in_queue: index,
+                        });
                     }
                 })
             }
             PlayerCommand::ChangeBuildOrder { station, change } => {
                 permissions.station(faction, *station).map(|station| {
-                    writers.change_build_order.write(ChangeBuildOrderMessage {
+                    writers.change_build_order.write(ChangeBuildOrderCommand {
                         station,
                         change: *change,
                     });
                 })
             }
             PlayerCommand::DestroyShip { ship } => permissions.ship(faction, *ship).map(|ship| {
-                writers.destroy_ship.write(DestroyShipMessage { ship });
+                writers.destroy_ship.write(DestroyShipCommand { ship });
             }),
             // These two have a system of their own
             PlayerCommand::PlaceConstructionSite { .. } | PlayerCommand::SetPaused(_) => Ok(()),
@@ -185,7 +183,7 @@ pub(crate) struct StationSpawner<'w, 's> {
 
 /// Everyone is allowed to build new stations, as long as there's enough space for them.
 pub(crate) fn place_construction_sites(
-    mut messages: MessageReader<PlayerCommandMessage>,
+    mut messages: MessageReader<IssuedPlayerCommand>,
     positions: ConstructionSitePositions,
     sector_ids: Res<SectorIdMap>,
     mut spawner: StationSpawner,
@@ -253,7 +251,7 @@ pub(crate) fn place_construction_sites(
 
 /// There aren't any ticks whilst the game is paused, so this can't be part of the simulation.
 pub(crate) fn set_paused(
-    mut messages: MessageReader<PlayerCommandMessage>,
+    mut messages: MessageReader<IssuedPlayerCommand>,
     mut next_state: ResMut<NextState<SimulationState>>,
     mut time: ResMut<Time<Virtual>>,
 ) {
@@ -277,11 +275,11 @@ mod test {
     use super::*;
     use crate::PlayerCommandsPlugin;
     use bevy::prelude::{App, State, Vec2, With};
+    use common::commands::BuildOrderChange;
+    use common::commands::TaskInsertionMode;
     use common::components::task_queue::TaskQueue;
     use common::components::{ConstructionSite, Ship, Station};
     use common::constants;
-    use common::events::BuildOrderChange;
-    use common::events::task_events::TaskInsertionMode;
     use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
     use common::types::entity_id_map::ShipIdMap;
     use common::types::local_hex_position::LocalHexPosition;
@@ -343,7 +341,7 @@ mod test {
         fn send(&mut self, faction: PersistentFactionId, command: PlayerCommand) {
             self.app
                 .world_mut()
-                .write_message(PlayerCommandMessage { faction, command });
+                .write_message(IssuedPlayerCommand { faction, command });
         }
 
         fn execute(&mut self, faction: PersistentFactionId, command: PlayerCommand) {
@@ -527,7 +525,7 @@ mod test {
             },
             PlayerCommand::SetPaused(true),
         ] {
-            let message = PlayerCommandMessage {
+            let message = IssuedPlayerCommand {
                 faction: universe.owner,
                 command,
             };

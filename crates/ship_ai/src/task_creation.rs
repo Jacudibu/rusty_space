@@ -7,12 +7,10 @@ use crate::tasks::apply_next_task;
 use crate::tasks::exchange_wares::InventoryParams;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{BevyError, Commands, Entity, MessageReader, Query, warn};
+use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::components::task_queue::TaskQueue;
 use common::constants::BevyResult;
-use common::events::task_events::{
-    AllTaskCancelledMessageWriters, AllTaskStartedMessageWriters, InsertTaskIntoQueueCommand,
-    TaskInsertionMode,
-};
+use common::events::task_events::{AllTaskCancelledMessageWriters, AllTaskStartedMessageWriters};
 use std::error::Error;
 use std::fmt::{Debug, Display, Formatter};
 

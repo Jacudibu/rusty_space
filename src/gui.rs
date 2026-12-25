@@ -16,6 +16,7 @@ use bevy_egui::{
     EguiContexts, EguiGlobalSettings, EguiPrimaryContextPass, EguiStartupSet, EguiTextureHandle,
     PrimaryEguiContext, egui,
 };
+use common::commands::BuildOrderChange;
 use common::components::interaction_queue::InteractionQueue;
 use common::components::production_facility::ProductionFacility;
 use common::components::ship_velocity::ShipVelocity;
@@ -27,7 +28,6 @@ use common::components::{
     SelectableEntity, Ship, Station, StationExtensions,
 };
 use common::constants::BevyResult;
-use common::events::BuildOrderChange;
 use common::session_data::ship_configs::ShipConfigurationAddedEvent;
 use common::session_data::{
     SessionData, ShipConfigId, ShipConfiguration, ShipConfigurationManifest,

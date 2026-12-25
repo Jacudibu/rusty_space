@@ -3,8 +3,8 @@ use crate::MouseCursor;
 use bevy::app::App;
 use bevy::input::ButtonInput;
 use bevy::prelude::{KeyCode, MouseButton, Plugin, Query, Res, Update, With};
+use common::commands::TaskInsertionMode;
 use common::components::{Owner, Ship};
-use common::events::task_events::TaskInsertionMode;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
 use persistence::data::TaskSaveData;
@@ -69,7 +69,7 @@ mod tests {
     use common::types::persistent_entity_id::{PersistentFactionId, PersistentShipId};
     use common::types::sector_position::SectorPosition;
     use hexx::Hex;
-    use player_commands::PlayerCommandMessage;
+    use player_commands::IssuedPlayerCommand;
     use test_utils::test_events;
 
     #[test]
@@ -79,7 +79,7 @@ mod tests {
 
         let mut app = App::new();
         app.add_plugins(ShipCommandsPlugin);
-        app.add_message::<PlayerCommandMessage>();
+        app.add_message::<IssuedPlayerCommand>();
         app.insert_resource(LocalPlayerFaction {
             faction_id: player_faction,
         });
@@ -112,15 +112,15 @@ mod tests {
         let mut mouse_input = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
         mouse_input.press(MouseButton::Right);
         app.update();
-        test_events::<PlayerCommandMessage, _>(&mut app, |mut commands| {
+        test_events::<IssuedPlayerCommand, _>(&mut app, |mut commands| {
             assert_eq!(None, commands.next());
         });
 
         let mut mouse_input = app.world_mut().resource_mut::<ButtonInput<MouseButton>>();
         mouse_input.release(MouseButton::Right);
         app.update();
-        test_events::<PlayerCommandMessage, _>(&mut app, |mut commands| {
-            let expected = PlayerCommandMessage {
+        test_events::<IssuedPlayerCommand, _>(&mut app, |mut commands| {
+            let expected = IssuedPlayerCommand {
                 faction: player_faction,
                 command: PlayerCommand::GiveTask {
                     ships: vec![our_ship],

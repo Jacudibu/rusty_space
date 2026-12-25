@@ -5,7 +5,7 @@ use bevy::prelude::{
     State,
 };
 use bevy::prelude::{SubStates, in_state};
-use common::events::send_signal_event::SendSignalEvent;
+use common::commands::SendSignalCommand;
 use common::states::ApplicationState;
 use common::types::entity_id_map::{
     AsteroidIdMap, CelestialIdMap, ConstructionSiteIdMap, GateIdMap, SectorIdMap, ShipIdMap,
@@ -71,7 +71,7 @@ impl Plugin for UniverseLoadingPlugin {
             ),
         );
 
-        app.add_message::<SendSignalEvent>();
+        app.add_message::<SendSignalCommand>();
         app.add_systems(
             OnEnter(ApplicationState::InGame),
             references::resend_signals,

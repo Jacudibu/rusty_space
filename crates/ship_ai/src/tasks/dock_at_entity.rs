@@ -6,12 +6,12 @@ use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
 use bevy::math::Vec2;
 use bevy::prelude::{Commands, Entity, FloatExt, MessageWriter, Query, Res, Time};
+use common::commands::SendSignalCommand;
 use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::{DockingBay, Engine, IsDocked};
 use common::constants;
 use common::constants::BevyResult;
-use common::events::send_signal_event::SendSignalEvent;
 use common::events::task_events::CancelledTaskState;
 use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::types::entity_wrappers::ShipEntity;
@@ -46,14 +46,14 @@ pub struct UpdateParams<'w, 's> {
 pub struct CompletionParams<'w, 's> {
     commands: Commands<'w, 's>,
     docking_bays: Query<'w, 's, &'static mut DockingBay>,
-    signal_writer: MessageWriter<'w, SendSignalEvent>,
+    signal_writer: MessageWriter<'w, SendSignalCommand>,
 }
 
 #[derive(SystemParam)]
 pub struct CancellationParams<'w, 's> {
     scales: Query<'w, 's, &'static mut SimulationScale>,
     docking_bays: Query<'w, 's, &'static mut DockingBay>,
-    signal_writer: MessageWriter<'w, SendSignalEvent>,
+    signal_writer: MessageWriter<'w, SendSignalCommand>,
 }
 
 impl TaskLifecycle for DockAtEntity {

@@ -6,13 +6,13 @@ use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
 use bevy::math::Vec2;
 use bevy::prelude::{Entity, MessageWriter, Query, Res};
+use common::commands::SendSignalCommand;
 use common::components::GasHarvester;
 use common::components::interaction_queue::InteractionQueue;
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::constants;
 use common::constants::BevyResult;
-use common::events::send_signal_event::SendSignalEvent;
 use common::events::task_events::CancelledTaskState;
 use common::simulation_time::{CurrentSimulationTimestamp, Milliseconds, SimulationTime};
 use common::simulation_transform::SimulationTransform;
@@ -68,7 +68,7 @@ pub struct UpdateParams<'w, 's> {
 #[derive(SystemParam)]
 pub struct LeaveOrbitParams<'w, 's> {
     interaction_queues: Query<'w, 's, &'static mut InteractionQueue>,
-    signal_writer: MessageWriter<'w, SendSignalEvent>,
+    signal_writer: MessageWriter<'w, SendSignalCommand>,
 }
 
 impl LeaveOrbitParams<'_, '_> {
@@ -173,8 +173,8 @@ mod test {
     use super::*;
     use crate::test_helpers::*;
     use bevy::prelude::App;
+    use common::commands::TaskInsertionMode;
     use common::components::celestials::GasGiant;
-    use common::events::task_events::TaskInsertionMode;
     use common::session_data::ship_configs::MOCK_HARVESTING_SHIP_CONFIG_ID;
     use common::types::celestial_mass::{CelestialMass, SolarMass};
     use game_data::HYDROGEN_ITEM_ID as HYDROGEN;

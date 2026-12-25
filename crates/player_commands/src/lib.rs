@@ -9,7 +9,7 @@ use bevy::prelude::{IntoScheduleConfigs, Messages, OnExit, ResMut, in_state, on_
 use common::states::ApplicationState;
 use common::system_sets::{SimulationSystems, SimulationSystemsPlugin};
 
-pub use command::{CancelledTask, PlayerCommand, PlayerCommandMessage, PlayerCommandWriter};
+pub use command::{CancelledTask, IssuedPlayerCommand, PlayerCommand, PlayerCommandWriter};
 pub use construction_site_position::{ConstructionSitePositionError, ConstructionSitePositions};
 
 /// Executes all [PlayerCommand]s.
@@ -17,7 +17,7 @@ pub struct PlayerCommandsPlugin;
 impl Plugin for PlayerCommandsPlugin {
     fn build(&self, app: &mut App) {
         SimulationSystemsPlugin::ensure_is_added(app);
-        app.add_message::<PlayerCommandMessage>();
+        app.add_message::<IssuedPlayerCommand>();
 
         app.add_systems(
             FixedUpdate,
@@ -27,19 +27,19 @@ impl Plugin for PlayerCommandsPlugin {
             )
                 .chain()
                 .in_set(SimulationSystems::PlayerCommands)
-                .run_if(on_message::<PlayerCommandMessage>),
+                .run_if(on_message::<IssuedPlayerCommand>),
         );
         app.add_systems(
             Update,
             execution::set_paused
                 .run_if(in_state(ApplicationState::InGame))
-                .run_if(on_message::<PlayerCommandMessage>),
+                .run_if(on_message::<IssuedPlayerCommand>),
         );
         app.add_systems(OnExit(ApplicationState::InGame), forget_commands);
     }
 }
 
 /// These were meant for a universe that doesn't exist anymore.
-fn forget_commands(mut messages: ResMut<Messages<PlayerCommandMessage>>) {
+fn forget_commands(mut messages: ResMut<Messages<IssuedPlayerCommand>>) {
     messages.clear();
 }

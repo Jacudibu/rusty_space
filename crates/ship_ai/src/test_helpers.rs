@@ -2,18 +2,19 @@
 
 use crate::ShipAiPlugin;
 use crate::task_cancellation::{
-    AbortTasksRequest, TaskCancellationWhileActiveRequest, TaskCancellationWhileInQueueRequest,
+    AbortTasksCommand, CancelActiveTaskCommand, CancelQueuedTaskCommand,
 };
 use crate::tasks::apply_next_task;
 use bevy::prelude::{
     App, Commands, Entity, FixedUpdate, IntoScheduleConfigs, Message, MessageReader, Query,
 };
+use common::commands::TaskInsertionMode;
 use common::components::interaction_queue::{InteractionQueue, InteractionQueueResult};
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{DockingBay, Gate, IsDocked, SectorContents};
-use common::events::task_events::{AllTaskStartedMessageWriters, TaskInsertionMode};
+use common::events::task_events::AllTaskStartedMessageWriters;
 use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
 use common::system_sets::SimulationSystems;
@@ -35,7 +36,7 @@ pub fn create_test_app() -> TestApp {
         .with_one_tick_per_update()
         .with_setup(|app| {
             app.add_plugins((SimulationPlugin, ShipAiPlugin));
-            app.add_message::<ExecuteTasks>();
+            app.add_message::<ExecuteTasksCommand>();
             app.add_systems(
                 FixedUpdate,
                 execute_tasks.in_set(SimulationSystems::TaskCreation),
@@ -112,13 +113,13 @@ impl ConnectedSectors {
 }
 
 #[derive(Message)]
-struct ExecuteTasks {
+struct ExecuteTasksCommand {
     ship: Entity,
     tasks: Vec<TaskKind>,
 }
 
 fn execute_tasks(
-    mut messages: MessageReader<ExecuteTasks>,
+    mut messages: MessageReader<ExecuteTasksCommand>,
     mut commands: Commands,
     mut task_queues: Query<&mut TaskQueue>,
     mut started_writers: AllTaskStartedMessageWriters,
@@ -143,7 +144,7 @@ fn execute_tasks(
 /// Makes the ship execute exactly these tasks, without adding any of their preconditions.
 /// The first one has already been started afterwards, but wasn't updated yet.
 pub fn execute(app: &mut App, ship: Entity, tasks: impl Into<Vec<TaskKind>>) {
-    app.world_mut().write_message(ExecuteTasks {
+    app.world_mut().write_message(ExecuteTasksCommand {
         ship,
         tasks: tasks.into(),
     });
@@ -209,7 +210,7 @@ pub fn wait(ship: Entity) -> TaskKind {
 
 /// Something went wrong, so the ship needs to stop no matter what it is doing.
 pub fn abort(app: &mut App, ship: Entity) {
-    app.world_mut().write_message(AbortTasksRequest {
+    app.world_mut().write_message(AbortTasksCommand {
         entity: ship.into(),
     });
     app.update();
@@ -217,20 +218,18 @@ pub fn abort(app: &mut App, ship: Entity) {
 
 /// The player wants the ship to stop.
 pub fn cancel(app: &mut App, ship: Entity) {
-    app.world_mut()
-        .write_message(TaskCancellationWhileActiveRequest {
-            entity: ship.into(),
-        });
+    app.world_mut().write_message(CancelActiveTaskCommand {
+        entity: ship.into(),
+    });
     app.update();
 }
 
 /// The player wants to remove everything but the active task.
 pub fn cancel_queue(app: &mut App, ship: Entity) {
-    app.world_mut()
-        .write_message(TaskCancellationWhileInQueueRequest {
-            entity: ship.into(),
-            task_position_in_queue: 0,
-        });
+    app.world_mut().write_message(CancelQueuedTaskCommand {
+        entity: ship.into(),
+        task_position_in_queue: 0,
+    });
     app.update();
 }
 

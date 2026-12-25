@@ -4,13 +4,13 @@ use crate::tasks::dock_at_entity;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Commands, Entity, MessageWriter, Query, Res, Rot2, Time};
+use common::commands::SendSignalCommand;
 use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_queue::TaskQueue;
 use common::components::{DockingBay, Engine, IsDocked};
 use common::constants;
 use common::constants::BevyResult;
-use common::events::send_signal_event::SendSignalEvent;
 use common::events::task_events::CancelledTaskState;
 use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::types::entity_wrappers::ShipEntity;
@@ -71,7 +71,7 @@ pub struct UpdateParams<'w, 's> {
 
 #[derive(SystemParam)]
 pub struct FreeSlotParams<'w, 's> {
-    signal_writer: MessageWriter<'w, SendSignalEvent>,
+    signal_writer: MessageWriter<'w, SendSignalCommand>,
     docking_bays: Query<'w, 's, &'static mut DockingBay>,
 }
 

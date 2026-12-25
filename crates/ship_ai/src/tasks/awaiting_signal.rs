@@ -3,20 +3,20 @@ use crate::utility::task_result::TaskResult;
 use bevy::ecs::entity::EntityHashSet;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, MessageReader, MessageWriter, Query};
+use common::commands::SendSignalCommand;
 use common::components::DockingBay;
 use common::components::interaction_queue::InteractionQueue;
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::constants;
 use common::constants::BevyResult;
-use common::events::send_signal_event::SendSignalEvent;
 use common::events::task_events::CancelledTaskState;
 use common::types::entity_wrappers::ShipEntity;
 use common::types::ship_tasks::{AwaitingSignal, MoveToEntity, RequestAccess, RequestAccessGoal};
 
 #[derive(SystemParam)]
 pub struct UpdateParams<'w, 's> {
-    signal_reader: MessageReader<'w, 's, SendSignalEvent>,
+    signal_reader: MessageReader<'w, 's, SendSignalCommand>,
     waiting_ships: Query<'w, 's, (Entity, &'static ShipTask<AwaitingSignal>)>,
     all_entities: Query<'w, 's, ()>,
 }
@@ -25,7 +25,7 @@ pub struct UpdateParams<'w, 's> {
 pub struct CancellationParams<'w, 's> {
     interaction_queues: Query<'w, 's, &'static mut InteractionQueue>,
     docking_bays: Query<'w, 's, &'static mut DockingBay>,
-    signal_writer: MessageWriter<'w, SendSignalEvent>,
+    signal_writer: MessageWriter<'w, SendSignalCommand>,
 }
 
 impl TaskLifecycle for AwaitingSignal {
@@ -123,7 +123,7 @@ mod test {
     use rstest::rstest;
 
     fn send_signal(app: &mut App, ship: Entity) {
-        app.world_mut().write_message(SendSignalEvent {
+        app.world_mut().write_message(SendSignalCommand {
             entity: ship.into(),
         });
         app.update();
