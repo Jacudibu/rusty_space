@@ -1,12 +1,16 @@
 Multiplayer will be a big headache to get working.
 
 ### Non-Functional stuff.
+🛠️ **Planned**
+
 If networking ends up getting implemented, **Co-Op should be the main priority.** 
 Thus, it's perfectly fine if combat feels a bit wonky for clients. Similarly, I'm not too worried about cheating or hiding data from specific clients. Players should be able to share the same faction, or to play as separate factions. 
 
 Code Adjustments necessary for networking should only have a minimal impact on single-player performance.
 
 ### Roadmap to Multiplayer
+🛠️ **Planned** ([#25](https://github.com/Jacudibu/rusty_space/issues/25))
+
 First, we got to define a way on how to initially sync the game
 - [x] Saving and Loading Game
    - This includes assigning unique IDs to every relevant entity which are valid across sessions
@@ -20,13 +24,19 @@ Next up, we need to get our clients connected with each other. This can happen e
 With perfectly deterministic lockstep, this would be enough. Asteroids and Stations will probably run fine forever without much intervention. However, ships probably are going to struggle due to floating point headaches.
 
 ### Player Commands
+✅ **Implemented**
+
 Everything players do to the universe is a `PlayerCommand` (see the [readme of `player_commands`](../../crates/player_commands/README.md)). They only use persistent ids, know which faction they belong to, and are executed at the start of a tick after checking whether the faction is allowed to do so.
 
-Right now, they are executed as soon as possible. In multiplayer, the host needs to assign a tick to every command, and send them to everyone else. As long as everyone executes the same commands in the same order at the start of the same tick, they all end up with the same universe.
+Right now, they are executed as soon as possible.
+
+🛠️ **Planned:** In multiplayer, the host needs to assign a tick to every command, and send them to everyone else. As long as everyone executes the same commands in the same order at the start of the same tick, they all end up with the same universe.
 
 Pausing affects everyone as well, but there aren't any ticks whilst the game is paused. That's why `SetPaused` is executed right away, and needs some special treatment once there are multiple players.
 
 ### Determinism
+✅ **Implemented**
+
 Two copies of the same save file turn into the same universe, even if they run on different systems (tried with two versions of Ubuntu so far, not with Windows or macOS). `copies_of_a_universe_stay_the_same` (save_games) makes sure that it stays like this. There are three rules to follow:
 
 **Use `bevy::math::ops` for functions like `sin`, `atan2` or `powf`.**
@@ -46,6 +56,8 @@ New ids come from the `NextPersistentIds` resource. The static `next()` function
 It returns a `ChaCha8Rng`, which always leads to the same numbers for the same seed. The algorithm behind `StdRng` may change with every update of `rand`. Things that need random numbers for different purposes use different variants of `RandomNumbersFor`, so they don't affect each other. If `seeds_always_lead_to_the_same_asteroids` (universe_builder) fails after updating a dependency, everyone with the older version gets different asteroids for the same seed.
 
 ### Experiment
+💡 **Idea**
+
 - Change Simulation Logic to only use fixed floating points. Either via the [`fixed` crate](https://crates.io/crates/fixed) or by just scaling local coordinates by factor 100000 and storing them as i32 or so.
   - Avoids all the terrible things about floating point imprecision
   - Might be a lot of work to get right
@@ -56,6 +68,8 @@ It returns a `ChaCha8Rng`, which always leads to the same numbers for the same s
 
 
 ### External Crates
+💡 **Idea**
+
 We could use `bevy_replicon`, `lightyear`, or just `bevy_simplenet`... technically we don't need any of the automated ECS replication features, just sending events more or less reliably over network would already be enough, meaning we'd entirely skip their respective `Replicated` marker components.
 
 

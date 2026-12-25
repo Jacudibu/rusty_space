@@ -1,4 +1,16 @@
+💡 **Idea**
+
 Money in a space age is a weird concept. That's why I want to try out something different.
+
+✅ **Implemented:** Stations already have prices, which depend on how much they have in stock. Ships use them to find the best trades, but nobody has to pay anything.
+
+## Where does Money come from?
+That depends on how the universe [starts](../README.md#start):
+
+- **Small fish, huge universe:** NPC factions could just have infinite money pouches, like in X. That works well as long as they make up most of the universe.
+- **Tiny pockets of space:** Nobody has any money at the start, and there's nobody who could bring some into the game. So maybe there isn't any, and factions don't trade with each other at all.
+
+If a [new trading partner](factions.md#meeting-other-factions) shows up on such an empty map, both sides could barter, for example shield components for wafers. The rate could depend on how badly they need the goods.
 
 ## Favor
 > You scratch our backs, we scratch yours.
@@ -29,5 +41,7 @@ Doing "Bad things" decrease both your Favor and Perception, however, your Percep
 So if you just purchased *a lot* of super expensive goods and then blow up the station producing said goods, the faction will immediately recognize this as high-level sabotage. Similarly, if you are high on favor and do a little whoopsiedoodle by assaulting their allies, the faction will be more lenient with you.
 
 ## Open Questions
+- What does a new trading partner pay with?
+- Is there still any need for Favor on a map without trade between factions?
 - How is this supposed to work in multiplayer with different player factions?
     - Could be solved by just using global credits after all, but still use the favor mechanic in the background for standing. Probably easier for the player to understand, too.

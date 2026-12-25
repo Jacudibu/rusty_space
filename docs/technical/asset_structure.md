@@ -1,3 +1,7 @@
+💡 **Idea**
+
+✅ **Implemented:** Every item, recipe, module and so on has its own file in [assets/data](../../assets/data), and the name of that file is its id. There aren't any AssetPacks yet.
+
 All game assets are stored in `/assets`, and further grouped into `AssetPacks` by their respective subfolders. All base game content is kept within the `base` AssetPack. Overall, our folder structure will look like this:
 
 ```

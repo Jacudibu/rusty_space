@@ -1,0 +1,58 @@
+# Factions
+Players control an entire faction, not just a single ship. In multiplayer, they can either share one or have one each (see [networking](../technical/networking.md)).
+
+## What can a Faction do?
+Everything players do to the universe is a [`PlayerCommand`](../../crates/player_commands/README.md).
+
+✅ **Implemented**
+- **Send ships somewhere** with a right click. Their waypoints can be dragged around, or removed with another right click.
+- **Cancel tasks** and **destroy ships** in the window of the ship.
+- **Build stations:** V opens the station planner. More modules can be added in the window of the station.
+
+🛠️ **Planned**
+- **Order ships** ([#14](https://github.com/Jacudibu/rusty_space/issues/14)): Shipyards already know how to build them, but there's no way to order one.
+- **Give ships a job** ([#26](https://github.com/Jacudibu/rusty_space/issues/26)): Ships already know how to trade, mine, harvest gas and construct stations on their own. But nobody is able to choose, and every new ship becomes a trader. Even if it's a miner.
+- **Send ships to a target** ([#26](https://github.com/Jacudibu/rusty_space/issues/26)): There are commands to mine an asteroid, harvest gas, dock, exchange goods or help at a construction site. They just don't have any buttons yet.
+- **[Claim sectors](sector_claiming.md#generators)**
+- **[Open gates](map.md#gates)**
+
+💡 **Idea**
+- **Decide what a station buys and sells** ([#33](https://github.com/Jacudibu/rusty_space/issues/33)): For now, that only depends on its modules.
+- **[Design ships](ship_configuration.md)**
+- **Fight** ([#29](https://github.com/Jacudibu/rusty_space/issues/29))
+- **Fly in formation** ([#37](https://github.com/Jacudibu/rusty_space/issues/37))
+
+## AI Factions
+🛠️ **Planned** ([#32](https://github.com/Jacudibu/rusty_space/issues/32))
+
+AI factions are able to do pretty much everything players can do, and vice versa. Under the hood, it's the same functionality, and both of them use the same commands. The only difference is whether an AI made a decision, or somebody clicked on something.
+
+✅ **Implemented:** Commands already know which faction they belong to, and nobody is able to command the ships and stations of somebody else. What's missing is an AI that sends them.
+
+💡 **Idea:** They are on equal terms with players, and not as all-powerful as in [AI War](market_analysis/ai_war.md).
+
+## Automation
+🛠️ **Planned**
+
+It's super important that players can automate things to some degree, otherwise they'd get tedious quickly.
+
+✅ **Implemented:** Ships look for the next trade, asteroid, gas giant or construction site on their own. Stations figure out what they have to buy, and what they can sell.
+
+💡 **Ideas**
+- Stations order the ships they need on their own.
+- The AI of a faction is made out of many small pieces, and players can switch on whichever ones they like. As the game is the [user interface of a colony](artistic_vision.md#the-user-interface-of-a-colony), these could be programs that get installed on it.
+
+## Meeting other Factions
+💡 **Idea**
+
+- When a [gate](map.md#gates) opens, another faction might suddenly show up. That could either be a crisis that players have to overcome, or a new trading partner.
+- Factions want to keep hostile units outside their sectors. Some might already get angry if somebody claims a sector right next to them (see [sector ownership](map.md#sector-ownership)).
+- [Favor](currency_favor.md) is a way to measure how much factions like each other.
+- We might need an evil faction later on, one that just attacks everybody. In X, it's the main resource sink. We already have two candidates: [space bugs](../notes.md#station-balancing) and an [AI with its own zerg swarm](workforce_and_crew/races.md#ai-zerg). The latter could be an interface like ours that lost its colony, but still tries to grow and prosper.
+
+## Open Questions
+- What can be automated, and what's always up to the player?
+- What does a right click do when there's something underneath the mouse?
+- What do AI factions want, besides expanding and building ships?
+- Can factions be wiped out, including those of players?
+- Can players from different factions fight each other?

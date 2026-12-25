@@ -1,6 +1,11 @@
+💡 **Idea**
+
 Collecting ideas on how to improve things further down the line here.
 
 # Sectors
+
+✅ **Implemented:** Sectors know which ships are inside, and ships don't belong to any sector whilst they are inside a gate. But all
+ships are still updated at once.
 
 Sectors store an array of EntityIDs of ships inside them. Instead of updating all ships at once, we'll only process a
 bunch of sectors per frame. Ships will be removed from a sector as soon as they enter the gate.
@@ -26,7 +31,7 @@ Some ideas:
 - Stations themselves become more expensive the more there already are in the system. Could explain that away with
   requiring some hard-to-craft devices to withstand weird space magic effects which gets harder the more there already
   are in the vicinity or so.
-- There's a minimum distance between stations, probably twice its size or so.
+- ✅ **Implemented:** There's a minimum distance between stations, probably twice its size or so.
 - Building Stations in systems with Solar Systems require expensive radiation shielding and cannot be placed within vicinity to the orbit paths of planets... and only at a distance to the sun which would avoid component malfunction.
 - Building Stations in systems with Asteroids require expensive protective plating.
 - Ores can be compressed at stations and then be moved more efficiently to different sectors -> if someone builds a station in an asteroid field, it'd probably be this or a refinery. Thus, make compressed ore easier to transport than refined metals.

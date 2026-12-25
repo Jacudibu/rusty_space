@@ -1,11 +1,16 @@
 # Associated Structs
 ## ShipBehavior
+✅ **Implemented**
+
 They assign new TaskGroups to ship whenever they are idle. Basically a finite state machine.
 Added to ship entities as `ShipBehavior<BehaviorData>`.
 A ship may only have one active behavior at once.
-Two special cases would be `ShipBehavior<FleetControlled>` and `ShipBehavior<StationControlled>` for ships which don't act autonomously: here the tasks will be created by the fleet or station controller in order to better coordinate actions. 
+
+💡 **Idea:** Two special cases would be `ShipBehavior<FleetControlled>` and `ShipBehavior<StationControlled>` for ships which don't act autonomously: here the tasks will be created by the fleet or station controller in order to better coordinate actions. 
 
 ## TaskQueue
+✅ **Implemented**, but with single tasks instead of TaskGroups.
+
 A queue of TaskGroups.
 Added to ship entities as `TaskQueue` Component.
 Contains an active `Option<TaskGroup>` and a `VecDequeue<TaskGroup>` to add more.
@@ -16,6 +21,10 @@ Notifies TaskGroups inside them in case of changes to the planned schedule, so t
 - `queue` : `VecDequeue<TaskGroup>` 
 
 ## TaskGroup (New!)
+💡 **Idea** ([#4](https://github.com/Jacudibu/rusty_space/issues/4))
+
+✅ **Implemented:** Some of this already works without any groups. Every task has a unique ID, ships make a new plan if their target leaves the sector, and players can drag positions around on the map, or remove them.
+
 A collection of tasks necessary to achieve a specific goal. 
 These are visible (and editable) in the GUI. (and maybe editable through gizmos at the target position when a ship is selected)
 Populated with a `Vec<Task>` once they are created, which gets updated when necessary.
@@ -36,15 +45,21 @@ Re-Evaluation requires the current ship position or the position where the ship 
 When a ship is selected, we might want to visualize each TaskGroup as tiny, interactable gizmos; e.g. the MoveTo TaskGroup could have a drag+droppable endpoint. This would require an entity.
 
 ## Task
+✅ **Implemented**
+
 An individual unit of work. The current task is added to ships entities as `ShipTask<TaskData>` and run in parallel with `par_iter_mut`.
-These aren't visible to the user (besides the current task as an icon), but are used to render the preview gizmo lines on selected ships.
+These aren't visible to the user (besides the current task as an icon), but are used to render the preview gizmo lines on selected ships. As long as there aren't any TaskGroups, players get to see all of them.
 
 Struct Members vary depending on the Task.
 
 ## TaskKind
+✅ **Implemented**
+
 Enum containing variants (containing data) for all tasks, used anywhere where we don't want to handle generics.
 
 # Commands, Events & Task Lifecycle
+✅ **Implemented**
+
 Commands are sent when somebody wants something, events are sent once something has happened.
 
 - `InsertTaskIntoQueueCommand`
@@ -52,10 +67,8 @@ Task Creation **always** happens through these.
 They make sure the TaskQueues are filled properly, and affected entities are informed about incoming ships (when applicable).
 Commands are executed in the order in which they've been sent, no matter which task they ask for.
 
-- `CancelActiveTaskCommand`
-Sent when a running Task should be aborted.
-- `CancelQueuedTaskCommand`
-Sent when a task that's queued up should be cancelled.
+- `CancelTaskCommand`
+Sent when a Task should be cancelled, no matter whether it's already running or still queued up. Everything after it is cancelled as well.
 
 - `TaskStartedEvent<TaskData>`
 A task has been started.
@@ -65,4 +78,4 @@ A task has been completed.
 A task has been cancelled. Its `state` tells whether that happened **inside the Queue** or whilst it was **active**. 
 Active tasks are also cancelled when another task with a higher priority was added to the front of the queue, such as fleeing from attackers. They are going to be resumed later on.
 
-Active Tasks are added to ship Entities through a `TaskComponent<TaskData>`. There's an individual system to update the ships for each task, usually utilizing `par_iter_mut` in some way.
+Active Tasks are added to ship Entities through a `ShipTask<TaskData>`. There's an individual system to update the ships for each task, usually utilizing `par_iter_mut` in some way.

@@ -1,0 +1,88 @@
+# What's this Game going to be?
+
+Rusty Space is an economy-heavy RTS and a sandbox at the same time. It plays the role of the user interface of a space colony: There are just icons and lines on your screen, but somewhere out there, real ships are doing whatever you've told them to.
+
+Your colony wants to grow and prosper. Every sector you claim costs something for as long as you own it, so the bigger you get, the more you need. And sooner or later, somebody else is going to need the same things.
+
+The main inspiration is X4, or rather its map screen.
+
+## How far are we?
+Some things in these docs are already part of the game, others are going to be, and a lot of them would just be nice to have. These marks tell which is which:
+
+| Mark | Meaning |
+|---|---|
+| ✅ **Implemented** | It's part of the game, and works as described. |
+| 🛠️ **Planned** | It's decided, and we want to work on it soon. |
+| 💡 **Idea** | Nothing is decided yet. It might change completely, or never happen at all. |
+
+- A mark at the top of a page counts for the entire page, and a mark below a heading for that section. Whatever has its own mark in there is an exception.
+- Open questions and comparisons with other games don't have any marks.
+- Whoever implements something changes its mark in the same pull request.
+
+## Goal
+🛠️ **Planned**
+
+Grow and prosper. Nobody wins, it just goes on. [Running costs](design/running_costs.md) make that a challenge, and lead to conflict.
+
+## Start
+🛠️ **Planned**
+
+The rules are always the same. What kind of game it's going to be only depends on the spawn settings of the universe:
+
+- **Tiny pockets of space:** Every faction starts in its own little corner of an otherwise empty map.
+- **Small fish, huge universe:** Everything has already been developed by others, and players start with a single ship and some money. That needs [AI factions](design/factions.md#ai-factions) first.
+
+So far, every game starts in the same small test universe. We still need [random maps](https://github.com/Jacudibu/rusty_space/issues/16).
+
+## What's already there?
+✅ **Implemented**
+
+- Ships that trade, mine, harvest gas and construct stations on their own, or fly wherever players send them
+- Stations with production, storage, docking bays and shipyards. Players can place new ones, and expand them
+- Sectors with asteroids, stars, planets and gas giants, all of them connected by gates
+- Saving and loading
+
+## What's next?
+🛠️ **Planned**, but the order isn't decided yet:
+
+- Things players aren't able to do yet, such as [ordering ships and giving them a job](design/factions.md#what-can-a-faction-do)
+- [Claiming sectors](design/sector_claiming.md#generators) with generators that need goods all the time
+- [Gates](design/map.md#gates) that need to be opened first, and can't be closed again
+- A proper [start](#start) instead of the test universe
+- [Co-op](technical/networking.md)
+- [AI factions](design/factions.md#ai-factions) that use the same commands as players
+
+💡 **Idea:** Do it in this order. A building game works without any opponents, co-op makes it more fun, and an AI needs everything players are able to do anyway. The very first version could even go without money and combat: open a gate, claim the sector behind it, keep its generator running, and use whatever is in there to open the next one.
+
+## Open Questions
+Please ask before implementing something that depends on one of these. Most pages have a couple more of them.
+
+- What gets built first?
+- What does a trading partner pay with if there's no [money](design/currency_favor.md)?
+- What can be [automated](design/factions.md#automation), and what's always up to the player?
+- Who is this game for? The page about our [target audience](design/target_audience.md) is still empty.
+
+## Pages
+
+### The Game
+- [Factions](design/factions.md): What players and AI factions can do, automation, and what happens if they meet
+- [Map](design/map.md): Sectors, gates, and the lore behind them
+- [Claiming Sectors](design/sector_claiming.md)
+- [Running Costs](design/running_costs.md)
+- [Money and Favor](design/currency_favor.md)
+- [Items and Progression](design/items_and_progression.md): From flying scrap to fancy modules
+- Raw Resources: [Asteroids](design/raw_resources/asteroids.md), [Gas Giants](design/raw_resources/gas_giants.md), [Planets](design/raw_resources/terrestrial_planets.md)
+- [Ship Configuration](design/ship_configuration.md): Hulls, weapons and modules
+- [Workforce and Crews](design/workforce_and_crew/overview.md), [Races](design/workforce_and_crew/races.md)
+- [Artistic Vision](design/artistic_vision.md): What all of this looks like
+- [Target Audience](design/target_audience.md)
+- [Notes](notes.md): Everything that doesn't have its own page yet
+
+### Behind the Scenes
+- [Tasks](design/task_system.md): How ships know what to do
+- [Inventories](inventory_requirements.md)
+- [Networking](technical/networking.md): Multiplayer, and why the same save always has to lead to the same universe
+- [Asset Structure](technical/asset_structure.md): Where items, recipes and mods live
+
+### Other Games
+What we like about them, and what we'd like to do differently: [X4](design/market_analysis/x4.md), [EVE Online](design/market_analysis/eve_online.md), [AI War](design/market_analysis/ai_war.md), [Starsector](design/market_analysis/starsector.md), [Prosperous Universe](design/market_analysis/prosperous_universe.md), [Mindustry](design/market_analysis/mindustry.md)
