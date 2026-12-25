@@ -3,8 +3,8 @@
 mod asteroid_fading;
 mod faction_colors;
 mod highlighted_corners;
-mod interpolation;
 mod selection;
+mod simulation_transform;
 mod sprite_handles;
 mod sprites;
 mod svg;
@@ -13,7 +13,7 @@ pub mod z_layers;
 pub use sprite_handles::{SelectableSprite, SpriteHandles};
 pub use svg::SvgSettings;
 
-use bevy::app::{App, Plugin, Update};
+use bevy::app::{App, FixedLast, Plugin, Update};
 use bevy::asset::AssetApp;
 use bevy::prelude::{IntoScheduleConfigs, in_state};
 use common::states::SimulationState;
@@ -35,6 +35,11 @@ impl Plugin for GraphicsPlugin {
         app.insert_resource(sprites);
 
         app.add_systems(
+            FixedLast,
+            simulation_transform::update_simulation_transforms
+                .run_if(in_state(SimulationState::Running)),
+        );
+        app.add_systems(
             Update,
             (
                 (
@@ -50,7 +55,7 @@ impl Plugin for GraphicsPlugin {
                     (
                         asteroid_fading::fade_asteroids_in,
                         asteroid_fading::fade_asteroids_out,
-                        interpolation::interpolate_transforms,
+                        simulation_transform::interpolate_transforms,
                     )
                         .run_if(in_state(SimulationState::Running)),
                 ),

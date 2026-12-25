@@ -4,7 +4,6 @@ use crate::task_plan::TaskPlan;
 use crate::tasks::move_next_to;
 use crate::utility::task_result::TaskResult;
 use bevy::ecs::system::SystemParam;
-use bevy::math::Vec2;
 use bevy::prelude::{Entity, Query, Res, With};
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
@@ -12,8 +11,8 @@ use common::components::{ConstructionSite, Ship};
 use common::constants::BevyResult;
 use common::events::task_events::CancelledTaskState;
 use common::session_data::ShipConfigurationManifest;
-use common::simulation_transform::SimulationTransform;
 use common::types::entity_wrappers::ShipEntity;
+use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::Construct;
 
 #[derive(SystemParam)]
@@ -89,8 +88,8 @@ impl TaskLifecycle for Construct {
         vec![move_next_to(self.target), self.into()]
     }
 
-    fn target_position(&self, all_transforms: &Query<&SimulationTransform>) -> Option<Vec2> {
-        super::entity_position(all_transforms, self.target)
+    fn target_position(&self, positions: &Query<&SectorPosition>) -> Option<SectorPosition> {
+        positions.get(self.target.into()).ok().copied()
     }
 }
 

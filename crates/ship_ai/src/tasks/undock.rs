@@ -3,23 +3,23 @@ use crate::task_lifecycle::TaskLifecycle;
 use crate::tasks::dock_at_entity;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Commands, Entity, MessageWriter, Query, Res, Rot2, Time};
+use bevy::prelude::{Commands, Entity, MessageWriter, Query, Res, Time};
 use common::commands::SendSignalCommand;
 use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_queue::TaskQueue;
-use common::components::{DockingBay, Engine, IsDocked};
+use common::components::{DockingBay, Engine, IsDocked, Rotation, Sector, SimulationScale};
 use common::constants;
 use common::constants::BevyResult;
 use common::events::task_events::CancelledTaskState;
-use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::types::entity_wrappers::ShipEntity;
+use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::Undock;
 use std::f32::consts::FRAC_PI_2;
 
 fn run(
     task: &ShipTask<Undock>,
-    transform: &SimulationTransform,
+    position: &SectorPosition,
     scale: &mut SimulationScale,
     velocity: &mut ShipVelocity,
     engine: &Engine,
@@ -32,7 +32,7 @@ fn run(
         return TaskResult::Ongoing;
     };
 
-    let ratio = start_position.distance_squared(transform.translation)
+    let ratio = start_position.distance_squared(position.local_position)
         / constants::DOCKING_DISTANCE_TO_STATION_SQUARED;
     if ratio > 1.0 {
         scale.scale = 1.0;
@@ -48,7 +48,9 @@ pub struct StartParams<'w, 's> {
     commands: Commands<'w, 's>,
     task_queues: Query<'w, 's, &'static TaskQueue>,
     docking_bays: Query<'w, 's, &'static mut DockingBay>,
-    all_transforms: Query<'w, 's, &'static mut SimulationTransform>,
+    sectors: Query<'w, 's, &'static Sector>,
+    all_positions: Query<'w, 's, &'static mut SectorPosition>,
+    rotations: Query<'w, 's, &'static mut Rotation>,
 }
 
 #[derive(SystemParam)]
@@ -61,7 +63,7 @@ pub struct UpdateParams<'w, 's> {
         (
             Entity,
             &'static ShipTask<Undock>,
-            &'static SimulationTransform,
+            &'static SectorPosition,
             &'static mut SimulationScale,
             &'static Engine,
             &'static mut ShipVelocity,
@@ -84,24 +86,27 @@ impl TaskLifecycle for Undock {
     fn on_started(ship: ShipEntity, task: &mut Self, params: &mut StartParams) -> BevyResult {
         let task_queue = params.task_queues.get(ship.into())?;
 
-        let origin = match params.all_transforms.get(task.from.into()) {
-            Ok(transform) => transform.translation,
-            // Whatever we were docked at doesn't exist anymore, but that shouldn't stop us from leaving
-            Err(_) => params.all_transforms.get(ship.into())?.translation,
-        };
+        // Whatever we were docked at might not exist anymore, but that shouldn't stop us from leaving
+        let origin = params
+            .all_positions
+            .get(task.from.into())
+            .or_else(|_| params.all_positions.get(ship.into()))
+            .copied()?;
 
-        let all_transforms = params.all_transforms.as_readonly();
+        let all_positions = params.all_positions.as_readonly();
         let target_position = task_queue
             .queue
             .iter()
-            .find_map(|x| x.task_target_position(&all_transforms));
+            .find_map(|x| x.task_target_position(&all_positions))
+            .and_then(|x| x.relative_to(origin.sector, &params.sectors));
 
-        // Leave towards wherever we need to go next, or away from the center of the universe
-        let direction = target_position.map_or(origin, |x| x - origin);
-        let mut transform = params.all_transforms.get_mut(ship.into())?;
-        transform.translation = origin;
-        transform.rotation = Rot2::radians(direction.to_angle() - FRAC_PI_2);
-        task.start_position = Some(origin);
+        // Leave towards wherever we need to go next, or away from the center of the sector
+        let direction =
+            target_position.map_or(origin.local_position, |x| x - origin.local_position);
+        *params.all_positions.get_mut(ship.into())? = origin;
+        *params.rotations.get_mut(ship.into())? =
+            Rotation::from_radians(direction.to_angle() - FRAC_PI_2);
+        task.start_position = Some(origin.local_position);
 
         params.commands.entity(ship.into()).remove::<IsDocked>();
 
@@ -117,12 +122,12 @@ impl TaskLifecycle for Undock {
         let delta_seconds = params.time.delta_secs();
 
         params.ships.par_iter_mut().for_each(
-            |(entity, task, transform, mut scale, engine, mut velocity)| {
+            |(entity, task, position, mut scale, engine, mut velocity)| {
                 results.add(
                     entity,
                     run(
                         task,
-                        transform,
+                        position,
                         &mut scale,
                         &mut velocity,
                         engine,
@@ -162,8 +167,11 @@ mod test {
     use super::*;
     use crate::test_helpers::*;
     use bevy::prelude::{App, Vec2};
+    use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
     use common::types::entity_wrappers::TypedEntity;
+    use common::types::persistent_entity_id::PersistentFactionId;
     use common::types::ship_tasks::{DockAtEntity, RequestAccessGoal};
+    use persistence::data::ShipBehaviorSaveData;
     use rstest::rstest;
 
     fn undock_from(station: Entity) -> Undock {
@@ -171,10 +179,6 @@ mod test {
             from: TypedEntity::Station(station.into()),
             start_position: None,
         }
-    }
-
-    fn position(app: &App, entity: Entity) -> Vec2 {
-        get::<SimulationTransform>(app, entity).translation
     }
 
     #[rstest]
@@ -187,17 +191,18 @@ mod test {
         let (mut app, station, [ship]) = create_app_with_station();
         dock(&mut app, ship, station);
 
-        let station_position = position(&app, station);
-        let sector = sector_of(&app, ship);
-        let mut next_task = move_to(&app, sector, Vec2::ZERO);
-        next_task.global_position = station_position + offset;
+        let station_position = position_of(&app, station);
+        let next_task = move_to(
+            station_position.sector.into(),
+            station_position.local_position + offset,
+        );
         let tasks = [undock_from(station).into(), next_task.into()];
         execute(&mut app, ship, tasks);
 
         assert!(app.world().get::<IsDocked>(ship).is_none());
         assert!(get::<DockingBay>(&app, station).docked().is_empty());
         assert_eq!(
-            Some(station_position),
+            Some(station_position.local_position),
             active::<Undock>(&app, ship).unwrap().start_position
         );
         assert_eq!(0.0, distance(&app, ship, station_position));
@@ -205,8 +210,37 @@ mod test {
         run_until(&mut app, 1000, "the ship to undock", |app| {
             !is_executing::<Undock>(app, ship)
         });
-        let direction = (position(&app, ship) - station_position).normalize();
+        let direction =
+            (position_of(&app, ship).local_position - station_position.local_position).normalize();
         assert!(direction.distance(offset.normalize()) < 0.05);
+    }
+
+    #[test]
+    fn ships_leave_away_from_the_center_of_the_sector_if_there_is_no_next_target() {
+        let mut universe = create_test_app();
+        universe.sectors.add(RIGHT_SECTOR);
+        let faction = PersistentFactionId::next();
+        universe
+            .stations
+            .add(right(0.0, 200.0), "Station", faction)
+            .with_basic_modules();
+        universe.ships.add(
+            MOCK_TRANSPORT_SHIP_CONFIG_ID,
+            right(0.0, 0.0),
+            0.0,
+            "Ship",
+            ShipBehaviorSaveData::HoldPosition,
+            faction,
+        );
+        let mut app = universe.build();
+        let station = find_by_name(&mut app, "Station");
+        let ship = find_by_name(&mut app, "Ship");
+        dock(&mut app, ship, station);
+
+        execute(&mut app, ship, [undock_from(station).into(), wait(ship)]);
+
+        let direction = get::<Rotation>(&app, ship).forward();
+        assert!(direction.distance(Vec2::Y) < 0.001, "{direction:?}");
     }
 
     #[test]
@@ -219,7 +253,7 @@ mod test {
         let mut previous_scale = scale(&app);
         assert_eq!(0.0, previous_scale);
 
-        let station_position = position(&app, station);
+        let station_position = position_of(&app, station);
         run_while_executing::<Undock>(&mut app, ship, |app| {
             assert!(scale(app) >= previous_scale);
             previous_scale = scale(app);
@@ -276,7 +310,7 @@ mod test {
     fn ships_are_able_to_leave_destroyed_stations() {
         let (mut app, station, [ship]) = create_app_with_station();
         dock(&mut app, ship, station);
-        let last_position = position(&app, ship);
+        let last_position = position_of(&app, ship);
         app.world_mut().entity_mut(station).despawn();
 
         execute(&mut app, ship, [undock_from(station).into(), wait(ship)]);
@@ -306,7 +340,7 @@ mod test {
         dock(&mut app, ship, station);
 
         let sector = sector_of(&app, ship);
-        let task = move_to(&app, sector, Vec2::ZERO);
+        let task = move_to(sector, Vec2::ZERO);
         assert_eq!(
             vec!["RequestAccess", "Undock", "MoveToPosition"],
             plan(&mut app, ship, task)

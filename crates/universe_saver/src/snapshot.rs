@@ -1,6 +1,5 @@
 use bevy::color::ColorToComponents;
 use bevy::ecs::system::SystemParam;
-use bevy::math::Vec2;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::{Color, Entity, EntityRef, Has, Name, Query, Res, With, World};
 use common::components::celestials::{Celestial, GasGiant, Star};
@@ -13,13 +12,12 @@ use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    AnyInSector, Asteroid, AutomaticTradeOrders, ConstantOrbit, ConstructionSite, DockingBay,
-    Faction, Gate, GateConnection, InSector, IsDocked, LocalPlayerFaction, Owner, Player,
-    RespawningAsteroidData, Sector, SectorContents, SectorWithAsteroids, SectorWithCelestials,
-    Ship, Station, StationExtensions,
+    Asteroid, AutomaticTradeOrders, ConstantOrbit, ConstructionSite, DockingBay, Faction, Gate,
+    GateConnection, IsDocked, LocalPlayerFaction, Owner, Player, RespawningAsteroidData, Rotation,
+    Sector, SectorContents, SectorWithAsteroids, SectorWithCelestials, Ship, SimulationScale,
+    Station, StationExtensions,
 };
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
-use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::types::auto_mine_state::AutoMineState;
 use common::types::entity_id_map::AllEntityIdMaps;
 use common::types::entity_wrappers::{
@@ -31,6 +29,7 @@ use common::types::persistent_entity_id::{
     ComponentWithPersistentId, NextPersistentIds, PersistentAsteroidId, PersistentEntityId,
     PersistentGateId, PersistentShipId,
 };
+use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::{
     AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior, AutoTradeBehavior,
     HoldPositionBehavior,
@@ -104,52 +103,39 @@ impl<'a, 'w> Targets<'a, 'w> {
     }
 }
 
-/// Resolves positions relative to the sector something is in.
+/// Turns positions into something that can be saved.
 #[derive(SystemParam)]
 struct Positions<'w, 's> {
     sectors: Query<'w, 's, &'static Sector>,
-    #[allow(clippy::type_complexity)]
-    entities: Query<
-        'w,
-        's,
-        (
-            &'static SimulationTransform,
-            Option<&'static ConstantOrbit>,
-            AnyInSector,
-        ),
-    >,
+    entities: Query<'w, 's, (&'static SectorPosition, Option<&'static ConstantOrbit>)>,
 }
 
 impl Positions<'_, '_> {
     fn get(&self, entity: impl Into<Entity>) -> LocalHexPosition {
-        let (transform, orbit, in_sector) = self
+        let (position, orbit) = self
             .entities
             .get(entity.into())
-            .expect("Everything should be inside a sector");
+            .expect("Everything should have a position");
 
         match orbit {
-            // The transform is only an approximation of this.
+            // The position is only an approximation of this.
             Some(orbit) => LocalHexPosition::new(
-                self.coordinate(in_sector.sector()),
+                self.coordinate(position.sector),
                 orbit.polar_coordinates.to_cartesian(),
             ),
-            None => self.relative_to(in_sector.sector(), transform.translation),
+            None => self.convert(position),
         }
     }
 
-    fn relative_to(&self, sector: SectorEntity, global_position: Vec2) -> LocalHexPosition {
-        let sector = self.sector(sector);
-        LocalHexPosition::new(sector.coordinate, global_position - sector.world_pos)
+    fn convert(&self, position: &SectorPosition) -> LocalHexPosition {
+        LocalHexPosition::new(self.coordinate(position.sector), position.local_position)
     }
 
     fn coordinate(&self, sector: SectorEntity) -> Hex {
-        self.sector(sector).coordinate
-    }
-
-    fn sector(&self, sector: SectorEntity) -> &Sector {
         self.sectors
             .get(sector.into())
             .expect("Sectors should never disappear")
+            .coordinate
     }
 }
 
@@ -222,7 +208,8 @@ struct SectorParams<'w, 's> {
         's,
         (
             &'static Asteroid,
-            &'static SimulationTransform,
+            &'static SectorPosition,
+            &'static Rotation,
             &'static ConstantVelocity,
         ),
     >,
@@ -275,18 +262,20 @@ impl SectorParams<'_, '_> {
             .into_iter()
             .flat_map(|x| x.iter())
             .filter_map(|x| self.asteroids.get(x.into()).ok())
-            .map(|(asteroid, transform, velocity)| AsteroidSaveData {
-                id: asteroid.id(),
-                manifest_id: asteroid.manifest_id(),
-                ore_item_id: asteroid.ore_item_id,
-                ore_current: asteroid.ore_remaining,
-                ore_max: asteroid.ore_max,
-                position: transform.translation,
-                rotation: transform.rotation.as_radians(),
-                velocity: velocity.velocity(),
-                angular_velocity: velocity.sprite_rotation(),
-                lifetime: asteroid.despawn_timestamp,
-            })
+            .map(
+                |(asteroid, position, rotation, velocity)| AsteroidSaveData {
+                    id: asteroid.id(),
+                    manifest_id: asteroid.manifest_id(),
+                    ore_item_id: asteroid.ore_item_id,
+                    ore_current: asteroid.ore_remaining,
+                    ore_max: asteroid.ore_max,
+                    position: position.local_position,
+                    rotation: rotation.as_radians(),
+                    velocity: velocity.velocity(),
+                    angular_velocity: velocity.sprite_rotation(),
+                    lifetime: asteroid.despawn_timestamp,
+                },
+            )
             .collect();
         live_asteroids.sort_by_key(|x| x.id);
 
@@ -625,25 +614,20 @@ fn collect_ship(
     targets: &Targets,
 ) -> Option<ShipSaveData> {
     let ship = entity.get::<Ship>()?;
-    let transform = entity.get::<SimulationTransform>()?;
+    let position = entity.get::<SectorPosition>()?;
     let velocity = entity.get::<ShipVelocity>()?;
     let (behavior, next_idle_update) = collect_behavior(entity)?;
 
     let active_task = TaskKind::from_active_task_of(entity);
-    let sector = match (&active_task, entity.get::<InSector<Ship>>()) {
-        (_, Some(in_sector)) => in_sector.sector(),
-        (Some(TaskKind::UseGate { data }), None) => data.exit_sector,
-        (_, None) => return None,
-    };
 
     Some(ShipSaveData {
         id: ship.id(),
         config_id: ship.config_id(),
         owner: entity.get::<Owner>()?.faction_id,
         name: entity.get::<Name>()?.to_string(),
-        position: positions.relative_to(sector, transform.translation),
+        position: positions.convert(position),
         forward_velocity: velocity.forward,
-        rotation: transform.rotation.as_radians(),
+        rotation: entity.get::<Rotation>()?.as_radians(),
         angular_velocity: velocity.angular,
         scale: entity.get::<SimulationScale>()?.scale,
         behavior,
@@ -729,10 +713,7 @@ fn collect_task(task: &TaskKind, positions: &Positions, targets: &Targets) -> Ta
             desired_distance_to_target: data.desired_distance_to_target,
         },
         TaskKind::MoveToPosition { data } => TaskSaveData::MoveToPosition {
-            position: LocalHexPosition::new(
-                positions.coordinate(data.sector_position.sector),
-                data.sector_position.local_position,
-            ),
+            position: positions.convert(&data.sector_position),
         },
         TaskKind::MoveToSector { data } => TaskSaveData::MoveToSector {
             sector: positions.coordinate(data.sector),

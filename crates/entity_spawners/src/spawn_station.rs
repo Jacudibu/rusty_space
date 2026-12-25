@@ -5,11 +5,10 @@ use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::{
     AutomaticTradeOrders, ConstantOrbit, ConstructionSite, ConstructionSiteStatus, DockingBay,
-    InSector, Owner, Sector, SectorWithCelestials, SelectableEntity, Station, StationExtensions,
+    InSector, Owner, SectorWithCelestials, SelectableEntity, SimulationScale, Station,
+    StationExtensions,
 };
 use common::constants;
-use common::simulation_transform::SimulationScale;
-use common::simulation_transform::SimulationTransform;
 use common::stock_planner::StockPlanner;
 use common::types::celestial_mass::CelestialMass;
 use common::types::entity_id_map::{ConstructionSiteIdMap, StationIdMap};
@@ -208,16 +207,14 @@ pub fn create_buy_orders_for_remaining_materials(
 #[allow(clippy::too_many_arguments)] // It's hopeless... :')
 pub fn spawn_station(
     commands: &mut Commands,
-    sector_query: &Query<(&Sector, Option<&SectorWithCelestials>)>,
+    sectors: &Query<&SectorWithCelestials>,
     station_id_map: &mut StationIdMap,
     construction_site_id_map: &mut ConstructionSiteIdMap,
     stock_planner: &StockPlanner,
     modules: &ConstructableModules,
     data: StationSpawnData,
 ) -> StationEntity {
-    let (sector, sector_with_celestials) = sector_query
-        .get(data.sector_position.sector.into())
-        .unwrap();
+    let sector_with_celestials = sectors.get(data.sector_position.sector.into()).ok();
 
     let has_manual_trades = data.manual_trades.is_some();
     let stock_plan = data.manual_trades.unwrap_or_else(|| {
@@ -228,9 +225,7 @@ pub fn spawn_station(
         .spawn((
             Name::new(data.name.clone()),
             SelectableEntity::Station,
-            SimulationTransform::from_translation(
-                data.sector_position.local_position + sector.world_pos,
-            ),
+            data.sector_position,
             SimulationScale::default(),
             Owner {
                 faction_id: data.owner,
@@ -243,7 +238,6 @@ pub fn spawn_station(
         spawn_construction_site(
             commands,
             construction_site_id_map,
-            sector,
             &data.name,
             data.sector_position,
             entity.into(),
@@ -310,7 +304,6 @@ pub fn spawn_station(
 pub fn spawn_construction_site(
     commands: &mut Commands,
     construction_site_id_map: &mut ConstructionSiteIdMap,
-    sector: &Sector,
     station_name: &str,
     sector_position: SectorPosition,
     station_entity: StationEntity,
@@ -334,9 +327,7 @@ pub fn spawn_construction_site(
             Name::new(station_name.to_string() + " (Construction Site)"),
             construction_site,
             InSector::<ConstructionSite>::new(sector_position.sector),
-            SimulationTransform::from_translation(
-                sector_position.local_position + sector.world_pos,
-            ),
+            sector_position,
             SimulationScale::default(),
             Inventory::new(u32::MAX),
             data.buys,

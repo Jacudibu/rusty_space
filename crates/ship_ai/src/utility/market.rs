@@ -2,9 +2,9 @@ use crate::utility::trade_plan::{Income, SalePlan, TradePlan};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::Entity;
 use common::types::entity_wrappers::TypedEntity;
+use common::types::sector_position::SectorPosition;
 use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
 use game_data::{ItemId, ItemManifest};
-use pathfinding::Location;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
@@ -30,7 +30,7 @@ struct ItemOffers {
 #[derive(Copy, Clone)]
 struct Offer {
     entity: Entity,
-    location: Location,
+    position: SectorPosition,
     price: u32,
     /// Always greater than 0.
     amount: u32,
@@ -41,7 +41,7 @@ impl Market {
     pub fn update(
         &mut self,
         entity: Entity,
-        location: Location,
+        position: SectorPosition,
         inventory: &Inventory,
         buy_orders: Option<&BuyOrders>,
         sell_orders: Option<&SellOrders>,
@@ -69,7 +69,7 @@ impl Market {
                 &mut offers.buyers,
                 Offer {
                     entity,
-                    location,
+                    position,
                     price: order.price,
                     amount,
                 },
@@ -88,7 +88,7 @@ impl Market {
                 &mut offers.sellers,
                 Offer {
                     entity,
-                    location,
+                    position,
                     price: order.price,
                     amount: order.amount,
                 },
@@ -102,10 +102,10 @@ impl Market {
     #[must_use]
     pub fn find_best_trade_run(
         &self,
-        location: Location,
+        position: SectorPosition,
         inventory: &Inventory,
         item_manifest: &ItemManifest,
-        mut distance: impl FnMut(Location, Location) -> Option<u32>,
+        mut distance: impl FnMut(SectorPosition, SectorPosition) -> Option<u32>,
     ) -> Option<TradePlan> {
         let mut best_plan: Option<TradePlan> = None;
 
@@ -113,7 +113,7 @@ impl Market {
             let space = inventory.remaining_space_for(item_id, item_manifest);
             let min_income = best_plan.as_ref().map_or(Income::NONE, |x| x.income);
             let plan =
-                offers.find_best_trade_run(*item_id, location, space, min_income, &mut distance);
+                offers.find_best_trade_run(*item_id, position, space, min_income, &mut distance);
             if plan.is_some() {
                 best_plan = plan;
             }
@@ -127,9 +127,9 @@ impl Market {
     pub fn find_best_sale(
         &self,
         ship: Entity,
-        location: Location,
+        position: SectorPosition,
         inventory: &Inventory,
-        mut distance: impl FnMut(Location, Location) -> Option<u32>,
+        mut distance: impl FnMut(SectorPosition, SectorPosition) -> Option<u32>,
     ) -> Option<SalePlan> {
         let mut best_plan: Option<SalePlan> = None;
 
@@ -139,7 +139,7 @@ impl Market {
             let plan = offers.find_best_sale(
                 *item_id,
                 ship,
-                location,
+                position,
                 available,
                 min_income,
                 &mut distance,
@@ -167,10 +167,10 @@ impl ItemOffers {
     fn find_best_trade_run(
         &self,
         item_id: ItemId,
-        location: Location,
+        position: SectorPosition,
         space: u32,
         min_income: Income,
-        distance: &mut impl FnMut(Location, Location) -> Option<u32>,
+        distance: &mut impl FnMut(SectorPosition, SectorPosition) -> Option<u32>,
     ) -> Option<TradePlan> {
         const STOPS: u32 = 2;
         let calculate_income = |buyer: &Offer, seller: &Offer, amount: u32, distance: u32| {
@@ -186,7 +186,7 @@ impl ItemOffers {
             if !calculate_income(highest_bidder, seller, space, 0).is_better_than(&best_income) {
                 break;
             }
-            let Some(distance_to_seller) = distance(location, seller.location) else {
+            let Some(distance_to_seller) = distance(position, seller.position) else {
                 continue;
             };
 
@@ -200,7 +200,7 @@ impl ItemOffers {
                 if buyer.entity == seller.entity {
                     continue;
                 }
-                let Some(distance_to_buyer) = distance(seller.location, buyer.location) else {
+                let Some(distance_to_buyer) = distance(seller.position, buyer.position) else {
                     continue;
                 };
 
@@ -231,10 +231,10 @@ impl ItemOffers {
         &self,
         item_id: ItemId,
         ship: Entity,
-        location: Location,
+        position: SectorPosition,
         available: u32,
         min_income: Income,
-        distance: &mut impl FnMut(Location, Location) -> Option<u32>,
+        distance: &mut impl FnMut(SectorPosition, SectorPosition) -> Option<u32>,
     ) -> Option<SalePlan> {
         const STOPS: u32 = 1;
         let calculate_income = |buyer: &Offer, amount: u32, distance: u32| {
@@ -251,7 +251,7 @@ impl ItemOffers {
             if buyer.entity == ship {
                 continue;
             }
-            let Some(distance) = distance(location, buyer.location) else {
+            let Some(distance) = distance(position, buyer.position) else {
                 continue;
             };
 
@@ -283,15 +283,12 @@ mod test {
     /// The price, the amount, and where they are.
     type Trader = (u32, u32, f32);
 
-    fn location(position: f32) -> Location {
-        Location {
-            sector: Entity::PLACEHOLDER.into(),
-            position: Vec2::new(position, 0.0),
-        }
+    fn position_at(x: f32) -> SectorPosition {
+        SectorPosition::new(Entity::PLACEHOLDER.into(), Vec2::new(x, 0.0))
     }
 
-    fn distance(from: Location, to: Location) -> Option<u32> {
-        Some(from.position.distance(to.position) as u32)
+    fn distance(from: SectorPosition, to: SectorPosition) -> Option<u32> {
+        Some(from.local_position.distance(to.local_position) as u32)
     }
 
     fn create_offers(buyers: &[Trader], sellers: &[Trader]) -> ItemOffers {
@@ -300,7 +297,7 @@ mod test {
             entity += 1;
             Offer {
                 entity: Entity::from_raw_u32(entity).unwrap(),
-                location: location(*position),
+                position: position_at(*position),
                 price: *price,
                 amount: *amount,
             }
@@ -322,7 +319,7 @@ mod test {
     fn find_best_trade_run(offers: &ItemOffers, space: u32) -> Option<TradePlan> {
         offers.find_best_trade_run(
             IRON_ORE_ITEM_ID,
-            location(0.0),
+            position_at(0.0),
             space,
             Income::NONE,
             &mut distance,
@@ -333,7 +330,7 @@ mod test {
         offers.find_best_sale(
             IRON_ORE_ITEM_ID,
             ship,
-            location(0.0),
+            position_at(0.0),
             available,
             Income::NONE,
             &mut distance,
@@ -396,12 +393,12 @@ mod test {
             &[(100, 10, 0.0), (900, 10, 1.0)],
             &[(50, 10, 0.0), (10, 10, 1.0)],
         );
-        let mut distance = |from: Location, to: Location| {
-            let is_reachable = |x: Location| x.position.x == 0.0;
+        let mut distance = |from: SectorPosition, to: SectorPosition| {
+            let is_reachable = |x: SectorPosition| x.local_position.x == 0.0;
             (is_reachable(from) && is_reachable(to)).then_some(0)
         };
 
-        let ship = location(0.0);
+        let ship = position_at(0.0);
         let run =
             offers.find_best_trade_run(IRON_ORE_ITEM_ID, ship, 10, Income::NONE, &mut distance);
         assert_eq!((100 - 50) * 10, run.unwrap().income.profit);
@@ -490,7 +487,7 @@ mod test {
             let context = format!("{space}: {buyers:?} {sellers:?}");
             let offers = create_offers(&buyers, &sellers);
 
-            let distance = |a: f32, b: f32| distance(location(a), location(b)).unwrap();
+            let distance = |a: f32, b: f32| distance(position_at(a), position_at(b)).unwrap();
             let expected = best_income(&mut buyers.iter().flat_map(|buyer| {
                 sellers.iter().map(move |seller| {
                     let amount = space.min(buyer.1).min(seller.1);

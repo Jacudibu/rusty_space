@@ -3,7 +3,6 @@ use common::components::task_kind::TaskKind;
 use common::types::entity_id_map::AllEntityIdMaps;
 use common::types::entity_wrappers::{SectorEntity, TypedEntity};
 use common::types::gate_traversal_state::GateTraversalState;
-use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::PersistentEntityId;
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::*;
@@ -17,7 +16,7 @@ use persistence::data::{
 ///
 /// Targets which don't exist (anymore) are replaced by something no query is able to find, just like all the other entities
 /// which have been destroyed whilst someone was still referencing them.
-pub fn create_task(task: TaskSaveData, ids: &AllEntityIdMaps, map_layout: &MapLayout) -> TaskKind {
+pub fn create_task(task: TaskSaveData, ids: &AllEntityIdMaps) -> TaskKind {
     match task {
         TaskSaveData::AwaitingSignal { from, goal } => AwaitingSignal {
             from: find_target(ids, from),
@@ -74,17 +73,13 @@ pub fn create_task(task: TaskSaveData, ids: &AllEntityIdMaps, map_layout: &MapLa
             desired_distance_to_target,
         }
         .into(),
-        TaskSaveData::MoveToPosition { position } => {
-            let sector_center = map_layout.hex_layout.hex_to_world_pos(position.sector);
-            MoveToPosition {
-                sector_position: SectorPosition {
-                    sector: find_sector(ids, &position.sector),
-                    local_position: position.local_position,
-                },
-                global_position: sector_center + position.local_position,
-            }
-            .into()
+        TaskSaveData::MoveToPosition { position } => MoveToPosition {
+            sector_position: SectorPosition::new(
+                find_sector(ids, &position.sector),
+                position.local_position,
+            ),
         }
+        .into(),
         TaskSaveData::MoveToSector { sector } => MoveToSector {
             sector: find_sector(ids, &sector),
         }

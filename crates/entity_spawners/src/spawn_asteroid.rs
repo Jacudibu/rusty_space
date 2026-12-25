@@ -1,12 +1,12 @@
 use bevy::math::Vec2;
-use bevy::prelude::{Commands, Name, Rot2};
+use bevy::prelude::{Commands, Name};
 use common::components::constant_velocity::ConstantVelocity;
-use common::components::{Asteroid, InSector, SelectableEntity};
+use common::components::{Asteroid, InSector, Rotation, SelectableEntity, SimulationScale};
 use common::simulation_time::SimulationTimestamp;
-use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::types::entity_id_map::AsteroidIdMap;
-use common::types::entity_wrappers::{AsteroidEntity, SectorEntity};
+use common::types::entity_wrappers::AsteroidEntity;
 use common::types::persistent_entity_id::PersistentAsteroidId;
+use common::types::sector_position::SectorPosition;
 use game_data::{AsteroidDataId, AsteroidManifest};
 use leafwing_manifest::manifest::Manifest;
 
@@ -17,8 +17,7 @@ pub fn spawn_asteroid(
     asteroid_id: PersistentAsteroidId,
     asteroid_data_id: AsteroidDataId,
     asteroid_manifest: &AsteroidManifest,
-    global_pos: Vec2,
-    sector: SectorEntity,
+    position: SectorPosition,
     velocity: Vec2,
     ore_current: u32,
     ore_max: u32,
@@ -42,10 +41,11 @@ pub fn spawn_asteroid(
             Name::new(manifest.name.clone()),
             SelectableEntity::Asteroid(asteroid_data_id),
             ConstantVelocity::new(velocity, angular_velocity),
-            SimulationTransform::new(global_pos, Rot2::radians(rotation)),
+            position,
+            Rotation::from_radians(rotation),
             SimulationScale::from(scale),
             asteroid,
-            InSector::<Asteroid>::new(sector),
+            InSector::<Asteroid>::new(position.sector),
         ))
         .id();
 

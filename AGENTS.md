@@ -53,10 +53,11 @@ Files in `docs/design` and `docs/technical/asset_structure.md` describe ideas, n
    - Use `bevy::math::ops` for functions like `sin` or `powf`. The ones of `f32` depend on the operating system, and clippy rejects them.
    - Random numbers need a seed that comes from the universe.
 4. An `Entity` is only valid in this process. Whatever is saved or sent uses persistent ids (`PersistentShipId` and so on). Whoever spawns or despawns something also updates its id map (`ShipIdMap` and so on).
-5. `SimulationTransform` is the real position, in global coordinates. `Transform` is only for drawing, and lags behind on purpose.
-6. `InSector<Ship>` tells where a ship is. Insert a new one to move it, Bevy keeps `SectorContents<Ship>` up to date. The same goes for stations, gates, asteroids and celestials.
-7. A ship isn't in any sector while it is inside a gate, so `InSector` can be missing.
-8. Simulation crates must not depend on `graphics`, `player_input` or `bevy_egui`.
+5. `SectorPosition` is the real position of everything: a sector, and the position relative to its center. `Rotation` is the direction it's facing. Don't calculate with global positions. To compare positions in different sectors, use `SectorPosition::relative_to`.
+6. `InSector<Ship>` only exists to find out who is inside a sector, Bevy keeps `SectorContents<Ship>` up to date. The same goes for stations, gates, asteroids and celestials. Whoever changes the sector of something has to change both components. Right now, gates are the only ones who do that.
+7. A ship isn't in any sector while it is inside a gate, so `InSector` is missing. Its `SectorPosition` is already relative to the sector it's going to.
+8. `SimulationTransform` and `Transform` are only for drawing. They belong to `graphics`, use global coordinates, and lag behind on purpose.
+9. Simulation crates must not depend on `graphics`, `player_input` or `bevy_egui`.
 
 ## Commands and events
 

@@ -7,7 +7,7 @@ use common::components::production_facility::{
 };
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard, ShipyardModule};
-use common::components::{Sector, SectorWithCelestials, StationExtensions};
+use common::components::{Sector, SectorWithCelestials, SimulationScale, StationExtensions};
 use common::session_data::ShipConfigurationManifest;
 use common::stock_planner::StockPlanner;
 use common::types::auto_mine_state::AutoMineState;
@@ -110,7 +110,7 @@ pub(crate) fn spawn_all_gates(
 #[derive(SystemParam)]
 pub(crate) struct SpawnAllStationsArgs<'w, 's> {
     commands: Commands<'w, 's>,
-    sectors: Query<'w, 's, (&'static Sector, Option<&'static SectorWithCelestials>)>,
+    sectors_with_celestials: Query<'w, 's, &'static SectorWithCelestials>,
     sector_id_map: Res<'w, SectorIdMap>,
     stock_planner: StockPlanner<'w>,
     constructable_modules: ConstructableModules<'w>,
@@ -208,7 +208,7 @@ pub(crate) fn spawn_all_stations(
 
     spawn_station(
         &mut args.commands,
-        &args.sectors,
+        &args.sectors_with_celestials,
         &mut args.station_id_map,
         &mut args.construction_site_id_map,
         &args.stock_planner,
@@ -220,7 +220,6 @@ pub(crate) fn spawn_all_stations(
 #[derive(SystemParam)]
 pub(crate) struct SpawnAllShipsArgs<'w, 's> {
     commands: Commands<'w, 's>,
-    sectors: Query<'w, 's, &'static Sector>,
     sector_id_map: Res<'w, SectorIdMap>,
     ship_configurations: Res<'w, ShipConfigurationManifest>,
 
@@ -255,9 +254,7 @@ pub(crate) fn spawn_all_ships(
             &mut args.commands,
             next.id,
             next.name,
-            &args.sectors,
-            args.sector_id_map.id_to_entity()[&next.position.sector],
-            next.position.local_position,
+            next.position.to_sector_position(&args.sector_id_map),
             next.rotation,
             ShipVelocity {
                 forward: next.forward_velocity,
@@ -270,12 +267,15 @@ pub(crate) fn spawn_all_ships(
             next.owner,
         );
 
+        args.commands
+            .entity(entity.into())
+            .insert(SimulationScale::from(next.scale));
+
         args.pending
             .inventories
             .push((next.id.into(), next.inventory));
         args.pending.ships.push(PendingShip {
             entity,
-            scale: next.scale,
             docked_at: next.docked_at,
             active_task: next.active_task,
             queued_tasks: next.queued_tasks,

@@ -9,10 +9,11 @@ use common::components::task_kind::TaskKind;
 use common::components::{Engine, GasHarvester};
 use common::types::auto_mine_state::AutoMineState;
 use common::types::entity_wrappers::CelestialEntity;
+use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::AutoHarvestBehavior;
 use common::types::ship_tasks::HarvestGas;
 use game_data::ItemId;
-use pathfinding::{Distances, Location};
+use pathfinding::Distances;
 
 pub fn handle_idle_ships(
     mut ships: IdleShips<AutoHarvestBehavior>,
@@ -38,9 +39,9 @@ pub fn handle_idle_ships(
 
         match ship.behavior.state {
             AutoMineState::Mining => {
-                let (Ok((harvester, engine)), Some(location)) = (
+                let (Ok((harvester, engine)), Some(position)) = (
                     equipment.get(ship.entity),
-                    broker.distances.location_of(ship.entity),
+                    broker.distances.position_of(ship.entity),
                 ) else {
                     continue;
                 };
@@ -53,7 +54,7 @@ pub fn handle_idle_ships(
                 let gas = ship.behavior.harvested_gas;
                 let harvesters = harvesters.get_or_insert_with(|| count_harvesters(&broker));
                 let Some(gas_giant) = find_gas_giant(
-                    location,
+                    position,
                     gas,
                     harvesting_cost,
                     &all_gas_giants,
@@ -93,7 +94,7 @@ fn count_harvesters(broker: &Broker) -> Assignments {
 /// `harvesting_cost` is the distance a ship could have travelled in the time it takes to fill up its inventory.
 #[must_use]
 fn find_gas_giant(
-    location: Location,
+    position: SectorPosition,
     gas: ItemId,
     harvesting_cost: u32,
     all_gas_giants: &Query<(Entity, &Celestial, &GasGiant, &InteractionQueue)>,
@@ -104,7 +105,7 @@ fn find_gas_giant(
         .iter()
         .filter(|(_, _, gas_giant, _)| gas_giant.resources.contains(&gas))
         .filter_map(|(entity, celestial, _, queue)| {
-            let distance = distances.between(location, distances.location_of(entity)?)?;
+            let distance = distances.between(position, distances.position_of(entity)?)?;
             let rounds_to_wait = harvesters.get(entity) / queue.maximum_interactions();
             let cost = distance.saturating_add(rounds_to_wait.saturating_mul(harvesting_cost));
             Some(((cost, celestial.id), entity))

@@ -1,9 +1,9 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Query, Vec2};
-use common::components::{Gate, InSector, Sector, SectorContents};
-use common::simulation_transform::SimulationTransform;
+use common::components::{Gate, Sector, SectorContents};
 use common::types::entity_wrappers::{GateEntity, SectorEntity};
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentGateId};
+use common::types::sector_position::SectorPosition;
 
 #[derive(Eq, PartialEq, Hash, Copy, Clone)]
 pub struct GatePair {
@@ -26,8 +26,7 @@ pub(crate) struct Connection {
 #[derive(SystemParam)]
 pub struct GateNetwork<'w, 's> {
     sectors: Query<'w, 's, (&'static Sector, Option<&'static SectorContents<Gate>>)>,
-    gates: Query<'w, 's, (&'static Gate, &'static InSector<Gate>)>,
-    positions: Query<'w, 's, &'static SimulationTransform>,
+    gates: Query<'w, 's, (&'static Gate, &'static SectorPosition)>,
 }
 
 impl GateNetwork<'_, '_> {
@@ -35,8 +34,10 @@ impl GateNetwork<'_, '_> {
         self.sectors.get(sector.into()).ok().map(|(x, _)| x)
     }
 
+    /// The local position of the gate within its sector.
     pub(crate) fn position(&self, gate: GateEntity) -> Option<Vec2> {
-        self.positions.get(gate.into()).ok().map(|x| x.translation)
+        let (_, position) = self.gates.get(gate.into()).ok()?;
+        Some(position.local_position)
     }
 
     /// Returns all gates inside the sector. There might be more than one which leads to the same neighbor.
@@ -51,14 +52,14 @@ impl GateNetwork<'_, '_> {
             .flat_map(|x| x.iter())
             .filter_map(|entity| {
                 let (gate, _) = self.gates.get(entity.into()).ok()?;
-                let (_, exit_sector) = self.gates.get(gate.exit().into()).ok()?;
+                let (_, exit_position) = self.gates.get(gate.exit().into()).ok()?;
                 Some(Connection {
                     id: gate.id(),
                     gate_pair: GatePair {
                         from: entity,
                         to: gate.exit(),
                     },
-                    exit_sector: exit_sector.sector(),
+                    exit_sector: exit_position.sector,
                 })
             })
     }

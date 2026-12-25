@@ -89,7 +89,7 @@ pub struct AsteroidSaveData {
     pub ore_item_id: ItemId,
     pub ore_current: u32,
     pub ore_max: u32,
-    /// The global position of this asteroid.
+    /// The local position within the sector.
     pub position: Vec2,
     /// In radians.
     pub rotation: f32,
@@ -379,7 +379,7 @@ pub enum TaskSaveData {
     },
     Undock {
         from: Option<PersistentEntityId>,
-        /// The global position from which the ship started.
+        /// The local position from which the ship started.
         start_position: Option<Vec2>,
     },
     UseGate {
@@ -401,7 +401,7 @@ pub enum RequestAccessGoalSaveData {
 pub enum GateTraversalSaveData {
     JustCreated,
     BlendingIntoMotion {
-        /// The global position from which the ship entered the gate.
+        /// Where the ship has entered the gate, relative to the sector it's going to.
         origin: Vec2,
     },
     TraversingLine,

@@ -4,26 +4,28 @@ use crate::task_plan::TaskPlan;
 use crate::tasks::move_to_entity::{MovementTarget, move_ship};
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
-use bevy::math::Vec2;
 use bevy::prelude::{Entity, Query, Res, Time};
-use common::components::Engine;
 use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
+use common::components::{Engine, Rotation, Sector};
 use common::constants::BevyResult;
-use common::simulation_transform::SimulationTransform;
 use common::types::entity_wrappers::ShipEntity;
+use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::MoveToPosition;
 
 #[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
 pub struct UpdateParams<'w, 's> {
     time: Res<'w, Time>,
+    sectors: Query<'w, 's, &'static Sector>,
     ships: Query<
         'w,
         's,
         (
             Entity,
             &'static ShipTask<MoveToPosition>,
-            &'static SimulationTransform,
+            &'static SectorPosition,
+            &'static Rotation,
             &'static Engine,
             &'static mut ShipVelocity,
         ),
@@ -39,7 +41,10 @@ impl TaskLifecycle for MoveToPosition {
     const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = true;
 
     fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
-        plan.move_to_sector(self.sector_position.sector, Some(self.global_position))?;
+        plan.move_to_sector(
+            self.sector_position.sector,
+            Some(self.sector_position.local_position),
+        )?;
         plan.push(self);
         Ok(())
     }
@@ -48,25 +53,33 @@ impl TaskLifecycle for MoveToPosition {
         let results = ParallelTaskResults::default();
         let delta_seconds = params.time.delta_secs();
 
-        params
-            .ships
-            .par_iter_mut()
-            .for_each(|(entity, task, transform, engine, mut velocity)| {
+        params.ships.par_iter_mut().for_each(
+            |(entity, task, position, rotation, engine, mut velocity)| {
+                let Some(target_position) = task
+                    .sector_position
+                    .relative_to(position.sector, &params.sectors)
+                else {
+                    results.add(entity, TaskResult::Aborted);
+                    return;
+                };
+
                 let result = move_ship(
-                    transform,
-                    MovementTarget::stop_at(task.global_position),
+                    position,
+                    rotation,
+                    MovementTarget::stop_at(target_position),
                     engine,
                     &mut velocity,
                     delta_seconds,
                 );
                 results.add(entity, result);
-            });
+            },
+        );
 
         results.into_vec()
     }
 
-    fn target_position(&self, _all_transforms: &Query<&SimulationTransform>) -> Option<Vec2> {
-        Some(self.global_position)
+    fn target_position(&self, _positions: &Query<&SectorPosition>) -> Option<SectorPosition> {
+        Some(self.sector_position)
     }
 }
 
@@ -74,6 +87,7 @@ impl TaskLifecycle for MoveToPosition {
 mod test {
     use super::*;
     use crate::test_helpers::*;
+    use bevy::prelude::Vec2;
     use rstest::rstest;
 
     #[test]
@@ -85,7 +99,7 @@ mod test {
             ..
         } = ConnectedSectors::new();
 
-        let task = move_to(&app, left_sector, Vec2::new(50.0, 0.0));
+        let task = move_to(left_sector, Vec2::new(50.0, 0.0));
         assert_eq!(vec!["MoveToPosition"], plan(&mut app, ship, task));
     }
 
@@ -99,14 +113,14 @@ mod test {
             ..
         } = ConnectedSectors::new();
 
-        let task = move_to(&app, right_sector, Vec2::ZERO);
+        let task = move_to(right_sector, Vec2::ZERO);
         assert_eq!(
             vec!["MoveToEntity", "UseGate", "MoveToPosition"],
             plan(&mut app, ship, task)
         );
 
         // The ship is going to be in the other sector by then, so it needs to use the gate again
-        let task = move_to(&app, left_sector, Vec2::ZERO);
+        let task = move_to(left_sector, Vec2::ZERO);
         assert_eq!(
             vec!["MoveToEntity", "UseGate", "MoveToPosition"],
             plan(&mut app, ship, task).split_off(3)
@@ -123,8 +137,8 @@ mod test {
     fn ships_stop_at_the_target(#[case] target: Vec2) {
         let (mut app, _, [ship]) = create_app_with_station();
         let sector = sector_of(&app, ship);
-        let task = move_to(&app, sector, target);
-        let target = task.global_position;
+        let task = move_to(sector, target);
+        let target = task.sector_position;
 
         execute(&mut app, ship, [task.into(), wait(ship)]);
         run_until(&mut app, 1000, "the ship to arrive", |app| {
@@ -140,7 +154,7 @@ mod test {
     fn can_be_cancelled_while_active() {
         let (mut app, _, [ship]) = create_app_with_station();
         let sector = sector_of(&app, ship);
-        let task = move_to(&app, sector, Vec2::new(0.0, -300.0));
+        let task = move_to(sector, Vec2::new(0.0, -300.0));
         execute(&mut app, ship, [task.into(), wait(ship)]);
 
         cancel(&mut app, ship);

@@ -8,10 +8,19 @@ Systems talk to each other through [messages](https://docs.rs/bevy/latest/bevy/e
 
 The name only depends on the meaning, and not on the mechanism that Bevy uses for it: these are the right names for messages as well as for observers.
 
+## Where things are
+Everything has a `SectorPosition`, which consists of a sector and the local position inside of it. `[0, 0]` is the center of the sector.
+That's the only kind of position the simulation knows. Numbers stay small that way no matter how big the universe is, and they aren't rounded when they are saved.
+
+- Two positions within the same sector can be compared directly. For everything else, there's `SectorPosition::relative_to`.
+- The direction in which a ship is facing is a separate component, `Rotation`.
+- Global positions are only needed to draw things, the [graphics crate](../graphics) takes care of that.
+
 ## Finding things inside a sector
 Everything inside a sector has an `InSector<T>` component, whereby `T` is the component which tells what kind of thing it is: `InSector<Ship>`, `InSector<Station>`, `InSector<Gate>`...
 Bevy keeps the other side in sync, so `SectorContents<Ship>` on a sector always contains all the ships inside of it.
 
-- To move something into another sector, insert a new `InSector`. To make it leave, remove `InSector` or despawn the entity. There's nothing else to take care of.
-- Use `AnyInSector` in queries if it doesn't matter what kind of thing it is.
+- To move something into another sector, insert a new `InSector` and change its `SectorPosition`. To make it leave, remove `InSector` or despawn the entity.
+- Ships inside a gate aren't inside any sector, so they don't have this component. Their `SectorPosition` is already relative to the sector they are about to enter.
+- Use the `SectorPosition` if you just want to know in which sector something is.
 - `SectorContents` has a different order on every machine, so sort by persistent ids whenever that [makes a difference](../../docs/technical/networking.md#determinism).

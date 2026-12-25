@@ -12,7 +12,6 @@ use common::events::InventoryForProductionChangedEvent;
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
-use common::simulation_transform::SimulationTransform;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::PersistentFactionId;
 use economy::{BuyOrders, Inventory, PriceSetting, SellOrders, TradeOrder};
@@ -197,7 +196,7 @@ fn interrupting_ships_neither_loses_goods_nor_leaks_reservations() {
             }
             _ => {
                 let sector = find_sector(&mut app, [LEFT_SECTOR, RIGHT_SECTOR][i % 2]);
-                let position = move_to(&app, sector, Vec2::new(-100.0, 20.0));
+                let position = move_to(sector, Vec2::new(-100.0, 20.0));
                 command(&mut app, ship, position, TaskInsertionMode::Prepend);
             }
         }
@@ -476,7 +475,7 @@ fn simulation_is_deterministic() {
             .into_iter()
             .map(|x| {
                 (
-                    get::<SimulationTransform>(&app, x).translation,
+                    position_of(&app, x).local_position,
                     stored(&app, x, IRON_ORE_ITEM_ID),
                     stored(&app, x, REFINED_METALS_ITEM_ID),
                 )

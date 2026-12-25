@@ -4,16 +4,16 @@ use crate::utility::idle_ships::IdleShips;
 use crate::utility::task_filters::ShipIsBusyFilter;
 use crate::utility::trade_plan::{Income, STOP_COST};
 use bevy::platform::collections::HashMap;
-use bevy::prelude::{Entity, MessageWriter, Query, Res, Vec2};
+use bevy::prelude::{Entity, MessageWriter, Query, Res};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::components::ship_behavior::ShipBehavior;
 use common::components::task_kind::TaskKind;
 use common::components::{Asteroid, InSector, SectorContents, SectorWithAsteroids};
 use common::simulation_time::SimulationTime;
-use common::simulation_transform::SimulationTransform;
 use common::types::auto_mine_state::AutoMineState;
 use common::types::entity_wrappers::{AsteroidEntity, SectorEntity};
 use common::types::persistent_entity_id::ComponentWithPersistentId;
+use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::AutoMineBehavior;
 use common::types::ship_tasks::{MineAsteroid, MoveToSector};
 use game_data::ItemId;
@@ -29,8 +29,8 @@ pub fn handle_idle_ships(
     sector_contents: Query<&SectorContents<Asteroid>>,
     asteroids_in_sectors: Query<(Entity, &InSector<Asteroid>, &Asteroid)>,
     gate_network: GateNetwork,
-    all_transforms: Query<&SimulationTransform>,
     all_asteroids: Query<&Asteroid>,
+    all_positions: Query<&SectorPosition>,
     mut broker: Broker,
     mut task_writer: MessageWriter<InsertTaskIntoQueueCommand>,
 ) {
@@ -58,9 +58,8 @@ pub fn handle_idle_ships(
             AutoMineState::Mining => {
                 let claimed_ore =
                     claimed_ore.get_or_insert_with(|| count_claimed_ore(&broker, &all_asteroids));
-                let ship_pos = all_transforms.get(ship.entity).unwrap().translation;
                 let asteroids = sector_contents
-                    .get(ship.in_sector.sector().into())
+                    .get(ship.position.sector.into())
                     .into_iter()
                     .flat_map(|x| x.iter())
                     .filter_map(|entity| Some((entity, all_asteroids.get(entity.into()).ok()?)))
@@ -71,9 +70,9 @@ pub fn handle_idle_ships(
 
                 if let Some(asteroid) = find_best_asteroid(
                     asteroids,
-                    &all_transforms,
+                    &all_positions,
                     claimed_ore,
-                    ship_pos,
+                    ship.position,
                     remaining_space,
                 ) {
                     claimed_ore.add(asteroid, remaining_space);
@@ -106,7 +105,7 @@ pub fn handle_idle_ships(
             &all_sectors_with_asteroids,
             &unclaimed_ore,
             &gate_network,
-            ship.in_sector.sector(),
+            ship.position.sector,
             ore,
             remaining_space,
         ) else {
@@ -173,19 +172,20 @@ fn count_unclaimed_ore(
 }
 
 /// Finds the asteroid that yields the most ore per travel time, after everyone else took their share.
+/// All of them need to be in the same sector as the ship.
 #[must_use]
 fn find_best_asteroid<'a>(
     asteroids: impl Iterator<Item = (AsteroidEntity, &'a Asteroid)>,
-    all_transforms: &Query<&SimulationTransform>,
+    all_positions: &Query<&SectorPosition>,
     claimed_ore: &Assignments,
-    ship_pos: Vec2,
+    ship_position: &SectorPosition,
     remaining_space: u32,
 ) -> Option<AsteroidEntity> {
     let mut best_income = Income::NONE;
     let mut best_asteroid = None;
 
     for (entity, asteroid) in asteroids {
-        let Ok(transform) = all_transforms.get(entity.into()) else {
+        let Ok(position) = all_positions.get(entity.into()) else {
             continue;
         };
 
@@ -193,7 +193,9 @@ fn find_best_asteroid<'a>(
             .ore_remaining
             .saturating_sub(claimed_ore.get(entity));
         let ore = unclaimed_ore.min(remaining_space);
-        let distance = transform.translation.distance(ship_pos) as u32;
+        let distance = position
+            .local_position
+            .distance(ship_position.local_position) as u32;
         let income = Income::new(ore as u64, distance, 1);
 
         // Asteroids aren't in the same order on every machine

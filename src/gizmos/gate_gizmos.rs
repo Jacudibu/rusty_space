@@ -1,9 +1,11 @@
 use bevy::app::App;
 use bevy::prelude::{
-    Added, AppGizmoBuilder, Commands, Component, CubicCurve, Entity, GizmoConfigGroup, Gizmos,
+    Added, AppGizmoBuilder, Commands, Component, Entity, GizmoConfigGroup, Gizmos,
     IntoScheduleConfigs, Plugin, Query, Reflect, Transform, Update, Vec2, Vec3, With,
 };
-use common::components::{Gate, GateConnection, MovingGateConnection};
+use common::components::{Gate, GateConnection, MovingGateConnection, Sector};
+use common::types::entity_wrappers::GateEntity;
+use common::types::sector_position::SectorPosition;
 use graphics::z_layers;
 
 pub struct GateGizmoPlugin;
@@ -26,10 +28,11 @@ impl Plugin for GateGizmoPlugin {
 #[derive(Component)]
 struct GateConnectionLine(Vec<Vec3>);
 
-impl From<&CubicCurve<Vec2>> for GateConnectionLine {
-    fn from(curve: &CubicCurve<Vec2>) -> Self {
+impl GateConnectionLine {
+    /// Both positions need to be in global space.
+    fn new(from: Vec2, to: Vec2) -> Self {
         Self(
-            curve
+            GateConnection::calculate_curve(from, to)
                 .iter_positions(20)
                 .map(|x| x.extend(z_layers::GATE_CONNECTION))
                 .collect(),
@@ -40,13 +43,22 @@ impl From<&CubicCurve<Vec2>> for GateConnectionLine {
 fn add_lines_to_gate_connections(
     mut commands: Commands,
     new_connections: Query<(Entity, &GateConnection), Added<GateConnection>>,
-    gates: Query<&Gate>,
+    gates: Query<&SectorPosition, With<Gate>>,
+    sectors: Query<&Sector>,
 ) {
     for (entity, connection) in &new_connections {
-        if let Ok(from) = gates.get(connection.from.into()) {
+        let global_position = |gate: GateEntity| {
+            let position = gates.get(gate.into()).ok()?;
+            let sector = sectors.get(position.sector.into()).ok()?;
+            Some(sector.world_pos + position.local_position)
+        };
+        if let (Some(from), Some(to)) = (
+            global_position(connection.from),
+            global_position(connection.to),
+        ) {
             commands
                 .entity(entity)
-                .insert(GateConnectionLine::from(&from.transit_curve));
+                .insert(GateConnectionLine::new(from, to));
         }
     }
 }
@@ -63,12 +75,10 @@ fn update_moving_lines(
             continue;
         };
 
-        let (from_curve, _) = GateConnection::calculate_curves_from_global_positions(
+        *line = GateConnectionLine::new(
             from_transform.translation.truncate(),
             to_transform.translation.truncate(),
         );
-
-        *line = GateConnectionLine::from(&from_curve);
     }
 }
 

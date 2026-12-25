@@ -1,25 +1,20 @@
 use bevy::prelude::{Fixed, Query, Res, Time};
-use common::components::{AnyInSector, ConstantOrbit, Sector};
-use common::simulation_transform::SimulationTransform;
+use common::components::ConstantOrbit;
 use common::types::precomputed_orbit_directions::PrecomputedOrbitDirections;
+use common::types::sector_position::SectorPosition;
 
 pub fn orbit_system(
     time: Res<Time<Fixed>>,
     orbit_directions: Res<PrecomputedOrbitDirections>,
-    mut orbits: Query<(&mut ConstantOrbit, &mut SimulationTransform, AnyInSector)>,
-    sectors: Query<&Sector>,
+    mut orbits: Query<(&mut ConstantOrbit, &mut SectorPosition)>,
 ) {
     let delta = time.delta_secs();
 
-    orbits
-        .par_iter_mut()
-        .for_each(|(mut orbit, mut transform, in_sector)| {
-            orbit.advance(delta);
-            let sector_pos = sectors.get(in_sector.sector().into()).unwrap().world_pos;
-
-            transform.translation = sector_pos
-                + orbit_directions.convert_polar_to_local_cartesian(&orbit.polar_coordinates);
-        })
+    orbits.par_iter_mut().for_each(|(mut orbit, mut position)| {
+        orbit.advance(delta);
+        position.local_position =
+            orbit_directions.convert_polar_to_local_cartesian(&orbit.polar_coordinates);
+    })
 }
 
 #[cfg(test)]
@@ -59,10 +54,10 @@ mod test {
 
         let position = app
             .world_mut()
-            .query_filtered::<&SimulationTransform, With<Station>>()
+            .query_filtered::<&SectorPosition, With<Station>>()
             .single(app.world())
             .unwrap()
-            .translation;
+            .local_position;
         assert!(position.y > 0.0);
         assert!(position.distance(start) < 1.0);
     }

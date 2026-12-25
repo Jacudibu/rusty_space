@@ -24,8 +24,8 @@ use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    AnyInSector, Asteroid, ConstructionSite, ConstructionSiteStatus, DockingBay, Gate, Owner,
-    SelectableEntity, Ship, Station, StationExtensions,
+    Asteroid, ConstructionSite, ConstructionSiteStatus, DockingBay, Gate, Owner, SelectableEntity,
+    Ship, Station, StationExtensions,
 };
 use common::constants::BevyResult;
 use common::session_data::ship_configs::ShipConfigurationAddedEvent;
@@ -36,6 +36,7 @@ use common::simulation_time::SimulationTime;
 use common::states::MouseCursorOverUiState;
 use common::stock_planner::StockPlanner;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
+use common::types::sector_position::SectorPosition;
 use economy::ExchangeWareData;
 use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
 use game_data::{
@@ -376,7 +377,7 @@ struct SelectableComponents {
     production: Option<&'static ProductionFacility>,
     shipyard: Option<&'static Shipyard>,
     gate: Option<&'static Gate>,
-    in_sector: Option<AnyInSector>,
+    position: Option<&'static SectorPosition>,
     interaction_queue: Option<&'static InteractionQueue>,
     docking_bay: Option<&'static DockingBay>,
 }
@@ -419,11 +420,14 @@ fn list_selection_details(
                     let item = selected.single().unwrap();
                     draw_summary_row(&images, ui, &item);
 
-                    if let Some(in_sector) = &item.in_sector {
-                        ui.label(format!(
-                            "In sector {}",
-                            get_name(&names, in_sector.sector())
-                        ));
+                    // Ships inside a gate aren't there yet
+                    let is_using_gate = item
+                        .task_queue
+                        .is_some_and(|x| matches!(x.active_task(), Some(TaskKind::UseGate { .. })));
+                    if let Some(position) = item.position
+                        && !is_using_gate
+                    {
+                        ui.label(format!("In sector {}", get_name(&names, position.sector)));
                     }
 
                     if let Some(interaction_queue) = item.interaction_queue {

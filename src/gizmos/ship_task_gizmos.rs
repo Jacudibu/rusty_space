@@ -4,9 +4,9 @@ use bevy::prelude::{
     AppGizmoBuilder, Entity, GizmoConfigGroup, GizmoConfigStore, Gizmos, Plugin, Query, Reflect,
     ResMut, Srgba, Transform, With,
 };
-use common::components::Gate;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
+use common::components::{Gate, Sector};
 use player_input::EntityIsSelected;
 
 pub struct ShipTaskGizmoPlugin;
@@ -33,6 +33,7 @@ fn draw_selected_ship_task(
     selected_ships: Query<(&TaskQueue, &Transform), With<EntityIsSelected>>,
     all_transforms: Query<&Transform>,
     all_gates: Query<&Gate>,
+    all_sectors: Query<&Sector>,
 ) {
     for (task_queue, transform) in selected_ships.iter() {
         let mut current_position = transform.translation;
@@ -43,6 +44,7 @@ fn draw_selected_ship_task(
                 &mut gizmos,
                 &all_transforms,
                 &all_gates,
+                &all_sectors,
                 current_position,
                 task,
             ) {
@@ -58,6 +60,7 @@ fn draw_gizmos_for_task(
     gizmos: &mut Gizmos<SelectedShipTaskGizmos>,
     all_transforms: &Query<&Transform>,
     all_gates: &Query<&Gate>,
+    all_sectors: &Query<&Sector>,
     current_position: Vec3,
     task: &TaskKind,
 ) -> Option<Vec3> {
@@ -71,14 +74,21 @@ fn draw_gizmos_for_task(
         TaskKind::MoveToEntity { data } => draw_line_to_entity(data.target.into()),
         TaskKind::DockAtEntity { data } => draw_line_to_entity(data.target.into()),
         TaskKind::MoveToPosition { data } => {
-            let target_position = data.global_position.extend(0.0);
+            let sector = all_sectors.get(data.sector_position.sector.into()).ok()?;
+            let target_position =
+                (sector.world_pos + data.sector_position.local_position).extend(0.0);
             gizmos.line(current_position, target_position, GIZMO_COLOR);
             Some(target_position)
         }
         TaskKind::UseGate { data } => {
             let gate = all_gates.get(data.enter_gate.into()).ok()?;
-            gizmos.linestrip_2d(gate.transit_curve.iter_positions(10), GIZMO_COLOR);
-            Some(gate.transit_curve.position(1.0).extend(0.0))
+            let sector_center = all_sectors.get(data.exit_sector.into()).ok()?.world_pos;
+            let curve = &gate.transit_curve;
+            gizmos.linestrip_2d(
+                curve.iter_positions(10).map(|x| sector_center + x),
+                GIZMO_COLOR,
+            );
+            Some((sector_center + curve.position(1.0)).extend(0.0))
         }
         // The ship doesn't move during these, so we just show what it's working on.
         TaskKind::MineAsteroid { data } => {

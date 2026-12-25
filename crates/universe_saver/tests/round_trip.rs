@@ -1,21 +1,23 @@
 //! Saving and loading a universe must neither lose nor change anything, no matter what's going on at that moment.
 
 use bevy::app::AppExit;
-use bevy::prelude::{App, Component, Entity, OnEnter, Resource, State, Vec2, With, World};
-use common::components::DockingBay;
+use bevy::prelude::{App, Component, Entity, Name, OnEnter, Resource, State, Vec2, With, World};
+use common::components::celestials::Celestial;
 use common::components::production_facility::ProductionFacility;
-use common::components::{LocalPlayerFaction, Sector, Ship, Station};
+use common::components::{
+    Asteroid, ConstructionSite, DockingBay, Gate, InSector, LocalPlayerFaction, Sector, Ship,
+    Station,
+};
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
     MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
-use common::simulation_transform::SimulationTransform;
 use common::states::ApplicationState;
 use common::types::celestial_mass::{CelestialMass, SolarMass};
 use common::types::local_hex_position::LocalHexPosition;
-use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
+use common::types::sector_position::SectorPosition;
 use economy::{Inventory, PriceSetting};
 use game_data::{
     ConstructableModuleId, DOCKING_MODULE_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID,
@@ -73,7 +75,7 @@ fn wait_for_loaded_universe(app: &mut App) -> UniverseSaveData {
         .0
 }
 
-/// Positions are converted between local and global space, which isn't perfectly accurate.
+/// Everything that orbits a star is saved with its position instead of its angle, which isn't perfectly accurate.
 fn assert_equal(expected: UniverseSaveData, actual: UniverseSaveData, context: &str) {
     assert_equal_within_tolerance(0.001, expected, actual, context);
 }
@@ -121,8 +123,7 @@ fn assert_equal_within_tolerance(
     assert_eq!(expected.len(), actual.len(), "{context}");
 }
 
-fn asteroids(sector: Hex) -> SectorAsteroidBuilder {
-    let center = MapLayout::default().hex_layout.hex_to_world_pos(sector);
+fn asteroids() -> SectorAsteroidBuilder {
     let mut asteroids = SectorAsteroidBuilder::new().with_average_velocity(Vec2::X);
     asteroids.asteroid_materials.push(IRON_ORE_ITEM_ID);
     for i in 0..20 {
@@ -132,7 +133,7 @@ fn asteroids(sector: Hex) -> SectorAsteroidBuilder {
             ore_item_id: IRON_ORE_ITEM_ID,
             ore_current: 30 + i,
             ore_max: 60,
-            position: center + Vec2::new(-100.0 + i as f32 * 10.0, -50.0),
+            position: Vec2::new(-100.0 + i as f32 * 10.0, -50.0),
             rotation: i as f32 * 0.1,
             velocity: Vec2::new(0.5, 0.1),
             angular_velocity: 0.0001,
@@ -150,7 +151,7 @@ fn create_busy_universe() -> App {
     universe
         .sectors
         .add(LEFT_SECTOR)
-        .with_asteroids(asteroids(LEFT_SECTOR))
+        .with_asteroids(asteroids())
         .with_owner(faction);
     universe
         .sectors
@@ -333,6 +334,25 @@ fn collect_encountered_cases(data: &UniverseSaveData, cases: &mut HashSet<String
     }
 }
 
+/// Sectors know what's inside of them, and positions are relative to a sector. Both of these need to be the same one.
+fn assert_sectors_match_positions(app: &mut App) {
+    fn check<T: Component>(app: &mut App) {
+        let mut query = app
+            .world_mut()
+            .query::<(&InSector<T>, &SectorPosition, &Name)>();
+        for (in_sector, position, name) in query.iter(app.world()) {
+            assert_eq!(in_sector.sector(), position.sector, "{name}");
+        }
+    }
+
+    check::<Asteroid>(app);
+    check::<Celestial>(app);
+    check::<ConstructionSite>(app);
+    check::<Gate>(app);
+    check::<Ship>(app);
+    check::<Station>(app);
+}
+
 /// Every iteration continues with the loaded universe, so things would also break if anything that's not part of the
 /// save data has been forgotten.
 #[test]
@@ -346,7 +366,9 @@ fn nothing_changes_by_saving_and_loading() {
 
         let expected = create_snapshot(app.world_mut());
         collect_encountered_cases(&expected, &mut cases);
+        assert_sectors_match_positions(&mut app);
         let actual = load(&mut app, expected.clone());
+        assert_sectors_match_positions(&mut app);
         assert_equal(expected, actual, &format!("iteration {i}"));
     }
 
@@ -402,10 +424,7 @@ fn create_symmetric_universe() -> App {
             position(250.0, 0.0),
             LocalHexPosition::new(next_sector, Vec2::new(-250.0, 0.0)),
         );
-        universe
-            .sectors
-            .add(sector)
-            .with_asteroids(asteroids(sector));
+        universe.sectors.add(sector).with_asteroids(asteroids());
 
         let trader = universe
             .stations
@@ -491,7 +510,7 @@ fn shuffle_query_order(world: &mut World) {
     struct Shuffled;
 
     let mut entities: Vec<_> = world
-        .query_filtered::<Entity, With<SimulationTransform>>()
+        .query_filtered::<Entity, With<SectorPosition>>()
         .iter(world)
         .collect();
     entities.extend(world.query_filtered::<Entity, With<Sector>>().iter(world));
@@ -503,27 +522,37 @@ fn shuffle_query_order(world: &mut World) {
 
 /// Everyone who loads the same save file should end up with the same universe, no matter what they've been doing before.
 /// Otherwise, multiplayer sessions would fall apart, and it would be impossible to reproduce any bugs.
+///
+/// That includes whoever has created the save file, and just keeps on playing.
 #[rstest]
-#[case::busy(create_busy_universe)]
-#[case::symmetric(create_symmetric_universe)]
-fn copies_of_a_universe_stay_the_same(#[case] create_universe: fn() -> App) {
+// Orbits lose some accuracy whilst they are being saved, so everyone needs to load the same file.
+#[case::busy(create_busy_universe, true)]
+#[case::symmetric(create_symmetric_universe, false)]
+fn copies_of_a_universe_stay_the_same(
+    #[case] create_universe: fn() -> App,
+    #[case] has_orbits: bool,
+) {
     let mut original = create_universe();
     run_ticks(&mut original, 100);
     let snapshot = create_snapshot(original.world_mut());
 
-    let mut copies = [original, create_busy_universe()];
-    shuffle_unused_entities(copies[1].world_mut());
-    for copy in &mut copies {
-        load(copy, snapshot.clone());
-    }
-    shuffle_query_order(copies[1].world_mut());
+    let mut copy = create_busy_universe();
+    shuffle_unused_entities(copy.world_mut());
+    load(&mut copy, snapshot.clone());
+    shuffle_query_order(copy.world_mut());
 
-    for i in 1..=30 {
-        let [first, second] = copies.each_mut().map(|x| {
-            run_ticks(x, 50);
-            create_snapshot(x.world_mut())
-        });
+    if has_orbits {
+        load(&mut original, snapshot);
+    } else {
+        // The first tick happens right after loading
+        run_ticks(&mut original, 1);
+    }
+
+    for i in 0..=30 {
+        let [first, second] = [&mut original, &mut copy].map(|x| create_snapshot(x.world_mut()));
         assert_equal_within_tolerance(0.0, first, second, &format!("tick {}", i * 50));
+        run_ticks(&mut original, 50);
+        run_ticks(&mut copy, 50);
     }
 }
 
@@ -616,13 +645,13 @@ fn commands_of_the_player_are_restored() {
 
     use common::commands::TaskInsertionMode::Append;
     use common::types::ship_tasks::{DockAtEntity, MoveToSector};
-    let target = move_to(&app, right_sector, Vec2::new(100.0, -150.0));
+    let target = move_to(right_sector, Vec2::new(100.0, -150.0));
     command(&mut app, ship, target, Append);
     let to_other_sector = MoveToSector {
         sector: left_sector.into(),
     };
     command(&mut app, ship, to_other_sector, Append);
-    let target = move_to(&app, left_sector, Vec2::new(20.0, -200.0));
+    let target = move_to(left_sector, Vec2::new(20.0, -200.0));
     command(&mut app, ship, target, Append);
     let dock = DockAtEntity {
         target: common::types::entity_wrappers::TypedEntity::Station(station.into()),

@@ -9,11 +9,12 @@ use bevy::prelude::{
 };
 use bevy::sprite::Sprite;
 use common::components::celestials::{Planet, Star};
-use common::components::{AnyInSector, ConstantOrbit, Gate, Sector, SectorWithCelestials, Station};
+use common::components::{ConstantOrbit, Gate, Sector, SectorWithCelestials, Station};
 use common::constants;
 use common::states::{ApplicationState, MouseCursorOverUiState};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::polar_coordinates::PolarCoordinates;
+use common::types::sector_position::SectorPosition;
 use graphics::{SpriteHandles, z_layers};
 use player_commands::{
     ConstructionSitePositionError, ConstructionSitePositions, PlayerCommand, PlayerCommandWriter,
@@ -168,18 +169,6 @@ fn update_preview_entity(
         return Ok(());
     };
 
-    if let Err(ConstructionSitePositionError::TooCloseTo(conflicts)) =
-        &preview_target.position_state
-    {
-        for pos in conflicts {
-            gizmos.circle_2d(
-                Isometry2d::from_translation(*pos),
-                constants::STATION_GATE_PLANET_RADIUS,
-                constants::colors::INVALID_PREVIEW_COLOR,
-            );
-        }
-    }
-
     *preview_visibility = Visibility::Visible;
 
     let color = if preview_target.position_state.is_ok() {
@@ -202,6 +191,18 @@ fn update_preview_entity(
     };
 
     let sector_center = world_pos - sector_pos.local_position;
+    if let Err(ConstructionSitePositionError::TooCloseTo(conflicts)) =
+        &preview_target.position_state
+    {
+        for local_position in conflicts {
+            gizmos.circle_2d(
+                Isometry2d::from_translation(sector_center + *local_position),
+                constants::STATION_GATE_PLANET_RADIUS,
+                constants::colors::INVALID_PREVIEW_COLOR,
+            );
+        }
+    }
+
     for gizmo in preview_target.gizmos.iter() {
         match gizmo {
             PreviewGizmos::PolarRadius { radius } => {
@@ -252,7 +253,7 @@ fn update_target_position(
     mut preview_target: ResMut<PreviewTargetPosition>,
     mouse_cursor: Res<MouseCursor>,
     all_sectors: Query<(&Sector, Option<&SectorWithCelestials>)>,
-    orbiting_objects: Query<(AnyInSector, &ConstantOrbit)>,
+    orbiting_objects: Query<(&SectorPosition, &ConstantOrbit)>,
     construction_site_positions: ConstructionSitePositions,
 ) {
     preview_target.gizmos.clear();
@@ -273,7 +274,7 @@ fn update_target_position(
         let polar = calculate_snapped_polar_coordinates(
             orbiting_objects
                 .iter()
-                .filter(|(in_sector, _)| in_sector.sector() == sector_entity)
+                .filter(|(position, _)| position.sector == sector_entity)
                 .map(|(_, orbit)| orbit.polar_coordinates.radial_distance),
             sector_pos.sector_position.local_position,
         );

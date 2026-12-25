@@ -25,3 +25,10 @@ impl Default for MapLayout {
         }
     }
 }
+
+impl MapLayout {
+    /// Whether a local position is still within the borders of its sector.
+    pub fn is_within_sector(&self, local_position: Vec2) -> bool {
+        self.hex_layout.world_pos_to_hex(local_position) == Hex::ZERO
+    }
+}

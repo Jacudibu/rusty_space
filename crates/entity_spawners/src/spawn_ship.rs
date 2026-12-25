@@ -1,18 +1,17 @@
-use bevy::math::Vec2;
-use bevy::prelude::{Bundle, Commands, Name, Query, Rot2};
+use bevy::prelude::{Bundle, Commands, Name};
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    AsteroidMiner, Engine, GasHarvester, InSector, Owner, Sector, SelectableEntity, Ship,
+    AsteroidMiner, Engine, GasHarvester, InSector, Owner, Rotation, SelectableEntity, Ship,
+    SimulationScale,
 };
 use common::session_data::ShipConfiguration;
 use common::simulation_time::SimulationTimestamp;
-use common::simulation_transform::SimulationScale;
-use common::simulation_transform::SimulationTransform;
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_id_map::ShipIdMap;
-use common::types::entity_wrappers::{SectorEntity, ShipEntity};
+use common::types::entity_wrappers::ShipEntity;
 use common::types::persistent_entity_id::{PersistentFactionId, PersistentShipId};
+use common::types::sector_position::SectorPosition;
 use economy::Inventory;
 
 /// Bundles up all components which are strictly required for spawning a ship.
@@ -28,7 +27,8 @@ struct ShipSpawnDataBundle {
     selectable_entity: SelectableEntity,
     task_queue: TaskQueue,
     velocity: ShipVelocity,
-    simulation_transform: SimulationTransform,
+    position: SectorPosition,
+    rotation: Rotation,
     simulation_scale: SimulationScale,
 }
 
@@ -37,9 +37,7 @@ pub fn spawn_ship(
     commands: &mut Commands,
     id: PersistentShipId,
     name: String,
-    sector_query: &Query<&Sector>,
-    sector: SectorEntity,
-    position: Vec2,
+    position: SectorPosition,
     rotation: f32,
     velocity: ShipVelocity,
     behavior: BehaviorBuilder,
@@ -48,20 +46,17 @@ pub fn spawn_ship(
     ship_configuration: &ShipConfiguration,
     faction: PersistentFactionId,
 ) -> ShipEntity {
-    let sector_center = sector_query.get(sector.into()).unwrap().world_pos;
-    let simulation_transform =
-        SimulationTransform::new(sector_center + position, Rot2::radians(rotation));
-
     let mut entity_commands = commands.spawn(ShipSpawnDataBundle {
         name: Name::new(name),
         ship: Ship::new(id, ship_configuration.id),
-        in_sector: InSector::new(sector),
+        in_sector: InSector::new(position.sector),
         engine: Engine::from(&ship_configuration.computed_stats.engine),
         task_queue: TaskQueue::default(),
         inventory: Inventory::new(ship_configuration.computed_stats.inventory_size),
         selectable_entity: SelectableEntity::Ship(ship_configuration.id),
         velocity,
-        simulation_transform,
+        position,
+        rotation: Rotation::from_radians(rotation),
         simulation_scale: SimulationScale::default(),
         owner: Owner {
             faction_id: faction,

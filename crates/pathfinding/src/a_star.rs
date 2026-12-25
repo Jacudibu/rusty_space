@@ -4,9 +4,10 @@ use crate::search_node::{GATE_COST, SearchNode};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::Vec2;
 use common::types::entity_wrappers::SectorEntity;
+use common::types::sector_position::SectorPosition;
 use std::collections::BinaryHeap;
 
-/// All positions are in global space, costs are in units of distance.
+/// All positions are relative to their own sector, costs are in units of distance.
 ///
 /// # Returns
 /// - None if there is no way to reach `to`.
@@ -15,18 +16,17 @@ use std::collections::BinaryHeap;
 ///   the same sector, in case taking a detour through its neighbors is faster than crossing it.
 pub fn a_star(
     network: &GateNetwork,
-    from: SectorEntity,
-    from_position: Vec2,
+    from: SectorPosition,
     to: SectorEntity,
     to_position: Option<Vec2>,
 ) -> Option<Vec<PathElement>> {
-    let cost_without_gates = if from == to {
+    let cost_without_gates = if from.sector == to {
         let Some(to_position) = to_position else {
             // We are already where we want to be.
             return Some(Vec::new());
         };
 
-        Some(distance(from_position, to_position))
+        Some(distance(from.local_position, to_position))
     } else {
         None
     };
@@ -77,7 +77,13 @@ pub fn a_star(
         }
     };
 
-    visit_neighbors(&mut open, &mut came_from, from, from_position, None);
+    visit_neighbors(
+        &mut open,
+        &mut came_from,
+        from.sector,
+        from.local_position,
+        None,
+    );
 
     while let Some(node) = open.pop() {
         if cost_without_gates.is_some_and(|x| x <= node.cost) {
@@ -149,10 +155,10 @@ mod test {
     use crate::gate_network::GateNetwork;
     use crate::search_node::GATE_COST;
     use bevy::ecs::system::RunSystemOnce;
-    use bevy::prelude::{Query, Res, Vec2, World};
-    use common::components::Sector;
+    use bevy::prelude::{Res, Vec2, World};
     use common::types::entity_id_map::SectorIdMap;
     use common::types::local_hex_position::LocalHexPosition;
+    use common::types::sector_position::SectorPosition;
     use hexx::Hex;
     use test_utils::test_app::TestApp;
 
@@ -176,21 +182,14 @@ mod test {
     {
         world
             .run_system_once(
-                move |sectors: Query<&Sector>,
-                      network: GateNetwork,
-                      sector_id_map: Res<SectorIdMap>| {
-                    let from_entity = sector_id_map.id_to_entity()[&from_sector];
-                    let from = sectors.get(from_entity.into()).unwrap();
-
-                    let to_entity = sector_id_map.id_to_entity()[&to_sector];
-                    let to = sectors.get(to_entity.into()).unwrap();
-
+                move |network: GateNetwork, sector_id_map: Res<SectorIdMap>| {
+                    let from = sector_id_map.id_to_entity()[&from_sector];
+                    let to = sector_id_map.id_to_entity()[&to_sector];
                     let result = a_star(
                         &network,
-                        from_entity,
-                        from_local_position + from.world_pos,
-                        to_entity,
-                        to_local_position.map(|x| x + to.world_pos),
+                        SectorPosition::new(from, from_local_position),
+                        to,
+                        to_local_position,
                     )
                     .unwrap();
 
@@ -622,21 +621,14 @@ mod test {
 
             let mut app = test_app.build();
             app.world_mut()
-                .run_system_once(
-                    move |network: GateNetwork,
-                          sectors: Query<&Sector>,
-                          sector_ids: Res<SectorIdMap>| {
-                        let [from, to] = [LEFT, RIGHT].map(|x| sector_ids.id_to_entity()[&x]);
-                        let center = sectors.get(from.into()).unwrap().world_pos;
+                .run_system_once(move |network: GateNetwork, sector_ids: Res<SectorIdMap>| {
+                    let [from, to] = [LEFT, RIGHT].map(|x| sector_ids.id_to_entity()[&x]);
+                    let center = SectorPosition::new(from, Vec2::ZERO);
 
-                        let path = a_star(&network, from, center, to, None).unwrap();
-                        assert_eq!(1, path.len());
-                        assert_eq!(
-                            Some(center + CLOSEST_GATE),
-                            network.position(path[0].gate_pair.from)
-                        );
-                    },
-                )
+                    let path = a_star(&network, center, to, None).unwrap();
+                    assert_eq!(1, path.len());
+                    assert_eq!(Some(CLOSEST_GATE), network.position(path[0].gate_pair.from));
+                })
                 .unwrap();
         }
     }

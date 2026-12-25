@@ -2,11 +2,12 @@ use crate::utility::task_filters::ShipIsIdleFilter;
 use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Query, Res};
+use common::components::Ship;
 use common::components::ship_behavior::ShipBehavior;
-use common::components::{InSector, Ship};
 use common::constants;
 use common::simulation_time::SimulationTime;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
+use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::ShipBehaviorData;
 
 #[derive(QueryData)]
@@ -14,7 +15,7 @@ use common::types::ship_behaviors::ShipBehaviorData;
 pub(crate) struct IdleShip<T: ShipBehaviorData + 'static> {
     pub entity: Entity,
     pub behavior: &'static mut ShipBehavior<T>,
-    pub in_sector: &'static InSector<Ship>,
+    pub position: &'static SectorPosition,
     ship: &'static Ship,
 }
 

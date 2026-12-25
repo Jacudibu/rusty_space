@@ -1,17 +1,15 @@
-use crate::components::celestials::Celestial;
-use crate::components::{Asteroid, ConstructionSite, Gate, Ship, Station};
 use crate::types::entity_wrappers::{SectorEntity, TypedEntityWrapper};
 use bevy::ecs::entity::EntityHashSet;
-use bevy::ecs::query::QueryData;
-use bevy::prelude::{AnyOf, Component, Entity};
+use bevy::prelude::{Component, Entity};
 use std::marker::PhantomData;
 
-/// Every entity inside a sector has this component, and `T` is the component that tells what kind of entity it is.
-/// Things move to a different sector by replacing it, and leave it by either removing it or being despawned.
+/// Every entity that can be found inside a sector has this component, and `T` is the component that tells what kind of
+/// entity it is. Things move to a different sector by replacing it, and leave it by either removing it or being despawned.
 ///
 /// This is a [Bevy relationship](bevy::ecs::relationship), so [SectorContents] always knows about all of them.
 ///
-/// See [AnyInSector] for systems which don't care about what kind of thing they are dealing with.
+/// The [SectorPosition](crate::types::sector_position::SectorPosition) tells where exactly something is.
+/// It always needs to be part of the same sector.
 #[derive(Component)]
 #[component(immutable)]
 #[relationship(relationship_target = SectorContents<T>)]
@@ -59,38 +57,11 @@ impl<T: Component> SectorContents<T> {
     }
 }
 
-/// Finds out in which sector something is, no matter what it is.
-#[derive(QueryData)]
-pub struct AnyInSector {
-    #[allow(clippy::type_complexity)]
-    in_sector: AnyOf<(
-        &'static InSector<Asteroid>,
-        &'static InSector<Celestial>,
-        &'static InSector<ConstructionSite>,
-        &'static InSector<Gate>,
-        &'static InSector<Ship>,
-        &'static InSector<Station>,
-    )>,
-}
-
-impl AnyInSectorItem<'_, '_> {
-    pub fn sector(&self) -> SectorEntity {
-        let (asteroid, celestial, construction_site, gate, ship, station) = self.in_sector;
-        None.or(asteroid.map(InSector::sector))
-            .or(celestial.map(InSector::sector))
-            .or(construction_site.map(InSector::sector))
-            .or(gate.map(InSector::sector))
-            .or(ship.map(InSector::sector))
-            .or(station.map(InSector::sector))
-            .expect("The query only returns entities with at least one of these")
-    }
-}
-
 #[cfg(test)]
 mod test {
     use super::*;
-    use bevy::ecs::system::RunSystemOnce;
-    use bevy::prelude::{Query, World};
+    use crate::components::{Gate, Ship};
+    use bevy::prelude::World;
 
     /// Which ships are inside the sector, and whether all of them agree that they are.
     fn ships_in(world: &World, sector: Entity) -> EntityHashSet {
@@ -150,34 +121,5 @@ mod test {
             vec![gate],
             gates.iter().map(Entity::from).collect::<Vec<_>>()
         );
-    }
-
-    #[test]
-    fn any_in_sector_finds_everything() {
-        fn spawn<T: Component>(world: &mut World, sector: Entity) -> Entity {
-            world.spawn(InSector::<T>::new(sector.into())).id()
-        }
-
-        let mut world = World::new();
-        let sector = world.spawn_empty().id();
-        let expected = EntityHashSet::from([
-            spawn::<Asteroid>(&mut world, sector),
-            spawn::<Celestial>(&mut world, sector),
-            spawn::<ConstructionSite>(&mut world, sector),
-            spawn::<Gate>(&mut world, sector),
-            spawn::<Ship>(&mut world, sector),
-            spawn::<Station>(&mut world, sector),
-        ]);
-
-        let found = world
-            .run_system_once(move |query: Query<(Entity, AnyInSector)>| {
-                query
-                    .iter()
-                    .filter(|(_, x)| x.sector() == sector)
-                    .map(|(entity, _)| entity)
-                    .collect::<EntityHashSet>()
-            })
-            .unwrap();
-        assert_eq!(expected, found);
     }
 }

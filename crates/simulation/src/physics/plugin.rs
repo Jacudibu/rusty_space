@@ -5,9 +5,9 @@ use bevy::prelude::{
 };
 use common::components::constant_velocity::ConstantVelocity;
 use common::components::ship_velocity::ShipVelocity;
-use common::components::{InSector, IsDocked, Ship};
-use common::simulation_transform::SimulationTransform;
+use common::components::{InSector, IsDocked, Rotation, Ship};
 use common::states::SimulationState;
+use common::types::sector_position::SectorPosition;
 
 /// Beautifully simplified fake physics.
 pub struct PhysicsPlugin;
@@ -31,24 +31,26 @@ impl Plugin for PhysicsPlugin {
 fn move_ships(
     time: Res<Time>,
     mut ships: Query<
-        (&mut SimulationTransform, &ShipVelocity),
+        (&mut SectorPosition, &mut Rotation, &ShipVelocity),
         (With<InSector<Ship>>, Without<IsDocked>),
     >,
 ) {
-    ships.par_iter_mut().for_each(|(mut transform, velocity)| {
-        transform.rotate(velocity.angular * time.delta_secs());
-
-        let forward = transform.forward();
-        transform.translation += forward * velocity.forward * time.delta_secs();
-    });
+    ships
+        .par_iter_mut()
+        .for_each(|(mut position, mut rotation, velocity)| {
+            rotation.rotate(velocity.angular * time.delta_secs());
+            position.local_position += rotation.forward() * velocity.forward * time.delta_secs();
+        });
 }
 
 fn move_constant_stuff(
     time: Res<Time>,
-    mut items: Query<(&mut SimulationTransform, &ConstantVelocity)>,
+    mut items: Query<(&mut SectorPosition, &mut Rotation, &ConstantVelocity)>,
 ) {
-    items.par_iter_mut().for_each(|(mut transform, velocity)| {
-        transform.rotate(velocity.sprite_rotation() * time.delta_secs());
-        transform.translation += velocity.velocity() * time.delta_secs();
-    });
+    items
+        .par_iter_mut()
+        .for_each(|(mut position, mut rotation, velocity)| {
+            rotation.rotate(velocity.sprite_rotation() * time.delta_secs());
+            position.local_position += velocity.velocity() * time.delta_secs();
+        });
 }

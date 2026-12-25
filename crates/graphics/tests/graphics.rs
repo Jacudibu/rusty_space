@@ -4,23 +4,23 @@ use bevy::asset::{AssetApp, AssetPlugin, AssetServer, Assets};
 use bevy::color::Alpha;
 use bevy::image::Image;
 use bevy::prelude::{
-    App, Children, Color, Entity, Fixed, FixedUpdate, Handle, Query, Sprite, Time, Transform, Vec2,
-    ViewVisibility, Visibility, With,
+    App, Children, Color, Component, Entity, Fixed, FixedUpdate, Handle, Query, Sprite, Time,
+    Transform, Vec2, ViewVisibility, Visibility, With, Without,
 };
 use bevy::time::TimeUpdateStrategy;
 use common::components::{
-    Asteroid, ConstructionSite, DespawningAsteroid, Faction, Gate, IsDocked, SelectableEntity,
-    Ship, Station,
+    Asteroid, ConstructionSite, DespawningAsteroid, Faction, Gate, IsDocked, Rotation, Sector,
+    SelectableEntity, Ship, SimulationScale, Station,
 };
 use common::constants;
 use common::session_data::ship_configs::{
     MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
 use common::simulation_time::SimulationTimestamp;
-use common::simulation_transform::{SimulationScale, SimulationTransform};
 use common::types::entity_id_map::FactionIdMap;
-use common::types::entity_wrappers::TypedEntity;
+use common::types::entity_wrappers::{SectorEntity, TypedEntity};
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
+use common::types::sector_position::SectorPosition;
 use game_data::{
     ConstructableModuleId, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID,
     REFINED_METALS_PRODUCTION_MODULE_ID, SILICA_ITEM_ID,
@@ -179,12 +179,16 @@ fn everything_has_a_sprite() {
 }
 
 fn assert_transform_matches_simulation(app: &App, entity: Entity, z_layer: f32) {
-    let expected = get::<SimulationTransform>(app, entity);
+    let position = position_of(app, entity);
+    let sector = get::<Sector>(app, position.sector.into());
+    let rotation = app.world().get::<Rotation>(entity);
     let transform = get::<Transform>(app, entity);
 
-    assert_eq!(expected.translation.extend(z_layer), transform.translation);
+    let expected_position = sector.world_pos + position.local_position;
+    assert_eq!(expected_position.extend(z_layer), transform.translation);
+    let expected_rotation = rotation.map_or(0.0, Rotation::as_radians);
     let rotation = transform.rotation.to_euler(bevy::math::EulerRot::XYZ).2;
-    assert!((rotation - expected.rotation.as_radians()).abs() < 0.001);
+    assert!((rotation - expected_rotation).abs() < 0.001);
     let scale = get::<SimulationScale>(app, entity).scale;
     assert!((scale - transform.scale.x).abs() < 0.001);
 }
@@ -359,6 +363,7 @@ fn asteroids_fade_in_and_out() {
     assert_eq!(0.0, alpha(&app, asteroid));
 
     // New ones start out invisible
+    let position = position_of(&app, asteroid);
     let respawned = app
         .world_mut()
         .spawn((
@@ -371,7 +376,7 @@ fn asteroids_fade_in_and_out() {
                 SimulationTimestamp::MAX,
             ),
             SelectableEntity::Asteroid(IRON_ASTEROID_ID),
-            SimulationTransform::from_translation(Vec2::ZERO),
+            position,
             SimulationScale::default(),
         ))
         .id();
@@ -386,9 +391,12 @@ fn asteroids_fade_in_and_out() {
 
 #[test]
 fn movement_is_interpolated_between_ticks() {
-    fn move_ships(mut ships: Query<&mut SimulationTransform, With<Ship>>) {
-        for mut transform in &mut ships {
-            transform.translation.x += 10.0;
+    #[derive(Component)]
+    struct IsStopped;
+
+    fn move_ships(mut ships: Query<&mut SectorPosition, (With<Ship>, Without<IsStopped>)>) {
+        for mut position in &mut ships {
+            position.local_position.x += 10.0;
         }
     }
 
@@ -408,10 +416,40 @@ fn movement_is_interpolated_between_ticks() {
     app.update();
 
     let mut previous = get::<Transform>(&app, ship).translation.x;
+    let mut check_movement = |app: &App, expected: f32| {
+        let current = get::<Transform>(app, ship).translation.x;
+        let distance = current - previous;
+        assert!((distance - expected).abs() < 0.01, "{distance}");
+        previous = current;
+    };
     for _ in 0..8 {
         app.update();
-        let current = get::<Transform>(&app, ship).translation.x;
-        assert!((current - previous - 2.5).abs() < 0.01);
-        previous = current;
+        check_movement(&app, 2.5);
+    }
+
+    // Nobody should notice that the position is relative to something else from now on
+    let left_sector = SectorEntity::from(find_sector(&mut app, LEFT_SECTOR));
+    let position = position_of(&app, ship);
+    assert_ne!(left_sector, position.sector);
+    let offset = get::<Sector>(&app, position.sector.into())
+        .offset_from(get::<Sector>(&app, left_sector.into()));
+    *app.world_mut().get_mut(ship).unwrap() =
+        SectorPosition::new(left_sector, position.local_position + offset);
+    for _ in 0..8 {
+        app.update();
+        check_movement(&app, 2.5);
+    }
+
+    // It takes one more tick until there's nothing left to interpolate
+    app.world_mut().entity_mut(ship).insert(IsStopped);
+    for _ in 0..8 {
+        app.update();
+    }
+    let transform = get::<Transform>(&app, ship).translation.x;
+    let position = position_of(&app, ship).local_position.x;
+    assert_eq!(position, transform);
+    for _ in 0..8 {
+        app.update();
+        assert_eq!(position, get::<Transform>(&app, ship).translation.x);
     }
 }

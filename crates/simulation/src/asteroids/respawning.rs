@@ -9,6 +9,7 @@ use common::simulation_time::SimulationTime;
 use common::types::entity_id_map::AsteroidIdMap;
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::NextPersistentIds;
+use common::types::sector_position::SectorPosition;
 use entity_spawners::spawn_asteroid::spawn_asteroid;
 use game_data::AsteroidManifest;
 
@@ -29,7 +30,7 @@ pub fn respawn_asteroids(
         .iter_mut()
         .sort_unstable_by_key::<&Sector, _>(|x| (x.coordinate.x, x.coordinate.y));
 
-    for (sector_entity, sector, mut asteroid_component) in sectors {
+    for (sector_entity, _, mut asteroid_component) in sectors {
         for ore_item_id in asteroid_component.asteroid_types().clone() {
             while let Some(next) = asteroid_component.asteroid_respawns[&ore_item_id].peek() {
                 if now.has_not_passed(next.0.timestamp) {
@@ -57,8 +58,7 @@ pub fn respawn_asteroids(
                     next_ids.asteroid(),
                     next.item_id,
                     &asteroid_manifest,
-                    next.local_respawn_position + sector.world_pos,
-                    sector_entity.into(),
+                    SectorPosition::new(sector_entity.into(), next.local_respawn_position),
                     next.velocity,
                     next.ore_max,
                     next.ore_max,

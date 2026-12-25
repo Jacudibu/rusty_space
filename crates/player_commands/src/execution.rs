@@ -9,14 +9,14 @@ use bevy::prelude::{
 };
 use common::commands::InsertTaskIntoQueueCommand;
 use common::commands::{ChangeBuildOrderCommand, DestroyShipCommand};
-use common::components::{Owner, Sector, SectorWithCelestials};
+use common::components::{Owner, SectorWithCelestials};
 use common::states::SimulationState;
 use common::stock_planner::StockPlanner;
 use common::types::entity_id_map::{
     AllEntityIdMaps, ConstructionSiteIdMap, SectorIdMap, StationIdMap,
 };
 use common::types::entity_wrappers::{ShipEntity, StationEntity};
-use common::types::map_layout::MapLayout;
+use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
     NextPersistentIds, PersistentFactionId, PersistentShipId, PersistentStationId,
 };
@@ -106,7 +106,6 @@ pub(crate) struct InternalMessageWriters<'w> {
 pub(crate) fn execute_commands(
     mut messages: MessageReader<IssuedPlayerCommand>,
     permissions: Permissions,
-    map_layout: Res<MapLayout>,
     mut writers: InternalMessageWriters,
 ) {
     for message in messages.read() {
@@ -117,8 +116,7 @@ pub(crate) fn execute_commands(
                 task,
                 insertion_mode,
             } => {
-                let task =
-                    universe_loader::create_task(task.clone(), &permissions.ids, &map_layout);
+                let task = universe_loader::create_task(task.clone(), &permissions.ids);
                 for ship in ships {
                     // The other ships shouldn't have to suffer if one of them doesn't exist anymore
                     match permissions.ship(faction, *ship) {
@@ -173,7 +171,7 @@ pub(crate) fn execute_commands(
 #[derive(SystemParam)]
 pub(crate) struct StationSpawner<'w, 's> {
     commands: Commands<'w, 's>,
-    sectors: Query<'w, 's, (&'static Sector, Option<&'static SectorWithCelestials>)>,
+    sectors_with_celestials: Query<'w, 's, &'static SectorWithCelestials>,
     station_ids: ResMut<'w, StationIdMap>,
     construction_site_ids: ResMut<'w, ConstructionSiteIdMap>,
     next_ids: ResMut<'w, NextPersistentIds>,
@@ -189,7 +187,7 @@ pub(crate) fn place_construction_sites(
     mut spawner: StationSpawner,
 ) {
     // Stations don't exist until this system is done
-    let mut new_stations = Vec::new();
+    let mut new_stations = Vec::<LocalHexPosition>::new();
 
     for message in messages.read() {
         let PlayerCommand::PlaceConstructionSite {
@@ -205,11 +203,11 @@ pub(crate) fn place_construction_sites(
             continue;
         }
 
-        let global_position = positions.to_global_position(position);
         let conflicts: Vec<_> = new_stations
             .iter()
-            .copied()
-            .filter(|x| is_too_close(*x, global_position))
+            .filter(|x| x.sector == position.sector)
+            .map(|x| x.local_position)
+            .filter(|x| is_too_close(*x, position.local_position))
             .collect();
         let result = match positions.validate(position) {
             Ok(()) if !conflicts.is_empty() => {
@@ -222,7 +220,7 @@ pub(crate) fn place_construction_sites(
             continue;
         }
 
-        new_stations.push(global_position);
+        new_stations.push(position.clone());
         let construction_site = ConstructionSiteSpawnData::new(
             spawner.next_ids.construction_site(),
             build_order.clone(),
@@ -239,7 +237,7 @@ pub(crate) fn place_construction_sites(
         );
         spawn_station(
             &mut spawner.commands,
-            &spawner.sectors,
+            &spawner.sectors_with_celestials,
             &mut spawner.station_ids,
             &mut spawner.construction_site_ids,
             &spawner.stock_planner,
@@ -312,6 +310,7 @@ mod test {
                     app.add_plugins((PlayerCommandsPlugin, SimulationPlugin, ShipAiPlugin));
                 });
             universe.sectors.add(LEFT_SECTOR);
+            universe.sectors.add(RIGHT_SECTOR);
 
             let owner = PersistentFactionId::next();
             universe
@@ -468,8 +467,10 @@ mod test {
         for position in [left(0.0, 300.0), left(0.0, 301.0), left(0.0, -300.0)] {
             universe.send(universe.owner, place_construction_site(position));
         }
+        // It's in the same spot, but within another sector
+        universe.send(universe.owner, place_construction_site(right(0.0, 300.0)));
         universe.app.update();
-        assert_eq!((3, 2), universe.stations_and_modules());
+        assert_eq!((4, 3), universe.stations_and_modules());
     }
 
     #[test]

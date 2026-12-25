@@ -173,7 +173,7 @@ mod test {
         let dock = DockAtEntity {
             target: TypedEntity::Station(station.into()),
         };
-        let go_away = move_to(&app, sector.into(), Vec2::new(0.0, -200.0));
+        let go_away = move_to(sector.into(), Vec2::new(0.0, -200.0));
         (app, ship, dock.into(), go_away.into())
     }
 

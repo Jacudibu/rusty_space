@@ -3,28 +3,29 @@ use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
-use bevy::math::{Rot2, Vec2, ops};
+use bevy::math::{Vec2, ops};
 use bevy::prelude::{Entity, Query, Res, Time, warn};
-use common::components::Engine;
 use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
+use common::components::{Engine, Rotation, Sector};
 use common::constants::BevyResult;
-use common::simulation_transform::SimulationTransform;
 use common::types::entity_wrappers::ShipEntity;
+use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::MoveToEntity;
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_3, PI};
 
 /// Describes where a ship should go, and what it should do once it is there.
 pub(crate) struct MovementTarget {
-    pub position: Vec2,
+    /// Relative to the sector of the ship.
+    pub local_position: Vec2,
     pub desired_distance: f32,
     pub stop_at_target: bool,
 }
 
 impl MovementTarget {
-    pub fn stop_at(position: Vec2) -> Self {
+    pub fn stop_at(local_position: Vec2) -> Self {
         Self {
-            position,
+            local_position,
             desired_distance: 0.0,
             stop_at_target: true,
         }
@@ -33,17 +34,18 @@ impl MovementTarget {
 
 /// Adjusts the velocity of a ship so it gets closer to the provided target.
 pub(crate) fn move_ship(
-    transform: &SimulationTransform,
+    position: &SectorPosition,
+    rotation: &Rotation,
     target: MovementTarget,
     engine: &Engine,
     velocity: &mut ShipVelocity,
     delta_seconds: f32,
 ) -> TaskResult {
-    let delta = target.position - transform.translation;
+    let delta = target.local_position - position.local_position;
     let distance = delta.length() - target.desired_distance;
 
     let required_rotation_to_face_target =
-        calculate_required_rotation_to_face_target(transform.rotation, &delta);
+        calculate_required_rotation_to_face_target(rotation, &delta);
 
     turn_to_target(
         engine,
@@ -99,10 +101,10 @@ fn turn_to_target(
 }
 
 fn calculate_required_rotation_to_face_target(
-    own_transform_rotation: Rot2,
+    own_rotation: &Rotation,
     delta_position_to_target: &Vec2,
 ) -> f32 {
-    let own_rotation = own_transform_rotation.as_radians() + FRAC_PI_2;
+    let own_rotation = own_rotation.as_radians() + FRAC_PI_2;
     let ideal_rotation = ops::atan2(delta_position_to_target.y, delta_position_to_target.x);
     let missing_rotation = ideal_rotation - own_rotation;
 
@@ -121,15 +123,19 @@ fn are_we_facing_the_target(angle_difference: f32) -> bool {
 }
 
 #[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
 pub struct UpdateParams<'w, 's> {
     time: Res<'w, Time>,
-    all_transforms: Query<'w, 's, &'static SimulationTransform>,
+    sectors: Query<'w, 's, &'static Sector>,
+    all_positions: Query<'w, 's, &'static SectorPosition>,
     ships: Query<
         'w,
         's,
         (
             Entity,
             &'static ShipTask<MoveToEntity>,
+            &'static SectorPosition,
+            &'static Rotation,
             &'static Engine,
             &'static mut ShipVelocity,
         ),
@@ -146,7 +152,7 @@ impl TaskLifecycle for MoveToEntity {
 
     fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
         // TODO: This needs to listen for sector changes if the target isn't stationary
-        let target_sector = plan.sector_of(self.target)?;
+        let target_sector = plan.position_of(self.target)?.sector;
 
         plan.move_to_sector(target_sector, None)?;
         plan.push(self);
@@ -157,15 +163,17 @@ impl TaskLifecycle for MoveToEntity {
         let results = ParallelTaskResults::default();
         let delta_seconds = params.time.delta_secs();
 
-        params
-            .ships
-            .par_iter_mut()
-            .for_each(|(entity, task, engine, mut velocity)| {
-                let Ok([transform, target_transform]) =
-                    params.all_transforms.get_many([entity, task.target.into()])
+        params.ships.par_iter_mut().for_each(
+            |(entity, task, position, rotation, engine, mut velocity)| {
+                // The target might be moving, and could have left our sector by now.
+                let Some(target_position) = params
+                    .all_positions
+                    .get(task.target.into())
+                    .ok()
+                    .and_then(|x| x.relative_to(position.sector, &params.sectors))
                 else {
                     warn!(
-                        "Didn't find target transform for {:?}, aborting MoveToEntity task.",
+                        "Didn't find the position of {:?}, aborting MoveToEntity task.",
                         task.target
                     );
                     results.add(entity, TaskResult::Aborted);
@@ -173,9 +181,10 @@ impl TaskLifecycle for MoveToEntity {
                 };
 
                 let result = move_ship(
-                    transform,
+                    position,
+                    rotation,
                     MovementTarget {
-                        position: target_transform.translation,
+                        local_position: target_position,
                         desired_distance: task.desired_distance_to_target,
                         stop_at_target: task.stop_at_target,
                     },
@@ -184,13 +193,14 @@ impl TaskLifecycle for MoveToEntity {
                     delta_seconds,
                 );
                 results.add(entity, result);
-            });
+            },
+        );
 
         results.into_vec()
     }
 
-    fn target_position(&self, all_transforms: &Query<&SimulationTransform>) -> Option<Vec2> {
-        super::entity_position(all_transforms, self.target)
+    fn target_position(&self, positions: &Query<&SectorPosition>) -> Option<SectorPosition> {
+        positions.get(self.target.into()).ok().copied()
     }
 }
 
@@ -210,15 +220,12 @@ mod test {
         }
     }
 
-    fn position(app: &App, entity: Entity) -> Vec2 {
-        get::<SimulationTransform>(app, entity).translation
+    fn with_offset(position: SectorPosition, offset: Vec2) -> SectorPosition {
+        SectorPosition::new(position.sector, position.local_position + offset)
     }
 
-    fn set_position(app: &mut App, entity: Entity, position: Vec2) {
-        app.world_mut()
-            .get_mut::<SimulationTransform>(entity)
-            .unwrap()
-            .translation = position;
+    fn set_position(app: &mut App, entity: Entity, position: SectorPosition) {
+        *app.world_mut().get_mut(entity).unwrap() = position;
     }
 
     #[test]
@@ -267,8 +274,8 @@ mod test {
         offset: Vec2,
     ) {
         let (mut app, station, [ship]) = create_app_with_station();
-        let target = position(&app, station);
-        set_position(&mut app, ship, target + offset);
+        let target = position_of(&app, station);
+        set_position(&mut app, ship, with_offset(target, offset));
 
         let task = move_to_station(station, true, desired_distance);
         execute(&mut app, ship, [task.into(), wait(ship)]);
@@ -285,8 +292,8 @@ mod test {
     #[test]
     fn ships_do_not_slow_down_if_they_are_not_supposed_to_stop() {
         let (mut app, station, [ship]) = create_app_with_station();
-        let target = position(&app, station);
-        set_position(&mut app, ship, target - Vec2::new(0.0, 300.0));
+        let target = position_of(&app, station);
+        set_position(&mut app, ship, with_offset(target, Vec2::new(0.0, -300.0)));
 
         let task = move_to_station(station, false, 0.0);
         execute(&mut app, ship, [task.into(), wait(ship)]);
@@ -308,13 +315,35 @@ mod test {
         execute(&mut app, ship, [task.into()]);
         run_ticks(&mut app, 10);
 
-        let new_position = position(&app, station) + Vec2::new(300.0, -200.0);
+        let new_position = with_offset(position_of(&app, station), Vec2::new(300.0, -200.0));
         set_position(&mut app, station, new_position);
         run_until(&mut app, 1000, "the ship to arrive", |app| {
             is_idle(app, ship)
         });
 
         assert!(distance(&app, ship, new_position) < 10.0);
+    }
+
+    #[test]
+    fn ships_know_where_targets_in_other_sectors_are() {
+        let mut universe = ConnectedSectors::new();
+        let (_, gate_in_right_sector) = universe.gates();
+        let task = MoveToEntity {
+            target: TypedEntity::Gate(gate_in_right_sector.into()),
+            stop_at_target: true,
+            desired_distance_to_target: 0.0,
+        };
+        let app = &mut universe.app;
+        let start = position_of(app, universe.ship);
+        // The gate is on the left side of its own sector, so ships would turn around if they mixed up the sectors.
+        assert!(position_of(app, gate_in_right_sector).local_position.x < start.local_position.x);
+
+        execute(app, universe.ship, [task.into()]);
+        run_ticks(app, 100);
+
+        let position = position_of(app, universe.ship);
+        assert_eq!(start.sector, position.sector);
+        assert!(position.local_position.x > start.local_position.x + 10.0);
     }
 
     #[test]

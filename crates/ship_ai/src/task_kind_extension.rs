@@ -1,18 +1,18 @@
 use crate::task_creation::TaskCreationParams;
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
-use bevy::prelude::{Query, Vec2};
+use bevy::prelude::Query;
 use common::components::task_kind::TaskKind;
 use common::constants::BevyResult;
 use common::impl_all_task_kinds;
-use common::simulation_transform::SimulationTransform;
+use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::*;
 
 /// Useful extension methods to operate non-generically on [TaskKind]
 pub trait TaskKindExt {
     fn can_task_be_cancelled_while_active(&self) -> bool;
     /// See [TaskLifecycle::target_position]
-    fn task_target_position(&self, all_transforms: &Query<&SimulationTransform>) -> Option<Vec2>;
+    fn task_target_position(&self, positions: &Query<&SectorPosition>) -> Option<SectorPosition>;
 }
 
 /// [TaskKindExt] methods which aren't getting exported
@@ -33,9 +33,9 @@ macro_rules! impl_traits {
                 }
             }
 
-            fn task_target_position(&self, all_transforms: &Query<&SimulationTransform>) -> Option<Vec2> {
+            fn task_target_position(&self, positions: &Query<&SectorPosition>) -> Option<SectorPosition> {
                 match self {
-                    $(TaskKind::$variant { data } => data.target_position(all_transforms)),*
+                    $(TaskKind::$variant { data } => data.target_position(positions)),*
                 }
             }
         }
