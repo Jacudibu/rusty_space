@@ -28,6 +28,9 @@ Structures break down over time, and need to be repaired.
 Keeping gates open could cost something as well. But [nobody can close them again](map.md#gates), so what would happen if nobody pays? It's probably easier if only opening them is expensive.
 
 ## Which Goods?
-🛠️ **Planned:** Generators start with energy cells.
+🛠️ **Planned:** Generators start with energy cells, which are made out of [sunlight](items_and_progression.md#t1-pure-scrap).
 
 💡 **Idea:** If everything else needs different goods, each of them keeps another part of the economy busy. For example food for workers, and spare parts for maintenance.
+
+## Open Questions
+- Sunlight doesn't cost anything, so generators mostly keep traders busy. What do miners and refineries work for once everything has been built?
