@@ -37,7 +37,8 @@ If something goes wrong along the way, all tasks of the affected ship are cancel
 
 #### How ships pick their targets
 - Traders look for the highest profit per travel time (`Broker` and `Market`). If there's still something on board, they sell that first. Miners and harvesters do the same once they are full. They keep whatever nobody wants, and go back to work with the space that's left.
-- Builders share the work: Every ship that's already on its way makes a construction site less attractive for the others.
+- Traders also deliver energy cells to generators, but only if their faction wants that (`Generator::suppliers`). Nobody else would sell anything to those, no matter how much they pay.
+- Builders share the work: Every ship that's already on its way makes a construction site less attractive for the others. They ignore sites without power.
 - Miners look for the asteroid that yields the most ore per travel time, without the ore that other miners are about to take. If there's nothing left, they choose another sector in the same way.
 - Harvesters fly to the closest gas giant, unless going somewhere else is faster than waiting in line.
 

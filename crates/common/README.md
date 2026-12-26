@@ -25,6 +25,13 @@ Orders refer to a template (`ShipTemplateId`) and always use its latest version.
 
 Every faction starts with its own transporter, miner, harvester and builder (`StartingTemplates`). Whoever creates a faction also has to add these. The ids that start with `MOCK_` are only there for tests, where it usually doesn't matter whom a template belongs to.
 
+## Who owns a sector
+Every sector has exactly one `Generator`, which is identified by the coordinate of the sector. Both of them always have the same `Owner`, or none at all while the generator is dormant.
+
+- `SectorOwnership` knows who owns a sector, and whether a station has power. Without power, it can't produce or build anything.
+- `EnergyDemand` knows how many energy cells a generator needs and stores, which depends on all the modules in its sector.
+- The rules are described in the [docs](../../docs/design/sector_claiming.md#generators), and the numbers are part of the `constants`.
+
 ## Finding things inside a sector
 Everything inside a sector has an `InSector<T>` component, whereby `T` is the component which tells what kind of thing it is: `InSector<Ship>`, `InSector<Station>`, `InSector<Gate>`...
 Bevy keeps the other side in sync, so `SectorContents<Ship>` on a sector always contains all the ships inside of it.

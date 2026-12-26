@@ -36,10 +36,11 @@ use universe_builder::sector_builder::SectorAsteroidBuilder;
 /// There's nobody else around, so nobody is going to deliver anything.
 fn create_shipyard(modules: u32, metals: u32, wafers: u32) -> (App, Entity) {
     let mut universe = create_test_app();
-    universe.sectors.add(LEFT_SECTOR);
+    let faction = PersistentFactionId::next();
+    universe.sectors.add(LEFT_SECTOR).with_owner(faction);
     universe
         .stations
-        .add(left(0.0, 0.0), "Shipyard", PersistentFactionId::next())
+        .add(left(0.0, 0.0), "Shipyard", faction)
         .with_basic_modules()
         .with_shipyard(modules, MOCK_SHIPYARD_MODULE_ID)
         .inventory = Some(InventorySaveData {
@@ -306,6 +307,7 @@ fn build_ship_with_role(
         let template = ShipTemplate::new(template.owner, configuration);
         templates.insert(config.id, template);
     });
+    let faction = PersistentFactionId::next();
     for (sector, ore, gas) in resources {
         let mut asteroids = SectorAsteroidBuilder::new();
         asteroids.asteroid_materials.push(*ore);
@@ -315,12 +317,13 @@ fn build_ship_with_role(
         universe
             .sectors
             .add(*sector)
+            .with_owner(faction)
             .with_asteroids(asteroids)
             .with_celestial(SectorCelestialBuilder::new(gas_giant, Vec2::Y * 300.0));
     }
     for sector in [LEFT_SECTOR, RIGHT_SECTOR, FAR_AWAY] {
         if resources.iter().all(|x| x.0 != sector) {
-            universe.sectors.add(sector);
+            universe.sectors.add(sector).with_owner(faction);
         }
     }
     for (from, to) in [(LEFT_SECTOR, RIGHT_SECTOR), (RIGHT_SECTOR, FAR_AWAY)] {
@@ -332,7 +335,7 @@ fn build_ship_with_role(
 
     universe
         .stations
-        .add(left(0.0, 0.0), "Shipyard", PersistentFactionId::next())
+        .add(left(0.0, 0.0), "Shipyard", faction)
         .with_basic_modules()
         .with_shipyard(1, MOCK_SHIPYARD_MODULE_ID)
         .with_ship_order(config.id, 1)

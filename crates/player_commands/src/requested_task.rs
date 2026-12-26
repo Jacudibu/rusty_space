@@ -158,22 +158,25 @@ mod test {
     use super::*;
     use crate::{IssuedPlayerCommand, PlayerCommand, PlayerCommandsPlugin, PossibleOrders};
     use bevy::ecs::system::RunSystemOnce;
-    use bevy::prelude::{App, Vec2};
+    use bevy::prelude::{App, Entity, Vec2};
     use common::commands::{BuildOrderChange, TaskInsertionMode};
     use common::components::celestials::{Celestial, GasGiant, Star};
-    use common::components::{Asteroid, ConstructionSite, LocalPlayerFaction, Ship, Station};
+    use common::components::{
+        Asteroid, ConstructionSite, LocalPlayerFaction, Owner, Ship, Station,
+    };
     use common::session_data::ship_configs::{
         MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID,
         MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
     };
     use common::types::celestial_mass::{CelestialMass, SolarMass};
+    use common::types::entity_id_map::GeneratorIdMap;
     use common::types::persistent_entity_id::{
         ComponentWithPersistentId, PersistentFactionId, PersistentStationId,
     };
     use economy::ExchangeWareData::{Buy, Sell};
     use game_data::{
-        ConstructableModuleId, HYDROGEN_ITEM_ID as HYDROGEN, IRON_ORE_ITEM_ID as IRON,
-        SILICA_ITEM_ID as SILICA, STORAGE_MODULE_ID,
+        ConstructableModuleId, ENERGY_CELL_ITEM_ID as ENERGY_CELLS, HYDROGEN_ITEM_ID as HYDROGEN,
+        IRON_ORE_ITEM_ID as IRON, SILICA_ITEM_ID as SILICA, STORAGE_MODULE_ID,
     };
     use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
     use rstest::rstest;
@@ -212,9 +215,13 @@ mod test {
                 .with_setup(|app| {
                     app.add_plugins((PlayerCommandsPlugin, SimulationPlugin, ShipAiPlugin));
                 });
+            let owner = PersistentFactionId::next();
             universe
                 .sectors
                 .add(LEFT_SECTOR)
+                .with_owner(owner)
+                .with_energy_cells(50)
+                .with_generator_at(Vec2::new(-200.0, 0.0))
                 .with_asteroids(stationary_iron_asteroid(100, Vec2::new(0.0, -200.0)));
             universe
                 .sectors
@@ -234,7 +241,6 @@ mod test {
                 .gate_pairs
                 .add(left(300.0, 0.0), right(-300.0, 0.0));
 
-            let owner = PersistentFactionId::next();
             for (name, x, owner) in [
                 ("Station", 0.0, owner),
                 ("Other Station", 200.0, PersistentFactionId::next()),
@@ -271,6 +277,7 @@ mod test {
                 let ship = find_by_name(&mut app, ship);
                 give(&mut app, ship, IRON, 1);
                 give(&mut app, ship, SILICA, 1);
+                give(&mut app, ship, ENERGY_CELLS, 1);
             }
 
             let transporter = find_by_name(&mut app, TRANSPORTER);
@@ -352,6 +359,11 @@ mod test {
         RequestedTask::ExchangeWares { target, data }
     }
 
+    /// The left one is ours, and the right one is dormant.
+    fn generator(sector: Hex) -> PersistentEntityId {
+        PersistentEntityId::Generator(sector)
+    }
+
     fn missing_construction_site() -> PersistentConstructionSiteId {
         // The first one is the id of the construction site that was added while the simulation was running
         PersistentConstructionSiteId::next();
@@ -368,6 +380,8 @@ mod test {
     #[case::buy(|x: &TestUniverse| exchange(x.station, Buy(IRON, 1)), &EVERYONE)]
     #[case::sell(|x: &TestUniverse| exchange(x.station, Sell(IRON, 1)), &EVERYONE)]
     #[case::sell_construction_materials(|x: &TestUniverse| exchange(x.construction_site, Sell(IRON, 1)), &EVERYONE)]
+    #[case::supply_our_generator(|_: &TestUniverse| exchange(generator(LEFT_SECTOR), Sell(ENERGY_CELLS, 1)), &EVERYONE)]
+    #[case::claim_a_sector(|_: &TestUniverse| exchange(generator(RIGHT_SECTOR), Sell(ENERGY_CELLS, 1)), &EVERYONE)]
     #[case::move_to_entity(|x: &TestUniverse| RequestedTask::MoveToEntity { target: x.star.into() }, &EVERYONE)]
     #[case::move_to_position(|_: &TestUniverse| move_to_position(right(100.0, 0.0)), &EVERYONE)]
     #[case::move_to_sector(|_: &TestUniverse| RequestedTask::MoveToSector { sector: RIGHT_SECTOR }, &EVERYONE)]
@@ -400,6 +414,11 @@ mod test {
     #[case::selling_the_wrong_construction_materials(|x: &TestUniverse| exchange(x.construction_site, Sell(SILICA, 1)))]
     #[case::buying_from_someone_else(|x: &TestUniverse| exchange(x.other_station, Buy(IRON, 1)))]
     #[case::selling_to_someone_else(|x: &TestUniverse| exchange(x.other_station, Sell(IRON, 1)))]
+    #[case::buying_from_our_generator(|_: &TestUniverse| exchange(generator(LEFT_SECTOR), Buy(ENERGY_CELLS, 1)))]
+    #[case::buying_from_a_dormant_generator(|_: &TestUniverse| exchange(generator(RIGHT_SECTOR), Buy(ENERGY_CELLS, 1)))]
+    #[case::selling_the_wrong_goods_to_a_generator(|_: &TestUniverse| exchange(generator(LEFT_SECTOR), Sell(IRON, 1)))]
+    #[case::missing_generator(|_: &TestUniverse| exchange(generator(Hex::new(5, 5)), Sell(ENERGY_CELLS, 1)))]
+    #[case::generator_which_is_too_far_away(|_: &TestUniverse| exchange(generator(ISOLATED_SECTOR), Sell(ENERGY_CELLS, 1)))]
     #[case::no_way_to_get_there(|_: &TestUniverse| RequestedTask::MoveToSector { sector: ISOLATED_SECTOR })]
     #[case::too_far_away(|_: &TestUniverse| move_to_position(left(100_000.0, 0.0)))]
     #[case::infinitely_far_away(|_: &TestUniverse| move_to_position(left(0.0, f32::INFINITY)))]
@@ -409,6 +428,19 @@ mod test {
     ) {
         let mut universe = TestUniverse::new();
         let task = create_task(&universe);
+        assert!(universe.who_is_able_to(task).is_empty());
+    }
+
+    #[test]
+    fn nobody_supplies_the_generator_of_someone_else() {
+        let mut universe = TestUniverse::new();
+        let generators = universe.app.world().resource::<GeneratorIdMap>();
+        let entity = Entity::from(*generators.get_entity(&LEFT_SECTOR).unwrap());
+        let faction_id = PersistentFactionId::next();
+        let world = universe.app.world_mut();
+        world.entity_mut(entity).insert(Owner { faction_id });
+
+        let task = exchange(generator(LEFT_SECTOR), Sell(ENERGY_CELLS, 1));
         assert!(universe.who_is_able_to(task).is_empty());
     }
 }

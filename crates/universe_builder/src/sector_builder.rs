@@ -9,8 +9,8 @@ use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
 use game_data::{AsteroidDataId, AsteroidManifest};
 use hexx::Hex;
 use persistence::data::{
-    AsteroidSaveData, SaveDataCollection, SectorAsteroidSaveData, SectorCelestialsSaveData,
-    SectorFeatureSaveData, SectorSaveData,
+    AsteroidSaveData, DockingBaySaveData, GeneratorSaveData, SaveDataCollection,
+    SectorAsteroidSaveData, SectorCelestialsSaveData, SectorFeatureSaveData, SectorSaveData,
 };
 use rand::RngExt;
 use rand::prelude::Distribution;
@@ -29,13 +29,26 @@ pub struct SectorAsteroidBuilder {
     data: SectorAsteroidSaveData,
 }
 
+/// Where generators are if there's something else in the center of their sector.
+/// That's further away than everything we usually put in there.
+const DEFAULT_GENERATOR_ORBIT: Vec2 = Vec2::new(0.0, -450.0);
+
 impl SectorBuilder {
+    /// Adds a neutral sector. Its generator is dormant, and usually right in the center.
     pub fn add(&mut self, hex: Hex) -> &mut IndividualSectorBuilder {
         self.data.push(IndividualSectorBuilder {
             data: SectorSaveData {
                 coordinate: hex,
                 features: SectorFeatureSaveData::default(),
                 owner: None,
+                generator: GeneratorSaveData {
+                    local_position: Vec2::ZERO,
+                    orbit: None,
+                    energy_cells: Some(0),
+                    cell_lasts_until: SimulationTimestamp::MIN,
+                    suppliers: Vec::new(),
+                    docking_bay: DockingBaySaveData::default(),
+                },
             },
         });
         self.data.last_mut().unwrap()
@@ -43,7 +56,7 @@ impl SectorBuilder {
 
     pub fn build(self) -> SaveDataCollection<SectorSaveData> {
         SaveDataCollection {
-            data: self.data.into_iter().map(|x| x.data).collect(),
+            data: self.data.into_iter().map(|x| x.build()).collect(),
         }
     }
 }
@@ -66,14 +79,35 @@ impl IndividualSectorBuilder {
         self
     }
 
-    pub fn with_owner(&mut self, owner: PersistentFactionId) -> &Self {
+    /// The sector starts with a full generator, and the traders of its owner are going to supply it.
+    pub fn with_owner(&mut self, owner: PersistentFactionId) -> &mut Self {
         self.owner = Some(owner);
+        self.generator.energy_cells = None;
+        self.generator.suppliers = vec![owner];
+        self
+    }
+
+    /// Changes how many energy cells are inside the generator. There may be more of them than it usually stores.
+    pub fn with_energy_cells(&mut self, amount: u32) -> &mut Self {
+        self.generator.energy_cells = Some(amount);
+        self
+    }
+
+    pub fn with_generator_at(&mut self, local_position: Vec2) -> &mut Self {
+        self.generator.local_position = local_position;
         self
     }
 
     pub fn with_asteroids(&mut self, asteroid_builder: SectorAsteroidBuilder) -> &mut Self {
         self.features.asteroids = Some(asteroid_builder.data);
         self
+    }
+
+    fn build(mut self) -> SectorSaveData {
+        if self.features.celestials.is_some() && self.generator.local_position == Vec2::ZERO {
+            self.generator.local_position = DEFAULT_GENERATOR_ORBIT;
+        }
+        self.data
     }
 }
 

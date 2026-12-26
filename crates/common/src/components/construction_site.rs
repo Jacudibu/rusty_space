@@ -69,4 +69,6 @@ pub enum ConstructionSiteStatus {
     Ok,
     MissingMaterials(Vec<ItemId>),
     MissingBuilders,
+    /// Our faction doesn't own the sector anymore, or at least not until its generator is running again.
+    NoPower,
 }

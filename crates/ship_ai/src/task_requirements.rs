@@ -7,9 +7,12 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Has, Query, Res, With, Without};
 use common::components::celestials::GasGiant;
 use common::components::task_kind::TaskKind;
-use common::components::{AsteroidMiner, DespawningAsteroid, DockingBay, GasHarvester, Ship};
+use common::components::{
+    AsteroidMiner, ConstructionSite, DespawningAsteroid, DockingBay, GasHarvester, Ship,
+};
+use common::sector_ownership::SectorOwnership;
 use common::session_data::ShipConfigurationManifest;
-use common::types::entity_wrappers::{ShipEntity, TypedEntity};
+use common::types::entity_wrappers::{ConstructionSiteEntity, ShipEntity, TypedEntity};
 use common::types::sector_position::SectorPosition;
 use navigation::Distances;
 
@@ -47,6 +50,8 @@ pub(crate) struct TaskRequirements<'w, 's> {
     pub equipment: ShipEquipment<'w, 's>,
     pub gas_giants: Query<'w, 's, &'static GasGiant>,
     docking_bays: Query<'w, 's, (), With<DockingBay>>,
+    construction_sites: Query<'w, 's, &'static ConstructionSite>,
+    ownership: SectorOwnership<'w, 's>,
     /// Asteroids which are fading out are still there, but nobody should fly to them anymore.
     positions: Query<'w, 's, &'static SectorPosition, Without<DespawningAsteroid>>,
 }
@@ -60,6 +65,13 @@ impl TaskRequirements<'_, '_> {
         position
             .copied()
             .map_err(|_| TaskCreationErrorReason::TargetNotFound)
+    }
+
+    /// Nothing gets built unless the owner of a construction site also owns its sector.
+    pub fn has_power(&self, construction_site: ConstructionSiteEntity) -> bool {
+        self.construction_sites
+            .get(construction_site.into())
+            .is_ok_and(|x| self.ownership.has_power(x.station))
     }
 
     pub fn find_docking_bay(

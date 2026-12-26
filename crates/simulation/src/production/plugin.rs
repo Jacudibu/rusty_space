@@ -1,3 +1,4 @@
+use crate::generators::GeneratorSystems;
 use crate::production::state::GlobalProductionState;
 use crate::production::{
     inventory_update_event, production_runner, production_started_event, ship_orders, state,
@@ -35,6 +36,7 @@ impl Plugin for ProductionPlugin {
                     production_started_event::on_production_started,
                 )
                     .chain()
+                    .after(GeneratorSystems)
                     .in_set(SimulationSystems::Production),
             );
     }

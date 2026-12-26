@@ -40,6 +40,19 @@ pub const GRAVITATIONAL_CONSTANT: f32 = 0.066743;
 
 pub const SIMULTANEOUS_CONSTRUCTION_SITE_INTERACTIONS: u32 = 4;
 pub const CONSTRUCTION_SITE_SHIP_CAPACITY: u32 = 20;
+
+/// How many ships may dock at a generator at once.
+pub const GENERATOR_SHIP_CAPACITY: u32 = 20;
+pub const SIMULTANEOUS_GENERATOR_INTERACTIONS: u32 = 4;
+/// What it takes to own a sector, even if there's nothing inside.
+pub const ENERGY_CELLS_PER_SECTOR_AND_MINUTE: u32 = 10;
+/// What every single module inside a sector adds on top of that.
+pub const ENERGY_CELLS_PER_MODULE_AND_MINUTE: u32 = 2;
+/// How long a generator keeps on running if nobody delivers any more energy cells.
+pub const GENERATOR_STORAGE_IN_MINUTES: u32 = 10;
+/// How much more an empty generator pays for energy cells, compared to a full one.
+pub const EMPTY_GENERATOR_PRICE_FACTOR: u32 = 10;
+
 pub const SIMULTANEOUS_PLANET_INTERACTIONS: u32 = 8;
 pub const DOCKING_DISTANCE_TO_STATION: f32 = 24.0;
 pub const DOCKING_DISTANCE_TO_STATION_SQUARED: f32 =
@@ -63,5 +76,6 @@ pub mod colors {
 }
 
 pub const ONE_SECOND_IN_MILLISECONDS: Milliseconds = 1000;
+pub const MILLISECONDS_PER_MINUTE: Milliseconds = 60 * ONE_SECOND_IN_MILLISECONDS;
 
 pub const NEUTRAL_COLOR: Color = Color::Srgba(bevy::color::palettes::basic::SILVER);

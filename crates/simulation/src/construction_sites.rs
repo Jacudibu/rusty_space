@@ -14,6 +14,7 @@ use common::components::{
     StationExtensions,
 };
 use common::events::{InventoryForProductionChangedEvent, StationModulesChangedEvent};
+use common::sector_ownership::SectorOwnership;
 use common::stock_planner::StockPlanner;
 use common::system_sets::SimulationSystems;
 use common::types::entity_id_map::ConstructionSiteIdMap;
@@ -62,11 +63,17 @@ fn construction_site_updater(
     )>,
     modules: ConstructableModules,
     item_manifest: Res<ItemManifest>,
+    ownership: SectorOwnership,
     mut event_writer: MessageWriter<ConstructionFinishedEvent>,
 ) {
     let delta = time.delta_secs();
 
     for (entity, mut site, mut inventory, mut buy_orders) in all_construction_sites.iter_mut() {
+        if !ownership.has_power(site.station) {
+            site.status = ConstructionSiteStatus::NoPower;
+            continue;
+        }
+
         let Some(constructable_data) = site
             .build_order
             .first()

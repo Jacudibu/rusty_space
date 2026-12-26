@@ -1,0 +1,12 @@
+(
+    name: "Solar Panels",
+    available_recipes: ["solar_energy_recipe"],
+    requires_star: true,
+    construction: (
+        required_build_power: 1000,
+        required_materials: [
+            (item: "refined_metals_item", amount: 50),
+            (item: "silica_item", amount: 50),
+        ],
+    ),
+)

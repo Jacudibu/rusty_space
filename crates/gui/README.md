@@ -1,13 +1,13 @@
 # gui
 All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 
-- `selection`: Everything that's selected. `counts` is the bar at the bottom. `details` is the window on the left, and uses `role`, `shipyard`, `station` and `tasks` for its larger sections.
+- `selection`: Everything that's selected. `counts` is the bar at the bottom. `details` is the window on the left, and uses `generator`, `role`, `shipyard`, `station` and `tasks` for its larger sections.
 - `context_menu`: Everything the selected ships are able to do with whatever the player has right-clicked on. `orders` knows what makes sense for each kind of target, and `exchange` lists the goods that could be loaded or unloaded. `player_input` takes care of opening and closing it.
 - `ship_templates`: Players design their ships in here. `list` shows everything they are able to order, and `editor` changes one of these templates. `preview` knows what they are going to look like after the next tick.
 - `ship_stats`: What a ship is capable of. Used by `selection` and `ship_templates`.
 - `station_planner`: Chooses the modules of new stations. `player_input` takes care of placing them.
 - `build_order`: The list of modules, and what they are good for. Used by the station planner, and to expand existing stations.
-- `sector_info`: The position of the mouse.
+- `sector_info`: The position of the mouse, and who owns that sector.
 - `save_menu`: Saving and loading.
 - `performance`: How many frames are drawn and how many ticks are simulated per second, and how long they take. F1 shows or hides it.
 - `loading_screen`: Fills the entire window until the universe has been loaded. Shows our progress and some lore, new texts can be added at the top of that file. Its background moves with the mouse. Use `cargo run -- --slow-loading` to have enough time to look at it.
