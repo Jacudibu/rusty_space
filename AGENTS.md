@@ -1,6 +1,6 @@
 # Rusty Space, for coding agents
 
-An economy-focused 2D space sandbox in Rust and Bevy 0.20. Ships and stations run a simulated economy at 10 ticks per second. Multiplayer is planned, so the simulation has to stay deterministic. The simulation knows nothing about graphics, and players can only change it through commands.
+An economy-focused 2D space sandbox in Rust and Bevy 0.20. Ships and stations run a simulated economy at 10 ticks per second. In multiplayer, everyone calculates the same universe on their own, so the simulation has to stay deterministic. The simulation knows nothing about graphics, and players can only change it through commands.
 
 ## Commands
 
@@ -35,6 +35,7 @@ Every crate has a README. Read it before you change something in there.
 | `crates/save_games` | Universe to save data and back, files, loading a universe |
 | `crates/universe_builder` | Creates universes in code, used by the test universe and by tests |
 | `crates/player_commands` | `PlayerCommand`: everything a player can do to the universe |
+| `crates/multiplayer` | Host and clients: who calculates which tick with which commands, sending the universe, checksums |
 | `crates/player_input` | Camera, selection, who gets to react to a click, waypoints on the map, placing stations |
 | `crates/graphics` | Sprites, SVG files, planets and stars (shaders), colors, gizmos, interpolation. Only reads the simulation |
 | `crates/gui` | All windows, the menu for right clicks, icons, saving and loading with a key |
@@ -59,12 +60,12 @@ Every crate has a README. Read it before you change something in there.
 6. `InSector<Ship>` only exists to find out who is inside a sector, Bevy keeps `SectorContents<Ship>` up to date. The same goes for stations, gates, asteroids and celestials. Whoever changes the sector of something has to change both components. Right now, gates are the only ones who do that.
 7. A ship isn't in any sector while it is inside a gate, so `InSector` is missing. Its `SectorPosition` is already relative to the sector it's going to.
 8. `SimulationTransform` and `Transform` are only for drawing. They belong to `graphics`, use global coordinates, and lag behind on purpose.
-9. Simulation crates must not depend on `graphics`, `gui`, `player_input` or `bevy_egui`.
+9. Simulation crates must not depend on `graphics`, `gui`, `player_input`, `multiplayer` or `bevy_egui`.
 
 ## Commands and events
 
 - `...Command`: somebody wants something. `...Event`: something has happened. This is about the meaning, not about the mechanism in Bevy.
-- Input and UI only change the universe with `PlayerCommandWriter`. A new action is a new variant of `PlayerCommand`. `execution.rs` checks who owns the target and whether everything inside the command exists, and both checks need a test. A command from another player must never be able to cause a panic.
+- Input and UI only change the universe with `PlayerCommandWriter`. In multiplayer, it sends them to the host first, so it takes a couple of ticks until something happens. A new action is a new variant of `PlayerCommand`. `execution.rs` checks who owns the target and whether everything inside the command exists, and both checks need a test. A command from another player must never be able to cause a panic.
 - Commands are executed in the order in which they were sent.
 
 ## Economy

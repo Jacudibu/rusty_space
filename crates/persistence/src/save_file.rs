@@ -1,6 +1,7 @@
 //! Reads and writes save files: A header containing the version, followed by the [UniverseSaveData] in RON.
 
 use crate::data::UniverseSaveData;
+use ron::ser::PrettyConfig;
 use std::fmt::{Display, Formatter};
 use std::fs::File;
 use std::io::{BufWriter, Write};
@@ -49,6 +50,23 @@ impl From<io::Error> for SaveFileError {
 
 /// Creates or replaces the file at the given path. Whatever has been there before remains untouched if anything goes wrong.
 pub fn write(path: &Path, data: &UniverseSaveData) -> Result<(), SaveFileError> {
+    write_content(path, |writer| {
+        ron::Options::default().to_io_writer(writer, data)
+    })
+}
+
+/// Same as [write], but every value gets its own line. That's larger, but makes it possible to compare two files.
+pub fn write_readable(path: &Path, data: &UniverseSaveData) -> Result<(), SaveFileError> {
+    write_content(path, |writer| {
+        let config = PrettyConfig::default().struct_names(true);
+        ron::Options::default().to_io_writer_pretty(writer, data, config)
+    })
+}
+
+fn write_content(
+    path: &Path,
+    write_data: impl FnOnce(&mut BufWriter<File>) -> ron::Result<()>,
+) -> Result<(), SaveFileError> {
     if let Some(directory) = path.parent() {
         fs::create_dir_all(directory)?;
     }
@@ -56,9 +74,7 @@ pub fn write(path: &Path, data: &UniverseSaveData) -> Result<(), SaveFileError> 
     let temporary_path = path.with_extension("tmp");
     let mut writer = BufWriter::new(File::create(&temporary_path)?);
     writeln!(writer, "{HEADER}{SAVE_FILE_VERSION}")?;
-    ron::Options::default()
-        .to_io_writer(&mut writer, data)
-        .map_err(|x| SaveFileError::InvalidContent(x.to_string()))?;
+    write_data(&mut writer).map_err(|x| SaveFileError::InvalidContent(x.to_string()))?;
     writer
         .into_inner()
         .map_err(|x| x.into_error())?
@@ -143,7 +159,7 @@ mod test {
     fn existing_files_are_replaced() {
         let file = TestFile::new("replace");
 
-        for tick in [5, 10] {
+        for (tick, write) in [(5, write as fn(&_, &_) -> _), (10, write_readable)] {
             write(&file.0, &create_data(tick)).unwrap();
             assert_eq!(create_data(tick), read(&file.0).unwrap());
         }

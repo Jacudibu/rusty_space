@@ -118,7 +118,7 @@ macro_rules! impl_next_persistent_ids {
         ///
         /// Needs to be persisted, so ids are never used twice, and so everyone who loads the same universe assigns the same ids from there on.
         /// That's why every universe has its own one, no matter what else is going on inside the same process.
-        #[derive(Resource, Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+        #[derive(Resource, Serialize, Deserialize, Clone, Debug, Default, PartialEq, Hash)]
         pub struct NextPersistentIds {
             $($field: u32,)*
             queued_module: u64,

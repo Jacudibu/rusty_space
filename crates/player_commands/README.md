@@ -4,7 +4,7 @@ Everything a player can do to the universe is a `PlayerCommand`. No matter wheth
 Behaviors of ships and everything else that's part of the simulation doesn't need any of this.
 
 #### What happens to a command
-1. `PlayerCommandWriter` adds the faction of the local player and sends it as an `IssuedPlayerCommand`.
+1. `PlayerCommandWriter` adds the faction of the local player and sends it as an `IssuedPlayerCommand`. If we've joined somebody else's game, it ends up in the `CommandOutbox` instead: `multiplayer` sends it to the host, and brings it back once it's time to execute it.
 2. At the start of the next tick, `SimulationSystems::PlayerCommands` (common) checks whether the command makes sense: the faction has to own whatever it's giving commands to, and everything that's mentioned has to exist. Otherwise the command is ignored and there's a warning in the log.
 3. Commands are then translated into the messages the simulation is using internally, which will be processed within the very same tick. Ship templates are an exception: They are changed right away, so the very next command is already able to order a new one.
 
@@ -22,7 +22,7 @@ There are no ticks whilst the game is paused, so commands have to wait until it 
 If multiple ships are supposed to exchange goods, the amount counts for all of them together. `PossibleExchange::split` fills or empties one ship after another, starting with the largest one.
 
 #### Why they are special
-Commands only use persistent ids and can be serialized, so they mean the same thing on every machine. Since the same commands always lead to the same universe, sending them to everyone else is all that's necessary for [multiplayer](../../docs/technical/networking.md). They could also be written into a file in order to watch a replay.
+Commands only use persistent ids and can be serialized, so they mean the same thing on every machine. Since the same commands always lead to the same universe, sending them to everyone else is all that's necessary for [multiplayer](../multiplayer/README.md). They could also be written into a file in order to watch a replay.
 
 #### Adding new commands
 1. Add a variant to `PlayerCommand`

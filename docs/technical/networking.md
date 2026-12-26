@@ -17,29 +17,36 @@ First, we got to define a way on how to initially sync the game
 - [x] The same save always turns into the same universe (see [determinism](#determinism))
 
 After that, everybody has to calculate the same ticks.
-- [ ] Clients only calculate a tick once they've received all of its commands from the host
-- [ ] The host makes sure that commands come from somebody who belongs to that faction
-- [ ] Compare checksums every now and then. If they are different, the client downloads the universe again, and both write theirs into a file so that we can find out why
+- [x] Clients only calculate a tick once they've received all of its commands from the host
+- [x] The host makes sure that commands come from somebody who belongs to that faction
+- [x] Compare checksums every now and then. If they are different, the client downloads the universe again, and writes both versions into files so that we can find out why
 
 Next up, we need to get our clients connected with each other. This can happen either in a lobby or directly during gameplay. The latter is probably a little more annoying to set up, but very nice to have in order to support reconnecting to existing games.
 - [ ] Add an option to host a game 
 - [ ] Add an option to join a hosted game
-   - Clients download map from host
-   - Host simulation pauses during download to avoid needing to catch up.
-   - Compare the version of the game and a checksum of `assets/data` first
+   - [x] Clients download map from host
+   - [x] Host simulation pauses during download to avoid needing to catch up.
+   - [ ] Compare the version of the game and a checksum of `assets/data` first
 
-With perfectly deterministic lockstep, this would be enough. A first experiment looks promising: Two processes on the same computer calculated a universe with 705 ships, and both of them sent commands to each other. After five minutes of game time, they were still identical to the last bit, and the host had only sent 130 KB. Nobody has tried it with a real network, on Windows or macOS, or for a longer time yet.
+Everything that's already done can be found in [`multiplayer`](../../crates/multiplayer/README.md), its readme explains how it works.
+
+With perfectly deterministic lockstep, this is enough. In the tests, everyone ends up with the same universe, even if it takes 300 milliseconds until there's an answer, or if every fifth packet gets lost. Nobody has tried it with a real network, on Windows or macOS, or for more than a couple of minutes yet.
+
+#### Why not all at the same time?
+There's always some time in between a click and the moment in which everyone knows about it. Instead of agreeing on a tick in the future, the host is simply ahead of everyone else: It executes a command in its next tick, and that one is still in the future for all clients.
+
+- The host doesn't notice any delay at all, and never has to wait for somebody's connection.
+- Clients have to wait for their command to get to the host and back, and up to two ticks on top of that. Within the same continent, that's usually about 0.2 seconds, and 0.5 with somebody on the other side of the world. That's fine, since ships need a lot longer than that to get anywhere.
+- Lost packets are sent again, so they only make it a bit slower.
 
 ### Player Commands
 ✅ **Implemented**
 
 Everything players do to the universe is a `PlayerCommand` (see the [readme of `player_commands`](../../crates/player_commands/README.md)). They only use persistent ids, know which faction they belong to, and are executed at the start of a tick after checking whether the faction is allowed to do so.
 
-Right now, they are executed as soon as possible.
+In multiplayer, the host assigns a tick to every command, and sends them to everyone else. As long as everyone executes the same commands in the same order at the start of the same tick, they all end up with the same universe.
 
-🛠️ **Planned:** In multiplayer, the host needs to assign a tick to every command, and send them to everyone else. As long as everyone executes the same commands in the same order at the start of the same tick, they all end up with the same universe.
-
-Pausing affects everyone as well, but there aren't any ticks whilst the game is paused. That's why `SetPaused` is executed right away, and needs some special treatment once there are multiple players.
+Pausing affects everyone as well, but there aren't any ticks whilst the game is paused. That's why `SetPaused` is executed right away, and has its own kind of message in multiplayer.
 
 ### Determinism
 ✅ **Implemented**
@@ -77,11 +84,13 @@ We only need these if lockstep on its own isn't enough:
 
 
 ### External Crates
-💡 **Idea**
+✅ **Implemented**
 
-We could use `bevy_replicon` or `lightyear`... technically we don't need any of the automated ECS replication features, just sending events more or less reliably over network would already be enough, meaning we'd entirely skip their respective `Replicated` marker components.
+We could have used `bevy_replicon` or `lightyear`... technically we don't need any of the automated ECS replication features, just sending events more or less reliably over network is already enough, meaning we'd entirely skip their respective `Replicated` marker components.
 
-That's why [`bevy_renet`](https://github.com/lucaspoffo/renet) looks like the best fit. It sends messages reliably and in order, and nothing else. It supports Bevy 0.20, and connects players through an IP address or Steam. The experiment used it as well. For invite codes, we'd need something like [`iroh`](https://docs.iroh.computer/about/faq): It connects most players directly without opening any ports, and everyone else through a relay server.
+That's why we are using [`bevy_renet`](https://github.com/lucaspoffo/renet). It sends messages reliably and in order, and nothing else. It connects players through an IP address or Steam.
+
+💡 **Idea:** For invite codes, we'd need something like [`iroh`](https://docs.iroh.computer/about/faq): It connects most players directly without opening any ports, and everyone else through a relay server.
 
 
 

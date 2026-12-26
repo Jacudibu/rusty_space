@@ -38,6 +38,8 @@ flowchart BT
     player_commands --> ship_ai
     player_input --> player_commands
     graphics --> player_input
+    multiplayer --> player_commands
+    multiplayer --> save_games
     gui --> graphics
     gui --> save_games
 
@@ -45,6 +47,7 @@ flowchart BT
     main --> simulation
     main --> ship_ai
     main --> gui
+    main --> multiplayer
 ```
 
 There is also `test_utils` which uses `universe_builder` to help build a `TestApp` which may be used by any crates' test dependencies.

@@ -16,10 +16,13 @@ bevy_egui = { version = "0.43", default-features = false, features = [
     "open_url",
     "render",
 ] }
+bevy_renet = { version = "6.0", default-features = false }
+flate2 = "1.1"
 hexx = { version = "0.26", features = ["serde"] }
 # Checks our shaders during tests. This should be the same version that Bevy is using.
 naga = { version = "30", features = ["wgsl-in"] }
 pastey = "0.2.3"
+postcard = { version = "1.1", default-features = false, features = ["use-std"] }
 rand = { version = "0.10", default-features = false, features = ["chacha"] }
 ron = "0.12"
 rstest = "0.29"
@@ -33,6 +36,7 @@ entity_spawners = { path = "crates/entity_spawners" }
 game_data = { path = "crates/game_data" }
 graphics = { path = "crates/graphics" }
 gui = { path = "crates/gui" }
+multiplayer = { path = "crates/multiplayer" }
 navigation = { path = "crates/navigation" }
 persistence = { path = "crates/persistence" }
 player_commands = { path = "crates/player_commands" }
@@ -52,6 +56,7 @@ common = { workspace = true }
 game_data = { workspace = true }
 graphics = { workspace = true }
 gui = { workspace = true }
+multiplayer = { workspace = true }
 persistence = { workspace = true }
 player_commands = { workspace = true }
 player_input = { workspace = true }

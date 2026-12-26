@@ -12,7 +12,9 @@ use bevy::prelude::{IntoScheduleConfigs, Messages, OnExit, ResMut, in_state, on_
 use common::states::ApplicationState;
 use common::system_sets::{SimulationSystems, SimulationSystemsPlugin};
 
-pub use command::{IssuedPlayerCommand, PlayerCommand, PlayerCommandWriter, Waypoint};
+pub use command::{
+    CommandOutbox, IssuedPlayerCommand, PlayerCommand, PlayerCommandWriter, Waypoint,
+};
 pub use construction_site_position::{
     ConstructionSitePositionError, ConstructionSitePositions, Obstacle,
 };
@@ -48,6 +50,12 @@ impl Plugin for PlayerCommandsPlugin {
 }
 
 /// These were meant for a universe that doesn't exist anymore.
-fn forget_commands(mut messages: ResMut<Messages<IssuedPlayerCommand>>) {
+fn forget_commands(
+    mut messages: ResMut<Messages<IssuedPlayerCommand>>,
+    outbox: Option<ResMut<CommandOutbox>>,
+) {
     messages.clear();
+    if let Some(mut outbox) = outbox {
+        outbox.0.clear();
+    }
 }

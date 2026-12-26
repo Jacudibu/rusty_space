@@ -1,6 +1,6 @@
 use crate::requested_task::RequestedTask;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Message, MessageWriter, Res};
+use bevy::prelude::{Message, MessageWriter, Res, ResMut, Resource};
 use common::commands::TaskInsertionMode;
 use common::commands::{BuildOrderChange, ShipOrderChange};
 use common::components::{LocalPlayerFaction, Owner};
@@ -96,15 +96,26 @@ pub struct IssuedPlayerCommand {
     pub command: PlayerCommand,
 }
 
+/// Collects the commands of the local player instead of executing them, for as long as this resource exists.
+///
+/// In multiplayer, only the host decides when something is executed. Everyone else sends their commands there first.
+#[derive(Resource, Default)]
+pub struct CommandOutbox(pub Vec<PlayerCommand>);
+
 /// Sends commands in the name of the local player.
 #[derive(SystemParam)]
 pub struct PlayerCommandWriter<'w> {
     faction: Res<'w, LocalPlayerFaction>,
     writer: MessageWriter<'w, IssuedPlayerCommand>,
+    outbox: Option<ResMut<'w, CommandOutbox>>,
 }
 
 impl PlayerCommandWriter<'_> {
     pub fn send(&mut self, command: PlayerCommand) {
+        if let Some(outbox) = &mut self.outbox {
+            outbox.0.push(command);
+            return;
+        }
         self.writer.write(IssuedPlayerCommand {
             faction: self.faction.faction_id,
             command,
