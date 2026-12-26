@@ -22,16 +22,20 @@ use common::components::{
     Station,
 };
 use common::constants;
+use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::{
+    MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
     MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipConfigurationAddedEvent,
 };
 use common::states::{MouseCursorOverUiState, SimulationState};
 use common::types::entity_id_map::FactionIdMap;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentFactionId};
 use common::types::ship_role::ShipRole;
+use common::types::ship_tasks::Follow;
 use game_data::{CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, IRON_ORE_ITEM_ID, STORAGE_MODULE_ID};
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::GuiPlugin;
+use navigation::DistancesPlugin;
 use persistence::data::ShipBehaviorSaveData;
 use player_commands::{IssuedPlayerCommand, PlayerCommand};
 use player_input::{ConstructionMode, EntityIsSelected, PlannedStation, PlayerInputPlugin};
@@ -42,8 +46,17 @@ use std::time::Duration;
 use test_utils::helpers::*;
 use test_utils::test_app::TestApp;
 
+mod context_menu;
+
 /// Every update takes 100 milliseconds in here.
 const FRAME_RATE: &str = "FPS: 10 (~100.0ms, 100ms max)";
+
+const ALL_SHIP_CONFIGS: [ShipConfigId; 4] = [
+    MOCK_TRANSPORT_SHIP_CONFIG_ID,
+    MOCK_MINING_SHIP_CONFIG_ID,
+    MOCK_HARVESTING_SHIP_CONFIG_ID,
+    MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
+];
 
 /// All text that's visible right now, and where it is.
 #[derive(Resource, Default)]
@@ -98,6 +111,14 @@ fn create_app() -> App {
 
 /// Our own station is going to be expanded with these modules.
 fn create_app_with_build_order(build_order: Vec<ConstructableModuleId>) -> App {
+    create_app_with(build_order, |_, _| {})
+}
+
+/// Adds more things to the universe, some of which might belong to us.
+fn create_app_with(
+    build_order: Vec<ConstructableModuleId>,
+    add_more: impl FnOnce(&mut TestApp, PersistentFactionId),
+) -> App {
     let [player, someone_else] = [PersistentFactionId::next(), PersistentFactionId::next()];
     let mut app = TestApp::default()
         .with_one_tick_per_update()
@@ -125,6 +146,7 @@ fn create_app_with_build_order(build_order: Vec<ConstructableModuleId>) -> App {
                 .init_asset::<GizmoAsset>();
             SpriteHandles::load(&asset_directory, app).unwrap();
             app.add_plugins((GraphicsPlugin, PlayerInputPlugin, GuiPlugin));
+            app.add_plugins(DistancesPlugin);
             app.insert_resource(Time::<Fixed>::from_hz(constants::TICKS_PER_SECOND));
             app.add_message::<IssuedPlayerCommand>();
             app.insert_resource(LocalPlayerFaction { faction_id: player });
@@ -143,9 +165,10 @@ fn create_app_with_build_order(build_order: Vec<ConstructableModuleId>) -> App {
                     .insert(faction_id, faction);
             }
             app.add_message::<ShipConfigurationAddedEvent>();
-            app.world_mut().write_message(ShipConfigurationAddedEvent {
-                id: MOCK_TRANSPORT_SHIP_CONFIG_ID,
-            });
+            for id in ALL_SHIP_CONFIGS {
+                app.world_mut()
+                    .write_message(ShipConfigurationAddedEvent { id });
+            }
 
             app.init_resource::<SentCommands>();
             app.add_systems(Last, remember_commands);
@@ -176,6 +199,7 @@ fn create_app_with_build_order(build_order: Vec<ConstructableModuleId>) -> App {
             faction,
         );
     }
+    add_more(&mut app, player);
     app.build()
 }
 
@@ -225,14 +249,35 @@ fn find_text(app: &App, text: &str) -> egui::Rect {
         .unwrap_or_else(|| panic!("{text} isn't visible: {:#?}", self::visible_text(app)))
 }
 
+/// The positions of every single one, starting at the top.
+fn find_all(app: &App, text: &str) -> Vec<egui::Rect> {
+    let visible_text = app.world().resource::<VisibleText>();
+    let mut result: Vec<_> = visible_text
+        .0
+        .iter()
+        .filter(|(x, _)| x == text)
+        .map(|(_, rect)| *rect)
+        .collect();
+    result.sort_by(|a, b| a.top().total_cmp(&b.top()));
+    result
+}
+
 fn click(app: &mut App, text: &str) {
     let position = find_text(app, text).center();
-    send_event(app, egui::Event::PointerMoved(position));
-    app.update();
+    click_at(app, position);
+}
+
+fn click_at(app: &mut App, position: egui::Pos2) {
+    move_mouse(app, position);
     press_mouse_button(app, position, true);
     press_mouse_button(app, position, false);
     // Some things need a moment to unfold
     run_ticks(app, 5);
+}
+
+fn move_mouse(app: &mut App, position: egui::Pos2) {
+    send_event(app, egui::Event::PointerMoved(position));
+    app.update();
 }
 
 fn press_mouse_button(app: &mut App, position: egui::Pos2, pressed: bool) {
@@ -258,22 +303,26 @@ fn send_event(app: &mut App, event: egui::Event) {
 }
 
 fn press_key(app: &mut App, key_code: KeyCode, logical_key: Key) {
+    for state in [ButtonState::Pressed, ButtonState::Released] {
+        change_key(app, key_code, logical_key.clone(), state);
+    }
+}
+
+fn change_key(app: &mut App, key_code: KeyCode, logical_key: Key, state: ButtonState) {
     let window = single::<Window>(app);
     let text = match &logical_key {
         Key::Character(text) => Some(text.clone()),
         _ => None,
     };
-    for state in [ButtonState::Pressed, ButtonState::Released] {
-        app.world_mut().write_message(KeyboardInput {
-            key_code,
-            logical_key: logical_key.clone(),
-            text: text.clone(),
-            repeat: false,
-            state,
-            window,
-        });
-        run_ticks(app, 2);
-    }
+    app.world_mut().write_message(KeyboardInput {
+        key_code,
+        logical_key,
+        text,
+        repeat: false,
+        state,
+        window,
+    });
+    run_ticks(app, 2);
 }
 
 /// Returns everything the player wanted to do since the last time this was called.
@@ -560,6 +609,19 @@ fn looking_at_something_else_means_never_mind() {
 
     drop_tasks(&mut app, ship);
     assert!(take_commands(&mut app).is_empty());
+}
+
+/// Ships do that until they get something else to do, so there's nothing to finish.
+#[test]
+fn following_somebody_is_not_an_open_task() {
+    let mut app = create_app();
+    let target = find_by_name(&mut app, "Their Ship").into();
+    let ship = select(&mut app, "Our Ship");
+    enqueue(&mut app, ship, [Follow { target }.into()]);
+    click(&mut app, "Hold Position");
+    click(&mut app, "Trade");
+    let expected = vec![change_role(&app, ship, ShipRole::Trade, false)];
+    assert_eq!(expected, take_commands(&mut app));
 }
 
 /// Commands are only executed once the game continues. Until then, it should look like that has already happened.

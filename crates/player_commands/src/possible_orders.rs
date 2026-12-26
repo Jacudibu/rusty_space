@@ -294,6 +294,16 @@ mod test {
         }
     }
 
+    /// How much each of the ships would load or unload.
+    fn split(exchange: &PossibleExchange, amount: u32) -> Vec<(PersistentShipId, u32)> {
+        let tasks = exchange.split(amount).into_iter();
+        let amounts = tasks.map(|(ship, task)| match task {
+            RequestedTask::ExchangeWares { data, .. } => (ship, data.amount()),
+            _ => panic!("Unexpected task: {task:?}"),
+        });
+        amounts.collect()
+    }
+
     #[test]
     fn goods_can_be_loaded_and_unloaded() {
         let mut universe = Universe::new();
@@ -337,6 +347,20 @@ mod test {
             ],
             universe.summary(STATION)
         );
+
+        let exchanges = universe.exchanges_with(STATION);
+        let expected = vec![(universe.ids()[0], 100)];
+        assert_eq!(expected, split(&exchanges[1], u32::MAX));
+    }
+
+    #[test]
+    fn whatever_has_been_delivered_to_a_construction_site_stays_there() {
+        let mut universe = Universe::new();
+        let station = universe.find(STATION);
+        let station = get::<Station>(&universe.app, station);
+        let construction_site = station.construction_site.unwrap().into();
+        give(&mut universe.app, construction_site, IRON, 10);
+        assert!(universe.summary(STATION).is_empty());
     }
 
     #[test]
@@ -369,20 +393,11 @@ mod test {
             exchange.ships().collect::<Vec<_>>()
         );
 
-        let split = |amount| {
-            let tasks = exchange.split(amount).into_iter();
-            let amounts = tasks.map(|(ship, task)| match task {
-                RequestedTask::ExchangeWares { data, .. } => (ship, data.amount()),
-                _ => panic!("Unexpected task: {task:?}"),
-            });
-            amounts.collect::<Vec<_>>()
-        };
-        assert!(split(0).is_empty());
-        assert_eq!(vec![(ids[1], 50)], split(50));
-        assert_eq!(vec![(ids[1], 50), (ids[0], 1)], split(51));
+        assert!(split(exchange, 0).is_empty());
+        assert_eq!(vec![(ids[1], 50)], split(exchange, 50));
+        assert_eq!(vec![(ids[1], 50), (ids[0], 1)], split(exchange, 51));
         let everything = vec![(ids[1], 50), (ids[0], 10), (ids[2], 10)];
-        assert_eq!(everything, split(70));
-        assert_eq!(everything, split(1000));
+        assert_eq!(everything, split(exchange, 70));
 
         for (ship, task) in exchange.split(55) {
             let world = universe.app.world_mut();

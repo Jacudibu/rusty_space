@@ -12,6 +12,7 @@ use bevy_egui::egui::{
 };
 use bevy_egui::{EguiContexts, EguiPrimaryContextPass};
 use common::commands::TaskInsertionMode;
+use common::components::task_queue::TaskQueue;
 use common::constants::BevyResult;
 use common::types::entity_wrappers::StationEntity;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentShipId};
@@ -139,8 +140,8 @@ impl MenuContent<'_, '_> {
             }
         }
 
-        let is_anyone_busy = self.ships.iter().any(|x| x.2.active_task().is_some());
-        if is_anyone_busy {
+        let has_tasks = |queue: &TaskQueue| queue.iter().next().is_some();
+        if self.ships.iter().any(|(_, _, queue)| has_tasks(queue)) {
             ui.separator();
             if is_urgent(ui.ctx()) {
                 ui.strong("This will be done first");

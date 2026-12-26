@@ -11,7 +11,6 @@ use bevy::prelude::{
 use common::components::{DespawningAsteroid, SelectableEntity};
 use common::states::{ApplicationState, MouseCursorOverUiState};
 use common::types::local_hex_position::LocalHexPosition;
-use common::types::map_layout::MapLayout;
 use player_commands::Waypoint;
 
 /// Decides when the [ContextMenu] is open. It's up to the UI to draw it.
@@ -62,7 +61,7 @@ impl ContextMenu {
 pub struct OpenedContextMenu {
     /// Where the player has clicked, in logical pixels. The menu stays there, no matter what happens on the map.
     pub screen_position: Vec2,
-    /// None if ships aren't able to go there.
+    /// None if that's outside of all sectors.
     pub position: Option<LocalHexPosition>,
     /// The thing below the mouse, or None if that's just empty space. Always exists as long as the menu is open.
     pub target: Option<Entity>,
@@ -111,7 +110,6 @@ fn open_context_menu(
     caught_clicks: Res<CaughtClicks>,
     mouse_cursor_over_ui: Res<State<MouseCursorOverUiState>>,
     cursor: Res<MouseCursor>,
-    map_layout: Res<MapLayout>,
     ships: SelectedShips,
     selectables: Selectables,
     targets: Query<(), IsTarget>,
@@ -147,7 +145,6 @@ fn open_context_menu(
 
     let position = cursor
         .sector_space
-        .filter(|x| map_layout.is_within_sector(x.sector_position.local_position))
         .map(|x| LocalHexPosition::new(x.coordinates, x.sector_position.local_position));
     let waypoints = waypoint_handles
         .below(world_position)
@@ -306,7 +303,9 @@ mod test {
         assert!(opened(&universe).is_none());
 
         assert!(universe.is_selected(universe.other_ship));
-        assert!(right_click(&mut universe, POSITION).is_none());
+        universe.press(RIGHT);
+        universe.release(RIGHT);
+        assert!(opened(&universe).is_none());
     }
 
     #[test]

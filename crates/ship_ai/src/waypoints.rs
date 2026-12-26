@@ -151,8 +151,8 @@ mod test {
     use common::types::local_hex_position::LocalHexPosition;
     use common::types::persistent_entity_id::PersistentFactionId;
     use common::types::ship_tasks::{
-        DockAtEntity, ExchangeWares, MoveToEntity, MoveToPosition, MoveToSector, RequestAccessGoal,
-        UseGate,
+        DockAtEntity, ExchangeWares, Follow, MoveToEntity, MoveToPosition, MoveToSector,
+        RequestAccessGoal, UseGate,
     };
     use economy::ExchangeWareData;
     use game_data::IRON_ORE_ITEM_ID;
@@ -164,6 +164,9 @@ mod test {
     const DOCK: [&str; 3] = ["MoveToEntity", "RequestAccess", "DockAtEntity"];
     const FAR_SECTOR: Hex = Hex::new(2, 0);
     const ISOLATED_SECTOR: Hex = Hex::new(0, 5);
+    /// From the left to the right sector.
+    const GATE_POSITION: Vec2 = Vec2::new(100.0, 0.0);
+    const OTHER_GATE_POSITION: Vec2 = Vec2::new(0.0, -500.0);
 
     /// There are ships in the left sector, which is connected to the right one, and that's connected to the far one.
     /// The station is in the right sector.
@@ -203,6 +206,26 @@ mod test {
         fn position(&mut self, sector: Hex, x: f32) -> SectorPosition {
             let sector = find_sector(&mut self.app, sector);
             SectorPosition::new(sector.into(), Vec2::new(x, -50.0))
+        }
+
+        fn next_to_other_gate(&mut self, sector: Hex) -> SectorPosition {
+            let sector = find_sector(&mut self.app, sector);
+            SectorPosition::new(sector.into(), OTHER_GATE_POSITION + Vec2::new(0.0, 50.0))
+        }
+
+        fn teleport(&mut self, ship: Entity, position: SectorPosition) {
+            let mut ship = self.app.world_mut().entity_mut(ship);
+            ship.insert((position, InSector::<Ship>::new(position.sector)));
+        }
+
+        /// The position of the first gate the ship is going to use.
+        fn next_gate(&self) -> Vec2 {
+            let queue = get::<TaskQueue>(&self.app, self.ship);
+            let gate = queue.kinds().find_map(|x| match x {
+                TaskKind::UseGate { data } => Some(data.enter_gate),
+                _ => None,
+            });
+            position_of(&self.app, gate.unwrap().into()).local_position
         }
 
         /// Tells the ship to do this once it's done with everything else.
@@ -399,21 +422,41 @@ mod test {
         let mut universe = Universe::new();
         let waypoint = universe.add_waypoint(LEFT_SECTOR, -50.0);
         universe.add_waypoint(RIGHT_SECTOR, 0.0);
-        let next_gate = |universe: &Universe| {
-            let queue = get::<TaskQueue>(&universe.app, universe.ship);
-            let gate = queue.kinds().find_map(|x| match x {
-                TaskKind::UseGate { data } => Some(data.enter_gate),
-                _ => None,
-            });
-            let gate = position_of(&universe.app, gate.unwrap().into());
-            gate.local_position
-        };
-        assert_eq!(Vec2::new(100.0, 0.0), next_gate(&universe));
+        assert_eq!(GATE_POSITION, universe.next_gate());
 
-        let mut position = universe.position(LEFT_SECTOR, 0.0);
-        position.local_position.y = -450.0;
+        let position = universe.next_to_other_gate(LEFT_SECTOR);
         universe.change(waypoint, WaypointChange::MoveTo(position));
-        assert_eq!(Vec2::new(0.0, -500.0), next_gate(&universe));
+        assert_eq!(OTHER_GATE_POSITION, universe.next_gate());
+    }
+
+    /// Nobody knows where it's going to be by then, so that's only a guess.
+    #[test]
+    fn the_fastest_gate_depends_on_the_ship_that_is_followed() {
+        let mut universe = Universe::new();
+        let [_, leader] = find_ships(&mut universe.app);
+        let waypoint = universe.add_waypoint(LEFT_SECTOR, -50.0);
+        let position = universe.next_to_other_gate(RIGHT_SECTOR);
+        universe.teleport(leader, position);
+        universe.append(Follow {
+            target: leader.into(),
+        });
+        universe.move_waypoint(waypoint, LEFT_SECTOR, 0.0);
+        assert_eq!(OTHER_GATE_POSITION, universe.next_gate());
+
+        let mut universe = Universe::new();
+        let [ship, leader] = find_ships(&mut universe.app);
+        let waypoint = universe.add_waypoint(LEFT_SECTOR, -50.0);
+        universe.add_waypoint(RIGHT_SECTOR, 0.0);
+        let position = universe.next_to_other_gate(LEFT_SECTOR);
+        universe.teleport(leader, position);
+        let follow = Follow {
+            target: leader.into(),
+        };
+        command(&mut universe.app, ship, follow, TaskInsertionMode::Prepend);
+        universe.app.update();
+        assert_eq!(GATE_POSITION, universe.next_gate());
+        universe.remove(waypoint);
+        assert_eq!(OTHER_GATE_POSITION, universe.next_gate());
     }
 
     #[test]
@@ -423,8 +466,7 @@ mod test {
         let waypoint = universe.add_waypoint(LEFT_SECTOR, -50.0);
         universe.append(move_next_to(TypedEntity::Ship(other_ship.into())));
         let position = universe.position(FAR_SECTOR, 0.0);
-        let mut other_ship = universe.app.world_mut().entity_mut(other_ship);
-        other_ship.insert((position, InSector::<Ship>::new(position.sector)));
+        universe.teleport(other_ship, position);
 
         let expected = [&[WAYPOINT], &GATE[..], &GATE, &["MoveToEntity"]].concat();
         let tasks = universe.move_waypoint(waypoint, LEFT_SECTOR, -100.0);
