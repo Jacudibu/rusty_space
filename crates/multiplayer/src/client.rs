@@ -1,5 +1,6 @@
 use crate::checksum::UniverseChecksum;
 use crate::connection;
+use crate::player_name::PlayerName;
 use crate::protocol::{
     TickData, ToClient, ToHost, connection_config, decompress_universe, receive_from_host,
     send_to_host,
@@ -134,6 +135,8 @@ impl Client {
         let mut connection = RenetClient::new(connection_config());
         let version = world.resource::<GameVersion>().clone();
         send_to_host(&mut connection, &ToHost::Hello(version));
+        let name = world.resource::<PlayerName>().0.clone();
+        send_to_host(&mut connection, &ToHost::Join { name });
         world.insert_resource(connection);
     }
 
@@ -142,7 +145,7 @@ impl Client {
         if let Some(progress) = self.download_progress {
             return Some(MultiplayerStatus::Downloading { progress });
         }
-        let players = self.players?;
+        let players = self.players.clone()?;
         Some(MultiplayerStatus::Playing { players })
     }
 

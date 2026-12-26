@@ -10,7 +10,8 @@ use bevy_renet::{RenetClient, RenetServer};
 use common::simulation_time::SimulationTime;
 use common::states::{ApplicationState, SimulationState};
 use multiplayer::{
-    Client, GameVersion, Host, MultiplayerPlugin, MultiplayerStatus, OutOfSyncDirectory, Players,
+    Client, GameVersion, Host, MultiplayerPlugin, MultiplayerStatus, OutOfSyncDirectory,
+    PlayerName, Players,
 };
 use persistence::data::UniverseSaveData;
 use player_commands::{
@@ -150,6 +151,17 @@ impl Player {
         self.app.world().resource()
     }
 
+    /// What we know about everyone else, no matter whether we are the host.
+    pub fn players(&self) -> &Players {
+        if let Some(host) = self.app.world().get_resource::<Host>() {
+            return host.players();
+        }
+        match self.status() {
+            MultiplayerStatus::Playing { players } => players,
+            other => panic!("{other:?}"),
+        }
+    }
+
     /// Same as clicking on a button.
     pub fn send(&mut self, command: PlayerCommand) -> SentCommand {
         let world = self.app.world_mut();
@@ -219,6 +231,7 @@ pub struct Network {
 
 impl Network {
     pub fn new(mut host: App, quality: Quality) -> Self {
+        set_name(&mut host, "Host");
         Host::start(host.world_mut());
         Self {
             host: Player::new(host, 0),
@@ -232,7 +245,12 @@ impl Network {
         }
     }
 
+    /// All of them have the same name, unless there's already another one.
     pub fn join(&mut self, id: ClientId, mut app: App) {
+        let world = app.world_mut();
+        if world.resource::<PlayerName>().0.is_empty() {
+            set_name(&mut app, "Friend");
+        }
         Client::start(app.world_mut());
         app.world_mut()
             .resource_mut::<RenetClient>()
@@ -294,15 +312,16 @@ impl Network {
 
     /// Until all of them play in the same universe.
     pub fn wait_for_clients(&mut self) {
-        let status = MultiplayerStatus::Playing {
-            players: Players {
-                total: self.clients.len() as u32 + 1,
-                waiting_for: 0,
-            },
-        };
         self.run_until("everyone to join", |x| {
             let mut clients = x.clients.values();
-            clients.all(|client| client.is_in_game() && client.status() == &status)
+            clients.all(|client| match client.status() {
+                MultiplayerStatus::Playing { players } => {
+                    client.is_in_game()
+                        && players.joined.len() == x.clients.len()
+                        && players.waiting_for().next().is_none()
+                }
+                _ => false,
+            })
         });
         self.run(5 * TICK);
     }
@@ -321,6 +340,10 @@ impl Network {
             }
         }
     }
+}
+
+pub fn set_name(app: &mut App, name: &str) {
+    app.insert_resource(PlayerName(name.into()));
 }
 
 /// Every test uses its own directory, as they are executed at the same time.

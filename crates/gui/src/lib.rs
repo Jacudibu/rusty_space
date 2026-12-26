@@ -15,6 +15,7 @@ mod ship_stats;
 mod ship_templates;
 mod station_planner;
 
+pub use multiplayer_menu::PlayerNamePath;
 pub use save_menu::QuicksavePath;
 
 use bevy::app::{App, Plugin, Startup};

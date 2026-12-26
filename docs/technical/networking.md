@@ -27,6 +27,8 @@ Next up, we need to get our clients connected with each other. This can happen e
    - [x] Clients download map from host
    - [x] Host simulation pauses during download to avoid needing to catch up.
    - [x] Compare the version of the game and a checksum of `assets/data` first
+- [x] Show who's playing, how good their connection is, and who everyone is waiting for
+- [x] The host is able to remove somebody
 
 All of it can be found in [`multiplayer`](../../crates/multiplayer/README.md), its readme explains how it works.
 

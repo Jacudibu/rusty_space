@@ -1,9 +1,9 @@
 //! Exchanges packets with other computers.
 
 use crate::client::Client;
-use crate::host::Host;
+use crate::host::{Host, update_players};
 use crate::protocol::SEND_INTERVAL;
-use crate::status::{MultiplayerStatus, Players};
+use crate::status::{MultiplayerStatus, PlayerId};
 use bevy::app::{App, Last, Plugin, PostUpdate};
 use bevy::log::info;
 use bevy::prelude::{IntoScheduleConfigs, Message, Messages, World, in_state};
@@ -13,6 +13,7 @@ use bevy_renet::netcode::{
     NetcodeClientTransport, NetcodeDisconnectReason, NetcodeServerPlugin, NetcodeServerTransport,
     ServerAuthentication, ServerConfig, generate_random_bytes,
 };
+use bevy_renet::renet::ClientId;
 use bevy_renet::{RenetClient, RenetSend, RenetServer};
 use common::states::ApplicationState;
 use socket2::{Domain, Protocol, Socket, Type};
@@ -43,7 +44,9 @@ impl Plugin for ConnectionPlugin {
             .configure_sets(PostUpdate, RenetSend.run_if(on_real_timer(SEND_INTERVAL)))
             .add_systems(
                 Last,
-                execute_commands.run_if(in_state(ApplicationState::InGame)),
+                execute_commands
+                    .before(update_players)
+                    .run_if(in_state(ApplicationState::InGame)),
             );
     }
 }
@@ -57,6 +60,10 @@ pub enum MultiplayerCommand {
     Join(SocketAddr),
     /// Stops hosting, or leaves the universe of somebody else.
     Leave,
+    /// Only the host is able to do that. They can't join again until there's a [Self::LetBackIn].
+    Remove(PlayerId),
+    /// Whoever has been removed may join again.
+    LetBackIn(PlayerId),
 }
 
 /// Players may leave out the port.
@@ -83,6 +90,16 @@ fn execute_commands(world: &mut World) {
         let result = match command {
             MultiplayerCommand::Leave => {
                 leave(world);
+                continue;
+            }
+            MultiplayerCommand::Remove(id) => {
+                Host::remove_player(world, id);
+                continue;
+            }
+            MultiplayerCommand::LetBackIn(id) => {
+                if let Some(mut host) = world.get_resource_mut::<Host>() {
+                    host.let_back_in(id);
+                }
                 continue;
             }
             _ if !is_offline => {
@@ -119,8 +136,39 @@ fn host(world: &mut World, port: u16) -> io::Result<MultiplayerStatus> {
     Ok(MultiplayerStatus::Hosting {
         port,
         local_ip: find_local_ip(),
-        players: Players::ONLY_HOST,
+        players: world.resource::<Host>().players().clone(),
+        removed: Vec::new(),
     })
+}
+
+/// Where somebody comes from. Without accounts, that's the only way to recognize them the next time.
+///
+/// Everyone behind the same router might have the same one.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(crate) struct Origin(IpAddr);
+
+impl Origin {
+    pub(crate) fn find(
+        transport: Option<&NetcodeServerTransport>,
+        client: ClientId,
+    ) -> Option<Self> {
+        let address = transport?.client_addr(client)?;
+        Some(address.ip().into())
+    }
+}
+
+impl From<IpAddr> for Origin {
+    fn from(ip: IpAddr) -> Self {
+        // Our socket turns IPv4 addresses into IPv6 ones
+        Self(match ip.to_canonical() {
+            IpAddr::V4(ip) => ip.into(),
+            IpAddr::V6(ip) => {
+                // The first half belongs to the network. Computers regularly choose a new second one.
+                let network = ip.to_bits() & (u128::MAX << 64);
+                Ipv6Addr::from_bits(network).into()
+            }
+        })
+    }
 }
 
 /// Accepts IPv6 as well as IPv4, unless the system only knows the latter.
@@ -217,5 +265,17 @@ mod test {
     #[case::nothing("", Err("'' is not an IP address.".into()))]
     fn addresses(#[case] text: &str, #[case] expected: Result<SocketAddr, String>) {
         assert_eq!(expected, parse_address(text));
+    }
+
+    #[rstest]
+    #[case::same_ipv4("1.2.3.4", "1.2.3.4", true)]
+    #[case::other_ipv4("1.2.3.4", "1.2.3.5", false)]
+    #[case::ipv4_through_an_ipv6_socket("1.2.3.4", "::ffff:1.2.3.4", true)]
+    #[case::other_ipv4_through_an_ipv6_socket("::ffff:1.2.3.5", "::ffff:1.2.3.4", false)]
+    #[case::same_ipv6_network("2001:db8:0:1::1", "2001:db8:0:1:2:3:4:5", true)]
+    #[case::other_ipv6_network("2001:db8:0:1::1", "2001:db8:0:2::1", false)]
+    fn origins(#[case] first: &str, #[case] second: &str, #[case] is_same: bool) {
+        let [first, second] = [first, second].map(|x| Origin::from(x.parse::<IpAddr>().unwrap()));
+        assert_eq!(is_same, first == second);
     }
 }
