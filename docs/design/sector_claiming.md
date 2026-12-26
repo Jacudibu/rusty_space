@@ -10,7 +10,7 @@ Every sector has a generator. Nobody has to build them: They're remnants of an a
 - **Supplies:** Every generator has its own storage, which lasts for about ten minutes when it's full. For now, it gets refilled through regular buy orders, just like the storage of a station, so traders take care of it on their own. Players can also send ships there by hand, and that's how they claim a new sector.
 - **Losing a sector:** As soon as the storage is empty, the sector becomes neutral, so it's clearly visible why all of its stations stop working. Nothing gets produced or built in there anymore. Ships are still able to dock, undock, and exchange goods with these stations, so their owner has some time to evacuate everything.
 - **Taking over:** Whoever powers the generator next also gets all the stations in its sector. That could be somebody else, but their previous owner is also able to win them back.
-- **First sector:** It's free, so nobody ever loses everything.
+- **No exceptions:** Even the first sector of a faction works like that, so it's possible to lose everything. It's a good idea to always keep some energy cells in stock: Ships are still able to take them out of a station that has stopped working, and bring them to the generator by hand.
 
 To take a sector away from somebody else, just keep blowing up its supplies for long enough. With a large fleet, even a small fish is able to do that.
 
@@ -61,6 +61,6 @@ Reward: Depending on the built station, the sector will have different buffs. Mi
 - Buff friendly ships
 
 # Open Questions
-- How free is the first sector? If its generator never needs anything, no matter how much gets built in there, there's hardly any reason to expand.
 - How are [energy cells](items_and_progression.md#t1-pure-scrap) made?
+- Do traders also power neutral generators on their own, at least if there are still stations of their faction in that sector?
 - Is anybody able to loot the stations in a neutral sector? For now, goods can only be exchanged with stations of the same faction.
