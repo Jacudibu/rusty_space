@@ -10,16 +10,16 @@ Everything players do to the universe is a [`PlayerCommand`](../../crates/player
 - **Cancel tasks** and **destroy ships** in the window of the ship.
 - **Build stations:** V opens the station planner. More modules can be added in the window of the station.
 - **Give ships a job:** The window of a ship has a dropdown with every role it's equipped for: trading, mining, harvesting, constructing, or just waiting for orders. If the ship still has something to do, its owner decides whether it should finish that first. New ships start with a role that fits their equipment.
+- **Order ships** in the window of a station with a shipyard. It lists the required materials, and what's missing. Everything that isn't under construction yet waits in a queue, where orders can be moved forward or removed. If materials are scarce, they are kept for the first ship in the queue, and the ones behind it may only use what's left.
 
 🛠️ **Planned**
-- **Order ships** ([#14](https://github.com/Jacudibu/rusty_space/issues/14)): Shipyards already know how to build them, but there's no way to order one.
+- **[Design ships](ship_configuration.md#templates)** ([#14](https://github.com/Jacudibu/rusty_space/issues/14)): Shipyards only know four kinds of ships so far.
 - **[Claim sectors](sector_claiming.md#generators)**
 - **[Open gates](map.md#gates)**
 
 💡 **Idea**
 - **Keybindings for commands:** The menu always opens, even if there's only a single thing to choose from. Later on, keybindings could be faster.
 - **Decide what a station buys and sells** ([#33](https://github.com/Jacudibu/rusty_space/issues/33)): For now, that only depends on its modules.
-- **[Design ships](ship_configuration.md)**
 - **Fight** ([#29](https://github.com/Jacudibu/rusty_space/issues/29))
 - **Fly in formation** ([#37](https://github.com/Jacudibu/rusty_space/issues/37))
 

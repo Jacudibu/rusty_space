@@ -9,7 +9,7 @@ use economy::StockUsage;
 use game_data::ConstructableModules;
 use std::ops::Not;
 
-const WARNING_COLOR: Color32 = Color32::ORANGE;
+pub const WARNING_COLOR: Color32 = Color32::ORANGE;
 
 /// Lists all the modules which are going to be built, and those which could be added.
 ///

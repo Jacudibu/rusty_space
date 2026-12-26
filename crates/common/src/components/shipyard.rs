@@ -1,5 +1,6 @@
 use crate::session_data::ShipConfigId;
 use crate::simulation_time::SimulationTimestamp;
+use crate::types::ship_order::ShipOrder;
 use bevy::prelude::Component;
 use game_data::ShipyardModuleId;
 use std::collections::BTreeMap;
@@ -12,7 +13,7 @@ pub struct Shipyard {
     pub modules: BTreeMap<ShipyardModuleId, ShipyardModule>,
 
     /// The ships which are queued to be built in the near future at this shipyard.
-    pub queue: Vec<ShipConfigId>,
+    pub queue: Vec<ShipOrder>,
 }
 
 pub struct ShipyardModule {

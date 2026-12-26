@@ -15,7 +15,8 @@ use bevy::shader::Shader;
 use bevy::time::{Fixed, TimeUpdateStrategy};
 use bevy::window::{WindowPlugin, WindowResolution};
 use bevy_egui::{EguiFullOutput, EguiInput, EguiPostUpdateSet, egui};
-use common::commands::BuildOrderChange;
+use common::commands::{BuildOrderChange, ShipOrderChange};
+use common::components::shipyard::Shipyard;
 use common::components::task_queue::TaskQueue;
 use common::components::{
     AsteroidMiner, ConstructionSite, Faction, LocalPlayerFaction, SectorWithAsteroids, Ship,
@@ -29,22 +30,29 @@ use common::session_data::ship_configs::{
 };
 use common::states::{MouseCursorOverUiState, SimulationState};
 use common::types::entity_id_map::FactionIdMap;
-use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentFactionId};
+use common::types::persistent_entity_id::{
+    ComponentWithPersistentId, NextPersistentIds, PersistentFactionId,
+};
 use common::types::ship_role::ShipRole;
 use common::types::ship_tasks::Follow;
-use game_data::{CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, IRON_ORE_ITEM_ID, STORAGE_MODULE_ID};
+use game_data::{
+    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID,
+    REFINED_METALS_ITEM_ID, STORAGE_MODULE_ID, WAFER_ITEM_ID,
+};
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::GuiPlugin;
 use navigation::DistancesPlugin;
-use persistence::data::ShipBehaviorSaveData;
+use persistence::data::{InventorySaveData, ShipBehaviorSaveData};
 use player_commands::{IssuedPlayerCommand, PlayerCommand};
 use player_input::{ConstructionMode, EntityIsSelected, PlannedStation, PlayerInputPlugin};
 use rstest::rstest;
 use save_games::{LoadingBudget, LoadingState, MinStepDuration, create_snapshot, load_universe};
+use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::time::Duration;
 use test_utils::helpers::*;
 use test_utils::test_app::TestApp;
+use universe_builder::station_builder::IndividualStationBuilder;
 
 mod context_menu;
 
@@ -106,17 +114,12 @@ fn remember_commands(
 
 /// There's a station and a ship called "Our ...", and the same thing for somebody else.
 fn create_app() -> App {
-    create_app_with_build_order(vec![])
+    create_app_with(|_| {}, |_, _| {})
 }
 
-/// Our own station is going to be expanded with these modules.
-fn create_app_with_build_order(build_order: Vec<ConstructableModuleId>) -> App {
-    create_app_with(build_order, |_, _| {})
-}
-
-/// Adds more things to the universe, some of which might belong to us.
+/// Same as [create_app], but with other stations, and more things in the universe. Some of those might belong to us.
 fn create_app_with(
-    build_order: Vec<ConstructableModuleId>,
+    change_station: impl Fn(&mut IndividualStationBuilder),
     add_more: impl FnOnce(&mut TestApp, PersistentFactionId),
 ) -> App {
     let [player, someone_else] = [PersistentFactionId::next(), PersistentFactionId::next()];
@@ -187,9 +190,7 @@ fn create_app_with(
             .stations
             .add(left(0.0, y), format!("{name} Station"), faction)
             .with_basic_modules();
-        if faction == player && !build_order.is_empty() {
-            station.with_construction_site(build_order.clone(), 0.0);
-        }
+        change_station(station);
         app.ships.add(
             MOCK_TRANSPORT_SHIP_CONFIG_ID,
             left(100.0, y),
@@ -679,7 +680,10 @@ fn our_own_stations_can_be_expanded() {
 #[test]
 fn build_orders_can_be_changed() {
     let module = ConstructableModuleId::StorageModule(STORAGE_MODULE_ID);
-    let mut app = create_app_with_build_order(vec![module; 3]);
+    let add_modules = |station: &mut IndividualStationBuilder| {
+        station.with_construction_site(vec![module; 3], 0.0);
+    };
+    let mut app = create_app_with(add_modules, |_, _| {});
     let station = select(&mut app, "Our Station");
     let construction_site = get::<Station>(&app, station).construction_site.unwrap();
     let build_order = |app: &App| {
@@ -719,6 +723,209 @@ fn build_orders_can_be_changed() {
     click(&mut app, "x");
     let expected_commands = expected(&app, BuildOrderChange::Remove(build_order(&app)[0].id));
     assert_eq!(expected_commands, take_commands(&mut app));
+}
+
+/// There are enough materials for a single ship, unless it needs any silica.
+fn create_app_with_shipyards(orders: &[(ShipConfigId, u32)]) -> App {
+    let add_shipyard = |station: &mut IndividualStationBuilder| {
+        station.with_shipyard(1, MOCK_SHIPYARD_MODULE_ID);
+        for (ship, amount) in orders {
+            station.with_ship_order(*ship, *amount);
+        }
+        station.inventory = Some(InventorySaveData {
+            items: vec![(REFINED_METALS_ITEM_ID, 100), (WAFER_ITEM_ID, 100)],
+        });
+    };
+    create_app_with(add_shipyard, |_, _| {})
+}
+
+/// The changes the player wanted to make since the last time this was called.
+fn take_ship_order_changes(app: &mut App, station: Entity) -> Vec<ShipOrderChange> {
+    let expected_station = get::<Station>(app, station).id;
+    let commands = take_commands(app).into_iter();
+    commands
+        .map(|x| match x {
+            PlayerCommand::ChangeShipOrders { station, change } if station == expected_station => {
+                change
+            }
+            x => panic!("Unexpected command: {x:?}"),
+        })
+        .collect()
+}
+
+fn order_ships(ship_config: ShipConfigId, amount: u32) -> ShipOrderChange {
+    ShipOrderChange::Add {
+        ship_config,
+        amount: NonZeroU32::new(amount).unwrap(),
+    }
+}
+
+/// Fails if there's something else between or after the headline and the expected text.
+fn assert_text_below(app: &App, headline: &str, expected: &[&str]) {
+    let text = visible_text(app);
+    let start = text.iter().position(|x| *x == headline);
+    let start = start.unwrap_or_else(|| panic!("{headline} isn't visible: {text:#?}")) + 1;
+    let end = text.len().min(start + expected.len());
+    assert_eq!(expected, &text[start..end]);
+}
+
+#[test]
+fn ships_can_be_ordered() {
+    let mut app = create_app_with_shipyards(&[]);
+    let station = select(&mut app, "Our Station");
+
+    // It's the first one in alphabetical order
+    click(&mut app, "Builder");
+    let options = ["Builder", "Harvester", "Miner", "Transport"];
+    let text = visible_text(&app);
+    assert!(text.ends_with(&options), "{text:?}");
+    click(&mut app, "Harvester");
+    let expected = [
+        ["1", "x", "Harvester", "Order"].as_slice(),
+        &["", "Required", "Missing"],
+        &["Refined Metals", "50", "-"],
+        &["Silica", "10", "10"],
+        &["Wafers", "74", "-"],
+    ];
+    assert_text_below(&app, "Order Ships", &expected.concat());
+
+    click(&mut app, "1");
+    send_event(&mut app, egui::Event::Text("12".to_string()));
+    run_ticks(&mut app, 2);
+    let expected = [
+        ["12", "x", "Harvester", "Order"].as_slice(),
+        &["", "Required", "Missing"],
+        &["Refined Metals", "600", "500"],
+        &["Silica", "120", "120"],
+        &["Wafers", "888", "788"],
+    ];
+    assert_text_below(&app, "Order Ships", &expected.concat());
+    assert!(take_commands(&mut app).is_empty());
+
+    click(&mut app, "Order");
+    let expected = vec![order_ships(MOCK_HARVESTING_SHIP_CONFIG_ID, 12)];
+    assert_eq!(expected, take_ship_order_changes(&mut app, station));
+    // Nobody wants to order another dozen by accident
+    assert_text_below(&app, "Order Ships", &["1", "x", "Harvester", "Order"]);
+}
+
+#[test]
+fn the_queue_of_a_shipyard_can_be_changed() {
+    let orders = [
+        (MOCK_MINING_SHIP_CONFIG_ID, 20),
+        (MOCK_TRANSPORT_SHIP_CONFIG_ID, 1),
+    ];
+    let mut app = create_app_with_shipyards(&orders);
+    let station = select(&mut app, "Our Station");
+    let queue = &get::<Shipyard>(&app, station).queue;
+    let ids: Vec<_> = queue.iter().map(|x| x.id).collect();
+    let expected = [
+        ["⬆", "x", "20 x Miner"],
+        ["⬆", "x", "1 x Transport"],
+        [
+            "Missing Materials",
+            "1150 x Refined Metals",
+            "1454 x Wafers",
+        ],
+    ];
+    assert_text_below(&app, "Queue", &expected.concat());
+
+    // Only the first arrow is disabled, and it doesn't do anything
+    click(&mut app, "⬆");
+    assert!(take_commands(&mut app).is_empty());
+    click(&mut app, "x");
+    let expected = vec![ShipOrderChange::Remove(ids[0])];
+    assert_eq!(expected, take_ship_order_changes(&mut app, station));
+
+    let mut shipyard = app.world_mut().get_mut::<Shipyard>(station).unwrap();
+    shipyard.queue.reverse();
+    run_ticks(&mut app, 2);
+    let text = app.world().resource::<VisibleText>().0.iter();
+    let second_arrow = text.filter(|(text, _)| text == "⬆").nth(1).unwrap().1;
+    click_at(&mut app, second_arrow.center());
+    let expected = vec![ShipOrderChange::MoveForward(ids[0])];
+    assert_eq!(expected, take_ship_order_changes(&mut app, station));
+    deselect(&mut app, station);
+
+    select(&mut app, "Their Station");
+    assert_text_below(&app, "Queue", &["20 x Miner", "1 x Transport"]);
+    for text in ["⬆", "x", "Missing Materials", "Order Ships"] {
+        assert!(!visible_text(&app).contains(&text), "{text}");
+    }
+}
+
+/// There's exactly enough for the ships inside the queue, and nothing left for anything else.
+#[test]
+fn materials_for_the_queue_are_not_available_anymore() {
+    let mut app = create_app_with_shipyards(&[(MOCK_TRANSPORT_SHIP_CONFIG_ID, 1)]);
+    let station = select(&mut app, "Our Station");
+    assert!(!is_visible(&app, "Missing Materials"));
+    let expected = [
+        ["1", "x", "Builder", "Order"].as_slice(),
+        &["", "Required", "Missing"],
+        &["Refined Metals", "60", "10"],
+        &["Wafers", "74", "48"],
+    ];
+    assert_text_below(&app, "Order Ships", &expected.concat());
+
+    let mut shipyard = app.world_mut().get_mut::<Shipyard>(station).unwrap();
+    shipyard.queue.clear();
+    run_ticks(&mut app, 2);
+    let expected = [
+        ["1", "x", "Builder", "Order"].as_slice(),
+        &["", "Required", "Missing"],
+        &["Refined Metals", "60", "-"],
+        &["Wafers", "74", "-"],
+    ];
+    assert_text_below(&app, "Order Ships", &expected.concat());
+}
+
+/// Commands are only executed once the game continues. Until then, it should look like that has already happened.
+#[test]
+fn ships_can_be_ordered_during_a_break() {
+    let mut app = create_app_with_shipyards(&[(MOCK_TRANSPORT_SHIP_CONFIG_ID, 1)]);
+    let station = select(&mut app, "Our Station");
+    set_paused(&mut app, true);
+    run_ticks(&mut app, 5);
+
+    click(&mut app, "Order");
+    click(&mut app, "Builder");
+    click(&mut app, "Miner");
+    click(&mut app, "Order");
+    let transporter = ["⬆", "x", "1 x Transport"].as_slice();
+    let builder = ["⬆", "x", "1 x Builder"].as_slice();
+    let miner = ["⬆", "x", "1 x Miner"].as_slice();
+    let expected = [transporter, builder, miner];
+    assert_text_below(&app, "Queue", &expected.concat());
+
+    // Orders that nobody knows about yet can be changed as well
+    let nth = |app: &App, text: &str, n: usize| {
+        let visible_text = app.world().resource::<VisibleText>().0.iter();
+        let mut matches = visible_text.filter(|(x, _)| x == text);
+        matches.nth(n).unwrap().1.center()
+    };
+    let last_arrow = nth(&app, "⬆", 2);
+    click_at(&mut app, last_arrow);
+    let expected = [transporter, miner, builder];
+    assert_text_below(&app, "Queue", &expected.concat());
+    let last_x = nth(&app, "x", 2);
+    click_at(&mut app, last_x);
+    assert_text_below(&app, "Queue", &[transporter, miner].concat());
+
+    // The simulation has to end up with exactly the same queue
+    let mut queue = get::<Shipyard>(&app, station).queue.clone();
+    let mut next_ids = app.world().resource::<NextPersistentIds>().clone();
+    for change in take_ship_order_changes(&mut app, station) {
+        assert!(change.apply(&mut queue, &mut next_ids));
+    }
+    let ships: Vec<_> = queue.iter().map(|x| x.ship_config).collect();
+    let expected = vec![MOCK_TRANSPORT_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID];
+    assert_eq!(expected, ships);
+
+    // Nothing executes these commands in here, so this is still the actual queue
+    set_paused(&mut app, false);
+    run_ticks(&mut app, 5);
+    assert_text_below(&app, "Queue", &[transporter, &["Order Ships"]].concat());
 }
 
 #[test]

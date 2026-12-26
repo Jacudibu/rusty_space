@@ -2,7 +2,6 @@ use crate::build_order::{draw_build_order_editor, draw_expected_result};
 use crate::selection::details::{DetailsContext, SelectableComponentsItem};
 use bevy_egui::egui::{self, Ui};
 use common::components::production_facility::ProductionFacility;
-use common::components::shipyard::Shipyard;
 use common::components::{ConstructionSiteStatus, DockingBay, Station, StationExtensions};
 use economy::{BuyOrders, SellOrders, TradeOrder};
 use player_commands::{PlayerCommand, PlayerCommandWriter};
@@ -74,33 +73,6 @@ pub fn draw_production(ui: &mut Ui, context: &DetailsContext, production: &Produ
                 if queued.is_repeating { " [R]" } else { "" }
             ));
         }
-    }
-}
-
-pub fn draw_shipyard(ui: &mut Ui, context: &DetailsContext, shipyard: &Shipyard) {
-    let now = context.simulation_time.now();
-
-    ui.heading("Ship Construction");
-    for (id, module) in &shipyard.modules {
-        let definition = context.game_data.shipyard_modules.get(id).unwrap();
-        ui.label(format!("{}x {}", module.amount, definition.name));
-
-        for order in &module.active {
-            let definition = context
-                .session_data
-                .ship_configurations
-                .get_by_id(&order.ship_config)
-                .unwrap();
-
-            ui.label(format!(
-                "  - {} | {}",
-                definition.name,
-                now.remaining_time(order.finished_at).as_secs() + 1
-            ));
-        }
-    }
-    if !shipyard.queue.is_empty() {
-        ui.label(format!("Queue: {} Ships", shipyard.queue.len()));
     }
 }
 

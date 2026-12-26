@@ -3,7 +3,12 @@
 
 Ships can be assembled from a multitude of different tiles and thus be specialized to do one specific thing very well.
 
-✅ **Implemented:** Every ship has a hull, and the tools in its weapon slots decide what it's able to do. There are transporters, miners, gas harvesters and construction ships so far, and nobody can design new ones.
+✅ **Implemented:** Every ship has a hull, and the tools in its weapon slots decide what it's able to do. There are transporters, miners, gas harvesters and construction ships so far, and nobody can design new ones. Shipyards need the materials for the hull and all of its tools.
+
+# Templates
+🛠️ **Planned** ([#14](https://github.com/Jacudibu/rusty_space/issues/14))
+
+Players design their own ships: a hull, everything that's attached to it, and the role that new ships start with. Shipyards can then build any of these templates.
 
 # Ship Configuration in Other Games
 ## EVE Online

@@ -10,9 +10,11 @@ use crate::session_data::{ShipConfigId, ShipConfiguration, ShipConfigurationVers
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{Message, MessageWriter, Resource, World};
 use game_data::{
-    CONSTRUCTION_TOOL_ID, GAS_COLLECTOR_ID, Id, ORE_MINING_LASER_ID, SHIP_HULL_MINER_ID,
+    CONSTRUCTION_TOOL_ID, GAS_COLLECTOR_ID, Id, ItemId, ORE_MINING_LASER_ID, SHIP_HULL_MINER_ID,
     SHIP_HULL_TRANSPORT_ID, ShipHullManifest, ShipWeaponManifest,
 };
+use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 
 #[derive(Resource, Default)]
 pub struct ShipConfigurationManifest {
@@ -39,6 +41,27 @@ impl ShipConfigurationManifest {
     /// The latest version of every [ShipConfiguration].
     pub fn iter_latest(&self) -> impl Iterator<Item = &ShipConfiguration> {
         self.items.values().map(|x| x.latest())
+    }
+
+    /// All the materials it takes to build that many ships of each kind.
+    #[must_use]
+    pub fn required_materials(
+        &self,
+        ships: impl IntoIterator<Item = (ShipConfigId, NonZeroU32)>,
+    ) -> BTreeMap<ItemId, u32> {
+        let mut result = BTreeMap::<_, u32>::new();
+        for (id, amount) in ships {
+            let configuration = self.get_by_id(&id);
+            for material in configuration
+                .iter()
+                .flat_map(|x| &x.computed_stats.required_materials)
+            {
+                let total = result.entry(material.item_id).or_default();
+                // Nobody is going to build that many ships, but players may order as many as they like
+                *total = total.saturating_add(material.amount.saturating_mul(amount.get()));
+            }
+        }
+        result
     }
 
     /// Inserts a new [ShipConfiguration] into this collection.

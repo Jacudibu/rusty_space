@@ -24,8 +24,13 @@ const ISOLATED_SECTOR: Hex = Hex::new(0, 5);
 
 /// We have a ship of every kind, and there's something to do for each of them.
 fn create_universe() -> App {
-    let storage_module = ConstructableModuleId::StorageModule(STORAGE_MODULE_ID);
-    create_app_with(vec![storage_module], |universe, player| {
+    let expand_our_station = |station: &mut IndividualStationBuilder| {
+        if station.name == "Our Station" {
+            let module = ConstructableModuleId::StorageModule(STORAGE_MODULE_ID);
+            station.with_construction_site(vec![module], 0.0);
+        }
+    };
+    create_app_with(expand_our_station, |universe, player| {
         let gas_giant = CelestialKindSaveData::GasGiant {
             // There's only a single gas so far
             resources: vec![HYDROGEN, SILICA],

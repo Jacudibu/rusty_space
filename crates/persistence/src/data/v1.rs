@@ -9,6 +9,7 @@ use common::types::persistent_entity_id::{
     PersistentShipId, PersistentStationId,
 };
 use common::types::queued_module::QueuedModule;
+use common::types::ship_order::ShipOrder;
 use common::types::task_id::TaskId;
 use economy::PriceSetting;
 use game_data::{
@@ -284,7 +285,7 @@ pub struct ActiveShipyardOrderSaveData {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ShipyardSaveData {
-    pub queue: Vec<ShipConfigId>,
+    pub queue: Vec<ShipOrder>,
     pub modules: Vec<ShipyardModuleSaveData>,
 }
 

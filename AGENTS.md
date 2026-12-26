@@ -53,7 +53,7 @@ Every crate has a README. Read it before you change something in there.
    - New ids come from the `NextPersistentIds` resource. The static `next()` functions are only for building a new universe.
    - Use `bevy::math::ops` for functions like `sin` or `powf`. The ones of `f32` depend on the operating system, and clippy rejects them.
    - Random numbers come from `UniverseSeed`, with a new variant of `RandomNumbersFor` for every new purpose. It uses `ChaCha8Rng`, because `StdRng` may return different numbers after an update. Don't use hashes such as `reflect_hash` for anything that has to stay the same either.
-4. An `Entity` is only valid in this process. Whatever is saved or sent uses persistent ids (`PersistentShipId` and so on). Whoever spawns or despawns something also updates its id map (`ShipIdMap` and so on). Tasks have a `TaskId`. The same goes for modules in a build order (`QueuedModuleId`). Never refer to any of them by its position in the queue, because it might have moved before a command arrives.
+4. An `Entity` is only valid in this process. Whatever is saved or sent uses persistent ids (`PersistentShipId` and so on). Whoever spawns or despawns something also updates its id map (`ShipIdMap` and so on). Tasks have a `TaskId`. The same goes for modules in a build order (`QueuedModuleId`) and orders at a shipyard (`ShipOrderId`). Never refer to any of them by its position in the queue, because it might have moved before a command arrives.
 5. `SectorPosition` is the real position of everything: a sector, and the position relative to its center. `Rotation` is the direction it's facing. Don't calculate with global positions. To compare positions in different sectors, use `SectorPosition::relative_to`. Ships are stopped at the border of their sector (`docs/design/map.md`), and gates are the only way to get to another one. Targets still have to be inside of the sector (`MapLayout::is_within_sector`). In debug builds, there's a warning if a ship gets stopped on its way to a target.
 6. `InSector<Ship>` only exists to find out who is inside a sector, Bevy keeps `SectorContents<Ship>` up to date. The same goes for stations, gates, asteroids and celestials. Whoever changes the sector of something has to change both components. Right now, gates are the only ones who do that.
 7. A ship isn't in any sector while it is inside a gate, so `InSector` is missing. Its `SectorPosition` is already relative to the sector it's going to.
@@ -70,7 +70,7 @@ Every crate has a README. Read it before you change something in there.
 
 - An inventory keeps track of what's there (`current`), what's promised to buyers (`planned_selling`) and what's on its way (`planned_incoming`).
 - Every trade is reserved for both partners when it's planned, and has to be completed or cancelled for both of them.
-- Production doesn't reserve anything. It takes what isn't promised to somebody else.
+- Production doesn't reserve anything. It takes what isn't promised to somebody else. Shipyards work in the same way, but they keep scarce materials for the first ship in their queue.
 - After changing the inventory of a station, send `InventoryForProductionChangedEvent`, or its production may never start again.
 - After changing the modules of a station, send `StationModulesChangedEvent`.
 - Ships compare targets by profit per travel time (`Income`), and take into account who is already on the way (`Assignments`).
