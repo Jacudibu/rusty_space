@@ -49,7 +49,7 @@ impl SelectableCount {
         match selectable_entity {
             SelectableEntity::Asteroid(id) => *self.asteroids.get_mut(id).unwrap() += 1,
             SelectableEntity::Gate => self.gates += 1,
-            SelectableEntity::Celestial => self.planets += 1,
+            SelectableEntity::Planet | SelectableEntity::GasGiant => self.planets += 1,
             SelectableEntity::Ship(id) => {
                 let hull = ship_configurations.get_by_id(id).unwrap().design.hull;
                 *self.ships.get_mut(&hull).unwrap() += 1;

@@ -24,6 +24,7 @@ struct Planet {
     star_position: vec2<f32>,
     has_star: u32,
     extent: f32,
+    pixel_size: f32,
     tilt: f32,
     turns_per_hour: f32,
     sea_level: f32,
@@ -40,9 +41,6 @@ struct Planet {
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> planet: Planet;
 
 const TAU: f32 = 6.2831853;
-
-/// How large the pixels of our pixel art are.
-const PIXEL_SIZE: f32 = 1.0 / 32.0;
 
 /// How far the poles lean towards the viewer. We'd only see rings from the side without this.
 const LEAN: f32 = 0.35;
@@ -63,8 +61,8 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let uv = (in.uv * 2.0 - 1.0) * vec2(planet.extent, -planet.extent);
 
     // Pixels of the planet are never smaller than those of the screen, everything would flicker otherwise.
-    let zoom_level = max(0.0, ceil(log2(fwidth(uv.x) / PIXEL_SIZE) - 0.25));
-    let pixel_size = PIXEL_SIZE * exp2(zoom_level);
+    let zoom_level = max(0.0, ceil(log2(fwidth(uv.x) / planet.pixel_size) - 0.25));
+    let pixel_size = planet.pixel_size * exp2(zoom_level);
     let pixel = floor(uv / pixel_size);
     let position = (pixel + 0.5) * pixel_size;
 

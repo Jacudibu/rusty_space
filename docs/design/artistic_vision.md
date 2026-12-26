@@ -33,7 +33,7 @@ What a planet looks like depends on its properties:
 
 | Property | What it changes |
 |---|---|
-| Kind | Solid planets have land, oceans, clouds and craters. Gas giants have bands, a storm, and sometimes rings |
+| Kind | Solid planets have land, oceans, clouds and craters. They are 1.5 times as large as stations. Gas giants have bands, a storm, and sometimes rings, and are twice as large as stations |
 | Distance to the star, mass of the star | How warm it is. From hot to cold, solid planets are covered in lava, deserts, oceans and ice. Gas giants are glowing, white, or brown and blue |
 | Mass | Planets with less than a tenth of the mass of earth can't hold on to an atmosphere, so there are only craters |
 | Id | Everything else: the shape of continents, which colors exactly, how much it's tilted, how fast it spins. Two planets never look the same |

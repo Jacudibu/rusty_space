@@ -8,20 +8,20 @@ pub use material::PlanetMaterial;
 
 use crate::planets::appearance::{PlanetProperties, StarProperties};
 use crate::simulation_transform::SimulatedPlacement;
-use crate::sprite_handles::SpriteHandles;
-use crate::z_layers;
+use crate::svg::Svg;
+use crate::{highlighted_corners, z_layers};
 use bevy::app::{App, Plugin, Startup, Update};
 use bevy::asset::{Assets, Handle, embedded_asset};
-use bevy::color::Color;
+use bevy::image::Image;
+use bevy::math::Vec2;
 use bevy::mesh::{Mesh, Mesh2d};
 use bevy::prelude::{
     Added, ChildOf, Commands, Component, Entity, Has, Name, Or, Query, Rectangle,
-    RemovedComponents, Res, ResMut, Resource, Transform, With,
+    RemovedComponents, Res, ResMut, Resource, Sprite, Transform, With,
 };
 use bevy::sprite_render::{Material2dPlugin, MeshMaterial2d};
 use common::components::celestials::{Celestial, GasGiant, Planet, Star};
-use common::components::{Sector, SectorContents};
-use common::constants;
+use common::components::{Sector, SectorContents, SelectableEntity};
 use common::types::sector_position::SectorPosition;
 use player_input::EntityIsSelected;
 
@@ -30,28 +30,64 @@ impl Plugin for PlanetPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "planet.wesl");
         app.add_plugins(Material2dPlugin::<PlanetMaterial>::default());
-        app.add_systems(Startup, create_mesh);
+        app.add_systems(Startup, create_assets);
         app.add_systems(Update, (draw_new_planets, highlight_selected_planets));
     }
 }
 
-/// All planets have the same size, so they are able to share this.
+/// Everything that only depends on the size, so planets are able to share it.
 #[derive(Resource)]
-struct PlanetMesh(Handle<Mesh>);
+struct PlanetAssets {
+    planet: SharedAssets,
+    gas_giant: SharedAssets,
+}
+
+struct SharedAssets {
+    /// Large enough for the planet and its rings.
+    mesh: Handle<Mesh>,
+    corners: Sprite,
+}
+
+impl PlanetAssets {
+    fn get(&self, is_gas_giant: bool) -> &SharedAssets {
+        if is_gas_giant {
+            &self.gas_giant
+        } else {
+            &self.planet
+        }
+    }
+}
 
 /// The highlighted corners around the planet this is a child of. Only exists as long as it is selected.
 #[derive(Component)]
 struct SelectedPlanetCorners;
 
-fn create_mesh(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>) {
-    let size = 2.0 * appearance::EXTENT * constants::STATION_GATE_PLANET_RADIUS;
-    commands.insert_resource(PlanetMesh(meshes.add(Rectangle::from_length(size))));
+fn create_assets(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let mut create = |kind: SelectableEntity| {
+        let size = Vec2::splat(2.0 * kind.radius());
+        SharedAssets {
+            mesh: meshes.add(Rectangle::from_size(appearance::EXTENT * size)),
+            corners: Sprite {
+                image: images.add(highlighted_corners::generate(&Svg::empty(size))),
+                custom_size: Some(size + 2.0 * highlighted_corners::BORDER),
+                ..Default::default()
+            },
+        }
+    };
+    commands.insert_resource(PlanetAssets {
+        planet: create(SelectableEntity::Planet),
+        gas_giant: create(SelectableEntity::GasGiant),
+    });
 }
 
 #[allow(clippy::type_complexity)]
 fn draw_new_planets(
     mut commands: Commands,
-    mesh: Res<PlanetMesh>,
+    assets: Res<PlanetAssets>,
     mut materials: ResMut<Assets<PlanetMaterial>>,
     new_planets: Query<
         (
@@ -103,7 +139,7 @@ fn draw_new_planets(
             star,
         };
         commands.entity(entity).insert((
-            Mesh2d(mesh.0.clone()),
+            Mesh2d(assets.get(is_gas_giant).mesh.clone()),
             MeshMaterial2d(materials.add(PlanetMaterial {
                 planet: properties.appearance(),
             })),
@@ -116,8 +152,11 @@ fn draw_new_planets(
 #[allow(clippy::type_complexity)]
 fn highlight_selected_planets(
     mut commands: Commands,
-    sprites: Res<SpriteHandles>,
-    new_selections: Query<Entity, (Added<EntityIsSelected>, Or<(With<Planet>, With<GasGiant>)>)>,
+    assets: Res<PlanetAssets>,
+    new_selections: Query<
+        (Entity, Has<GasGiant>),
+        (Added<EntityIsSelected>, Or<(With<Planet>, With<GasGiant>)>),
+    >,
     mut removed_selections: RemovedComponents<EntityIsSelected>,
     corners: Query<(Entity, &ChildOf), With<SelectedPlanetCorners>>,
 ) {
@@ -127,13 +166,11 @@ fn highlight_selected_planets(
         }
     }
 
-    for planet in &new_selections {
-        let mut sprite = sprites.planet.create_sprite(Color::WHITE);
-        sprites.planet.set_selected(&mut sprite, true);
+    for (planet, is_gas_giant) in &new_selections {
         commands.entity(planet).with_child((
             Name::new("Highlighted corners"),
             SelectedPlanetCorners,
-            sprite,
+            assets.get(is_gas_giant).corners.clone(),
             Transform::from_xyz(0.0, 0.0, z_layers::HIGHLIGHTED_CORNERS),
         ));
     }

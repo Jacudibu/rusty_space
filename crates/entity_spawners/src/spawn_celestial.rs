@@ -54,14 +54,14 @@ pub fn spawn_celestial(
         CelestialKindSaveData::Terrestrial => {
             commands
                 .entity(entity)
-                .insert((Planet {}, SelectableEntity::Celestial));
+                .insert((Planet {}, SelectableEntity::Planet));
         }
         CelestialKindSaveData::GasGiant { resources } => {
             commands.entity(entity).insert((
                 GasGiant {
                     resources: resources.clone(),
                 },
-                SelectableEntity::Celestial,
+                SelectableEntity::GasGiant,
                 InteractionQueue::new(constants::SIMULTANEOUS_PLANET_INTERACTIONS),
             ));
         }

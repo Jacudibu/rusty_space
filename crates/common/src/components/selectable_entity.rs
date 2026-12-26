@@ -8,8 +8,9 @@ use game_data::AsteroidDataId;
 #[component(immutable)]
 pub enum SelectableEntity {
     Asteroid(AsteroidDataId),
+    GasGiant,
     Gate,
-    Celestial,
+    Planet,
     Ship(ShipConfigId),
     Star,
     Station,
@@ -17,18 +18,21 @@ pub enum SelectableEntity {
 
 pub const RADIUS_CURSOR: f32 = 4.0;
 const RADIUS_STATION: f32 = 16.0;
+const RADIUS_GAS_GIANT: f32 = 32.0;
 const RADIUS_GATE: f32 = 16.0;
-const RADIUS_PLANET: f32 = 16.0;
+const RADIUS_PLANET: f32 = 24.0;
 const RADIUS_SHIP: f32 = 8.0;
 const RADIUS_STAR: f32 = 16.0;
 const RADIUS_ASTEROID: f32 = 8.0;
 
 impl SelectableEntity {
+    /// How large this is, no matter whether somebody wants to look at it, click on it or build something next to it.
     pub fn radius(&self) -> f32 {
         match self {
             SelectableEntity::Asteroid(_) => RADIUS_ASTEROID,
+            SelectableEntity::GasGiant => RADIUS_GAS_GIANT,
             SelectableEntity::Gate => RADIUS_GATE,
-            SelectableEntity::Celestial => RADIUS_PLANET,
+            SelectableEntity::Planet => RADIUS_PLANET,
             SelectableEntity::Ship(_) => RADIUS_SHIP,
             SelectableEntity::Star => RADIUS_STAR,
             SelectableEntity::Station => RADIUS_STATION,

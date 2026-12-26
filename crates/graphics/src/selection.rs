@@ -13,18 +13,18 @@ pub fn highlight_selected_entities(
     sprites: Res<SpriteHandles>,
 ) {
     for entity in removed_selections.read() {
-        if let Ok((selectable, mut sprite)) = selectables.get_mut(entity) {
-            sprites
-                .get(selectable, &ship_configurations)
-                .set_selected(&mut sprite, false);
+        if let Ok((selectable, mut sprite)) = selectables.get_mut(entity)
+            && let Some(images) = sprites.get(selectable, &ship_configurations)
+        {
+            images.set_selected(&mut sprite, false);
         }
     }
 
     for entity in &new_selections {
-        if let Ok((selectable, mut sprite)) = selectables.get_mut(entity) {
-            sprites
-                .get(selectable, &ship_configurations)
-                .set_selected(&mut sprite, true);
+        if let Ok((selectable, mut sprite)) = selectables.get_mut(entity)
+            && let Some(images) = sprites.get(selectable, &ship_configurations)
+        {
+            images.set_selected(&mut sprite, true);
         }
     }
 }

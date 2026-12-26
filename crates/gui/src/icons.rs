@@ -53,7 +53,7 @@ impl UiIcons {
         match selectable {
             SelectableEntity::Asteroid(id) => self.asteroids[id],
             SelectableEntity::Gate => self.gate,
-            SelectableEntity::Celestial => self.planet,
+            SelectableEntity::Planet | SelectableEntity::GasGiant => self.planet,
             SelectableEntity::Ship(id) => {
                 let configuration = ship_configurations.get_by_id(id).unwrap();
                 self.ship_hulls[&configuration.design.hull]
@@ -100,7 +100,7 @@ fn load_icons(mut contexts: EguiContexts, mut commands: Commands, sprites: Res<S
             .map(|(id, sprite)| (*id, icon(&sprite.default)))
             .collect(),
         gate: icon(&sprites.gate.default),
-        planet: icon(&sprites.planet.default),
+        planet: icon(&sprites.icon_planet),
         star: icon(&sprites.star.default),
         station: icon(&sprites.station.default),
         items: sprites

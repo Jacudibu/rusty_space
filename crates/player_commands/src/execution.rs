@@ -1,6 +1,6 @@
 use crate::command::{IssuedPlayerCommand, PlayerCommand, Waypoint};
 use crate::construction_site_position::{
-    ConstructionSitePositionError, ConstructionSitePositions, is_too_close,
+    ConstructionSitePositionError, ConstructionSitePositions, Obstacle,
 };
 use crate::requested_task::TaskResolver;
 use bevy::ecs::system::SystemParam;
@@ -14,7 +14,7 @@ use common::commands::{
 };
 use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
-use common::components::{ConstructionSite, Owner, SectorWithCelestials};
+use common::components::{ConstructionSite, Owner, SectorWithCelestials, SelectableEntity};
 use common::session_data::ship_configs::{ShipDesignError, ShipTemplateChange, ShipTemplateError};
 use common::session_data::{
     ShipConfigurationAddedEvent, ShipConfigurationManifest, ShipTemplateId,
@@ -405,8 +405,8 @@ pub(crate) fn place_construction_sites(
         let conflicts: Vec<_> = new_stations
             .iter()
             .filter(|x| x.sector == position.sector)
-            .map(|x| x.local_position)
-            .filter(|x| is_too_close(*x, position.local_position))
+            .map(|x| Obstacle::new(x.local_position, &SelectableEntity::Station))
+            .filter(|x| x.is_too_close_to(position.local_position))
             .collect();
         let result = match positions.validate(position) {
             Ok(()) if !conflicts.is_empty() => {

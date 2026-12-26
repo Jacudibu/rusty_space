@@ -176,7 +176,9 @@ fn everything_has_a_sprite() {
                 Color::linear_rgb(1.0, 1.0, 1.0),
             ),
             SelectableEntity::Gate => ("sprites/gate.svg", z_layers::GATE, Color::WHITE),
-            SelectableEntity::Celestial => panic!("A shader takes care of planets"),
+            SelectableEntity::Planet | SelectableEntity::GasGiant => {
+                panic!("A shader takes care of planets")
+            }
             SelectableEntity::Ship(id) if *id == MOCK_MINING_SHIP_CONFIG_ID => {
                 ("sprites/ships/ship_fighter.svg", z_layers::SHIP, faction)
             }
@@ -345,19 +347,16 @@ fn selected_entities_are_highlighted() {
 #[test]
 fn selected_planets_are_highlighted() {
     let mut app = create_app_with_everything();
-    let corners = app
-        .world()
-        .resource::<SpriteHandles>()
-        .planet
-        .selected
-        .clone();
     let highlights_of = |app: &App, planet: Entity| -> Vec<Sprite> {
         let children = app.world().get::<Children>(planet);
         let children = children.iter().flat_map(|x| x.iter());
         children.map(|x| get::<Sprite>(app, *x).clone()).collect()
     };
 
-    for planet in [single::<Planet>(&mut app), single::<GasGiant>(&mut app)] {
+    for (planet, size) in [
+        (single::<Planet>(&mut app), 48.0),
+        (single::<GasGiant>(&mut app), 64.0),
+    ] {
         assert!(highlights_of(&app, planet).is_empty());
 
         app.world_mut()
@@ -368,8 +367,12 @@ fn selected_planets_are_highlighted() {
             app.update();
             let highlights = highlights_of(&app, planet);
             assert_eq!(1, highlights.len());
-            assert_eq!(corners, highlights[0].image);
-            assert_eq!(Some(Vec2::splat(38.0)), highlights[0].custom_size);
+            // There are three units for the corners on each side
+            let size = Vec2::splat(size + 6.0);
+            assert_eq!(Some(size), highlights[0].custom_size);
+            let images = app.world().resource::<Assets<Image>>();
+            let corners = images.get(&highlights[0].image).unwrap();
+            assert_eq!(size * 8.0, corners.size_f32());
 
             app.world_mut()
                 .entity_mut(planet)
@@ -390,17 +393,12 @@ fn selected_planets_are_highlighted() {
 fn all_images_are_loaded() {
     let mut app = create_app_with_everything();
     let sprites = app.world().resource::<SpriteHandles>();
-    let selectables: Vec<_> = [
-        &sprites.gate,
-        &sprites.planet,
-        &sprites.star,
-        &sprites.station,
-    ]
-    .into_iter()
-    .chain(sprites.asteroids.values())
-    .chain(sprites.ship_hulls.values())
-    .cloned()
-    .collect();
+    let selectables: Vec<_> = [&sprites.gate, &sprites.star, &sprites.station]
+        .into_iter()
+        .chain(sprites.asteroids.values())
+        .chain(sprites.ship_hulls.values())
+        .cloned()
+        .collect();
     let icons: Vec<_> = [
         &sprites.construction_site,
         &sprites.icon_unknown,
@@ -410,6 +408,8 @@ fn all_images_are_loaded() {
     .chain(sprites.items.values())
     .cloned()
     .collect();
+
+    let icon_planet = sprites.icon_planet.clone();
 
     // There are eight pixels for every unit.
     for sprite in selectables {
@@ -422,6 +422,7 @@ fn all_images_are_loaded() {
     for icon in icons {
         assert_eq!(Vec2::splat(16.0 * 8.0), load(&mut app, &icon));
     }
+    assert_eq!(Vec2::splat(32.0 * 8.0), load(&mut app, &icon_planet));
 }
 
 /// Waits for the image and returns its size in pixels.
@@ -861,11 +862,11 @@ fn new_stations_have_a_preview() {
     assert!(drawn_points(&app, VALID).is_empty());
     let (around_station, around_preview): (Vec<_>, Vec<_>) = drawn_points(&app, INVALID)
         .into_iter()
-        .partition(|x| x.distance(center + station) < constants::STATION_GATE_PLANET_RADIUS + 1.0);
+        .partition(|x| x.distance(center + station) < SelectableEntity::Station.radius() + 1.0);
     assert!(is_circle(
         &around_station,
         center + station,
-        constants::STATION_GATE_PLANET_RADIUS
+        SelectableEntity::Station.radius()
     ));
     assert!(is_circle(
         &around_preview,

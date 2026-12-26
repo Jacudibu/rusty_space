@@ -12,7 +12,9 @@ use common::states::ApplicationState;
 use common::system_sets::{SimulationSystems, SimulationSystemsPlugin};
 
 pub use command::{IssuedPlayerCommand, PlayerCommand, PlayerCommandWriter, Waypoint};
-pub use construction_site_position::{ConstructionSitePositionError, ConstructionSitePositions};
+pub use construction_site_position::{
+    ConstructionSitePositionError, ConstructionSitePositions, Obstacle,
+};
 pub use possible_orders::{PossibleExchange, PossibleOrders};
 pub use requested_task::RequestedTask;
 

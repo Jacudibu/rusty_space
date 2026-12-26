@@ -7,10 +7,9 @@ use bevy::image::Image;
 use bevy::math::{Vec2, Vec3};
 use bevy::prelude::{
     Added, Commands, Entity, Name, Or, Query, RemovedComponents, Res, Sprite, Transform,
-    Visibility, With, Without,
+    Visibility, With,
 };
 use bevy::sprite::Anchor;
-use common::components::celestials::{GasGiant, Planet};
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::{ConstructionSite, IsDocked, Sector, SelectableEntity, Station};
@@ -24,26 +23,27 @@ fn z_layer(entity: &SelectableEntity) -> f32 {
     match entity {
         SelectableEntity::Asteroid(_) => z_layers::ASTEROID,
         SelectableEntity::Gate => z_layers::GATE,
-        SelectableEntity::Celestial | SelectableEntity::Star => z_layers::PLANET_AND_STARS,
+        SelectableEntity::GasGiant | SelectableEntity::Planet | SelectableEntity::Star => {
+            z_layers::PLANET_AND_STARS
+        }
         SelectableEntity::Ship(_) => z_layers::SHIP,
         SelectableEntity::Station => z_layers::STATION,
     }
 }
 
 /// Takes care of everything apart from [planets](crate::planets).
-#[allow(clippy::type_complexity)]
 pub fn add_sprites_to_selectable_entities(
     mut commands: Commands,
     sprites: Res<SpriteHandles>,
     asteroids: Res<AsteroidManifest>,
     ship_configurations: Res<ShipConfigurationManifest>,
-    new_entities: Query<
-        (Entity, &SelectableEntity, SimulatedPlacement),
-        (Added<SelectableEntity>, Without<Planet>, Without<GasGiant>),
-    >,
+    new_entities: Query<(Entity, &SelectableEntity, SimulatedPlacement), Added<SelectableEntity>>,
     sectors: Query<&Sector>,
 ) {
     for (entity, selectable, placement) in &new_entities {
+        let Some(sprite) = sprites.get(selectable, &ship_configurations) else {
+            continue;
+        };
         let Some(transforms) = placement.create_transforms(&sectors, z_layer(selectable)) else {
             continue;
         };
@@ -52,12 +52,9 @@ pub fn add_sprites_to_selectable_entities(
             _ => Color::WHITE,
         };
 
-        commands.entity(entity).insert((
-            sprites
-                .get(selectable, &ship_configurations)
-                .create_sprite(color),
-            transforms,
-        ));
+        commands
+            .entity(entity)
+            .insert((sprite.create_sprite(color), transforms));
     }
 }
 

@@ -35,6 +35,8 @@ pub struct PlanetUniform {
     pub has_star: u32,
     /// The distance from the center to the edges of the mesh, in planet radii.
     pub extent: f32,
+    /// How large the pixels of our pixel art are, in planet radii.
+    pub pixel_size: f32,
     /// In radians.
     pub tilt: f32,
     /// Always a whole number. Negative ones spin in the other direction.

@@ -26,9 +26,8 @@ pub const SECTOR_AREA_PERCENTAGE: f32 = 0.99;
 pub const SECTOR_INCIRCLE_RADIUS: f32 = SECTOR_SIZE * SECTOR_AREA_PERCENTAGE * 0.8666666;
 
 /// The minimum distance between stations, to the sector edges and between planet orbits.
+/// Everything that's already there needs its own [radius](crate::components::SelectableEntity::radius) on top of that.
 pub const MINIMUM_DISTANCE_BETWEEN_STATIONS: f32 = 100.0;
-/// The radius of objects in space.
-pub const STATION_GATE_PLANET_RADIUS: f32 = 16.0;
 
 pub const ASTEROID_RESPAWN_TIME: Milliseconds = 5000;
 /// All asteroids come at least this close to the center of their sector.

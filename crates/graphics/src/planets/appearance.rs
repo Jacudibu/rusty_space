@@ -4,6 +4,7 @@
 use crate::planets::material::PlanetUniform;
 use bevy::color::{Alpha, Color, ColorToComponents, Hue, LinearRgba, Srgba};
 use bevy::math::{Vec2, Vec3, Vec4, ops};
+use common::components::SelectableEntity;
 use common::types::celestial_mass::CelestialMass;
 use rand::rngs::ChaCha8Rng;
 use rand::seq::IndexedRandom;
@@ -39,6 +40,9 @@ const MIN_MASS_FOR_ATMOSPHERE: f32 = 0.1;
 const MAX_RING_RADIUS: f32 = 2.1;
 /// The distance from the center to the edges of the mesh, in planet radii.
 pub const EXTENT: f32 = MAX_RING_RADIUS + 0.1;
+
+/// The pixels of our pixel art always have the same size, so larger planets have more details.
+const PIXEL_SIZE: f32 = 0.5;
 
 /// From the lowest to the highest point of a solid planet, or the bands of a gas giant.
 type Palette = [u32; 5];
@@ -114,12 +118,19 @@ impl PlanetProperties {
             planet_with_atmosphere(climate, rng)
         };
 
+        let size = if self.is_gas_giant {
+            SelectableEntity::GasGiant
+        } else {
+            SelectableEntity::Planet
+        };
+
         PlanetUniform {
             noise_offset: Vec3::from_array(rng.random::<[f32; 3]>()) * 1000.0,
             is_gas_giant: self.is_gas_giant.into(),
             star_position: self.star.map_or(Vec2::ZERO, |x| x.position),
             has_star: self.star.is_some().into(),
             extent: EXTENT,
+            pixel_size: PIXEL_SIZE / size.radius(),
             tilt: rng.random_range(-0.6..0.6),
             ..kind
         }
