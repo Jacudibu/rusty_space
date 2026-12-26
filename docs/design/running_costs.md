@@ -30,7 +30,6 @@ Keeping gates open could cost something as well. But [nobody can close them agai
 ## Which Goods?
 🛠️ **Planned:** Generators start with energy cells, which are made out of [sunlight](items_and_progression.md#t1-pure-scrap).
 
-💡 **Idea:** If everything else needs different goods, each of them keeps another part of the economy busy. For example food for workers, and spare parts for maintenance.
-
-## Open Questions
-- Sunlight doesn't cost anything, so generators mostly keep traders busy. What do miners and refineries work for once everything has been built?
+💡 **Ideas**
+- Sunlight doesn't cost anything, so miners and refineries run out of work once everything has been built. That's going to change with more resource hungry generators, or with bigger modules that make them need more.
+- If everything else needs different goods, each of them keeps another part of the economy busy. For example food for workers, and spare parts for maintenance.

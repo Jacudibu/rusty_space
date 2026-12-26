@@ -32,6 +32,8 @@ The rules are always the same. What kind of game it's going to be only depends o
 - **Tiny pockets of space:** Every faction starts in its own little corner of an otherwise empty map.
 - **Small fish, huge universe:** Everything has already been developed by others, and players start with a single ship and some money. That needs [AI factions](design/factions.md#ai-factions) first.
 
+💡 **Idea:** In solo play, players start with a [colony on a planet](design/raw_resources/terrestrial_planets.md#colonies). In order to expand, they have to wake up the generator of their solar system.
+
 So far, every game starts in the same small test universe. We still need [random maps](https://github.com/Jacudibu/rusty_space/issues/16).
 
 ## What's already there?

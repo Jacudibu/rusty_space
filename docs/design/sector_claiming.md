@@ -8,14 +8,16 @@ Every sector has a generator. Nobody has to build them: They're remnants of an a
 - **Claiming:** Whoever powers a dormant generator owns the sector. Factions have to do that before they can build in there, and nobody else is able to run stations in it.
 - **Running costs:** Generators need energy cells all the time, and even more of them for every module that's built in their sector (see [running costs](running_costs.md#sectors)).
 - **Supplies:** Every generator has its own storage, which lasts for about ten minutes when it's full. Traders keep it filled, for now with regular buy orders, just like those of a station. Players can turn that on and off with a box on every generator, which is ticked for all sectors they own. Neutral sectors start with an empty box, and ticking it makes their traders claim that sector. Ships can also be sent there by hand, no matter what the box says.
-- **Losing a sector:** As soon as the storage is empty, the sector becomes neutral, so it's clearly visible why all of its stations stop working. Nothing gets produced or built in there anymore. Ships are still able to dock, undock, and exchange goods with these stations, so their owner has some time to evacuate everything. By default, the box stays ticked until somebody else claims the sector, so traders also try to win it back on their own.
-- **Taking over:** Whoever powers the generator next also gets all the stations in its sector. That could be somebody else, but their previous owner is also able to win them back.
-- **No exceptions:** Even the first sector of a faction works like that, so it's possible to lose everything. It's a good idea to always keep some energy cells in stock: Ships are still able to take them out of a station that has stopped working, and bring them to the generator by hand.
+- **Losing a sector:** As soon as the storage is empty, the sector becomes neutral, so it's clearly visible why all of its stations stop working. Nothing gets produced or built in there anymore, but ships are still able to dock, undock, and exchange goods with these stations.
+- **Winning it back:** Until somebody else claims the sector, the stations still belong to their owner, and nobody else is able to take any goods out of them. So there's some time to evacuate everything. By default, the box of the generator stays ticked as well, so traders try to win the sector back on their own.
+- **Taking over:** If somebody else is faster and powers the generator first, they also get all the stations in its sector.
+- **First sector:** It works just like any other, so it's possible to lose everything. It's a good idea to always keep some energy cells in stock: Ships are still able to take them out of a station that has stopped working, and bring them to the generator by hand.
 
 To take a sector away from somebody else, just keep blowing up its supplies for long enough. With a large fleet, even a small fish is able to do that. Sectors without a star are the easiest targets: They can't make any [energy cells](items_and_progression.md#t1-pure-scrap) on their own, so they always depend on deliveries.
 
 💡 **Ideas**
-- Not all generators are the same. Some of them need more than others, have to be repaired first, or want something a lot stranger than energy cells. That's something for later, a single kind is enough for a start.
+- Later on, generators become more resource hungry. Some of them could need more than others, have to be repaired first, or want something a lot stranger than energy cells. Bigger modules could also make them need more. A single kind is enough for a start.
+- [Planets](raw_resources/terrestrial_planets.md#colonies) could be an exception, so that players can build something on them without a generator.
 - Once there's combat, stations could blow up if nobody powers their generator for too long. That turns every siege into a race.
 - Factions can build things around their generators, such as storage for a longer siege, or something that makes them need less.
 - In a universe that's already developed, a couple of sectors stay neutral, so that newcomers have a place to settle down.
@@ -59,6 +61,3 @@ Reward: Depending on the built station, the sector will have different buffs. Mi
 - 🛠️ **Planned:** Other factions cannot claim a sector while it is already claimed. It must first be forced into a neutral state.
 - Increase the amount of ore found in asteroids
 - Buff friendly ships
-
-# Open Questions
-- Is anybody able to loot the stations in a neutral sector? For now, goods can only be exchanged with stations of the same faction.
