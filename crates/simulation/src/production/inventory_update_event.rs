@@ -3,6 +3,7 @@ use crate::production::production_started_event::ProductionStartedEvent;
 use crate::production::update_orders::update_orders;
 use bevy::ecs::entity::EntityHashSet;
 use bevy::log::error;
+use bevy::platform::collections::HashMap;
 use bevy::prelude::{Added, Entity, MessageReader, MessageWriter, Or, Query, Res, With};
 use common::components::production_facility::{ProductionFacility, RunningProductionQueueElement};
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard};
@@ -10,7 +11,8 @@ use common::events::InventoryForProductionChangedEvent;
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
 use economy::{BuyOrders, Inventory, SellOrders};
-use game_data::{ItemManifest, RecipeElement, RecipeManifest};
+use game_data::{ItemId, ItemManifest, RecipeElement, RecipeManifest};
+use std::num::NonZeroU32;
 
 /// Nobody might ever touch the inventory of a new station, yet it could already contain everything that's needed.
 #[allow(clippy::type_complexity)]
@@ -183,7 +185,9 @@ fn start_item_production(
 }
 
 /// Starts building as many queued ships as there are idle modules and materials.
-/// Ships which aren't affordable right now don't block the ones that are queued behind them.
+///
+/// If something is missing for the next ship of an order, everything else it needs is kept until that arrives.
+/// Orders behind it don't have to wait, but they may only use what's left.
 fn start_ship_production(
     entity: Entity,
     shipyard: &mut Shipyard,
@@ -193,8 +197,10 @@ fn start_ship_production(
     now: CurrentSimulationTimestamp,
     production_start_event_writer: &mut MessageWriter<ProductionStartedEvent>,
 ) {
+    let mut kept_materials = HashMap::<ItemId, u32>::default();
     let mut index = 0;
-    while let Some(ship_config) = shipyard.queue.get(index).copied() {
+    while let Some(order) = shipyard.queue.get_mut(index) {
+        let ship_config = order.ship_config;
         let Some((module_id, module)) = shipyard
             .modules
             .iter_mut()
@@ -210,7 +216,15 @@ fn start_ship_production(
         };
 
         let materials = &configuration.computed_stats.required_materials;
-        if !has_all_required_materials(inventory, materials) {
+        let is_affordable = materials.iter().all(|x| {
+            let kept = kept_materials.get(&x.item_id).copied().unwrap_or(0);
+            let available = inventory.available_right_now(&x.item_id);
+            available.saturating_sub(kept) >= x.amount
+        });
+        if !is_affordable {
+            for material in materials {
+                *kept_materials.entry(material.item_id).or_default() += material.amount;
+            }
             index += 1;
             continue;
         }
@@ -227,7 +241,13 @@ fn start_ship_production(
             ProductionKind::Shipyard(*module_id),
             finished_at,
         ));
-        shipyard.queue.remove(index);
+
+        match NonZeroU32::new(order.amount.get() - 1) {
+            Some(remaining) => order.amount = remaining,
+            None => {
+                shipyard.queue.remove(index);
+            }
+        }
     }
 }
 

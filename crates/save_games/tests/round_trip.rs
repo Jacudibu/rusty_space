@@ -181,19 +181,17 @@ fn create_busy_universe() -> App {
         .stations
         .add(left(200.0, 200.0), "Outpost", faction);
 
-    let shipyard = universe
+    universe
         .stations
         .add(left(-150.0, 0.0), "Shipyard", faction)
         .with_shipyard(2, MOCK_SHIPYARD_MODULE_ID)
+        .with_ship_order(MOCK_TRANSPORT_SHIP_CONFIG_ID, 1)
+        .with_ship_order(MOCK_MINING_SHIP_CONFIG_ID, 3)
+        .with_ship_order(MOCK_HARVESTING_SHIP_CONFIG_ID, 1)
+        .with_ship_order(MOCK_CONSTRUCTION_SHIP_CONFIG_ID, 1)
+        .with_ship_order(MOCK_TRANSPORT_SHIP_CONFIG_ID, 2)
         .with_storage(2, STORAGE_MODULE_ID)
         .with_docking(3, DOCKING_MODULE_ID);
-    shipyard.shipyard_modules.as_mut().unwrap().queue = vec![
-        MOCK_TRANSPORT_SHIP_CONFIG_ID,
-        MOCK_MINING_SHIP_CONFIG_ID,
-        MOCK_HARVESTING_SHIP_CONFIG_ID,
-        MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
-        MOCK_TRANSPORT_SHIP_CONFIG_ID,
-    ];
 
     for i in 0..15 {
         let mut add_ship = |config, position, name, behavior| {
@@ -467,16 +465,14 @@ fn create_symmetric_universe() -> App {
                 .with_buys(vec![WAFER_ITEM_ID]);
         }
 
-        let shipyard = universe
+        universe
             .stations
             .add(position(0.0, -150.0), "Shipyard", faction)
             .with_basic_modules()
-            .with_shipyard(1, MOCK_SHIPYARD_MODULE_ID);
-        shipyard.shipyard_modules.as_mut().unwrap().queue = vec![
-            MOCK_TRANSPORT_SHIP_CONFIG_ID,
-            MOCK_MINING_SHIP_CONFIG_ID,
-            MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
-        ];
+            .with_shipyard(1, MOCK_SHIPYARD_MODULE_ID)
+            .with_ship_order(MOCK_TRANSPORT_SHIP_CONFIG_ID, 1)
+            .with_ship_order(MOCK_MINING_SHIP_CONFIG_ID, 1)
+            .with_ship_order(MOCK_CONSTRUCTION_SHIP_CONFIG_ID, 1);
 
         for x in [-100.0, 100.0] {
             universe

@@ -1,6 +1,6 @@
 use crate::icons::UiIcons;
 use crate::scroll_area::create_scroll_area;
-use crate::selection::{role, station, tasks};
+use crate::selection::{role, shipyard, station, tasks};
 use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Name, Query, Res, With};
@@ -20,7 +20,9 @@ use common::constants::BevyResult;
 use common::session_data::{SessionData, ShipConfiguration};
 use common::simulation_time::SimulationTime;
 use common::stock_planner::StockPlanner;
-use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentShipId};
+use common::types::persistent_entity_id::{
+    ComponentWithPersistentId, NextPersistentIds, PersistentShipId,
+};
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::CurrentShipRole;
 use economy::{BuyOrders, Inventory, SellOrders};
@@ -58,6 +60,7 @@ pub struct DetailsContext<'w, 's> {
     pub game_data: GameData<'w>,
     pub session_data: SessionData<'w>,
     pub simulation_time: Res<'w, SimulationTime>,
+    pub next_ids: Res<'w, NextPersistentIds>,
     pub icons: Res<'w, UiIcons>,
     pub constructable_modules: ConstructableModules<'w>,
     pub stock_planner: StockPlanner<'w>,
@@ -125,6 +128,7 @@ fn draw_details(
 ) {
     let is_ours = item.owner.is_some_and(|x| player_commands.owns(x));
     let our_ship = item.ship.filter(|_| is_ours).map(|x| x.id());
+    let our_station = item.station.filter(|_| is_ours).map(|x| x.id);
 
     draw_summary_row(ui, &context.icons, item);
     draw_sector(ui, context, item);
@@ -152,8 +156,17 @@ fn draw_details(
         station::draw_production(ui, context, production);
     }
     station::draw_orders(ui, context, item.buy_orders, item.sell_orders);
-    if let Some(shipyard) = item.shipyard {
-        station::draw_shipyard(ui, context, shipyard);
+    if let Some(shipyard) = item.shipyard
+        && let Some(inventory) = item.inventory
+    {
+        shipyard::draw_shipyard(
+            ui,
+            context,
+            shipyard,
+            inventory,
+            our_station,
+            player_commands,
+        );
     }
     if let Some(ship) = item.ship {
         let configurations = &context.session_data.ship_configurations;

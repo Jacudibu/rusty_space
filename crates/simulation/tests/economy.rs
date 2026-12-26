@@ -449,12 +449,13 @@ fn additional_modules_update_the_orders() {
     });
 
     let buys = get::<BuyOrders>(&app, station).orders();
-    assert_eq!(2, buys.len());
+    assert_eq!(3, buys.len());
     assert!(buys.contains_key(&WAFER_ITEM_ID));
+    assert!(buys.contains_key(&SILICA_ITEM_ID));
     assert_eq!(
-        ore_before * 2 / 3,
+        ore_before * 2 / 4,
         buys[&IRON_ORE_ITEM_ID].buy_up_to,
-        "The storage is now shared by three instead of two items"
+        "The storage is now shared by four instead of two items"
     );
     let metals = &get::<SellOrders>(&app, station).orders()[&REFINED_METALS_ITEM_ID];
     assert!(

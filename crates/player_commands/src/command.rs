@@ -1,8 +1,8 @@
 use crate::requested_task::RequestedTask;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Message, MessageWriter, Res};
-use common::commands::BuildOrderChange;
 use common::commands::TaskInsertionMode;
+use common::commands::{BuildOrderChange, ShipOrderChange};
 use common::components::{LocalPlayerFaction, Owner};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
@@ -49,6 +49,11 @@ pub enum PlayerCommand {
     ChangeBuildOrder {
         station: PersistentStationId,
         change: BuildOrderChange,
+    },
+    /// Decides which ships are going to be built. The station needs to have a shipyard.
+    ChangeShipOrders {
+        station: PersistentStationId,
+        change: ShipOrderChange,
     },
     /// Creates a new station that's owned by the player.
     PlaceConstructionSite {

@@ -6,12 +6,15 @@ use crate::requested_task::TaskResolver;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{
     Commands, Entity, MessageReader, MessageWriter, NextState, Query, Res, ResMut, Time, Virtual,
-    warn,
+    With, warn,
 };
 use common::commands::{
-    BuildOrderChange, ChangeBuildOrderCommand, DestroyShipCommand, InsertTaskIntoQueueCommand,
+    BuildOrderChange, ChangeBuildOrderCommand, ChangeShipOrdersCommand, DestroyShipCommand,
+    InsertTaskIntoQueueCommand, ShipOrderChange,
 };
+use common::components::shipyard::Shipyard;
 use common::components::{Owner, SectorWithCelestials};
+use common::session_data::{ShipConfigId, ShipConfigurationManifest};
 use common::simulation_time::SimulationTime;
 use common::states::SimulationState;
 use common::stock_planner::StockPlanner;
@@ -36,9 +39,11 @@ pub(crate) enum PlayerCommandError {
     StationDoesNotExist(PersistentStationId),
     TargetDoesNotExist(PersistentEntityId),
     BelongsToSomeoneElse,
+    NoShipyard,
     NotWithinSector,
     UnknownItem(ItemId),
     UnknownModule(ConstructableModuleId),
+    UnknownShip(ShipConfigId),
     NothingToBuild,
     InvalidPosition(ConstructionSitePositionError),
 }
@@ -50,9 +55,11 @@ impl Display for PlayerCommandError {
             Self::StationDoesNotExist(id) => write!(f, "{id:?} doesn't exist"),
             Self::TargetDoesNotExist(id) => write!(f, "{id:?} doesn't exist"),
             Self::BelongsToSomeoneElse => write!(f, "It belongs to someone else"),
+            Self::NoShipyard => write!(f, "The station doesn't have a shipyard"),
             Self::NotWithinSector => write!(f, "The position isn't within any sector"),
             Self::UnknownItem(id) => write!(f, "There's no item like {id:?}"),
             Self::UnknownModule(id) => write!(f, "There's no module like {id:?}"),
+            Self::UnknownShip(id) => write!(f, "There's no ship like {id:?}"),
             Self::NothingToBuild => write!(f, "The build order is empty"),
             Self::InvalidPosition(error) => write!(f, "{error}"),
         }
@@ -69,6 +76,7 @@ fn warn_about_ignored_command(message: &IssuedPlayerCommand, error: PlayerComman
 pub(crate) struct Permissions<'w, 's> {
     ids: AllEntityIdMaps<'w>,
     owners: Query<'w, 's, &'static Owner>,
+    shipyards: Query<'w, 's, (), With<Shipyard>>,
 }
 
 impl Permissions<'_, '_> {
@@ -92,6 +100,18 @@ impl Permissions<'_, '_> {
         self.check_owner(faction, entity.into()).map(|_| entity)
     }
 
+    fn shipyard(
+        &self,
+        faction: PersistentFactionId,
+        id: PersistentStationId,
+    ) -> Result<StationEntity, PlayerCommandError> {
+        let station = self.station(faction, id)?;
+        match self.shipyards.contains(station.into()) {
+            true => Ok(station),
+            false => Err(PlayerCommandError::NoShipyard),
+        }
+    }
+
     fn check_owner(
         &self,
         faction: PersistentFactionId,
@@ -112,6 +132,7 @@ pub(crate) struct InternalMessageWriters<'w> {
     change_waypoint: MessageWriter<'w, ChangeWaypointCommand>,
     change_role: MessageWriter<'w, ChangeRoleCommand>,
     change_build_order: MessageWriter<'w, ChangeBuildOrderCommand>,
+    change_ship_orders: MessageWriter<'w, ChangeShipOrdersCommand>,
     destroy_ship: MessageWriter<'w, DestroyShipCommand>,
 }
 
@@ -121,6 +142,7 @@ pub(crate) fn execute_commands(
     permissions: Permissions,
     task_resolver: TaskResolver,
     modules: ConstructableModules,
+    ship_configs: Res<ShipConfigurationManifest>,
     mut writers: InternalMessageWriters,
 ) {
     for message in messages.read() {
@@ -182,6 +204,20 @@ pub(crate) fn execute_commands(
                         check_module(module, &modules)?;
                     }
                     writers.change_build_order.write(ChangeBuildOrderCommand {
+                        station,
+                        change: *change,
+                    });
+                    Ok(())
+                })
+            }
+            PlayerCommand::ChangeShipOrders { station, change } => {
+                permissions.shipyard(faction, *station).and_then(|station| {
+                    if let ShipOrderChange::Add { ship_config, .. } = change
+                        && ship_configs.get_by_id(ship_config).is_none()
+                    {
+                        return Err(PlayerCommandError::UnknownShip(*ship_config));
+                    }
+                    writers.change_ship_orders.write(ChangeShipOrdersCommand {
                         station,
                         change: *change,
                     });
@@ -354,18 +390,23 @@ mod test {
     use common::components::task_queue::TaskQueue;
     use common::components::{ConstructionSite, Ship, Station};
     use common::constants;
-    use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
+    use common::session_data::ship_configs::{
+        MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
+    };
     use common::types::celestial_mass::{CelestialMass, SolarMass};
     use common::types::entity_id_map::ShipIdMap;
     use common::types::local_hex_position::LocalHexPosition;
     use common::types::persistent_entity_id::ComponentWithPersistentId;
     use common::types::ship_role::ShipRole;
-    use game_data::{IRON_ORE_ITEM_ID, ProductionModuleId, SILICA_PRODUCTION_MODULE_ID};
+    use game_data::{
+        IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID, ProductionModuleId, SILICA_PRODUCTION_MODULE_ID,
+    };
     use hexx::Hex;
     use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
     use rstest::rstest;
     use ship_ai::ShipAiPlugin;
     use simulation::plugin::SimulationPlugin;
+    use std::num::NonZeroU32;
     use test_utils::helpers::*;
     use test_utils::test_app::TestApp;
     use universe_builder::celestial_builder::SectorCelestialBuilder;
@@ -402,7 +443,8 @@ mod test {
             universe
                 .stations
                 .add(left(0.0, 0.0), "Station", owner)
-                .with_basic_modules();
+                .with_basic_modules()
+                .with_shipyard(1, MOCK_SHIPYARD_MODULE_ID);
             universe.ships.add(
                 MOCK_TRANSPORT_SHIP_CONFIG_ID,
                 left(100.0, 0.0),
@@ -479,6 +521,23 @@ mod test {
             }
         }
 
+        fn order_ships(&self, ship_config: ShipConfigId) -> PlayerCommand {
+            PlayerCommand::ChangeShipOrders {
+                station: self.station,
+                change: ShipOrderChange::Add {
+                    ship_config,
+                    amount: NonZeroU32::new(3).unwrap(),
+                },
+            }
+        }
+
+        /// How many ships were ordered, but aren't under construction yet.
+        fn queued_ships(&mut self) -> u32 {
+            let shipyard = single::<Shipyard>(&mut self.app);
+            let queue = &get::<Shipyard>(&self.app, shipyard).queue;
+            queue.iter().map(|x| x.amount.get()).sum()
+        }
+
         fn stations_and_modules(&mut self) -> (usize, usize) {
             let world = self.app.world_mut();
             let modules = world
@@ -534,6 +593,7 @@ mod test {
         station: x.station,
         change: BuildOrderChange::Add(MODULE),
     })]
+    #[case::order_ships(|x: &TestUniverse| x.order_ships(MOCK_MINING_SHIP_CONFIG_ID))]
     #[case::destroy_ship(|x: &TestUniverse| PlayerCommand::DestroyShip { ship: x.ship })]
     fn only_owners_are_allowed_to_do_this(
         #[case] create_command: impl Fn(&TestUniverse) -> PlayerCommand,
@@ -547,6 +607,7 @@ mod test {
                 universe.waypoint_positions(),
                 universe.role(),
                 universe.stations_and_modules(),
+                universe.queued_ships(),
             )
         };
         let before = state(&mut universe);
@@ -733,6 +794,27 @@ mod test {
         assert_eq!((1, 0), universe.stations_and_modules());
     }
 
+    /// The same goes for ships.
+    #[test]
+    fn unknown_ships_can_not_be_ordered() {
+        let mut universe = TestUniverse::new();
+        let command = universe.order_ships(ShipConfigId::from_name("unknown"));
+        universe.execute(universe.owner, command);
+        assert_eq!(0, universe.queued_ships());
+    }
+
+    #[test]
+    fn ships_can_not_be_ordered_without_a_shipyard() {
+        let mut universe = TestUniverse::new();
+        universe.execute(universe.owner, place_construction_site(left(0.0, 300.0)));
+        let new_station = find_by_name(&mut universe.app, "New Station");
+        universe.station = get::<Station>(&universe.app, new_station).id();
+
+        let command = universe.order_ships(MOCK_MINING_SHIP_CONFIG_ID);
+        universe.execute(universe.owner, command);
+        assert_eq!(0, universe.queued_ships());
+    }
+
     #[test]
     fn commands_have_to_wait_until_the_game_continues() {
         let mut universe = TestUniverse::new();
@@ -777,6 +859,7 @@ mod test {
                 station: universe.station,
                 change: BuildOrderChange::Add(MODULE),
             },
+            universe.order_ships(MOCK_MINING_SHIP_CONFIG_ID),
             place_construction_site(left(1.0, 2.0)),
             PlayerCommand::DestroyShip {
                 ship: universe.ship,

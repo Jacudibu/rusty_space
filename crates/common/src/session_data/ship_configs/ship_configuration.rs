@@ -1,9 +1,11 @@
 use crate::session_data::ShipConfigId;
 use crate::simulation_time::Milliseconds;
 use game_data::{
-    RecipeElement, ShipHullData, ShipHullId, ShipHullManifest, ShipWeaponId, ShipWeaponManifest,
+    RecipeElement, ShipHullData, ShipHullId, ShipHullManifest, ShipWeaponData, ShipWeaponId,
+    ShipWeaponManifest,
 };
 use serde::Deserialize;
+use std::collections::BTreeMap;
 
 /// Defines the individual parts from which a ship is built.
 ///
@@ -62,12 +64,25 @@ impl ShipConfigurationParts {
         ShipConfigurationComputedStats {
             inventory_size: hull.inventory_size,
             build_time: hull.build_time,
-            required_materials: hull.required_materials.clone(), // TODO: sum up all materials
+            required_materials: Self::sum_materials(hull, &weapons),
             build_power: Self::sum_strength(&weapons, |x| x.build_power),
             asteroid_mining_amount: Self::sum_strength(&weapons, |x| x.asteroid_mining_strength),
             gas_harvesting_amount: Self::sum_strength(&weapons, |x| x.gas_harvesting_strength),
             engine: EngineStats::compute_from(hull, tuning),
         }
+    }
+
+    /// The hull, and everything that's attached to it.
+    fn sum_materials(hull: &ShipHullData, weapons: &[&ShipWeaponData]) -> Vec<RecipeElement> {
+        let weapons = weapons.iter().flat_map(|x| &x.required_materials);
+        let mut result = BTreeMap::<_, u32>::new();
+        for material in hull.required_materials.iter().chain(weapons) {
+            *result.entry(material.item_id).or_default() += material.amount;
+        }
+        result
+            .into_iter()
+            .map(|(item_id, amount)| RecipeElement { item_id, amount })
+            .collect()
     }
 
     fn sum_strength<X, T>(items: &[&X], value_getter: T) -> Option<u32>

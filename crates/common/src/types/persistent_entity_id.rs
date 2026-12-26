@@ -1,6 +1,8 @@
 use crate::components::celestials::Celestial;
 use crate::components::{Asteroid, ConstructionSite, Faction, Gate, Player, Ship, Station};
+use crate::session_data::ShipConfigId;
 use crate::types::queued_module::{NEXT_QUEUED_MODULE_ID, QueuedModule, QueuedModuleId};
+use crate::types::ship_order::{NEXT_SHIP_ORDER_ID, ShipOrder, ShipOrderId};
 use crate::types::task_id::TaskId;
 use bevy::prelude::{Component, Resource};
 use game_data::ConstructableModuleId;
@@ -10,6 +12,7 @@ use std::fmt;
 use std::fmt::{Debug, Display, Formatter};
 use std::hash::{Hash, Hasher};
 use std::marker::PhantomData;
+use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 /// A unique ID used to identify all entities relevant for the simulation.
@@ -117,6 +120,7 @@ macro_rules! impl_next_persistent_ids {
         pub struct NextPersistentIds {
             $($field: u32,)*
             queued_module: u64,
+            ship_order: u64,
             task: u64,
         }
 
@@ -126,6 +130,7 @@ macro_rules! impl_next_persistent_ids {
                 Self {
                     $($field: $name.load(Ordering::Relaxed),)*
                     queued_module: NEXT_QUEUED_MODULE_ID.load(Ordering::Relaxed),
+                    ship_order: NEXT_SHIP_ORDER_ID.load(Ordering::Relaxed),
                     // Ships only receive tasks once the simulation is running
                     task: 0,
                 }
@@ -146,6 +151,14 @@ macro_rules! impl_next_persistent_ids {
                 let id = QueuedModuleId(self.queued_module);
                 self.queued_module += 1;
                 QueuedModule { id, module }
+            }
+
+            /// Creates an order that can be added to the queue of a shipyard.
+            #[must_use]
+            pub fn ship_order(&mut self, ship_config: ShipConfigId, amount: NonZeroU32) -> ShipOrder {
+                let id = ShipOrderId(self.ship_order);
+                self.ship_order += 1;
+                ShipOrder { id, ship_config, amount }
             }
 
             #[must_use]

@@ -382,7 +382,7 @@ pub fn parse_shipyard_save_data(data: ShipyardSaveData) -> Shipyard {
             .iter()
             .map(parse_shipyard_module_save_data)
             .collect(),
-        queue: data.queue.clone(),
+        queue: data.queue,
     }
 }
 

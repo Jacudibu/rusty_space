@@ -4,6 +4,7 @@ use bevy_egui::EguiPrimaryContextPass;
 mod counts;
 mod details;
 mod role;
+mod shipyard;
 mod station;
 mod tasks;
 

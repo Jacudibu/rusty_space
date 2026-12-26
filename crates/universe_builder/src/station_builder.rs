@@ -1,9 +1,11 @@
 use bevy::prelude::{Deref, DerefMut};
+use common::session_data::ShipConfigId;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
     PersistentConstructionSiteId, PersistentFactionId, PersistentStationId,
 };
 use common::types::queued_module::{QueuedModule, QueuedModuleId};
+use common::types::ship_order::{ShipOrder, ShipOrderId};
 use game_data::{
     ConstructableModuleId, DOCKING_MODULE_ID, DockingModuleId, ItemId, ProductionModuleId,
     RecipeId, STORAGE_MODULE_ID, ShipyardModuleId, StorageModuleId,
@@ -14,6 +16,7 @@ use persistence::data::{
     SerializedBuyOrderData, SerializedSellOrder, SerializedSellOrderData, ShipyardModuleSaveData,
     ShipyardSaveData, StationSaveData,
 };
+use std::num::NonZeroU32;
 
 #[derive(Default)]
 pub struct StationBuilder {
@@ -142,22 +145,33 @@ impl IndividualStationBuilder {
     }
 
     pub fn with_shipyard(&mut self, amount: u32, module_id: ShipyardModuleId) -> &mut Self {
-        if self.shipyard_modules.is_none() {
-            self.shipyard_modules = Some(ShipyardSaveData {
+        self.shipyard().modules.push(ShipyardModuleSaveData {
+            amount,
+            module_id,
+            active: Vec::new(),
+        });
+        self
+    }
+
+    /// Adds some ships to the queue of the shipyard, but only [Self::with_shipyard] makes it possible to build them.
+    ///
+    /// # Panics
+    /// If the amount is 0.
+    pub fn with_ship_order(&mut self, ship_config: ShipConfigId, amount: u32) -> &mut Self {
+        self.shipyard().queue.push(ShipOrder {
+            id: ShipOrderId::next(),
+            ship_config,
+            amount: NonZeroU32::new(amount).expect("Nobody would order 0 ships"),
+        });
+        self
+    }
+
+    fn shipyard(&mut self) -> &mut ShipyardSaveData {
+        self.shipyard_modules
+            .get_or_insert_with(|| ShipyardSaveData {
                 modules: Vec::new(),
                 queue: Vec::new(),
             })
-        }
-
-        if let Some(ref mut shipyard) = self.shipyard_modules {
-            shipyard.modules.push(ShipyardModuleSaveData {
-                amount,
-                module_id,
-                active: Vec::new(),
-            });
-        }
-
-        self
     }
 
     pub fn with_storage(&mut self, amount: u32, module_id: StorageModuleId) -> &mut Self {

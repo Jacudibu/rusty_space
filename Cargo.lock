@@ -3244,6 +3244,7 @@ dependencies = [
  "save_games",
  "ship_ai",
  "test_utils",
+ "universe_builder",
 ]
 
 [[package]]

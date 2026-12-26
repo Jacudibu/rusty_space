@@ -86,6 +86,12 @@ impl Inventory {
         self.inventory.get(item_id)
     }
 
+    /// The amount that's already in here, and hasn't been promised to anybody else.
+    pub fn available_right_now(&self, item_id: &ItemId) -> u32 {
+        let element = self.inventory.get(item_id);
+        element.map_or(0, InventoryElement::available_right_now)
+    }
+
     /// Every change to an [InventoryElement] needs to go through this, so the space calculations always stay in sync.
     /// Creates a new entry for the item if there was none.
     fn modify(
