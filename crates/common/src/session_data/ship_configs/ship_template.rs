@@ -10,8 +10,7 @@ use std::collections::BTreeMap;
 #[derive(Clone)]
 pub struct ShipTemplate {
     /// Nobody else is able to order or change it.
-    /// If it doesn't belong to anyone, it's available to all factions, but none of them can change it.
-    pub owner: Option<PersistentFactionId>,
+    pub owner: PersistentFactionId,
     /// There might still be ships and orders which need it, so it's only hidden from everyone else.
     pub is_deleted: bool,
     versions: BTreeMap<Version, ShipConfiguration>,
@@ -19,7 +18,7 @@ pub struct ShipTemplate {
 
 impl ShipTemplate {
     /// There's always at least one version.
-    pub fn new(owner: Option<PersistentFactionId>, first_version: ShipConfiguration) -> Self {
+    pub fn new(owner: PersistentFactionId, first_version: ShipConfiguration) -> Self {
         Self {
             owner,
             is_deleted: false,
@@ -56,6 +55,6 @@ impl ShipTemplate {
     /// Whether this faction may order it.
     #[must_use]
     pub fn is_available_to(&self, faction: PersistentFactionId) -> bool {
-        !self.is_deleted && self.owner.is_none_or(|x| x == faction)
+        !self.is_deleted && self.owner == faction
     }
 }

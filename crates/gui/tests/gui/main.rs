@@ -50,7 +50,7 @@ use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::time::Duration;
 use test_utils::helpers::*;
-use test_utils::test_app::TestApp;
+use test_utils::test_app::{TestApp, use_mock_ship_templates};
 use universe_builder::station_builder::IndividualStationBuilder;
 
 mod context_menu;
@@ -150,6 +150,7 @@ fn create_app_with(
             app.insert_resource(Time::<Fixed>::from_hz(constants::TICKS_PER_SECOND));
             app.add_message::<IssuedPlayerCommand>();
             app.insert_resource(LocalPlayerFaction { faction_id: player });
+            use_mock_ship_templates(app, player);
             for faction_id in [player, someone_else] {
                 let faction = app.world_mut().spawn((
                     Name::new("Some faction"),

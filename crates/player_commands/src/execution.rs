@@ -502,7 +502,7 @@ mod test {
     use simulation::plugin::SimulationPlugin;
     use std::num::NonZeroU32;
     use test_utils::helpers::*;
-    use test_utils::test_app::TestApp;
+    use test_utils::test_app::{TestApp, use_mock_ship_templates};
     use universe_builder::celestial_builder::SectorCelestialBuilder;
 
     const MODULE: ConstructableModuleId =
@@ -523,11 +523,13 @@ mod test {
 
     impl TestUniverse {
         fn new() -> Self {
+            let owner = PersistentFactionId::next();
             let mut universe = TestApp::default()
                 .with_one_tick_per_update()
                 .with_setup(|app| {
                     app.add_plugins((PlayerCommandsPlugin, SimulationPlugin, ShipAiPlugin));
-                });
+                })
+                .with_setup(move |app| use_mock_ship_templates(app, owner));
             universe.sectors.add(LEFT_SECTOR);
             universe.sectors.add(RIGHT_SECTOR);
             universe.sectors.add(STAR_SECTOR).with_celestial(
@@ -535,7 +537,6 @@ mod test {
                     .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0))),
             );
 
-            let owner = PersistentFactionId::next();
             universe
                 .stations
                 .add(left(0.0, 0.0), "Station", owner)
@@ -627,19 +628,13 @@ mod test {
             }
         }
 
-        /// All ships that were designed by this faction.
+        /// Everything this faction is able to order.
         fn templates_of(&self, faction: PersistentFactionId) -> Vec<(ShipTemplateId, ShipDesign)> {
             let templates = self.app.world().resource::<ShipConfigurationManifest>();
             let templates = templates.available_to(faction).into_iter();
             templates
-                .filter(|(_, template)| template.owner.is_some())
                 .map(|(id, template)| (id, template.latest().design.clone()))
                 .collect()
-        }
-
-        /// The template that's already there in [only_owners_are_allowed_to_do_this].
-        fn template(&self) -> ShipTemplateId {
-            self.templates_of(self.owner)[0].0
         }
 
         /// How many ships were ordered, but aren't under construction yet.
@@ -727,10 +722,8 @@ mod test {
         change: BuildOrderChange::Add(MODULE),
     })]
     #[case::order_ships(|x: &TestUniverse| x.order_ships(MINER))]
-    #[case::update_ship_template(|x: &TestUniverse| {
-        update_template(x.template(), digger(ShipRole::Trade))
-    })]
-    #[case::delete_ship_template(|x: &TestUniverse| delete_template(x.template()))]
+    #[case::update_ship_template(|_: &TestUniverse| update_template(MINER, digger(ShipRole::Trade)))]
+    #[case::delete_ship_template(|_: &TestUniverse| delete_template(MINER))]
     #[case::destroy_ship(|x: &TestUniverse| PlayerCommand::DestroyShip { ship: x.ship })]
     fn only_owners_are_allowed_to_do_this(
         #[case] create_command: impl Fn(&TestUniverse) -> PlayerCommand,
@@ -739,8 +732,6 @@ mod test {
         for _ in 0..2 {
             universe.execute(universe.owner, move_somewhere(vec![universe.ship]));
         }
-        let design = digger(DefaultShipRole::MineClosestOre);
-        universe.execute(universe.owner, create_template(design));
         let state = |universe: &mut TestUniverse| {
             (
                 universe.waypoint_positions(),
@@ -959,14 +950,15 @@ mod test {
     #[test]
     fn new_templates_can_be_ordered_right_away() {
         let mut universe = TestUniverse::new();
+        let previous_templates = universe.templates_of(universe.owner);
         let next_ids = universe.app.world().resource::<NextPersistentIds>();
         let new_template = next_ids.clone().ship_template();
         let design = digger(DefaultShipRole::MineClosestOre);
         universe.send(universe.owner, create_template(design.clone()));
         universe.send(universe.owner, universe.order_ships(new_template));
         universe.app.update();
-        let expected = vec![(new_template, design)];
-        assert_eq!(expected, universe.templates_of(universe.owner));
+        let templates = universe.templates_of(universe.owner);
+        assert!(templates.contains(&(new_template, design)));
         let queued_ships = universe.queued_ships();
         assert!(queued_ships > 0);
 
@@ -974,7 +966,8 @@ mod test {
         universe.send(universe.owner, delete_template(new_template));
         universe.send(universe.owner, universe.order_ships(new_template));
         universe.app.update();
-        assert!(universe.templates_of(universe.owner).is_empty());
+        let templates = universe.templates_of(universe.owner);
+        assert_eq!(previous_templates, templates);
         assert_eq!(queued_ships, universe.queued_ships());
     }
 
@@ -1002,11 +995,8 @@ mod test {
     fn templates_have_to_make_sense(#[case] design: ShipDesign) {
         let mut universe = TestUniverse::new();
         let owner = universe.owner;
-        let previous_design = digger(DefaultShipRole::MineClosestOre);
-        universe.execute(owner, create_template(previous_design));
         let before = universe.templates_of(owner);
-
-        universe.execute(owner, update_template(universe.template(), design.clone()));
+        universe.execute(owner, update_template(MINER, design.clone()));
         universe.execute(owner, create_template(design));
         assert_eq!(before, universe.templates_of(owner));
     }

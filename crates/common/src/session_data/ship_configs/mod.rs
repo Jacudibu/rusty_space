@@ -3,6 +3,7 @@ mod ship_configuration_manifest;
 mod ship_design;
 mod ship_template;
 mod ship_template_change;
+mod starting_templates;
 mod version;
 mod versioned_id;
 
@@ -16,7 +17,7 @@ pub use {
     ship_configuration_manifest::ShipConfigurationManifest, ship_design::ShipDesign,
     ship_design::ShipDesignError, ship_template::ShipTemplate,
     ship_template_change::ShipTemplateChange, ship_template_change::ShipTemplateError,
-    version::Version,
+    starting_templates::StartingTemplates, version::Version,
 };
 
 /// Identifies a [ShipTemplate], no matter how often it has been changed.
@@ -25,6 +26,7 @@ pub type ShipTemplateId = Id<ShipTemplate>;
 /// Identifies one of the versions of a [ShipTemplate], which is what a ship actually looks like.
 pub type ShipConfigId = VersionedId<ShipTemplate>;
 
+// Only used by tests, see [ShipConfigurationManifest::mock_data]
 create_id_constants!(
     ShipConfigId,
     MOCK_TRANSPORT_SHIP_CONFIG,

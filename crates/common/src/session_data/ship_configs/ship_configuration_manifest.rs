@@ -1,18 +1,10 @@
-use crate::session_data::ship_configs::ship_design::ShipDesign;
 use crate::session_data::ship_configs::ship_template::ShipTemplate;
-use crate::session_data::ship_configs::{
-    MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
-    MOCK_TRANSPORT_SHIP_CONFIG_ID,
-};
+use crate::session_data::ship_configs::starting_templates::StartingTemplates;
 use crate::session_data::{ShipConfigId, ShipConfiguration, ShipTemplateId};
 use crate::types::persistent_entity_id::PersistentFactionId;
-use crate::types::ship_role::{DefaultShipRole, ShipRole};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{Message, Resource};
-use game_data::{
-    CONSTRUCTION_TOOL_ID, GAS_COLLECTOR_ID, ItemId, ORE_MINING_LASER_ID, SHIP_HULL_MINER_ID,
-    SHIP_HULL_TRANSPORT_ID, ShipHullManifest, ShipWeaponManifest,
-};
+use game_data::{ItemId, ShipHullManifest, ShipWeaponManifest};
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
@@ -96,49 +88,45 @@ impl ShipConfigurationManifest {
         result
     }
 
-    /// Everyone is able to build these. They aren't part of any save file, as they are always the same.
+    /// Every faction needs these once, right when a new universe is created. Afterwards, they are part of its save files.
     ///
     /// # Panics
     /// If the data files don't contain what they consist of.
-    #[must_use]
-    pub fn mock_data(ship_hulls: &ShipHullManifest, ship_weapons: &ShipWeaponManifest) -> Self {
-        let transporter = ShipDesign {
-            name: "Transport".into(),
-            hull: SHIP_HULL_TRANSPORT_ID,
-            weapons: vec![],
-            role: ShipRole::Trade.into(),
-        };
-        let miner = ShipDesign {
-            name: "Miner".into(),
-            hull: SHIP_HULL_MINER_ID,
-            weapons: vec![ORE_MINING_LASER_ID; 2],
-            role: DefaultShipRole::MineClosestOre,
-        };
-        let harvester = ShipDesign {
-            name: "Harvester".into(),
-            hull: SHIP_HULL_MINER_ID,
-            weapons: vec![GAS_COLLECTOR_ID; 2],
-            role: DefaultShipRole::HarvestClosestGas,
-        };
-        let builder = ShipDesign {
-            name: "Builder".into(),
-            hull: SHIP_HULL_MINER_ID,
-            weapons: vec![CONSTRUCTION_TOOL_ID; 2],
-            role: ShipRole::Construct.into(),
-        };
+    pub fn add_starting_templates(
+        &mut self,
+        faction: PersistentFactionId,
+        ship_hulls: &ShipHullManifest,
+        ship_weapons: &ShipWeaponManifest,
+    ) {
+        let templates = StartingTemplates::of(faction);
+        self.insert_starting_templates(templates, faction, ship_hulls, ship_weapons);
+    }
 
+    /// The starting templates of a single faction, but their ids are constants (`MOCK_...`). Only meant to be used by tests.
+    #[must_use]
+    pub fn mock_data(
+        faction: PersistentFactionId,
+        ship_hulls: &ShipHullManifest,
+        ship_weapons: &ShipWeaponManifest,
+    ) -> Self {
         let mut result = Self::default();
-        for (id, design) in [
-            (MOCK_TRANSPORT_SHIP_CONFIG_ID, transporter),
-            (MOCK_MINING_SHIP_CONFIG_ID, miner),
-            (MOCK_HARVESTING_SHIP_CONFIG_ID, harvester),
-            (MOCK_CONSTRUCTION_SHIP_CONFIG_ID, builder),
-        ] {
+        let templates = StartingTemplates::MOCK;
+        result.insert_starting_templates(templates, faction, ship_hulls, ship_weapons);
+        result
+    }
+
+    fn insert_starting_templates(
+        &mut self,
+        templates: StartingTemplates,
+        faction: PersistentFactionId,
+        ship_hulls: &ShipHullManifest,
+        ship_weapons: &ShipWeaponManifest,
+    ) {
+        for (id, design) in templates.designs() {
             let name = design.name.clone();
             let configuration = ShipConfiguration::new(id, design, ship_hulls, ship_weapons)
                 .unwrap_or_else(|error| panic!("{name}: {error}"));
-            result.insert(id.id, ShipTemplate::new(None, configuration));
+            self.insert(id.id, ShipTemplate::new(faction, configuration));
         }
-        result
     }
 }

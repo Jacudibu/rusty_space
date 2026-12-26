@@ -150,7 +150,7 @@ fn design_ships(app: &mut App, faction: PersistentFactionId) {
             let version = Version::default();
             let role = DefaultShipRole::MineClosestOre;
             let configuration = create(id, version, ORE_MINING_LASER_ID, role);
-            let mut template = ShipTemplate::new(Some(faction), configuration);
+            let mut template = ShipTemplate::new(faction, configuration);
             let role = DefaultShipRole::HarvestClosestGas;
             template.add_as_latest(create(id, version.next(), GAS_COLLECTOR_ID, role));
             template.is_deleted = id == DELETED_TEMPLATE;

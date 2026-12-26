@@ -72,7 +72,7 @@ impl ShipTemplateChange {
             Self::Create(design) => {
                 let id = ShipConfigId::initial_version_of(next_ids.ship_template());
                 let version = ShipConfiguration::new(id, design.clone(), ship_hulls, ship_weapons)?;
-                templates.insert(id.id, ShipTemplate::new(Some(faction), version));
+                templates.insert(id.id, ShipTemplate::new(faction, version));
                 Ok(Some(id))
             }
             Self::Update {
@@ -98,14 +98,14 @@ impl ShipTemplateChange {
         }
     }
 
-    /// Only the owner may change a template, so nobody is able to change those which are available to everyone.
+    /// Only the owner may change a template.
     fn find(
         faction: PersistentFactionId,
         templates: &mut ShipConfigurationManifest,
         id: ShipTemplateId,
     ) -> Result<&mut ShipTemplate, ShipTemplateError> {
         match templates.get_template_mut(&id) {
-            Some(template) if template.owner != Some(faction) => {
+            Some(template) if template.owner != faction => {
                 Err(ShipTemplateError::BelongsToSomeoneElse)
             }
             Some(template) if !template.is_deleted => Ok(template),
@@ -117,7 +117,7 @@ impl ShipTemplateChange {
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::session_data::ship_configs::MOCK_MINING_SHIP_CONFIG_ID;
+    use crate::session_data::StartingTemplates;
     use crate::types::ship_role::{DefaultShipRole, ShipRole};
     use bevy::prelude::World;
     use game_data::{
@@ -138,15 +138,24 @@ mod test {
     }
 
     impl TestUniverse {
+        /// Contains nothing but the starting templates of a single faction.
         fn new() -> Self {
             let mut world = World::new();
             GameData::load(Path::new(GAME_DATA_DIRECTORY), &mut world).unwrap();
-            Self {
-                templates: ShipConfigurationManifest::mock_data(world.resource(), world.resource()),
+            let mut result = Self {
+                templates: ShipConfigurationManifest::default(),
                 next_ids: NextPersistentIds::default(),
                 faction: PersistentFactionId::next(),
                 world,
-            }
+            };
+            result.add_starting_templates(result.faction);
+            result
+        }
+
+        fn add_starting_templates(&mut self, faction: PersistentFactionId) {
+            let (hulls, weapons) = (self.world.resource(), self.world.resource());
+            self.templates
+                .add_starting_templates(faction, hulls, weapons);
         }
 
         fn apply(
@@ -176,7 +185,7 @@ mod test {
         }
     }
 
-    const PUBLIC_TEMPLATES: [&str; 4] = ["Builder", "Harvester", "Miner", "Transport"];
+    const STARTING_TEMPLATES: [&str; 4] = ["Builder", "Harvester", "Miner", "Transport"];
 
     fn design(name: &str, weapons: &[ShipWeaponId]) -> ShipDesign {
         ShipDesign {
@@ -199,7 +208,26 @@ mod test {
         let mut expected = vec!["Another Digger", "Builder", "Digger", "Digger"];
         expected.extend(["Harvester", "Miner", "Transport"]);
         assert_eq!(expected, universe.names(universe.faction));
-        assert_eq!(PUBLIC_TEMPLATES, *universe.names(someone_else));
+        assert!(universe.names(someone_else).is_empty());
+    }
+
+    #[test]
+    fn starting_templates_are_the_same_as_any_other() {
+        let mut universe = TestUniverse::new();
+        let someone_else = PersistentFactionId::next();
+        universe.add_starting_templates(someone_else);
+
+        let StartingTemplates { builder, miner, .. } = StartingTemplates::of(universe.faction);
+        let update = ShipTemplateChange::Update {
+            template: miner.id,
+            design: design("Better Miner", &[LASER; 2]),
+        };
+        for change in [update, ShipTemplateChange::Delete(builder.id)] {
+            universe.apply(universe.faction, change).unwrap();
+        }
+        let expected = ["Better Miner", "Harvester", "Transport"];
+        assert_eq!(expected, *universe.names(universe.faction));
+        assert_eq!(STARTING_TEMPLATES, *universe.names(someone_else));
     }
 
     #[test]
@@ -238,7 +266,7 @@ mod test {
         let id = universe.create(design("Digger", &[LASER]));
         let delete = ShipTemplateChange::Delete(id.id);
         assert_eq!(Ok(None), universe.apply(universe.faction, delete.clone()));
-        assert_eq!(PUBLIC_TEMPLATES, *universe.names(universe.faction));
+        assert_eq!(STARTING_TEMPLATES, *universe.names(universe.faction));
         assert!(universe.templates.get_by_id(&id).is_some());
 
         let update = ShipTemplateChange::Update {
@@ -254,26 +282,19 @@ mod test {
     #[test]
     fn nobody_can_change_the_templates_of_others() {
         let mut universe = TestUniverse::new();
-        let ours = universe.create(design("Digger", &[LASER])).id;
+        let id = universe.create(design("Digger", &[LASER]));
+        let update = ShipTemplateChange::Update {
+            template: id.id,
+            design: design("Scrap", &[]),
+        };
         let someone_else = PersistentFactionId::next();
-        for (faction, template) in [
-            (someone_else, ours),
-            (someone_else, MOCK_MINING_SHIP_CONFIG_ID.id),
-            (universe.faction, MOCK_MINING_SHIP_CONFIG_ID.id),
-        ] {
-            let before = universe.templates.get_latest(&template).unwrap().id;
-            let update = ShipTemplateChange::Update {
-                template,
-                design: design("Scrap", &[]),
-            };
-            for change in [update, ShipTemplateChange::Delete(template)] {
-                let expected = Err(ShipTemplateError::BelongsToSomeoneElse);
-                assert_eq!(expected, universe.apply(faction, change));
-            }
-            let template = universe.templates.get_template(&template).unwrap();
-            assert_eq!(before, template.latest().id);
-            assert!(!template.is_deleted);
+        for change in [update, ShipTemplateChange::Delete(id.id)] {
+            let expected = Err(ShipTemplateError::BelongsToSomeoneElse);
+            assert_eq!(expected, universe.apply(someone_else, change));
         }
+        let template = universe.templates.get_template(&id.id).unwrap();
+        assert_eq!(id, template.latest().id);
+        assert!(!template.is_deleted);
     }
 
     const UNKNOWN_HULL: ShipHullId = ShipHullId::from_name("unknown");

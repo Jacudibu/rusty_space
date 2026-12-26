@@ -21,10 +21,11 @@ impl Plugin for TestUniverseDataPlugin {
 }
 
 pub fn load_test_universe(world: &mut World) {
-    let templates = ShipConfigurationManifest::mock_data(world.resource(), world.resource());
+    let player_faction = spawn_test_player_faction(world);
+    let mut templates = ShipConfigurationManifest::default();
+    templates.add_starting_templates(player_faction, world.resource(), world.resource());
     world.insert_resource(templates);
 
-    let player_faction = spawn_test_player_faction(world);
     let settings = world.resource::<Settings>().clone();
 
     world.insert_resource(sector_test_data::create_test_data(

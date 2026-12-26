@@ -3,14 +3,14 @@ use crate::ship_templates::editor::Draft;
 use crate::ship_templates::preview::EditableShipTemplates;
 use crate::ship_templates::{DesignContext, ShipTemplateWindow};
 use bevy_egui::egui::{Grid, Ui};
+use common::session_data::ShipTemplateId;
 use common::session_data::ship_configs::{ShipDesign, ShipTemplateChange};
-use common::session_data::{ShipTemplate, ShipTemplateId};
 use std::collections::BTreeMap;
 
 /// Something the player wants to do with one of the templates.
 enum Action {
-    Copy,
     Edit,
+    Copy,
     Delete,
 }
 
@@ -32,9 +32,9 @@ pub fn draw_templates(
         for (id, template) in templates.available() {
             let design = &template.latest().design;
             draw_design(ui, context, design);
-            match draw_buttons(ui, id, template) {
-                Some(Action::Copy) => window.draft = Some(Draft::copy_of(id, design)),
+            match draw_buttons(ui, id) {
                 Some(Action::Edit) => window.draft = Some(Draft::of(id, design)),
+                Some(Action::Copy) => window.draft = Some(Draft::copy_of(id, design)),
                 Some(Action::Delete) => change = Some(ShipTemplateChange::Delete(id)),
                 None => {}
             }
@@ -83,20 +83,15 @@ fn describe_equipment(context: &DesignContext, design: &ShipDesign) -> String {
     amounts.join(", ")
 }
 
-/// Nobody is able to change templates which are available to everyone, but they are a good starting point.
-fn draw_buttons(ui: &mut Ui, id: ShipTemplateId, template: &ShipTemplate) -> Option<Action> {
-    let is_ours = template.owner.is_some();
+fn draw_buttons(ui: &mut Ui, id: ShipTemplateId) -> Option<Action> {
     let mut result = None;
     ui.push_id(id, |ui| {
         ui.horizontal(|ui| {
-            if ui.small_button("Copy").clicked() {
-                result = Some(Action::Copy);
-            }
-            if !is_ours {
-                return;
-            }
             if ui.small_button("Edit").clicked() {
                 result = Some(Action::Edit);
+            }
+            if ui.small_button("Copy").clicked() {
+                result = Some(Action::Copy);
             }
             // The button is inside a menu, so nobody will press it by accident.
             ui.menu_button("Delete", |ui| {

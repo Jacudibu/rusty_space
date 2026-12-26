@@ -118,7 +118,7 @@ pub(crate) fn restore_session(
     }
     commands.insert_resource(player_id_map);
 
-    let mut ship_configurations = ShipConfigurationManifest::mock_data(&ship_hulls, &ship_weapons);
+    let mut ship_configurations = ShipConfigurationManifest::default();
     for data in &session.ship_templates {
         if let Some(template) = restore_ship_template(data, &ship_hulls, &ship_weapons) {
             ship_configurations.insert(data.id, template);
@@ -144,7 +144,7 @@ fn restore_ship_template(
             .ok()
     });
 
-    let mut template = ShipTemplate::new(Some(data.owner), versions.next()?);
+    let mut template = ShipTemplate::new(data.owner, versions.next()?);
     for version in versions {
         template.add_as_latest(version);
     }

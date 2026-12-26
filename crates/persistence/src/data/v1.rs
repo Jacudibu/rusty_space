@@ -62,8 +62,7 @@ pub struct PlayerSaveData {
     pub name: String,
 }
 
-/// A ship that was designed by one of the factions. Those that are available to everyone never change, so they aren't
-/// part of this.
+/// A ship that was designed by one of the factions, or one of those it started with.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ShipTemplateSaveData {
     pub id: ShipTemplateId,

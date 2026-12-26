@@ -4,5 +4,5 @@ pub mod ship_configs;
 
 pub use ship_configs::{
     ShipConfigId, ShipConfiguration, ShipConfigurationAddedEvent, ShipConfigurationManifest,
-    ShipTemplate, ShipTemplateId,
+    ShipTemplate, ShipTemplateId, StartingTemplates,
 };

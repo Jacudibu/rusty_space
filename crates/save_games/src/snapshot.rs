@@ -189,16 +189,14 @@ impl SessionParams<'_, '_> {
         let mut result: Vec<_> = self
             .ship_configurations
             .iter()
-            .filter_map(|(id, template)| {
-                Some(ShipTemplateSaveData {
-                    id: *id,
-                    owner: template.owner?,
-                    is_deleted: template.is_deleted,
-                    versions: template
-                        .versions()
-                        .map(|x| (x.id.version, x.design.clone()))
-                        .collect(),
-                })
+            .map(|(id, template)| ShipTemplateSaveData {
+                id: *id,
+                owner: template.owner,
+                is_deleted: template.is_deleted,
+                versions: template
+                    .versions()
+                    .map(|x| (x.id.version, x.design.clone()))
+                    .collect(),
             })
             .collect();
         result.sort_by_key(|x| x.id);

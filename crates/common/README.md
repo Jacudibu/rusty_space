@@ -18,10 +18,12 @@ That's the only kind of position the simulation knows. Numbers stay small that w
 
 ## What ships look like
 - `ShipDesign` is everything players decide about: name, hull, equipment and default role.
-- `ShipTemplate` is what can be ordered at a shipyard. It belongs to the faction that created it, and contains all versions of its design.
+- `ShipTemplate` is what can be ordered at a shipyard. It belongs to a single faction, and contains all versions of its design.
 - `ShipConfiguration` is one of these versions, together with everything that can be calculated from it, such as the required materials.
 
 Orders refer to a template (`ShipTemplateId`) and always use its latest version. Ships refer to the version they were built with (`ShipConfigId`), so a version must never change once it's there. All of them are part of the `ShipConfigurationManifest`.
+
+Every faction starts with its own transporter, miner, harvester and builder (`StartingTemplates`). Whoever creates a faction also has to add these. The ids that start with `MOCK_` are only there for tests, where it usually doesn't matter whom a template belongs to.
 
 ## Finding things inside a sector
 Everything inside a sector has an `InSector<T>` component, whereby `T` is the component which tells what kind of thing it is: `InSector<Ship>`, `InSector<Station>`, `InSector<Gate>`...

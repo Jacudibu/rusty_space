@@ -15,8 +15,8 @@ Players design their own ships, and shipyards can then build any of these templa
 - **Default role:** What new ships are going to do. It has to fit their equipment, just like any other [role](factions.md#what-can-a-faction-do). Miners and harvesters can also start with whatever is the closest to their shipyard.
 
 There are a couple of rules:
-- Everyone is able to order a transporter, a miner, a harvester and a builder. These four can't be changed, but copying them is a good starting point.
-- Everything else belongs to the faction that has designed it, nobody else is able to order it.
+- Every faction starts with a transporter, a miner, a harvester and a builder. There's nothing special about these four, so they can be changed or deleted like any other template.
+- Templates belong to a single faction. Nobody else is able to change or order them.
 - Ships don't change just because there's a better design, not even those that are already under construction. Shipyards use the new design for everything that's still waiting in their queue.
 - Deleted templates can't be ordered anymore, but shipyards still build what's already in their queue.
 

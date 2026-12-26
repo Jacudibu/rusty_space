@@ -69,6 +69,12 @@ fn pick(app: &mut App, label: &str, option: &str) {
     click_at(app, position);
 }
 
+fn click_button_of_miner(app: &mut App, button: &str) {
+    // Builder, Harvester, Miner, Transport
+    let miner = find_all(app, button)[2].center();
+    click_at(app, miner);
+}
+
 #[test]
 fn ships_can_be_designed() {
     let mut app = create_app();
@@ -108,7 +114,7 @@ fn ships_can_be_designed() {
 }
 
 #[test]
-fn only_our_own_templates_can_be_changed() {
+fn only_our_own_templates_are_visible() {
     let mut app = create_app();
     let ours = our_faction(&app);
     for (faction, name) in [
@@ -133,55 +139,68 @@ fn only_our_own_templates_can_be_changed() {
         "Mine Closest Ore",
     ];
     let transporter = ["Transport", "Transporter", "-", "Trade"];
-    let copy = ["Copy"].as_slice();
-    let expected = [
-        [&builder, copy, &harvester, copy, &miner, copy].concat(),
-        [&ours, copy, &["Edit", "Delete"], &transporter, copy].concat(),
-        vec!["New Template", "Close (T)"],
-    ];
-    assert_text_below(&app, "Default Role", &expected.concat());
+    let mut expected = Vec::new();
+    for template in [builder, harvester, miner, ours, transporter] {
+        expected.extend(template);
+        expected.extend(["Edit", "Copy", "Delete"]);
+    }
+    expected.extend(["New Template", "Close (T)"]);
+    assert_text_below(&app, "Default Role", &expected);
 }
 
 #[test]
-fn our_own_templates_can_be_changed_and_deleted() {
+fn templates_can_be_changed_and_deleted() {
     let mut app = create_app();
-    let ours = our_faction(&app);
-    let create = ShipTemplateChange::Create(digger("Digger"));
-    execute(&mut app, ours, &create);
-    let templates = app.world().resource::<ShipConfigurationManifest>();
-    let is_ours = |x: &ShipTemplateId| templates.get_template(x).unwrap().owner.is_some();
-    let ids: Vec<_> = templates.iter().map(|(id, _)| *id).collect();
-    let template = ids.into_iter().find(is_ours).unwrap();
     set_paused(&mut app, true);
     toggle_window(&mut app);
 
-    click(&mut app, "Edit");
-    let expected = ["Name", "Digger", "Hull", "Miner", "Slot 1", "Mining Laser"];
+    // That's one of those everyone starts with, but there's nothing special about them
+    click_button_of_miner(&mut app, "Edit");
+    let expected = ["Name", "Miner", "Hull", "Miner", "Slot 1", "Mining Laser"];
     assert_text_below(&app, "Change Template", &expected);
     pick(&mut app, "Slot 1", "Gas Collector");
     click(&mut app, "Save");
-    let role = DefaultShipRole::HarvestClosestGas;
+    let weapons = [GAS_COLLECTOR_ID, ORE_MINING_LASER_ID];
     let expected = ShipTemplateChange::Update {
-        template,
-        design: design("Digger", &[GAS_COLLECTOR_ID], role),
+        template: MINER,
+        design: design("Miner", &weapons, DefaultShipRole::MineClosestOre),
     };
     assert_eq!(vec![expected], take_changes(&mut app));
-    assert!(is_visible(&app, "1 x Gas Collector"));
+    let new_equipment = "1 x Gas Collector, 1 x Mining Laser";
+    assert!(is_visible(&app, new_equipment));
 
-    click(&mut app, "Delete");
+    click_button_of_miner(&mut app, "Delete");
     assert!(take_changes(&mut app).is_empty());
     click(&mut app, "Delete this template");
-    let expected = ShipTemplateChange::Delete(template);
+    let expected = ShipTemplateChange::Delete(MINER);
     assert_eq!(vec![expected], take_changes(&mut app));
-    assert!(!is_visible(&app, "Digger"));
+    assert!(!is_visible(&app, new_equipment));
+}
+
+/// Nothing can be ordered anymore, but it's still possible to come up with something new.
+#[test]
+fn every_template_can_be_deleted() {
+    let mut app = create_app_with_shipyards(&[]);
+    select(&mut app, "Our Station");
+    set_paused(&mut app, true);
+    run_ticks(&mut app, 5);
+    assert!(is_visible(&app, "Order Ships"));
+
+    click(&mut app, "Design Ships (T)");
+    for _ in 0..4 {
+        click(&mut app, "Delete");
+        click(&mut app, "Delete this template");
+    }
+    assert_eq!(4, take_changes(&mut app).len());
+    assert!(!is_visible(&app, "Order Ships"));
+    assert_text_below(&app, "Default Role", &["New Template", "Close (T)"]);
 }
 
 #[test]
 fn every_template_can_be_copied() {
     let mut app = create_app();
     toggle_window(&mut app);
-    let miner = find_all(&app, "Copy")[2].center();
-    click_at(&mut app, miner);
+    click_button_of_miner(&mut app, "Copy");
     click(&mut app, "Save");
     let role = DefaultShipRole::MineClosestOre;
     let copy = design("Miner (Copy)", &[ORE_MINING_LASER_ID; 2], role);

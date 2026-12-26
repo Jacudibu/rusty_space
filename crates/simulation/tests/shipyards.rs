@@ -300,9 +300,11 @@ fn build_ship_with_role(
 ) -> (App, Entity) {
     let mut universe = create_test_app().with_setup(move |app| {
         let mut templates = app.world_mut().resource_mut::<ShipConfigurationManifest>();
-        let mut configuration = templates.get_by_id(&config).unwrap().clone();
+        let template = templates.get_template(&config.id).unwrap();
+        let mut configuration = template.latest().clone();
         configuration.design.role = role.unwrap_or(configuration.design.role);
-        templates.insert(config.id, ShipTemplate::new(None, configuration));
+        let template = ShipTemplate::new(template.owner, configuration);
+        templates.insert(config.id, template);
     });
     for (sector, ore, gas) in resources {
         let mut asteroids = SectorAsteroidBuilder::new();
