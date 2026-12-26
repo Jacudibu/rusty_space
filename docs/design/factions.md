@@ -1,5 +1,5 @@
 # Factions
-Players control an entire faction, not just a single ship. In multiplayer, they can either share one or have one each (see [networking](../technical/networking.md)).
+Players control an entire faction, not just a single ship. In [co-op](co_op.md), they can either share one or have one each.
 
 ## What can a Faction do?
 Everything players do to the universe is a [`PlayerCommand`](../../crates/player_commands/README.md).
