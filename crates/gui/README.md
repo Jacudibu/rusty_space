@@ -2,6 +2,7 @@
 All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 
 - `selection`: Everything that's selected. `counts` is the bar at the bottom. `details` is the window on the left, and uses `role`, `station` and `tasks` for its larger sections.
+- `context_menu`: Everything the selected ships are able to do with whatever the player has right-clicked on. `orders` knows what makes sense for each kind of target, and `exchange` lists the goods that could be loaded or unloaded. `player_input` takes care of opening and closing it.
 - `station_planner`: Chooses the modules of new stations. `player_input` takes care of placing them.
 - `build_order`: The list of modules, and what they are good for. Used by the station planner, and to expand existing stations.
 - `sector_info`: The position of the mouse.
@@ -11,6 +12,6 @@ All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 - `icons`: Turns the images from `graphics` into something egui understands.
 - `input`: Tells everyone else when the mouse is above a window, and ignores shortcuts while the player is typing.
 
-Windows only read the state of the simulation. Buttons send a command through `player_commands`, which checks whether the player is allowed to do that.
+Windows only read the state of the simulation. Buttons send a command through `player_commands`, which checks whether the player is allowed to do that. `PossibleOrders` tells in advance what ships are going to do, so there's no need to repeat any rules in here.
 
 The tests read the text inside of the windows and click on buttons, all of which works without a screen.

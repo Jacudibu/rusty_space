@@ -5,18 +5,19 @@ Players control an entire faction, not just a single ship. In multiplayer, they 
 Everything players do to the universe is a [`PlayerCommand`](../../crates/player_commands/README.md).
 
 ✅ **Implemented**
-- **Send ships somewhere** with a right click. Their waypoints can be dragged around, or removed with another right click.
+- **Command ships:** A right click opens a menu with everything the selected ships are able to do there: move to that position, follow another ship, mine, harvest gas, dock, exchange goods, help at a construction site, or travel to the next sector. If only some of them are able to do it, the others continue with whatever they were doing. For now, goods can only be exchanged with stations of the same faction.
+- **Plan their way:** Waypoints can be dragged around on the map, or removed through the same menu.
 - **Cancel tasks** and **destroy ships** in the window of the ship.
 - **Build stations:** V opens the station planner. More modules can be added in the window of the station.
 - **Give ships a job:** The window of a ship has a dropdown with every role it's equipped for: trading, mining, harvesting, constructing, or just waiting for orders. If the ship still has something to do, its owner decides whether it should finish that first. New ships start with a role that fits their equipment.
 
 🛠️ **Planned**
 - **Order ships** ([#14](https://github.com/Jacudibu/rusty_space/issues/14)): Shipyards already know how to build them, but there's no way to order one.
-- **Send ships to a target** ([#26](https://github.com/Jacudibu/rusty_space/issues/26)): There are commands to mine an asteroid, harvest gas, dock, exchange goods or help at a construction site. They just don't have any buttons yet.
 - **[Claim sectors](sector_claiming.md#generators)**
 - **[Open gates](map.md#gates)**
 
 💡 **Idea**
+- **Keybindings for commands:** The menu always opens, even if there's only a single thing to choose from. Later on, keybindings could be faster.
 - **Decide what a station buys and sells** ([#33](https://github.com/Jacudibu/rusty_space/issues/33)): For now, that only depends on its modules.
 - **[Design ships](ship_configuration.md)**
 - **Fight** ([#29](https://github.com/Jacudibu/rusty_space/issues/29))
@@ -52,7 +53,6 @@ It's super important that players can automate things to some degree, otherwise 
 
 ## Open Questions
 - What can be automated, and what's always up to the player?
-- What does a right click do when there's something underneath the mouse?
 - What do AI factions want, besides expanding and building ships?
 - Can factions be wiped out, including those of players?
 - Can players from different factions fight each other?

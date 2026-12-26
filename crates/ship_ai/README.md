@@ -12,12 +12,17 @@ All of this happens within the `SimulationSystems` sets (common), in this order:
 2. `TaskLifecycle::on_completed` wraps up finished tasks, and the next task within the queue becomes active.
 3. Behaviors send `InsertTaskIntoQueueCommand`s for idle ships. Those of players come from `player_commands`, and are already there at the start of the tick.
 4. Cancelled tasks are removed from the queues, together with everything after them.
-5. `TaskLifecycle::create_tasks` turns commands into a `TaskPlan`, which adds whatever else is necessary, such as undocking or travelling through gates.
+5. `TaskLifecycle::check` tells whether the ship is able to do this at all, it might not have the right equipment. If it is, `TaskLifecycle::create_tasks` turns the command into a `TaskPlan`, which adds whatever else is necessary, such as undocking or travelling through gates.
    The plan starts at the state the ship is going to be in once it has completed everything that's already queued up.
 6. `TaskLifecycle::on_cancelled` reverts everything the cancelled tasks have done so far.
 7. `TaskLifecycle::on_started` initializes tasks which just became active.
 
 If the target of a ship leaves the sector, the ship can't just fly straight towards it, since gates are the only way to get there. So `TaskLifecycle::update` returns `TaskResult::NeedsNewPlan`, and right before step 5, the active task is replaced by a new plan to achieve the same thing. Everything after it stays in the queue. If these tasks were planned for another sector, they are going to ask for a new plan as well once it's their turn.
+
+`ShipAbilities` uses the same checks to find out what a ship would do before anyone sends a command.
+
+#### Following others
+Ships never stop following somebody (`Follow`) on their own, as long as there's somebody to follow. So it ends as soon as they get something else to do, otherwise that would have to wait forever. Tasks with a higher priority only interrupt it, afterwards the ship continues to follow.
 
 #### Changing roles
 Players can give their ships another role with a `ChangeRoleCommand` (`roles`), right before step 3. The new behavior takes over as soon as the ship is idle, and players decide whether it should finish or drop all of its open tasks first. `AvailableRoles` knows what a ship is equipped for, and ignores everything else. The role itself isn't saved, since it's always the one that matches the behavior.
