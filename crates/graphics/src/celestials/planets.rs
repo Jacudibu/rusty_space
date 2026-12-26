@@ -1,12 +1,11 @@
-//! Decides what a planet looks like. All of it follows from what the simulation knows about the planet, and everything
+//! Decides what a planet looks like. All of it follows from what the simulation knows about its surface, and everything
 //! that's left to chance only depends on its id. So planets always look the same, without having to save any of this.
 
 use crate::celestials::PIXEL_SIZE;
 use crate::celestials::colors::{self, Palette, opaque, transparent};
 use crate::celestials::materials::PlanetUniform;
-use bevy::math::{Vec2, Vec3, Vec4, ops};
-use common::components::SelectableEntity;
-use common::types::celestial_mass::CelestialMass;
+use bevy::math::{Vec2, Vec3, Vec4};
+use common::components::{Climate, PlanetSurface, SelectableEntity};
 use rand::rngs::ChaCha8Rng;
 use rand::seq::IndexedRandom;
 use rand::{RngExt, SeedableRng};
@@ -16,26 +15,10 @@ use rand::{RngExt, SeedableRng};
 pub struct PlanetProperties {
     /// Leads to different shapes and colors for planets which are the same apart from that.
     pub seed: u32,
-    pub is_gas_giant: bool,
-    pub mass: CelestialMass,
-    /// None, if there is no star in the sector.
-    pub star: Option<NearbyStar>,
+    pub surface: PlanetSurface,
+    /// In global space. None, if there is no star in the sector.
+    pub star_position: Option<Vec2>,
 }
-
-#[derive(Copy, Clone, Debug)]
-pub struct NearbyStar {
-    pub mass: CelestialMass,
-    /// In global space.
-    pub position: Vec2,
-    pub distance_to_planet: f32,
-}
-
-/// The distance at which a planet is as warm as earth, if its star is as heavy as the sun.
-const EARTH_DISTANCE: f32 = 240.0;
-/// How warm earth would be without its atmosphere, in Kelvin.
-const EARTH_TEMPERATURE: f32 = 278.0;
-/// Lighter planets can't hold on to an atmosphere. Mars is right at the edge, it only has a very thin one.
-const MIN_MASS_FOR_ATMOSPHERE: f32 = 0.1;
 
 /// How far the outermost ring may be away from the center of a planet, in planet radii.
 const MAX_RING_RADIUS: f32 = 2.1;
@@ -65,60 +48,21 @@ const GOLDEN_CLOUDS: Palette = [0x94704a, 0xbd9860, 0xd9ba80, 0xead5a4, 0xf6ebcb
 const METHANE: Palette = [0x243f78, 0x3263a5, 0x4a8bc6, 0x7ab6dc, 0xb3dbe9];
 const PALE_METHANE: Palette = [0x3d8796, 0x5aa9b2, 0x84c6c8, 0xaedcd9, 0xd6efe9];
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-enum Climate {
-    /// Hot enough to melt rock
-    Molten,
-    /// Too hot for liquid water
-    Hot,
-    /// Just right for oceans
-    Temperate,
-    /// Everything is frozen
-    Cold,
-}
-
-impl Climate {
-    fn new(star: Option<NearbyStar>) -> Self {
-        // It's rather chilly without a star
-        let temperature = star.map_or(0.0, |x| x.temperature_of_planet());
-        match temperature {
-            450.0.. => Self::Molten,
-            320.0.. => Self::Hot,
-            250.0.. => Self::Temperate,
-            _ => Self::Cold,
-        }
-    }
-}
-
-impl NearbyStar {
-    /// In Kelvin.
-    fn temperature_of_planet(&self) -> f32 {
-        let solar_masses = self.mass.as_stellar_mass() * 0.01;
-        // Stars get a lot brighter the heavier they are
-        let brightness = ops::powf(solar_masses, 3.5);
-        let distance = self.distance_to_planet.max(1.0) / EARTH_DISTANCE;
-        EARTH_TEMPERATURE * ops::powf(brightness, 0.25) / distance.sqrt()
-    }
-}
-
 impl PlanetProperties {
     pub fn appearance(&self) -> PlanetUniform {
-        let climate = Climate::new(self.star);
         let rng = &mut ChaCha8Rng::seed_from_u64(self.seed.into());
 
-        let kind = if self.is_gas_giant {
-            gas_giant(climate, rng)
-        } else if self.mass.as_earth_mass() < MIN_MASS_FOR_ATMOSPHERE {
-            planet_without_atmosphere(climate, rng)
-        } else {
-            planet_with_atmosphere(climate, rng)
+        let kind = match self.surface {
+            PlanetSurface::WithAtmosphere(climate) => planet_with_atmosphere(climate, rng),
+            PlanetSurface::WithoutAtmosphere(climate) => planet_without_atmosphere(climate, rng),
+            PlanetSurface::Gas(climate) => gas_giant(climate, rng),
         };
 
         PlanetUniform {
             noise_offset: Vec3::from_array(rng.random::<[f32; 3]>()) * 1000.0,
-            is_gas_giant: self.is_gas_giant.into(),
-            star_position: self.star.map_or(Vec2::ZERO, |x| x.position),
-            has_star: self.star.is_some().into(),
+            is_gas_giant: matches!(self.surface, PlanetSurface::Gas(_)).into(),
+            star_position: self.star_position.unwrap_or_default(),
+            has_star: self.star_position.is_some().into(),
             extent: EXTENT,
             pixel_size: PIXEL_SIZE / SelectableEntity::Celestial.radius(),
             tilt: rng.random_range(-0.6..0.6),
@@ -240,75 +184,53 @@ fn choose_colors(palettes: &[Palette], rng: &mut ChaCha8Rng) -> [Vec4; 5] {
 #[cfg(test)]
 mod test {
     use super::*;
-    use common::types::celestial_mass::{EarthMass, SolarMass};
     use rstest::rstest;
 
-    fn planet(seed: u32, is_gas_giant: bool, distance: f32) -> PlanetProperties {
+    fn planet(seed: u32, surface: PlanetSurface) -> PlanetUniform {
+        let star_position = Some(Vec2::ZERO);
         PlanetProperties {
             seed,
-            is_gas_giant,
-            mass: CelestialMass::EarthMass(EarthMass::from_earth_mass(1, 0)),
-            star: Some(star(100, distance)),
+            surface,
+            star_position,
         }
+        .appearance()
     }
 
-    fn star(percent_of_solar_mass: u32, distance_to_planet: f32) -> NearbyStar {
-        let (whole, fraction) = (percent_of_solar_mass / 100, percent_of_solar_mass % 100);
-        NearbyStar {
-            mass: CelestialMass::SolarMass(SolarMass::from_solar_mass(whole, fraction as u8)),
-            position: Vec2::ZERO,
-            distance_to_planet,
-        }
-    }
+    #[test]
+    fn there_are_only_clouds_if_there_is_an_atmosphere() {
+        let earth = planet(1, PlanetSurface::WithAtmosphere(Climate::Temperate));
+        assert!(earth.atmosphere.w > 0.0 && earth.cloud_cover > 0.0);
+        assert_eq!(0.0, earth.craters);
 
-    #[rstest]
-    #[case::very_close(Some(star(100, 60.0)), Climate::Molten)]
-    #[case::close(Some(star(100, 120.0)), Climate::Hot)]
-    #[case::just_right(Some(star(100, 240.0)), Climate::Temperate)]
-    #[case::far_away(Some(star(100, 400.0)), Climate::Cold)]
-    #[case::light_star(Some(star(50, 120.0)), Climate::Cold)]
-    #[case::heavy_star(Some(star(200, 500.0)), Climate::Hot)]
-    #[case::no_star(None, Climate::Cold)]
-    fn climate_depends_on_the_star(#[case] star: Option<NearbyStar>, #[case] expected: Climate) {
-        assert_eq!(expected, Climate::new(star));
-    }
-
-    #[rstest]
-    #[case::moon((0, 1_200), false)]
-    #[case::mars((0, 10_700), true)]
-    #[case::earth((1, 0), true)]
-    fn only_heavy_planets_have_an_atmosphere(
-        #[case] (earth_masses, fraction): (u16, u16),
-        #[case] expected: bool,
-    ) {
-        let mass = EarthMass::from_earth_mass(earth_masses, fraction);
-        let appearance = PlanetProperties {
-            mass: CelestialMass::EarthMass(mass),
-            ..planet(1, false, 240.0)
-        }
-        .appearance();
-
-        assert_eq!(expected, appearance.atmosphere.w > 0.0);
-        assert_eq!(expected, appearance.cloud_cover > 0.0);
-        assert_eq!(expected, appearance.craters == 0.0);
+        let moon = planet(1, PlanetSurface::WithoutAtmosphere(Climate::Temperate));
+        assert_eq!((0.0, 0.0), (moon.atmosphere.w, moon.cloud_cover));
+        assert!(moon.craters > 0.0);
     }
 
     #[test]
     fn planets_look_different_but_never_change() {
-        for is_gas_giant in [false, true] {
-            let planet = |seed| planet(seed, is_gas_giant, 240.0).appearance();
-            assert_eq!(planet(1), planet(1));
-            assert_ne!(planet(1), planet(2));
+        for surface in [
+            PlanetSurface::WithAtmosphere(Climate::Temperate),
+            PlanetSurface::Gas(Climate::Temperate),
+        ] {
+            assert_eq!(planet(1, surface), planet(1, surface));
+            assert_ne!(planet(1, surface), planet(2, surface));
         }
     }
 
     #[rstest]
     fn all_planets_fit_into_the_limits_of_the_shader(
-        #[values(false, true)] is_gas_giant: bool,
-        #[values(60.0, 120.0, 240.0, 400.0)] distance: f32,
+        #[values(
+            PlanetSurface::WithAtmosphere,
+            PlanetSurface::WithoutAtmosphere,
+            PlanetSurface::Gas
+        )]
+        surface: fn(Climate) -> PlanetSurface,
+        #[values(Climate::Molten, Climate::Hot, Climate::Temperate, Climate::Cold)]
+        climate: Climate,
     ) {
         for seed in 0..200 {
-            let appearance = planet(seed, is_gas_giant, distance).appearance();
+            let appearance = planet(seed, surface(climate));
             // They'd jump once per hour otherwise
             assert_eq!(0.0, appearance.turns_per_hour.fract());
             assert!(appearance.turns_per_hour > 0.0);

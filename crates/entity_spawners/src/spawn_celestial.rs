@@ -2,7 +2,7 @@ use crate::orbit::create_orbit;
 use bevy::prelude::{Commands, Name};
 use common::components::celestials::{Celestial, GasGiant, Planet, Star};
 use common::components::interaction_queue::InteractionQueue;
-use common::components::{InSector, SelectableEntity, SimulationScale};
+use common::components::{InSector, NearbyStar, PlanetSurface, SelectableEntity, SimulationScale};
 use common::constants;
 use common::simulation_time::SimulationTime;
 use common::types::celestial_mass::CelestialMass;
@@ -45,6 +45,10 @@ pub fn spawn_celestial(
         }
     }
 
+    let star = orbit_mass.map(|mass| NearbyStar {
+        mass,
+        distance: celestial_data.local_position.length(),
+    });
     match &celestial_data.kind {
         CelestialKindSaveData::Star => {
             commands
@@ -52,15 +56,18 @@ pub fn spawn_celestial(
                 .insert((Star {}, SelectableEntity::Star));
         }
         CelestialKindSaveData::Terrestrial => {
-            commands
-                .entity(entity)
-                .insert((Planet {}, SelectableEntity::Celestial));
+            commands.entity(entity).insert((
+                Planet {},
+                PlanetSurface::of_planet(celestial_data.mass, star),
+                SelectableEntity::Celestial,
+            ));
         }
         CelestialKindSaveData::GasGiant { resources } => {
             commands.entity(entity).insert((
                 GasGiant {
                     resources: resources.clone(),
                 },
+                PlanetSurface::of_gas_giant(star),
                 SelectableEntity::Celestial,
                 InteractionQueue::new(constants::SIMULTANEOUS_PLANET_INTERACTIONS),
             ));

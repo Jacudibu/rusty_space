@@ -362,7 +362,7 @@ fn selected_planets_and_stars_are_highlighted() {
     for (celestial, size) in [
         (single::<Planet>(&mut app), 32.0),
         (single::<GasGiant>(&mut app), 32.0),
-        (single::<Star>(&mut app), 80.0),
+        (single::<Star>(&mut app), 48.0),
     ] {
         assert!(highlights_of(&app, celestial).is_empty());
 

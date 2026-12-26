@@ -13,12 +13,15 @@ use bevy::prelude::{
     WindowPlugin, With,
 };
 use bevy::sprite::Anchor;
-use common::components::celestials::{Celestial, GasGiant, Planet, Star};
-use common::components::{InSector, Sector, SelectableEntity, SimulationScale};
+use common::components::celestials::{Celestial, Star};
+use common::components::{
+    InSector, NearbyStar, PlanetSurface, Sector, SelectableEntity, SimulationScale,
+};
 use common::states::{ApplicationState, MouseCursorOverUiState};
 use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
 use common::types::persistent_entity_id::PersistentCelestialId;
 use common::types::sector_position::SectorPosition;
+use common::types::spectral_class::SpectralClass;
 use graphics::CelestialPlugin;
 use hexx::Hex;
 use player_input::CameraPlugin;
@@ -34,8 +37,8 @@ struct Row {
 }
 
 const ROW_OF_STARS: Row = Row {
-    y: 245.0,
-    description: 171.0,
+    y: 225.0,
+    description: 175.0,
 };
 /// There are two of them, because solid planets are the most diverse ones.
 const ROWS_OF_PLANETS: [Row; 2] = [
@@ -54,34 +57,26 @@ const ROW_OF_GAS_GIANTS: Row = Row {
 };
 
 /// Their mass, in solar masses.
-const STARS: [(&str, f32); COLUMNS] = [
-    ("Red star", 0.2),
-    ("Orange star", 0.6),
-    ("Yellow star", 1.0),
-    ("Pale yellow star", 1.2),
-    ("White star", 1.7),
-    ("Light blue star", 5.0),
-    ("Blue star", 20.0),
-];
+const STARS: [f32; COLUMNS] = [0.2, 0.6, 1.0, 1.2, 1.7, 5.0, 20.0];
 
 /// Their mass in earth masses, and the distance to a star that's just like our sun.
-const PLANETS: [(&str, f32, Option<f32>); COLUMNS] = [
-    ("Lava", 1.0, Some(80.0)),
-    ("Desert", 1.0, Some(130.0)),
-    ("Oceans", 1.0, Some(240.0)),
-    ("Ice", 1.0, Some(400.0)),
-    ("Burnt rock", 0.01, Some(130.0)),
-    ("Rock", 0.01, Some(240.0)),
-    ("Icy rock", 0.01, Some(400.0)),
+const PLANETS: [(f32, Option<f32>); COLUMNS] = [
+    (1.0, Some(80.0)),
+    (1.0, Some(130.0)),
+    (1.0, Some(240.0)),
+    (1.0, Some(400.0)),
+    (0.01, Some(130.0)),
+    (0.01, Some(240.0)),
+    (0.01, Some(400.0)),
 ];
-const GAS_GIANTS: [(&str, f32, Option<f32>); COLUMNS] = [
-    ("Hot gas giant", 300.0, Some(100.0)),
-    ("Hot gas giant", 300.0, Some(100.0)),
-    ("Mild gas giant", 300.0, Some(240.0)),
-    ("Mild gas giant", 300.0, Some(240.0)),
-    ("Cold gas giant", 300.0, Some(400.0)),
-    ("Cold gas giant", 300.0, Some(400.0)),
-    ("Lonely gas giant", 300.0, None),
+const GAS_GIANTS: [(f32, Option<f32>); COLUMNS] = [
+    (300.0, Some(100.0)),
+    (300.0, Some(100.0)),
+    (300.0, Some(240.0)),
+    (300.0, Some(240.0)),
+    (300.0, Some(400.0)),
+    (300.0, Some(400.0)),
+    (300.0, None),
 ];
 
 /// Everything that's replaced when pressing space.
@@ -120,29 +115,40 @@ fn despawn_exhibits(mut commands: Commands, exhibits: Query<Entity, With<Exhibit
 }
 
 fn spawn_exhibits(mut commands: Commands) {
-    for (column, (title, mass)) in STARS.into_iter().enumerate() {
+    for (column, solar_masses) in STARS.into_iter().enumerate() {
         let x = find_column(column);
+        let mass = solar_mass(solar_masses);
         spawn_star(&mut commands, Vec2::new(x, ROW_OF_STARS.y), mass);
 
+        let class = SpectralClass::new(mass).to_string();
         let position = Vec2::new(x, ROW_OF_STARS.description);
-        spawn_description(&mut commands, position, title, &masses(mass, "solar"));
+        spawn_description(&mut commands, position, &class, &mass.to_string());
     }
 
     let rows_of_planets = ROWS_OF_PLANETS.map(|row| (row, PLANETS, false));
     let row_of_gas_giants = (ROW_OF_GAS_GIANTS, GAS_GIANTS, true);
     for (row, planets, is_gas_giant) in rows_of_planets.into_iter().chain([row_of_gas_giants]) {
-        for (column, (title, mass, distance)) in planets.into_iter().enumerate() {
+        for (column, (earth_masses, distance)) in planets.into_iter().enumerate() {
             let x = find_column(column);
-            let position = Vec2::new(x, row.y);
-            spawn_planet(&mut commands, position, is_gas_giant, mass, distance);
+            let mass = earth_mass(earth_masses);
+            let star = distance.map(|distance| NearbyStar {
+                mass: solar_mass(1.0),
+                distance,
+            });
+            let surface = if is_gas_giant {
+                PlanetSurface::of_gas_giant(star)
+            } else {
+                PlanetSurface::of_planet(mass, star)
+            };
+            spawn_planet(&mut commands, Vec2::new(x, row.y), mass, surface, star);
 
             let star = match distance {
                 Some(distance) => format!("{distance} away from a sun"),
                 None => "without any star".into(),
             };
-            let properties = format!("{}\n{star}", masses(mass, "earth"));
             let position = Vec2::new(x, row.description);
-            spawn_description(&mut commands, position, title, &properties);
+            let properties = format!("{mass}\n{star}");
+            spawn_description(&mut commands, position, &surface.to_string(), &properties);
         }
     }
 }
@@ -152,52 +158,51 @@ fn find_column(column: usize) -> f32 {
     (column as f32 - (COLUMNS - 1) as f32 / 2.0) * COLUMN_WIDTH
 }
 
-fn masses(amount: f32, unit: &str) -> String {
-    let plural = if amount == 1.0 { "" } else { "es" };
-    format!("{amount} {unit} mass{plural}")
+fn solar_mass(amount: f32) -> CelestialMass {
+    let percent = (amount * 100.0).round() as u32;
+    let mass = SolarMass::from_solar_mass(percent / 100, (percent % 100) as u8);
+    CelestialMass::SolarMass(mass)
 }
 
-fn spawn_star(commands: &mut Commands, position: Vec2, solar_masses: f32) {
-    let percent = (solar_masses * 100.0).round() as u32;
-    let mass = SolarMass::from_solar_mass(percent / 100, (percent % 100) as u8);
+fn earth_mass(amount: f32) -> CelestialMass {
+    let fraction = (amount.fract() * 100_000.0).round() as u16;
+    CelestialMass::EarthMass(EarthMass::from_earth_mass(amount as u16, fraction))
+}
+
+fn spawn_star(commands: &mut Commands, position: Vec2, mass: CelestialMass) {
     let sector = spawn_sector(commands, position);
     commands.spawn((
         Star {},
         SelectableEntity::Star,
-        create_celestial(sector, Vec2::ZERO, CelestialMass::SolarMass(mass)),
+        create_celestial(sector, Vec2::ZERO, mass),
     ));
 }
 
 fn spawn_planet(
     commands: &mut Commands,
     position: Vec2,
-    is_gas_giant: bool,
-    earth_masses: f32,
-    distance_to_star: Option<f32>,
+    mass: CelestialMass,
+    surface: PlanetSurface,
+    star: Option<NearbyStar>,
 ) {
     // All of them are lit from the same direction
-    let local_position = Vec2::new(1.0, -1.0).normalize() * distance_to_star.unwrap_or(0.0);
+    let distance_to_star = star.map_or(0.0, |x| x.distance);
+    let local_position = Vec2::new(1.0, -1.0).normalize() * distance_to_star;
     let sector = spawn_sector(commands, position - local_position);
-    if distance_to_star.is_some() {
-        let mass = CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0));
+    if let Some(star) = star {
         commands.spawn((
             Star {},
-            create_celestial(sector, Vec2::ZERO, mass),
+            create_celestial(sector, Vec2::ZERO, star.mass),
             // It would be in front of other planets
             Visibility::Hidden,
         ));
     }
 
-    let fraction = (earth_masses.fract() * 100_000.0).round() as u16;
-    let mass = EarthMass::from_earth_mass(earth_masses as u16, fraction);
-    let celestial = create_celestial(sector, local_position, CelestialMass::EarthMass(mass));
-    let mut planet = commands.spawn((SelectableEntity::Celestial, celestial));
-    if is_gas_giant {
-        let resources = Vec::new();
-        planet.insert(GasGiant { resources });
-    } else {
-        planet.insert(Planet {});
-    }
+    commands.spawn((
+        surface,
+        SelectableEntity::Celestial,
+        create_celestial(sector, local_position, mass),
+    ));
 }
 
 /// Everything has its own one, so planets don't share their star.

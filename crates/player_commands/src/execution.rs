@@ -863,8 +863,8 @@ mod test {
 
     #[rstest]
     #[case::too_close_to_another_station(left(10.0, 0.0))]
-    // That would be far enough away from another station, but stars are a lot larger.
-    #[case::too_close_to_the_star(LocalHexPosition::new(STAR_SECTOR, Vec2::new(0.0, 130.0)))]
+    // That would be far enough away from another station, but stars are larger.
+    #[case::too_close_to_the_star(LocalHexPosition::new(STAR_SECTOR, Vec2::new(0.0, 120.0)))]
     #[case::too_close_to_the_edge(left(0.0, constants::SECTOR_SIZE - 1.0))]
     #[case::outside_of_the_sector(left(constants::SECTOR_SIZE * 10.0, 0.0))]
     #[case::missing_sector(LocalHexPosition::new(Hex::new(5, 5), Vec2::ZERO))]

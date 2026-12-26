@@ -39,7 +39,7 @@ All planets are as large as stations, because sectors with several orbits look c
 | Id | Everything else: the shape of continents, which colors exactly, how much it's tilted, how fast it spins. Two planets never look the same |
 | No star in the sector | Cold and dark |
 
-Stars are spheres of boiling plasma, surrounded by flames. They are 2.5 times as large as stations:
+Stars are spheres of boiling plasma, surrounded by flames. They are 1.5 times as large as stations:
 
 | Property | What it changes |
 |---|---|

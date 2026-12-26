@@ -28,6 +28,7 @@ use common::session_data::ship_configs::{
     MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
 use common::states::{MouseCursorOverUiState, SimulationState};
+use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
 use common::types::entity_id_map::FactionIdMap;
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, NextPersistentIds, PersistentFactionId,
@@ -41,7 +42,7 @@ use game_data::{
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::GuiPlugin;
 use navigation::DistancesPlugin;
-use persistence::data::{InventorySaveData, ShipBehaviorSaveData};
+use persistence::data::{CelestialKindSaveData, InventorySaveData, ShipBehaviorSaveData};
 use player_commands::{IssuedPlayerCommand, PlayerCommand};
 use player_input::{ConstructionMode, EntityIsSelected, PlannedStation, PlayerInputPlugin};
 use rstest::rstest;
@@ -51,6 +52,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 use test_utils::helpers::*;
 use test_utils::test_app::{TestApp, use_mock_ship_templates};
+use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::station_builder::IndividualStationBuilder;
 
 mod context_menu;
@@ -463,6 +465,52 @@ fn everything_that_is_selected_gets_listed() {
         assert!(is_visible(&app, text), "{text}");
     }
     assert!(!is_visible(&app, "Stats"));
+}
+
+#[test]
+fn planets_and_stars_are_described() {
+    let mut app = create_app_with(
+        |_| {},
+        |universe, _| {
+            let sector = universe.sectors.add(RIGHT_SECTOR);
+            let gas_giant = CelestialKindSaveData::GasGiant {
+                resources: Vec::new(),
+            };
+            let sun = CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0));
+            let earth = CelestialMass::EarthMass(EarthMass::from_earth_mass(1, 0));
+            let moon = CelestialMass::EarthMass(EarthMass::from_earth_mass(0, 1_200));
+            let jupiter = CelestialMass::EarthMass(EarthMass::from_earth_mass(318, 0));
+            for (name, kind, mass, distance) in [
+                ("Sun", CelestialKindSaveData::Star, sun, 0.0),
+                ("Earth", CelestialKindSaveData::Terrestrial, earth, 240.0),
+                ("Moon", CelestialKindSaveData::Terrestrial, moon, 240.0),
+                ("Jupiter", gas_giant, jupiter, 400.0),
+            ] {
+                let mut celestial = SectorCelestialBuilder::new(kind, Vec2::new(distance, 0.0));
+                celestial.name = name.to_string();
+                sector.with_celestial(celestial.with_mass(mass));
+            }
+        },
+    );
+
+    for (name, mass, kind) in [
+        ("Sun", "Mass: 1 solar mass", "Class: G (yellow)"),
+        ("Earth", "Mass: 1 earth mass", "Surface: Oceans"),
+        ("Moon", "Mass: 0.012 earth masses", "Surface: Rock"),
+        ("Jupiter", "Mass: 318 earth masses", "Surface: Cold gas"),
+    ] {
+        let entity = select(&mut app, name);
+        find_text(&app, mass);
+        find_text(&app, kind);
+        // Stars don't have a surface, and planets don't have a class
+        let is_star = name == "Sun";
+        assert_eq!(is_star, is_visible(&app, "Class:"));
+        assert_eq!(!is_star, is_visible(&app, "Surface:"));
+        deselect(&mut app, entity);
+    }
+
+    select(&mut app, "Our Ship");
+    assert!(!is_visible(&app, "Mass:"));
 }
 
 #[test]

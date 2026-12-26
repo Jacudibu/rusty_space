@@ -73,3 +73,93 @@ fn spawn_test_player_faction(world: &mut World) -> PersistentFactionId {
 
     faction_id
 }
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use bevy::math::Vec2;
+    use common::components::SelectableEntity;
+    use common::constants;
+    use game_data::GameData;
+    use hexx::Hex;
+    use persistence::data::{
+        CelestialKindSaveData, GatePairSaveData, SaveDataCollection, SectorSaveData,
+        StationSaveData,
+    };
+    use std::path::Path;
+
+    /// Everything that's big enough to be in the way of new stations, except for the edges of its sector.
+    fn find_obstacles(world: &World) -> Vec<(Hex, Vec2, SelectableEntity)> {
+        let sectors = world.resource::<SaveDataCollection<SectorSaveData>>();
+        let gates = world.resource::<SaveDataCollection<GatePairSaveData>>();
+        let stations = world.resource::<SaveDataCollection<StationSaveData>>();
+
+        let mut result = Vec::new();
+        for sector in &sectors.data {
+            for celestial in sector
+                .features
+                .celestials
+                .iter()
+                .flat_map(|x| &x.celestials)
+            {
+                let kind = match celestial.kind {
+                    CelestialKindSaveData::Star => SelectableEntity::Star,
+                    _ => SelectableEntity::Celestial,
+                };
+                result.push((sector.coordinate, celestial.local_position, kind));
+            }
+        }
+        for position in (gates.data.iter()).flat_map(|x| [&x.from_position, &x.to_position]) {
+            result.push((
+                position.sector,
+                position.local_position,
+                SelectableEntity::Gate,
+            ));
+        }
+        for position in stations.data.iter().map(|x| &x.position) {
+            result.push((
+                position.sector,
+                position.local_position,
+                SelectableEntity::Station,
+            ));
+        }
+        result
+    }
+
+    /// Things on different orbits don't have the same speed, so all of them are going to pass each other at some point.
+    #[test]
+    fn stations_fit_on_every_orbit() {
+        let mut world = World::new();
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/data");
+        GameData::load(&data, &mut world).unwrap();
+        world.insert_resource(Settings::default());
+        load_test_universe(&mut world);
+
+        let obstacles = find_obstacles(&world);
+        let sectors = world.resource::<SaveDataCollection<SectorSaveData>>();
+        let mut found = 0;
+        for sector in (sectors.data.iter()).filter(|x| x.features.celestials.is_some()) {
+            let orbits: Vec<_> = obstacles
+                .iter()
+                .filter(|(coordinate, _, _)| *coordinate == sector.coordinate)
+                .map(|(_, position, kind)| (position.length(), kind.radius()))
+                .collect();
+
+            for (station, _) in orbits.iter().filter(|(orbit, _)| *orbit > 0.0) {
+                let min_distance = constants::MINIMUM_DISTANCE_BETWEEN_STATIONS;
+                assert!(station + min_distance <= constants::SECTOR_INCIRCLE_RADIUS);
+                for (orbit, radius) in &orbits {
+                    let distance = (station - orbit).abs();
+                    let is_same_orbit = distance < 0.01;
+                    assert!(
+                        is_same_orbit || distance >= min_distance + radius,
+                        "Stations at {station} are too close to {orbit}"
+                    );
+                }
+                found += 1;
+            }
+        }
+        // Three planets and two gates
+        assert_eq!(5, found);
+    }
+}

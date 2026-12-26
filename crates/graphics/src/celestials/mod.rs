@@ -8,7 +8,7 @@ mod stars;
 
 pub use materials::{PlanetMaterial, StarMaterial};
 
-use crate::celestials::planets::{NearbyStar, PlanetProperties};
+use crate::celestials::planets::PlanetProperties;
 use crate::celestials::stars::StarProperties;
 use crate::simulation_transform::SimulatedPlacement;
 use crate::svg::Svg;
@@ -19,13 +19,14 @@ use bevy::image::Image;
 use bevy::math::Vec2;
 use bevy::mesh::{Mesh, Mesh2d};
 use bevy::prelude::{
-    Added, ChildOf, Commands, Component, Entity, Has, Name, Or, Query, Rectangle,
-    RemovedComponents, Res, ResMut, Resource, Sprite, Transform, With,
+    Added, ChildOf, Commands, Component, Entity, Name, Query, Rectangle, RemovedComponents, Res,
+    ResMut, Resource, Sprite, Transform, With,
 };
 use bevy::sprite_render::{Material2dPlugin, MeshMaterial2d};
-use common::components::celestials::{Celestial, GasGiant, Planet, Star};
-use common::components::{Sector, SectorContents, SelectableEntity};
+use common::components::celestials::{Celestial, Star};
+use common::components::{PlanetSurface, Sector, SectorContents, SelectableEntity};
 use common::types::sector_position::SectorPosition;
+use common::types::spectral_class::SpectralClass;
 use player_input::EntityIsSelected;
 
 /// The pixels of our pixel art always have the same size, so larger things have more details.
@@ -101,7 +102,6 @@ fn create_assets(
     });
 }
 
-#[allow(clippy::type_complexity)]
 fn draw_new_planets(
     mut commands: Commands,
     assets: Res<CelestialAssets>,
@@ -110,17 +110,17 @@ fn draw_new_planets(
         (
             Entity,
             &Celestial,
+            &PlanetSurface,
             &SectorPosition,
             SimulatedPlacement,
-            Has<GasGiant>,
         ),
-        Or<(Added<Planet>, Added<GasGiant>)>,
+        Added<PlanetSurface>,
     >,
     sectors: Query<(&Sector, &SectorContents<Celestial>)>,
     all_sectors: Query<&Sector>,
     stars: Query<(&Celestial, &SectorPosition), With<Star>>,
 ) {
-    for (entity, celestial, position, placement, is_gas_giant) in &new_planets {
+    for (entity, celestial, surface, position, placement) in &new_planets {
         let Some(transforms) =
             placement.create_transforms(&all_sectors, z_layers::PLANET_AND_STARS)
         else {
@@ -128,32 +128,26 @@ fn draw_new_planets(
         };
 
         // Everything orbits around the heaviest star, so it's the only one that never moves.
-        let star = sectors
-            .get(position.sector.into())
-            .ok()
-            .and_then(|(sector, celestials)| {
-                let (star, star_position) = celestials
-                    .iter()
-                    .filter_map(|x| stars.get(x.into()).ok())
-                    .max_by(|(a, _), (b, _)| {
-                        a.mass
-                            .as_stellar_mass()
-                            .total_cmp(&b.mass.as_stellar_mass())
-                    })?;
-                Some(NearbyStar {
-                    mass: star.mass,
-                    position: sector.world_pos + star_position.local_position,
-                    distance_to_planet: position
-                        .local_position
-                        .distance(star_position.local_position),
-                })
-            });
+        let star_position =
+            sectors
+                .get(position.sector.into())
+                .ok()
+                .and_then(|(sector, celestials)| {
+                    let (_, position) = celestials
+                        .iter()
+                        .filter_map(|x| stars.get(x.into()).ok())
+                        .max_by(|(a, _), (b, _)| {
+                            a.mass
+                                .as_stellar_mass()
+                                .total_cmp(&b.mass.as_stellar_mass())
+                        })?;
+                    Some(sector.world_pos + position.local_position)
+                });
 
         let properties = PlanetProperties {
             seed: celestial.id.as_u32(),
-            is_gas_giant,
-            mass: celestial.mass,
-            star,
+            surface: *surface,
+            star_position,
         };
         commands.entity(entity).insert((
             Mesh2d(assets.planet.mesh.clone()),
@@ -179,7 +173,7 @@ fn draw_new_stars(
         };
         let properties = StarProperties {
             seed: celestial.id.as_u32(),
-            mass: celestial.mass,
+            class: SpectralClass::new(celestial.mass),
         };
         commands.entity(entity).insert((
             Mesh2d(assets.star.mesh.clone()),

@@ -5,6 +5,11 @@ Boundaries between sectors cannot be directly crossed, units need to pass throug
 
 Some sectors might be completely empty (except for a single gate leading elsewhere), others might host busy asteroid fields or solar systems. Either are useful for players: providing either a comparatively safe, empty building space or valuable resources to fuel such a spot.  
 
+### Orbits
+✅ **Implemented**
+
+Everything inside of a solar system orbits around the star in its center: planets, gates and stations. The closer something is, the faster it moves, so things on different orbits are going to pass each other over and over again. That's why orbits need to be far enough away from each other to fit a station on each of them, no matter where everything else is right now. There's only enough space for three orbits, so new stations end up on one of the existing ones if there are that many.
+
 ### Lore
 Space is separated into small bubbles, which people call sectors nowadays. Every single one of them is only stable within a certain range. There's nothing beyond its edge, so that's where every ship comes to a halt. Gates are the only connection between two bubbles. Nobody really knows how the bubbles or the gate network work.
 

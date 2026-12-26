@@ -11,6 +11,7 @@ mod gate_connection;
 pub mod interaction_queue;
 mod is_docked;
 mod owner;
+mod planet_surface;
 pub mod production_facility;
 mod rotation;
 mod sector;
@@ -30,6 +31,6 @@ pub mod task_queue;
 pub use {
     asteroid::*, automatic_trade_orders::*, constant_orbit::*, construction_site::*,
     docking_bay::*, engine::Engine, gate::*, gate_connection::*, is_docked::*, owner::*,
-    rotation::*, sector::*, selectable_entity::*, ship::*, ship_subcomponents::*,
-    simulation_scale::*, station::*, station_extensions::*,
+    planet_surface::*, rotation::*, sector::*, selectable_entity::*, ship::*,
+    ship_subcomponents::*, simulation_scale::*, station::*, station_extensions::*,
 };
