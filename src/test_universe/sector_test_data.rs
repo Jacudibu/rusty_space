@@ -37,7 +37,7 @@ pub fn create_test_data(
         .with_celestial(SectorCelestialBuilder::new(
             CelestialKindSaveData::Terrestrial,
             PolarCoordinates {
-                radial_distance: 120.0,
+                radial_distance: 150.0,
                 angle: 100.0,
             }
             .to_cartesian(),

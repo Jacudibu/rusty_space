@@ -13,6 +13,7 @@ use bevy::prelude::{
     MouseButton, Name, NextState, Query, Sprite, Time, Transform, Vec2, ViewVisibility, Visibility,
     Window, With, Without,
 };
+use bevy::shader::Shader;
 use bevy::sprite_render::MeshMaterial2d;
 use bevy::time::TimeUpdateStrategy;
 use bevy::window::WindowResolution;
@@ -38,7 +39,7 @@ use game_data::{
     ConstructableModuleId, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID,
     REFINED_METALS_PRODUCTION_MODULE_ID, SILICA_ITEM_ID,
 };
-use graphics::{GraphicsPlugin, PlanetMaterial, SpriteHandles, z_layers};
+use graphics::{GraphicsPlugin, PlanetMaterial, SpriteHandles, StarMaterial, z_layers};
 use hexx::Hex;
 use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
 use player_commands::IssuedPlayerCommand;
@@ -84,6 +85,7 @@ fn create_test_app() -> (TestApp, PersistentFactionId) {
             });
             app.init_asset::<Image>();
             app.init_asset::<Mesh>();
+            app.init_asset::<Shader>();
             app.init_asset::<GizmoAsset>();
             SpriteHandles::load(&asset_directory, app).unwrap();
             app.add_plugins(GraphicsPlugin);
@@ -176,17 +178,14 @@ fn everything_has_a_sprite() {
                 Color::linear_rgb(1.0, 1.0, 1.0),
             ),
             SelectableEntity::Gate => ("sprites/gate.svg", z_layers::GATE, Color::WHITE),
-            SelectableEntity::Planet | SelectableEntity::GasGiant => {
-                panic!("A shader takes care of planets")
+            SelectableEntity::Planet | SelectableEntity::GasGiant | SelectableEntity::Star => {
+                panic!("Shaders take care of planets and stars")
             }
             SelectableEntity::Ship(id) if *id == MOCK_MINING_SHIP_CONFIG_ID => {
                 ("sprites/ships/ship_fighter.svg", z_layers::SHIP, faction)
             }
             SelectableEntity::Ship(_) => {
                 ("sprites/ships/ship_civilian.svg", z_layers::SHIP, faction)
-            }
-            SelectableEntity::Star => {
-                ("sprites/star.svg", z_layers::PLANET_AND_STARS, Color::WHITE)
             }
             SelectableEntity::Station => ("sprites/station.svg", z_layers::STATION, faction),
         };
@@ -195,8 +194,8 @@ fn everything_has_a_sprite() {
         assert_transform_matches_simulation(&app, entity, z_layer);
         found += 1;
     }
-    // Asteroid, star, station, two gates and two ships
-    assert_eq!(7, found);
+    // Asteroid, station, two gates and two ships
+    assert_eq!(6, found);
 
     let site = single::<ConstructionSite>(&mut app);
     assert_eq!("sprites/construction_site.svg", image_of(&app, site));
@@ -210,7 +209,7 @@ fn material_of(app: &App, planet: Entity) -> &PlanetMaterial {
 }
 
 #[test]
-fn planets_are_drawn_by_a_shader() {
+fn planets_and_stars_are_drawn_by_shaders() {
     let mut app = create_app_with_everything();
 
     for (planet, is_gas_giant) in [
@@ -221,6 +220,13 @@ fn planets_are_drawn_by_a_shader() {
         assert_eq!(is_gas_giant, material_of(&app, planet).planet.is_gas_giant);
         assert_transform_matches_simulation(&app, planet, z_layers::PLANET_AND_STARS);
     }
+
+    let star = single::<Star>(&mut app);
+    assert!(app.world().get::<Mesh2d>(star).is_some());
+    let material = get::<MeshMaterial2d<StarMaterial>>(&app, star);
+    let materials = app.world().resource::<Assets<StarMaterial>>();
+    assert!(materials.get(material).is_some());
+    assert_transform_matches_simulation(&app, star, z_layers::PLANET_AND_STARS);
 }
 
 #[test]
@@ -345,27 +351,28 @@ fn selected_entities_are_highlighted() {
 
 /// They don't have a sprite, so it needs to be added on top of them.
 #[test]
-fn selected_planets_are_highlighted() {
+fn selected_planets_and_stars_are_highlighted() {
     let mut app = create_app_with_everything();
-    let highlights_of = |app: &App, planet: Entity| -> Vec<Sprite> {
-        let children = app.world().get::<Children>(planet);
+    let highlights_of = |app: &App, celestial: Entity| -> Vec<Sprite> {
+        let children = app.world().get::<Children>(celestial);
         let children = children.iter().flat_map(|x| x.iter());
         children.map(|x| get::<Sprite>(app, *x).clone()).collect()
     };
 
-    for (planet, size) in [
+    for (celestial, size) in [
         (single::<Planet>(&mut app), 48.0),
         (single::<GasGiant>(&mut app), 64.0),
+        (single::<Star>(&mut app), 80.0),
     ] {
-        assert!(highlights_of(&app, planet).is_empty());
+        assert!(highlights_of(&app, celestial).is_empty());
 
         app.world_mut()
-            .entity_mut(planet)
+            .entity_mut(celestial)
             .insert(EntityIsSelected {});
         // Selecting it again right away shouldn't lead to twice as many
         for _ in 0..2 {
             app.update();
-            let highlights = highlights_of(&app, planet);
+            let highlights = highlights_of(&app, celestial);
             assert_eq!(1, highlights.len());
             // There are three units for the corners on each side
             let size = Vec2::splat(size + 6.0);
@@ -375,16 +382,16 @@ fn selected_planets_are_highlighted() {
             assert_eq!(size * 8.0, corners.size_f32());
 
             app.world_mut()
-                .entity_mut(planet)
+                .entity_mut(celestial)
                 .remove::<EntityIsSelected>()
                 .insert(EntityIsSelected {});
         }
 
         app.world_mut()
-            .entity_mut(planet)
+            .entity_mut(celestial)
             .remove::<EntityIsSelected>();
         app.update();
-        assert!(highlights_of(&app, planet).is_empty());
+        assert!(highlights_of(&app, celestial).is_empty());
     }
 }
 
@@ -393,7 +400,7 @@ fn selected_planets_are_highlighted() {
 fn all_images_are_loaded() {
     let mut app = create_app_with_everything();
     let sprites = app.world().resource::<SpriteHandles>();
-    let selectables: Vec<_> = [&sprites.gate, &sprites.star, &sprites.station]
+    let selectables: Vec<_> = [&sprites.gate, &sprites.station]
         .into_iter()
         .chain(sprites.asteroids.values())
         .chain(sprites.ship_hulls.values())
@@ -409,7 +416,7 @@ fn all_images_are_loaded() {
     .cloned()
     .collect();
 
-    let icon_planet = sprites.icon_planet.clone();
+    let large_icons = [&sprites.icon_planet, &sprites.icon_star].map(Handle::clone);
 
     // There are eight pixels for every unit.
     for sprite in selectables {
@@ -422,7 +429,9 @@ fn all_images_are_loaded() {
     for icon in icons {
         assert_eq!(Vec2::splat(16.0 * 8.0), load(&mut app, &icon));
     }
-    assert_eq!(Vec2::splat(32.0 * 8.0), load(&mut app, &icon_planet));
+    for icon in large_icons {
+        assert_eq!(Vec2::splat(32.0 * 8.0), load(&mut app, &icon));
+    }
 }
 
 /// Waits for the image and returns its size in pixels.

@@ -31,7 +31,7 @@ fn z_layer(entity: &SelectableEntity) -> f32 {
     }
 }
 
-/// Takes care of everything apart from [planets](crate::planets).
+/// Takes care of everything apart from [planets and stars](crate::celestials).
 pub fn add_sprites_to_selectable_entities(
     mut commands: Commands,
     sprites: Res<SpriteHandles>,

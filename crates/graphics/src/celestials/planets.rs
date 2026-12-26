@@ -1,8 +1,9 @@
 //! Decides what a planet looks like. All of it follows from what the simulation knows about the planet, and everything
 //! that's left to chance only depends on its id. So planets always look the same, without having to save any of this.
 
-use crate::planets::material::PlanetUniform;
-use bevy::color::{Alpha, Color, ColorToComponents, Hue, LinearRgba, Srgba};
+use crate::celestials::PIXEL_SIZE;
+use crate::celestials::colors::{self, Palette, opaque, transparent};
+use crate::celestials::materials::PlanetUniform;
 use bevy::math::{Vec2, Vec3, Vec4, ops};
 use common::components::SelectableEntity;
 use common::types::celestial_mass::CelestialMass;
@@ -18,11 +19,11 @@ pub struct PlanetProperties {
     pub is_gas_giant: bool,
     pub mass: CelestialMass,
     /// None, if there is no star in the sector.
-    pub star: Option<StarProperties>,
+    pub star: Option<NearbyStar>,
 }
 
 #[derive(Copy, Clone, Debug)]
-pub struct StarProperties {
+pub struct NearbyStar {
     pub mass: CelestialMass,
     /// In global space.
     pub position: Vec2,
@@ -41,13 +42,7 @@ const MAX_RING_RADIUS: f32 = 2.1;
 /// The distance from the center to the edges of the mesh, in planet radii.
 pub const EXTENT: f32 = MAX_RING_RADIUS + 0.1;
 
-/// The pixels of our pixel art always have the same size, so larger planets have more details.
-const PIXEL_SIZE: f32 = 0.5;
-
-/// From the lowest to the highest point of a solid planet, or the bands of a gas giant.
-type Palette = [u32; 5];
-
-// The first two colors are oceans
+// From the lowest to the highest point of a solid planet. The first two colors are oceans
 const OCEANS_AND_FORESTS: Palette = [0x1f4b87, 0x3681b4, 0x86b35a, 0x4a8a4c, 0x8c8264];
 const OCEANS_AND_STEPPES: Palette = [0x23457a, 0x3f7fa3, 0xc2b070, 0x8b9a4e, 0x7a6650];
 const OCEANS_AND_STRANGE_PLANTS: Palette = [0x1d5563, 0x35909a, 0xb58ab0, 0x7f5590, 0x5c4a6b];
@@ -62,6 +57,7 @@ const BURNT_ROCK: Palette = [0x5b4a45, 0x6f5a50, 0x87705f, 0x9c8570, 0xb59f87];
 const ROCK: Palette = [0x66636b, 0x7b777d, 0x918c90, 0xa7a2a3, 0xbfbab8];
 const ICY_ROCK: Palette = [0x5d6a7c, 0x748496, 0x90a0ae, 0xafbcc6, 0xd0d9df];
 
+// All the bands of a gas giant
 const GLOWING_GAS: Palette = [0x3a1d3d, 0x6d2a48, 0xab4346, 0xdf7c45, 0xf8c06c];
 const WATER_CLOUDS: Palette = [0x5f86ae, 0x8bb0cc, 0xbdd4de, 0xe3ebe9, 0xf7f4e8];
 const AMMONIA_CLOUDS: Palette = [0x8b5943, 0xb57f58, 0xd4a577, 0xe9cea5, 0xf6e9d0];
@@ -82,7 +78,7 @@ enum Climate {
 }
 
 impl Climate {
-    fn new(star: Option<StarProperties>) -> Self {
+    fn new(star: Option<NearbyStar>) -> Self {
         // It's rather chilly without a star
         let temperature = star.map_or(0.0, |x| x.temperature_of_planet());
         match temperature {
@@ -94,7 +90,7 @@ impl Climate {
     }
 }
 
-impl StarProperties {
+impl NearbyStar {
     /// In Kelvin.
     fn temperature_of_planet(&self) -> f32 {
         let solar_masses = self.mass.as_stellar_mass() * 0.01;
@@ -244,21 +240,7 @@ fn gas_giant(climate: Climate, rng: &mut ChaCha8Rng) -> PlanetUniform {
 /// Every planet gets slightly different colors, even if it's using the same palette as others.
 fn choose_colors(palettes: &[Palette], rng: &mut ChaCha8Rng) -> [Vec4; 5] {
     let palette = palettes.choose(rng).expect("There's always at least one");
-    let hue = rng.random_range(-10.0..10.0);
-    palette.map(|x| LinearRgba::from(Color::from(srgb(x)).rotate_hue(hue)).to_vec4())
-}
-
-fn srgb(hex: u32) -> Srgba {
-    let [_, red, green, blue] = hex.to_be_bytes();
-    Srgba::rgb_u8(red, green, blue)
-}
-
-fn opaque(hex: u32) -> Vec4 {
-    transparent(hex, 1.0)
-}
-
-fn transparent(hex: u32, alpha: f32) -> Vec4 {
-    LinearRgba::from(srgb(hex)).with_alpha(alpha).to_vec4()
+    colors::with_random_hue(palette, 10.0, rng)
 }
 
 #[cfg(test)]
@@ -276,9 +258,9 @@ mod test {
         }
     }
 
-    fn star(percent_of_solar_mass: u32, distance_to_planet: f32) -> StarProperties {
+    fn star(percent_of_solar_mass: u32, distance_to_planet: f32) -> NearbyStar {
         let (whole, fraction) = (percent_of_solar_mass / 100, percent_of_solar_mass % 100);
-        StarProperties {
+        NearbyStar {
             mass: CelestialMass::SolarMass(SolarMass::from_solar_mass(whole, fraction as u8)),
             position: Vec2::ZERO,
             distance_to_planet,
@@ -293,10 +275,7 @@ mod test {
     #[case::light_star(Some(star(50, 120.0)), Climate::Cold)]
     #[case::heavy_star(Some(star(200, 500.0)), Climate::Hot)]
     #[case::no_star(None, Climate::Cold)]
-    fn climate_depends_on_the_star(
-        #[case] star: Option<StarProperties>,
-        #[case] expected: Climate,
-    ) {
+    fn climate_depends_on_the_star(#[case] star: Option<NearbyStar>, #[case] expected: Climate) {
         assert_eq!(expected, Climate::new(star));
     }
 

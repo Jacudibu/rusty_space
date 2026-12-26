@@ -4,7 +4,7 @@ Everything about how the universe looks. The simulation doesn't know about any o
 - `svg`: Turns .svg files into textures while loading them, so nothing else has to care about vector graphics. There are 8 pixels for every unit, which is enough for the closest zoom on a high resolution monitor. The [sprites folder](../../assets/sprites) explains what the files should look like.
 - `sprite_handles`: Loads all images, and generates the highlighted versions for everything that can be selected. The definitions in `game_data` only contain the paths of their images. If any image is missing or broken, the game refuses to start and lists all of them, together with the files that use them (`broken_images`). So images shouldn't be loaded anywhere else.
 - `sprites`: Attaches sprites to whatever has been spawned by the simulation, and hides docked ships.
-- `planets`: The only things that aren't sprites. `appearance` decides what a planet looks like, based on what the simulation knows about it. `planet.wesl` is the shader that draws it, and `material` is how it receives the result. The shader also takes care of everything that moves: how far a planet has turned, and on which side the light is. So nothing has to be updated while the game is running.
+- `celestials`: Planets and stars, the only things that aren't sprites. `planets` and `stars` decide what they look like, based on what the simulation knows about them. `planet.wesl` and `star.wesl` are the shaders that draw them, `pixel_sphere.wesl` is what both have in common, and `materials` is how they receive the result. The shaders also take care of everything that moves: how far a planet has turned, on which side the light is, and the flames around stars. So nothing has to be updated while the game is running.
 - `faction_colors`, `selection`, `asteroid_fading`: Change these sprites depending on what's going on.
 - `construction_site_preview`: Shows where the next station would be placed, and what's in the way.
 - `gizmos`: Everything that's made out of lines: borders of sectors, connections between gates, orbits, where selected ships are going, and the handles to change that.
@@ -16,6 +16,6 @@ There's only one direction: This crate reads the state of the simulation, but it
 Spawn the entity without any graphics, then add a system in here which looks for `Added<YourComponent>` and attaches the sprite.
 The size of a texture has nothing to do with the size inside a sector, so sprites always need a `custom_size`. `SelectableSprite::create_sprite` takes care of that.
 
-Shaders are only compiled when there's something on the screen that needs them, so mistakes would go unnoticed for a while. That's why there's a test in `planets/material.rs` which does the same thing without a graphics card.
+Shaders are only compiled when there's something on the screen that needs them, so mistakes would go unnoticed for a while. That's why there's a test in `celestials/materials.rs` which does the same thing without a graphics card.
 
 Systems which change existing sprites should also look for `Added<Sprite>`. The sprite might be attached one frame after your component, and they'd miss it otherwise.

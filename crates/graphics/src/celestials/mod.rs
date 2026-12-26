@@ -1,17 +1,20 @@
-//! Planets are the only things that aren't sprites. A shader draws them as pixel art instead, so all of them look
-//! different, spin around their axis, and are lit by the star of their sector.
+//! Planets and stars are the only things that aren't sprites. Shaders draw them as pixel art instead, so all of them look
+//! different and spin around their axis. Stars are boiling, and light up all the planets around them.
 
-mod appearance;
-mod material;
+mod colors;
+mod materials;
+mod planets;
+mod stars;
 
-pub use material::PlanetMaterial;
+pub use materials::{PlanetMaterial, StarMaterial};
 
-use crate::planets::appearance::{PlanetProperties, StarProperties};
+use crate::celestials::planets::{NearbyStar, PlanetProperties};
+use crate::celestials::stars::StarProperties;
 use crate::simulation_transform::SimulatedPlacement;
 use crate::svg::Svg;
 use crate::{highlighted_corners, z_layers};
 use bevy::app::{App, Plugin, Startup, Update};
-use bevy::asset::{Assets, Handle, embedded_asset};
+use bevy::asset::{Assets, Handle};
 use bevy::image::Image;
 use bevy::math::Vec2;
 use bevy::mesh::{Mesh, Mesh2d};
@@ -25,52 +28,67 @@ use common::components::{Sector, SectorContents, SelectableEntity};
 use common::types::sector_position::SectorPosition;
 use player_input::EntityIsSelected;
 
-pub struct PlanetPlugin;
-impl Plugin for PlanetPlugin {
+/// The pixels of our pixel art always have the same size, so larger things have more details.
+const PIXEL_SIZE: f32 = 0.5;
+
+pub struct CelestialPlugin;
+impl Plugin for CelestialPlugin {
     fn build(&self, app: &mut App) {
-        embedded_asset!(app, "planet.wesl");
-        app.add_plugins(Material2dPlugin::<PlanetMaterial>::default());
+        materials::add_shaders(app);
+        app.add_plugins((
+            Material2dPlugin::<PlanetMaterial>::default(),
+            Material2dPlugin::<StarMaterial>::default(),
+        ));
         app.add_systems(Startup, create_assets);
-        app.add_systems(Update, (draw_new_planets, highlight_selected_planets));
+        app.add_systems(
+            Update,
+            (
+                draw_new_planets,
+                draw_new_stars,
+                highlight_selected_celestials,
+            ),
+        );
     }
 }
 
-/// Everything that only depends on the size, so planets are able to share it.
+/// Everything that only depends on the size, so it can be shared.
 #[derive(Resource)]
-struct PlanetAssets {
+struct CelestialAssets {
     planet: SharedAssets,
     gas_giant: SharedAssets,
+    star: SharedAssets,
 }
 
 struct SharedAssets {
-    /// Large enough for the planet and its rings.
+    /// Also has some space for whatever is around it, like rings and flames.
     mesh: Handle<Mesh>,
     corners: Sprite,
 }
 
-impl PlanetAssets {
-    fn get(&self, is_gas_giant: bool) -> &SharedAssets {
-        if is_gas_giant {
-            &self.gas_giant
-        } else {
-            &self.planet
+impl CelestialAssets {
+    fn get(&self, kind: &SelectableEntity) -> Option<&SharedAssets> {
+        match kind {
+            SelectableEntity::GasGiant => Some(&self.gas_giant),
+            SelectableEntity::Planet => Some(&self.planet),
+            SelectableEntity::Star => Some(&self.star),
+            _ => None,
         }
     }
 }
 
-/// The highlighted corners around the planet this is a child of. Only exists as long as it is selected.
+/// The highlighted corners around the celestial this is a child of. Only exists as long as it is selected.
 #[derive(Component)]
-struct SelectedPlanetCorners;
+struct SelectedCelestialCorners;
 
 fn create_assets(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut images: ResMut<Assets<Image>>,
 ) {
-    let mut create = |kind: SelectableEntity| {
+    let mut create = |kind: SelectableEntity, extent: f32| {
         let size = Vec2::splat(2.0 * kind.radius());
         SharedAssets {
-            mesh: meshes.add(Rectangle::from_size(appearance::EXTENT * size)),
+            mesh: meshes.add(Rectangle::from_size(extent * size)),
             corners: Sprite {
                 image: images.add(highlighted_corners::generate(&Svg::empty(size))),
                 custom_size: Some(size + 2.0 * highlighted_corners::BORDER),
@@ -78,16 +96,17 @@ fn create_assets(
             },
         }
     };
-    commands.insert_resource(PlanetAssets {
-        planet: create(SelectableEntity::Planet),
-        gas_giant: create(SelectableEntity::GasGiant),
+    commands.insert_resource(CelestialAssets {
+        planet: create(SelectableEntity::Planet, planets::EXTENT),
+        gas_giant: create(SelectableEntity::GasGiant, planets::EXTENT),
+        star: create(SelectableEntity::Star, stars::EXTENT),
     });
 }
 
 #[allow(clippy::type_complexity)]
 fn draw_new_planets(
     mut commands: Commands,
-    assets: Res<PlanetAssets>,
+    assets: Res<CelestialAssets>,
     mut materials: ResMut<Assets<PlanetMaterial>>,
     new_planets: Query<
         (
@@ -123,7 +142,7 @@ fn draw_new_planets(
                             .as_stellar_mass()
                             .total_cmp(&b.mass.as_stellar_mass())
                     })?;
-                Some(StarProperties {
+                Some(NearbyStar {
                     mass: star.mass,
                     position: sector.world_pos + star_position.local_position,
                     distance_to_planet: position
@@ -138,8 +157,13 @@ fn draw_new_planets(
             mass: celestial.mass,
             star,
         };
+        let shared = if is_gas_giant {
+            &assets.gas_giant
+        } else {
+            &assets.planet
+        };
         commands.entity(entity).insert((
-            Mesh2d(assets.get(is_gas_giant).mesh.clone()),
+            Mesh2d(shared.mesh.clone()),
             MeshMaterial2d(materials.add(PlanetMaterial {
                 planet: properties.appearance(),
             })),
@@ -148,29 +172,54 @@ fn draw_new_planets(
     }
 }
 
-/// Planets don't have a sprite that could be swapped with a highlighted one.
-#[allow(clippy::type_complexity)]
-fn highlight_selected_planets(
+fn draw_new_stars(
     mut commands: Commands,
-    assets: Res<PlanetAssets>,
-    new_selections: Query<
-        (Entity, Has<GasGiant>),
-        (Added<EntityIsSelected>, Or<(With<Planet>, With<GasGiant>)>),
-    >,
-    mut removed_selections: RemovedComponents<EntityIsSelected>,
-    corners: Query<(Entity, &ChildOf), With<SelectedPlanetCorners>>,
+    assets: Res<CelestialAssets>,
+    mut materials: ResMut<Assets<StarMaterial>>,
+    new_stars: Query<(Entity, &Celestial, SimulatedPlacement), Added<Star>>,
+    sectors: Query<&Sector>,
 ) {
-    for planet in removed_selections.read() {
-        for (entity, _) in corners.iter().filter(|(_, parent)| parent.0 == planet) {
+    for (entity, celestial, placement) in &new_stars {
+        let Some(transforms) = placement.create_transforms(&sectors, z_layers::PLANET_AND_STARS)
+        else {
+            continue;
+        };
+        let properties = StarProperties {
+            seed: celestial.id.as_u32(),
+            mass: celestial.mass,
+        };
+        commands.entity(entity).insert((
+            Mesh2d(assets.star.mesh.clone()),
+            MeshMaterial2d(materials.add(StarMaterial {
+                star: properties.appearance(),
+            })),
+            transforms,
+        ));
+    }
+}
+
+/// They don't have a sprite that could be swapped with a highlighted one.
+fn highlight_selected_celestials(
+    mut commands: Commands,
+    assets: Res<CelestialAssets>,
+    new_selections: Query<(Entity, &SelectableEntity), Added<EntityIsSelected>>,
+    mut removed_selections: RemovedComponents<EntityIsSelected>,
+    corners: Query<(Entity, &ChildOf), With<SelectedCelestialCorners>>,
+) {
+    for celestial in removed_selections.read() {
+        for (entity, _) in corners.iter().filter(|(_, parent)| parent.0 == celestial) {
             commands.entity(entity).despawn();
         }
     }
 
-    for (planet, is_gas_giant) in &new_selections {
-        commands.entity(planet).with_child((
+    for (celestial, kind) in &new_selections {
+        let Some(shared) = assets.get(kind) else {
+            continue;
+        };
+        commands.entity(celestial).with_child((
             Name::new("Highlighted corners"),
-            SelectedPlanetCorners,
-            assets.get(is_gas_giant).corners.clone(),
+            SelectedCelestialCorners,
+            shared.corners.clone(),
             Transform::from_xyz(0.0, 0.0, z_layers::HIGHLIGHTED_CORNERS),
         ));
     }

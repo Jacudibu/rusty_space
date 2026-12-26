@@ -24,10 +24,10 @@ Anything player-made will be tinted in the respective faction color.
 
 Players can combine a variety of smaller icons to create their own ship icons for different roles.
 
-### Planets
+### Planets and stars
 ✅ **Implemented** ([#38](https://github.com/Jacudibu/rusty_space/issues/38))
 
-In order to differentiate between all that player-made stuff and nature, planets are colorful pixel art. A shader draws them as spheres that spin around their axis, inspired by [PixelPlanets](https://github.com/Deep-Fold/PixelPlanets). The side that faces the star is lit, so it changes while they are moving along their orbit.
+In order to differentiate between all that player-made stuff and nature, planets and stars are colorful pixel art. Shaders draw them as spheres that spin around their axis, inspired by [PixelPlanets](https://github.com/Deep-Fold/PixelPlanets). The side of a planet that faces the star is lit, so it changes while they are moving along their orbit.
 
 What a planet looks like depends on its properties:
 
@@ -39,6 +39,11 @@ What a planet looks like depends on its properties:
 | Id | Everything else: the shape of continents, which colors exactly, how much it's tilted, how fast it spins. Two planets never look the same |
 | No star in the sector | Cold and dark |
 
-None of this has an effect on the simulation, and it isn't saved either. Once planets have more properties (water, for example), they should replace whatever is up to chance right now.
+Stars are spheres of boiling plasma, surrounded by flames. They are 2.5 times as large as stations:
 
-💡 **Idea:** Suns could get the same treatment.
+| Property | What it changes |
+|---|---|
+| Mass | The color, because heavy stars are hotter. From light to heavy they are red, orange, yellow, white and blue, with the same limits as in [reality](https://en.wikipedia.org/wiki/Stellar_classification#Harvard_spectral_classification). Light stars have dark spots and larger bubbles. The flames of the lightest and heaviest ones reach the furthest |
+| Id | Everything else, just like for planets |
+
+Apart from their size, none of this has an effect on the simulation, and it isn't saved either. Once planets have more properties (water, for example), they should replace whatever is up to chance right now.

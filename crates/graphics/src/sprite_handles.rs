@@ -20,7 +20,6 @@ use std::path::{Path, PathBuf};
 #[derive(Resource)]
 pub struct SpriteHandles {
     pub gate: SelectableSprite,
-    pub star: SelectableSprite,
     pub station: SelectableSprite,
     pub asteroids: HashMap<AsteroidDataId, SelectableSprite>,
     pub ship_hulls: HashMap<ShipHullId, SelectableSprite>,
@@ -29,8 +28,9 @@ pub struct SpriteHandles {
     pub construction_site: Handle<Image>,
     pub icon_unknown: Handle<Image>,
     pub icon_ship: Handle<Image>,
-    /// Only for the UI, a shader draws the actual [planets](crate::planets).
+    /// Only for the UI, a shader draws the actual [planets and stars](crate::celestials).
     pub icon_planet: Handle<Image>,
+    pub icon_star: Handle<Image>,
 }
 
 /// What a ship is doing, or wants to do. These are only used by the UI, which expects premultiplied colors.
@@ -191,7 +191,6 @@ impl SpriteHandles {
 
         Self {
             gate: selectable(loader, "sprites/gate.svg"),
-            star: selectable(loader, "sprites/star.svg"),
             station: selectable(loader, "sprites/station.svg"),
             asteroids: loader.load_all(
                 world.resource::<AsteroidManifest>(),
@@ -224,6 +223,7 @@ impl SpriteHandles {
             icon_unknown: icon(loader, "sprites/items/unknown.svg"),
             icon_ship: icon(loader, "sprites/ships/ship_fighter.svg"),
             icon_planet: icon(loader, "sprites/planet.svg"),
+            icon_star: icon(loader, "sprites/star.svg"),
         }
     }
 
@@ -236,13 +236,14 @@ impl SpriteHandles {
         Some(match entity {
             SelectableEntity::Asteroid(id) => &self.asteroids[id],
             SelectableEntity::Gate => &self.gate,
-            SelectableEntity::Planet | SelectableEntity::GasGiant => return None,
+            SelectableEntity::GasGiant | SelectableEntity::Planet | SelectableEntity::Star => {
+                return None;
+            }
             SelectableEntity::Ship(id) => {
                 // TODO: These sprites should be customizable per config by the user to some degree
                 let configuration = ship_configurations.get_by_id(id).unwrap();
                 &self.ship_hulls[&configuration.design.hull]
             }
-            SelectableEntity::Star => &self.star,
             SelectableEntity::Station => &self.station,
         })
     }

@@ -22,7 +22,7 @@ const RADIUS_GAS_GIANT: f32 = 32.0;
 const RADIUS_GATE: f32 = 16.0;
 const RADIUS_PLANET: f32 = 24.0;
 const RADIUS_SHIP: f32 = 8.0;
-const RADIUS_STAR: f32 = 16.0;
+const RADIUS_STAR: f32 = 40.0;
 const RADIUS_ASTEROID: f32 = 8.0;
 
 impl SelectableEntity {

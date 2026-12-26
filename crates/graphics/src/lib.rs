@@ -2,11 +2,11 @@
 
 mod asteroid_fading;
 mod broken_images;
+mod celestials;
 mod construction_site_preview;
 mod faction_colors;
 mod gizmos;
 mod highlighted_corners;
-mod planets;
 mod selection;
 mod simulation_transform;
 mod sprite_handles;
@@ -15,7 +15,7 @@ mod svg;
 pub mod z_layers;
 
 pub use broken_images::BrokenImages;
-pub use planets::PlanetMaterial;
+pub use celestials::{PlanetMaterial, StarMaterial};
 pub use sprite_handles::{SelectableSprite, SpriteHandles, TaskIcons};
 
 use bevy::app::{App, FixedLast, Plugin, Update};
@@ -33,7 +33,7 @@ impl Plugin for GraphicsPlugin {
         app.add_plugins((
             construction_site_preview::ConstructionSitePreviewPlugin,
             gizmos::GizmoPlugin,
-            planets::PlanetPlugin,
+            celestials::CelestialPlugin,
         ));
 
         app.add_systems(
