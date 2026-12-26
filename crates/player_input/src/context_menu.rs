@@ -35,13 +35,22 @@ impl Plugin for ContextMenuPlugin {
 #[derive(Resource, Default)]
 pub struct ContextMenu {
     opened: Option<OpenedContextMenu>,
-    /// How many times it has been opened so far.
-    counter: u32,
+    id: u32,
 }
 
 impl ContextMenu {
     pub fn opened(&self) -> Option<&OpenedContextMenu> {
         self.opened.as_ref()
+    }
+
+    /// It's never the same menu twice, even if the player clicks on the same position again.
+    pub fn id(&self) -> u32 {
+        self.id
+    }
+
+    pub fn open(&mut self, menu: OpenedContextMenu) {
+        self.id += 1;
+        self.opened = Some(menu);
     }
 
     pub fn close(&mut self) {
@@ -51,8 +60,6 @@ impl ContextMenu {
 
 /// Everything there is to know about the position the player has clicked on.
 pub struct OpenedContextMenu {
-    /// It's never the same menu twice, even if the player clicks on the same position again.
-    pub id: u32,
     /// Where the player has clicked, in logical pixels. The menu stays there, no matter what happens on the map.
     pub screen_position: Vec2,
     /// None if ships aren't able to go there.
@@ -151,9 +158,7 @@ fn open_context_menu(
         return;
     }
 
-    menu.counter += 1;
-    menu.opened = Some(OpenedContextMenu {
-        id: menu.counter,
+    menu.open(OpenedContextMenu {
         screen_position,
         position,
         target,
@@ -177,6 +182,10 @@ mod test {
 
     fn opened(universe: &Universe) -> Option<&OpenedContextMenu> {
         universe.app.world().resource::<ContextMenu>().opened()
+    }
+
+    fn id(universe: &Universe) -> u32 {
+        universe.app.world().resource::<ContextMenu>().id()
     }
 
     fn right_click(universe: &mut Universe, position: Vec2) -> Option<&OpenedContextMenu> {
@@ -211,13 +220,14 @@ mod test {
     #[test]
     fn the_next_right_click_opens_another_menu() {
         let mut universe = Universe::new();
-        let id = right_click(&mut universe, POSITION).unwrap().id;
+        right_click(&mut universe, POSITION);
+        let id = id(&universe);
         universe.point_at(LEFT_SECTOR, OTHER_POSITION);
         universe.press(RIGHT);
         assert!(opened(&universe).is_none());
         universe.release(RIGHT);
+        assert_ne!(id, self::id(&universe));
         let menu = opened(&universe).unwrap();
-        assert_ne!(id, menu.id);
         assert_eq!(OTHER_POSITION, menu.screen_position);
     }
 
@@ -244,11 +254,13 @@ mod test {
     #[test]
     fn clicks_on_the_menu_do_not_close_it() {
         let mut universe = Universe::new();
-        let id = right_click(&mut universe, POSITION).unwrap().id;
+        right_click(&mut universe, POSITION);
+        let id = id(&universe);
         universe.set_state(MouseCursorOverUiState::OverUI);
         for button in [LEFT, RIGHT] {
             universe.click(button);
-            assert_eq!(id, opened(&universe).unwrap().id);
+            assert!(opened(&universe).is_some());
+            assert_eq!(id, self::id(&universe));
         }
     }
 

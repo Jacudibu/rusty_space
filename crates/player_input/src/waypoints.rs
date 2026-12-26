@@ -12,7 +12,6 @@ use bevy::prelude::{
     Single, State, Vec2, With, in_state,
 };
 use common::components::task_kind::TaskKind;
-use common::components::task_queue::TaskQueue;
 use common::components::{Sector, Ship};
 use common::simulation_time::SimulationTime;
 use common::states::{ApplicationState, MouseCursorOverUiState};
@@ -100,7 +99,7 @@ impl WaypointHandles {
         self.pixel_size
     }
 
-    /// What the ship is going to do with all the changes that aren't part of its [TaskQueue] yet.
+    /// What the ship is going to do with all the changes that aren't part of its task queue yet.
     /// None if there aren't any.
     pub fn changed_route(&self, ship: Entity) -> Option<impl Iterator<Item = &TaskKind>> {
         let route = self.changed_routes.get(&ship)?;
@@ -384,6 +383,7 @@ mod test {
     use crate::test_helpers::*;
     use bevy::ecs::system::RunSystemOnce;
     use common::components::LocalPlayerFaction;
+    use common::components::task_queue::TaskQueue;
     use common::types::entity_wrappers::TypedEntity;
     use common::types::ship_tasks::DockAtEntity;
     use player_commands::IssuedPlayerCommand;

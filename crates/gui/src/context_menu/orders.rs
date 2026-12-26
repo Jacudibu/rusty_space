@@ -1,0 +1,180 @@
+use crate::icons::UiIcons;
+use bevy::ecs::query::QueryData;
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::{Entity, Name, Query, Res};
+use bevy_egui::egui::Ui;
+use bevy_egui::egui::load::SizedTexture;
+use common::components::celestials::{Celestial, GasGiant};
+use common::components::{
+    Asteroid, ConstructionSite, Gate, LocalPlayerFaction, Owner, Sector, SelectableEntity, Ship,
+    Station,
+};
+use common::types::entity_id_map::SectorIdMap;
+use common::types::entity_wrappers::{SectorEntity, StationEntity};
+use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentEntityId};
+use common::types::sector_position::SectorPosition;
+use game_data::ItemManifest;
+use player_commands::RequestedTask;
+use player_input::OpenedContextMenu;
+
+/// Something ships could do with whatever the player has clicked on.
+pub struct Order {
+    pub icon: SizedTexture,
+    pub name: String,
+    pub task: RequestedTask,
+}
+
+impl Order {
+    fn new(icon: SizedTexture, name: impl Into<String>, task: RequestedTask) -> Self {
+        Self {
+            icon,
+            name: name.into(),
+            task,
+        }
+    }
+}
+
+#[derive(QueryData)]
+pub struct TargetComponents {
+    entity: Entity,
+    name: &'static Name,
+    selectable: &'static SelectableEntity,
+    owner: Option<&'static Owner>,
+    asteroid: Option<&'static Asteroid>,
+    celestial: Option<&'static Celestial>,
+    gas_giant: Option<&'static GasGiant>,
+    gate: Option<&'static Gate>,
+    ship: Option<&'static Ship>,
+    station: Option<&'static Station>,
+}
+
+/// Knows everything about whatever the player has clicked on.
+#[derive(SystemParam)]
+pub struct Targets<'w, 's> {
+    faction: Res<'w, LocalPlayerFaction>,
+    icons: Res<'w, UiIcons>,
+    items: Res<'w, ItemManifest>,
+    targets: Query<'w, 's, TargetComponents>,
+    construction_sites: Query<'w, 's, &'static ConstructionSite>,
+    positions: Query<'w, 's, &'static SectorPosition>,
+    sectors: Query<'w, 's, (&'static Sector, &'static Name)>,
+    sector_ids: Res<'w, SectorIdMap>,
+}
+
+impl Targets<'_, '_> {
+    /// Returns None if that's just empty space.
+    fn get(&self, menu: &OpenedContextMenu) -> Option<TargetComponentsItem<'_, '_>> {
+        self.targets.get(menu.target?).ok()
+    }
+
+    fn sector(&self, sector: SectorEntity) -> Option<(&Sector, &Name)> {
+        self.sectors.get(sector.into()).ok()
+    }
+
+    /// Players might have aimed for something else.
+    pub fn draw_name(&self, ui: &mut Ui, menu: &OpenedContextMenu) {
+        if let Some(target) = self.get(menu) {
+            ui.horizontal(|ui| {
+                ui.image(self.icons.get_selectable(target.selectable));
+                ui.strong(target.name.as_str());
+            });
+            return;
+        }
+
+        let position = menu.position.as_ref();
+        let sector = position.and_then(|x| self.sector_ids.get_entity(&x.sector));
+        match sector.and_then(|x| self.sector(*x)) {
+            Some((_, name)) => ui.strong(format!("Sector {name}")),
+            // They're still within reach from outside of their sector
+            None => ui.strong("Waypoint"),
+        };
+    }
+
+    /// Returns None if this isn't a station, or if it belongs to someone else.
+    pub fn our_station(&self, menu: &OpenedContextMenu) -> Option<StationEntity> {
+        let target = self.get(menu)?;
+        let is_ours = target.owner.is_some_and(|x| self.faction.owns(x));
+        (is_ours && target.station.is_some()).then(|| target.entity.into())
+    }
+
+    /// The most obvious thing to do. Only missing if it isn't possible for anyone to be there.
+    pub fn move_there(&self, menu: &OpenedContextMenu) -> Option<Order> {
+        let task = match self.get(menu) {
+            Some(target) => RequestedTask::MoveToEntity {
+                target: target.id()?,
+            },
+            None => RequestedTask::MoveToPosition {
+                position: menu.position.clone()?,
+            },
+        };
+        Some(Order::new(self.icons.move_to, "Move There", task))
+    }
+
+    /// Everything else that makes sense in here. Our ships might not be able to do that, though.
+    pub fn other_orders(&self, menu: &OpenedContextMenu) -> Vec<Order> {
+        let Some(target) = self.get(menu) else {
+            return Vec::new();
+        };
+
+        let icons = &self.icons;
+        let mut orders = Vec::new();
+        if let Some(ship) = target.ship {
+            let task = RequestedTask::Follow { target: ship.id() };
+            orders.push(Order::new(icons.follow, "Follow Target", task));
+        }
+        if let Some(asteroid) = target.asteroid {
+            let icon = icons.get_selectable(target.selectable);
+            let task = RequestedTask::MineAsteroid {
+                target: asteroid.id(),
+            };
+            orders.push(Order::new(icon, "Mine Asteroid", task));
+        }
+        if let (Some(celestial), Some(gas_giant)) = (target.celestial, target.gas_giant) {
+            for gas in gas_giant.resources.iter().copied() {
+                let name = format!("Harvest {}", self.items[gas].name);
+                let task = RequestedTask::HarvestGas {
+                    target: celestial.id,
+                    gas,
+                };
+                orders.push(Order::new(icons.items[&gas], name, task));
+            }
+        }
+        if let Some(gate) = target.gate
+            && let Ok(exit) = self.positions.get(gate.exit().into())
+            && let Some((sector, name)) = self.sector(exit.sector)
+        {
+            let task = RequestedTask::MoveToSector {
+                sector: sector.coordinate,
+            };
+            orders.push(Order::new(icons.gate, format!("Travel to {name}"), task));
+        }
+        if let Some(station) = target.station {
+            let task = RequestedTask::DockAtEntity {
+                target: station.id.into(),
+            };
+            orders.push(Order::new(icons.dock_at, "Dock", task));
+
+            let construction_site = station.construction_site;
+            let construction_site =
+                construction_site.and_then(|x| self.construction_sites.get(x.into()).ok());
+            if let Some(construction_site) = construction_site {
+                let task = RequestedTask::Construct {
+                    target: construction_site.id,
+                };
+                orders.push(Order::new(icons.construct, "Construct", task));
+            }
+        }
+        orders
+    }
+}
+
+impl TargetComponentsItem<'_, '_> {
+    fn id(&self) -> Option<PersistentEntityId> {
+        let asteroid = self.asteroid.map(|x| x.id().into());
+        let celestial = self.celestial.map(|x| x.id.into());
+        let gate = self.gate.map(|x| x.id().into());
+        let ship = self.ship.map(|x| x.id().into());
+        let station = self.station.map(|x| x.id.into());
+        asteroid.or(celestial).or(gate).or(ship).or(station)
+    }
+}

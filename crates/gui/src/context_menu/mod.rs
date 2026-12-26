@@ -1,0 +1,228 @@
+use crate::icons::UiIcons;
+use bevy::app::{App, Plugin};
+use bevy::ecs::system::SystemParam;
+use bevy::platform::collections::HashSet;
+use bevy::prelude::{Local, Res, ResMut, Vec2};
+use bevy_egui::egui::containers::menu::{
+    MenuConfig, MenuState, SubMenu, SubMenuButton, menu_style,
+};
+use bevy_egui::egui::style::StyleModifier;
+use bevy_egui::egui::{
+    Align, Button, Context, Id, LayerId, Layout, Popup, PopupCloseBehavior, PopupKind, Ui, pos2,
+};
+use bevy_egui::{EguiContexts, EguiPrimaryContextPass};
+use common::commands::TaskInsertionMode;
+use common::constants::BevyResult;
+use common::types::entity_wrappers::StationEntity;
+use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentShipId};
+use exchange::draw_exchanges;
+use game_data::ItemManifest;
+use orders::{Order, Targets};
+use player_commands::{PlayerCommand, PlayerCommandWriter, PossibleOrders, RequestedTask};
+use player_input::{ContextMenu, OpenedContextMenu, SelectedShips, WaypointHandles};
+
+mod exchange;
+mod orders;
+
+/// Lets the player choose what the selected ships should do with whatever is below the mouse.
+pub struct ContextMenuPlugin;
+impl Plugin for ContextMenuPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_systems(EguiPrimaryContextPass, draw_context_menu);
+    }
+}
+
+/// What the player has picked.
+enum Choice {
+    /// Everyone who isn't part of this just continues with whatever they were doing.
+    GiveTasks(Vec<(Vec<PersistentShipId>, RequestedTask)>),
+    RemoveWaypoints,
+}
+
+fn draw_context_menu(
+    mut egui: EguiContexts,
+    mut menu: ResMut<ContextMenu>,
+    mut content: MenuContent,
+    mut waypoint_handles: ResMut<WaypointHandles>,
+    mut commands: PlayerCommandWriter,
+) -> BevyResult {
+    let Some(opened) = menu.opened() else {
+        return Ok(());
+    };
+
+    let context = egui.ctx_mut()?;
+    let Vec2 { x, y } = opened.screen_position;
+    let popup = Popup::new(
+        // Nothing gets carried over from the previous menu
+        Id::new(("context menu", menu.id())),
+        context.clone(),
+        pos2(x, y),
+        LayerId::background(),
+    )
+    .kind(PopupKind::Menu)
+    .layout(Layout::top_down_justified(Align::Min))
+    .style(menu_style)
+    .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+    .show(|ui| content.draw(ui, opened));
+    let Some(popup) = popup else {
+        return Ok(());
+    };
+
+    let is_done = popup.inner.is_some() || popup.response.should_close();
+    match popup.inner {
+        Some(Choice::GiveTasks(tasks)) => {
+            let insertion_mode = match is_urgent(context) {
+                true => TaskInsertionMode::Prepend,
+                false => TaskInsertionMode::Append,
+            };
+            for (ships, task) in tasks {
+                commands.send(PlayerCommand::GiveTask {
+                    ships,
+                    task,
+                    insertion_mode,
+                });
+            }
+        }
+        Some(Choice::RemoveWaypoints) => waypoint_handles.remove(opened.waypoints.iter().copied()),
+        None => {}
+    }
+    if is_done {
+        menu.close();
+    }
+    Ok(())
+}
+
+/// Whether ships should do this right away, instead of finishing everything else first.
+fn is_urgent(context: &Context) -> bool {
+    context.input(|x| x.modifiers.ctrl)
+}
+
+#[derive(SystemParam)]
+struct MenuContent<'w, 's> {
+    ships: SelectedShips<'w, 's>,
+    targets: Targets<'w, 's>,
+    possible_orders: PossibleOrders<'w, 's>,
+    icons: Res<'w, UiIcons>,
+    items: Res<'w, ItemManifest>,
+    /// The mouse easily ends up somewhere else whilst moving a slider. True until it's back.
+    is_mouse_astray: Local<'s, bool>,
+}
+
+impl MenuContent<'_, '_> {
+    fn draw(&mut self, ui: &mut Ui, menu: &OpenedContextMenu) -> Option<Choice> {
+        let ships: Vec<_> = self.ships.iter().map(|(_, ship, _)| ship.id()).collect();
+        let mut choice = None;
+
+        self.targets.draw_name(ui, menu);
+        ui.separator();
+        if let Some(order) = self.targets.move_there(menu) {
+            let is_drawn = self.draw_order(ui, order, &ships, &mut choice);
+            if !is_drawn {
+                // Nobody has to wonder why there's nothing to choose from
+                ui.label("There's no way to get there");
+            }
+        }
+        for order in self.targets.other_orders(menu) {
+            self.draw_order(ui, order, &ships, &mut choice);
+        }
+        if let Some(station) = self.targets.our_station(menu) {
+            self.draw_exchanges(ui, station, &ships, &mut choice);
+        }
+
+        if !menu.waypoints.is_empty() {
+            let affected_ships: HashSet<_> = menu.waypoints.iter().map(|x| x.ship).collect();
+            let text = with_count("Remove Waypoint", affected_ships.len(), ships.len());
+            ui.separator();
+            let button = Button::image_and_text(self.icons.cancel, text);
+            if ui.add(button).clicked() {
+                choice = Some(Choice::RemoveWaypoints);
+            }
+        }
+
+        let is_anyone_busy = self.ships.iter().any(|x| x.2.active_task().is_some());
+        if is_anyone_busy {
+            ui.separator();
+            if is_urgent(ui.ctx()) {
+                ui.strong("This will be done first");
+            } else {
+                ui.label("Hold Ctrl to do this first");
+            }
+        }
+        choice
+    }
+
+    /// Skips everything none of the ships is able to do.
+    ///
+    /// # Returns
+    /// Whether there was something to draw.
+    fn draw_order(
+        &mut self,
+        ui: &mut Ui,
+        order: Order,
+        ships: &[PersistentShipId],
+        choice: &mut Option<Choice>,
+    ) -> bool {
+        let able_ships = self.possible_orders.who_is_able_to(&order.task, ships);
+        if able_ships.is_empty() {
+            return false;
+        }
+        let text = with_count(&order.name, able_ships.len(), ships.len());
+        if ui.add(Button::image_and_text(order.icon, text)).clicked() {
+            *choice = Some(Choice::GiveTasks(vec![(able_ships, order.task)]));
+        }
+        true
+    }
+
+    fn draw_exchanges(
+        &mut self,
+        ui: &mut Ui,
+        station: StationEntity,
+        ships: &[PersistentShipId],
+        choice: &mut Option<Choice>,
+    ) {
+        let exchanges = self.possible_orders.exchanges(station, ships);
+        let able_ships: HashSet<_> = exchanges.iter().flat_map(|x| x.ships()).collect();
+        let text = match able_ships.len() {
+            0 => "Exchange Goods".to_string(),
+            count => with_count("Exchange Goods", count, ships.len()),
+        };
+        let button = Button::image_and_text(self.icons.exchange, text)
+            .right_text(SubMenuButton::RIGHT_ARROW);
+        let config = MenuConfig::new()
+            .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
+            // Menus remove everything that makes it possible to recognize a button, unless all of them are below each other
+            .style(StyleModifier::default());
+        let (button, submenu) = SubMenuButton::from_button(button)
+            .config(config)
+            .ui(ui, |ui| {
+                draw_exchanges(ui, &self.icons, &self.items, &exchanges, ships.len())
+            });
+
+        let Some(submenu) = submenu else {
+            *self.is_mouse_astray = false;
+            return;
+        };
+
+        let is_moving_slider = ui.ctx().dragged_id().is_some();
+        let is_back = submenu.response.contains_pointer();
+        *self.is_mouse_astray = is_moving_slider || (*self.is_mouse_astray && !is_back);
+        if *self.is_mouse_astray {
+            // Pointing at one of the other entries would close the submenu otherwise
+            MenuState::from_ui(ui, |state, _| {
+                state.open_item = Some(SubMenu::id_from_widget_id(button.id));
+            });
+        }
+        if let Some(tasks) = submenu.inner {
+            let tasks = tasks.into_iter().map(|(ship, task)| (vec![ship], task));
+            *choice = Some(Choice::GiveTasks(tasks.collect()));
+        }
+    }
+}
+
+/// Adds how many of the ships are going to do this, unless that's all of them.
+fn with_count(name: &str, count: usize, ships: usize) -> String {
+    match count == ships {
+        true => name.to_string(),
+        false => format!("{name} ({count} of {ships} ships)"),
+    }
+}

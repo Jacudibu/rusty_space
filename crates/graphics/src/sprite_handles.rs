@@ -36,7 +36,9 @@ pub struct SpriteHandles {
 pub struct TaskIcons {
     pub awaiting_signal: Handle<Image>,
     pub buy: Handle<Image>,
+    pub cancel: Handle<Image>,
     pub dock_at: Handle<Image>,
+    pub exchange: Handle<Image>,
     pub follow: Handle<Image>,
     pub idle: Handle<Image>,
     pub move_to: Handle<Image>,
@@ -209,7 +211,9 @@ impl SpriteHandles {
             tasks: TaskIcons {
                 awaiting_signal: loader.load_task_icon("awaiting_signal"),
                 buy: loader.load_task_icon("buy"),
+                cancel: loader.load_task_icon("cancel"),
                 dock_at: loader.load_task_icon("dock_at"),
+                exchange: loader.load_task_icon("exchange"),
                 follow: loader.load_task_icon("follow"),
                 idle: loader.load_task_icon("idle"),
                 move_to: loader.load_task_icon("move_to"),
