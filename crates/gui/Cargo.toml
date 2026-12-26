@@ -19,6 +19,7 @@ save_games = { workspace = true }
 ship_ai = { workspace = true }
 
 [dev-dependencies]
+navigation = { workspace = true }
 persistence = { workspace = true }
 rstest = { workspace = true }
 test_utils = { workspace = true }

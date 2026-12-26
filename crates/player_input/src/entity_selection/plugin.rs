@@ -1,3 +1,4 @@
+use crate::caught_clicks::ClickSystems;
 use crate::entity_selection::gizmos::{
     MouseInteractionGizmos, draw_colliders, draw_cursor_circle, draw_mouse_interactions,
 };
@@ -6,7 +7,6 @@ use crate::entity_selection::mouse_interaction::MouseInteraction;
 use crate::entity_selection::mouse_systems::{
     process_mouse_clicks, update_active_mouse_interaction,
 };
-use crate::waypoints::WaypointHandleSystems;
 use bevy::prelude::{
     App, AppGizmoBuilder, Commands, IntoScheduleConfigs, OnExit, Plugin, PreUpdate, Update,
     in_state,
@@ -28,7 +28,7 @@ impl Plugin for EntitySelectionPlugin {
             .add_systems(
                 Update,
                 (
-                    process_mouse_clicks.after(WaypointHandleSystems),
+                    process_mouse_clicks.in_set(ClickSystems::Map),
                     update_active_mouse_interaction,
                     draw_mouse_interactions,
                 )

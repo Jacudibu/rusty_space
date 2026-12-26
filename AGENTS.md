@@ -34,9 +34,9 @@ Every crate has a README. Read it before you change something in there.
 | `crates/save_games` | Universe to save data and back, files, loading a universe |
 | `crates/universe_builder` | Creates universes in code, used by the test universe and by tests |
 | `crates/player_commands` | `PlayerCommand`: everything a player can do to the universe |
-| `crates/player_input` | Camera, selection, right clicks, waypoints on the map, placing stations |
+| `crates/player_input` | Camera, selection, who gets to react to a click, waypoints on the map, placing stations |
 | `crates/graphics` | Sprites, SVG files, colors, gizmos, interpolation. Only reads the simulation |
-| `crates/gui` | All windows, icons, saving and loading with a key |
+| `crates/gui` | All windows, the menu for right clicks, icons, saving and loading with a key |
 | `crates/test_utils` | `TestApp` and helpers for tests |
 | `src` | Puts everything together, command line, test universe |
 | `assets/sprites` | SVG files, see the README in there |
@@ -79,8 +79,8 @@ Every crate has a README. Read it before you change something in there.
 ## Adding a ship task
 
 1. Struct in `common/src/types/ship_tasks.rs`, variant in `common/src/components/task_kind.rs`
-2. `TaskLifecycle` in `ship_ai/src/tasks/`. If the task can be requested with a command, `create_tasks` is needed too, nothing reminds you of it. It also checks whether the ship has the right equipment. If the target might end up in another sector, return `TaskResult::NeedsNewPlan` when it does.
-3. If players may ask for it, add it to `RequestedTask` in `player_commands`
+2. `TaskLifecycle` in `ship_ai/src/tasks/`. If the task can be requested with a command, `check` and `create_tasks` are needed too, nothing reminds you of them. `check` makes sure that the ship has the right equipment, and the UI relies on it to know what to offer. If the target might end up in another sector, return `TaskResult::NeedsNewPlan` when it does.
+3. If players may ask for it, add it to `RequestedTask` in `player_commands`, and to the context menu in `gui`
 4. Follow the compiler: save data in `persistence`, both conversions in `save_games/src/tasks.rs`, gizmo in `graphics`, text and icon in `gui`
 5. `add_all_event_writers_for_tests` in `test_utils`
 6. Add it to `save_games/tests/round_trip.rs`, and increase `SAVE_FILE_VERSION`
@@ -104,7 +104,7 @@ Spawn the entity without a sprite. A system in `graphics` looks for `Added<YourC
 - Start with `TestApp` and the helpers in `test_utils::helpers`: `find_by_name`, `command`, `give`, `run_ticks`, `run_until`, `stored`, `is_idle`, `task_id`.
 - `with_one_tick_per_update()` makes one `app.update()` one tick.
 - `copies_of_a_universe_stay_the_same` in `round_trip.rs` finds differences between two copies of a save. Add new features to its universes.
-- Test what a player would notice, not which function was called. `crates/gui/tests/gui.rs` reads the text inside of windows and clicks on buttons, `crates/graphics/tests/graphics.rs` checks sprites and lines. Neither of them needs a screen.
+- Test what a player would notice, not which function was called. `crates/gui/tests/gui` reads the text inside of windows and clicks on buttons, `crates/graphics/tests/graphics.rs` checks sprites and lines. Neither of them needs a screen.
 - Values from data files can be wrong. Return an error that names the file and the id, don't `unwrap`.
 - Old save files don't have to work until the game data has settled.
 

@@ -1,16 +1,21 @@
+use crate::detours::{Detour, PlannedTask};
 use crate::task_cancellation::cancel_all_tasks;
-use crate::task_creation::ShipEquipment;
+use crate::task_lifecycle::warn_about_error;
+use crate::task_plan::TaskPlanner;
+use crate::task_requirements::ShipEquipment;
+use crate::tasks::apply_next_task;
 use bevy::ecs::entity::EntityHashMap;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Commands, Entity, Message, MessageReader, Query, Res, Vec2, warn};
+use bevy::prelude::{Commands, Entity, Message, MessageReader, Query, Res, ResMut, Vec2, warn};
 use common::components::celestials::{Celestial, GasGiant};
 use common::components::task_queue::TaskQueue;
 use common::components::{Sector, SectorWithAsteroids};
 use common::events::ShipWasBuiltEvent;
-use common::events::task_events::AllTaskCancelledMessageWriters;
+use common::events::task_events::{AllTaskCancelledMessageWriters, AllTaskStartedMessageWriters};
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_wrappers::ShipEntity;
+use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::{CurrentShipRole, ShipRole};
 use game_data::ItemId;
@@ -25,6 +30,7 @@ pub struct ChangeRoleCommand {
     pub role: ShipRole,
     /// Whether the ship should drop everything it's doing.
     /// If not, it's going to finish whatever is already inside its [TaskQueue] first.
+    /// Following somebody can't be finished, so that always ends.
     pub cancel_tasks: bool,
 }
 
@@ -60,12 +66,16 @@ impl AvailableRoles<'_, '_> {
 }
 
 /// Executes all [ChangeRoleCommand]s in the order in which they have been sent.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn change_roles(
     mut commands: Commands,
     mut messages: MessageReader<ChangeRoleCommand>,
     available_roles: AvailableRoles,
     simulation_time: Res<SimulationTime>,
+    planner: TaskPlanner,
     mut ships: Query<(CurrentShipRole, &mut TaskQueue)>,
+    mut next_ids: ResMut<NextPersistentIds>,
+    mut started_writers: AllTaskStartedMessageWriters,
     mut cancelled_writers: AllTaskCancelledMessageWriters,
 ) {
     // Cancelled tasks are cleaned up at the end of this tick. It's too early to make any new plans before that.
@@ -85,6 +95,16 @@ pub(crate) fn change_roles(
 
         if message.cancel_tasks {
             cancel_all_tasks(&mut commands, ship, &mut queue, &mut cancelled_writers);
+        } else {
+            stop_following(
+                ship,
+                &mut queue,
+                &planner,
+                &mut commands,
+                &mut next_ids,
+                &mut started_writers,
+                &mut cancelled_writers,
+            );
         }
 
         let previous_role = new_roles.insert(ship.into(), message.role);
@@ -92,6 +112,30 @@ pub(crate) fn change_roles(
             BehaviorBuilder::from(message.role)
                 .build_and_replace_component(commands.entity(ship.into()), next_tick);
         }
+    }
+}
+
+fn stop_following(
+    ship: ShipEntity,
+    queue: &mut TaskQueue,
+    planner: &TaskPlanner,
+    commands: &mut Commands,
+    next_ids: &mut NextPersistentIds,
+    started_writers: &mut AllTaskStartedMessageWriters,
+    cancelled_writers: &mut AllTaskCancelledMessageWriters,
+) {
+    let mut tasks = queue.iter().map(PlannedTask::from).collect();
+    match Detour::plan_to_stop_following(planner, ship.into(), &mut tasks) {
+        Ok(detours) => {
+            for detour in detours {
+                detour.take(ship, queue, commands, next_ids, cancelled_writers);
+            }
+        }
+        Err(error) => warn_about_error("changing", "the role", ship, error),
+    }
+    if queue.active_task().is_none() {
+        let mut commands = commands.entity(ship.into());
+        apply_next_task(queue, ship, &mut commands, started_writers);
     }
 }
 
@@ -168,6 +212,7 @@ mod test {
     use crate::test_helpers::*;
     use bevy::ecs::system::RunSystemOnce;
     use bevy::prelude::App;
+    use common::commands::TaskInsertionMode;
     use common::components::IsDocked;
     use common::components::ship_behavior::ShipBehavior;
     use common::session_data::ShipConfigId;
@@ -179,7 +224,7 @@ mod test {
     use common::types::entity_wrappers::TypedEntity;
     use common::types::persistent_entity_id::PersistentFactionId;
     use common::types::ship_behaviors::AutoMineBehavior;
-    use common::types::ship_tasks::{DockAtEntity, ExchangeWares};
+    use common::types::ship_tasks::{DockAtEntity, ExchangeWares, Follow};
     use economy::ExchangeWareData;
     use game_data::{
         CRYSTAL_ORE_ITEM_ID as CRYSTAL, HYDROGEN_ITEM_ID as HYDROGEN, IRON_ORE_ITEM_ID as IRON,
@@ -328,6 +373,38 @@ mod test {
         });
         run_until(&mut app, 1000, "the ship to start mining", |app| {
             mining_tasks(app, ship).contains(&"MineAsteroid")
+        });
+    }
+
+    /// That's never going to end on its own, so there's no point in waiting for it.
+    #[rstest]
+    #[case::follow_only(TaskInsertionMode::Append, false)]
+    #[case::follow_last(TaskInsertionMode::Append, true)]
+    #[case::follow_first(TaskInsertionMode::Prepend, true)]
+    fn ships_stop_following_once_they_get_a_new_role(
+        #[case] mode: TaskInsertionMode,
+        #[case] has_other_task: bool,
+    ) {
+        let (mut app, ship, _) = create_app(MOCK_MINING_SHIP_CONFIG_ID);
+        let sector = sector_of(&app, ship);
+        let mut expected = Vec::new();
+        if has_other_task {
+            expected = plan(&mut app, ship, move_to(sector, Vec2::new(-100.0, 0.0)));
+        }
+        let position = position_of(&app, ship);
+        let leader = app.world_mut().spawn(position).id();
+        let follow = Follow {
+            target: leader.into(),
+        };
+        command(&mut app, ship, follow, mode);
+        app.update();
+        assert_eq!(expected.len() + 1, planned_tasks(&app, ship).len());
+
+        change_role(&mut app, ship, MINE_IRON, false);
+        assert_eq!(expected, planned_tasks(&app, ship));
+        assert!(!is_executing::<Follow>(&app, ship));
+        run_until(&mut app, 1000, "the ship to start mining", |app| {
+            mining_tasks(app, ship) == ["MineAsteroid"]
         });
     }
 

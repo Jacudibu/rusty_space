@@ -10,7 +10,7 @@ use common::components::task_kind::TaskKind;
 use common::session_data::ship_configs::ShipConfigurationAddedEvent;
 use common::session_data::{ShipConfigId, ShipConfigurationManifest};
 use economy::ExchangeWareData;
-use game_data::{AsteroidDataId, IRON_ASTEROID_ID};
+use game_data::{AsteroidDataId, IRON_ASTEROID_ID, ItemId};
 use graphics::SpriteHandles;
 
 const ICON_SIZE: [f32; 2] = [16.0, 16.0];
@@ -35,8 +35,13 @@ pub struct UiIcons {
     pub star: SizedTexture,
     pub station: SizedTexture,
 
+    pub items: HashMap<ItemId, SizedTexture>,
+
     pub awaiting_signal: SizedTexture,
+    pub cancel: SizedTexture,
     pub construct: SizedTexture,
+    pub exchange: SizedTexture,
+    pub follow: SizedTexture,
     pub idle: SizedTexture,
     pub move_to: SizedTexture,
     pub buy: SizedTexture,
@@ -74,6 +79,7 @@ impl UiIcons {
             TaskKind::DockAtEntity { .. } => self.dock_at,
             TaskKind::Undock { .. } => self.undock,
             TaskKind::Construct { .. } => self.construct,
+            TaskKind::Follow { .. } => self.follow,
         }
     }
 }
@@ -92,11 +98,19 @@ fn load_icons(mut contexts: EguiContexts, mut commands: Commands, sprites: Res<S
         planet: icon(&sprites.planet.default),
         star: icon(&sprites.star.default),
         station: icon(&sprites.station.default),
+        items: sprites
+            .items
+            .iter()
+            .map(|(id, image)| (*id, icon(image)))
+            .collect(),
         awaiting_signal: icon(&sprites.tasks.awaiting_signal),
+        cancel: icon(&sprites.tasks.cancel),
+        exchange: icon(&sprites.tasks.exchange),
         idle: icon(&sprites.tasks.idle),
         move_to: icon(&sprites.tasks.move_to),
-        dock_at: icon(&sprites.tasks.move_to), // TODO
-        undock: icon(&sprites.tasks.move_to),  // TODO
+        follow: icon(&sprites.tasks.follow),
+        dock_at: icon(&sprites.tasks.dock_at),
+        undock: icon(&sprites.tasks.undock),
         buy: icon(&sprites.tasks.buy),
         sell: icon(&sprites.tasks.sell),
         construct: icon(&sprites.construction_site),

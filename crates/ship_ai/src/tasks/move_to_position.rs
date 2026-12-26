@@ -1,6 +1,7 @@
-use crate::task_creation::TaskCreationParams;
+use crate::task_creation::{TaskCreationErrorReason, TaskCreationParams};
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
+use crate::task_requirements::TaskRequirements;
 use crate::tasks::move_to_entity::{MovementTarget, move_ship};
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
@@ -38,6 +39,14 @@ impl TaskLifecycle for MoveToPosition {
     type CancellationParams = ();
 
     const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = true;
+
+    fn check(
+        &self,
+        _ship: ShipEntity,
+        _requirements: &TaskRequirements,
+    ) -> Result<SectorPosition, TaskCreationErrorReason> {
+        Ok(self.sector_position)
+    }
 
     fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
         plan.move_to_position(self.sector_position)

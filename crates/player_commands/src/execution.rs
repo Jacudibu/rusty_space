@@ -13,7 +13,8 @@ use common::commands::{
     InsertTaskIntoQueueCommand, ShipOrderChange,
 };
 use common::components::shipyard::Shipyard;
-use common::components::{Owner, SectorWithCelestials};
+use common::components::task_kind::TaskKind;
+use common::components::{ConstructionSite, Owner, SectorWithCelestials};
 use common::session_data::{ShipConfigId, ShipConfigurationManifest};
 use common::simulation_time::SimulationTime;
 use common::states::SimulationState;
@@ -76,11 +77,12 @@ fn warn_about_ignored_command(message: &IssuedPlayerCommand, error: PlayerComman
 pub(crate) struct Permissions<'w, 's> {
     ids: AllEntityIdMaps<'w>,
     owners: Query<'w, 's, &'static Owner>,
+    construction_sites: Query<'w, 's, &'static ConstructionSite>,
     shipyards: Query<'w, 's, (), With<Shipyard>>,
 }
 
 impl Permissions<'_, '_> {
-    fn ship(
+    pub fn ship(
         &self,
         faction: PersistentFactionId,
         id: PersistentShipId,
@@ -112,11 +114,26 @@ impl Permissions<'_, '_> {
         }
     }
 
-    fn check_owner(
+    /// Everyone may fly wherever they want, but nobody gets to take goods from the stations of somebody else.
+    pub fn check_task(
+        &self,
+        faction: PersistentFactionId,
+        task: &TaskKind,
+    ) -> Result<(), PlayerCommandError> {
+        match task {
+            TaskKind::ExchangeWares { data } => self.check_owner(faction, data.target.into()),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn check_owner(
         &self,
         faction: PersistentFactionId,
         entity: Entity,
     ) -> Result<(), PlayerCommandError> {
+        // Construction sites belong to whoever owns the station
+        let construction_site = self.construction_sites.get(entity);
+        let entity = construction_site.map_or(entity, |x| x.station.into());
         match self.owners.get(entity) {
             Ok(owner) if owner.faction_id == faction => Ok(()),
             _ => Err(PlayerCommandError::BelongsToSomeoneElse),
@@ -152,7 +169,8 @@ pub(crate) fn execute_commands(
                 ships,
                 task,
                 insertion_mode,
-            } => task_resolver.resolve(task).map(|task| {
+            } => task_resolver.resolve(task).and_then(|task| {
+                permissions.check_task(faction, &task)?;
                 for ship in ships {
                     // The other ships shouldn't have to suffer if one of them doesn't exist anymore
                     match permissions.ship(faction, *ship) {
@@ -166,6 +184,7 @@ pub(crate) fn execute_commands(
                         Err(error) => warn_about_ignored_command(message, error),
                     }
                 }
+                Ok(())
             }),
             PlayerCommand::CancelTask { ship, task } => {
                 permissions.ship(faction, *ship).map(|entity| {

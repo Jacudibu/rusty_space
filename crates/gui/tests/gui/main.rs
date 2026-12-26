@@ -25,8 +25,8 @@ use common::components::{
 use common::constants;
 use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::{
-    MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
-    ShipConfigurationAddedEvent,
+    MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
+    MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipConfigurationAddedEvent,
 };
 use common::states::{MouseCursorOverUiState, SimulationState};
 use common::types::entity_id_map::FactionIdMap;
@@ -34,12 +34,14 @@ use common::types::persistent_entity_id::{
     ComponentWithPersistentId, NextPersistentIds, PersistentFactionId,
 };
 use common::types::ship_role::ShipRole;
+use common::types::ship_tasks::Follow;
 use game_data::{
     CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID,
     REFINED_METALS_ITEM_ID, STORAGE_MODULE_ID, WAFER_ITEM_ID,
 };
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::GuiPlugin;
+use navigation::DistancesPlugin;
 use persistence::data::{InventorySaveData, ShipBehaviorSaveData};
 use player_commands::{IssuedPlayerCommand, PlayerCommand};
 use player_input::{ConstructionMode, EntityIsSelected, PlannedStation, PlayerInputPlugin};
@@ -52,8 +54,17 @@ use test_utils::helpers::*;
 use test_utils::test_app::TestApp;
 use universe_builder::station_builder::IndividualStationBuilder;
 
+mod context_menu;
+
 /// Every update takes 100 milliseconds in here.
 const FRAME_RATE: &str = "FPS: 10 (~100.0ms, 100ms max)";
+
+const ALL_SHIP_CONFIGS: [ShipConfigId; 4] = [
+    MOCK_TRANSPORT_SHIP_CONFIG_ID,
+    MOCK_MINING_SHIP_CONFIG_ID,
+    MOCK_HARVESTING_SHIP_CONFIG_ID,
+    MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
+];
 
 /// All text that's visible right now, and where it is.
 #[derive(Resource, Default)]
@@ -103,11 +114,14 @@ fn remember_commands(
 
 /// There's a station and a ship called "Our ...", and the same thing for somebody else.
 fn create_app() -> App {
-    create_app_with(|_| {})
+    create_app_with(|_| {}, |_, _| {})
 }
 
-/// Same as [create_app], but with other stations. Both of them are changed in the same way.
-fn create_app_with(change_station: impl Fn(&mut IndividualStationBuilder)) -> App {
+/// Same as [create_app], but with other stations, and more things in the universe. Some of those might belong to us.
+fn create_app_with(
+    change_station: impl Fn(&mut IndividualStationBuilder),
+    add_more: impl FnOnce(&mut TestApp, PersistentFactionId),
+) -> App {
     let [player, someone_else] = [PersistentFactionId::next(), PersistentFactionId::next()];
     let mut app = TestApp::default()
         .with_one_tick_per_update()
@@ -135,6 +149,7 @@ fn create_app_with(change_station: impl Fn(&mut IndividualStationBuilder)) -> Ap
                 .init_asset::<GizmoAsset>();
             SpriteHandles::load(&asset_directory, app).unwrap();
             app.add_plugins((GraphicsPlugin, PlayerInputPlugin, GuiPlugin));
+            app.add_plugins(DistancesPlugin);
             app.insert_resource(Time::<Fixed>::from_hz(constants::TICKS_PER_SECOND));
             app.add_message::<IssuedPlayerCommand>();
             app.insert_resource(LocalPlayerFaction { faction_id: player });
@@ -153,9 +168,10 @@ fn create_app_with(change_station: impl Fn(&mut IndividualStationBuilder)) -> Ap
                     .insert(faction_id, faction);
             }
             app.add_message::<ShipConfigurationAddedEvent>();
-            app.world_mut().write_message(ShipConfigurationAddedEvent {
-                id: MOCK_TRANSPORT_SHIP_CONFIG_ID,
-            });
+            for id in ALL_SHIP_CONFIGS {
+                app.world_mut()
+                    .write_message(ShipConfigurationAddedEvent { id });
+            }
 
             app.init_resource::<SentCommands>();
             app.add_systems(Last, remember_commands);
@@ -184,6 +200,7 @@ fn create_app_with(change_station: impl Fn(&mut IndividualStationBuilder)) -> Ap
             faction,
         );
     }
+    add_more(&mut app, player);
     app.build()
 }
 
@@ -233,18 +250,35 @@ fn find_text(app: &App, text: &str) -> egui::Rect {
         .unwrap_or_else(|| panic!("{text} isn't visible: {:#?}", self::visible_text(app)))
 }
 
+/// The positions of every single one, starting at the top.
+fn find_all(app: &App, text: &str) -> Vec<egui::Rect> {
+    let visible_text = app.world().resource::<VisibleText>();
+    let mut result: Vec<_> = visible_text
+        .0
+        .iter()
+        .filter(|(x, _)| x == text)
+        .map(|(_, rect)| *rect)
+        .collect();
+    result.sort_by(|a, b| a.top().total_cmp(&b.top()));
+    result
+}
+
 fn click(app: &mut App, text: &str) {
     let position = find_text(app, text).center();
     click_at(app, position);
 }
 
 fn click_at(app: &mut App, position: egui::Pos2) {
-    send_event(app, egui::Event::PointerMoved(position));
-    app.update();
+    move_mouse(app, position);
     press_mouse_button(app, position, true);
     press_mouse_button(app, position, false);
     // Some things need a moment to unfold
     run_ticks(app, 5);
+}
+
+fn move_mouse(app: &mut App, position: egui::Pos2) {
+    send_event(app, egui::Event::PointerMoved(position));
+    app.update();
 }
 
 fn press_mouse_button(app: &mut App, position: egui::Pos2, pressed: bool) {
@@ -270,22 +304,26 @@ fn send_event(app: &mut App, event: egui::Event) {
 }
 
 fn press_key(app: &mut App, key_code: KeyCode, logical_key: Key) {
+    for state in [ButtonState::Pressed, ButtonState::Released] {
+        change_key(app, key_code, logical_key.clone(), state);
+    }
+}
+
+fn change_key(app: &mut App, key_code: KeyCode, logical_key: Key, state: ButtonState) {
     let window = single::<Window>(app);
     let text = match &logical_key {
         Key::Character(text) => Some(text.clone()),
         _ => None,
     };
-    for state in [ButtonState::Pressed, ButtonState::Released] {
-        app.world_mut().write_message(KeyboardInput {
-            key_code,
-            logical_key: logical_key.clone(),
-            text: text.clone(),
-            repeat: false,
-            state,
-            window,
-        });
-        run_ticks(app, 2);
-    }
+    app.world_mut().write_message(KeyboardInput {
+        key_code,
+        logical_key,
+        text,
+        repeat: false,
+        state,
+        window,
+    });
+    run_ticks(app, 2);
 }
 
 /// Returns everything the player wanted to do since the last time this was called.
@@ -574,6 +612,19 @@ fn looking_at_something_else_means_never_mind() {
     assert!(take_commands(&mut app).is_empty());
 }
 
+/// Ships do that until they get something else to do, so there's nothing to finish.
+#[test]
+fn following_somebody_is_not_an_open_task() {
+    let mut app = create_app();
+    let target = find_by_name(&mut app, "Their Ship").into();
+    let ship = select(&mut app, "Our Ship");
+    enqueue(&mut app, ship, [Follow { target }.into()]);
+    click(&mut app, "Hold Position");
+    click(&mut app, "Trade");
+    let expected = vec![change_role(&app, ship, ShipRole::Trade, false)];
+    assert_eq!(expected, take_commands(&mut app));
+}
+
 /// Commands are only executed once the game continues. Until then, it should look like that has already happened.
 #[test]
 fn roles_can_be_changed_during_a_break() {
@@ -629,9 +680,10 @@ fn our_own_stations_can_be_expanded() {
 #[test]
 fn build_orders_can_be_changed() {
     let module = ConstructableModuleId::StorageModule(STORAGE_MODULE_ID);
-    let mut app = create_app_with(|station| {
+    let add_modules = |station: &mut IndividualStationBuilder| {
         station.with_construction_site(vec![module; 3], 0.0);
-    });
+    };
+    let mut app = create_app_with(add_modules, |_, _| {});
     let station = select(&mut app, "Our Station");
     let construction_site = get::<Station>(&app, station).construction_site.unwrap();
     let build_order = |app: &App| {
@@ -675,7 +727,7 @@ fn build_orders_can_be_changed() {
 
 /// There are enough materials for a single ship, unless it needs any silica.
 fn create_app_with_shipyards(orders: &[(ShipConfigId, u32)]) -> App {
-    create_app_with(|station| {
+    let add_shipyard = |station: &mut IndividualStationBuilder| {
         station.with_shipyard(1, MOCK_SHIPYARD_MODULE_ID);
         for (ship, amount) in orders {
             station.with_ship_order(*ship, *amount);
@@ -683,7 +735,8 @@ fn create_app_with_shipyards(orders: &[(ShipConfigId, u32)]) -> App {
         station.inventory = Some(InventorySaveData {
             items: vec![(REFINED_METALS_ITEM_ID, 100), (WAFER_ITEM_ID, 100)],
         });
-    })
+    };
+    create_app_with(add_shipyard, |_, _| {})
 }
 
 /// The changes the player wanted to make since the last time this was called.

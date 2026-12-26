@@ -45,6 +45,9 @@ pub const DOCKING_DISTANCE_TO_STATION: f32 = 24.0;
 pub const DOCKING_DISTANCE_TO_STATION_SQUARED: f32 =
     DOCKING_DISTANCE_TO_STATION * DOCKING_DISTANCE_TO_STATION;
 
+/// How close ships get to the one they are following.
+pub const DISTANCE_TO_FOLLOWED_SHIP: f32 = 32.0;
+
 pub const SECONDS_BETWEEN_SHIP_BEHAVIOR_IDLE_UPDATES: u64 = 2;
 
 pub mod colors {

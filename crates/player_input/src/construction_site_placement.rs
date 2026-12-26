@@ -1,4 +1,5 @@
 use crate::MouseCursor;
+use crate::caught_clicks::{CaughtClicks, ClickSystems};
 use crate::planned_station::PlannedStation;
 use bevy::app::{App, Plugin};
 use bevy::input::ButtonInput;
@@ -8,7 +9,7 @@ use bevy::prelude::{
 };
 use common::components::{ConstantOrbit, Sector, SectorWithCelestials};
 use common::constants;
-use common::states::{ApplicationState, MouseCursorOverUiState};
+use common::states::ApplicationState;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_position::SectorPosition;
@@ -32,7 +33,7 @@ impl Plugin for ConstructionSitePlacementPlugin {
                     update_target.in_set(ConstructionSiteTargetSystems),
                     place_construction_site_on_mouse_click
                         .after(update_target)
-                        .run_if(in_state(MouseCursorOverUiState::NotOverUI))
+                        .in_set(ClickSystems::Map)
                         .run_if(is_anything_planned),
                 )
                     .run_if(in_state(ConstructionMode::On)),
@@ -126,11 +127,13 @@ fn is_anything_planned(planned_station: Res<PlannedStation>) -> bool {
 /// Creates a new Construction Site when the player clicks the left mouse button.
 fn place_construction_site_on_mouse_click(
     mouse: Res<ButtonInput<MouseButton>>,
+    caught_clicks: Res<CaughtClicks>,
     target: Res<ConstructionSiteTarget>,
     planned_station: Res<PlannedStation>,
     mut player_commands: PlayerCommandWriter,
 ) {
     if mouse.just_pressed(MouseButton::Left)
+        && !caught_clicks.contains(MouseButton::Left)
         && target.is_valid()
         && let Some(position) = &target.sector_pos
     {
@@ -220,9 +223,11 @@ fn calculate_snapped_polar_coordinates(
 mod test {
     use super::*;
     use crate::MouseSectorPosition;
+    use crate::caught_clicks::CaughtClicksPlugin;
     use bevy::prelude::Messages;
     use common::commands::BuildOrderChange;
     use common::components::LocalPlayerFaction;
+    use common::states::MouseCursorOverUiState;
     use common::types::persistent_entity_id::PersistentFactionId;
     use hexx::Hex;
     use persistence::data::CelestialKindSaveData;
@@ -241,7 +246,7 @@ mod test {
     /// There's a station in the center of [LEFT_SECTOR], and the player is about to place another one.
     fn create_app() -> App {
         let mut app = TestApp::default().with_setup(|app| {
-            app.add_plugins(ConstructionSitePlacementPlugin);
+            app.add_plugins((CaughtClicksPlugin, ConstructionSitePlacementPlugin));
             app.add_message::<IssuedPlayerCommand>();
             app.insert_resource(LocalPlayerFaction {
                 faction_id: PersistentFactionId::next(),

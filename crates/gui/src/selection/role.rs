@@ -3,6 +3,7 @@ use bevy_egui::egui::{ComboBox, Id, Ui};
 use common::types::persistent_entity_id::PersistentShipId;
 use common::types::ship_role::ShipRole;
 use player_commands::{PlayerCommand, PlayerCommandWriter};
+use ship_ai::has_tasks_to_finish;
 
 /// What the player has picked, but the ship doesn't know about yet.
 #[derive(Copy, Clone, Default)]
@@ -54,8 +55,7 @@ pub fn draw_role(
     draw_dropdown(ui, context, item, &mut role);
 
     if role != current_role {
-        let has_open_tasks = item.task_queue.is_some_and(|x| x.iter().next().is_some());
-        let decision = if has_open_tasks {
+        let decision = if item.task_queue.is_some_and(has_tasks_to_finish) {
             draw_question(ui)
         } else {
             Some(Decision::Finish)

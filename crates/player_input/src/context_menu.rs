@@ -1,0 +1,398 @@
+use crate::caught_clicks::{CaughtClicks, ClickSystems};
+use crate::entity_selection::selectables::Selectables;
+use crate::{MouseCursor, SelectedShips, WaypointHandles};
+use bevy::app::{App, Plugin, Update};
+use bevy::input::ButtonInput;
+use bevy::platform::collections::HashSet;
+use bevy::prelude::{
+    Entity, IntoScheduleConfigs, MouseButton, OnExit, Query, Res, ResMut, Resource, State, Vec2,
+    With, Without, in_state,
+};
+use common::components::{DespawningAsteroid, SelectableEntity};
+use common::states::{ApplicationState, MouseCursorOverUiState};
+use common::types::local_hex_position::LocalHexPosition;
+use player_commands::Waypoint;
+
+/// Decides when the [ContextMenu] is open. It's up to the UI to draw it.
+pub struct ContextMenuPlugin;
+impl Plugin for ContextMenuPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<ContextMenu>();
+        app.add_systems(OnExit(ApplicationState::InGame), close);
+        app.add_systems(
+            Update,
+            (
+                close_context_menu.in_set(ClickSystems::ContextMenu),
+                open_context_menu.in_set(ClickSystems::Map),
+            )
+                .run_if(in_state(ApplicationState::InGame)),
+        );
+    }
+}
+
+/// A right click on the map opens this menu, so the player can choose what the selected ships should do there.
+#[derive(Resource, Default)]
+pub struct ContextMenu {
+    opened: Option<OpenedContextMenu>,
+    id: u32,
+}
+
+impl ContextMenu {
+    pub fn opened(&self) -> Option<&OpenedContextMenu> {
+        self.opened.as_ref()
+    }
+
+    /// It's never the same menu twice, even if the player clicks on the same position again.
+    pub fn id(&self) -> u32 {
+        self.id
+    }
+
+    pub fn open(&mut self, menu: OpenedContextMenu) {
+        self.id += 1;
+        self.opened = Some(menu);
+    }
+
+    pub fn close(&mut self) {
+        self.opened = None;
+    }
+}
+
+/// Everything there is to know about the position the player has clicked on.
+pub struct OpenedContextMenu {
+    /// Where the player has clicked, in logical pixels. The menu stays there, no matter what happens on the map.
+    pub screen_position: Vec2,
+    /// None if that's outside of all sectors.
+    pub position: Option<LocalHexPosition>,
+    /// The thing below the mouse, or None if that's just empty space. Always exists as long as the menu is open.
+    pub target: Option<Entity>,
+    /// All waypoints that share the same handle. Empty if there is none.
+    pub waypoints: HashSet<Waypoint>,
+}
+
+fn close(mut menu: ResMut<ContextMenu>) {
+    menu.close();
+}
+
+/// Things which are about to vanish are still visible, but there's nothing left to do with them.
+type IsTarget = (With<SelectableEntity>, Without<DespawningAsteroid>);
+
+fn close_context_menu(
+    buttons: Res<ButtonInput<MouseButton>>,
+    mut caught_clicks: ResMut<CaughtClicks>,
+    mut menu: ResMut<ContextMenu>,
+    ships: SelectedShips,
+    targets: Query<(), IsTarget>,
+    waypoint_handles: Res<WaypointHandles>,
+) {
+    let Some(opened) = &mut menu.opened else {
+        return;
+    };
+    opened.waypoints.retain(|x| waypoint_handles.contains(x));
+
+    let is_click_outside = |button| buttons.just_pressed(button) && !caught_clicks.contains(button);
+    let left_click = is_click_outside(MouseButton::Left);
+    if left_click
+        || is_click_outside(MouseButton::Right)
+        || opened.target.is_some_and(|x| !targets.contains(x))
+        || ships.is_empty()
+    {
+        menu.close();
+    }
+    if left_click {
+        // The player only wanted to get rid of the menu. The ships are still selected, in case they want to click somewhere else.
+        caught_clicks.catch(MouseButton::Left);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn open_context_menu(
+    buttons: Res<ButtonInput<MouseButton>>,
+    caught_clicks: Res<CaughtClicks>,
+    mouse_cursor_over_ui: Res<State<MouseCursorOverUiState>>,
+    cursor: Res<MouseCursor>,
+    ships: SelectedShips,
+    selectables: Selectables,
+    targets: Query<(), IsTarget>,
+    waypoint_handles: Res<WaypointHandles>,
+    mut menu: ResMut<ContextMenu>,
+) {
+    if !buttons.just_released(MouseButton::Right)
+        || caught_clicks.contains(MouseButton::Right)
+        || mouse_cursor_over_ui.get() == &MouseCursorOverUiState::OverUI
+        || ships.is_empty()
+    {
+        return;
+    }
+    let (Some(screen_position), Some(world_position)) = (cursor.screen_space, cursor.world_space)
+    else {
+        return;
+    };
+
+    let selected_ships: Vec<_> = ships.iter().map(|(ship, ..)| ship).collect();
+    let candidates: Vec<_> = selectables
+        .below(world_position)
+        .into_iter()
+        .map(|(entity, _)| entity)
+        .filter(|x| targets.contains(*x))
+        .collect();
+    // Ships are often in front of whatever the player wants to click on. They might still want to follow each other, though.
+    let target = candidates
+        .iter()
+        .find(|x| !selected_ships.contains(x))
+        .or(candidates.first())
+        .filter(|x| selected_ships != [**x])
+        .copied();
+
+    let position = cursor
+        .sector_space
+        .map(|x| LocalHexPosition::new(x.coordinates, x.sector_position.local_position));
+    let waypoints = waypoint_handles
+        .below(world_position)
+        .cloned()
+        .unwrap_or_default();
+    if target.is_none() && position.is_none() && waypoints.is_empty() {
+        // That's outside of the map
+        return;
+    }
+
+    menu.open(OpenedContextMenu {
+        screen_position,
+        position,
+        target,
+        waypoints,
+    });
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::test_helpers::*;
+    use bevy::prelude::EntityWorldMut;
+    use common::components::task_queue::TaskQueue;
+    use common::simulation_time::SimulationTimestamp;
+    use rstest::rstest;
+
+    const POSITION: Vec2 = Vec2::new(-300.0, 0.0);
+    const OTHER_POSITION: Vec2 = Vec2::new(-300.0, -200.0);
+    /// Nobody hits the exact center.
+    const NEARBY: Vec2 = Vec2::new(5.0, -5.0);
+
+    fn opened(universe: &Universe) -> Option<&OpenedContextMenu> {
+        universe.app.world().resource::<ContextMenu>().opened()
+    }
+
+    fn id(universe: &Universe) -> u32 {
+        universe.app.world().resource::<ContextMenu>().id()
+    }
+
+    fn right_click(universe: &mut Universe, position: Vec2) -> Option<&OpenedContextMenu> {
+        universe.point_at(LEFT_SECTOR, position);
+        universe.click(RIGHT);
+        opened(universe)
+    }
+
+    #[test]
+    fn right_clicks_open_the_menu() {
+        let mut universe = Universe::new();
+        universe.point_at(LEFT_SECTOR, POSITION);
+        universe.press(RIGHT);
+        assert!(opened(&universe).is_none());
+        universe.release(RIGHT);
+
+        let menu = opened(&universe).unwrap();
+        let expected = LocalHexPosition::new(LEFT_SECTOR, POSITION);
+        assert_eq!(Some(&expected), menu.position.as_ref());
+        assert_eq!(None, menu.target);
+        assert!(menu.waypoints.is_empty());
+
+        // The menu doesn't follow the mouse
+        universe.point_at(LEFT_SECTOR, OTHER_POSITION);
+        let menu = opened(&universe).unwrap();
+        assert_eq!(POSITION, menu.screen_position);
+        assert_eq!(Some(expected), menu.position);
+        // It's up to the player what happens next
+        assert!(universe.commands().is_empty());
+    }
+
+    #[test]
+    fn the_next_right_click_opens_another_menu() {
+        let mut universe = Universe::new();
+        right_click(&mut universe, POSITION);
+        let id = id(&universe);
+        universe.point_at(LEFT_SECTOR, OTHER_POSITION);
+        universe.press(RIGHT);
+        assert!(opened(&universe).is_none());
+        universe.release(RIGHT);
+        assert_ne!(id, self::id(&universe));
+        let menu = opened(&universe).unwrap();
+        assert_eq!(OTHER_POSITION, menu.screen_position);
+    }
+
+    #[test]
+    fn a_left_click_only_closes_the_menu() {
+        let mut universe = Universe::with_waypoints([POSITION]);
+        let ship = universe.ships[0];
+        assert!(right_click(&mut universe, OTHER_POSITION).is_some());
+
+        // Neither moves the waypoint nor deselects the ship
+        universe.point_at(LEFT_SECTOR, POSITION);
+        universe.press(LEFT);
+        assert!(opened(&universe).is_none());
+        universe.point_at(LEFT_SECTOR, OTHER_POSITION);
+        assert_eq!(vec![POSITION], universe.handles());
+        universe.release(LEFT);
+        assert!(universe.commands().is_empty());
+        assert!(universe.is_selected(ship));
+
+        universe.click(LEFT);
+        assert!(!universe.is_selected(ship));
+    }
+
+    #[test]
+    fn clicks_on_the_menu_do_not_close_it() {
+        let mut universe = Universe::new();
+        right_click(&mut universe, POSITION);
+        let id = id(&universe);
+        universe.set_state(MouseCursorOverUiState::OverUI);
+        for button in [LEFT, RIGHT] {
+            universe.click(button);
+            assert!(opened(&universe).is_some());
+            assert_eq!(id, self::id(&universe));
+        }
+    }
+
+    #[rstest]
+    #[case(MouseCursorOverUiState::OverUI, MouseCursorOverUiState::NotOverUI)]
+    #[case(MouseCursorOverUiState::NotOverUI, MouseCursorOverUiState::OverUI)]
+    fn the_menu_does_not_open_through_windows(
+        #[case] whilst_pressing: MouseCursorOverUiState,
+        #[case] whilst_releasing: MouseCursorOverUiState,
+    ) {
+        let mut universe = Universe::new();
+        universe.point_at(LEFT_SECTOR, POSITION);
+        universe.set_state(whilst_pressing);
+        universe.press(RIGHT);
+        universe.set_state(whilst_releasing);
+        universe.release(RIGHT);
+        assert!(opened(&universe).is_none());
+    }
+
+    #[test]
+    fn the_menu_does_not_open_outside_of_the_map() {
+        let mut universe = Universe::new();
+        universe.point_at(NOWHERE, Vec2::ZERO);
+        universe.click(RIGHT);
+        assert!(opened(&universe).is_none());
+
+        universe.app.insert_resource(MouseCursor::default());
+        universe.click(RIGHT);
+        assert!(opened(&universe).is_none());
+    }
+
+    /// Only one of the three selected ships belongs to somebody else.
+    #[test]
+    fn somebody_needs_to_listen() {
+        let mut universe = Universe::new();
+        let [first, second] = universe.ships;
+        right_click(&mut universe, POSITION);
+        universe.deselect(first);
+        universe.app.update();
+        assert!(opened(&universe).is_some());
+        universe.deselect(second);
+        universe.app.update();
+        assert!(opened(&universe).is_none());
+
+        assert!(universe.is_selected(universe.other_ship));
+        universe.press(RIGHT);
+        universe.release(RIGHT);
+        assert!(opened(&universe).is_none());
+    }
+
+    #[test]
+    fn the_target_is_in_front_of_everything_else() {
+        let mut universe = Universe::new();
+        let station = find_by_name(&mut universe.app, "Station");
+        let other_ship = universe.other_ship;
+        universe.show(station, POSITION, 5.0);
+        let menu = right_click(&mut universe, POSITION + NEARBY).unwrap();
+        assert_eq!(Some(station), menu.target);
+
+        universe.show(other_ship, POSITION, 10.0);
+        let menu = right_click(&mut universe, POSITION + NEARBY).unwrap();
+        assert_eq!(Some(other_ship), menu.target);
+        let menu = right_click(&mut universe, OTHER_POSITION).unwrap();
+        assert_eq!(None, menu.target);
+    }
+
+    #[test]
+    fn selected_ships_are_only_a_target_for_each_other() {
+        let mut universe = Universe::new();
+        let [ship, other_ship] = universe.ships;
+        universe.show(ship, POSITION, 10.0);
+        let menu = right_click(&mut universe, POSITION).unwrap();
+        assert_eq!(Some(ship), menu.target);
+
+        universe.deselect(other_ship);
+        let menu = right_click(&mut universe, POSITION).unwrap();
+        assert_eq!(None, menu.target);
+        assert!(menu.position.is_some());
+
+        // Ships are easily in front of the station they're supposed to go to
+        universe.select(other_ship);
+        let station = find_by_name(&mut universe.app, "Station");
+        universe.show(station, POSITION, 5.0);
+        let menu = right_click(&mut universe, POSITION).unwrap();
+        assert_eq!(Some(station), menu.target);
+    }
+
+    #[rstest]
+    #[case::gone(|x: EntityWorldMut| x.despawn())]
+    #[case::about_to_be_gone(|mut x: EntityWorldMut| {
+        x.insert(DespawningAsteroid { despawn_at: SimulationTimestamp::MAX });
+    })]
+    fn the_menu_closes_together_with_its_target(#[case] remove: fn(EntityWorldMut)) {
+        let mut universe = Universe::new();
+        let target = universe.other_ship;
+        universe.show(target, POSITION, 0.0);
+        let menu = right_click(&mut universe, POSITION).unwrap();
+        assert_eq!(Some(target), menu.target);
+
+        remove(universe.app.world_mut().entity_mut(target));
+        universe.app.update();
+        assert!(opened(&universe).is_none());
+        let menu = right_click(&mut universe, POSITION).unwrap();
+        assert_eq!(None, menu.target);
+    }
+
+    #[test]
+    fn waypoints_are_part_of_the_menu() {
+        let mut universe = Universe::with_waypoints([POSITION, OTHER_POSITION]);
+        let [ship, other_ship] = universe.ships;
+        universe.add_waypoint(other_ship, POSITION);
+        universe.app.update();
+        let menu = right_click(&mut universe, OTHER_POSITION + NEARBY).unwrap();
+        assert_eq!(1, menu.waypoints.len());
+        assert!(menu.position.is_some());
+        let menu = right_click(&mut universe, POSITION + NEARBY).unwrap();
+        assert_eq!(2, menu.waypoints.len());
+
+        // One of the ships has reached it already.
+        let mut queue = universe.app.world_mut().get_mut::<TaskQueue>(ship).unwrap();
+        queue.queue.pop_front();
+        run_ticks(&mut universe.app, 2);
+        let menu = opened(&universe).unwrap();
+        let ships = menu.waypoints.iter().map(|x| x.ship).collect::<Vec<_>>();
+        assert_eq!(vec![universe.id_of(other_ship)], ships);
+    }
+
+    #[test]
+    fn the_menu_closes_together_with_the_game() {
+        let mut universe = Universe::new();
+        assert!(right_click(&mut universe, POSITION).is_some());
+        universe
+            .app
+            .world_mut()
+            .run_schedule(OnExit(ApplicationState::InGame));
+        assert!(opened(&universe).is_none());
+    }
+}

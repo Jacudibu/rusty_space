@@ -1,7 +1,7 @@
 use crate::components::ship_task::ShipTask;
 use crate::types::ship_tasks::{
-    AwaitingSignal, Construct, DockAtEntity, ExchangeWares, HarvestGas, MineAsteroid, MoveToEntity,
-    MoveToPosition, MoveToSector, RequestAccess, Undock, UseGate,
+    AwaitingSignal, Construct, DockAtEntity, ExchangeWares, Follow, HarvestGas, MineAsteroid,
+    MoveToEntity, MoveToPosition, MoveToSector, RequestAccess, Undock, UseGate,
 };
 use bevy::prelude::{EntityCommands, EntityRef};
 
@@ -30,6 +30,10 @@ pub enum TaskKind {
     },
     ExchangeWares {
         data: ExchangeWares,
+    },
+    /// Unlike all the others, this never ends on its own. Ships stop following as soon as there's something else to do.
+    Follow {
+        data: Follow,
     },
     MoveToEntity {
         data: MoveToEntity,
@@ -63,6 +67,7 @@ macro_rules! impl_all_task_kinds {
             (Construct, construct),
             (DockAtEntity, dock_at_entity),
             (ExchangeWares, exchange_wares),
+            (Follow, follow),
             (HarvestGas, harvest_gas),
             (MineAsteroid, mine_asteroid),
             (MoveToEntity, move_to_entity),

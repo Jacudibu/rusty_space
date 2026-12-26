@@ -1,0 +1,99 @@
+//! Not every ship is able to do everything. Transporters aren't going to be of much use on an asteroid.
+
+use crate::task_creation::TaskCreationErrorReason;
+use crate::task_kind_extension::TaskKindExtInternal;
+use crate::tasks::exchange_wares::ExchangeLimits;
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::{Entity, Has, Query, Res, With, Without};
+use common::components::celestials::GasGiant;
+use common::components::task_kind::TaskKind;
+use common::components::{AsteroidMiner, DespawningAsteroid, DockingBay, GasHarvester, Ship};
+use common::session_data::ShipConfigurationManifest;
+use common::types::entity_wrappers::{ShipEntity, TypedEntity};
+use common::types::sector_position::SectorPosition;
+use navigation::Distances;
+
+/// Tells what ships are able to do before anyone asks them to do it.
+#[derive(SystemParam)]
+pub struct ShipAbilities<'w, 's> {
+    pub exchange_limits: ExchangeLimits<'w, 's>,
+    requirements: TaskRequirements<'w, 's>,
+    distances: Distances<'w, 's>,
+}
+
+impl ShipAbilities<'_, '_> {
+    /// Uses the same rules that apply once the ship is told to do this, but is a lot faster than planning the way there.
+    /// The ship might still have other things to do, in that case it would do this afterwards.
+    pub fn is_able_to(&mut self, ship: ShipEntity, task: &TaskKind) -> bool {
+        let Ok(destination) = task.check(ship, &self.requirements) else {
+            return false;
+        };
+        if let TaskKind::ExchangeWares { data } = task
+            && self.exchange_limits.possible_amount(ship, data) == 0
+        {
+            return false;
+        }
+        // Gates work in both directions, so ships are always able to go back to where they are right now.
+        self.distances
+            .position_of(ship)
+            .and_then(|position| self.distances.between(position, destination))
+            .is_some()
+    }
+}
+
+/// The parameters of [TaskLifecycle::check](crate::task_lifecycle::TaskLifecycle::check).
+#[derive(SystemParam)]
+pub(crate) struct TaskRequirements<'w, 's> {
+    pub equipment: ShipEquipment<'w, 's>,
+    pub gas_giants: Query<'w, 's, &'static GasGiant>,
+    docking_bays: Query<'w, 's, (), With<DockingBay>>,
+    /// Asteroids which are fading out are still there, but nobody should fly to them anymore.
+    positions: Query<'w, 's, &'static SectorPosition, Without<DespawningAsteroid>>,
+}
+
+impl TaskRequirements<'_, '_> {
+    pub fn find(
+        &self,
+        target: impl Into<Entity>,
+    ) -> Result<SectorPosition, TaskCreationErrorReason> {
+        let position = self.positions.get(target.into());
+        position
+            .copied()
+            .map_err(|_| TaskCreationErrorReason::TargetNotFound)
+    }
+
+    pub fn find_docking_bay(
+        &self,
+        target: TypedEntity,
+    ) -> Result<SectorPosition, TaskCreationErrorReason> {
+        if self.docking_bays.contains(target.into()) {
+            self.find(target)
+        } else {
+            Err(TaskCreationErrorReason::TargetHasNoDockingBay)
+        }
+    }
+}
+
+#[derive(SystemParam)]
+pub(crate) struct ShipEquipment<'w, 's> {
+    ships: Query<'w, 's, (&'static Ship, Has<AsteroidMiner>, Has<GasHarvester>)>,
+    configurations: Res<'w, ShipConfigurationManifest>,
+}
+
+impl ShipEquipment<'_, '_> {
+    pub fn can_mine_asteroids(&self, ship: ShipEntity) -> bool {
+        self.ships.get(ship.into()).is_ok_and(|x| x.1)
+    }
+
+    pub fn can_harvest_gas(&self, ship: ShipEntity) -> bool {
+        self.ships.get(ship.into()).is_ok_and(|x| x.2)
+    }
+
+    pub fn can_construct(&self, ship: ShipEntity) -> bool {
+        self.ships
+            .get(ship.into())
+            .ok()
+            .and_then(|x| self.configurations.get_by_id(&x.0.config_id()))
+            .is_some_and(|x| x.computed_stats.build_power.is_some())
+    }
+}

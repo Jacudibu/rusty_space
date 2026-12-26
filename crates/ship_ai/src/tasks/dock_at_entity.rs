@@ -1,6 +1,7 @@
-use crate::task_creation::TaskCreationParams;
+use crate::task_creation::{TaskCreationErrorReason, TaskCreationParams};
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
+use crate::task_requirements::TaskRequirements;
 use crate::tasks::move_to_entity::{MovementTarget, move_ship};
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
@@ -67,6 +68,14 @@ impl TaskLifecycle for DockAtEntity {
     type CancellationParams = CancellationParams<'static, 'static>;
 
     // TODO: Technically, this could be cancelled: Just insert undock with inverted starting progress
+
+    fn check(
+        &self,
+        _ship: ShipEntity,
+        requirements: &TaskRequirements,
+    ) -> Result<SectorPosition, TaskCreationErrorReason> {
+        requirements.find_docking_bay(self.target)
+    }
 
     fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
         plan.dock_at(self.target)

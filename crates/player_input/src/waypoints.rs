@@ -1,6 +1,7 @@
 use crate::camera::MainCamera;
+use crate::caught_clicks::{CaughtClicks, ClickSystems};
 use crate::entity_selection::mouse_cursor::{MouseSectorPosition, calculate_sector_pos};
-use crate::{ConstructionMode, EntityIsSelected, MouseCursor};
+use crate::{ConstructionMode, MouseCursor, SelectedShips};
 use bevy::app::{App, Plugin, Update};
 use bevy::ecs::entity::EntityHashMap;
 use bevy::ecs::system::SystemParam;
@@ -8,11 +9,10 @@ use bevy::input::ButtonInput;
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::{
     Entity, IntoScheduleConfigs, MouseButton, OnExit, Projection, Query, Res, ResMut, Resource,
-    Single, State, SystemSet, Vec2, With, in_state,
+    Single, State, Vec2, With, in_state,
 };
 use common::components::task_kind::TaskKind;
-use common::components::task_queue::TaskQueue;
-use common::components::{LocalPlayerFaction, Owner, Sector, Ship};
+use common::components::{Sector, Ship};
 use common::simulation_time::SimulationTime;
 use common::states::{ApplicationState, MouseCursorOverUiState};
 use common::types::entity_id_map::SectorIdMap;
@@ -31,7 +31,7 @@ const GRAB_RADIUS: f32 = 14.0;
 const MINIMUM_DRAG_DISTANCE: f32 = 2.0;
 
 /// Adds a handle to all positions our selected ships were told to fly to. The player can drag them around, or remove
-/// them with a right click.
+/// them through the [ContextMenu](crate::ContextMenu).
 pub struct WaypointPlugin;
 impl Plugin for WaypointPlugin {
     fn build(&self, app: &mut App) {
@@ -40,15 +40,11 @@ impl Plugin for WaypointPlugin {
         app.add_systems(
             Update,
             update_waypoint_handles
-                .in_set(WaypointHandleSystems)
+                .in_set(ClickSystems::Waypoints)
                 .run_if(in_state(ApplicationState::InGame)),
         );
     }
 }
-
-/// Updates the [WaypointHandles] during [Update]. Whoever displays them or reacts to mouse clicks should run afterwards.
-#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
-pub struct WaypointHandleSystems;
 
 /// The waypoints of our selected ships, and whatever the player is doing to them.
 #[derive(Resource, Default)]
@@ -59,12 +55,9 @@ pub struct WaypointHandles {
     changed_routes: EntityHashMap<Vec<PlannedTask>>,
 
     dragged: Option<DraggedHandle>,
-    /// The right mouse button has been pressed on these, but not released yet.
-    about_to_be_removed: Option<HashSet<Waypoint>>,
+    /// The player wants to get rid of these, see [Self::remove].
+    about_to_be_removed: HashSet<Waypoint>,
     sent_changes: Vec<SentChange>,
-    /// Whether the last click with this button was meant for a handle, and not for whatever is below it.
-    has_caught_left_click: bool,
-    has_caught_right_click: bool,
 }
 
 /// Something that can be grabbed with the mouse.
@@ -106,20 +99,26 @@ impl WaypointHandles {
         self.pixel_size
     }
 
-    /// What the ship is going to do with all the changes that aren't part of its [TaskQueue] yet.
+    /// What the ship is going to do with all the changes that aren't part of its task queue yet.
     /// None if there aren't any.
     pub fn changed_route(&self, ship: Entity) -> Option<impl Iterator<Item = &TaskKind>> {
         let route = self.changed_routes.get(&ship)?;
         Some(route.iter().map(|x| &x.kind))
     }
 
-    /// Whether the last click was meant for a handle. In that case, nobody else should react to it.
-    pub(crate) fn has_caught_click(&self, button: MouseButton) -> bool {
-        match button {
-            MouseButton::Left => self.has_caught_left_click,
-            MouseButton::Right => self.has_caught_right_click,
-            _ => false,
-        }
+    /// The ships won't go to these anymore, but still do everything that comes after that.
+    pub fn remove(&mut self, waypoints: impl IntoIterator<Item = Waypoint>) {
+        self.about_to_be_removed.extend(waypoints);
+    }
+
+    pub fn contains(&self, waypoint: &Waypoint) -> bool {
+        self.handles.iter().any(|x| x.waypoints.contains(waypoint))
+    }
+
+    /// Returns the waypoints of the handle the player is pointing at, or None if there isn't any.
+    pub(crate) fn below(&self, cursor: Vec2) -> Option<&HashSet<Waypoint>> {
+        let index = find_handle(&self.handles, cursor, GRAB_RADIUS * self.pixel_size)?;
+        Some(&self.handles[index].waypoints)
     }
 }
 
@@ -176,30 +175,17 @@ impl Input<'_, '_> {
     }
 }
 
-/// All ships that are selected and listen to the player.
+type Routes = EntityHashMap<Vec<PlannedTask>>;
+
+/// Knows where our selected ships are going, and where they would go if one of their waypoints was somewhere else.
 #[derive(SystemParam)]
-struct SelectedShips<'w, 's> {
-    faction: Res<'w, LocalPlayerFaction>,
-    ships: Query<
-        'w,
-        's,
-        (Entity, &'static Ship, &'static Owner, &'static TaskQueue),
-        With<EntityIsSelected>,
-    >,
+struct RoutePlanner<'w, 's> {
+    ships: SelectedShips<'w, 's>,
     sectors: Query<'w, 's, &'static Sector>,
     planner: WaypointPlanner<'w, 's>,
 }
 
-type Routes = EntityHashMap<Vec<PlannedTask>>;
-
-impl SelectedShips<'_, '_> {
-    fn iter(&self) -> impl Iterator<Item = (Entity, &Ship, &TaskQueue)> {
-        self.ships
-            .iter()
-            .filter(|(_, _, owner, _)| self.faction.owns(owner))
-            .map(|(entity, ship, _, queue)| (entity, ship, queue))
-    }
-
+impl RoutePlanner<'_, '_> {
     /// Changes the routes of all ships with one of these waypoints.
     ///
     /// # Returns
@@ -211,7 +197,7 @@ impl SelectedShips<'_, '_> {
         change: WaypointChange,
     ) -> bool {
         let mut is_possible = true;
-        for (entity, ship, queue) in self.iter() {
+        for (entity, ship, queue) in self.ships.iter() {
             for task in queue.iter().filter(|x| {
                 waypoints.contains(&Waypoint {
                     ship: ship.id(),
@@ -256,7 +242,7 @@ impl SelectedShips<'_, '_> {
             });
         };
 
-        for (entity, ship, queue) in self.iter() {
+        for (entity, ship, queue) in self.ships.iter() {
             match changed_routes.get(&entity) {
                 Some(route) => route.iter().for_each(|x| add(ship, x.id, &x.kind)),
                 None => queue.iter().for_each(|x| add(ship, Some(x.id), &x.kind)),
@@ -268,7 +254,8 @@ impl SelectedShips<'_, '_> {
 
 fn update_waypoint_handles(
     input: Input,
-    ships: SelectedShips,
+    mut caught_clicks: ResMut<CaughtClicks>,
+    planner: RoutePlanner,
     simulation_time: Res<SimulationTime>,
     mut state: ResMut<WaypointHandles>,
     mut commands: PlayerCommandWriter,
@@ -277,15 +264,27 @@ fn update_waypoint_handles(
     let tick = simulation_time.tick();
     state.sent_changes.retain(|x| x.tick == tick);
 
+    let removed_waypoints = std::mem::take(&mut state.about_to_be_removed);
+    if !removed_waypoints.is_empty() {
+        commands.send(PlayerCommand::RemoveWaypoints {
+            waypoints: removed_waypoints.iter().copied().collect(),
+        });
+        state.sent_changes.push(SentChange {
+            tick,
+            waypoints: removed_waypoints,
+            change: WaypointChange::Remove,
+        });
+    }
+
     let mut routes = Routes::default();
     for x in &state.sent_changes {
-        ships.change_routes(&mut routes, &x.waypoints, x.change);
+        planner.change_routes(&mut routes, &x.waypoints, x.change);
     }
     // Whoever is about to place a station needs the mouse for something else.
     let is_placing_station = input.construction_mode.get() == &ConstructionMode::On;
     let collect_handles = |routes: &Routes| match is_placing_station {
         true => Vec::new(),
-        false => ships.collect_handles(routes),
+        false => planner.collect_handles(routes),
     };
     let mut handles = collect_handles(&routes);
 
@@ -297,21 +296,22 @@ fn update_waypoint_handles(
         .map(|x| &handles[x]);
 
     if input.buttons.just_pressed(MouseButton::Left) {
-        state.has_caught_left_click = hovered.is_some();
-        state.dragged = hovered.zip(cursor).map(|(handle, cursor)| DraggedHandle {
-            waypoints: handle.waypoints.clone(),
-            origin: cursor,
-            offset: handle.position - cursor,
-            target: None,
-        });
+        state.dragged = hovered
+            .filter(|_| !caught_clicks.contains(MouseButton::Left))
+            .zip(cursor)
+            .map(|(handle, cursor)| DraggedHandle {
+                waypoints: handle.waypoints.clone(),
+                origin: cursor,
+                offset: handle.position - cursor,
+                target: None,
+            });
+        if state.dragged.is_some() {
+            caught_clicks.catch(MouseButton::Left);
+        }
     }
-    if input.buttons.just_pressed(MouseButton::Right) {
-        // Whatever is being dragged right now goes back to where it was.
-        let was_dragging = state.dragged.take().is_some();
-        state.has_caught_right_click = was_dragging || hovered.is_some();
-        state.about_to_be_removed = hovered
-            .filter(|_| !was_dragging)
-            .map(|x| x.waypoints.clone());
+    if input.buttons.just_pressed(MouseButton::Right) && state.dragged.take().is_some() {
+        // The waypoint goes back to where it was, and that's all the player wanted to do.
+        caught_clicks.catch(MouseButton::Right);
     }
 
     let mut has_changed = false;
@@ -329,7 +329,7 @@ fn update_waypoint_handles(
         for target in new_target.into_iter().chain(dragged.target) {
             let mut new_routes = routes.clone();
             let change = WaypointChange::MoveTo(target.sector_position);
-            if ships.change_routes(&mut new_routes, &dragged.waypoints, change) {
+            if planner.change_routes(&mut new_routes, &dragged.waypoints, change) {
                 routes = new_routes;
                 dragged.target = Some(target);
                 has_changed = true;
@@ -357,22 +357,6 @@ fn update_waypoint_handles(
         }
     }
 
-    if input.buttons.just_released(MouseButton::Right)
-        && let Some(waypoints) = state.about_to_be_removed.take()
-        && hovered.is_some_and(|x| !x.waypoints.is_disjoint(&waypoints))
-    {
-        commands.send(PlayerCommand::RemoveWaypoints {
-            waypoints: waypoints.iter().copied().collect(),
-        });
-        ships.change_routes(&mut routes, &waypoints, WaypointChange::Remove);
-        has_changed = true;
-        state.sent_changes.push(SentChange {
-            tick,
-            waypoints,
-            change: WaypointChange::Remove,
-        });
-    }
-
     if has_changed {
         handles = collect_handles(&routes);
     }
@@ -395,191 +379,15 @@ fn update_waypoint_handles(
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::PlayerInputPlugin;
-    use bevy::asset::{AssetApp, AssetPlugin};
+    use crate::ContextMenu;
+    use crate::test_helpers::*;
     use bevy::ecs::system::RunSystemOnce;
-    use bevy::gizmos::GizmoAsset;
-    use bevy::input::mouse::MouseButtonInput;
-    use bevy::input::{ButtonState, InputPlugin};
-    use bevy::prelude::{AppExtStates, Messages, NextState};
-    use bevy::state::state::FreelyMutableState;
     use common::components::LocalPlayerFaction;
-    use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
+    use common::components::task_queue::TaskQueue;
     use common::types::entity_wrappers::TypedEntity;
-    use common::types::persistent_entity_id::PersistentFactionId;
     use common::types::ship_tasks::DockAtEntity;
-    use hexx::Hex;
-    use persistence::data::ShipBehaviorSaveData;
-    use player_commands::{IssuedPlayerCommand, PlayerCommandsPlugin};
+    use player_commands::IssuedPlayerCommand;
     use rstest::rstest;
-    use ship_ai::ShipAiPlugin;
-    use simulation::plugin::SimulationPlugin;
-    use test_utils::helpers::*;
-    use test_utils::test_app::TestApp;
-
-    const LEFT: MouseButton = MouseButton::Left;
-    const RIGHT: MouseButton = MouseButton::Right;
-    /// There's no way to get there.
-    const ISOLATED_SECTOR: Hex = Hex::new(0, 5);
-    const NOWHERE: Hex = Hex::new(20, 20);
-
-    /// Two of our ships and one of somebody else are inside the left sector, which is connected to the right one.
-    /// Everything is selected.
-    struct Universe {
-        app: App,
-        ships: [Entity; 2],
-        other_ship: Entity,
-    }
-
-    impl Universe {
-        fn new() -> Self {
-            let faction_id = PersistentFactionId::next();
-            let mut universe =
-                TestApp::default()
-                    .with_one_tick_per_update()
-                    .with_setup(move |app| {
-                        app.add_plugins((AssetPlugin::default(), InputPlugin));
-                        app.init_asset::<GizmoAsset>();
-                        app.add_plugins((SimulationPlugin, ShipAiPlugin, PlayerCommandsPlugin));
-                        app.add_plugins(PlayerInputPlugin);
-                        app.insert_state(MouseCursorOverUiState::NotOverUI);
-                        app.insert_resource(LocalPlayerFaction { faction_id });
-                    });
-            for sector in [LEFT_SECTOR, RIGHT_SECTOR, ISOLATED_SECTOR] {
-                universe.sectors.add(sector);
-            }
-            universe
-                .gate_pairs
-                .add(left(400.0, 0.0), right(-400.0, 0.0));
-            universe
-                .stations
-                .add(left(0.0, 300.0), "Station", faction_id)
-                .with_basic_modules();
-            for (name, owner) in [
-                ("Ship 0", faction_id),
-                ("Ship 1", faction_id),
-                ("Other Ship", PersistentFactionId::next()),
-            ] {
-                universe.ships.add(
-                    MOCK_TRANSPORT_SHIP_CONFIG_ID,
-                    left(0.0, 0.0),
-                    0.0,
-                    name,
-                    ShipBehaviorSaveData::HoldPosition,
-                    owner,
-                );
-            }
-
-            let mut app = universe.build();
-            let ships = ["Ship 0", "Ship 1"].map(|x| find_by_name(&mut app, x));
-            let other_ship = find_by_name(&mut app, "Other Ship");
-            let mut universe = Self {
-                app,
-                ships,
-                other_ship,
-            };
-            for ship in [ships[0], ships[1], other_ship] {
-                universe.select(ship);
-            }
-            universe
-        }
-
-        /// The first ship is on its way to these positions within its sector.
-        fn with_waypoints<const N: usize>(waypoints: [Vec2; N]) -> Self {
-            let mut universe = Self::new();
-            for x in waypoints {
-                universe.add_waypoint(universe.ships[0], x);
-            }
-            universe.app.update();
-            universe
-        }
-
-        fn add_waypoint(&mut self, ship: Entity, position: Vec2) {
-            let task = move_to(sector_of(&self.app, ship), position);
-            enqueue(&mut self.app, ship, [task.into()]);
-        }
-
-        fn select(&mut self, ship: Entity) {
-            let mut ship = self.app.world_mut().entity_mut(ship);
-            ship.insert(EntityIsSelected {});
-        }
-
-        fn is_selected(&self, ship: Entity) -> bool {
-            self.app.world().get::<EntityIsSelected>(ship).is_some()
-        }
-
-        fn point_at(&mut self, sector: Hex, position: Vec2) {
-            let world = self.app.world();
-            let layout = world.resource::<MapLayout>();
-            let world_space = layout.hex_layout.hex_to_world_pos(sector) + position;
-            let sectors = world.resource::<SectorIdMap>();
-            let sector_space = calculate_sector_pos(world_space, layout, sectors);
-            self.app.insert_resource(MouseCursor {
-                screen_space: None,
-                world_space: Some(world_space),
-                sector_space,
-            });
-            self.app.update();
-        }
-
-        fn set_button(&mut self, button: MouseButton, state: ButtonState) {
-            self.app.world_mut().write_message(MouseButtonInput {
-                button,
-                state,
-                window: Entity::PLACEHOLDER,
-            });
-            self.app.update();
-        }
-
-        fn press(&mut self, button: MouseButton) {
-            self.set_button(button, ButtonState::Pressed);
-        }
-
-        /// It takes one more tick until the simulation knows about it.
-        fn release(&mut self, button: MouseButton) {
-            self.set_button(button, ButtonState::Released);
-        }
-
-        fn click(&mut self, button: MouseButton) {
-            self.press(button);
-            self.release(button);
-            self.app.update();
-        }
-
-        /// The waypoints inside the queue of the ship, relative to the center of the left sector.
-        fn waypoints(&self, ship: Entity) -> Vec<Vec2> {
-            let tasks = get::<TaskQueue>(&self.app, ship).kinds();
-            let positions = tasks.filter_map(|x| match x {
-                TaskKind::MoveToPosition { data } => Some(data.sector_position),
-                _ => None,
-            });
-            positions
-                .map(|x| self.center_of(x.sector.into()) + x.local_position)
-                .collect()
-        }
-
-        fn center_of(&self, sector: Entity) -> Vec2 {
-            get::<Sector>(&self.app, sector).world_pos
-        }
-
-        fn handles(&self) -> Vec<Vec2> {
-            let handles = self.app.world().resource::<WaypointHandles>();
-            handles.iter().map(|x| x.position).collect()
-        }
-
-        fn set_state(&mut self, state: impl FreelyMutableState) {
-            let mut next_state = self.app.world_mut().resource_mut::<NextState<_>>();
-            next_state.set(state);
-            self.app.update();
-        }
-
-        /// Everything the player has told the simulation since the last time somebody asked.
-        fn commands(&mut self) -> Vec<PlayerCommand> {
-            let world = self.app.world_mut();
-            let mut messages = world.resource_mut::<Messages<IssuedPlayerCommand>>();
-            messages.drain().map(|x| x.command).collect()
-        }
-    }
 
     const FIRST: Vec2 = Vec2::new(-300.0, 0.0);
     const SECOND: Vec2 = Vec2::new(-300.0, -200.0);
@@ -682,35 +490,20 @@ mod test {
     }
 
     #[test]
-    fn waypoints_are_removed_with_a_right_click() {
+    fn waypoints_can_be_removed() {
         let mut universe = Universe::with_waypoints([FIRST, SECOND]);
         let ship = universe.ships[0];
-        universe.point_at(LEFT_SECTOR, FIRST + NEARBY);
-        universe.press(RIGHT);
-        assert_eq!(vec![FIRST, SECOND], universe.handles());
-        universe.release(RIGHT);
+        universe.remove_waypoints(FIRST);
+        // Players see it right away, the ship gets to know about it with the next tick
         assert_eq!(vec![SECOND], universe.handles());
+        assert_eq!(vec![FIRST, SECOND], universe.waypoints(ship));
         universe.app.update();
-        // It also doesn't tell the ships to fly there, like it would everywhere else on the map.
+        assert_eq!(vec![SECOND], universe.handles());
         assert_eq!(vec![SECOND], universe.waypoints(ship));
-        assert!(universe.waypoints(universe.ships[1]).is_empty());
+        assert_eq!(1, universe.commands().len());
 
-        // There's nothing left at this position, so now it does
-        universe.click(RIGHT);
-        assert_eq!(vec![SECOND, FIRST + NEARBY], universe.waypoints(ship));
-    }
-
-    #[test]
-    fn waypoints_are_not_removed_if_the_mouse_is_somewhere_else_by_then() {
-        let mut universe = Universe::with_waypoints([FIRST, SECOND]);
-        for (from, to) in [(FIRST, SECOND), (FIRST, Vec2::ZERO)] {
-            universe.point_at(LEFT_SECTOR, from);
-            universe.press(RIGHT);
-            universe.point_at(LEFT_SECTOR, to);
-            universe.release(RIGHT);
-            assert!(universe.commands().is_empty());
-            assert_eq!(vec![FIRST, SECOND], universe.handles());
-        }
+        universe.app.update();
+        assert!(universe.commands().is_empty());
     }
 
     #[test]
@@ -727,6 +520,9 @@ mod test {
         universe.release(LEFT);
         assert!(universe.commands().is_empty());
         assert_eq!(vec![FIRST], universe.handles());
+        // That's all this click was meant for
+        let menu = universe.app.world().resource::<ContextMenu>();
+        assert!(menu.opened().is_none());
     }
 
     #[test]
@@ -744,8 +540,7 @@ mod test {
         universe.app.update();
         assert_eq!(vec![SECOND], universe.handles());
 
-        let mut ship = universe.app.world_mut().entity_mut(ship);
-        ship.remove::<EntityIsSelected>();
+        universe.deselect(ship);
         universe.app.update();
         assert!(universe.handles().is_empty());
     }
@@ -765,7 +560,8 @@ mod test {
         assert_eq!(vec![FIRST, Vec2::ZERO], universe.waypoints(ship));
         assert_eq!(vec![Vec2::ZERO], universe.waypoints(other_ship));
 
-        universe.click(RIGHT);
+        universe.remove_waypoints(Vec2::ZERO);
+        universe.app.update();
         assert_eq!(vec![FIRST], universe.waypoints(ship));
         assert!(universe.waypoints(other_ship).is_empty());
     }
@@ -795,8 +591,7 @@ mod test {
             position = next_position;
             assert_eq!(vec![position, SECOND], universe.handles());
         }
-        universe.point_at(LEFT_SECTOR, SECOND);
-        universe.click(RIGHT);
+        universe.remove_waypoints(SECOND);
         run_ticks(&mut universe.app, 5);
         assert_eq!(vec![position], universe.handles());
         assert_eq!(vec![FIRST, SECOND], universe.waypoints(ship));
