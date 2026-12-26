@@ -8,7 +8,7 @@ Friends build up a colony together. That's what gets built next. How all of them
 
 One player hosts the game, and the others join. That's possible at any time, even if the game has already been running for hours: They download the entire universe from the host, and everything stands still until they are done. Whoever loses their connection gets back in the same way.
 
-- Both can be done below the buttons for saving and loading, or with `--host` and `--join` when starting the game.
+- Both can be done in the game menu (Escape), or with `--host` and `--join` when starting the game.
 - Any game can be hosted, no matter whether it's a new one or comes from a save file.
 - Friends join with the IP address of the host. Over the internet, that only works if the host opens a port in their router (UDP 24550), or if everybody uses a VPN.
 - Everybody needs the same version of the game, and the same files in `assets/data`. If something is different, they are told right away, instead of ending up in another universe later on.
@@ -17,11 +17,12 @@ One player hosts the game, and the others join. That's possible at any time, eve
 ## Players
 ✅ **Implemented**
 
-Everybody sees a list of all players in the same place where they've joined the game:
+The game menu shows a list of all players:
 - Their **names**. Everyone types in what they'd like to be called before they host or join a game, and doesn't have to do that again the next time. If two of them have the same name, one of them gets a number.
 - Their **latency**, which is how long it takes until there's an answer from the host. That includes the time both computers need for their current frame.
-- Whether they are still joining, or too slow. That's who everyone else is **waiting** for.
-- Who has **paused** the game.
+- Whether they are still joining, or too slow.
+
+If the game stands still, everybody always sees the reason, even while the menu is closed: who has **paused** it, or who everyone is **waiting** for, because they are still loading the map or have to catch up.
 
 The host is able to **remove** somebody from the game, for example if nobody wants to wait for them anymore. They keep the universe as a paused game of their own, and aren't able to join again until the host lets them back in, or hosts a new game. Without accounts, they are recognized by their IP address. Friends who live together and share the same one can't join either during that time, but whoever is already playing isn't affected.
 

@@ -8,8 +8,10 @@ All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 - `station_planner`: Chooses the modules of new stations. `player_input` takes care of placing them.
 - `build_order`: The list of modules, and what they are good for. Used by the station planner, and to expand existing stations.
 - `sector_info`: The position of the mouse, and who owns that sector.
-- `save_menu`: Saving and loading. Only the host is able to load something in multiplayer.
-- `multiplayer_menu`: The lower half of the save menu. Hosts, joins and leaves a game, and shows a list of all players. The host is able to remove them in there. The name of the player is stored in `saves/player_name.txt`.
+- `game_menu`: Everything that isn't about the universe itself. Escape opens and closes it, unless there's an open `context_menu`. Also opens on its own if we've lost the connection to somebody else's game, as it's the place to find out why.
+- `save_menu`: The part of it for saving and loading. Only the host is able to load something in multiplayer.
+- `multiplayer_menu`: The part of it for playing with friends. Hosts, joins and leaves a game, and shows a list of all players. The host is able to remove them in there. The name of the player is stored in `saves/player_name.txt`.
+- `notices`: What players have to know about even if the menu is closed. That's mostly why the game stands still, for example because of somebody who's still joining, and whether their game has been saved.
 - `performance`: How many frames are drawn and how many ticks are simulated per second, and how long they take. F1 shows or hides it.
 - `loading_screen`: Fills the entire window until the universe has been loaded. Shows our progress and some lore, new texts can be added at the top of that file. Its background moves with the mouse. Use `cargo run -- --slow-loading` to have enough time to look at it.
 - `icons`: Turns the images from `graphics` into something egui understands.

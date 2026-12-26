@@ -11,12 +11,12 @@ Right now things are still very Work-in-Progressy. I'll be more open to contribu
 `cargo run` starts a small test universe. Its size can be configured, `cargo run -- --help` lists all available settings.
 Use `cargo run --release -- --stress-test` to see how well your machine copes with 200.000 trade ships.
 
-Press F5 to save, and F9 to load. There's only a single save file for now, which is located at `saves/quicksave.ron`.
+Escape opens the game menu. Press F5 to save, and F9 to load. There's only a single save file for now, which is located at `saves/quicksave.ron`.
 Save files only work with the version of the game that created them.
 
 Right click on the map to choose what the selected ships should do there. Hold the Ctrl key to do that before everything else. The small hexagons along their way can be dragged around, or removed through the same menu.
 
-To play with friends, open "Multiplayer" below the buttons for saving and loading, and enter your name. One of you hosts the game, everyone else joins with the IP address of the host. `cargo run -- --host` and `cargo run -- --join <address>` do the same thing right away, and `--name <name>` is what the others call you. Over the internet, the host has to open the UDP port 24550, or all of you use a VPN. Everyone needs the same version of the game.
+To play with friends, open the game menu and enter your name. One of you hosts the game, everyone else joins with the IP address of the host. `cargo run -- --host` and `cargo run -- --join <address>` do the same thing right away, and `--name <name>` is what the others call you. Over the internet, the host has to open the UDP port 24550, or all of you use a VPN. Everyone needs the same version of the game.
 
 F1 shows or hides the frame rate and the speed of the simulation.
 

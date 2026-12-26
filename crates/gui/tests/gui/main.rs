@@ -65,6 +65,7 @@ use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::station_builder::IndividualStationBuilder;
 
 mod context_menu;
+mod game_menu;
 mod multiplayer_menu;
 mod ship_templates;
 
@@ -355,6 +356,11 @@ fn change_key(app: &mut App, key_code: KeyCode, logical_key: Key, state: ButtonS
     run_ticks(app, 2);
 }
 
+fn toggle_game_menu(app: &mut App) {
+    press_key(app, KeyCode::Escape, Key::Escape);
+    run_ticks(app, 3);
+}
+
 /// Returns everything the player wanted to do since the last time this was called.
 fn take_commands(app: &mut App) -> Vec<PlayerCommand> {
     let commands = take_sent::<IssuedPlayerCommand>(app).into_iter();
@@ -365,9 +371,7 @@ fn take_commands(app: &mut App) -> Vec<PlayerCommand> {
 fn nothing_is_displayed_without_a_reason() {
     let mut app = create_app();
     run_ticks(&mut app, 5);
-    let performance = [FRAME_RATE, "Sim: ..."].as_slice();
-    let save_menu = &["Save (F5)", "Load (F9)", "Multiplayer"];
-    assert_eq!([performance, save_menu].concat(), visible_text(&app));
+    assert_eq!([FRAME_RATE, "Sim: ..."], *visible_text(&app));
 }
 
 #[test]
@@ -409,7 +413,7 @@ fn frame_rate_is_updated_while_the_game_is_paused() {
 #[test]
 fn performance_does_not_block_the_mouse() {
     let mut app = create_app();
-    run_ticks(&mut app, 5);
+    select(&mut app, "Our Station");
     let mut is_mouse_over_ui = |text: &str| {
         let position = find_text(&app, text).center();
         send_event(&mut app, egui::Event::PointerMoved(position));
@@ -417,7 +421,7 @@ fn performance_does_not_block_the_mouse() {
         let state = app.world().resource::<State<MouseCursorOverUiState>>();
         state.get() == &MouseCursorOverUiState::OverUI
     };
-    assert!(is_mouse_over_ui("Save (F5)"));
+    assert!(is_mouse_over_ui("In sector [0,0]"));
     assert!(!is_mouse_over_ui(FRAME_RATE));
 }
 
@@ -435,6 +439,7 @@ fn performance_can_be_hidden() {
 fn loading_screen_is_visible_until_everything_is_loaded() {
     let mut app = create_app();
     let data = create_snapshot(app.world_mut());
+    toggle_game_menu(&mut app);
     // Loads a single thing per frame
     app.insert_resource(LoadingBudget(Duration::ZERO));
     load_universe(app.world_mut(), data);
@@ -455,8 +460,9 @@ fn loading_screen_is_visible_until_everything_is_loaded() {
     // A sector, two stations and two ships
     assert_eq!(vec![0, 20, 40, 60, 80, 100], progress);
 
+    // It's time to play, so there's no reason to open the menu again
     assert!(!is_visible(&app, "Rusty Space"));
-    assert!(is_visible(&app, "Save (F5)"));
+    assert!(!is_visible(&app, "Save (F5)"));
 }
 
 #[test]

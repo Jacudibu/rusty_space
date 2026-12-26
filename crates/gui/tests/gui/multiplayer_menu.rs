@@ -1,4 +1,6 @@
-use crate::{click, create_app, is_visible, press_key, send_event, take_sent, visible_text};
+use crate::{
+    click, create_app, is_visible, press_key, send_event, take_sent, toggle_game_menu, visible_text,
+};
 use bevy::input::keyboard::Key;
 use bevy::prelude::{App, KeyCode};
 use bevy_egui::egui;
@@ -13,16 +15,22 @@ use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use test_utils::helpers::run_ticks;
 
+/// Opens the menu if it's still closed.
 fn set_status(app: &mut App, status: MultiplayerStatus) {
     app.insert_resource(status);
     run_ticks(app, 5);
+    if !is_visible(app, "Multiplayer") {
+        toggle_game_menu(app);
+    }
 }
 
-/// All text below the buttons for saving and loading.
+/// The lower part of the menu, without the notices above it.
 fn menu(app: &App) -> Vec<&str> {
     let text = visible_text(app);
-    let start = text.iter().position(|x| *x == "Load (F9)").unwrap();
-    text[start + 1..].to_vec()
+    let start = text.iter().position(|x| *x == "Multiplayer").unwrap();
+    let is_notice = |x: &str| x.starts_with("Waiting for");
+    let menu = text[start + 1..].iter().copied();
+    menu.filter(|x| !is_notice(x)).collect()
 }
 
 const ANNA: PlayerId = 1;
@@ -82,8 +90,7 @@ fn set_name_path(app: &mut App, test: &str) -> PathBuf {
 fn games_can_be_hosted_and_joined() {
     let mut app = create_app();
     let path = set_name_path(&mut app, "host_and_join");
-    run_ticks(&mut app, 5);
-    click(&mut app, "Multiplayer");
+    toggle_game_menu(&mut app);
 
     for button in ["Host this game", "Join"] {
         click_and_expect(&mut app, button, &[]);
@@ -124,7 +131,7 @@ fn the_name_is_remembered(#[case] name: &str, #[case] expected: &str) {
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 
     assert_eq!(&PlayerName(expected.into()), app.world().resource());
-    click(&mut app, "Multiplayer");
+    toggle_game_menu(&mut app);
     assert!(is_visible(&app, expected));
 }
 
@@ -168,24 +175,13 @@ fn click_and_expect(app: &mut App, button: &str, expected: &[MultiplayerCommand]
 )]
 #[case::somebody_joins(
     playing(PlayerState::Joins),
-    &["Cleo", "Host", "Anna (you)", "42 ms", "Ben", "Joining", "Waiting for Ben...", "Leave"]
+    &["Cleo", "Host", "Anna (you)", "42 ms", "Ben", "Joining", "Leave"]
 )]
 #[case::somebody_is_too_slow(
     playing(PlayerState::FallsBehind),
     &[
-        "Cleo", "Host", "Anna (you)", "42 ms", "Ben", "150 ms, too slow",
-        "Waiting for Ben...", "Leave"
+        "Cleo", "Host", "Anna (you)", "42 ms", "Ben", "150 ms, too slow", "Leave"
     ]
-)]
-#[case::paused(
-    MultiplayerStatus::Playing {
-        players: Players {
-            joined: Vec::new(),
-            paused_by: Some("Ben".into()),
-            ..players(None, PlayerState::Plays)
-        }
-    },
-    &["Cleo (you)", "Host", "Paused by Ben", "Leave"]
 )]
 fn players_see_what_is_going_on(#[case] status: MultiplayerStatus, #[case] expected: &[&str]) {
     let mut app = create_app();
@@ -224,14 +220,6 @@ fn the_host_decides_who_is_allowed_to_play() {
         menu[start..start + 5]
     );
     click_and_expect(&mut app, "Let back in", &[MultiplayerCommand::LetBackIn(3)]);
-}
-
-#[test]
-fn problems_are_displayed_right_away() {
-    let mut app = create_app();
-    let problem = "The host has left the game.";
-    set_status(&mut app, MultiplayerStatus::Offline(Some(problem.into())));
-    assert_eq!(["Multiplayer", problem], *menu(&app));
 }
 
 /// Clients would end up in another universe than everyone else.

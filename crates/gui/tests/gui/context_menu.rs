@@ -580,6 +580,7 @@ fn the_menu_can_be_closed(#[case] close: fn(&mut App)) {
         close(&mut app);
         assert!(!is_open(&app));
         assert!(!is_visible(&app, "Move There"));
+        assert!(!is_visible(&app, "Continue (Esc)"));
     }
     assert!(take_commands(&mut app).is_empty());
 }
