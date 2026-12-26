@@ -66,7 +66,7 @@ Every crate has a README. Read it before you change something in there.
 ## Commands and events
 
 - `...Command`: somebody wants something. `...Event`: something has happened. This is about the meaning, not about the mechanism in Bevy.
-- Input and UI only change the universe with `PlayerCommandWriter`. In multiplayer, it sends them to the host first, so it takes a couple of ticks until something happens. A new action is a new variant of `PlayerCommand`. `execution.rs` checks who owns the target and whether everything inside the command exists, and both checks need a test. A command from another player must never be able to cause a panic.
+- Input and UI only change the universe with `PlayerCommandWriter`. In multiplayer, it sends them to the host first, so it takes a couple of ticks until something happens. The UI uses `PendingCommands` to look as if it already had. A new action is a new variant of `PlayerCommand`. `execution.rs` checks who owns the target and whether everything inside the command exists, and both checks need a test. A command from another player must never be able to cause a panic.
 - Commands are executed in the order in which they were sent.
 
 ## Economy

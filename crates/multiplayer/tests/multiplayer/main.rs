@@ -11,6 +11,7 @@ use bevy_renet::renet::DefaultChannel;
 use bevy_renet::{RenetClient, RenetServer};
 use common::commands::TaskInsertionMode;
 use common::components::LocalPlayerFaction;
+use common::components::task_queue::TaskQueue;
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
@@ -29,7 +30,7 @@ use persistence::data::{
     AsteroidSaveData, AutoMineStateSaveData, ShipBehaviorSaveData, UniverseSaveData,
 };
 use persistence::save_file;
-use player_commands::{PlayerCommand, RequestedTask};
+use player_commands::{PlayerCommand, RequestedTask, SentCommand};
 use rstest::rstest;
 use save_games::{create_snapshot, load_universe};
 use test_utils::helpers::*;
@@ -148,7 +149,7 @@ fn ship(app: &mut App, name: &str) -> PersistentShipId {
     get::<common::components::Ship>(app, entity).id()
 }
 
-fn move_to_position(player: &mut Player, name: &str, position: Vec2) {
+fn move_to_position(player: &mut Player, name: &str, position: Vec2) -> SentCommand {
     let ship = ship(&mut player.app, name);
     player.send(PlayerCommand::GiveTask {
         ships: vec![ship],
@@ -156,7 +157,7 @@ fn move_to_position(player: &mut Player, name: &str, position: Vec2) {
             position: left(position.x, position.y),
         },
         insertion_mode: TaskInsertionMode::Prepend,
-    });
+    })
 }
 
 fn assert_has_moved_to(player: &mut Player, name: &str, position: Vec2) {
@@ -268,6 +269,47 @@ fn players_do_not_wait_too_long_for_their_commands(#[case] latency: u64, #[case]
         network.run(max_delay);
         assert!(!is_idle(&network.client(FIRST).app, trader), "{name}");
     }
+}
+
+/// The UI shows what something is going to look like for as long as that's the case.
+#[rstest]
+#[case::host(None)]
+#[case::client(Some(FIRST))]
+fn commands_are_pending_until_they_are_executed(#[case] client: Option<u64>) {
+    let quality = Quality {
+        latency: 150,
+        jitter: 50,
+        lost_packets: 5,
+    };
+    let mut network = create_network(quality, &[FIRST, SECOND]);
+    let target = Vec2::new(0.0, 250.0);
+    let mut sent = Vec::new();
+    for i in 0..6 {
+        // Those of somebody else don't count
+        move_to_position(network.client(SECOND), &format!("Trader {}", i + 3), target);
+        let player = match client {
+            Some(id) => network.client(id),
+            None => &mut network.host,
+        };
+        if i < 3 {
+            let name = format!("Trader {i}");
+            let command = move_to_position(player, &name, target);
+            assert!(player.is_pending(command));
+            sent.push((find_by_name(&mut player.app, &name), command));
+        }
+
+        for _ in 0..250 {
+            network.run(1);
+            let player = client.map_or(&network.host, |id| &network.clients[&id]);
+            for (ship, command) in &sent {
+                let queue = get::<TaskQueue>(&player.app, *ship);
+                let has_task = queue.iter().next().is_some();
+                assert_eq!(!has_task, player.is_pending(*command));
+            }
+        }
+    }
+    let player = client.map_or(&network.host, |id| &network.clients[&id]);
+    assert!(sent.iter().all(|(_, command)| !player.is_pending(*command)));
 }
 
 #[test]

@@ -13,7 +13,9 @@ use multiplayer::{
     Client, GameVersion, Host, MultiplayerPlugin, MultiplayerStatus, OutOfSyncDirectory, Players,
 };
 use persistence::data::UniverseSaveData;
-use player_commands::{PlayerCommand, PlayerCommandWriter, PlayerCommandsPlugin};
+use player_commands::{
+    PendingCommands, PlayerCommand, PlayerCommandWriter, PlayerCommandsPlugin, SentCommand,
+};
 use rand::rngs::ChaCha8Rng;
 use rand::{RngExt, SeedableRng};
 use save_games::create_snapshot;
@@ -149,11 +151,16 @@ impl Player {
     }
 
     /// Same as clicking on a button.
-    pub fn send(&mut self, command: PlayerCommand) {
+    pub fn send(&mut self, command: PlayerCommand) -> SentCommand {
         let world = self.app.world_mut();
         world
             .run_system_once(move |mut writer: PlayerCommandWriter| writer.send(command.clone()))
-            .unwrap();
+            .unwrap()
+    }
+
+    pub fn is_pending(&self, command: SentCommand) -> bool {
+        let pending = self.app.world().resource::<PendingCommands>();
+        pending.contains(command)
     }
 
     pub fn loaded_universes(&self) -> usize {

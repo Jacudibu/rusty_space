@@ -36,7 +36,7 @@ With perfectly deterministic lockstep, this is enough. In the tests, everyone en
 There's always some time in between a click and the moment in which everyone knows about it. Instead of agreeing on a tick in the future, the host is simply ahead of everyone else: It executes a command in its next tick, and that one is still in the future for all clients.
 
 - The host doesn't notice any delay at all, and never has to wait for somebody's connection.
-- Clients have to wait for their command to get to the host and back, and up to two ticks on top of that. Within the same continent, that's usually about 0.2 seconds, and 0.5 with somebody on the other side of the world. That's fine, since ships need a lot longer than that to get anywhere.
+- Clients have to wait for their command to get to the host and back, and up to two ticks on top of that. Within the same continent, that's usually about 0.2 seconds, and 0.5 with somebody on the other side of the world. That's fine, since ships need a lot longer than that to get anywhere. Queues, lists and waypoints change right away on their screen, even though the simulation doesn't know about it yet.
 - Lost packets are sent again, so they only make it a bit slower.
 
 ### Player Commands

@@ -45,7 +45,9 @@ use gui::GuiPlugin;
 use multiplayer::{MultiplayerCommand, MultiplayerStatus};
 use navigation::DistancesPlugin;
 use persistence::data::{CelestialKindSaveData, InventorySaveData, ShipBehaviorSaveData};
-use player_commands::{IssuedPlayerCommand, PlayerCommand};
+use player_commands::{
+    CommandOutbox, CommandQueuePlugin, IssuedPlayerCommand, PendingCommands, PlayerCommand,
+};
 use player_input::{
     ConstructionMode, EntityIsSelected, MainCamera, MouseCursor, MouseSectorPosition,
     PlannedStation, PlayerInputPlugin,
@@ -164,7 +166,7 @@ fn create_app_with(
             app.add_plugins((GraphicsPlugin, PlayerInputPlugin, GuiPlugin));
             app.add_plugins(DistancesPlugin);
             app.insert_resource(Time::<Fixed>::from_hz(constants::TICKS_PER_SECOND));
-            app.add_message::<IssuedPlayerCommand>();
+            app.add_plugins(CommandQueuePlugin);
             // Nobody executes these in here
             app.add_message::<MultiplayerCommand>();
             app.insert_resource(MultiplayerStatus::Offline(None));
@@ -993,6 +995,34 @@ fn ships_can_be_ordered_during_a_break() {
     set_paused(&mut app, false);
     run_ticks(&mut app, 5);
     assert_text_below(&app, "Queue", &[transporter, &["Order Ships"]].concat());
+}
+
+/// In multiplayer, commands have to get to the host and back before they are executed.
+#[test]
+fn changes_are_visible_until_the_host_has_answered() {
+    let mut app = create_app_with_shipyards(&[(TRANSPORTER, 1)]);
+    app.init_resource::<CommandOutbox>();
+    let station = select(&mut app, "Our Station");
+    let ordered_ships = |app: &App| find_all(app, "1 x Builder").len();
+    click(&mut app, "Order");
+    click(&mut app, "Order");
+    run_ticks(&mut app, 20);
+    assert_eq!(2, ordered_ships(&app));
+
+    // Nothing executes these commands in here, so the actual queue doesn't contain any of them
+    for expected in [1, 0] {
+        let mut pending = app.world_mut().resource_mut::<PendingCommands>();
+        pending.mark_as_executed(1);
+        run_ticks(&mut app, 5);
+        assert_eq!(expected, ordered_ships(&app));
+    }
+    deselect(&mut app, station);
+
+    select(&mut app, "Our Ship");
+    click(&mut app, "Hold Position");
+    click(&mut app, "Trade");
+    run_ticks(&mut app, 20);
+    assert!(is_visible(&app, "Trade"));
 }
 
 #[test]

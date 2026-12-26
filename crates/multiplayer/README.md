@@ -20,7 +20,7 @@ Only `connection` knows how packets get to another computer, and uses UDP for th
 1. `PlayerCommandWriter` puts it into the `CommandOutbox` if we are a client, and we send it to the host. The host executes its own commands during its next tick, just like in single-player.
 2. The host adds the faction of whoever sent it, so nobody is able to do something in the name of someone else.
 3. At the start of the next tick, the host sends all of its commands to everyone, and executes them.
-4. Clients execute them in the same tick and in the same order.
+4. Clients execute them in the same tick and in the same order. The host also tells them how many of these are their own ones, so that the UI knows which ones are still [pending](../player_commands/README.md#until-it-happens).
 
 Pausing works in the same way, but it happens in between two ticks. That's why it has its own message.
 

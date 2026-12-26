@@ -33,7 +33,7 @@ use common::types::ship_role::CurrentShipRole;
 use common::types::spectral_class::SpectralClass;
 use economy::{BuyOrders, Inventory, SellOrders};
 use game_data::{ConstructableModules, GameData};
-use player_commands::{ModuleRequirements, PlayerCommand, PlayerCommandWriter};
+use player_commands::{ModuleRequirements, PendingCommands, PlayerCommand, PlayerCommandWriter};
 use player_input::EntityIsSelected;
 use ship_ai::AvailableRoles;
 
@@ -71,6 +71,7 @@ pub struct DetailsContext<'w, 's> {
     pub ship_templates: ShipTemplates<'w>,
     pub simulation_time: Res<'w, SimulationTime>,
     pub next_ids: Res<'w, NextPersistentIds>,
+    pub pending_commands: Res<'w, PendingCommands>,
     pub icons: Res<'w, UiIcons>,
     pub constructable_modules: ConstructableModules<'w>,
     pub stock_planner: StockPlanner<'w>,

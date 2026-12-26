@@ -43,7 +43,7 @@ use game_data::{
 use graphics::{GraphicsPlugin, PlanetMaterial, SpriteHandles, StarMaterial, z_layers};
 use hexx::Hex;
 use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
-use player_commands::IssuedPlayerCommand;
+use player_commands::CommandQueuePlugin;
 use player_input::{
     ConstructionMode, EntityIsSelected, MouseCursor, MouseSectorPosition, PlayerInputPlugin,
 };
@@ -93,7 +93,7 @@ fn create_test_app() -> (TestApp, PersistentFactionId) {
 
             app.add_plugins((InputPlugin, PlayerInputPlugin));
             app.insert_state(MouseCursorOverUiState::NotOverUI);
-            app.add_message::<IssuedPlayerCommand>();
+            app.add_plugins(CommandQueuePlugin);
             app.insert_resource(LocalPlayerFaction { faction_id });
         });
     (app, faction_id)

@@ -247,7 +247,7 @@ mod test {
     use game_data::{ConstructableModuleId, SOLAR_PANELS_MODULE_ID};
     use hexx::Hex;
     use persistence::data::CelestialKindSaveData;
-    use player_commands::IssuedPlayerCommand;
+    use player_commands::{CommandQueuePlugin, IssuedPlayerCommand};
     use rstest::rstest;
     use test_utils::helpers::*;
     use test_utils::test_app::TestApp;
@@ -265,7 +265,7 @@ mod test {
         let faction_id = PersistentFactionId::next();
         let mut app = TestApp::default().with_setup(move |app| {
             app.add_plugins((CaughtClicksPlugin, ConstructionSitePlacementPlugin));
-            app.add_message::<IssuedPlayerCommand>();
+            app.add_plugins(CommandQueuePlugin);
             app.insert_resource(LocalPlayerFaction { faction_id });
             app.init_resource::<ButtonInput<MouseButton>>();
             app.init_resource::<ButtonInput<KeyCode>>();

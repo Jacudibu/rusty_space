@@ -13,7 +13,6 @@ use bevy::prelude::{
 };
 use common::components::task_kind::TaskKind;
 use common::components::{Sector, Ship};
-use common::simulation_time::SimulationTime;
 use common::states::{ApplicationState, MouseCursorOverUiState};
 use common::types::entity_id_map::SectorIdMap;
 use common::types::local_hex_position::LocalHexPosition;
@@ -21,7 +20,7 @@ use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
 use common::types::sector_position::SectorPosition;
 use common::types::task_id::TaskId;
-use player_commands::{PlayerCommand, PlayerCommandWriter, Waypoint};
+use player_commands::{PlayerCommand, PlayerCommandWriter, SentCommand, Waypoint};
 use ship_ai::{PlannedTask, WaypointChange, WaypointPlanner};
 
 /// How many pixels the mouse may be away from the center of a handle, no matter how far we have zoomed out.
@@ -81,10 +80,9 @@ struct DraggedHandle {
     target: Option<MouseSectorPosition>,
 }
 
-/// The simulation executes commands at the start of the next tick, which won't be anytime soon if the game is paused.
-/// Until then, everything should look as if this has already happened.
+/// Until the command has been executed, everything should look as if this has already happened.
 struct SentChange {
-    tick: u32,
+    command: SentCommand,
     waypoints: HashSet<Waypoint>,
     change: WaypointChange,
 }
@@ -256,21 +254,21 @@ fn update_waypoint_handles(
     input: Input,
     mut caught_clicks: ResMut<CaughtClicks>,
     planner: RoutePlanner,
-    simulation_time: Res<SimulationTime>,
     mut state: ResMut<WaypointHandles>,
     mut commands: PlayerCommandWriter,
 ) {
     let state = state.as_mut();
-    let tick = simulation_time.tick();
-    state.sent_changes.retain(|x| x.tick == tick);
+    state
+        .sent_changes
+        .retain(|x| commands.is_pending(x.command));
 
     let removed_waypoints = std::mem::take(&mut state.about_to_be_removed);
     if !removed_waypoints.is_empty() {
-        commands.send(PlayerCommand::RemoveWaypoints {
+        let command = commands.send(PlayerCommand::RemoveWaypoints {
             waypoints: removed_waypoints.iter().copied().collect(),
         });
         state.sent_changes.push(SentChange {
-            tick,
+            command,
             waypoints: removed_waypoints,
             change: WaypointChange::Remove,
         });
@@ -342,7 +340,7 @@ fn update_waypoint_handles(
         } else if !input.buttons.just_released(MouseButton::Left) {
             state.dragged = Some(dragged);
         } else if let Some(target) = dragged.target {
-            commands.send(PlayerCommand::MoveWaypoints {
+            let command = commands.send(PlayerCommand::MoveWaypoints {
                 waypoints: dragged.waypoints.iter().copied().collect(),
                 position: LocalHexPosition::new(
                     target.coordinates,
@@ -350,7 +348,7 @@ fn update_waypoint_handles(
                 ),
             });
             state.sent_changes.push(SentChange {
-                tick,
+                command,
                 waypoints: dragged.waypoints,
                 change: WaypointChange::MoveTo(target.sector_position),
             });

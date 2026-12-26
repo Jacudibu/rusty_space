@@ -12,7 +12,7 @@ Everything through which the player interacts with the game world using mouse an
 
 Whoever reacts to clicks belongs into one of the `ClickSystems`. Whatever is in front of everything else comes first: windows, the context menu, waypoints, and finally everything else on the map. Check `CaughtClicks` before you react to a click, and catch it if nobody else should.
 
-The simulation executes commands at the start of the next tick, and there are no ticks whilst the game is paused. That's why the handles remember which changes are still on their way.
+It takes a while until a command is executed if the game is paused, or if it has to get to the host and back first. That's why the handles remember which changes are still [on their way](../player_commands/README.md#until-it-happens).
 
 None of this changes the simulation directly, that's only possible through the commands inside `player_commands`.
 

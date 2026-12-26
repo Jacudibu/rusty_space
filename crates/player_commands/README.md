@@ -16,6 +16,9 @@ New stations can only be placed in sectors of the same faction. `ConstructionSit
 
 There are no ticks whilst the game is paused, so commands have to wait until it continues. `SetPaused` is the only exception.
 
+#### Until it happens
+In multiplayer, it takes a couple of ticks until a command has been to the host and back, and it takes even longer if the game is paused. Nobody expects that from a list or a dropdown menu, so the UI should look as if it has already happened. `PlayerCommandWriter::send` returns a `SentCommand`, and `PendingCommands` knows for how long it hasn't been executed yet. That's how long the UI should display what's going to change, on top of what's really there.
+
 #### What to offer
 `PossibleOrders` tells which ships would do something before anyone sends the command, and which goods they could load or unload at a station. It uses the same rules, so the UI doesn't need any of its own.
 
