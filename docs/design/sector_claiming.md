@@ -16,7 +16,7 @@ Every sector has a generator. Nobody has to build them: They're remnants of an a
 To take a sector away from somebody else, just keep blowing up its supplies for long enough. With a large fleet, even a small fish is able to do that. Sectors without a star are the easiest targets: They can't make any [energy cells](items_and_progression.md#t1-pure-scrap) on their own, so they always depend on deliveries.
 
 💡 **Ideas**
-- Later on, generators become more resource hungry. Some of them could need more than others, have to be repaired first, or want something a lot stranger than energy cells. Bigger modules could also make them need more. A single kind is enough for a start.
+- Later on, generators become more resource hungry. Some of them could need more than others, or other goods on top of their energy cells. They could also have to be repaired first, or want something a lot stranger. Bigger modules could make them need more as well. A single kind is enough for a start.
 - [Planets](raw_resources/terrestrial_planets.md#colonies) could be an exception, so that players can build something on them without a generator.
 - Once there's combat, stations could blow up if nobody powers their generator for too long. That turns every siege into a race.
 - Factions can build things around their generators, such as storage for a longer siege, or something that makes them need less.

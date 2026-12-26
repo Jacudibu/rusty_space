@@ -31,5 +31,5 @@ Keeping gates open could cost something as well. But [nobody can close them agai
 🛠️ **Planned:** Generators start with energy cells, which are made out of [sunlight](items_and_progression.md#t1-pure-scrap).
 
 💡 **Ideas**
-- Sunlight doesn't cost anything, so miners and refineries run out of work once everything has been built. That's going to change with more resource hungry generators, or with bigger modules that make them need more.
+- Sunlight doesn't cost anything, so miners and refineries run out of work once everything has been built. That's going to change later on, with [generators](sector_claiming.md#generators) that need other goods as well, or with bigger modules that make them more resource hungry.
 - If everything else needs different goods, each of them keeps another part of the economy busy. For example food for workers, and spare parts for maintenance.
