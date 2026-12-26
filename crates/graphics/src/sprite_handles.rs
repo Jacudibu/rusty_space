@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 #[derive(Resource)]
 pub struct SpriteHandles {
     pub gate: SelectableSprite,
+    pub generator: SelectableSprite,
     pub planet: SelectableSprite,
     pub star: SelectableSprite,
     pub station: SelectableSprite,
@@ -190,6 +191,7 @@ impl SpriteHandles {
 
         Self {
             gate: selectable(loader, "sprites/gate.svg"),
+            generator: selectable(loader, "sprites/generator.svg"),
             planet: selectable(loader, "sprites/planet.svg"),
             star: selectable(loader, "sprites/star.svg"),
             station: selectable(loader, "sprites/station.svg"),
@@ -234,6 +236,7 @@ impl SpriteHandles {
         match entity {
             SelectableEntity::Asteroid(id) => &self.asteroids[id],
             SelectableEntity::Gate => &self.gate,
+            SelectableEntity::Generator => &self.generator,
             SelectableEntity::Celestial => &self.planet,
             SelectableEntity::Ship(id) => {
                 // TODO: These sprites should be customizable per config by the user to some degree

@@ -6,7 +6,9 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Or, Query, With};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::components::task_queue::TaskQueue;
-use common::components::{ConstructionSite, DockingBay, InSector, Station};
+use common::components::{
+    ConstructionSite, DockingBay, Generator, InSector, Owner, Sector, Station,
+};
 use common::constants::BevyResult;
 use common::types::entity_wrappers::TypedEntity;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
@@ -30,15 +32,42 @@ pub(crate) struct Broker<'w, 's> {
             Entity,
             Option<&'static Station>,
             Option<&'static ConstructionSite>,
+            Option<&'static InSector<Generator>>,
         ),
         (
-            Or<(With<InSector<Station>>, With<InSector<ConstructionSite>>)>,
+            Or<(
+                With<InSector<Station>>,
+                With<InSector<ConstructionSite>>,
+                With<InSector<Generator>>,
+            )>,
             With<DockingBay>,
             Or<(With<BuyOrders>, With<SellOrders>)>,
         ),
     >,
+    suppliers: GeneratorSuppliers<'w, 's>,
+    sectors: Query<'w, 's, &'static Sector>,
     task_creator: TaskCreator<'w, 's>,
     pub distances: Distances<'w, 's>,
+}
+
+/// Knows whose traders deliver something to which generators.
+#[derive(SystemParam)]
+struct GeneratorSuppliers<'w, 's> {
+    generators: Query<'w, 's, &'static Generator>,
+    owners: Query<'w, 's, &'static Owner>,
+}
+
+impl GeneratorSuppliers<'_, '_> {
+    /// Whoever delivers energy cells to a dormant generator claims its sector, and running ones keep the stations of their
+    /// owner alive. So that's only a good idea if the player wants it.
+    fn may_sell_to(&self, ship: Entity, buyer: Entity) -> bool {
+        let Ok(generator) = self.generators.get(buyer) else {
+            return true;
+        };
+        self.owners
+            .get(ship)
+            .is_ok_and(|x| generator.suppliers.contains(&x.faction_id))
+    }
 }
 
 impl Broker<'_, '_> {
@@ -53,12 +82,20 @@ impl Broker<'_, '_> {
         let mut traders: Vec<_> = self
             .traders
             .iter()
-            .map(|(entity, station, site)| (station.map(|x| x.id()), site.map(|x| x.id), entity))
+            .map(|(entity, station, site, generator)| {
+                let sector = generator.and_then(|x| self.sectors.get(x.sector().into()).ok());
+                let id = (
+                    station.map(|x| x.id()),
+                    site.map(|x| x.id),
+                    sector.map(|x| (x.coordinate.x, x.coordinate.y)),
+                );
+                (id, entity)
+            })
             .collect();
         traders.sort_unstable();
 
         let mut market = Market::default();
-        for (_, _, entity) in traders {
+        for (_, entity) in traders {
             self.update_market(&mut market, entity);
         }
         market
@@ -77,6 +114,7 @@ impl Broker<'_, '_> {
             position,
             inventory,
             &inventories.item_manifest,
+            |buyer| self.suppliers.may_sell_to(ship, buyer),
             |from, to| self.distances.between(from, to),
         ) else {
             return;
@@ -105,9 +143,13 @@ impl Broker<'_, '_> {
         ) else {
             return false;
         };
-        let Some(sale) = market.find_best_sale(ship, position, inventory, |from, to| {
-            self.distances.between(from, to)
-        }) else {
+        let Some(sale) = market.find_best_sale(
+            ship,
+            position,
+            inventory,
+            |buyer| self.suppliers.may_sell_to(ship, buyer),
+            |from, to| self.distances.between(from, to),
+        ) else {
             return false;
         };
 

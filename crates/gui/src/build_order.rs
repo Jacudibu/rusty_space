@@ -6,12 +6,13 @@ use common::components::shipyard::Shipyard;
 use common::stock_planner::StockPlanner;
 use common::types::queued_module::QueuedModule;
 use economy::StockUsage;
-use game_data::ConstructableModules;
+use game_data::{ConstructableModuleId, ConstructableModules};
 use std::ops::Not;
 
 pub const WARNING_COLOR: Color32 = Color32::ORANGE;
 
 /// Lists all the modules which are going to be built, and those which could be added.
+/// Some modules can't be built everywhere, `is_available` decides which ones are possible.
 ///
 /// # Returns
 /// The change requested by the user, if there is any.
@@ -19,6 +20,7 @@ pub const WARNING_COLOR: Color32 = Color32::ORANGE;
 pub fn draw_build_order_editor(
     ui: &mut Ui,
     modules: &ConstructableModules,
+    is_available: impl Fn(&ConstructableModuleId) -> bool,
     build_order: &[QueuedModule],
     modules_in_progress: usize,
 ) -> Option<BuildOrderChange> {
@@ -50,7 +52,12 @@ pub fn draw_build_order_editor(
 
     ui.strong("Available Modules");
     for (id, name) in modules.all() {
-        if ui.small_button(format!("+ {name}")).clicked() {
+        let button = egui::Button::new(format!("+ {name}")).small();
+        let button = ui.add_enabled(is_available(&id), button);
+        if button
+            .on_disabled_hover_text("Only works in sectors with a star")
+            .clicked()
+        {
             result = Some(BuildOrderChange::Add(id));
         }
     }

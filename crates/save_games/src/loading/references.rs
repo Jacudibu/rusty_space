@@ -13,6 +13,7 @@ use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::{QueuedTask, TaskQueue};
 use common::components::{ConstructionSite, DockingBay, InSector, IsDocked, Ship};
+use common::energy_demand::EnergyDemand;
 use common::session_data::ShipConfigurationManifest;
 use common::types::entity_id_map::AllEntityIdMaps;
 use common::types::entity_wrappers::ShipEntity;
@@ -21,7 +22,8 @@ use common::types::persistent_entity_id::{
 };
 use common::types::ship_tasks::*;
 use economy::{BuyOrders, Inventory, SellOrders, TradeIntent, TradeOrder};
-use game_data::ItemManifest;
+use game_data::{ENERGY_CELL_ITEM_ID, ItemManifest};
+use hexx::Hex;
 use persistence::data::{
     DockingBaySaveData, InteractionQueueSaveData, InventorySaveData, QueuedTaskSaveData,
     SerializedBuyOrder, SerializedSellOrder,
@@ -32,6 +34,8 @@ use persistence::data::{
 pub(crate) struct PendingReferences {
     pub ships: Vec<PendingShip>,
     pub inventories: Vec<(PersistentEntityId, InventorySaveData)>,
+    /// How many energy cells there are. If there's nothing specified, they are full.
+    pub generators: Vec<(Hex, Option<u32>)>,
     pub docking_bays: Vec<(PersistentEntityId, DockingBaySaveData)>,
     pub interaction_queues: Vec<(PersistentCelestialId, InteractionQueueSaveData)>,
     pub trades: Vec<PendingTrades>,
@@ -65,6 +69,7 @@ pub(crate) struct RestoreReferencesArgs<'w, 's> {
     commands: Commands<'w, 's>,
     ids: AllEntityIdMaps<'w>,
     items: Res<'w, ItemManifest>,
+    energy_demand: EnergyDemand<'w, 's>,
     ship_configurations: Res<'w, ShipConfigurationManifest>,
     ships: Query<'w, 's, &'static Ship>,
     inventories: InventoryQuery<'w, 's>,
@@ -89,6 +94,9 @@ pub(crate) fn restore_references(
     }
     for (id, data) in &pending.inventories {
         args.restore_inventory(id, data);
+    }
+    for (sector, energy_cells) in &pending.generators {
+        args.restore_generator(sector, *energy_cells);
     }
 
     let mut planned_trades = Vec::new();
@@ -150,6 +158,22 @@ impl RestoreReferencesArgs<'_, '_> {
             for (item, amount) in &data.items {
                 inventory.add_item(*item, *amount, &self.items);
             }
+        }
+    }
+
+    /// How much generators need and store depends on all the stations in their sector.
+    fn restore_generator(&mut self, sector: &Hex, energy_cells: Option<u32>) {
+        let Some(sector_entity) = self.ids.sectors.get_entity(sector) else {
+            return;
+        };
+        if let Some(generator) = self.ids.generators.get_entity(sector)
+            && let Ok((mut inventory, Some(mut buy_orders), _)) =
+                self.inventories.get_mut(generator.into())
+        {
+            let demand = &self.energy_demand;
+            demand.update_storage(*sector_entity, &mut inventory, &mut buy_orders);
+            let amount = energy_cells.unwrap_or_else(|| demand.storage_for(*sector_entity));
+            inventory.add_item(ENERGY_CELL_ITEM_ID, amount, &self.items);
         }
     }
 

@@ -2,6 +2,7 @@ use crate::command::{IssuedPlayerCommand, PlayerCommand, Waypoint};
 use crate::construction_site_position::{
     ConstructionSitePositionError, ConstructionSitePositions, is_too_close,
 };
+use crate::module_requirements::ModuleRequirements;
 use crate::requested_task::TaskResolver;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{
@@ -10,11 +11,11 @@ use bevy::prelude::{
 };
 use common::commands::{
     BuildOrderChange, ChangeBuildOrderCommand, ChangeShipOrdersCommand, DestroyShipCommand,
-    InsertTaskIntoQueueCommand, ShipOrderChange,
+    InsertTaskIntoQueueCommand, ShipOrderChange, SupplyGeneratorCommand,
 };
 use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
-use common::components::{ConstructionSite, Owner, SectorWithCelestials};
+use common::components::{ConstructionSite, InSector, Owner, SectorWithCelestials, Station};
 use common::session_data::ship_configs::{ShipDesignError, ShipTemplateChange, ShipTemplateError};
 use common::session_data::{
     ShipConfigurationAddedEvent, ShipConfigurationManifest, ShipTemplateId,
@@ -25,17 +26,19 @@ use common::stock_planner::StockPlanner;
 use common::types::entity_id_map::{
     AllEntityIdMaps, ConstructionSiteIdMap, SectorIdMap, StationIdMap,
 };
-use common::types::entity_wrappers::{ShipEntity, StationEntity};
+use common::types::entity_wrappers::{GeneratorEntity, ShipEntity, StationEntity, TypedEntity};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
     NextPersistentIds, PersistentEntityId, PersistentFactionId, PersistentShipId,
     PersistentStationId,
 };
 use common::types::ship_role::DefaultShipRole;
+use economy::TradeIntent;
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
 use game_data::{
     ConstructableModuleId, ConstructableModules, ItemId, ShipHullManifest, ShipWeaponManifest,
 };
+use hexx::Hex;
 use ship_ai::{
     AvailableDefaultRoles, CancelTaskCommand, ChangeRoleCommand, ChangeWaypointCommand,
     WaypointChange,
@@ -58,6 +61,8 @@ pub(crate) enum PlayerCommandError {
     NotEquippedFor(DefaultShipRole),
     NothingToBuild,
     InvalidPosition(ConstructionSitePositionError),
+    NoStar,
+    GeneratorsKeepTheirEnergyCells,
 }
 
 impl Display for PlayerCommandError {
@@ -76,6 +81,10 @@ impl Display for PlayerCommandError {
             Self::NotEquippedFor(role) => write!(f, "The ship isn't equipped for {role:?}"),
             Self::NothingToBuild => write!(f, "The build order is empty"),
             Self::InvalidPosition(error) => write!(f, "{error}"),
+            Self::NoStar => write!(f, "The module only works in sectors with a star"),
+            Self::GeneratorsKeepTheirEnergyCells => {
+                write!(f, "Nobody is able to get energy cells out of a generator")
+            }
         }
     }
 }
@@ -104,6 +113,8 @@ pub(crate) struct Permissions<'w, 's> {
     owners: Query<'w, 's, &'static Owner>,
     construction_sites: Query<'w, 's, &'static ConstructionSite>,
     shipyards: Query<'w, 's, (), With<Shipyard>>,
+    stations: Query<'w, 's, &'static InSector<Station>>,
+    module_requirements: ModuleRequirements<'w, 's>,
 }
 
 impl Permissions<'_, '_> {
@@ -139,6 +150,33 @@ impl Permissions<'_, '_> {
         }
     }
 
+    /// Dormant generators don't belong to anybody, so everyone gets to decide whether they want to claim their sector.
+    fn generator(
+        &self,
+        faction: PersistentFactionId,
+        sector: Hex,
+    ) -> Result<GeneratorEntity, PlayerCommandError> {
+        let id = PersistentEntityId::Generator(sector);
+        let entity = self.ids.generators.get_entity(&sector);
+        let entity = *entity.ok_or(PlayerCommandError::TargetDoesNotExist(id))?;
+        if self.owners.contains(entity.into()) {
+            self.check_owner(faction, entity.into())?;
+        }
+        Ok(entity)
+    }
+
+    fn check_requirements(
+        &self,
+        module: &ConstructableModuleId,
+        station: StationEntity,
+    ) -> Result<(), PlayerCommandError> {
+        let sector = self.stations.get(station.into());
+        match sector.is_ok_and(|x| self.module_requirements.are_met(module, x.sector())) {
+            true => Ok(()),
+            false => Err(PlayerCommandError::NoStar),
+        }
+    }
+
     /// Everyone may fly wherever they want, but nobody gets to take goods from the stations of somebody else.
     pub fn check_task(
         &self,
@@ -146,8 +184,28 @@ impl Permissions<'_, '_> {
         task: &TaskKind,
     ) -> Result<(), PlayerCommandError> {
         match task {
-            TaskKind::ExchangeWares { data } => self.check_owner(faction, data.target.into()),
+            TaskKind::ExchangeWares { data } => {
+                self.check_exchange(faction, data.target, data.exchange_data.intent())
+            }
             _ => Ok(()),
+        }
+    }
+
+    /// The intent is from the point of view of the ship, so `Buy` means that it wants to load something.
+    pub fn check_exchange(
+        &self,
+        faction: PersistentFactionId,
+        target: TypedEntity,
+        intent: TradeIntent,
+    ) -> Result<(), PlayerCommandError> {
+        let target = Entity::from(target);
+        let Some(sector) = self.ids.generators.get_id(&target.into()) else {
+            return self.check_owner(faction, target);
+        };
+        self.generator(faction, *sector)?;
+        match intent {
+            TradeIntent::Buy => Err(PlayerCommandError::GeneratorsKeepTheirEnergyCells),
+            TradeIntent::Sell => Ok(()),
         }
     }
 
@@ -226,6 +284,7 @@ pub(crate) struct InternalMessageWriters<'w> {
     change_build_order: MessageWriter<'w, ChangeBuildOrderCommand>,
     change_ship_orders: MessageWriter<'w, ChangeShipOrdersCommand>,
     destroy_ship: MessageWriter<'w, DestroyShipCommand>,
+    supply_generator: MessageWriter<'w, SupplyGeneratorCommand>,
 }
 
 /// Translates commands into messages for the simulation, in case the player is allowed to send them.
@@ -296,6 +355,7 @@ pub(crate) fn execute_commands(
                 permissions.station(faction, *station).and_then(|station| {
                     if let BuildOrderChange::Add(module) = change {
                         check_module(module, &modules)?;
+                        permissions.check_requirements(module, station)?;
                     }
                     writers.change_build_order.write(ChangeBuildOrderCommand {
                         station,
@@ -317,6 +377,15 @@ pub(crate) fn execute_commands(
                 })
             }
             PlayerCommand::ChangeShipTemplate(change) => ship_templates.change(faction, change),
+            PlayerCommand::SupplyGenerator { sector, is_enabled } => {
+                permissions.generator(faction, *sector).map(|generator| {
+                    writers.supply_generator.write(SupplyGeneratorCommand {
+                        generator,
+                        faction,
+                        is_enabled: *is_enabled,
+                    });
+                })
+            }
             PlayerCommand::DestroyShip { ship } => permissions.ship(faction, *ship).map(|ship| {
                 writers.destroy_ship.write(DestroyShipCommand { ship });
             }),
@@ -373,7 +442,7 @@ pub(crate) struct StationSpawner<'w, 's> {
     simulation_time: Res<'w, SimulationTime>,
 }
 
-/// Everyone is allowed to build new stations, as long as there's enough space for them.
+/// Everyone is allowed to build new stations in their own sectors, as long as there's enough space for them.
 pub(crate) fn place_construction_sites(
     mut messages: MessageReader<IssuedPlayerCommand>,
     positions: ConstructionSitePositions,
@@ -408,12 +477,13 @@ pub(crate) fn place_construction_sites(
             .map(|x| x.local_position)
             .filter(|x| is_too_close(*x, position.local_position))
             .collect();
-        let result = match positions.validate(position) {
-            Ok(()) if !conflicts.is_empty() => {
-                Err(ConstructionSitePositionError::TooCloseTo(conflicts))
-            }
-            result => result,
-        };
+        let result =
+            match positions.validate(message.faction, position, build_order.iter().copied()) {
+                Ok(()) if !conflicts.is_empty() => {
+                    Err(ConstructionSitePositionError::TooCloseTo(conflicts))
+                }
+                result => result,
+            };
         if let Err(error) = result {
             warn_about_ignored_command(message, PlayerCommandError::InvalidPosition(error));
             continue;
@@ -481,19 +551,19 @@ mod test {
     use common::commands::TaskInsertionMode;
     use common::components::task_kind::TaskKind;
     use common::components::task_queue::TaskQueue;
-    use common::components::{ConstructionSite, Ship, Station};
+    use common::components::{ConstructionSite, Generator, Ship, Station};
     use common::constants;
     use common::session_data::ship_configs::{
         MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipDesign,
     };
     use common::types::celestial_mass::{CelestialMass, SolarMass};
-    use common::types::entity_id_map::ShipIdMap;
+    use common::types::entity_id_map::{GeneratorIdMap, ShipIdMap};
     use common::types::local_hex_position::LocalHexPosition;
     use common::types::persistent_entity_id::ComponentWithPersistentId;
     use common::types::ship_role::ShipRole;
     use game_data::{
         IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID, ORE_MINING_LASER_ID, ProductionModuleId,
-        SHIP_HULL_MINER_ID, SILICA_PRODUCTION_MODULE_ID, ShipHullId,
+        SHIP_HULL_MINER_ID, SILICA_PRODUCTION_MODULE_ID, SOLAR_PANELS_MODULE_ID, ShipHullId,
     };
     use hexx::Hex;
     use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
@@ -513,6 +583,12 @@ mod test {
     /// There's a star in its center.
     const STAR_SECTOR: Hex = Hex::new(0, 1);
 
+    /// Its generator is dormant.
+    const NEUTRAL_SECTOR: Hex = Hex::new(1, 1);
+
+    /// Within [LEFT_SECTOR].
+    const GENERATOR_POSITION: Vec2 = Vec2::new(-300.0, 0.0);
+
     /// There's a ship and a station, both of which belong to the same player.
     struct TestUniverse {
         app: App,
@@ -530,12 +606,20 @@ mod test {
                     app.add_plugins((PlayerCommandsPlugin, SimulationPlugin, ShipAiPlugin));
                 })
                 .with_setup(move |app| use_mock_ship_templates(app, owner));
-            universe.sectors.add(LEFT_SECTOR);
-            universe.sectors.add(RIGHT_SECTOR);
-            universe.sectors.add(STAR_SECTOR).with_celestial(
-                SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
-                    .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0))),
-            );
+            let star = SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
+                .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0)));
+            universe
+                .sectors
+                .add(LEFT_SECTOR)
+                .with_owner(owner)
+                .with_generator_at(GENERATOR_POSITION);
+            universe.sectors.add(RIGHT_SECTOR).with_owner(owner);
+            universe
+                .sectors
+                .add(STAR_SECTOR)
+                .with_owner(owner)
+                .with_celestial(star);
+            universe.sectors.add(NEUTRAL_SECTOR);
 
             universe
                 .stations
@@ -604,6 +688,13 @@ mod test {
         fn planned_tasks(&self) -> Option<Vec<&'static str>> {
             let queue = self.app.world().get::<TaskQueue>(self.ship_entity()?)?;
             Some(queue.kinds().map(|x| x.name()).collect())
+        }
+
+        fn suppliers(&self, sector: Hex) -> Vec<PersistentFactionId> {
+            let generators = self.app.world().resource::<GeneratorIdMap>();
+            let generator = (*generators.get_entity(&sector).unwrap()).into();
+            let suppliers = &get::<Generator>(&self.app, generator).suppliers;
+            suppliers.iter().copied().collect()
         }
 
         fn role(&self) -> Option<ShipRole> {
@@ -835,13 +926,88 @@ mod test {
     #[test]
     fn new_stations_belong_to_whoever_placed_them() {
         let mut universe = TestUniverse::new();
-        let faction = PersistentFactionId::next();
-        universe.execute(faction, place_construction_site(left(0.0, 300.0)));
+        universe.execute(universe.owner, place_construction_site(left(0.0, 300.0)));
 
         let station = find_by_name(&mut universe.app, "New Station");
         let owner = get::<Owner>(&universe.app, station);
-        assert_eq!(faction, owner.faction_id);
+        assert_eq!(universe.owner, owner.faction_id);
         assert_eq!((2, 1), universe.stations_and_modules());
+    }
+
+    /// Everyone may decide on their own whether they want to claim a neutral sector.
+    #[test]
+    fn only_owners_decide_who_supplies_their_generators() {
+        let mut universe = TestUniverse::new();
+        let someone_else = PersistentFactionId::next();
+        let owner = universe.owner;
+        let supply = |sector, is_enabled| PlayerCommand::SupplyGenerator { sector, is_enabled };
+
+        assert_eq!(vec![owner], universe.suppliers(LEFT_SECTOR));
+        universe.execute(someone_else, supply(LEFT_SECTOR, true));
+        universe.execute(someone_else, supply(LEFT_SECTOR, false));
+        assert_eq!(vec![owner], universe.suppliers(LEFT_SECTOR));
+        universe.execute(owner, supply(LEFT_SECTOR, false));
+        assert!(universe.suppliers(LEFT_SECTOR).is_empty());
+        universe.execute(owner, supply(LEFT_SECTOR, true));
+        assert_eq!(vec![owner], universe.suppliers(LEFT_SECTOR));
+
+        assert!(universe.suppliers(NEUTRAL_SECTOR).is_empty());
+        for faction in [owner, someone_else] {
+            universe.execute(faction, supply(NEUTRAL_SECTOR, true));
+        }
+        assert_eq!(2, universe.suppliers(NEUTRAL_SECTOR).len());
+        universe.execute(owner, supply(NEUTRAL_SECTOR, false));
+        assert_eq!(vec![someone_else], universe.suppliers(NEUTRAL_SECTOR));
+
+        // There's no such sector
+        universe.execute(owner, supply(Hex::new(5, 5), true));
+    }
+
+    #[rstest]
+    #[case::without_a_star(LEFT_SECTOR, 0)]
+    #[case::with_a_star(STAR_SECTOR, 1)]
+    fn some_modules_need_a_star(#[case] sector: Hex, #[case] expected: usize) {
+        let solar_panels = ConstructableModuleId::ProductionModule(SOLAR_PANELS_MODULE_ID);
+        let mut universe = TestUniverse::new();
+        universe.execute(
+            universe.owner,
+            PlayerCommand::PlaceConstructionSite {
+                position: LocalHexPosition::new(sector, Vec2::new(0.0, 300.0)),
+                name: "New Station".to_string(),
+                build_order: vec![MODULE, solar_panels],
+            },
+        );
+        assert_eq!(
+            (1 + expected, 2 * expected),
+            universe.stations_and_modules()
+        );
+
+        // Players might also want to expand a station that's already there
+        let add = |station| PlayerCommand::ChangeBuildOrder {
+            station,
+            change: BuildOrderChange::Add(solar_panels),
+        };
+        universe.execute(universe.owner, add(universe.station));
+        assert_eq!(
+            (1 + expected, 2 * expected),
+            universe.stations_and_modules()
+        );
+        if expected > 0 {
+            let station = find_by_name(&mut universe.app, "New Station");
+            let station = get::<Station>(&universe.app, station).id;
+            universe.execute(universe.owner, add(station));
+            assert_eq!((2, 3), universe.stations_and_modules());
+        }
+    }
+
+    #[test]
+    fn stations_can_only_be_placed_in_our_own_sectors() {
+        let mut universe = TestUniverse::new();
+        let someone_else = PersistentFactionId::next();
+        universe.execute(someone_else, place_construction_site(left(0.0, 300.0)));
+        let neutral = LocalHexPosition::new(NEUTRAL_SECTOR, Vec2::new(0.0, 300.0));
+        universe.execute(universe.owner, place_construction_site(neutral));
+        assert_eq!((1, 0), universe.stations_and_modules());
     }
 
     #[test]
@@ -863,6 +1029,7 @@ mod test {
 
     #[rstest]
     #[case::too_close_to_another_station(left(10.0, 0.0))]
+    #[case::too_close_to_the_generator(left(GENERATOR_POSITION.x + 10.0, 0.0))]
     #[case::too_close_to_the_edge(left(0.0, constants::SECTOR_SIZE - 1.0))]
     #[case::outside_of_the_sector(left(constants::SECTOR_SIZE * 10.0, 0.0))]
     #[case::missing_sector(LocalHexPosition::new(Hex::new(5, 5), Vec2::ZERO))]

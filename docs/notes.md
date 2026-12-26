@@ -23,7 +23,7 @@ Stations there. While practical (and also rather logical), this approach complet
 In order to remedy this and make sector ownership matter more, building bigger stations or multiple stations in the same
 sector should come at a cost.
 
-🛠️ **Planned:** Stations themselves don't become more expensive. Instead, the [generator](design/sector_claiming.md#generators)
+✅ **Implemented:** Stations themselves don't become more expensive. Instead, the [generator](design/sector_claiming.md#generators)
 of a sector needs more energy cells for every module that's built in there. Could explain that away with weird space magic
 effects, which get harder to withstand the more there already is in the vicinity or so.
 

@@ -99,12 +99,14 @@ impl Market {
     }
 
     /// Finds the trade run with the highest income for a ship with the provided inventory.
+    /// Not every buyer accepts goods from everybody, so `may_sell_to` tells which ones are fine with this ship.
     #[must_use]
     pub fn find_best_trade_run(
         &self,
         position: SectorPosition,
         inventory: &Inventory,
         item_manifest: &ItemManifest,
+        may_sell_to: impl Fn(Entity) -> bool,
         mut distance: impl FnMut(SectorPosition, SectorPosition) -> Option<u32>,
     ) -> Option<TradePlan> {
         let mut best_plan: Option<TradePlan> = None;
@@ -112,8 +114,14 @@ impl Market {
         for (item_id, offers) in &self.items {
             let space = inventory.remaining_space_for(item_id, item_manifest);
             let min_income = best_plan.as_ref().map_or(Income::NONE, |x| x.income);
-            let plan =
-                offers.find_best_trade_run(*item_id, position, space, min_income, &mut distance);
+            let plan = offers.find_best_trade_run(
+                *item_id,
+                position,
+                space,
+                min_income,
+                &may_sell_to,
+                &mut distance,
+            );
             if plan.is_some() {
                 best_plan = plan;
             }
@@ -123,12 +131,14 @@ impl Market {
     }
 
     /// Finds out where the ship is able to earn the most by selling a single item from the provided inventory.
+    /// See [Self::find_best_trade_run] for `may_sell_to`.
     #[must_use]
     pub fn find_best_sale(
         &self,
         ship: Entity,
         position: SectorPosition,
         inventory: &Inventory,
+        may_sell_to: impl Fn(Entity) -> bool,
         mut distance: impl FnMut(SectorPosition, SectorPosition) -> Option<u32>,
     ) -> Option<SalePlan> {
         let mut best_plan: Option<SalePlan> = None;
@@ -142,6 +152,7 @@ impl Market {
                 position,
                 available,
                 min_income,
+                &may_sell_to,
                 &mut distance,
             );
             if plan.is_some() {
@@ -170,6 +181,7 @@ impl ItemOffers {
         position: SectorPosition,
         space: u32,
         min_income: Income,
+        may_sell_to: &impl Fn(Entity) -> bool,
         distance: &mut impl FnMut(SectorPosition, SectorPosition) -> Option<u32>,
     ) -> Option<TradePlan> {
         const STOPS: u32 = 2;
@@ -197,7 +209,7 @@ impl ItemOffers {
                 {
                     break;
                 }
-                if buyer.entity == seller.entity {
+                if buyer.entity == seller.entity || !may_sell_to(buyer.entity) {
                     continue;
                 }
                 let Some(distance_to_buyer) = distance(seller.position, buyer.position) else {
@@ -227,6 +239,7 @@ impl ItemOffers {
     /// Returns None if there's nothing that's better than the `min_income`.
     ///
     /// Just like above, there's no need to look at the remaining buyers once their price is too low.
+    #[allow(clippy::too_many_arguments)]
     fn find_best_sale(
         &self,
         item_id: ItemId,
@@ -234,6 +247,7 @@ impl ItemOffers {
         position: SectorPosition,
         available: u32,
         min_income: Income,
+        may_sell_to: &impl Fn(Entity) -> bool,
         distance: &mut impl FnMut(SectorPosition, SectorPosition) -> Option<u32>,
     ) -> Option<SalePlan> {
         const STOPS: u32 = 1;
@@ -248,7 +262,7 @@ impl ItemOffers {
             if !calculate_income(buyer, available, 0).is_better_than(&best_income) {
                 break;
             }
-            if buyer.entity == ship {
+            if buyer.entity == ship || !may_sell_to(buyer.entity) {
                 continue;
             }
             let Some(distance) = distance(position, buyer.position) else {
@@ -322,6 +336,7 @@ mod test {
             position_at(0.0),
             space,
             Income::NONE,
+            &|_| true,
             &mut distance,
         )
     }
@@ -333,6 +348,7 @@ mod test {
             position_at(0.0),
             available,
             Income::NONE,
+            &|_| true,
             &mut distance,
         )
     }
@@ -399,8 +415,14 @@ mod test {
         };
 
         let ship = position_at(0.0);
-        let run =
-            offers.find_best_trade_run(IRON_ORE_ITEM_ID, ship, 10, Income::NONE, &mut distance);
+        let run = offers.find_best_trade_run(
+            IRON_ORE_ITEM_ID,
+            ship,
+            10,
+            Income::NONE,
+            &|_| true,
+            &mut distance,
+        );
         assert_eq!((100 - 50) * 10, run.unwrap().income.profit);
 
         let sale = offers.find_best_sale(
@@ -409,9 +431,39 @@ mod test {
             ship,
             10,
             Income::NONE,
+            &|_| true,
             &mut distance,
         );
         assert_eq!(100 * 10, sale.unwrap().income.profit);
+    }
+
+    #[test]
+    fn nobody_sells_to_buyers_which_are_not_interested_in_their_goods() {
+        let offers = create_offers(&[(100, 10, 0.0), (90, 10, 0.0)], &[(50, 10, 0.0)]);
+        let picky = offers.buyers[0].entity;
+        let may_sell_to = |x| x != picky;
+        let ship = position_at(0.0);
+
+        let run = offers.find_best_trade_run(
+            IRON_ORE_ITEM_ID,
+            ship,
+            10,
+            Income::NONE,
+            &may_sell_to,
+            &mut distance,
+        );
+        assert_eq!((90 - 50) * 10, run.unwrap().income.profit);
+
+        let sale = offers.find_best_sale(
+            IRON_ORE_ITEM_ID,
+            Entity::PLACEHOLDER,
+            ship,
+            10,
+            Income::NONE,
+            &may_sell_to,
+            &mut distance,
+        );
+        assert_eq!(90 * 10, sale.unwrap().income.profit);
     }
 
     #[test]

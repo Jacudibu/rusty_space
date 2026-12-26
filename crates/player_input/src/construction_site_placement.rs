@@ -7,7 +7,7 @@ use bevy::prelude::{
     AppExtStates, Commands, IntoScheduleConfigs, KeyCode, MouseButton, NextState, OnEnter, OnExit,
     Query, Res, ResMut, Resource, State, States, SystemSet, Update, Vec2, in_state,
 };
-use common::components::{ConstantOrbit, Sector, SectorWithCelestials};
+use common::components::{ConstantOrbit, LocalPlayerFaction, Sector, SectorWithCelestials};
 use common::constants;
 use common::states::ApplicationState;
 use common::types::local_hex_position::LocalHexPosition;
@@ -103,6 +103,11 @@ impl ConstructionSiteTarget {
         self.validity.is_ok()
     }
 
+    /// Tells the player why it isn't possible to build something here.
+    pub fn problem(&self) -> Option<&ConstructionSitePositionError> {
+        self.validity.as_ref().err()
+    }
+
     /// The local positions of everything that's too close to this.
     pub fn conflicts(&self) -> &[Vec2] {
         match &self.validity {
@@ -152,6 +157,8 @@ fn update_target(
     all_sectors: Query<(&Sector, Option<&SectorWithCelestials>)>,
     orbiting_objects: Query<(&SectorPosition, &ConstantOrbit)>,
     construction_site_positions: ConstructionSitePositions,
+    planned_station: Res<PlannedStation>,
+    faction: Res<LocalPlayerFaction>,
 ) {
     *target = ConstructionSiteTarget {
         world_pos: mouse_cursor.world_space,
@@ -183,7 +190,11 @@ fn update_target(
 
     let position = LocalHexPosition::new(sector.coordinate, local_target_pos);
     target.world_pos = Some(construction_site_positions.to_global_position(&position));
-    target.validity = construction_site_positions.validate(&position);
+    target.validity = construction_site_positions.validate(
+        faction.faction_id,
+        &position,
+        planned_station.modules(),
+    );
     target.sector_pos = Some(position);
 }
 
@@ -229,6 +240,7 @@ mod test {
     use common::components::LocalPlayerFaction;
     use common::states::MouseCursorOverUiState;
     use common::types::persistent_entity_id::PersistentFactionId;
+    use game_data::{ConstructableModuleId, SOLAR_PANELS_MODULE_ID};
     use hexx::Hex;
     use persistence::data::CelestialKindSaveData;
     use player_commands::IssuedPlayerCommand;
@@ -242,26 +254,30 @@ mod test {
     const ORBITS: [f32; 2] = [150.0, 300.0];
     /// Whatever is going on in here shouldn't have an effect on anything else.
     const OTHER_STAR_SECTOR: Hex = Hex::new(0, 1);
+    const NEUTRAL_SECTOR: Hex = Hex::new(-1, 0);
 
     /// There's a station in the center of [LEFT_SECTOR], and the player is about to place another one.
     fn create_app() -> App {
-        let mut app = TestApp::default().with_setup(|app| {
+        let faction_id = PersistentFactionId::next();
+        let mut app = TestApp::default().with_setup(move |app| {
             app.add_plugins((CaughtClicksPlugin, ConstructionSitePlacementPlugin));
             app.add_message::<IssuedPlayerCommand>();
-            app.insert_resource(LocalPlayerFaction {
-                faction_id: PersistentFactionId::next(),
-            });
+            app.insert_resource(LocalPlayerFaction { faction_id });
             app.init_resource::<ButtonInput<MouseButton>>();
             app.init_resource::<ButtonInput<KeyCode>>();
             app.init_resource::<MouseCursor>();
             app.insert_state(MouseCursorOverUiState::NotOverUI);
         });
-        app.sectors.add(LEFT_SECTOR);
-        app.stations
-            .add(left(0.0, 0.0), "Station", PersistentFactionId::next());
+        app.sectors
+            .add(LEFT_SECTOR)
+            .with_owner(faction_id)
+            .with_generator_at(Vec2::new(0.0, -300.0));
+        app.sectors.add(NEUTRAL_SECTOR);
+        app.stations.add(left(0.0, 0.0), "Station", faction_id);
 
         for (coordinates, orbits) in [(STAR_SECTOR, &ORBITS[..]), (OTHER_STAR_SECTOR, &[60.0])] {
             let sector = app.sectors.add(coordinates);
+            sector.with_owner(faction_id);
             sector.with_celestial(SectorCelestialBuilder::new(
                 CelestialKindSaveData::Star,
                 Vec2::ZERO,
@@ -381,6 +397,38 @@ mod test {
         assert!(click(&mut app).is_empty());
         assert!(!target(&app).is_valid());
         assert_eq!([Vec2::ZERO], target(&app).conflicts());
+        assert!(target(&app).problem().is_some());
+    }
+
+    #[test]
+    fn nothing_is_placed_in_neutral_sectors() {
+        let mut app = create_app();
+        point_at(&mut app, NEUTRAL_SECTOR, Vec2::new(200.0, 50.0));
+        assert!(click(&mut app).is_empty());
+        assert_eq!(
+            Some(&ConstructionSitePositionError::SectorIsNotOurs),
+            target(&app).problem()
+        );
+        assert!(target(&app).conflicts().is_empty());
+    }
+
+    #[test]
+    fn some_modules_need_a_star() {
+        let mut app = create_app();
+        let solar_panels = ConstructableModuleId::ProductionModule(SOLAR_PANELS_MODULE_ID);
+        let mut planned_station = app.world_mut().resource_mut::<PlannedStation>();
+        planned_station.change(BuildOrderChange::Add(solar_panels));
+
+        point_at(&mut app, LEFT_SECTOR, Vec2::new(200.0, 50.0));
+        assert!(click(&mut app).is_empty());
+        assert_eq!(
+            Some(&ConstructionSitePositionError::NoStar),
+            target(&app).problem()
+        );
+
+        point_at(&mut app, STAR_SECTOR, Vec2::new(0.0, 300.0));
+        assert_eq!(1, click(&mut app).len());
+        assert_eq!(None, target(&app).problem());
     }
 
     #[test]

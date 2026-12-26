@@ -24,6 +24,7 @@ impl Plugin for IconPlugin {
 pub struct UiIcons {
     pub asteroids: HashMap<AsteroidDataId, SizedTexture>,
     pub gate: SizedTexture,
+    pub generator: SizedTexture,
     pub planet: SizedTexture,
     pub ship_hulls: HashMap<ShipHullId, SizedTexture>,
     pub star: SizedTexture,
@@ -53,6 +54,7 @@ impl UiIcons {
         match selectable {
             SelectableEntity::Asteroid(id) => self.asteroids[id],
             SelectableEntity::Gate => self.gate,
+            SelectableEntity::Generator => self.generator,
             SelectableEntity::Celestial => self.planet,
             SelectableEntity::Ship(id) => {
                 let configuration = ship_configurations.get_by_id(id).unwrap();
@@ -100,6 +102,7 @@ fn load_icons(mut contexts: EguiContexts, mut commands: Commands, sprites: Res<S
             .map(|(id, sprite)| (*id, icon(&sprite.default)))
             .collect(),
         gate: icon(&sprites.gate.default),
+        generator: icon(&sprites.generator.default),
         planet: icon(&sprites.planet.default),
         star: icon(&sprites.star.default),
         station: icon(&sprites.station.default),

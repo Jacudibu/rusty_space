@@ -12,5 +12,6 @@ create_id_constants!(
     RecipeId,
     SILICA_RECIPE,
     REFINED_METALS_RECIPE,
-    WAFERS_RECIPE
+    WAFERS_RECIPE,
+    SOLAR_ENERGY_RECIPE
 );

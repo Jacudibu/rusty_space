@@ -407,10 +407,11 @@ fn harvesters_make_room_for_the_next_ship() {
 #[test]
 fn construction_sites_build_all_modules_in_order() {
     let mut universe = create_test_app();
-    universe.sectors.add(LEFT_SECTOR);
+    let faction = PersistentFactionId::next();
+    universe.sectors.add(LEFT_SECTOR).with_owner(faction);
     universe
         .stations
-        .add(left(0.0, 100.0), "Station", PersistentFactionId::next())
+        .add(left(0.0, 100.0), "Station", faction)
         .with_construction_site(
             vec![
                 ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_ID),

@@ -48,7 +48,11 @@ impl Plugin for GraphicsPlugin {
                 ),
                 asteroid_fading::fade_in_new_asteroids,
                 (
-                    faction_colors::use_colors_of_owning_factions,
+                    (
+                        faction_colors::use_neutral_color_without_owner,
+                        faction_colors::use_colors_of_owning_factions,
+                    )
+                        .chain(),
                     selection::highlight_selected_entities,
                     sprites::hide_docked_ships,
                     (

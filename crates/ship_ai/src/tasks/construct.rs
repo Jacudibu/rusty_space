@@ -5,12 +5,13 @@ use crate::task_requirements::TaskRequirements;
 use crate::tasks::move_next_to;
 use crate::utility::task_result::TaskResult;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Entity, Query, Res, With};
+use bevy::prelude::{Entity, Query, Res};
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::components::{ConstructionSite, Ship};
 use common::constants::BevyResult;
 use common::events::task_events::CancelledTaskState;
+use common::sector_ownership::SectorOwnership;
 use common::session_data::ShipConfigurationManifest;
 use common::types::entity_wrappers::ShipEntity;
 use common::types::sector_position::SectorPosition;
@@ -26,7 +27,8 @@ pub struct StartParams<'w, 's> {
 #[derive(SystemParam)]
 pub struct UpdateParams<'w, 's> {
     ships: Query<'w, 's, (Entity, &'static ShipTask<Construct>)>,
-    construction_sites: Query<'w, 's, (), With<ConstructionSite>>,
+    construction_sites: Query<'w, 's, &'static ConstructionSite>,
+    ownership: SectorOwnership<'w, 's>,
 }
 
 impl TaskLifecycle for Construct {
@@ -45,7 +47,11 @@ impl TaskLifecycle for Construct {
         if !requirements.equipment.can_construct(ship) {
             return Err(TaskCreationErrorReason::ShipIsNotEquippedForThis);
         }
-        requirements.find(self.target)
+        let position = requirements.find(self.target)?;
+        if !requirements.has_power(self.target) {
+            return Err(TaskCreationErrorReason::TargetHasNoPower);
+        }
+        Ok(position)
     }
 
     fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
@@ -75,12 +81,19 @@ impl TaskLifecycle for Construct {
     }
 
     /// Construction progress is handled by the construction site itself, which despawns once everything has been built.
+    /// Nobody knows how long it's going to take until there's power again, so there's no point in waiting for that.
     fn update(params: UpdateParams) -> Vec<(ShipEntity, TaskResult)> {
         params
             .ships
             .iter()
-            .filter(|(_, task)| !params.construction_sites.contains(task.target.into()))
-            .map(|(entity, _)| (entity.into(), TaskResult::Finished))
+            .filter_map(|(entity, task)| {
+                let result = match params.construction_sites.get(task.target.into()) {
+                    Ok(site) if params.ownership.has_power(site.station) => return None,
+                    Ok(_) => TaskResult::Aborted,
+                    Err(_) => TaskResult::Finished,
+                };
+                Some((entity.into(), result))
+            })
             .collect()
     }
 
@@ -119,10 +132,11 @@ mod test {
 
     fn create_app<const SHIPS: usize>(config: ShipConfigId) -> (App, Entity, [Entity; SHIPS]) {
         let mut universe = create_test_app();
-        universe.sectors.add(LEFT_SECTOR);
+        let faction = PersistentFactionId::next();
+        universe.sectors.add(LEFT_SECTOR).with_owner(faction);
         universe
             .stations
-            .add(left(0.0, 100.0), "Station", PersistentFactionId::next())
+            .add(left(0.0, 100.0), "Station", faction)
             .with_construction_site(
                 vec![ConstructableModuleId::ProductionModule(
                     REFINED_METALS_PRODUCTION_MODULE_ID,

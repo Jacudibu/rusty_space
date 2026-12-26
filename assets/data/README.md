@@ -9,5 +9,6 @@ Everything in here is loaded when the game starts, so there's no need to recompi
 - The game refuses to start if something doesn't add up, and tells you which file needs fixing.
 - That's also the case if an image is missing or broken. There's going to be a list with all of them, and the files that use them.
 - Durations are in milliseconds.
+- Production modules with `requires_star: true` can only be built in sectors with a star.
 - Stations are neither able to store anything nor can they be docked at without storage and docking modules.
   Building those should only require raw materials, as nobody would be able to produce anything else otherwise.

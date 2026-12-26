@@ -27,17 +27,25 @@ use ship_ai::CancelTaskCommand;
 
 const SHIP_COUNT: usize = 8;
 
+/// Keeps every sector running until the end of the test, nobody needs to deliver any energy cells.
+const ENOUGH_ENERGY_CELLS: u32 = 100_000;
+
 /// A mine sells ore to a forge in another sector, which sells metals to a consumer in the first sector.
 fn create_economy() -> App {
     let mut universe = create_test_app();
-    universe.sectors.add(LEFT_SECTOR);
-    universe.sectors.add(RIGHT_SECTOR);
+    let faction = PersistentFactionId::next();
+    for sector in [LEFT_SECTOR, RIGHT_SECTOR] {
+        universe
+            .sectors
+            .add(sector)
+            .with_owner(faction)
+            .with_energy_cells(ENOUGH_ENERGY_CELLS);
+    }
     universe.gate_pairs.add(
         LocalHexPosition::new(LEFT_SECTOR, Vec2::new(250.0, 0.0)),
         LocalHexPosition::new(RIGHT_SECTOR, Vec2::new(-250.0, 0.0)),
     );
 
-    let faction = PersistentFactionId::next();
     universe
         .stations
         .add(
@@ -128,8 +136,8 @@ fn goods_are_neither_created_nor_lost() {
 #[test]
 fn ships_start_trading_right_away() {
     let mut universe = create_test_app();
-    universe.sectors.add(LEFT_SECTOR);
     let faction = PersistentFactionId::next();
+    universe.sectors.add(LEFT_SECTOR).with_owner(faction);
     universe
         .stations
         .add(
@@ -260,10 +268,11 @@ fn total_planned_by_ships(app: &App, ships: &[Entity], item: ItemId) -> u32 {
 #[test]
 fn stations_start_producing_whatever_they_have_materials_for() {
     let mut universe = create_test_app();
-    universe.sectors.add(LEFT_SECTOR);
+    let faction = PersistentFactionId::next();
+    universe.sectors.add(LEFT_SECTOR).with_owner(faction);
     universe
         .stations
-        .add(left(0.0, 0.0), "Forge", PersistentFactionId::next())
+        .add(left(0.0, 0.0), "Forge", faction)
         .with_basic_modules()
         .with_production(
             2,
@@ -282,10 +291,11 @@ fn stations_start_producing_whatever_they_have_materials_for() {
 #[test]
 fn finished_production_runs_wait_for_storage_space() {
     let mut universe = create_test_app();
-    universe.sectors.add(LEFT_SECTOR);
+    let faction = PersistentFactionId::next();
+    universe.sectors.add(LEFT_SECTOR).with_owner(faction);
     universe
         .stations
-        .add(left(0.0, 0.0), "Forge", PersistentFactionId::next())
+        .add(left(0.0, 0.0), "Forge", faction)
         .with_basic_modules()
         .with_production(
             2,
@@ -353,8 +363,12 @@ fn create_construction_economy(additional_modules: Vec<ConstructableModuleId>) -
     modules.extend(additional_modules);
 
     let mut universe = create_test_app();
-    universe.sectors.add(LEFT_SECTOR);
     let faction = PersistentFactionId::next();
+    universe
+        .sectors
+        .add(LEFT_SECTOR)
+        .with_owner(faction)
+        .with_energy_cells(ENOUGH_ENERGY_CELLS);
     universe
         .stations
         .add(left(0.0, 150.0), "Mine", faction)

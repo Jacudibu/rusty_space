@@ -17,8 +17,8 @@ use common::stock_planner::StockPlanner;
 use common::types::auto_mine_state::AutoMineState;
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_id_map::{
-    AsteroidIdMap, CelestialIdMap, ConstructionSiteIdMap, GateIdMap, SectorIdMap, ShipIdMap,
-    StationIdMap,
+    AsteroidIdMap, CelestialIdMap, ConstructionSiteIdMap, GateIdMap, GeneratorIdMap, SectorIdMap,
+    ShipIdMap, StationIdMap,
 };
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::PersistentEntityId;
@@ -139,6 +139,7 @@ pub(crate) struct SpawnSectorArgs<'w, 's> {
     asteroid_manifest: Res<'w, AsteroidManifest>,
     simulation_time: Res<'w, SimulationTime>,
     sector_id_map: ResMut<'w, SectorIdMap>,
+    generator_id_map: ResMut<'w, GeneratorIdMap>,
     asteroid_id_map: ResMut<'w, AsteroidIdMap>,
     planet_id_map: ResMut<'w, CelestialIdMap>,
     pending: ResMut<'w, PendingReferences>,
@@ -149,15 +150,22 @@ pub(crate) fn spawn_sector_from_save_data(In(next): In<SectorSaveData>, mut args
     let entity = spawn_sector(
         &mut args.commands,
         &args.map_layout.hex_layout,
-        next.coordinate,
-        &next.features,
+        &next,
+        &mut args.generator_id_map,
         &mut args.asteroid_id_map,
         &mut args.planet_id_map,
         &args.asteroid_manifest,
-        next.owner,
         &args.simulation_time,
     );
     args.sector_id_map.insert(coordinate, entity);
+
+    let generator = PersistentEntityId::Generator(coordinate);
+    args.pending
+        .docking_bays
+        .push((generator, next.generator.docking_bay));
+    args.pending
+        .generators
+        .push((coordinate, next.generator.energy_cells));
 
     for celestial in next.features.celestials.iter().flat_map(|x| &x.celestials) {
         args.pending

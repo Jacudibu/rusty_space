@@ -19,8 +19,8 @@ use common::commands::{BuildOrderChange, ShipOrderChange};
 use common::components::shipyard::Shipyard;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    AsteroidMiner, ConstructionSite, Faction, LocalPlayerFaction, SectorWithAsteroids, Ship,
-    Station,
+    AsteroidMiner, ConstructionSite, Faction, Generator, LocalPlayerFaction, Owner, Sector,
+    SectorWithAsteroids, Ship, Station,
 };
 use common::constants;
 use common::session_data::ShipTemplateId;
@@ -32,18 +32,22 @@ use common::types::entity_id_map::FactionIdMap;
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, NextPersistentIds, PersistentFactionId,
 };
+use common::types::sector_position::SectorPosition;
 use common::types::ship_role::ShipRole;
 use common::types::ship_tasks::Follow;
 use game_data::{
-    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID,
-    REFINED_METALS_ITEM_ID, STORAGE_MODULE_ID, WAFER_ITEM_ID,
+    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID,
+    MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_ITEM_ID, STORAGE_MODULE_ID, WAFER_ITEM_ID,
 };
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::GuiPlugin;
 use navigation::DistancesPlugin;
 use persistence::data::{InventorySaveData, ShipBehaviorSaveData};
 use player_commands::{IssuedPlayerCommand, PlayerCommand};
-use player_input::{ConstructionMode, EntityIsSelected, PlannedStation, PlayerInputPlugin};
+use player_input::{
+    ConstructionMode, EntityIsSelected, MainCamera, MouseCursor, MouseSectorPosition,
+    PlannedStation, PlayerInputPlugin,
+};
 use rstest::rstest;
 use save_games::{LoadingBudget, LoadingState, MinStepDuration, create_snapshot, load_universe};
 use std::num::NonZeroU32;
@@ -58,6 +62,9 @@ mod ship_templates;
 
 /// Every update takes 100 milliseconds in here.
 const FRAME_RATE: &str = "FPS: 10 (~100.0ms, 100ms max)";
+
+/// All of them share the same name.
+const GENERATOR: &str = "Ancient Generator";
 
 const HARVESTER: ShipTemplateId = MOCK_HARVESTING_SHIP_CONFIG_ID.id;
 const MINER: ShipTemplateId = MOCK_MINING_SHIP_CONFIG_ID.id;
@@ -176,7 +183,11 @@ fn create_app_with(
                     .before(EguiPostUpdateSet::ProcessOutput),
             );
         });
-    app.sectors.add(LEFT_SECTOR);
+    app.sectors
+        .add(LEFT_SECTOR)
+        .with_owner(player)
+        .with_energy_cells(100)
+        .with_generator_at(Vec2::new(-200.0, 0.0));
     for (name, y, faction) in [("Our", 100.0, player), ("Their", -100.0, someone_else)] {
         let station = app
             .stations
@@ -945,6 +956,129 @@ fn new_stations_can_be_planned() {
     expected.remove(0);
     expected.push(ConstructableModuleId::StorageModule(STORAGE_MODULE_ID));
     assert_eq!(expected, planned(&app));
+}
+
+#[test]
+fn players_are_told_why_they_can_not_build_there() {
+    const HINT: &str = "Click on the map to place it, press V to cancel.";
+    let add_neutral_sector = |app: &mut TestApp, _| {
+        app.sectors.add(RIGHT_SECTOR);
+    };
+    let mut app = create_app_with(|_| {}, add_neutral_sector);
+    // There's no real mouse in here, so its position would be reset during every frame
+    let camera = single::<MainCamera>(&mut app);
+    app.world_mut().entity_mut(camera).remove::<MainCamera>();
+    app.world_mut()
+        .resource_mut::<NextState<ConstructionMode>>()
+        .set(ConstructionMode::On);
+    run_ticks(&mut app, 5);
+    assert!(is_visible(&app, HINT));
+
+    let mut point_at = |coordinates| {
+        let sector = find_sector(&mut app, coordinates);
+        let position = Vec2::new(200.0, 0.0);
+        app.insert_resource(MouseCursor {
+            world_space: Some(get::<Sector>(&app, sector).world_pos + position),
+            sector_space: Some(MouseSectorPosition {
+                coordinates,
+                sector_position: SectorPosition::new(sector.into(), position),
+            }),
+            ..Default::default()
+        });
+        run_ticks(&mut app, 2);
+        ["generator has to be powered", HINT].map(|x| is_visible(&app, x))
+    };
+    assert_eq!([true, false], point_at(RIGHT_SECTOR));
+    assert_eq!([false, true], point_at(LEFT_SECTOR));
+}
+
+/// Same as [create_app], but there's nothing left inside the generator.
+fn create_app_without_power() -> App {
+    let mut app = create_app();
+    let generator = find_by_name(&mut app, GENERATOR);
+    let sector = find_sector(&mut app, LEFT_SECTOR);
+    for entity in [generator, sector] {
+        app.world_mut().entity_mut(entity).remove::<Owner>();
+    }
+    app
+}
+
+#[test]
+fn generators_tell_how_long_they_last() {
+    let mut app = create_app();
+    let generator = select(&mut app, GENERATOR);
+    // 10 for the sector, and two stations with four modules each
+    assert!(is_visible(&app, "Needs 26 energy cells per minute"));
+    assert!(is_visible(&app, "Lasts for another 3 minutes"));
+
+    for (amount, expected) in [
+        (77, "Lasts for another 2 minutes"),
+        (51, "Lasts for another minute"),
+        (25, "Runs dry in less than a minute"),
+    ] {
+        set_storage_space(&mut app, generator, ENERGY_CELL_ITEM_ID, 260);
+        give(&mut app, generator, ENERGY_CELL_ITEM_ID, amount);
+        run_ticks(&mut app, 2);
+        assert!(is_visible(&app, expected), "{:#?}", visible_text(&app));
+    }
+
+    let mut app = create_app_without_power();
+    select(&mut app, GENERATOR);
+    assert!(is_visible(&app, "Dormant"));
+    assert!(is_visible(&app, "Needs 26 energy cells per minute"));
+}
+
+#[test]
+fn players_decide_whether_their_traders_supply_a_generator() {
+    const BOX: &str = "Supplied by our traders";
+    let supply = |is_enabled| PlayerCommand::SupplyGenerator {
+        sector: LEFT_SECTOR,
+        is_enabled,
+    };
+    for mut app in [create_app(), create_app_without_power()] {
+        let generator = select(&mut app, GENERATOR);
+        click(&mut app, BOX);
+        assert_eq!(vec![supply(false)], take_commands(&mut app));
+
+        // Nobody executes these commands in here
+        let mut generator = app.world_mut().get_mut::<Generator>(generator).unwrap();
+        generator.suppliers.clear();
+        run_ticks(&mut app, 2);
+        click(&mut app, BOX);
+        assert_eq!(vec![supply(true)], take_commands(&mut app));
+    }
+
+    let mut app = create_app();
+    let generator = select(&mut app, GENERATOR);
+    let their_station = find_by_name(&mut app, "Their Station");
+    let faction_id = get::<Owner>(&app, their_station).faction_id;
+    app.world_mut()
+        .entity_mut(generator)
+        .insert(Owner { faction_id });
+    run_ticks(&mut app, 5);
+    assert!(is_visible(&app, "Lasts for another"));
+    assert!(!is_visible(&app, BOX));
+}
+
+#[test]
+fn stations_tell_whether_they_have_power() {
+    let mut app = create_app();
+    select(&mut app, "Our Station");
+    assert!(!is_visible(&app, "No power"));
+    let mut app = create_app_without_power();
+    select(&mut app, "Our Station");
+    assert!(is_visible(&app, "No power"));
+}
+
+#[test]
+fn solar_panels_can_not_be_built_without_a_star() {
+    let mut app = create_app();
+    select(&mut app, "Our Station");
+    click(&mut app, "Expand Station");
+    click(&mut app, "+ Solar Panels");
+    assert!(take_commands(&mut app).is_empty());
+    click(&mut app, "+ Storage");
+    assert_eq!(1, take_commands(&mut app).len());
 }
 
 /// V is also the shortcut to leave the construction mode.

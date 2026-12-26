@@ -5,8 +5,8 @@ use bevy::prelude::{
 };
 use common::components::celestials::Celestial;
 use common::components::{
-    Asteroid, ConstructionSite, Faction, Gate, GateConnection, LocalPlayerFaction, Player, Sector,
-    Ship, Station,
+    Asteroid, ConstructionSite, Faction, Gate, GateConnection, Generator, LocalPlayerFaction,
+    Player, Sector, Ship, Station,
 };
 use common::session_data::{
     ShipConfigId, ShipConfiguration, ShipConfigurationManifest, ShipTemplate,
@@ -55,6 +55,7 @@ pub(crate) fn unload_universe(
             With<Faction>,
             With<Gate>,
             With<GateConnection>,
+            With<Generator>,
             With<Player>,
             With<Sector>,
             With<Ship>,

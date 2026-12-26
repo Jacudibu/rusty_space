@@ -9,6 +9,7 @@ use game_data::AsteroidDataId;
 pub enum SelectableEntity {
     Asteroid(AsteroidDataId),
     Gate,
+    Generator,
     Celestial,
     Ship(ShipConfigId),
     Star,
@@ -18,6 +19,7 @@ pub enum SelectableEntity {
 pub const RADIUS_CURSOR: f32 = 4.0;
 const RADIUS_STATION: f32 = 16.0;
 const RADIUS_GATE: f32 = 16.0;
+const RADIUS_GENERATOR: f32 = 16.0;
 const RADIUS_PLANET: f32 = 16.0;
 const RADIUS_SHIP: f32 = 8.0;
 const RADIUS_STAR: f32 = 16.0;
@@ -28,6 +30,7 @@ impl SelectableEntity {
         match self {
             SelectableEntity::Asteroid(_) => RADIUS_ASTEROID,
             SelectableEntity::Gate => RADIUS_GATE,
+            SelectableEntity::Generator => RADIUS_GENERATOR,
             SelectableEntity::Celestial => RADIUS_PLANET,
             SelectableEntity::Ship(_) => RADIUS_SHIP,
             SelectableEntity::Star => RADIUS_STAR,

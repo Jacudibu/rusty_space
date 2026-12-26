@@ -49,10 +49,12 @@ fn create_app_with(
     change_sector: impl FnOnce(&mut IndividualSectorBuilder),
 ) -> (App, Entity) {
     let mut universe = create_test_app();
-    change_sector(universe.sectors.add(LEFT_SECTOR));
+    let faction = PersistentFactionId::next();
+    let sector = universe.sectors.add(LEFT_SECTOR);
+    change_sector(sector.with_owner(faction));
     let station = universe
         .stations
-        .add(left(100.0, 50.0), "Station", PersistentFactionId::next())
+        .add(left(100.0, 50.0), "Station", faction)
         .with_basic_modules()
         .with_production(
             1,
@@ -323,10 +325,11 @@ fn storage_modules_make_room_for_more_items() {
 #[test]
 fn storage_modules_do_not_change_manual_orders() {
     let mut universe = create_test_app();
-    universe.sectors.add(LEFT_SECTOR);
+    let faction = PersistentFactionId::next();
+    universe.sectors.add(LEFT_SECTOR).with_owner(faction);
     universe
         .stations
-        .add(left(100.0, 50.0), "Station", PersistentFactionId::next())
+        .add(left(100.0, 50.0), "Station", faction)
         .with_basic_modules()
         .with_buys(vec![IRON_ORE_ITEM_ID])
         .with_sells(vec![CRYSTAL_ORE_ITEM_ID])
@@ -365,10 +368,11 @@ fn storage_modules_do_not_change_manual_orders() {
 fn docking_modules_let_waiting_ships_in() {
     const SHIPS: usize = 30;
     let mut universe = create_test_app();
-    universe.sectors.add(LEFT_SECTOR);
+    let faction = PersistentFactionId::next();
+    universe.sectors.add(LEFT_SECTOR).with_owner(faction);
     universe
         .stations
-        .add(left(100.0, 50.0), "Station", PersistentFactionId::next())
+        .add(left(100.0, 50.0), "Station", faction)
         .with_basic_modules()
         .with_buys(vec![SILICA_ITEM_ID])
         .with_sells(vec![IRON_ORE_ITEM_ID])
@@ -430,16 +434,17 @@ fn docking_modules_let_waiting_ships_in() {
 #[test]
 fn stations_without_docking_modules_cannot_be_docked_at() {
     let mut universe = create_test_app();
-    universe.sectors.add(LEFT_SECTOR);
+    let faction = PersistentFactionId::next();
+    universe.sectors.add(LEFT_SECTOR).with_owner(faction);
     universe
         .stations
-        .add(left(100.0, 50.0), "Station", PersistentFactionId::next())
+        .add(left(100.0, 50.0), "Station", faction)
         .with_storage(1, STORAGE_MODULE_ID)
         .with_sells(vec![IRON_ORE_ITEM_ID])
         .with_construction_site(vec![DOCKING], 0.0);
     universe
         .stations
-        .add(left(-100.0, 50.0), "Buyer", PersistentFactionId::next())
+        .add(left(-100.0, 50.0), "Buyer", faction)
         .with_basic_modules()
         .with_buys(vec![IRON_ORE_ITEM_ID]);
     for (config, name, behavior) in [

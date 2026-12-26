@@ -14,12 +14,13 @@ use bevy_egui::{EguiContexts, EguiPrimaryContextPass};
 use common::commands::TaskInsertionMode;
 use common::components::task_queue::TaskQueue;
 use common::constants::BevyResult;
-use common::types::entity_wrappers::StationEntity;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentShipId};
 use exchange::draw_exchanges;
 use game_data::ItemManifest;
 use orders::{Order, Targets};
-use player_commands::{PlayerCommand, PlayerCommandWriter, PossibleOrders, RequestedTask};
+use player_commands::{
+    PlayerCommand, PlayerCommandWriter, PossibleExchange, PossibleOrders, RequestedTask,
+};
 use player_input::{ContextMenu, OpenedContextMenu, SelectedShips, WaypointHandles};
 
 mod exchange;
@@ -127,7 +128,17 @@ impl MenuContent<'_, '_> {
             self.draw_order(ui, order, &ships, &mut choice);
         }
         if let Some(station) = self.targets.our_station(menu) {
-            self.draw_exchanges(ui, station, &ships, &mut choice);
+            let exchanges = self.possible_orders.exchanges(station, &ships);
+            let names = ("Exchange Goods", "Nothing to load or unload");
+            self.draw_exchanges(ui, names, &exchanges, ships.len(), &mut choice);
+        }
+        if let Some((generator, is_dormant)) = self.targets.generator(menu) {
+            let supplies = self.possible_orders.generator_supplies(generator, &ships);
+            let names = match is_dormant {
+                true => ("Claim Sector", "Ships need to have energy cells on board"),
+                false => ("Supply Generator", "No energy cells, or no space for them"),
+            };
+            self.draw_exchanges(ui, names, &supplies, ships.len(), &mut choice);
         }
 
         if !menu.waypoints.is_empty() {
@@ -174,18 +185,19 @@ impl MenuContent<'_, '_> {
         true
     }
 
+    /// The second name is displayed in case there's nothing to exchange.
     fn draw_exchanges(
         &mut self,
         ui: &mut Ui,
-        station: StationEntity,
-        ships: &[PersistentShipId],
+        (name, name_if_empty): (&str, &str),
+        exchanges: &[PossibleExchange],
+        ships: usize,
         choice: &mut Option<Choice>,
     ) {
-        let exchanges = self.possible_orders.exchanges(station, ships);
         let able_ships: HashSet<_> = exchanges.iter().flat_map(|x| x.ships()).collect();
         let text = match able_ships.len() {
-            0 => "Exchange Goods".to_string(),
-            count => with_count("Exchange Goods", count, ships.len()),
+            0 => name.to_string(),
+            count => with_count(name, count, ships),
         };
         let button = Button::image_and_text(self.icons.exchange, text)
             .right_text(SubMenuButton::RIGHT_ARROW);
@@ -196,7 +208,10 @@ impl MenuContent<'_, '_> {
         let (button, submenu) = SubMenuButton::from_button(button)
             .config(config)
             .ui(ui, |ui| {
-                draw_exchanges(ui, &self.icons, &self.items, &exchanges, ships.len())
+                if exchanges.is_empty() {
+                    ui.label(name_if_empty);
+                }
+                draw_exchanges(ui, &self.icons, &self.items, exchanges, ships)
             });
 
         let Some(submenu) = submenu else {
