@@ -53,7 +53,7 @@ impl UiIcons {
         match selectable {
             SelectableEntity::Asteroid(id) => self.asteroids[id],
             SelectableEntity::Gate => self.gate,
-            SelectableEntity::Planet | SelectableEntity::GasGiant => self.planet,
+            SelectableEntity::Celestial => self.planet,
             SelectableEntity::Ship(id) => {
                 let configuration = ship_configurations.get_by_id(id).unwrap();
                 self.ship_hulls[&configuration.design.hull]

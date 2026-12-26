@@ -23,9 +23,7 @@ fn z_layer(entity: &SelectableEntity) -> f32 {
     match entity {
         SelectableEntity::Asteroid(_) => z_layers::ASTEROID,
         SelectableEntity::Gate => z_layers::GATE,
-        SelectableEntity::GasGiant | SelectableEntity::Planet | SelectableEntity::Star => {
-            z_layers::PLANET_AND_STARS
-        }
+        SelectableEntity::Celestial | SelectableEntity::Star => z_layers::PLANET_AND_STARS,
         SelectableEntity::Ship(_) => z_layers::SHIP,
         SelectableEntity::Station => z_layers::STATION,
     }

@@ -178,7 +178,7 @@ fn everything_has_a_sprite() {
                 Color::linear_rgb(1.0, 1.0, 1.0),
             ),
             SelectableEntity::Gate => ("sprites/gate.svg", z_layers::GATE, Color::WHITE),
-            SelectableEntity::Planet | SelectableEntity::GasGiant | SelectableEntity::Star => {
+            SelectableEntity::Celestial | SelectableEntity::Star => {
                 panic!("Shaders take care of planets and stars")
             }
             SelectableEntity::Ship(id) if *id == MOCK_MINING_SHIP_CONFIG_ID => {
@@ -360,8 +360,8 @@ fn selected_planets_and_stars_are_highlighted() {
     };
 
     for (celestial, size) in [
-        (single::<Planet>(&mut app), 48.0),
-        (single::<GasGiant>(&mut app), 64.0),
+        (single::<Planet>(&mut app), 32.0),
+        (single::<GasGiant>(&mut app), 32.0),
         (single::<Star>(&mut app), 80.0),
     ] {
         assert!(highlights_of(&app, celestial).is_empty());

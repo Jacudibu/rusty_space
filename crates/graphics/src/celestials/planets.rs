@@ -114,19 +114,13 @@ impl PlanetProperties {
             planet_with_atmosphere(climate, rng)
         };
 
-        let size = if self.is_gas_giant {
-            SelectableEntity::GasGiant
-        } else {
-            SelectableEntity::Planet
-        };
-
         PlanetUniform {
             noise_offset: Vec3::from_array(rng.random::<[f32; 3]>()) * 1000.0,
             is_gas_giant: self.is_gas_giant.into(),
             star_position: self.star.map_or(Vec2::ZERO, |x| x.position),
             has_star: self.star.is_some().into(),
             extent: EXTENT,
-            pixel_size: PIXEL_SIZE / size.radius(),
+            pixel_size: PIXEL_SIZE / SelectableEntity::Celestial.radius(),
             tilt: rng.random_range(-0.6..0.6),
             ..kind
         }

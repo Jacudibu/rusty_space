@@ -54,8 +54,8 @@ impl Plugin for CelestialPlugin {
 /// Everything that only depends on the size, so it can be shared.
 #[derive(Resource)]
 struct CelestialAssets {
+    /// Gas giants use the same ones.
     planet: SharedAssets,
-    gas_giant: SharedAssets,
     star: SharedAssets,
 }
 
@@ -68,8 +68,7 @@ struct SharedAssets {
 impl CelestialAssets {
     fn get(&self, kind: &SelectableEntity) -> Option<&SharedAssets> {
         match kind {
-            SelectableEntity::GasGiant => Some(&self.gas_giant),
-            SelectableEntity::Planet => Some(&self.planet),
+            SelectableEntity::Celestial => Some(&self.planet),
             SelectableEntity::Star => Some(&self.star),
             _ => None,
         }
@@ -97,8 +96,7 @@ fn create_assets(
         }
     };
     commands.insert_resource(CelestialAssets {
-        planet: create(SelectableEntity::Planet, planets::EXTENT),
-        gas_giant: create(SelectableEntity::GasGiant, planets::EXTENT),
+        planet: create(SelectableEntity::Celestial, planets::EXTENT),
         star: create(SelectableEntity::Star, stars::EXTENT),
     });
 }
@@ -157,13 +155,8 @@ fn draw_new_planets(
             mass: celestial.mass,
             star,
         };
-        let shared = if is_gas_giant {
-            &assets.gas_giant
-        } else {
-            &assets.planet
-        };
         commands.entity(entity).insert((
-            Mesh2d(shared.mesh.clone()),
+            Mesh2d(assets.planet.mesh.clone()),
             MeshMaterial2d(materials.add(PlanetMaterial {
                 planet: properties.appearance(),
             })),

@@ -411,9 +411,7 @@ mod test {
     #[case::on_the_orbit(300.0, 300.0)]
     #[case::inside(190.0, 150.0)]
     #[case::outside(250.0, 300.0)]
-    // Larger things need more space
-    #[case::next_to_the_planet(30.0, 150.0)]
-    #[case::too_far_away(20.0, 20.0)]
+    #[case::too_far_away(30.0, 30.0)]
     fn stations_share_the_orbit_of_whatever_is_close(#[case] distance: f32, #[case] expected: f32) {
         let mut app = create_app();
         let direction = Vec2::new(0.6, 0.8);

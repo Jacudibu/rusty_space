@@ -34,23 +34,23 @@ struct Row {
 }
 
 const ROW_OF_STARS: Row = Row {
-    y: 270.0,
-    description: 196.0,
+    y: 245.0,
+    description: 171.0,
 };
 /// There are two of them, because solid planets are the most diverse ones.
 const ROWS_OF_PLANETS: [Row; 2] = [
     Row {
-        y: 105.0,
-        description: 69.0,
+        y: 75.0,
+        description: 45.0,
     },
     Row {
-        y: -40.0,
-        description: -76.0,
+        y: -60.0,
+        description: -90.0,
     },
 ];
 const ROW_OF_GAS_GIANTS: Row = Row {
-    y: -205.0,
-    description: -265.0,
+    y: -200.0,
+    description: -240.0,
 };
 
 /// Their mass, in solar masses.
@@ -191,15 +191,12 @@ fn spawn_planet(
     let fraction = (earth_masses.fract() * 100_000.0).round() as u16;
     let mass = EarthMass::from_earth_mass(earth_masses as u16, fraction);
     let celestial = create_celestial(sector, local_position, CelestialMass::EarthMass(mass));
+    let mut planet = commands.spawn((SelectableEntity::Celestial, celestial));
     if is_gas_giant {
         let resources = Vec::new();
-        commands.spawn((
-            GasGiant { resources },
-            SelectableEntity::GasGiant,
-            celestial,
-        ));
+        planet.insert(GasGiant { resources });
     } else {
-        commands.spawn((Planet {}, SelectableEntity::Planet, celestial));
+        planet.insert(Planet {});
     }
 }
 

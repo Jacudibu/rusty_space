@@ -236,9 +236,7 @@ impl SpriteHandles {
         Some(match entity {
             SelectableEntity::Asteroid(id) => &self.asteroids[id],
             SelectableEntity::Gate => &self.gate,
-            SelectableEntity::GasGiant | SelectableEntity::Planet | SelectableEntity::Star => {
-                return None;
-            }
+            SelectableEntity::Celestial | SelectableEntity::Star => return None,
             SelectableEntity::Ship(id) => {
                 // TODO: These sprites should be customizable per config by the user to some degree
                 let configuration = ship_configurations.get_by_id(id).unwrap();
