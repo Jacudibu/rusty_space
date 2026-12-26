@@ -12,6 +12,8 @@ Everything about how the universe looks. The simulation doesn't know about any o
 
 There's only one direction: This crate reads the state of the simulation, but it never changes it.
 
+To see all kinds of planets and stars next to each other, run `cargo run -p graphics --example celestials`. That's the fastest way to check what a change to them looks like.
+
 ## Adding something new
 Spawn the entity without any graphics, then add a system in here which looks for `Added<YourComponent>` and attaches the sprite.
 The size of a texture has nothing to do with the size inside a sector, so sprites always need a `custom_size`. `SelectableSprite::create_sprite` takes care of that.

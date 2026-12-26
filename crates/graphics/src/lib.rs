@@ -15,7 +15,7 @@ mod svg;
 pub mod z_layers;
 
 pub use broken_images::BrokenImages;
-pub use celestials::{PlanetMaterial, StarMaterial};
+pub use celestials::{CelestialPlugin, PlanetMaterial, StarMaterial};
 pub use sprite_handles::{SelectableSprite, SpriteHandles, TaskIcons};
 
 use bevy::app::{App, FixedLast, Plugin, Update};
