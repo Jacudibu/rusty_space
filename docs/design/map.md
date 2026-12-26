@@ -12,9 +12,12 @@ Bubbles are 3D, it's just the [user interface](artistic_vision.md#the-user-inter
 
 The loading screen tells players about most of this (`crates/gui/src/loading_screen.rs`).
 
+🛠️ **Planned:** There's a [generator](sector_claiming.md#generators) in every bubble, left behind by an ancient civilization that nobody understands. Even while dormant, these generators could be the reason why the bubbles exist in the first place. But it's only safe to build something in there once somebody powers them.
+
 💡 **Ideas**
-- Bubbles protect everything inside from dangerous space radiation, but only as long as they're stabilized by a [generator](sector_claiming.md#generators).
-- Ships can withstand this radiation for a while, stations can't. That's why nobody is able to build in a sector without a generator.
+- Bubbles protect everything inside from dangerous space radiation, but a dormant generator isn't strong enough for that. It only keeps the bubble itself alive.
+- Ships can withstand this radiation for a while, stations can't. That's why they stop working when their generator runs dry, and why it needs more energy for every module. Planets protect their [colonies](raw_resources/terrestrial_planets.md#colonies) on their own.
+- The same civilization might have built the gates. Both are machines that wake up if somebody throws enough goods at them. But gates stay open forever, while generators stay hungry.
 - Some bubbles might be unstable, so their border slowly shrinks and pulls everything towards the center of the sector.
 
 ### Gates

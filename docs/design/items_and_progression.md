@@ -4,7 +4,7 @@
 Players will progress in tiers as the stuff they manufacture becomes more and more complex.
 Should probably turn these into some diagrams to make them easier to read.
 
-Players start in a random sector. The sectors near to these starting positions have both Ore and Silicon Asteroids and a sun orbited by a gas giant and another (random) planet. That would be one of the [tiny pockets of space](../README.md#start).
+Players start in a random sector. The sectors near to these starting positions have both Ore and Silicon Asteroids and a sun orbited by a gas giant and another (random) planet. That would be one of the [tiny pockets of space](../README.md#start). The sun is a must, because nobody is able to make any energy cells without one.
 
 ## T0: Natural Resources
 These can be harvested from Asteroids, Gas Giants, and Planets with varying difficulties. See [raw_resources](raw_resources) for a collection of options.
@@ -14,7 +14,9 @@ These can be harvested from Asteroids, Gas Giants, and Planets with varying diff
 ### T1: Pure Scrap
 *Serving as an introductory tier, the recipes here are very uncomplicated, and the required ingredients are available in abundance across the universe.*
 
-✅ **Implemented:** Refined metals, silicon wafers, and ships made out of both. There aren't any energy cells yet.
+✅ **Implemented:** Refined metals, silicon wafers, and ships made out of both.
+
+🛠️ **Planned:** Energy cells, because [generators](sector_claiming.md#generators) need them. They come from solar panels, a station module that's built out of refined metals and silica. It doesn't need any goods after that, but it can only be built in sectors with a star. The recipe with gas below is still just an idea.
 
 **T1 Ships** are cheap, and they perform like one would expect: A hunk of scrap, merely held together by some duct-tape. The fact that they are somewhat capable of space travel is a miracle. Don't expect them to last long in any kind of fight.
 

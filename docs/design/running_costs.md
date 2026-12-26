@@ -8,7 +8,9 @@ In X4, there's a claim module for every sector, but once that thing is built, th
 ## Sectors
 🛠️ **Planned**
 
-Factions need to claim a sector in order to build something in there. The [generator](sector_claiming.md#generators) they need for that requires goods all the time.
+Factions need to claim a sector in order to build something in there. For that, they have to supply its [generator](sector_claiming.md#generators) with energy cells all the time.
+
+It needs more of them for every module that's built in the sector, instead of making stations themselves more expensive. That way, it's cheap to get started, but at some point, it's better to claim another sector than to put everything into a [single one](../notes.md#station-balancing).
 
 ## Population and Workforce
 💡 **Idea**
@@ -26,6 +28,8 @@ Structures break down over time, and need to be repaired.
 Keeping gates open could cost something as well. But [nobody can close them again](map.md#gates), so what would happen if nobody pays? It's probably easier if only opening them is expensive.
 
 ## Which Goods?
-💡 **Idea**
+🛠️ **Planned:** Generators start with energy cells, which are made out of [sunlight](items_and_progression.md#t1-pure-scrap).
 
-If all of these need different goods, each of them keeps another part of the economy busy. For example energy cells for generators, food for workers, and spare parts for maintenance.
+💡 **Ideas**
+- Sunlight doesn't cost anything, so miners and refineries run out of work once everything has been built. That's going to change later on, with [generators](sector_claiming.md#generators) that need other goods as well, or with bigger modules that make them more resource hungry.
+- If everything else needs different goods, each of them keeps another part of the economy busy. For example food for workers, and spare parts for maintenance.
