@@ -45,6 +45,8 @@ pub fn handle_idle_ships(
     for mut ship in ships.take_due() {
         let ship_inventory = broker.inventories().inventories.get(ship.entity).unwrap();
         let used_space = ship_inventory.total_used_space();
+        let mined_ore = ship_inventory.get(&ship.behavior.mined_ore);
+        let is_carrying_ore = mined_ore.is_some_and(|x| x.current > 0);
         let remaining_space = ship_inventory.remaining_space_for(
             &ship.behavior.mined_ore,
             &broker.inventories().item_manifest,
@@ -87,7 +89,11 @@ pub fn handle_idle_ships(
             }
             AutoMineState::Trading => {
                 let market = market.get_or_insert_with(|| broker.create_market());
-                broker.sell_cargo(market, ship.entity);
+                let is_selling = broker.sell_cargo(market, ship.entity);
+                if !is_selling && !is_carrying_ore {
+                    // Nobody wants the rest of our cargo right now, but that's no reason to stop working.
+                    ship.behavior.state = AutoMineState::Mining;
+                }
             }
         }
     }
@@ -273,7 +279,7 @@ mod test {
     use common::types::map_layout::MapLayout;
     use common::types::persistent_entity_id::ComponentWithPersistentId;
     use common::types::ship_behaviors::AutoMineBehavior;
-    use game_data::IRON_ORE_ITEM_ID as IRON;
+    use game_data::{IRON_ORE_ITEM_ID as IRON, SILICA_ITEM_ID};
     use hexx::Hex;
 
     /// Miners prefer the first ones if there's no other difference.
@@ -322,10 +328,14 @@ mod test {
     }
 
     fn start_mining(app: &mut App, ships: &[Entity]) {
+        start(app, ships, AutoMineState::Mining);
+    }
+
+    fn start(app: &mut App, ships: &[Entity], state: AutoMineState) {
         for ship in ships {
             let behavior = AutoMineBehavior {
                 mined_ore: IRON,
-                state: AutoMineState::Mining,
+                state,
             };
             app.world_mut()
                 .entity_mut(*ship)
@@ -396,6 +406,26 @@ mod test {
             vec!["MoveToEntity", "UseGate"],
             planned_tasks(&app, ships[2])
         );
+    }
+
+    #[test]
+    fn miners_wait_until_somebody_wants_their_ore() {
+        let (mut app, [ship]) = create_app(&[(200, CLOSE)]);
+        give(&mut app, ship, IRON, 1);
+        start(&mut app, &[ship], AutoMineState::Trading);
+        run_ticks(&mut app, 100);
+        assert!(is_idle(&app, ship));
+    }
+
+    /// They might have been traders before.
+    #[test]
+    fn cargo_that_nobody_wants_does_not_stop_ships_from_mining() {
+        let (mut app, [ship]) = create_app(&[(200, CLOSE)]);
+        give(&mut app, ship, SILICA_ITEM_ID, 1);
+        start(&mut app, &[ship], AutoMineState::Trading);
+        run_ticks(&mut app, 100);
+        assert_eq!([1], miners(&mut app));
+        assert_eq!(1, stored(&app, ship, SILICA_ITEM_ID));
     }
 
     /// There's nothing to mine in the center. It's surrounded by six sectors, each of which has the provided amount of ore,

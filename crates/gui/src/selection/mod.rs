@@ -3,6 +3,7 @@ use bevy_egui::EguiPrimaryContextPass;
 
 mod counts;
 mod details;
+mod role;
 mod station;
 mod tasks;
 

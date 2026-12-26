@@ -4,7 +4,7 @@
 
 They assign new TaskGroups to ship whenever they are idle. Basically a finite state machine.
 Added to ship entities as `ShipBehavior<BehaviorData>`.
-A ship may only have one active behavior at once.
+A ship may only have one active behavior at once. The role of the ship decides which one that is, and its owner is able to change it.
 
 💡 **Idea:** Two special cases would be `ShipBehavior<FleetControlled>` and `ShipBehavior<StationControlled>` for ships which don't act autonomously: here the tasks will be created by the fleet or station controller in order to better coordinate actions. 
 

@@ -2,8 +2,8 @@ use crate::components::ship_behavior::ShipBehavior;
 use crate::simulation_time::SimulationTimestamp;
 use crate::types::auto_mine_state::AutoMineState;
 use crate::types::ship_behaviors::{
-    AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior, AutoTradeBehavior,
-    HoldPositionBehavior,
+    AllShipBehaviors, AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior,
+    AutoTradeBehavior, HoldPositionBehavior,
 };
 use bevy::prelude::EntityCommands;
 use game_data::ItemId;
@@ -67,5 +67,15 @@ impl BehaviorBuilder {
                     .insert(ShipBehavior::new(HoldPositionBehavior {}, next_idle_update));
             }
         };
+    }
+
+    /// Same as [Self::build_and_add_component], but for ships that already have another behavior.
+    pub fn build_and_replace_component(
+        self,
+        mut entity_commands: EntityCommands,
+        next_idle_update: SimulationTimestamp,
+    ) {
+        entity_commands.remove::<AllShipBehaviors>();
+        self.build_and_add_component(entity_commands, next_idle_update);
     }
 }

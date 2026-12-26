@@ -20,6 +20,7 @@ use common::types::entity_wrappers::TypedEntity;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
 use common::types::sector_position::SectorPosition;
+use common::types::ship_role::ShipRole;
 use common::types::ship_tasks::{DockAtEntity, MoveToEntity, MoveToSector};
 use economy::{Inventory, PriceSetting};
 use game_data::{
@@ -33,7 +34,7 @@ use rstest::rstest;
 use save_games::{
     LoadingBudget, MinStepDuration, SaveFileCommand, SaveFileStatus, create_snapshot, load_universe,
 };
-use ship_ai::ShipAiPlugin;
+use ship_ai::{ChangeRoleCommand, ShipAiPlugin};
 use simulation::plugin::SimulationPlugin;
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -186,7 +187,13 @@ fn create_busy_universe() -> App {
         .with_shipyard(2, MOCK_SHIPYARD_MODULE_ID)
         .with_storage(2, STORAGE_MODULE_ID)
         .with_docking(3, DOCKING_MODULE_ID);
-    shipyard.shipyard_modules.as_mut().unwrap().queue = vec![MOCK_TRANSPORT_SHIP_CONFIG_ID; 5];
+    shipyard.shipyard_modules.as_mut().unwrap().queue = vec![
+        MOCK_TRANSPORT_SHIP_CONFIG_ID,
+        MOCK_MINING_SHIP_CONFIG_ID,
+        MOCK_HARVESTING_SHIP_CONFIG_ID,
+        MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
+        MOCK_TRANSPORT_SHIP_CONFIG_ID,
+    ];
 
     for i in 0..15 {
         let mut add_ship = |config, position, name, behavior| {
@@ -408,6 +415,27 @@ fn create_universe_with_followers() -> App {
     app
 }
 
+/// Some ships still have to finish what they were doing, others have just dropped it.
+fn create_universe_with_new_roles() -> App {
+    let mut app = create_busy_universe();
+    run_ticks(&mut app, 100);
+    for i in 0..15 {
+        for (name, role) in [
+            ("Trader", ShipRole::HoldPosition),
+            ("Miner", ShipRole::Trade),
+            ("Harvester", ShipRole::Trade),
+        ] {
+            let ship = find_by_name(&mut app, &format!("{name} {i}"));
+            app.world_mut().write_message(ChangeRoleCommand {
+                entity: ship.into(),
+                role,
+                cancel_tasks: i % 2 == 0,
+            });
+        }
+    }
+    app
+}
+
 /// Something always happens in multiple places at once, and there's always more than one way to do things.
 fn create_symmetric_universe() -> App {
     let mut universe = create_test_app();
@@ -444,7 +472,11 @@ fn create_symmetric_universe() -> App {
             .add(position(0.0, -150.0), "Shipyard", faction)
             .with_basic_modules()
             .with_shipyard(1, MOCK_SHIPYARD_MODULE_ID);
-        shipyard.shipyard_modules.as_mut().unwrap().queue = vec![MOCK_TRANSPORT_SHIP_CONFIG_ID; 3];
+        shipyard.shipyard_modules.as_mut().unwrap().queue = vec![
+            MOCK_TRANSPORT_SHIP_CONFIG_ID,
+            MOCK_MINING_SHIP_CONFIG_ID,
+            MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
+        ];
 
         for x in [-100.0, 100.0] {
             universe
@@ -526,6 +558,7 @@ fn shuffle_query_order(world: &mut World) {
 #[case::busy(create_busy_universe)]
 #[case::symmetric(create_symmetric_universe)]
 #[case::followers(create_universe_with_followers)]
+#[case::new_roles(create_universe_with_new_roles)]
 fn copies_of_a_universe_stay_the_same(#[case] create_universe: fn() -> App) {
     let mut original = create_universe();
     run_ticks(&mut original, 100);

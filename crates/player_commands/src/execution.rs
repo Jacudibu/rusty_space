@@ -26,7 +26,7 @@ use common::types::persistent_entity_id::{
 };
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
 use game_data::{ConstructableModuleId, ConstructableModules, ItemId};
-use ship_ai::{CancelTaskCommand, ChangeWaypointCommand, WaypointChange};
+use ship_ai::{CancelTaskCommand, ChangeRoleCommand, ChangeWaypointCommand, WaypointChange};
 use std::fmt::{Display, Formatter};
 
 /// Tells why a command has been ignored.
@@ -110,6 +110,7 @@ pub(crate) struct InternalMessageWriters<'w> {
     insert_task: MessageWriter<'w, InsertTaskIntoQueueCommand>,
     cancel_task: MessageWriter<'w, CancelTaskCommand>,
     change_waypoint: MessageWriter<'w, ChangeWaypointCommand>,
+    change_role: MessageWriter<'w, ChangeRoleCommand>,
     change_build_order: MessageWriter<'w, ChangeBuildOrderCommand>,
     destroy_ship: MessageWriter<'w, DestroyShipCommand>,
 }
@@ -164,6 +165,17 @@ pub(crate) fn execute_commands(
                 change_waypoints(message, waypoints, change, &permissions, &mut writers);
                 Ok(())
             }
+            PlayerCommand::ChangeRole {
+                ship,
+                role,
+                cancel_tasks,
+            } => permissions.ship(faction, *ship).map(|entity| {
+                writers.change_role.write(ChangeRoleCommand {
+                    entity,
+                    role: *role,
+                    cancel_tasks: *cancel_tasks,
+                });
+            }),
             PlayerCommand::ChangeBuildOrder { station, change } => {
                 permissions.station(faction, *station).and_then(|station| {
                     if let BuildOrderChange::Add(module) = change {
@@ -347,7 +359,8 @@ mod test {
     use common::types::entity_id_map::ShipIdMap;
     use common::types::local_hex_position::LocalHexPosition;
     use common::types::persistent_entity_id::ComponentWithPersistentId;
-    use game_data::{ProductionModuleId, SILICA_PRODUCTION_MODULE_ID};
+    use common::types::ship_role::ShipRole;
+    use game_data::{IRON_ORE_ITEM_ID, ProductionModuleId, SILICA_PRODUCTION_MODULE_ID};
     use hexx::Hex;
     use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
     use rstest::rstest;
@@ -454,6 +467,18 @@ mod test {
             Some(queue.kinds().map(|x| x.name()).collect())
         }
 
+        fn role(&self) -> Option<ShipRole> {
+            self.ship_entity().map(|x| role_of(&self.app, x))
+        }
+
+        fn change_role(&self, role: ShipRole) -> PlayerCommand {
+            PlayerCommand::ChangeRole {
+                ship: self.ship,
+                role,
+                cancel_tasks: false,
+            }
+        }
+
         fn stations_and_modules(&mut self) -> (usize, usize) {
             let world = self.app.world_mut();
             let modules = world
@@ -504,6 +529,7 @@ mod test {
     #[case::remove_waypoint(|x: &TestUniverse| PlayerCommand::RemoveWaypoints {
         waypoints: vec![x.waypoint(1)],
     })]
+    #[case::change_role(|x: &TestUniverse| x.change_role(ShipRole::Trade))]
     #[case::change_build_order(|x: &TestUniverse| PlayerCommand::ChangeBuildOrder {
         station: x.station,
         change: BuildOrderChange::Add(MODULE),
@@ -519,6 +545,7 @@ mod test {
         let state = |universe: &mut TestUniverse| {
             (
                 universe.waypoint_positions(),
+                universe.role(),
                 universe.stations_and_modules(),
             )
         };
@@ -585,6 +612,32 @@ mod test {
         let command = move_waypoints(vec![universe.waypoint(0)], position);
         universe.execute(universe.owner, command);
         assert_eq!(before, universe.waypoint_positions());
+    }
+
+    /// It would be a transporter without any mining equipment.
+    #[test]
+    fn ships_ignore_roles_that_do_not_make_sense() {
+        let mut universe = TestUniverse::new();
+        for item in [IRON_ORE_ITEM_ID, ItemId::from_name("unknown")] {
+            let command = universe.change_role(ShipRole::MineAsteroids { ore: item });
+            universe.execute(universe.owner, command);
+            assert_eq!(Some(ShipRole::HoldPosition), universe.role());
+        }
+    }
+
+    #[test]
+    fn tasks_can_be_cancelled_together_with_the_role() {
+        let mut universe = TestUniverse::new();
+        universe.execute(universe.owner, move_somewhere(vec![universe.ship]));
+        for (cancel_tasks, expected) in [(false, vec!["MoveToPosition"]), (true, vec![])] {
+            let command = PlayerCommand::ChangeRole {
+                ship: universe.ship,
+                role: ShipRole::HoldPosition,
+                cancel_tasks,
+            };
+            universe.execute(universe.owner, command);
+            assert_eq!(Some(expected), universe.planned_tasks());
+        }
     }
 
     #[test]
@@ -717,6 +770,9 @@ mod test {
             PlayerCommand::RemoveWaypoints {
                 waypoints: vec![waypoint],
             },
+            universe.change_role(ShipRole::MineAsteroids {
+                ore: IRON_ORE_ITEM_ID,
+            }),
             PlayerCommand::ChangeBuildOrder {
                 station: universe.station,
                 change: BuildOrderChange::Add(MODULE),

@@ -7,7 +7,7 @@ use common::components::production_facility::ProductionFacility;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::Shipyard;
 use common::components::{Owner, Station};
-use common::events::InventoryForProductionChangedEvent;
+use common::events::{InventoryForProductionChangedEvent, ShipWasBuiltEvent};
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime, SimulationTimestamp};
 use common::types::behavior_builder::BehaviorBuilder;
@@ -28,6 +28,7 @@ pub fn check_if_production_is_finished_and_start_new_one(
     mut global_production_state: ResMut<GlobalProductionState>,
     ship_configs: Res<ShipConfigurationManifest>,
     mut inventory_update_writer: MessageWriter<InventoryForProductionChangedEvent>,
+    mut ship_was_built_writer: MessageWriter<ShipWasBuiltEvent>,
     mut producer_query: Query<
         (&Station, Option<&mut Shipyard>, &SectorPosition, &Owner),
         Or<(With<ProductionFacility>, With<Shipyard>)>,
@@ -67,6 +68,7 @@ pub fn check_if_production_is_finished_and_start_new_one(
                 *position,
                 &module_id,
                 owner.faction_id,
+                &mut ship_was_built_writer,
             ),
         }
 
@@ -86,6 +88,7 @@ fn process_finished_ship_production(
     position: SectorPosition,
     module_id: &ShipyardModuleId,
     owner: PersistentFactionId,
+    ship_was_built_writer: &mut MessageWriter<ShipWasBuiltEvent>,
 ) {
     let Some(mut shipyard) = shipyard else {
         error!(
@@ -118,17 +121,19 @@ fn process_finished_ship_production(
         return;
     };
 
-    spawn_ship(
+    let ship = spawn_ship(
         commands,
         next_ids.ship(),
         ship_configuration.name.clone(),
         position,
         0.0,
         ShipVelocity::default(),
-        BehaviorBuilder::AutoTrade,
+        // The ship AI is going to find something better
+        BehaviorBuilder::HoldPosition,
         SimulationTimestamp::MIN,
         ship_id_map,
         ship_configuration,
         owner,
     );
+    ship_was_built_writer.write(ShipWasBuiltEvent { ship });
 }

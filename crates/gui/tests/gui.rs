@@ -17,7 +17,10 @@ use bevy::window::{WindowPlugin, WindowResolution};
 use bevy_egui::{EguiFullOutput, EguiInput, EguiPostUpdateSet, egui};
 use common::commands::BuildOrderChange;
 use common::components::task_queue::TaskQueue;
-use common::components::{ConstructionSite, Faction, LocalPlayerFaction, Ship, Station};
+use common::components::{
+    AsteroidMiner, ConstructionSite, Faction, LocalPlayerFaction, SectorWithAsteroids, Ship,
+    Station,
+};
 use common::constants;
 use common::session_data::ship_configs::{
     MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipConfigurationAddedEvent,
@@ -25,12 +28,14 @@ use common::session_data::ship_configs::{
 use common::states::{MouseCursorOverUiState, SimulationState};
 use common::types::entity_id_map::FactionIdMap;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentFactionId};
-use game_data::{ConstructableModuleId, STORAGE_MODULE_ID};
+use common::types::ship_role::ShipRole;
+use game_data::{CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, IRON_ORE_ITEM_ID, STORAGE_MODULE_ID};
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::GuiPlugin;
 use persistence::data::ShipBehaviorSaveData;
 use player_commands::{IssuedPlayerCommand, PlayerCommand};
 use player_input::{ConstructionMode, EntityIsSelected, PlannedStation, PlayerInputPlugin};
+use rstest::rstest;
 use save_games::{LoadingBudget, LoadingState, MinStepDuration, create_snapshot, load_universe};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -183,6 +188,24 @@ fn select(app: &mut App, name: &str) -> Entity {
     entity
 }
 
+fn deselect(app: &mut App, entity: Entity) {
+    app.world_mut()
+        .entity_mut(entity)
+        .remove::<EntityIsSelected>();
+    run_ticks(app, 5);
+}
+
+fn set_paused(app: &mut App, is_paused: bool) {
+    let state = if is_paused {
+        SimulationState::Paused
+    } else {
+        SimulationState::Running
+    };
+    app.world_mut()
+        .resource_mut::<NextState<SimulationState>>()
+        .set(state);
+}
+
 fn visible_text(app: &App) -> Vec<&str> {
     let text = app.world().resource::<VisibleText>();
     text.0.iter().map(|(text, _)| text.as_str()).collect()
@@ -274,21 +297,15 @@ fn simulation_speed_is_measured_unless_it_is_paused() {
     let text = visible_text(&app)[1];
     assert!(text.starts_with("Sim: 10 (~"), "{text}");
 
-    let mut set_paused = |is_paused, ticks| {
-        app.world_mut()
-            .resource_mut::<NextState<SimulationState>>()
-            .set(if is_paused {
-                SimulationState::Paused
-            } else {
-                SimulationState::Running
-            });
+    let mut text_after_ticks = |is_paused, ticks| {
+        set_paused(&mut app, is_paused);
         run_ticks(&mut app, ticks);
         visible_text(&app)[1].to_string()
     };
-    assert_eq!("Sim: paused", set_paused(true, 20));
+    assert_eq!("Sim: paused", text_after_ticks(true, 20));
     // The break doesn't count as a slow tick
-    assert_eq!("Sim: ...", set_paused(false, 5));
-    assert!(set_paused(false, 15).starts_with("Sim: 10 (~"));
+    assert_eq!("Sim: ...", text_after_ticks(false, 5));
+    assert!(text_after_ticks(false, 15).starts_with("Sim: 10 (~"));
 }
 
 #[test]
@@ -433,13 +450,147 @@ fn tasks_of_our_own_ships_can_be_cancelled() {
         task: task_id(&app, ship, 0).unwrap(),
     };
     assert_eq!(vec![expected], take_commands(&mut app));
-    app.world_mut()
-        .entity_mut(ship)
-        .remove::<EntityIsSelected>();
+    deselect(&mut app, ship);
 
     select_busy_ship(&mut app, "Their Ship");
     assert!(!visible_text(&app).contains(&"x"));
     assert!(!is_visible(&app, "Self-Destruct"));
+}
+
+fn change_role(app: &App, ship: Entity, role: ShipRole, cancel_tasks: bool) -> PlayerCommand {
+    PlayerCommand::ChangeRole {
+        ship: get::<Ship>(app, ship).id(),
+        role,
+        cancel_tasks,
+    }
+}
+
+#[test]
+fn owners_choose_the_role_of_their_ships() {
+    let mut app = create_app();
+    let sector = find_sector(&mut app, LEFT_SECTOR);
+    let ores = vec![IRON_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID];
+    app.world_mut()
+        .entity_mut(sector)
+        .insert(SectorWithAsteroids::new(Vec2::X, ores));
+    let ship = select(&mut app, "Our Ship");
+    let equipment = AsteroidMiner {
+        amount_per_second: 1,
+    };
+    app.world_mut().entity_mut(ship).insert(equipment);
+
+    click(&mut app, "Hold Position");
+    let options = [
+        "Hold Position",
+        "Mine Crystal Ore",
+        "Mine Iron Ore",
+        "Trade",
+    ];
+    let text = visible_text(&app);
+    assert!(text.ends_with(&options), "{text:?}");
+
+    click(&mut app, "Mine Iron Ore");
+    let role = ShipRole::MineAsteroids {
+        ore: IRON_ORE_ITEM_ID,
+    };
+    let expected = vec![change_role(&app, ship, role, false)];
+    assert_eq!(expected, take_commands(&mut app));
+    deselect(&mut app, ship);
+
+    select(&mut app, "Their Ship");
+    click(&mut app, "Role: Hold Position");
+    assert!(!is_visible(&app, "Trade"));
+}
+
+/// The ship is on its way to somewhere, and we've just picked another role for it.
+fn create_app_with_busy_ship() -> (App, Entity) {
+    let mut app = create_app();
+    let sector = find_sector(&mut app, LEFT_SECTOR);
+    let ship = select(&mut app, "Our Ship");
+    enqueue(&mut app, ship, [move_to(sector, Vec2::ZERO).into()]);
+
+    click(&mut app, "Hold Position");
+    click(&mut app, "Trade");
+    assert!(is_visible(&app, "There are still open tasks"));
+    assert!(take_commands(&mut app).is_empty());
+    (app, ship)
+}
+
+fn drop_tasks(app: &mut App, ship: Entity) {
+    let mut queue = app.world_mut().get_mut::<TaskQueue>(ship).unwrap();
+    queue.queue.clear();
+    run_ticks(app, 5);
+}
+
+#[rstest]
+#[case::finish("Finish them first", Some(false))]
+#[case::drop("Drop them", Some(true))]
+#[case::never_mind("Never mind", None)]
+fn players_decide_what_happens_to_open_tasks(
+    #[case] answer: &str,
+    #[case] cancel_tasks: Option<bool>,
+) {
+    let (mut app, ship) = create_app_with_busy_ship();
+    click(&mut app, answer);
+    let expected: Vec<_> = cancel_tasks
+        .map(|x| change_role(&app, ship, ShipRole::Trade, x))
+        .into_iter()
+        .collect();
+    assert_eq!(expected, take_commands(&mut app));
+    assert!(!is_visible(&app, "There are still open tasks"));
+}
+
+#[test]
+fn there_is_nothing_to_decide_once_all_tasks_are_done() {
+    let (mut app, ship) = create_app_with_busy_ship();
+    drop_tasks(&mut app, ship);
+    let expected = vec![change_role(&app, ship, ShipRole::Trade, false)];
+    assert_eq!(expected, take_commands(&mut app));
+    assert!(!is_visible(&app, "There are still open tasks"));
+}
+
+/// Otherwise, ships could change their role a long time after everyone has forgotten about it.
+#[test]
+fn looking_at_something_else_means_never_mind() {
+    let (mut app, ship) = create_app_with_busy_ship();
+    deselect(&mut app, ship);
+    select(&mut app, "Our Ship");
+    assert!(!is_visible(&app, "There are still open tasks"));
+    assert!(is_visible(&app, "Hold Position"));
+
+    drop_tasks(&mut app, ship);
+    assert!(take_commands(&mut app).is_empty());
+}
+
+/// Commands are only executed once the game continues. Until then, it should look like that has already happened.
+#[test]
+fn roles_can_be_changed_during_a_break() {
+    let mut app = create_app();
+    let ship = select(&mut app, "Our Ship");
+    set_paused(&mut app, true);
+    run_ticks(&mut app, 5);
+
+    // Nobody has to remember what the ship was doing before
+    for (previous, name, role) in [
+        ("Hold Position", "Trade", ShipRole::Trade),
+        ("Trade", "Hold Position", ShipRole::HoldPosition),
+        ("Hold Position", "Trade", ShipRole::Trade),
+    ] {
+        click(&mut app, previous);
+        click(&mut app, name);
+        let expected = vec![change_role(&app, ship, role, false)];
+        assert_eq!(expected, take_commands(&mut app));
+
+        deselect(&mut app, ship);
+        select(&mut app, "Our Ship");
+        assert!(is_visible(&app, name));
+        assert!(!is_visible(&app, previous));
+    }
+
+    // Nothing executes these commands in here, so this is still the actual role of the ship
+    set_paused(&mut app, false);
+    run_ticks(&mut app, 5);
+    assert!(is_visible(&app, "Hold Position"));
 }
 
 #[test]
@@ -456,9 +607,7 @@ fn our_own_stations_can_be_expanded() {
         change: BuildOrderChange::Add(ConstructableModuleId::StorageModule(STORAGE_MODULE_ID)),
     };
     assert_eq!(vec![expected], take_commands(&mut app));
-    app.world_mut()
-        .entity_mut(station)
-        .remove::<EntityIsSelected>();
+    deselect(&mut app, station);
 
     select(&mut app, "Their Station");
     assert!(is_visible(&app, "Inventory"));

@@ -1,5 +1,5 @@
 # ship_ai
-Every ship has a `ShipBehavior<T>` attached to it, which in turn selects the tasks the ship should execute.
+Every ship has a role (`ShipRole`), such as trading or mining. It decides which `ShipBehavior<T>` is attached to the ship, which in turn selects the tasks the ship should execute.
 Tasks are then filled into the `TaskQueue`, and the active task will be attached to the entity as `ShipTask<T>`.
 Every one of them has a unique `TaskId`, which stays the same until it's done, no matter what else is going on in the queue. That's how a player tells the ship what to cancel.
 
@@ -19,6 +19,11 @@ All of this happens within the `SimulationSystems` sets (common), in this order:
 
 If the target of a ship leaves the sector, the ship can't just fly straight towards it, since gates are the only way to get there. So `TaskLifecycle::update` returns `TaskResult::NeedsNewPlan`, and right before step 5, the active task is replaced by a new plan to achieve the same thing. Everything after it stays in the queue. If these tasks were planned for another sector, they are going to ask for a new plan as well once it's their turn.
 
+#### Changing roles
+Players can give their ships another role with a `ChangeRoleCommand` (`roles`), right before step 3. The new behavior takes over as soon as the ship is idle, and players decide whether it should finish or drop all of its open tasks first. `AvailableRoles` knows what a ship is equipped for, and ignores everything else. The role itself isn't saved, since it's always the one that matches the behavior.
+
+New ships start with a role that fits their equipment. Miners and harvesters choose whatever is the closest to their shipyard.
+
 #### Changing waypoints
 Players can move or remove a single `MoveToPosition` with a `ChangeWaypointCommand` (`waypoints`), right after new plans have been made and before step 5. Everything after it stays in the queue, only the way there and the way to the next target are planned again. `WaypointPlanner::preview` does the same thing without changing anything, so players see what they are about to do.
 
@@ -26,7 +31,7 @@ Players can move or remove a single `MoveToPosition` with a `ChangeWaypointComma
 If something goes wrong along the way, all tasks of the affected ship are cancelled and its behavior decides what to do next.
 
 #### How ships pick their targets
-- Traders look for the highest profit per travel time (`Broker` and `Market`). If there's still something on board, they sell that first.
+- Traders look for the highest profit per travel time (`Broker` and `Market`). If there's still something on board, they sell that first. Miners and harvesters do the same once they are full. They keep whatever nobody wants, and go back to work with the space that's left.
 - Builders share the work: Every ship that's already on its way makes a construction site less attractive for the others.
 - Miners look for the asteroid that yields the most ore per travel time, without the ore that other miners are about to take. If there's nothing left, they choose another sector in the same way.
 - Harvesters fly to the closest gas giant, unless going somewhere else is faster than waiting in line.

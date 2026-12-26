@@ -1,6 +1,6 @@
 use crate::icons::UiIcons;
 use crate::scroll_area::create_scroll_area;
-use crate::selection::{station, tasks};
+use crate::selection::{role, station, tasks};
 use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Name, Query, Res, With};
@@ -22,10 +22,12 @@ use common::simulation_time::SimulationTime;
 use common::stock_planner::StockPlanner;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentShipId};
 use common::types::sector_position::SectorPosition;
+use common::types::ship_role::CurrentShipRole;
 use economy::{BuyOrders, Inventory, SellOrders};
 use game_data::{ConstructableModules, GameData};
 use player_commands::{PlayerCommand, PlayerCommandWriter};
 use player_input::EntityIsSelected;
+use ship_ai::AvailableRoles;
 
 #[derive(QueryData)]
 pub struct SelectableComponents {
@@ -33,6 +35,7 @@ pub struct SelectableComponents {
     pub selectable: &'static SelectableEntity,
     pub name: &'static Name,
     pub ship: Option<&'static Ship>,
+    pub role: CurrentShipRole,
     pub inventory: Option<&'static Inventory>,
     pub asteroid: Option<&'static Asteroid>,
     pub ship_velocity: Option<&'static ShipVelocity>,
@@ -58,6 +61,7 @@ pub struct DetailsContext<'w, 's> {
     pub icons: Res<'w, UiIcons>,
     pub constructable_modules: ConstructableModules<'w>,
     pub stock_planner: StockPlanner<'w>,
+    pub available_roles: AvailableRoles<'w, 's>,
     pub construction_sites: Query<
         'w,
         's,
@@ -120,9 +124,13 @@ fn draw_details(
     player_commands: &mut PlayerCommandWriter,
 ) {
     let is_ours = item.owner.is_some_and(|x| player_commands.owns(x));
+    let our_ship = item.ship.filter(|_| is_ours).map(|x| x.id());
 
     draw_summary_row(ui, &context.icons, item);
     draw_sector(ui, context, item);
+    if item.ship.is_some() {
+        role::draw_role(ui, context, item, our_ship, player_commands);
+    }
     if let Some(interaction_queue) = item.interaction_queue {
         draw_interaction_queue(ui, interaction_queue);
     }
@@ -158,7 +166,6 @@ fn draw_details(
         }
     }
 
-    let our_ship = item.ship.filter(|_| is_ours).map(|x| x.id());
     if let Some(task_queue) = item.task_queue {
         tasks::draw_tasks(ui, context, task_queue, our_ship, player_commands);
     }

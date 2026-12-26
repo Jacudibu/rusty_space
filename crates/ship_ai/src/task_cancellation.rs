@@ -91,6 +91,23 @@ pub(crate) fn cancel_requested_tasks(
     }
 }
 
+/// Drops everything the ship was about to do. If it can't stop right now, it's still going to finish its active task.
+pub(crate) fn cancel_all_tasks(
+    commands: &mut Commands,
+    entity: ShipEntity,
+    queue: &mut TaskQueue,
+    cancelled_writers: &mut AllTaskCancelledMessageWriters,
+) {
+    if queue
+        .active_task()
+        .is_some_and(|x| x.kind.can_task_be_cancelled_while_active())
+    {
+        clear_task_queue(commands, entity, queue, cancelled_writers);
+    } else {
+        remove_queued_tasks(entity, queue, 0, cancelled_writers);
+    }
+}
+
 /// Tasks might depend on the outcome of the tasks before them, e.g. selling something that needs to be bought first.
 /// That's why they always need to be cancelled in reverse order.
 pub(crate) fn clear_task_queue(

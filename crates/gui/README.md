@@ -1,7 +1,7 @@
 # gui
 All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 
-- `selection`: Everything that's selected. `counts` is the bar at the bottom. `details` is the window on the left, and uses `station` and `tasks` for its larger sections.
+- `selection`: Everything that's selected. `counts` is the bar at the bottom. `details` is the window on the left, and uses `role`, `station` and `tasks` for its larger sections.
 - `station_planner`: Chooses the modules of new stations. `player_input` takes care of placing them.
 - `build_order`: The list of modules, and what they are good for. Used by the station planner, and to expand existing stations.
 - `sector_info`: The position of the mouse.

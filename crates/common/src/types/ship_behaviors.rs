@@ -1,3 +1,4 @@
+use crate::components::ship_behavior::ShipBehavior;
 use crate::types::auto_mine_state::AutoMineState;
 use game_data::ItemId;
 
@@ -30,3 +31,12 @@ impl ShipBehaviorData for AutoTradeBehavior {}
 /// Ships with this behavior will do nothing on their own.
 pub struct HoldPositionBehavior {}
 impl ShipBehaviorData for HoldPositionBehavior {}
+
+/// Every behavior there is. A ship always has exactly one of them, so all others need to be removed before it gets a new one.
+pub type AllShipBehaviors = (
+    ShipBehavior<AutoConstructBehavior>,
+    ShipBehavior<AutoHarvestBehavior>,
+    ShipBehavior<AutoMineBehavior>,
+    ShipBehavior<AutoTradeBehavior>,
+    ShipBehavior<HoldPositionBehavior>,
+);

@@ -10,6 +10,7 @@ use common::simulation_time::SimulationTimestamp;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{NextPersistentIds, PersistentAsteroidId};
 use common::types::sector_position::SectorPosition;
+use common::types::ship_role::{CurrentShipRole, ShipRole};
 use common::types::ship_tasks::MoveToPosition;
 use common::types::task_id::TaskId;
 use economy::{Inventory, InventoryElement};
@@ -219,4 +220,9 @@ pub fn enqueue(app: &mut App, ship: Entity, tasks: impl IntoIterator<Item = Task
 pub fn active_task(app: &App, ship: Entity) -> Option<&TaskKind> {
     let active_task = get::<TaskQueue>(app, ship).active_task();
     active_task.map(|x| &x.kind)
+}
+
+pub fn role_of(app: &App, ship: Entity) -> ShipRole {
+    let ship = app.world().entity(ship);
+    ship.components::<CurrentShipRole>().get()
 }
