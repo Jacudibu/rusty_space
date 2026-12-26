@@ -54,5 +54,5 @@ It's super important that players can automate things to some degree, otherwise 
 ## Open Questions
 - What can be automated, and what's always up to the player?
 - What do AI factions want, besides expanding and building ships?
-- Can factions be wiped out, including those of players?
+- Factions are able to [lose all of their sectors](sector_claiming.md#generators). Are they wiped out after that, including those of players?
 - Can players from different factions fight each other?
