@@ -3,6 +3,7 @@
 mod command;
 mod construction_site_position;
 mod execution;
+mod possible_orders;
 mod requested_task;
 
 use bevy::app::{App, FixedUpdate, Plugin, Update};
@@ -12,6 +13,7 @@ use common::system_sets::{SimulationSystems, SimulationSystemsPlugin};
 
 pub use command::{IssuedPlayerCommand, PlayerCommand, PlayerCommandWriter, Waypoint};
 pub use construction_site_position::{ConstructionSitePositionError, ConstructionSitePositions};
+pub use possible_orders::{PossibleExchange, PossibleOrders};
 pub use requested_task::RequestedTask;
 
 /// Executes all [PlayerCommand]s.

@@ -1,6 +1,7 @@
 use crate::simulation_time::SimulationTimestamp;
 use crate::types::entity_wrappers::{
-    AsteroidEntity, CelestialEntity, ConstructionSiteEntity, GateEntity, SectorEntity, TypedEntity,
+    AsteroidEntity, CelestialEntity, ConstructionSiteEntity, GateEntity, SectorEntity, ShipEntity,
+    TypedEntity,
 };
 use crate::types::gate_traversal_state::GateTraversalState;
 use crate::types::sector_position::SectorPosition;
@@ -61,6 +62,14 @@ impl ExchangeWares {
         }
     }
 }
+
+/// Ships with this task stay close to another ship, no matter where it goes.
+/// They keep doing that until they get something else to do, or until the other ship is gone.
+#[derive(Clone, Debug)]
+pub struct Follow {
+    pub target: ShipEntity,
+}
+impl ShipTaskData for Follow {}
 
 /// Ships with this task are currently harvesting gas from a gas giant.
 #[derive(Clone, Debug)]

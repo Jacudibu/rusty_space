@@ -64,6 +64,9 @@ fn draw_task(ui: &mut Ui, context: &DetailsContext, task: &TaskKind) {
             format!("Dock at {}", context.name_of(data.target))
         }
         TaskKind::Undock { .. } => "Undock".to_string(),
+        TaskKind::Follow { data } => {
+            format!("Following {}", context.name_of(data.target))
+        }
         TaskKind::ExchangeWares { data } => match data.exchange_data {
             ExchangeWareData::Buy(item_id, amount) => {
                 format!("Buy {amount}x{}", items.get(&item_id).unwrap().name)

@@ -3237,6 +3237,7 @@ dependencies = [
  "game_data",
  "graphics",
  "hexx",
+ "navigation",
  "persistence",
  "player_commands",
  "player_input",
@@ -3244,6 +3245,7 @@ dependencies = [
  "save_games",
  "ship_ai",
  "test_utils",
+ "universe_builder",
 ]
 
 [[package]]

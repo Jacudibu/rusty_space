@@ -1,22 +1,19 @@
 use crate::TaskKindExt;
+use crate::detours::{Detour, PlannedTask};
 use crate::task_cancellation::{clear_task_queue, stop_active_task};
 use crate::task_kind_extension::TaskKindExtInternal;
 use crate::task_lifecycle::warn_about_error;
 use crate::task_plan::{TaskPlan, TaskPlanner};
+use crate::task_requirements::TaskRequirements;
 use crate::tasks::apply_next_task;
 use crate::tasks::exchange_wares::InventoryParams;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{
-    BevyError, Commands, Entity, Has, Message, MessageReader, Query, Res, ResMut, warn,
-};
+use bevy::prelude::{BevyError, Commands, Entity, Message, MessageReader, Query, ResMut, warn};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
-use common::components::celestials::GasGiant;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::{QueuedTask, TaskQueue};
-use common::components::{AsteroidMiner, GasHarvester, Ship};
 use common::constants::BevyResult;
 use common::events::task_events::{AllTaskCancelledMessageWriters, AllTaskStartedMessageWriters};
-use common::session_data::ShipConfigurationManifest;
 use common::types::entity_wrappers::ShipEntity;
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::task_id::TaskId;
@@ -49,6 +46,7 @@ pub(crate) enum TaskCreationErrorReason {
     TargetHasNoDockingBay,
     NoPathToTarget,
     NothingToExchange,
+    ShipCanNotFollowItself,
     ShipIsNotEquippedForThis,
     TargetDoesNotProvideThis,
 }
@@ -59,33 +57,7 @@ pub(crate) enum TaskCreationErrorReason {
 #[derive(SystemParam)]
 pub(crate) struct TaskCreationParams<'w, 's> {
     pub inventories: InventoryParams<'w, 's>,
-    pub equipment: ShipEquipment<'w, 's>,
-    pub gas_giants: Query<'w, 's, &'static GasGiant>,
-}
-
-/// Knows what ships are able to do. Transporters aren't going to be of much use on an asteroid.
-#[derive(SystemParam)]
-pub(crate) struct ShipEquipment<'w, 's> {
-    ships: Query<'w, 's, (&'static Ship, Has<AsteroidMiner>, Has<GasHarvester>)>,
-    configurations: Res<'w, ShipConfigurationManifest>,
-}
-
-impl ShipEquipment<'_, '_> {
-    pub fn can_mine_asteroids(&self, ship: ShipEntity) -> bool {
-        self.ships.get(ship.into()).is_ok_and(|x| x.1)
-    }
-
-    pub fn can_harvest_gas(&self, ship: ShipEntity) -> bool {
-        self.ships.get(ship.into()).is_ok_and(|x| x.2)
-    }
-
-    pub fn can_construct(&self, ship: ShipEntity) -> bool {
-        self.ships
-            .get(ship.into())
-            .ok()
-            .and_then(|x| self.configurations.get_by_id(&x.0.config_id()))
-            .is_some_and(|x| x.computed_stats.build_power.is_some())
-    }
+    pub requirements: TaskRequirements<'w, 's>,
 }
 
 /// Fills the [TaskQueue]s of ships.
@@ -145,10 +117,25 @@ impl TaskCreator<'_, '_> {
 
         match command.insertion_mode {
             TaskInsertionMode::Append => {
-                let state = self.planner.state_after_tasks(ship, queue.kinds())?;
+                let mut previous_tasks = queue.iter().map(PlannedTask::from).collect();
+                let detours =
+                    Detour::plan_to_stop_following(&self.planner, ship, &mut previous_tasks)?;
+                let state = self
+                    .planner
+                    .state_after_tasks(ship, previous_tasks.iter().map(|x| &x.kind))?;
                 let mut plan = TaskPlan::new(&self.planner, ship, state);
                 command.task.create_tasks(&mut plan, &mut self.params)?;
                 let tasks = plan.into_tasks().into_iter();
+
+                for detour in detours {
+                    detour.take(
+                        ship.into(),
+                        &mut queue,
+                        &mut self.commands,
+                        &mut self.next_ids,
+                        &mut self.cancelled_writers,
+                    );
+                }
                 let tasks = tasks.map(|x| QueuedTask::new(x, &mut self.next_ids));
                 queue.queue.extend(tasks);
             }
@@ -285,7 +272,7 @@ mod test {
     use super::*;
     use crate::test_helpers::*;
     use bevy::prelude::{App, Vec2};
-    use common::components::InSector;
+    use common::components::{InSector, Ship};
     use common::types::entity_wrappers::TypedEntity;
     use common::types::ship_tasks::{DockAtEntity, MineAsteroid, MoveToPosition};
     use rstest::rstest;

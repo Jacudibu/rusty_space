@@ -1,6 +1,7 @@
 use crate::task_cancellation::AbortTasksCommand;
-use crate::task_creation::{self, PlanAgainCommand, TaskCreationParams};
+use crate::task_creation::{self, PlanAgainCommand, TaskCreationErrorReason, TaskCreationParams};
 use crate::task_plan::TaskPlan;
+use crate::task_requirements::TaskRequirements;
 use crate::tasks::apply_next_task;
 use crate::utility::task_result::TaskResult;
 use crate::waypoints::{self, ChangeWaypointCommand};
@@ -49,12 +50,24 @@ pub(crate) trait TaskLifecycle: ShipTaskData + Into<TaskKind> {
     /// Whether this task may be cancelled or interrupted while it is actively being executed.
     const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = false;
 
-    /// Fills the `plan` with all subtasks necessary to achieve this task.
+    /// Checks whether a ship is able to do this, and returns where it has to go for that.
+    ///
+    /// Needs to be implemented for all tasks which can be requested through an [InsertTaskIntoQueueCommand].
+    /// Players get to know the result before they send any commands, so this shouldn't depend on what the ship is doing right now.
+    fn check(
+        &self,
+        _ship: ShipEntity,
+        _requirements: &TaskRequirements,
+    ) -> Result<SectorPosition, TaskCreationErrorReason> {
+        Err(TaskCreationErrorReason::CreationOfThisTaskIsNotSupported)
+    }
+
+    /// Fills the `plan` with all subtasks necessary to achieve this task. Only called if [Self::check] was successful.
     ///
     /// Needs to be implemented for all tasks which can be requested through an [InsertTaskIntoQueueCommand].
     /// Nothing should be changed if this returns an error, as the plan won't be executed.
     fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
-        Err(plan.error(task_creation::TaskCreationErrorReason::CreationOfThisTaskIsNotSupported))
+        Err(plan.error(TaskCreationErrorReason::CreationOfThisTaskIsNotSupported))
     }
 
     /// Called once after the task has become active, before it is updated for the first time.

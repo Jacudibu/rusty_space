@@ -376,6 +376,9 @@ pub enum TaskSaveData {
         data: ExchangeWareSaveData,
         finishes_at: SimulationTimestamp,
     },
+    Follow {
+        target: Option<PersistentShipId>,
+    },
     HarvestGas {
         target: Option<PersistentCelestialId>,
         gas: ItemId,

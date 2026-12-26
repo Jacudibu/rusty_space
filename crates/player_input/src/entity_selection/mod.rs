@@ -4,6 +4,8 @@ pub mod mouse_cursor;
 mod mouse_interaction;
 mod mouse_systems;
 pub mod plugin;
+pub(crate) mod selectables;
+pub mod selected_ships;
 
 /// The maximum delay allowed for a click to count as double-click in milliseconds.
 ///

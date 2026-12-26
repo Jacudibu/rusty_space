@@ -9,11 +9,12 @@ use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::{
     PersistentAsteroidId, PersistentCelestialId, PersistentConstructionSiteId, PersistentEntityId,
+    PersistentShipId,
 };
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::{
-    Construct, DockAtEntity, ExchangeWares, HarvestGas, MineAsteroid, MoveToEntity, MoveToPosition,
-    MoveToSector,
+    Construct, DockAtEntity, ExchangeWares, Follow, HarvestGas, MineAsteroid, MoveToEntity,
+    MoveToPosition, MoveToSector,
 };
 use economy::ExchangeWareData;
 use game_data::{ItemId, ItemManifest};
@@ -36,6 +37,10 @@ pub enum RequestedTask {
         target: PersistentEntityId,
         /// From the ship's point of view.
         data: ExchangeWareData,
+    },
+    /// Stays close to the target until the ship gets something else to do.
+    Follow {
+        target: PersistentShipId,
     },
     HarvestGas {
         target: PersistentCelestialId,
@@ -82,6 +87,10 @@ impl TaskResolver<'_> {
                 self.check_item(data.item_id())?;
                 ExchangeWares::new(self.target(target)?, *data).into()
             }
+            RequestedTask::Follow { target } => Follow {
+                target: found(self.ids.ships.get_entity(target), target)?,
+            }
+            .into(),
             RequestedTask::HarvestGas { target, gas } => {
                 let target = found(self.ids.celestials.get_entity(target), target)?;
                 HarvestGas::new(target, *gas).into()
@@ -147,11 +156,12 @@ where
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::{IssuedPlayerCommand, PlayerCommand, PlayerCommandsPlugin};
+    use crate::{IssuedPlayerCommand, PlayerCommand, PlayerCommandsPlugin, PossibleOrders};
+    use bevy::ecs::system::RunSystemOnce;
     use bevy::prelude::{App, Vec2};
     use common::commands::{BuildOrderChange, TaskInsertionMode};
     use common::components::celestials::{Celestial, GasGiant, Star};
-    use common::components::{Asteroid, ConstructionSite, Ship, Station};
+    use common::components::{Asteroid, ConstructionSite, LocalPlayerFaction, Ship, Station};
     use common::session_data::ship_configs::{
         MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID,
         MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
@@ -163,7 +173,7 @@ mod test {
     use economy::ExchangeWareData::{Buy, Sell};
     use game_data::{
         ConstructableModuleId, HYDROGEN_ITEM_ID as HYDROGEN, IRON_ORE_ITEM_ID as IRON,
-        STORAGE_MODULE_ID,
+        SILICA_ITEM_ID as SILICA, STORAGE_MODULE_ID,
     };
     use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
     use rstest::rstest;
@@ -178,6 +188,8 @@ mod test {
     const HARVESTER: &str = "Harvester";
     const BUILDER: &str = "Builder";
     const EVERYONE: [&str; 4] = [TRANSPORTER, MINER, HARVESTER, BUILDER];
+    /// There's no way to get there.
+    const ISOLATED_SECTOR: Hex = Hex::new(0, 5);
 
     /// One ship of every kind, and something to do for each one of them.
     struct TestUniverse {
@@ -188,6 +200,9 @@ mod test {
         gas_giant: PersistentCelestialId,
         star: PersistentCelestialId,
         station: PersistentStationId,
+        /// Belongs to someone else.
+        other_station: PersistentStationId,
+        transporter: PersistentShipId,
     }
 
     impl TestUniverse {
@@ -214,15 +229,21 @@ mod test {
                     },
                     Vec2::new(0.0, 100.0),
                 ));
+            universe.sectors.add(ISOLATED_SECTOR);
             universe
                 .gate_pairs
                 .add(left(300.0, 0.0), right(-300.0, 0.0));
 
             let owner = PersistentFactionId::next();
-            universe
-                .stations
-                .add(left(0.0, 200.0), "Station", owner)
-                .with_basic_modules();
+            for (name, x, owner) in [
+                ("Station", 0.0, owner),
+                ("Other Station", 200.0, PersistentFactionId::next()),
+            ] {
+                universe
+                    .stations
+                    .add(left(x, 200.0), name, owner)
+                    .with_basic_modules();
+            }
             for (index, (name, config)) in [
                 (TRANSPORTER, MOCK_TRANSPORT_SHIP_CONFIG_ID),
                 (MINER, MOCK_MINING_SHIP_CONFIG_ID),
@@ -240,14 +261,19 @@ mod test {
             }
 
             let mut app = universe.build();
-            let station_entity = find_by_name(&mut app, "Station");
-            give(&mut app, station_entity, IRON, 100);
+            app.insert_resource(LocalPlayerFaction { faction_id: owner });
+            let [station, other_station] = ["Station", "Other Station"].map(|x| {
+                let station = find_by_name(&mut app, x);
+                give(&mut app, station, IRON, 100);
+                get::<Station>(&app, station).id()
+            });
             for ship in EVERYONE {
                 let ship = find_by_name(&mut app, ship);
                 give(&mut app, ship, IRON, 1);
+                give(&mut app, ship, SILICA, 1);
             }
 
-            let station = get::<Station>(&app, station_entity).id();
+            let transporter = find_by_name(&mut app, TRANSPORTER);
             app.world_mut().write_message(IssuedPlayerCommand {
                 faction: owner,
                 command: PlayerCommand::ChangeBuildOrder {
@@ -272,6 +298,8 @@ mod test {
                 gas_giant: get::<Celestial>(&app, gas_giant).id,
                 star: get::<Celestial>(&app, star).id,
                 station,
+                other_station,
+                transporter: get::<Ship>(&app, transporter).id(),
                 app,
             }
         }
@@ -280,6 +308,17 @@ mod test {
         fn who_is_able_to(&mut self, task: RequestedTask) -> Vec<&'static str> {
             let ships = EVERYONE.map(|x| find_by_name(&mut self.app, x));
             let ids = ships.map(|x| get::<Ship>(&self.app, x).id());
+
+            // Players get to know that even before they send the command
+            let world = self.app.world_mut();
+            let requested_task = task.clone();
+            let expected = world
+                .run_system_once(move |mut orders: PossibleOrders| {
+                    let able_ships = orders.who_is_able_to(&requested_task, &ids);
+                    ids.map(|x| able_ships.contains(&x))
+                })
+                .unwrap();
+
             self.app.world_mut().write_message(IssuedPlayerCommand {
                 faction: self.owner,
                 command: PlayerCommand::GiveTask {
@@ -290,9 +329,10 @@ mod test {
             });
             self.app.update();
 
-            let ships = EVERYONE.into_iter().zip(ships);
+            assert_eq!(expected, ships.map(|x| !is_idle(&self.app, x)));
+            let ships = EVERYONE.into_iter().zip(expected);
             ships
-                .filter(|(_, ship)| !is_idle(&self.app, *ship))
+                .filter(|(_, is_able)| *is_able)
                 .map(|(name, _)| name)
                 .collect()
         }
@@ -302,11 +342,14 @@ mod test {
         RequestedTask::MoveToPosition { position }
     }
 
-    fn exchange(x: &TestUniverse, data: ExchangeWareData) -> RequestedTask {
-        RequestedTask::ExchangeWares {
-            target: x.station.into(),
-            data,
-        }
+    fn dock(target: impl Into<PersistentEntityId>) -> RequestedTask {
+        let target = target.into();
+        RequestedTask::DockAtEntity { target }
+    }
+
+    fn exchange(target: impl Into<PersistentEntityId>, data: ExchangeWareData) -> RequestedTask {
+        let target = target.into();
+        RequestedTask::ExchangeWares { target, data }
     }
 
     fn missing_construction_site() -> PersistentConstructionSiteId {
@@ -319,9 +362,12 @@ mod test {
     #[case::construct(|x: &TestUniverse| RequestedTask::Construct { target: x.construction_site }, &[BUILDER])]
     #[case::harvest(|x: &TestUniverse| RequestedTask::HarvestGas { target: x.gas_giant, gas: HYDROGEN }, &[HARVESTER])]
     #[case::mine(|x: &TestUniverse| RequestedTask::MineAsteroid { target: x.asteroid }, &[MINER])]
-    #[case::dock(|x: &TestUniverse| RequestedTask::DockAtEntity { target: x.station.into() }, &EVERYONE)]
-    #[case::buy(|x: &TestUniverse| exchange(x, Buy(IRON, 1)), &EVERYONE)]
-    #[case::sell(|x: &TestUniverse| exchange(x, Sell(IRON, 1)), &EVERYONE)]
+    #[case::dock(|x: &TestUniverse| dock(x.station), &EVERYONE)]
+    #[case::dock_at_someone_else(|x: &TestUniverse| dock(x.other_station), &EVERYONE)]
+    #[case::follow(|x: &TestUniverse| RequestedTask::Follow { target: x.transporter }, &[MINER, HARVESTER, BUILDER])]
+    #[case::buy(|x: &TestUniverse| exchange(x.station, Buy(IRON, 1)), &EVERYONE)]
+    #[case::sell(|x: &TestUniverse| exchange(x.station, Sell(IRON, 1)), &EVERYONE)]
+    #[case::sell_construction_materials(|x: &TestUniverse| exchange(x.construction_site, Sell(IRON, 1)), &EVERYONE)]
     #[case::move_to_entity(|x: &TestUniverse| RequestedTask::MoveToEntity { target: x.star.into() }, &EVERYONE)]
     #[case::move_to_position(|_: &TestUniverse| move_to_position(right(100.0, 0.0)), &EVERYONE)]
     #[case::move_to_sector(|_: &TestUniverse| RequestedTask::MoveToSector { sector: RIGHT_SECTOR }, &EVERYONE)]
@@ -339,15 +385,22 @@ mod test {
     #[case::missing_asteroid(|_: &TestUniverse| RequestedTask::MineAsteroid { target: PersistentAsteroidId::next() })]
     #[case::missing_celestial(|_: &TestUniverse| RequestedTask::HarvestGas { target: PersistentCelestialId::next(), gas: HYDROGEN })]
     #[case::missing_construction_site(|_: &TestUniverse| RequestedTask::Construct { target: missing_construction_site() })]
-    #[case::missing_station(|_: &TestUniverse| RequestedTask::DockAtEntity { target: PersistentStationId::next().into() })]
+    #[case::missing_ship(|_: &TestUniverse| RequestedTask::Follow { target: PersistentShipId::next() })]
+    #[case::missing_station(|_: &TestUniverse| dock(PersistentStationId::next()))]
     #[case::missing_sector(|_: &TestUniverse| RequestedTask::MoveToSector { sector: Hex::new(5, 5) })]
     #[case::missing_sector_of_position(|_: &TestUniverse| move_to_position(LocalHexPosition::new(Hex::new(5, 5), Vec2::ZERO)))]
     #[case::gas_from_a_star(|x: &TestUniverse| RequestedTask::HarvestGas { target: x.star, gas: HYDROGEN })]
     #[case::iron_from_a_gas_giant(|x: &TestUniverse| RequestedTask::HarvestGas { target: x.gas_giant, gas: IRON })]
-    #[case::docking_at_an_asteroid(|x: &TestUniverse| RequestedTask::DockAtEntity { target: x.asteroid.into() })]
-    #[case::buying_nothing(|x: &TestUniverse| exchange(x, Buy(IRON, 0)))]
-    #[case::buying_an_unknown_item(|x: &TestUniverse| exchange(x, Buy(ItemId::from_name("unknown"), 1)))]
-    #[case::selling_an_unknown_item(|x: &TestUniverse| exchange(x, Sell(ItemId::from_name("unknown"), 1)))]
+    #[case::docking_at_an_asteroid(|x: &TestUniverse| dock(x.asteroid))]
+    #[case::buying_nothing(|x: &TestUniverse| exchange(x.station, Buy(IRON, 0)))]
+    #[case::buying_something_that_is_not_there(|x: &TestUniverse| exchange(x.station, Buy(SILICA, 1)))]
+    #[case::buying_an_unknown_item(|x: &TestUniverse| exchange(x.station, Buy(ItemId::from_name("unknown"), 1)))]
+    #[case::selling_something_that_is_not_there(|x: &TestUniverse| exchange(x.station, Sell(HYDROGEN, 1)))]
+    #[case::selling_an_unknown_item(|x: &TestUniverse| exchange(x.station, Sell(ItemId::from_name("unknown"), 1)))]
+    #[case::selling_the_wrong_construction_materials(|x: &TestUniverse| exchange(x.construction_site, Sell(SILICA, 1)))]
+    #[case::buying_from_someone_else(|x: &TestUniverse| exchange(x.other_station, Buy(IRON, 1)))]
+    #[case::selling_to_someone_else(|x: &TestUniverse| exchange(x.other_station, Sell(IRON, 1)))]
+    #[case::no_way_to_get_there(|_: &TestUniverse| RequestedTask::MoveToSector { sector: ISOLATED_SECTOR })]
     #[case::too_far_away(|_: &TestUniverse| move_to_position(left(100_000.0, 0.0)))]
     #[case::infinitely_far_away(|_: &TestUniverse| move_to_position(left(0.0, f32::INFINITY)))]
     #[case::not_a_position(|_: &TestUniverse| move_to_position(left(f32::NAN, f32::NAN)))]

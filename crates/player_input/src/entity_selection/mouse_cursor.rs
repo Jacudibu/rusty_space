@@ -10,7 +10,7 @@ use std::ops::Deref;
 /// The Current position of the mouse, in various formats.
 #[derive(Resource, Default)]
 pub struct MouseCursor {
-    /// The cursor position in this window in physical pixels. `None` if the cursor is outside the window area.
+    /// The cursor position in this window in logical pixels. `None` if the cursor is outside the window area.
     pub screen_space: Option<Vec2>,
 
     /// The cursor position converted to world space.

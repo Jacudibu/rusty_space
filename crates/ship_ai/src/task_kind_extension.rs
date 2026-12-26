@@ -1,10 +1,12 @@
-use crate::task_creation::TaskCreationParams;
+use crate::task_creation::{TaskCreationErrorReason, TaskCreationParams};
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
+use crate::task_requirements::TaskRequirements;
 use bevy::prelude::Query;
 use common::components::task_kind::TaskKind;
 use common::constants::BevyResult;
 use common::impl_all_task_kinds;
+use common::types::entity_wrappers::ShipEntity;
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::*;
 
@@ -17,7 +19,13 @@ pub trait TaskKindExt {
 
 /// [TaskKindExt] methods which aren't getting exported
 pub(crate) trait TaskKindExtInternal {
-    /// See [TaskLifecycle::create_tasks]
+    /// See [TaskLifecycle::check]
+    fn check(
+        &self,
+        ship: ShipEntity,
+        requirements: &TaskRequirements,
+    ) -> Result<SectorPosition, TaskCreationErrorReason>;
+    /// Calls both [TaskLifecycle::check] and [TaskLifecycle::create_tasks]
     fn create_tasks(&self, plan: &mut TaskPlan, params: &mut TaskCreationParams) -> BevyResult;
     /// See [TaskLifecycle::create_tasks_to_resume]
     fn create_tasks_to_resume(&self) -> Vec<TaskKind>;
@@ -41,7 +49,14 @@ macro_rules! impl_traits {
         }
 
         impl TaskKindExtInternal for TaskKind {
+            fn check(&self, ship: ShipEntity, requirements: &TaskRequirements) -> Result<SectorPosition, TaskCreationErrorReason> {
+                match self {
+                    $(TaskKind::$variant { data } => TaskLifecycle::check(data, ship, requirements)),*
+                }
+            }
+
             fn create_tasks(&self, plan: &mut TaskPlan, params: &mut TaskCreationParams) -> BevyResult {
+                self.check(plan.ship(), &params.requirements).map_err(|x| plan.error(x))?;
                 match self {
                     $(TaskKind::$variant { data } => {
                         TaskLifecycle::create_tasks(data.clone(), plan, params)

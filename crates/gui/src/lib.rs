@@ -1,6 +1,7 @@
 //! All windows of the game.
 
 mod build_order;
+mod context_menu;
 mod icons;
 mod input;
 mod loading_screen;
@@ -27,6 +28,7 @@ impl Plugin for GuiPlugin {
         app.add_plugins(EguiPlugin::default());
         app.add_systems(Startup, (spawn_egui_camera, set_style).chain());
         app.add_plugins((
+            context_menu::ContextMenuPlugin,
             icons::IconPlugin,
             input::InputPlugin,
             loading_screen::LoadingScreenPlugin,
