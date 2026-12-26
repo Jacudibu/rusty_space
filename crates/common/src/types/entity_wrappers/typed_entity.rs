@@ -1,6 +1,6 @@
 use crate::types::entity_wrappers::{
-    AsteroidEntity, CelestialEntity, ConstructionSiteEntity, GateEntity, SectorEntity, ShipEntity,
-    StationEntity,
+    AsteroidEntity, CelestialEntity, ConstructionSiteEntity, GateEntity, GeneratorEntity,
+    SectorEntity, ShipEntity, StationEntity,
 };
 use bevy::prelude::Entity;
 
@@ -11,6 +11,7 @@ pub enum TypedEntity {
     Celestial(CelestialEntity),
     ConstructionSite(ConstructionSiteEntity),
     Gate(GateEntity),
+    Generator(GeneratorEntity),
     Sector(SectorEntity),
     Ship(ShipEntity),
     Station(StationEntity),
@@ -24,6 +25,7 @@ impl From<TypedEntity> for Entity {
             TypedEntity::Celestial(inner) => inner.into(),
             TypedEntity::ConstructionSite(inner) => inner.into(),
             TypedEntity::Gate(inner) => inner.into(),
+            TypedEntity::Generator(inner) => inner.into(),
             TypedEntity::Sector(inner) => inner.into(),
             TypedEntity::Ship(inner) => inner.into(),
             TypedEntity::Station(inner) => inner.into(),
@@ -39,6 +41,7 @@ impl From<&TypedEntity> for Entity {
             TypedEntity::Celestial(inner) => inner.into(),
             TypedEntity::ConstructionSite(inner) => inner.into(),
             TypedEntity::Gate(inner) => inner.into(),
+            TypedEntity::Generator(inner) => inner.into(),
             TypedEntity::Sector(inner) => inner.into(),
             TypedEntity::Ship(inner) => inner.into(),
             TypedEntity::Station(inner) => inner.into(),
@@ -62,6 +65,12 @@ impl From<CelestialEntity> for TypedEntity {
 impl From<GateEntity> for TypedEntity {
     fn from(value: GateEntity) -> Self {
         Self::Gate(value)
+    }
+}
+
+impl From<GeneratorEntity> for TypedEntity {
+    fn from(value: GeneratorEntity) -> Self {
+        Self::Generator(value)
     }
 }
 

@@ -45,17 +45,17 @@ pub use {
         DOCKING_MODULE_ID, DockingModuleData, DockingModuleId, DockingModuleManifest,
     },
     item_data::{
-        CRYSTAL_ORE_ITEM_ID, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, ItemData, ItemId, ItemManifest,
-        REFINED_METALS_ITEM_ID, SILICA_ITEM_ID, WAFER_ITEM_ID,
+        CRYSTAL_ORE_ITEM_ID, ENERGY_CELL_ITEM_ID, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, ItemData,
+        ItemId, ItemManifest, REFINED_METALS_ITEM_ID, SILICA_ITEM_ID, WAFER_ITEM_ID,
     },
     production_module_data::{
         ProductionModuleData, ProductionModuleId, ProductionModuleManifest,
-        REFINED_METALS_PRODUCTION_MODULE_ID, SILICA_PRODUCTION_MODULE_ID,
+        REFINED_METALS_PRODUCTION_MODULE_ID, SILICA_PRODUCTION_MODULE_ID, SOLAR_PANELS_MODULE_ID,
         WAFERS_PRODUCTION_MODULE_ID,
     },
     recipe_data::{
         REFINED_METALS_RECIPE_ID, RecipeData, RecipeElement, RecipeId, RecipeManifest,
-        SILICA_RECIPE_ID, WAFERS_RECIPE_ID,
+        SILICA_RECIPE_ID, SOLAR_ENERGY_RECIPE_ID, WAFERS_RECIPE_ID,
     },
     ship_hull_data::{
         SHIP_HULL_MINER_ID, SHIP_HULL_TRANSPORT_ID, ShipHullData, ShipHullId, ShipHullManifest,
@@ -151,6 +151,19 @@ impl ConstructableModules<'_> {
             }
         }
         .map_or("[Unknown]", |x| x.as_str())
+    }
+
+    /// Whether this can only be built in sectors with a star.
+    pub fn requires_star(&self, id: &ConstructableModuleId) -> bool {
+        match id {
+            ConstructableModuleId::ProductionModule(id) => self
+                .production_modules
+                .get(id)
+                .is_some_and(|x| x.requires_star),
+            ConstructableModuleId::ShipyardModule(_)
+            | ConstructableModuleId::StorageModule(_)
+            | ConstructableModuleId::DockingModule(_) => false,
+        }
     }
 
     /// All the materials it takes to build the provided modules.

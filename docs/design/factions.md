@@ -8,13 +8,13 @@ Everything players do to the universe is a [`PlayerCommand`](../../crates/player
 - **Command ships:** A right click opens a menu with everything the selected ships are able to do there: move to that position, follow another ship, mine, harvest gas, dock, exchange goods, help at a construction site, or travel to the next sector. If only some of them are able to do it, the others continue with whatever they were doing. For now, goods can only be exchanged with stations of the same faction.
 - **Plan their way:** Waypoints can be dragged around on the map, or removed through the same menu.
 - **Cancel tasks** and **destroy ships** in the window of the ship.
-- **Build stations:** V opens the station planner. More modules can be added in the window of the station.
+- **[Claim sectors](sector_claiming.md#generators):** Every generator has a box in its window that decides whether traders deliver energy cells to it. The menu for right clicks also sends ships there by hand, as long as they have some on board. Whoever powers a dormant generator owns the sector.
+- **Build stations:** V opens the station planner. That's only possible in our own sectors. More modules can be added in the window of the station.
 - **Give ships a job:** The window of a ship has a dropdown with every role it's equipped for: trading, mining, harvesting, constructing, or just waiting for orders. If the ship still has something to do, its owner decides whether it should finish that first.
 - **[Design ships](ship_configuration.md#templates):** T opens a window where players choose the hull and the equipment of their own ships, and the role that new ones start with. Every faction already has a few of them at the start.
 - **Order ships** in the window of a station with a shipyard, by choosing one of these designs. It lists the required materials, and what's missing. Everything that isn't under construction yet waits in a queue, where orders can be moved forward or removed. If materials are scarce, they are kept for the first ship in the queue, and the ones behind it may only use what's left.
 
 🛠️ **Planned**
-- **[Claim sectors](sector_claiming.md#generators)**
 - **[Open gates](map.md#gates)**
 
 💡 **Idea**

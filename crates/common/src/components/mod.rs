@@ -8,6 +8,7 @@ mod docking_bay;
 mod engine;
 mod gate;
 mod gate_connection;
+mod generator;
 pub mod interaction_queue;
 mod is_docked;
 mod owner;
@@ -29,7 +30,7 @@ pub mod task_queue;
 
 pub use {
     asteroid::*, automatic_trade_orders::*, constant_orbit::*, construction_site::*,
-    docking_bay::*, engine::Engine, gate::*, gate_connection::*, is_docked::*, owner::*,
-    rotation::*, sector::*, selectable_entity::*, ship::*, ship_subcomponents::*,
+    docking_bay::*, engine::Engine, gate::*, gate_connection::*, generator::*, is_docked::*,
+    owner::*, rotation::*, sector::*, selectable_entity::*, ship::*, ship_subcomponents::*,
     simulation_scale::*, station::*, station_extensions::*,
 };

@@ -14,9 +14,9 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::{QueuedTask, TaskQueue};
 use common::components::{
     Asteroid, AutomaticTradeOrders, ConstantOrbit, ConstructionSite, DockingBay, Faction, Gate,
-    GateConnection, IsDocked, LocalPlayerFaction, Owner, Player, RespawningAsteroidData, Rotation,
-    Sector, SectorContents, SectorWithAsteroids, SectorWithCelestials, Ship, SimulationScale,
-    Station, StationExtensions,
+    GateConnection, Generator, IsDocked, LocalPlayerFaction, Owner, Player, RespawningAsteroidData,
+    Rotation, Sector, SectorContents, SectorWithAsteroids, SectorWithCelestials, Ship,
+    SimulationScale, Station, StationExtensions,
 };
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
@@ -36,6 +36,7 @@ use common::types::ship_behaviors::{
     HoldPositionBehavior,
 };
 use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
+use game_data::ENERGY_CELL_ITEM_ID;
 use hexx::Hex;
 use persistence::data::*;
 
@@ -246,6 +247,7 @@ struct SectorParams<'w, 's> {
             Option<&'static InteractionQueue>,
         ),
     >,
+    generators: Query<'w, 's, (&'static Generator, &'static Inventory, &'static DockingBay)>,
     gates: Query<'w, 's, &'static Gate>,
     gate_connections: Query<'w, 's, &'static GateConnection>,
 }
@@ -264,11 +266,37 @@ impl SectorParams<'_, '_> {
                         celestials: celestials
                             .map(|x| self.collect_celestials(entity, x, positions, ids)),
                     },
+                    generator: self.collect_generator(sector.coordinate, positions, ids),
                 },
             )
             .collect();
         result.sort_by_key(|x| (x.coordinate.x, x.coordinate.y));
         result
+    }
+
+    fn collect_generator(
+        &self,
+        sector: Hex,
+        positions: &Positions,
+        ids: &AllEntityIdMaps,
+    ) -> GeneratorSaveData {
+        let entity = *ids
+            .generators
+            .get_entity(&sector)
+            .expect("Every sector should have a generator");
+        let (generator, inventory, docking_bay) = self
+            .generators
+            .get(entity.into())
+            .expect("Generators should never disappear");
+
+        GeneratorSaveData {
+            local_position: positions.get(entity).local_position,
+            orbit: positions.orbit(entity),
+            energy_cells: Some(inventory.get(&ENERGY_CELL_ITEM_ID).map_or(0, |x| x.current)),
+            cell_lasts_until: generator.cell_lasts_until,
+            suppliers: generator.suppliers.iter().copied().collect(),
+            docking_bay: collect_docking_bay(docking_bay, ids),
+        }
     }
 
     fn collect_asteroids(

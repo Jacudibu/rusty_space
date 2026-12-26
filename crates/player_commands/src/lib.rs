@@ -3,6 +3,7 @@
 mod command;
 mod construction_site_position;
 mod execution;
+mod module_requirements;
 mod possible_orders;
 mod requested_task;
 
@@ -13,6 +14,7 @@ use common::system_sets::{SimulationSystems, SimulationSystemsPlugin};
 
 pub use command::{IssuedPlayerCommand, PlayerCommand, PlayerCommandWriter, Waypoint};
 pub use construction_site_position::{ConstructionSitePositionError, ConstructionSitePositions};
+pub use module_requirements::ModuleRequirements;
 pub use possible_orders::{PossibleExchange, PossibleOrders};
 pub use requested_task::RequestedTask;
 

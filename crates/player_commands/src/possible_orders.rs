@@ -5,7 +5,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Query, Res};
 use common::components::{LocalPlayerFaction, Station};
 use common::types::entity_id_map::AllEntityIdMaps;
-use common::types::entity_wrappers::{ShipEntity, StationEntity, TypedEntity};
+use common::types::entity_wrappers::{GeneratorEntity, ShipEntity, StationEntity, TypedEntity};
 use common::types::persistent_entity_id::{PersistentEntityId, PersistentShipId};
 use common::types::ship_tasks::DockAtEntity;
 use economy::{ExchangeWareData, TradeIntent};
@@ -48,6 +48,15 @@ impl PossibleOrders<'_, '_> {
         ships
     }
 
+    /// Returns everything these ships could unload at a generator, which claims the sector if it's dormant.
+    pub fn generator_supplies(
+        &mut self,
+        generator: GeneratorEntity,
+        ships: &[PersistentShipId],
+    ) -> Vec<PossibleExchange> {
+        self.exchanges_with(generator.into(), &[TradeIntent::Sell], ships)
+    }
+
     /// Returns everything these ships could load or unload at a station, in no particular order.
     /// If it isn't finished yet, that includes the missing materials.
     pub fn exchanges(
@@ -76,14 +85,6 @@ impl PossibleOrders<'_, '_> {
         let Some(target_id) = self.ids.get_id(&target) else {
             return Vec::new();
         };
-        if self
-            .permissions
-            .check_owner(faction, target.into())
-            .is_err()
-        {
-            return Vec::new();
-        }
-
         // Ships have to dock in order to exchange something
         let dock = DockAtEntity { target }.into();
         let ships: Vec<(PersistentShipId, ShipEntity)> = ships
@@ -95,6 +96,11 @@ impl PossibleOrders<'_, '_> {
         let limits = &self.abilities.exchange_limits;
         let mut result = Vec::new();
         for intent in intents.iter().copied() {
+            let permission = self.permissions.check_exchange(faction, target, intent);
+            if permission.is_err() {
+                continue;
+            }
+
             let mut limits_of_ships = BTreeMap::<ItemId, Vec<(PersistentShipId, u32)>>::new();
             for (id, ship) in &ships {
                 let stored_in: Entity = match intent {
@@ -188,12 +194,13 @@ mod test {
     use common::commands::TaskInsertionMode;
     use common::components::Ship;
     use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
+    use common::types::entity_id_map::GeneratorIdMap;
     use common::types::local_hex_position::LocalHexPosition;
     use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentFactionId};
     use economy::TradeIntent::{Buy, Sell};
     use game_data::{
-        ConstructableModuleId, IRON_ORE_ITEM_ID as IRON, SILICA_ITEM_ID as SILICA,
-        STORAGE_MODULE_ID,
+        ConstructableModuleId, ENERGY_CELL_ITEM_ID as ENERGY_CELLS, IRON_ORE_ITEM_ID as IRON,
+        SILICA_ITEM_ID as SILICA, STORAGE_MODULE_ID,
     };
     use hexx::Hex;
     use persistence::data::ShipBehaviorSaveData;
@@ -351,6 +358,37 @@ mod test {
         let exchanges = universe.exchanges_with(STATION);
         let expected = vec![(universe.ids()[0], 100)];
         assert_eq!(expected, split(&exchanges[1], u32::MAX));
+    }
+
+    #[test]
+    fn energy_cells_can_only_be_unloaded_at_generators() {
+        let mut universe = Universe::new();
+        let supplies = |universe: &mut Universe| {
+            let generators = universe.app.world().resource::<GeneratorIdMap>();
+            let generator = *generators.get_entity(&LEFT_SECTOR).unwrap();
+            let ships = universe.ids();
+            let world = universe.app.world_mut();
+            world
+                .run_system_once(move |mut orders: PossibleOrders| {
+                    orders.generator_supplies(generator, &ships)
+                })
+                .unwrap()
+        };
+        assert!(supplies(&mut universe).is_empty());
+
+        for ship in universe.ships {
+            for item in [ENERGY_CELLS, IRON] {
+                give(&mut universe.app, ship, item, 2);
+            }
+        }
+        let supplies = supplies(&mut universe);
+        let [exchange] = supplies.as_slice() else {
+            panic!("Expected a single one: {supplies:?}");
+        };
+        assert_eq!(PersistentEntityId::Generator(LEFT_SECTOR), exchange.target);
+        assert_eq!((Sell, ENERGY_CELLS), (exchange.intent, exchange.item));
+        // Two for each of the ships that are ours and able to get there
+        assert_eq!(6, exchange.maximum);
     }
 
     #[test]

@@ -1,6 +1,5 @@
 use crate::settings::Settings;
-use crate::test_universe::coordinates::{BOTTOM_LEFT, CENTER};
-use bevy::prelude::Vec2;
+use crate::test_universe::coordinates::{BOTTOM_LEFT, CENTER, RIGHT};
 use common::components::Faction;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::TypedPersistentEntityId;
@@ -8,7 +7,8 @@ use common::types::polar_coordinates::PolarCoordinates;
 use game_data::{
     ConstructableModuleId, DOCKING_MODULE_ID, MOCK_SHIPYARD_MODULE_ID,
     REFINED_METALS_PRODUCTION_MODULE_ID, REFINED_METALS_RECIPE_ID, SILICA_PRODUCTION_MODULE_ID,
-    SILICA_RECIPE_ID, STORAGE_MODULE_ID, WAFERS_PRODUCTION_MODULE_ID, WAFERS_RECIPE_ID,
+    SILICA_RECIPE_ID, SOLAR_ENERGY_RECIPE_ID, SOLAR_PANELS_MODULE_ID, STORAGE_MODULE_ID,
+    WAFERS_PRODUCTION_MODULE_ID, WAFERS_RECIPE_ID,
 };
 use persistence::data::{SaveDataCollection, StationSaveData};
 use universe_builder::station_builder::StationBuilder;
@@ -77,13 +77,24 @@ pub fn create_test_data(
 
     result
         .add(
-            LocalHexPosition::new(CENTER, Vec2::ZERO),
+            LocalHexPosition::from_polar(CENTER, PolarCoordinates::new(200.0, 160.0)),
             "Shipyard",
             player_faction,
         )
         .with_storage(settings.storage_modules, STORAGE_MODULE_ID)
         .with_docking(2, DOCKING_MODULE_ID)
         .with_shipyard(2, MOCK_SHIPYARD_MODULE_ID);
+
+    // More than enough to power all the generators
+    result
+        .add(
+            LocalHexPosition::from_polar(RIGHT, PolarCoordinates::new(160.0, 320.0)),
+            "Solar Farm",
+            player_faction,
+        )
+        .with_storage(settings.storage_modules, STORAGE_MODULE_ID)
+        .with_docking(2, DOCKING_MODULE_ID)
+        .with_production(8, SOLAR_PANELS_MODULE_ID, SOLAR_ENERGY_RECIPE_ID);
 
     result.build()
 }

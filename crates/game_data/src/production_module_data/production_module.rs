@@ -5,12 +5,16 @@ use serde::Deserialize;
 
 /// Defines the costs and capabilities of a single Production Line
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ProductionModuleData {
     /// User Facing name thingy
     pub name: String,
     /// List of things that can be produced
     #[serde(deserialize_with = "ids_from_names")]
     pub available_recipes: Vec<RecipeId>,
+    /// Solar panels aren't of much use without any sunlight. Everything else can be built anywhere.
+    #[serde(default)]
+    pub requires_star: bool,
     /// Stuff required to construct this module.
     #[serde(rename = "construction")]
     pub constructable_data: ConstructableSiteData,

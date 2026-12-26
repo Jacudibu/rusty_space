@@ -1,8 +1,10 @@
 use bevy::app::{App, Plugin};
-use bevy::prelude::Res;
+use bevy::prelude::{Name, Query, Res, With};
 use bevy_egui::egui::Align2;
 use bevy_egui::{EguiContexts, EguiPrimaryContextPass, egui};
+use common::components::{Faction, Owner};
 use common::constants::BevyResult;
+use common::types::entity_id_map::FactionIdMap;
 use player_input::MouseCursor;
 
 /// Displays the sector and the position the mouse is pointing at.
@@ -13,7 +15,13 @@ impl Plugin for SectorInfoPlugin {
     }
 }
 
-fn draw_sector_info(mut context: EguiContexts, mouse_cursor: Res<MouseCursor>) -> BevyResult {
+fn draw_sector_info(
+    mut context: EguiContexts,
+    mouse_cursor: Res<MouseCursor>,
+    owners: Query<&Owner>,
+    factions: Query<&Name, With<Faction>>,
+    faction_ids: Res<FactionIdMap>,
+) -> BevyResult {
     let Some(sector_pos) = &mouse_cursor.sector_space else {
         return Ok(());
     };
@@ -30,6 +38,11 @@ fn draw_sector_info(mut context: EguiContexts, mouse_cursor: Res<MouseCursor>) -
                     "Sector {}/{}",
                     sector_pos.coordinates.x, sector_pos.coordinates.y
                 ));
+                let owner = owners.get(sector_pos.sector_position.sector.into()).ok();
+                let name = owner
+                    .and_then(|x| faction_ids.get_entity(&x.faction_id))
+                    .and_then(|x| factions.get(x.into()).ok());
+                ui.label(name.map_or("Neutral", |x| x.as_str()));
                 ui.label(format!(
                     "[x: {:>4.0} | y: {:>4.0}]",
                     sector_pos.sector_position.local_position.x,

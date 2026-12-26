@@ -4,12 +4,12 @@ use crate::task_plan::TaskPlan;
 use crate::task_requirements::TaskRequirements;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Entity, MessageWriter, Query, Res, With};
+use bevy::prelude::{Entity, MessageWriter, Or, Query, Res, With};
 use common::components::ship_task::ShipTask;
-use common::components::{ConstructionSite, IsDocked};
+use common::components::{ConstructionSite, Generator, IsDocked, Owner};
 use common::constants::BevyResult;
-use common::events::InventoryForProductionChangedEvent;
 use common::events::task_events::CancelledTaskState;
+use common::events::{GeneratorWasSuppliedEvent, InventoryForProductionChangedEvent};
 use common::simulation_time::SimulationTime;
 use common::types::entity_wrappers::{ShipEntity, TypedEntity};
 use common::types::sector_position::SectorPosition;
@@ -19,6 +19,9 @@ use economy::TradeIntent;
 use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
 use game_data::{ItemId, ItemManifest};
 
+/// These don't want anything that isn't part of their [BuyOrders].
+type OnlyAcceptsDemand = Or<(With<ConstructionSite>, With<Generator>)>;
+
 /// Tells how much could be loaded and unloaded before anyone asks a ship to do it.
 ///
 /// It's always about what the ship wants to do: `Buy` means that it gets something from its target.
@@ -26,7 +29,7 @@ use game_data::{ItemId, ItemManifest};
 pub struct ExchangeLimits<'w, 's> {
     item_manifest: Res<'w, ItemManifest>,
     inventories: Query<'w, 's, &'static Inventory>,
-    construction_sites: Query<'w, 's, &'static BuyOrders, With<ConstructionSite>>,
+    demands: Query<'w, 's, &'static BuyOrders, OnlyAcceptsDemand>,
 }
 
 impl ExchangeLimits<'_, '_> {
@@ -54,7 +57,7 @@ impl ExchangeLimits<'_, '_> {
         let Ok(inventory) = self.inventories.get(target.into()) else {
             return 0;
         };
-        let demand = self.construction_sites.get(target.into()).ok();
+        let demand = self.demands.get(target.into()).ok();
         limit_of_target(inventory, demand, intent, item_id, &self.item_manifest)
     }
 
@@ -71,6 +74,7 @@ impl ExchangeLimits<'_, '_> {
 /// See [ExchangeLimits::of_target].
 ///
 /// Construction sites have an infinite amount of space, but whatever they don't need would be lost as soon as they're done.
+/// Generators aren't interested in anything else than energy cells.
 /// That's why these also have a `demand`, and don't accept anything else.
 fn limit_of_target(
     inventory: &Inventory,
@@ -102,7 +106,7 @@ pub struct InventoryParams<'w, 's> {
     pub inventories: Query<'w, 's, &'static mut Inventory>,
     pub buy_orders: Query<'w, 's, &'static mut BuyOrders>,
     pub sell_orders: Query<'w, 's, &'static mut SellOrders>,
-    construction_sites: Query<'w, 's, (), With<ConstructionSite>>,
+    demanding: Query<'w, 's, (), OnlyAcceptsDemand>,
 }
 
 impl InventoryParams<'_, '_> {
@@ -144,6 +148,7 @@ impl InventoryParams<'_, '_> {
 #[derive(SystemParam)]
 pub struct UpdateParams<'w, 's> {
     simulation_time: Res<'w, SimulationTime>,
+    #[allow(clippy::type_complexity)]
     ships: Query<
         'w,
         's,
@@ -151,8 +156,10 @@ pub struct UpdateParams<'w, 's> {
             Entity,
             &'static ShipTask<ExchangeWares>,
             Option<&'static IsDocked>,
+            Option<&'static Owner>,
         ),
     >,
+    generators: Query<'w, 's, &'static Owner, With<Generator>>,
     inventories: Query<'w, 's, (), With<Inventory>>,
 }
 
@@ -160,6 +167,9 @@ pub struct UpdateParams<'w, 's> {
 pub struct CompletionParams<'w, 's> {
     inventories: InventoryParams<'w, 's>,
     inventory_update_writer: MessageWriter<'w, InventoryForProductionChangedEvent>,
+    generators: Query<'w, 's, (), With<Generator>>,
+    owners: Query<'w, 's, &'static Owner>,
+    generator_supply_writer: MessageWriter<'w, GeneratorWasSuppliedEvent>,
 }
 
 impl TaskLifecycle for ExchangeWares {
@@ -201,7 +211,7 @@ impl TaskLifecycle for ExchangeWares {
                 .buy_orders
                 .get(self.target.into())
                 .ok()
-                .filter(|_| params.construction_sites.contains(self.target.into()));
+                .filter(|_| params.demanding.contains(self.target.into()));
             let limit_of_target =
                 limit_of_target(target, demand, intent, item_id, &params.item_manifest);
 
@@ -240,16 +250,28 @@ impl TaskLifecycle for ExchangeWares {
         let now = params.simulation_time.now();
         let results = ParallelTaskResults::default();
 
-        params.ships.par_iter().for_each(|(entity, task, docked)| {
-            let target = Entity::from(task.target);
-            let is_docked_at_target = docked.is_some_and(|x| Entity::from(x.at) == target);
+        params
+            .ships
+            .par_iter()
+            .for_each(|(entity, task, docked, owner)| {
+                let target = Entity::from(task.target);
+                let is_docked_at_target = docked.is_some_and(|x| Entity::from(x.at) == target);
 
-            if !is_docked_at_target || !params.inventories.contains(target) {
-                results.add(entity, TaskResult::Aborted);
-            } else if now.has_passed(task.finishes_at) {
-                results.add(entity, TaskResult::Finished);
-            }
-        });
+                // Someone else might have claimed the sector in the meantime, and there's no need to help them
+                let belongs_to_someone_else = params
+                    .generators
+                    .get(target)
+                    .is_ok_and(|x| owner.is_none_or(|owner| owner.faction_id != x.faction_id));
+
+                if !is_docked_at_target
+                    || !params.inventories.contains(target)
+                    || belongs_to_someone_else
+                {
+                    results.add(entity, TaskResult::Aborted);
+                } else if now.has_passed(task.finishes_at) {
+                    results.add(entity, TaskResult::Finished);
+                }
+            });
 
         results.into_vec()
     }
@@ -281,6 +303,18 @@ impl TaskLifecycle for ExchangeWares {
             params
                 .inventory_update_writer
                 .write(InventoryForProductionChangedEvent::new(entity));
+        }
+
+        if intent == TradeIntent::Sell
+            && params.generators.contains(task.target.into())
+            && let Ok(owner) = params.owners.get(ship.into())
+        {
+            params
+                .generator_supply_writer
+                .write(GeneratorWasSuppliedEvent {
+                    generator: Entity::from(task.target).into(),
+                    faction: owner.faction_id,
+                });
         }
 
         Ok(())
