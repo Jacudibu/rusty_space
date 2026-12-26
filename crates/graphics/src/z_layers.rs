@@ -10,6 +10,9 @@ pub const SHIP: f32 = 10.0;
 /// Icons are children of the station they belong to, so this is relative to [STATION].
 pub const STATION_ICON: f32 = 0.1;
 
+/// Relative to the planet they belong to.
+pub const HIGHLIGHTED_CORNERS: f32 = 0.1;
+
 pub const TRANSPARENT_PREVIEW_ITEM: f32 = 100.0;
 
 /// Sadly linestrip depth seems to be ignored by 2D Cameras. Right now this constant purely exists to avoid magic numbers.

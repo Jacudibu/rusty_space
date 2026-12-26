@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 bevy = { workspace = true }
+rand = { workspace = true }
 # Without its default features there's no support for text and embedded images, neither of which we are using.
 resvg = { version = "0.51", default-features = false }
 serde = { workspace = true }
@@ -17,6 +18,7 @@ player_input = { workspace = true }
 
 [dev-dependencies]
 hexx = { workspace = true }
+naga = { workspace = true }
 persistence = { workspace = true }
 player_commands = { workspace = true }
 rstest = { workspace = true }

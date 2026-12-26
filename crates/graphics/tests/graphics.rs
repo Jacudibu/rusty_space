@@ -7,14 +7,16 @@ use bevy::gizmos::GizmoAsset;
 use bevy::image::Image;
 use bevy::input::mouse::MouseButtonInput;
 use bevy::input::{ButtonState, InputPlugin};
+use bevy::mesh::{Mesh, Mesh2d};
 use bevy::prelude::{
     App, AppExtStates, Children, Color, Component, Entity, Fixed, FixedUpdate, Gizmo, Handle,
     MouseButton, Name, NextState, Query, Sprite, Time, Transform, Vec2, ViewVisibility, Visibility,
     Window, With, Without,
 };
+use bevy::sprite_render::MeshMaterial2d;
 use bevy::time::TimeUpdateStrategy;
 use bevy::window::WindowResolution;
-use common::components::celestials::Planet;
+use common::components::celestials::{GasGiant, Planet, Star};
 use common::components::task_kind::TaskKind;
 use common::components::{
     Asteroid, ConstantOrbit, ConstructionSite, DespawningAsteroid, Faction, Gate, GateConnection,
@@ -36,7 +38,7 @@ use game_data::{
     ConstructableModuleId, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID,
     REFINED_METALS_PRODUCTION_MODULE_ID, SILICA_ITEM_ID,
 };
-use graphics::{GraphicsPlugin, SpriteHandles, z_layers};
+use graphics::{GraphicsPlugin, PlanetMaterial, SpriteHandles, z_layers};
 use hexx::Hex;
 use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
 use player_commands::IssuedPlayerCommand;
@@ -49,6 +51,7 @@ use std::time::{Duration, Instant};
 use test_utils::helpers::*;
 use test_utils::test_app::TestApp;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
+use universe_builder::sector_builder::IndividualSectorBuilder;
 use universe_builder::station_builder::IndividualStationBuilder;
 
 type Builder = IndividualStationBuilder;
@@ -80,6 +83,7 @@ fn create_test_app() -> (TestApp, PersistentFactionId) {
                 ..Default::default()
             });
             app.init_asset::<Image>();
+            app.init_asset::<Mesh>();
             app.init_asset::<GizmoAsset>();
             SpriteHandles::load(&asset_directory, app).unwrap();
             app.add_plugins(GraphicsPlugin);
@@ -162,7 +166,7 @@ fn everything_has_a_sprite() {
     let mut found = 0;
     for (entity, selectable) in app
         .world_mut()
-        .query::<(Entity, &SelectableEntity)>()
+        .query_filtered::<(Entity, &SelectableEntity), With<Sprite>>()
         .iter(app.world())
     {
         let (image, z_layer, color) = match selectable {
@@ -172,11 +176,7 @@ fn everything_has_a_sprite() {
                 Color::linear_rgb(1.0, 1.0, 1.0),
             ),
             SelectableEntity::Gate => ("sprites/gate.svg", z_layers::GATE, Color::WHITE),
-            SelectableEntity::Celestial => (
-                "sprites/planet.svg",
-                z_layers::PLANET_AND_STARS,
-                Color::WHITE,
-            ),
+            SelectableEntity::Celestial => panic!("A shader takes care of planets"),
             SelectableEntity::Ship(id) if *id == MOCK_MINING_SHIP_CONFIG_ID => {
                 ("sprites/ships/ship_fighter.svg", z_layers::SHIP, faction)
             }
@@ -193,12 +193,65 @@ fn everything_has_a_sprite() {
         assert_transform_matches_simulation(&app, entity, z_layer);
         found += 1;
     }
-    // Asteroid, star, planet, gas giant, station, two gates and two ships
-    assert_eq!(9, found);
+    // Asteroid, star, station, two gates and two ships
+    assert_eq!(7, found);
 
     let site = single::<ConstructionSite>(&mut app);
     assert_eq!("sprites/construction_site.svg", image_of(&app, site));
     assert_transform_matches_simulation(&app, site, z_layers::BUILD_SITE);
+}
+
+fn material_of(app: &App, planet: Entity) -> &PlanetMaterial {
+    let material = get::<MeshMaterial2d<PlanetMaterial>>(app, planet);
+    let materials = app.world().resource::<Assets<PlanetMaterial>>();
+    materials.get(material).unwrap()
+}
+
+#[test]
+fn planets_are_drawn_by_a_shader() {
+    let mut app = create_app_with_everything();
+
+    for (planet, is_gas_giant) in [
+        (single::<Planet>(&mut app), 0),
+        (single::<GasGiant>(&mut app), 1),
+    ] {
+        assert!(app.world().get::<Mesh2d>(planet).is_some());
+        assert_eq!(is_gas_giant, material_of(&app, planet).planet.is_gas_giant);
+        assert_transform_matches_simulation(&app, planet, z_layers::PLANET_AND_STARS);
+    }
+}
+
+#[test]
+fn planets_are_lit_by_the_star_of_their_sector() {
+    let (mut app, _) = create_test_app();
+    let add = |sector: &mut IndividualSectorBuilder, kind, x| {
+        sector.with_celestial(SectorCelestialBuilder::new(kind, Vec2::new(x, 0.0)));
+    };
+    let sector = app.sectors.add(LEFT_SECTOR);
+    add(sector, CelestialKindSaveData::Star, 0.0);
+    add(sector, CelestialKindSaveData::Terrestrial, 100.0);
+    // Its neighbor is too far away
+    let sector = app.sectors.add(RIGHT_SECTOR);
+    add(sector, CelestialKindSaveData::Terrestrial, 0.0);
+    let mut app = app.build();
+
+    let star = single::<Star>(&mut app);
+    let star_sector = position_of(&app, star).sector;
+    let star_position = get::<Transform>(&app, star).translation.truncate();
+    let planets: Vec<Entity> = app
+        .world_mut()
+        .query_filtered::<Entity, With<Planet>>()
+        .iter(app.world())
+        .collect();
+    assert_eq!(2, planets.len());
+    for planet in planets {
+        let looks = &material_of(&app, planet).planet;
+        if position_of(&app, planet).sector == star_sector {
+            assert_eq!((1, star_position), (looks.has_star, looks.star_position));
+        } else {
+            assert_eq!(0, looks.has_star);
+        }
+    }
 }
 
 fn assert_transform_matches_simulation(app: &App, entity: Entity, z_layer: f32) {
@@ -286,6 +339,50 @@ fn selected_entities_are_highlighted() {
     app.update();
     assert_eq!(sprites.default, get::<Sprite>(&app, gates[0]).image);
     assert_eq!(Vec2::splat(32.0), size_of(&app, gates[0]));
+}
+
+/// They don't have a sprite, so it needs to be added on top of them.
+#[test]
+fn selected_planets_are_highlighted() {
+    let mut app = create_app_with_everything();
+    let corners = app
+        .world()
+        .resource::<SpriteHandles>()
+        .planet
+        .selected
+        .clone();
+    let highlights_of = |app: &App, planet: Entity| -> Vec<Sprite> {
+        let children = app.world().get::<Children>(planet);
+        let children = children.iter().flat_map(|x| x.iter());
+        children.map(|x| get::<Sprite>(app, *x).clone()).collect()
+    };
+
+    for planet in [single::<Planet>(&mut app), single::<GasGiant>(&mut app)] {
+        assert!(highlights_of(&app, planet).is_empty());
+
+        app.world_mut()
+            .entity_mut(planet)
+            .insert(EntityIsSelected {});
+        // Selecting it again right away shouldn't lead to twice as many
+        for _ in 0..2 {
+            app.update();
+            let highlights = highlights_of(&app, planet);
+            assert_eq!(1, highlights.len());
+            assert_eq!(corners, highlights[0].image);
+            assert_eq!(Some(Vec2::splat(38.0)), highlights[0].custom_size);
+
+            app.world_mut()
+                .entity_mut(planet)
+                .remove::<EntityIsSelected>()
+                .insert(EntityIsSelected {});
+        }
+
+        app.world_mut()
+            .entity_mut(planet)
+            .remove::<EntityIsSelected>();
+        app.update();
+        assert!(highlights_of(&app, planet).is_empty());
+    }
 }
 
 /// Nobody would notice a missing file until there's something which uses it.

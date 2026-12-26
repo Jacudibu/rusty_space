@@ -20,6 +20,8 @@ use std::path::{Path, PathBuf};
 #[derive(Resource)]
 pub struct SpriteHandles {
     pub gate: SelectableSprite,
+    /// A shader draws the actual [planets](crate::planets). So `default` is only an icon for the UI, and `selected`
+    /// doesn't contain anything but the corners.
     pub planet: SelectableSprite,
     pub star: SelectableSprite,
     pub station: SelectableSprite,
@@ -125,6 +127,13 @@ impl ImageLoader<'_> {
         }
     }
 
+    fn load_planet(&mut self, path: &Path, used_by: &Path) -> SelectableSprite {
+        let mut planet = self.load_selectable(path, used_by);
+        let corners = highlighted_corners::generate(&Svg::empty(planet.size));
+        planet.selected = self.images.add(corners);
+        planet
+    }
+
     fn load_task_icon(&mut self, name: &str) -> Handle<Image> {
         let path = PathBuf::from(format!("sprites/task_icons/{name}.svg"));
         match self.read(&path, this_file()) {
@@ -190,7 +199,7 @@ impl SpriteHandles {
 
         Self {
             gate: selectable(loader, "sprites/gate.svg"),
-            planet: selectable(loader, "sprites/planet.svg"),
+            planet: loader.load_planet(Path::new("sprites/planet.svg"), this_file()),
             star: selectable(loader, "sprites/star.svg"),
             station: selectable(loader, "sprites/station.svg"),
             asteroids: loader.load_all(

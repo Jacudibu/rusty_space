@@ -1,5 +1,5 @@
 # Sprites
-All of our graphics are .svg files. They are turned into ordinary images when the game loads, so any vector graphics program can be used to edit them.
+All of our graphics are .svg files. They are turned into ordinary images when the game loads, so any vector graphics program can be used to edit them. Only the planets on the map are different, a [shader](../../crates/graphics/src/planets) draws them.
 
 - One unit inside a file equals one unit inside a sector, so its `width` and `height` define how large it is going to be. Ships and icons use 16x16, stations and everything else 32x32.
 - Black outlines have a width of one unit. Leave half a unit of space towards the edge of the image, otherwise the outline is cut off.

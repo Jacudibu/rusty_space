@@ -25,8 +25,20 @@ Anything player-made will be tinted in the respective faction color.
 Players can combine a variety of smaller icons to create their own ship icons for different roles.
 
 ### Planets
-💡 **Idea** ([#38](https://github.com/Jacudibu/rusty_space/issues/38))
+✅ **Implemented** ([#38](https://github.com/Jacudibu/rusty_space/issues/38))
 
-In order to differentiate between all that player-made stuff and nature, Planets and Suns could be displayed as actual 3D Spheres - that'd allow us to visualize their orbital inclination as well as their axial rotation, whilst also enabling us to use bevy's fancy lighting effects for them.
+In order to differentiate between all that player-made stuff and nature, planets are colorful pixel art. A shader draws them as spheres that spin around their axis, inspired by [PixelPlanets](https://github.com/Deep-Fold/PixelPlanets). The side that faces the star is lit, so it changes while they are moving along their orbit.
 
-Gas giants could be multiple spheres with transparent textures, rotating individually for an extra fancy effect.
+What a planet looks like depends on its properties:
+
+| Property | What it changes |
+|---|---|
+| Kind | Solid planets have land, oceans, clouds and craters. Gas giants have bands, a storm, and sometimes rings |
+| Distance to the star, mass of the star | How warm it is. From hot to cold, solid planets are covered in lava, deserts, oceans and ice. Gas giants are glowing, white, or brown and blue |
+| Mass | Planets with less than a tenth of the mass of earth can't hold on to an atmosphere, so there are only craters |
+| Id | Everything else: the shape of continents, which colors exactly, how much it's tilted, how fast it spins. Two planets never look the same |
+| No star in the sector | Cold and dark |
+
+None of this has an effect on the simulation, and it isn't saved either. Once planets have more properties (water, for example), they should replace whatever is up to chance right now.
+
+💡 **Idea:** Suns could get the same treatment.
