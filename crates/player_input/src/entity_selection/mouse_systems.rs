@@ -1,19 +1,19 @@
 use crate::camera::MainCamera;
+use crate::caught_clicks::CaughtClicks;
 use crate::entity_selection::DOUBLE_CLICK_TIME;
 use crate::entity_selection::components::EntityIsSelected;
 use crate::entity_selection::mouse_cursor::MouseCursor;
 use crate::entity_selection::mouse_interaction::{LastMouseInteraction, MouseInteraction};
-use crate::waypoints::WaypointHandles;
+use crate::entity_selection::selectables::Selectables;
 use bevy::input::ButtonState;
 use bevy::input::mouse::MouseButtonInput;
 use bevy::prelude::{
     Camera, Commands, Entity, GlobalTransform, InheritedVisibility, MessageReader, MouseButton,
-    Query, Real, Res, ResMut, Single, State, Time, Vec3, With, Without,
+    Query, Real, Res, ResMut, Single, Time, Vec3, With, Without,
 };
-use common::components::{RADIUS_CURSOR, SelectableEntity};
+use common::components::SelectableEntity;
 use common::constants::BevyResult;
 use common::geometry;
-use common::states::MouseCursorOverUiState;
 use std::ops::Deref;
 
 #[allow(clippy::too_many_arguments)]
@@ -24,16 +24,10 @@ pub(crate) fn process_mouse_clicks(
     existing_mouse_interaction: Option<Res<MouseInteraction>>,
     last_mouse_interaction: Option<Res<LastMouseInteraction>>,
     mut mouse_button_messages: MessageReader<MouseButtonInput>,
-    selectables: Query<(
-        Entity,
-        &GlobalTransform,
-        &SelectableEntity,
-        &InheritedVisibility,
-    )>,
+    selectables: Selectables,
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
     selected_entities: Query<Entity, With<EntityIsSelected>>,
-    mouse_cursor_over_ui_state: Res<State<MouseCursorOverUiState>>,
-    waypoint_handles: Res<WaypointHandles>,
+    caught_clicks: Res<CaughtClicks>,
 ) -> BevyResult {
     for event in mouse_button_messages.read() {
         if event.button != MouseButton::Left {
@@ -46,34 +40,20 @@ pub(crate) fn process_mouse_clicks(
 
         match event.state {
             ButtonState::Pressed => {
-                if mouse_cursor_over_ui_state.get() == &MouseCursorOverUiState::OverUI {
-                    return Ok(());
-                }
-                if waypoint_handles.has_caught_click(MouseButton::Left) {
-                    // The ships need to stay selected whilst dragging their waypoints around
+                if caught_clicks.contains(MouseButton::Left) {
+                    // Nothing gets deselected whilst dragging waypoints around, or using one of the windows
                     continue;
                 }
 
                 commands.insert_resource(MouseInteraction::new(cursor_world_pos, time.elapsed()));
-                let cursor_world_pos = cursor_world_pos.extend(0.0);
 
                 for entity in selected_entities.iter() {
                     deselect_entity(&mut commands, entity);
                 }
 
-                let first_found_entity = selectables
-                    .iter()
-                    .filter(|(_, _, _, visibility)| visibility == &&InheritedVisibility::VISIBLE)
-                    .find(|(_, transform, selectable, _)| {
-                        geometry::overlap_circle_with_circle(
-                            cursor_world_pos,
-                            RADIUS_CURSOR,
-                            transform.translation(),
-                            selectable.radius(),
-                        )
-                    });
-
-                if let Some((entity, _, entity_selectable, _)) = first_found_entity {
+                if let Some((entity, entity_selectable)) =
+                    selectables.below(cursor_world_pos).first().copied()
+                {
                     if is_double_click(&time, &last_mouse_interaction) {
                         process_double_click(
                             &mut commands,
@@ -104,12 +84,7 @@ pub(crate) fn process_mouse_clicks(
 
 fn process_double_click(
     commands: &mut Commands,
-    selectables: &Query<(
-        Entity,
-        &GlobalTransform,
-        &SelectableEntity,
-        &InheritedVisibility,
-    )>,
+    selectables: &Selectables,
     camera: &Single<(&Camera, &GlobalTransform), With<MainCamera>>,
     entity_selectable: &SelectableEntity,
 ) -> BevyResult {
@@ -127,13 +102,9 @@ fn process_double_click(
     let top = corner_a.y.max(corner_b.y);
 
     selectables
-        .iter()
-        .filter(|(_, transform, selectable, visibility)| {
+        .visible()
+        .filter(|(_, transform, selectable)| {
             if entity_selectable != *selectable {
-                return false;
-            }
-
-            if visibility != &&InheritedVisibility::VISIBLE {
                 return false;
             }
 
@@ -146,7 +117,7 @@ fn process_double_click(
                 selectable.radius(),
             )
         })
-        .for_each(|(entity, _, _, _)| {
+        .for_each(|(entity, _, _)| {
             select_entity(commands, entity);
         });
 
@@ -243,4 +214,44 @@ fn select_entity(commands: &mut Commands, entity: Entity) {
 
 fn deselect_entity(commands: &mut Commands, entity: Entity) {
     commands.entity(entity).remove::<EntityIsSelected>();
+}
+
+#[cfg(test)]
+mod test {
+    use crate::test_helpers::*;
+    use bevy::prelude::Vec2;
+    use common::states::MouseCursorOverUiState;
+
+    #[test]
+    fn a_click_selects_whatever_is_in_front() {
+        let mut universe = Universe::new();
+        let [ship, other_ship] = universe.ships;
+        let station = find_by_name(&mut universe.app, "Station");
+        universe.show(station, Vec2::ZERO, 5.0);
+        universe.show(ship, Vec2::new(5.0, 0.0), 10.0);
+        universe.show(other_ship, Vec2::new(100.0, 0.0), 10.0);
+
+        universe.point_at(LEFT_SECTOR, Vec2::ZERO);
+        universe.click(LEFT);
+        let selection = [ship, other_ship, station].map(|x| universe.is_selected(x));
+        assert_eq!([true, false, false], selection);
+
+        universe.point_at(LEFT_SECTOR, Vec2::new(-10.0, 0.0));
+        universe.click(LEFT);
+        let selection = [ship, other_ship, station].map(|x| universe.is_selected(x));
+        assert_eq!([false, false, true], selection);
+    }
+
+    #[test]
+    fn clicks_on_windows_do_not_change_the_selection() {
+        let mut universe = Universe::new();
+        let ship = universe.ships[0];
+        universe.set_state(MouseCursorOverUiState::OverUI);
+        universe.point_at(LEFT_SECTOR, Vec2::ZERO);
+        universe.click(LEFT);
+        assert!(universe.is_selected(ship));
+        universe.set_state(MouseCursorOverUiState::NotOverUI);
+        universe.click(LEFT);
+        assert!(!universe.is_selected(ship));
+    }
 }

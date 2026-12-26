@@ -9,7 +9,7 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{Gate, Sector};
 use common::states::ApplicationState;
-use player_input::{EntityIsSelected, WaypointHandleSystems, WaypointHandles};
+use player_input::{ClickSystems, EntityIsSelected, WaypointHandles};
 use std::f32::consts::FRAC_PI_3;
 
 pub struct ShipTaskGizmoPlugin;
@@ -21,7 +21,7 @@ impl Plugin for ShipTaskGizmoPlugin {
             Update,
             (draw_selected_ship_task, draw_waypoint_handles)
                 .chain()
-                .after(WaypointHandleSystems)
+                .after(ClickSystems::Waypoints)
                 .run_if(in_state(ApplicationState::InGame)),
         );
     }
