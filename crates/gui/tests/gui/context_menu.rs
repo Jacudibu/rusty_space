@@ -5,6 +5,8 @@ use bevy::platform::collections::HashSet;
 use common::commands::TaskInsertionMode;
 use common::components::celestials::{Celestial, GasGiant};
 use common::components::{Asteroid, ConstructionSite};
+use common::session_data::ShipConfigId;
+use common::session_data::ship_configs::MOCK_CONSTRUCTION_SHIP_CONFIG_ID;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{PersistentEntityId, PersistentShipId};
 use economy::ExchangeWareData;
@@ -16,6 +18,13 @@ use player_input::{ContextMenu, OpenedContextMenu};
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 
 const EVERYONE: [&str; 4] = ["Our Ship", "Our Miner", "Our Harvester", "Our Builder"];
+/// What [EVERYONE] looks like.
+const SHIP_CONFIGS: [ShipConfigId; 4] = [
+    MOCK_TRANSPORT_SHIP_CONFIG_ID,
+    MOCK_MINING_SHIP_CONFIG_ID,
+    MOCK_HARVESTING_SHIP_CONFIG_ID,
+    MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
+];
 const ASTEROID: &str = "Iron Asteroid";
 const GAS_GIANT: &str = "Gas Giant";
 const GATE: &str = "Gate [0,0] -> [1,0]";
@@ -48,7 +57,7 @@ fn create_universe() -> App {
         universe.sectors.add(ISOLATED_SECTOR);
         for (index, name) in EVERYONE.into_iter().enumerate().skip(1) {
             universe.ships.add(
-                ALL_SHIP_CONFIGS[index],
+                SHIP_CONFIGS[index],
                 left(100.0 + 20.0 * index as f32, 100.0),
                 0.0,
                 name,

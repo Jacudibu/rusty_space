@@ -1,4 +1,5 @@
 use bevy::color::{ColorToComponents, Srgba};
+use bevy::log::error;
 use bevy::prelude::{
     Commands, Entity, Name, NextState, Or, Query, Res, ResMut, Time, Virtual, With, World,
 };
@@ -7,11 +8,17 @@ use common::components::{
     Asteroid, ConstructionSite, Faction, Gate, GateConnection, LocalPlayerFaction, Player, Sector,
     Ship, Station,
 };
+use common::session_data::{
+    ShipConfigId, ShipConfiguration, ShipConfigurationManifest, ShipTemplate,
+};
 use common::simulation_time::SimulationTime;
 use common::states::ApplicationState;
 use common::types::entity_id_map::{FactionIdMap, PlayerIdMap};
 use common::types::persistent_entity_id::NextPersistentIds;
-use persistence::data::{SaveDataCollection, SessionSaveData, UniverseSaveData};
+use game_data::{ShipHullManifest, ShipWeaponManifest};
+use persistence::data::{
+    SaveDataCollection, SessionSaveData, ShipTemplateSaveData, UniverseSaveData,
+};
 
 /// Leaves the current universe and starts to load another one, which is going to take a couple of frames.
 /// Once that's done, we'll be back in [ApplicationState::InGame].
@@ -65,7 +72,12 @@ pub(crate) fn unload_universe(
 }
 
 /// There's no session data when starting a new universe, in which case almost all of this has already been set up.
-pub(crate) fn restore_session(mut commands: Commands, session: Option<Res<SessionSaveData>>) {
+pub(crate) fn restore_session(
+    mut commands: Commands,
+    session: Option<Res<SessionSaveData>>,
+    ship_hulls: Res<ShipHullManifest>,
+    ship_weapons: Res<ShipWeaponManifest>,
+) {
     let Some(session) = session else {
         commands.insert_resource(NextPersistentIds::after_building_universe());
         return;
@@ -106,5 +118,36 @@ pub(crate) fn restore_session(mut commands: Commands, session: Option<Res<Sessio
     }
     commands.insert_resource(player_id_map);
 
+    let mut ship_configurations = ShipConfigurationManifest::default();
+    for data in &session.ship_templates {
+        if let Some(template) = restore_ship_template(data, &ship_hulls, &ship_weapons) {
+            ship_configurations.insert(data.id, template);
+        }
+    }
+    commands.insert_resource(ship_configurations);
+
     commands.remove_resource::<SessionSaveData>();
+}
+
+fn restore_ship_template(
+    data: &ShipTemplateSaveData,
+    ship_hulls: &ShipHullManifest,
+    ship_weapons: &ShipWeaponManifest,
+) -> Option<ShipTemplate> {
+    let mut versions = data.versions.iter().filter_map(|(version, design)| {
+        let id = ShipConfigId {
+            id: data.id,
+            version: *version,
+        };
+        ShipConfiguration::new(id, design.clone(), ship_hulls, ship_weapons)
+            .inspect_err(|error| error!("Unable to restore {id:?}: {error}"))
+            .ok()
+    });
+
+    let mut template = ShipTemplate::new(data.owner, versions.next()?);
+    for version in versions {
+        template.add_as_latest(version);
+    }
+    template.is_deleted = data.is_deleted;
+    Some(template)
 }

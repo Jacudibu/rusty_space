@@ -27,7 +27,7 @@ Ships never stop following somebody (`Follow`) on their own, as long as there's 
 #### Changing roles
 Players can give their ships another role with a `ChangeRoleCommand` (`roles`), right before step 3. The new behavior takes over as soon as the ship is idle, and players decide whether it should finish or drop all of its open tasks first. `AvailableRoles` knows what a ship is equipped for, and ignores everything else. The role itself isn't saved, since it's always the one that matches the behavior.
 
-New ships start with a role that fits their equipment. Miners and harvesters choose whatever is the closest to their shipyard.
+New ships start with the default role of their template (`DefaultShipRole`). For miners and harvesters, that might be whatever is the closest to their shipyard. If there's nothing to do for them, they hold their position until their owner comes up with something else. `AvailableDefaultRoles` knows which roles would make sense for a ship that doesn't exist yet.
 
 #### Changing waypoints
 Players can move or remove a single `MoveToPosition` with a `ChangeWaypointCommand` (`waypoints`), right after new plans have been made and before step 5. Everything after it stays in the queue, only the way there and the way to the next target are planned again. `WaypointPlanner::preview` does the same thing without changing anything, so players see what they are about to do.

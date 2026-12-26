@@ -2,7 +2,7 @@ use crate::settings::Settings;
 use bevy::app::{App, Plugin};
 use bevy::prelude::{Name, Startup, World};
 use common::components::{Faction, LocalPlayerFaction, Player};
-use common::session_data::SessionData;
+use common::session_data::ShipConfigurationManifest;
 use common::types::entity_id_map::{FactionIdMap, PlayerIdMap};
 use common::types::persistent_entity_id::{PersistentFactionId, PersistentPlayerId};
 use game_data::AsteroidManifest;
@@ -21,9 +21,11 @@ impl Plugin for TestUniverseDataPlugin {
 }
 
 pub fn load_test_universe(world: &mut World) {
-    SessionData::initialize_mock_data(world);
-
     let player_faction = spawn_test_player_faction(world);
+    let mut templates = ShipConfigurationManifest::default();
+    templates.add_starting_templates(player_faction, world.resource(), world.resource());
+    world.insert_resource(templates);
+
     let settings = world.resource::<Settings>().clone();
 
     world.insert_resource(sector_test_data::create_test_data(

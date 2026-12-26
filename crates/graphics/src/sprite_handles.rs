@@ -238,7 +238,7 @@ impl SpriteHandles {
             SelectableEntity::Ship(id) => {
                 // TODO: These sprites should be customizable per config by the user to some degree
                 let configuration = ship_configurations.get_by_id(id).unwrap();
-                &self.ship_hulls[&configuration.parts.hull]
+                &self.ship_hulls[&configuration.design.hull]
             }
             SelectableEntity::Star => &self.star,
             SelectableEntity::Station => &self.station,

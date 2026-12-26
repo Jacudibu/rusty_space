@@ -15,3 +15,5 @@ Moves ships and everything in orbit. Ships have to stop at the border of their [
 Provides systems which handle material and ship production systems.
 
 Shipyards work through their orders from first to last. If there aren't enough materials for the next ship, everything it needs is kept until the rest arrives. Orders behind it don't have to wait for that, but they may only use what's left. Otherwise, cheap ships would always overtake expensive ones.
+
+If somebody changes the template of a ship, everything that isn't under construction yet will be built with the [new design](../common/README.md#what-ships-look-like).

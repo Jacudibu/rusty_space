@@ -1,7 +1,9 @@
 //! Saving and loading a universe must neither lose nor change anything, no matter what's going on at that moment.
 
 use bevy::app::AppExit;
-use bevy::prelude::{App, Component, Entity, Name, OnEnter, Resource, State, Vec2, With, World};
+use bevy::prelude::{
+    App, Component, Entity, Mut, Name, OnEnter, Resource, State, Vec2, With, World,
+};
 use common::commands::TaskInsertionMode;
 use common::components::celestials::Celestial;
 use common::components::production_facility::ProductionFacility;
@@ -11,7 +13,10 @@ use common::components::{
 };
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
-    MOCK_TRANSPORT_SHIP_CONFIG_ID,
+    MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipDesign, Version,
+};
+use common::session_data::{
+    ShipConfigId, ShipConfiguration, ShipConfigurationManifest, ShipTemplate, ShipTemplateId,
 };
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
 use common::states::ApplicationState;
@@ -20,13 +25,14 @@ use common::types::entity_wrappers::TypedEntity;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
 use common::types::sector_position::SectorPosition;
-use common::types::ship_role::ShipRole;
+use common::types::ship_role::{DefaultShipRole, ShipRole};
 use common::types::ship_tasks::{DockAtEntity, Follow, MoveToEntity, MoveToSector};
 use economy::{Inventory, PriceSetting};
 use game_data::{
-    ConstructableModuleId, DOCKING_MODULE_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID,
-    MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID,
-    REFINED_METALS_RECIPE_ID, SILICA_ITEM_ID, STORAGE_MODULE_ID, WAFER_ITEM_ID,
+    ConstructableModuleId, DOCKING_MODULE_ID, GAS_COLLECTOR_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID,
+    IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID, ORE_MINING_LASER_ID, REFINED_METALS_ITEM_ID,
+    REFINED_METALS_PRODUCTION_MODULE_ID, REFINED_METALS_RECIPE_ID, SHIP_HULL_MINER_ID,
+    SILICA_ITEM_ID, STORAGE_MODULE_ID, WAFER_ITEM_ID,
 };
 use hexx::Hex;
 use persistence::data::*;
@@ -43,6 +49,9 @@ use test_utils::helpers::*;
 use test_utils::test_app::TestApp;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::sector_builder::SectorAsteroidBuilder;
+
+const CHANGED_TEMPLATE: ShipTemplateId = ShipTemplateId::from_name("changed");
+const DELETED_TEMPLATE: ShipTemplateId = ShipTemplateId::from_name("deleted");
 
 /// What the universe looked like before its first tick.
 #[derive(Resource)]
@@ -123,10 +132,37 @@ fn asteroids() -> SectorAsteroidBuilder {
     asteroids
 }
 
+/// Ships were able to mine ore when this faction came up with them. Nowadays, they harvest gas.
+fn design_ships(app: &mut App, faction: PersistentFactionId) {
+    let world = app.world_mut();
+    world.resource_scope(|world, mut templates: Mut<ShipConfigurationManifest>| {
+        let create = |id, version, weapon, role| {
+            let design = ShipDesign {
+                name: format!("Ship {version}"),
+                hull: SHIP_HULL_MINER_ID,
+                weapons: vec![weapon],
+                role,
+            };
+            let id = ShipConfigId { id, version };
+            ShipConfiguration::new(id, design, world.resource(), world.resource()).unwrap()
+        };
+        for id in [CHANGED_TEMPLATE, DELETED_TEMPLATE] {
+            let version = Version::default();
+            let role = DefaultShipRole::MineClosestOre;
+            let configuration = create(id, version, ORE_MINING_LASER_ID, role);
+            let mut template = ShipTemplate::new(faction, configuration);
+            let role = DefaultShipRole::HarvestClosestGas;
+            template.add_as_latest(create(id, version.next(), GAS_COLLECTOR_ID, role));
+            template.is_deleted = id == DELETED_TEMPLATE;
+            templates.insert(id, template);
+        }
+    });
+}
+
 /// Contains everything that could possibly happen inside a universe.
 fn create_busy_universe() -> App {
-    let mut universe = create_test_app();
     let faction = PersistentFactionId::next();
+    let mut universe = create_test_app().with_setup(move |app| design_ships(app, faction));
 
     universe
         .sectors
@@ -185,11 +221,13 @@ fn create_busy_universe() -> App {
         .stations
         .add(left(-150.0, 0.0), "Shipyard", faction)
         .with_shipyard(2, MOCK_SHIPYARD_MODULE_ID)
-        .with_ship_order(MOCK_TRANSPORT_SHIP_CONFIG_ID, 1)
-        .with_ship_order(MOCK_MINING_SHIP_CONFIG_ID, 3)
-        .with_ship_order(MOCK_HARVESTING_SHIP_CONFIG_ID, 1)
-        .with_ship_order(MOCK_CONSTRUCTION_SHIP_CONFIG_ID, 1)
-        .with_ship_order(MOCK_TRANSPORT_SHIP_CONFIG_ID, 2)
+        .with_ship_order(DELETED_TEMPLATE, 1)
+        .with_ship_order(CHANGED_TEMPLATE, 1)
+        .with_ship_order(MOCK_TRANSPORT_SHIP_CONFIG_ID.id, 1)
+        .with_ship_order(MOCK_MINING_SHIP_CONFIG_ID.id, 3)
+        .with_ship_order(MOCK_HARVESTING_SHIP_CONFIG_ID.id, 1)
+        .with_ship_order(MOCK_CONSTRUCTION_SHIP_CONFIG_ID.id, 1)
+        .with_ship_order(MOCK_TRANSPORT_SHIP_CONFIG_ID.id, 2)
         .with_storage(2, STORAGE_MODULE_ID)
         .with_docking(3, DOCKING_MODULE_ID);
 
@@ -225,6 +263,17 @@ fn create_busy_universe() -> App {
                 },
             );
         }
+    }
+    for id in [CHANGED_TEMPLATE, DELETED_TEMPLATE] {
+        universe.add_ship(
+            ShipConfigId::initial_version_of(id),
+            left(0.0, 30.0),
+            "Old Miner",
+            ShipBehaviorSaveData::AutoMine {
+                mined_ore: IRON_ORE_ITEM_ID,
+                state: AutoMineStateSaveData::Mining,
+            },
+        );
     }
     universe.add_ship(
         MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
@@ -403,10 +452,10 @@ fn nothing_changes_by_saving_and_loading() {
         .filter(|x| !cases.iter().any(|y| y == *x))
         .collect();
     assert!(missing.is_empty(), "{missing:?} never happened: {cases:?}");
-    assert!(
-        count::<bevy::prelude::With<Ship>>(&mut app) > 15 * 4 + 3,
-        "The shipyard should have built something"
-    );
+
+    let mut names = app.world_mut().query_filtered::<&Name, With<Ship>>();
+    let names = names.iter(app.world()).filter(|x| x.as_str() == "Ship 2");
+    assert_eq!(2, names.count(), "The shipyard should have built something");
 }
 
 /// Traders keep on moving to the other sector whilst someone is on the way to them.
@@ -489,9 +538,9 @@ fn create_symmetric_universe() -> App {
             .add(position(0.0, -150.0), "Shipyard", faction)
             .with_basic_modules()
             .with_shipyard(1, MOCK_SHIPYARD_MODULE_ID)
-            .with_ship_order(MOCK_TRANSPORT_SHIP_CONFIG_ID, 1)
-            .with_ship_order(MOCK_MINING_SHIP_CONFIG_ID, 1)
-            .with_ship_order(MOCK_CONSTRUCTION_SHIP_CONFIG_ID, 1);
+            .with_ship_order(MOCK_TRANSPORT_SHIP_CONFIG_ID.id, 1)
+            .with_ship_order(MOCK_MINING_SHIP_CONFIG_ID.id, 1)
+            .with_ship_order(MOCK_CONSTRUCTION_SHIP_CONFIG_ID.id, 1);
 
         for x in [-100.0, 100.0] {
             universe

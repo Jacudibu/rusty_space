@@ -1,102 +1,40 @@
 use crate::session_data::ShipConfigId;
+use crate::session_data::ship_configs::ship_design::{ShipDesign, ShipDesignError};
 use crate::simulation_time::Milliseconds;
-use game_data::{
-    RecipeElement, ShipHullData, ShipHullId, ShipHullManifest, ShipWeaponData, ShipWeaponId,
-    ShipWeaponManifest,
-};
-use serde::Deserialize;
-use std::collections::BTreeMap;
+use game_data::{RecipeElement, ShipHullData, ShipHullManifest, ShipWeaponManifest};
 
 /// Defines the individual parts from which a ship is built.
 ///
 /// Multiple ships can share the same configuration through their ID field.
-#[derive(Deserialize)]
+#[derive(Clone)]
 pub struct ShipConfiguration {
     pub id: ShipConfigId,
-    pub name: String,
-    pub parts: ShipConfigurationParts,
+    pub design: ShipDesign,
     pub computed_stats: ShipConfigurationComputedStats,
-    pub engine_tuning: EngineTuning,
 }
 
 impl ShipConfiguration {
-    pub fn from(
+    /// Fails if it's impossible to build something like this.
+    pub fn new(
         id: ShipConfigId,
-        name: String,
-        parts: ShipConfigurationParts,
+        design: ShipDesign,
         ship_hulls: &ShipHullManifest,
         ship_weapons: &ShipWeaponManifest,
-    ) -> Self {
-        let engine_tuning = EngineTuning::default();
-        let computed_stats = parts.compute_stats(&engine_tuning, ship_hulls, ship_weapons);
-
-        Self {
+    ) -> Result<Self, ShipDesignError> {
+        if design.name.trim().is_empty() {
+            return Err(ShipDesignError::NoName);
+        }
+        let computed_stats = design.compute_stats(ship_hulls, ship_weapons)?;
+        Ok(Self {
             id,
-            name,
-            parts,
-            engine_tuning,
+            design,
             computed_stats,
-        }
+        })
     }
 }
 
-/// The individual parts making up a ShipConfiguration.
-#[derive(Deserialize)]
-pub struct ShipConfigurationParts {
-    pub hull: ShipHullId,
-    pub weapons: Vec<ShipWeaponId>,
-}
-
-impl ShipConfigurationParts {
-    pub fn compute_stats(
-        &self,
-        tuning: &EngineTuning,
-        ship_hulls: &ShipHullManifest,
-        ship_weapons: &ShipWeaponManifest,
-    ) -> ShipConfigurationComputedStats {
-        let hull = ship_hulls.get(&self.hull).unwrap();
-        let weapons: Vec<_> = self
-            .weapons
-            .iter()
-            .filter_map(|x| ship_weapons.get(x))
-            .collect();
-
-        ShipConfigurationComputedStats {
-            inventory_size: hull.inventory_size,
-            build_time: hull.build_time,
-            required_materials: Self::sum_materials(hull, &weapons),
-            build_power: Self::sum_strength(&weapons, |x| x.build_power),
-            asteroid_mining_amount: Self::sum_strength(&weapons, |x| x.asteroid_mining_strength),
-            gas_harvesting_amount: Self::sum_strength(&weapons, |x| x.gas_harvesting_strength),
-            engine: EngineStats::compute_from(hull, tuning),
-        }
-    }
-
-    /// The hull, and everything that's attached to it.
-    fn sum_materials(hull: &ShipHullData, weapons: &[&ShipWeaponData]) -> Vec<RecipeElement> {
-        let weapons = weapons.iter().flat_map(|x| &x.required_materials);
-        let mut result = BTreeMap::<_, u32>::new();
-        for material in hull.required_materials.iter().chain(weapons) {
-            *result.entry(material.item_id).or_default() += material.amount;
-        }
-        result
-            .into_iter()
-            .map(|(item_id, amount)| RecipeElement { item_id, amount })
-            .collect()
-    }
-
-    fn sum_strength<X, T>(items: &[&X], value_getter: T) -> Option<u32>
-    where
-        T: Fn(&&X) -> Option<u32>,
-    {
-        let result = items.iter().filter_map(value_getter).sum();
-        if result > 0 { Some(result) } else { None }
-    }
-}
-
-/// The accumulated stats based on the given ConfigurationParts. Created by calling [`ShipConfiguration::compute_stats`].
-// TODO: Shouldn't be (de-)serialized, instead parsed from raw ship config data
-#[derive(Deserialize)]
+/// The accumulated stats of everything that's part of a [ShipDesign]. Created by calling [ShipDesign::compute_stats].
+#[derive(Clone)]
 pub struct ShipConfigurationComputedStats {
     pub build_time: Milliseconds,
     pub required_materials: Vec<RecipeElement>,
@@ -107,8 +45,7 @@ pub struct ShipConfigurationComputedStats {
     pub gas_harvesting_amount: Option<u32>,
 }
 
-// TODO: Shouldn't be (de-)serialized, instead parsed from raw ship config data
-#[derive(Deserialize)]
+#[derive(Clone)]
 pub struct EngineStats {
     pub max_speed: f32,
     pub acceleration: f32,
@@ -143,7 +80,7 @@ impl EngineStats {
     }
 }
 
-#[derive(Deserialize)]
+/// Players aren't able to change this yet, so it's always the same.
 pub struct EngineTuning {
     pub acceleration: u8,
     pub max_speed: u8,

@@ -5,26 +5,29 @@ mod helpers;
 use bevy::prelude::{App, Entity, Vec2};
 use common::commands::ShipOrderChange::{MoveForward, Remove};
 use common::commands::{ChangeShipOrdersCommand, ShipOrderChange};
-use common::components::Ship;
 use common::components::shipyard::Shipyard;
+use common::components::{Owner, Ship};
 use common::events::InventoryForProductionChangedEvent;
-use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID as BUILDER, MOCK_HARVESTING_SHIP_CONFIG_ID as HARVESTER,
-    MOCK_MINING_SHIP_CONFIG_ID as MINER, MOCK_TRANSPORT_SHIP_CONFIG_ID as TRANSPORTER,
+    MOCK_MINING_SHIP_CONFIG_ID as MINER, MOCK_TRANSPORT_SHIP_CONFIG_ID as TRANSPORTER, ShipDesign,
+    ShipTemplateChange,
 };
+use common::session_data::{ShipConfigId, ShipConfigurationManifest, ShipTemplate, ShipTemplateId};
 use common::types::local_hex_position::LocalHexPosition;
-use common::types::persistent_entity_id::PersistentFactionId;
+use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId};
 use common::types::ship_order::ShipOrderId;
-use common::types::ship_role::ShipRole;
+use common::types::ship_role::{DefaultShipRole, ShipRole};
 use game_data::{
-    CRYSTAL_ORE_ITEM_ID as CRYSTAL, HYDROGEN_ITEM_ID as HYDROGEN, IRON_ORE_ITEM_ID as IRON, ItemId,
-    MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_ITEM_ID as METALS, SILICA_ITEM_ID as SILICA,
-    WAFER_ITEM_ID as WAFERS,
+    CRYSTAL_ORE_ITEM_ID as CRYSTAL, GAS_COLLECTOR_ID as GAS_COLLECTOR,
+    HYDROGEN_ITEM_ID as HYDROGEN, IRON_ORE_ITEM_ID as IRON, ItemId, MOCK_SHIPYARD_MODULE_ID,
+    ORE_MINING_LASER_ID as LASER, REFINED_METALS_ITEM_ID as METALS, SHIP_HULL_MINER_ID,
+    SILICA_ITEM_ID as SILICA, ShipWeaponId, WAFER_ITEM_ID as WAFERS,
 };
 use helpers::*;
 use hexx::Hex;
 use persistence::data::{CelestialKindSaveData, InventorySaveData};
+use player_commands::{IssuedPlayerCommand, PlayerCommand};
 use rstest::rstest;
 use std::num::NonZeroU32;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
@@ -48,9 +51,10 @@ fn create_shipyard(modules: u32, metals: u32, wafers: u32) -> (App, Entity) {
     (app, shipyard)
 }
 
-fn order(ship_config: ShipConfigId, amount: u32) -> ShipOrderChange {
+/// It doesn't matter which version this is, shipyards always use the latest one.
+fn order(ship: ShipConfigId, amount: u32) -> ShipOrderChange {
     ShipOrderChange::Add {
-        ship_config,
+        template: ship.id,
         amount: NonZeroU32::new(amount).unwrap(),
     }
 }
@@ -78,9 +82,16 @@ fn in_progress(app: &App, shipyard: Entity) -> Vec<ShipConfigId> {
     ships.map(|x| x.ship_config).collect()
 }
 
+fn latest_version(app: &App, template: ShipTemplateId) -> ShipConfigId {
+    let templates = app.world().resource::<ShipConfigurationManifest>();
+    templates.get_latest(&template).unwrap().id
+}
+
 fn queue(app: &App, shipyard: Entity) -> Vec<(ShipConfigId, u32)> {
     let queue = get::<Shipyard>(app, shipyard).queue.iter();
-    queue.map(|x| (x.ship_config, x.amount.get())).collect()
+    queue
+        .map(|x| (latest_version(app, x.template), x.amount.get()))
+        .collect()
 }
 
 /// The id of the order that's currently at the given position.
@@ -197,13 +208,104 @@ fn changes_that_arrive_too_late_do_not_affect_other_orders() {
     assert_ne!(miners, id(&app, shipyard, 0));
 }
 
+fn design(weapons: &[ShipWeaponId]) -> ShipDesign {
+    ShipDesign {
+        name: "Custom Ship".to_string(),
+        hull: SHIP_HULL_MINER_ID,
+        weapons: weapons.to_vec(),
+        role: ShipRole::HoldPosition.into(),
+    }
+}
+
+fn change_template(app: &mut App, shipyard: Entity, change: ShipTemplateChange) {
+    let faction = get::<Owner>(app, shipyard).faction_id;
+    let command = PlayerCommand::ChangeShipTemplate(change);
+    app.world_mut()
+        .write_message(IssuedPlayerCommand { faction, command });
+    run_ticks(app, 1);
+}
+
+fn create_template(app: &mut App, shipyard: Entity, weapons: &[ShipWeaponId]) -> ShipConfigId {
+    let mut next_ids = app.world().resource::<NextPersistentIds>().clone();
+    let id = next_ids.ship_template();
+    let change = ShipTemplateChange::Create(design(weapons));
+    change_template(app, shipyard, change);
+    latest_version(app, id)
+}
+
+fn update_template(
+    app: &mut App,
+    shipyard: Entity,
+    template: ShipTemplateId,
+    weapons: &[ShipWeaponId],
+) -> ShipConfigId {
+    let design = design(weapons);
+    let change = ShipTemplateChange::Update { template, design };
+    change_template(app, shipyard, change);
+    latest_version(app, template)
+}
+
+/// Ships don't change just because somebody came up with something better.
+#[test]
+fn only_queued_ships_use_the_new_design() {
+    let (mut app, shipyard) = create_shipyard(1, 1000, 1000);
+    let old = create_template(&mut app, shipyard, &[LASER]);
+    change(&mut app, shipyard, &[order(old, 3)]);
+    assert_eq!(vec![old], in_progress(&app, shipyard));
+
+    let new = update_template(&mut app, shipyard, old.id, &[LASER, LASER]);
+    assert_ne!(old, new);
+    assert_eq!(vec![old], in_progress(&app, shipyard));
+    assert_eq!(vec![(new, 2)], queue(&app, shipyard));
+
+    // Whatever has already been ordered will still be built
+    let delete = ShipTemplateChange::Delete(old.id);
+    change_template(&mut app, shipyard, delete);
+    run_until(&mut app, 200, "all ships to be built", |app| {
+        count::<IsShip>(app) == 3
+    });
+    let mut ships = app.world_mut().query::<&Ship>();
+    let mut designs: Vec<_> = ships.iter(app.world()).map(|x| x.config_id()).collect();
+    designs.sort_by_key(|x| x.version);
+    assert_eq!(vec![old, new, new], designs);
+}
+
+/// They might have been waiting for something that isn't required anymore.
+#[test]
+fn queued_ships_with_a_new_design_only_need_its_materials() {
+    let (mut app, shipyard) = create_shipyard(1, 100, 100);
+    let old = create_template(&mut app, shipyard, &[GAS_COLLECTOR]);
+    change(&mut app, shipyard, &[order(old, 1)]);
+    assert!(in_progress(&app, shipyard).is_empty());
+
+    let new = update_template(&mut app, shipyard, old.id, &[LASER]);
+    assert_eq!(vec![new], in_progress(&app, shipyard));
+    assert_eq!(100 - 55, stored(&app, shipyard, METALS));
+}
+
 /// Ships need to pass through the right sector to get there.
 const FAR_AWAY: Hex = Hex::new(2, 0);
 
 /// Builds a ship inside the left sector, and waits until it's done.
 /// Both the ore and the gas can only be found within the provided sectors, all others are empty.
 fn build_ship(config: ShipConfigId, resources: &[(Hex, ItemId, ItemId)]) -> (App, Entity) {
-    let mut universe = create_test_app();
+    build_ship_with_role(config, None, resources)
+}
+
+/// Same as [build_ship], but whoever has designed it had something else in mind.
+fn build_ship_with_role(
+    config: ShipConfigId,
+    role: Option<DefaultShipRole>,
+    resources: &[(Hex, ItemId, ItemId)],
+) -> (App, Entity) {
+    let mut universe = create_test_app().with_setup(move |app| {
+        let mut templates = app.world_mut().resource_mut::<ShipConfigurationManifest>();
+        let template = templates.get_template(&config.id).unwrap();
+        let mut configuration = template.latest().clone();
+        configuration.design.role = role.unwrap_or(configuration.design.role);
+        let template = ShipTemplate::new(template.owner, configuration);
+        templates.insert(config.id, template);
+    });
     for (sector, ore, gas) in resources {
         let mut asteroids = SectorAsteroidBuilder::new();
         asteroids.asteroid_materials.push(*ore);
@@ -233,7 +335,7 @@ fn build_ship(config: ShipConfigId, resources: &[(Hex, ItemId, ItemId)]) -> (App
         .add(left(0.0, 0.0), "Shipyard", PersistentFactionId::next())
         .with_basic_modules()
         .with_shipyard(1, MOCK_SHIPYARD_MODULE_ID)
-        .with_ship_order(config, 1)
+        .with_ship_order(config.id, 1)
         .inventory = Some(InventorySaveData {
         items: vec![(METALS, 100), (WAFERS, 100), (SILICA, 100)],
     });
@@ -261,6 +363,25 @@ fn new_ships_do_what_they_were_built_for(
         resources.reverse();
     }
     let (app, ship) = build_ship(config, &resources);
+    assert_eq!(expected, role_of(&app, ship));
+}
+
+/// None of these is what a miner usually does, and there might be something else that's closer.
+#[rstest]
+#[case::other_ore(ShipRole::MineAsteroids { ore: CRYSTAL }, true)]
+#[case::other_job(ShipRole::Trade, true)]
+#[case::no_job(ShipRole::HoldPosition, true)]
+// The universe might have changed since somebody has designed the ship
+#[case::missing_ore(ShipRole::MineAsteroids { ore: SILICA }, false)]
+#[case::missing_equipment(ShipRole::Construct, false)]
+fn players_decide_what_new_ships_do(#[case] role: ShipRole, #[case] is_possible: bool) {
+    let resources = [(RIGHT_SECTOR, IRON, HYDROGEN), (FAR_AWAY, CRYSTAL, CRYSTAL)];
+    let (app, ship) = build_ship_with_role(MINER, Some(role.into()), &resources);
+    let expected = if is_possible {
+        role
+    } else {
+        ShipRole::HoldPosition
+    };
     assert_eq!(expected, role_of(&app, ship));
 }
 

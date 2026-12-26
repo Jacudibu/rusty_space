@@ -124,7 +124,7 @@ fn process_finished_ship_production(
     let ship = spawn_ship(
         commands,
         next_ids.ship(),
-        ship_configuration.name.clone(),
+        ship_configuration.design.name.clone(),
         position,
         0.0,
         ShipVelocity::default(),

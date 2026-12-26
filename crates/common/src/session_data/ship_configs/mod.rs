@@ -1,23 +1,32 @@
 mod ship_configuration;
 mod ship_configuration_manifest;
-mod ship_configuration_versions;
+mod ship_design;
+mod ship_template;
+mod ship_template_change;
+mod starting_templates;
 mod version;
 mod versioned_id;
 
-use game_data::create_id_constants;
+use game_data::{Id, create_id_constants};
 
 use crate::session_data::ship_configs::versioned_id::VersionedId;
-#[allow(unused)]
 pub use {
     ship_configuration::EngineStats, ship_configuration::EngineTuning,
-    ship_configuration::ShipConfiguration,
+    ship_configuration::ShipConfiguration, ship_configuration::ShipConfigurationComputedStats,
     ship_configuration_manifest::ShipConfigurationAddedEvent,
-    ship_configuration_manifest::ShipConfigurationManifest,
-    ship_configuration_versions::ShipConfigurationVersions,
+    ship_configuration_manifest::ShipConfigurationManifest, ship_design::ShipDesign,
+    ship_design::ShipDesignError, ship_template::ShipTemplate,
+    ship_template_change::ShipTemplateChange, ship_template_change::ShipTemplateError,
+    starting_templates::StartingTemplates, version::Version,
 };
 
-pub type ShipConfigId = VersionedId<ShipConfigurationVersions>;
+/// Identifies a [ShipTemplate], no matter how often it has been changed.
+pub type ShipTemplateId = Id<ShipTemplate>;
 
+/// Identifies one of the versions of a [ShipTemplate], which is what a ship actually looks like.
+pub type ShipConfigId = VersionedId<ShipTemplate>;
+
+// Only used by tests, see [ShipConfigurationManifest::mock_data]
 create_id_constants!(
     ShipConfigId,
     MOCK_TRANSPORT_SHIP_CONFIG,

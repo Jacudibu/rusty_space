@@ -3,12 +3,22 @@
 
 Ships can be assembled from a multitude of different tiles and thus be specialized to do one specific thing very well.
 
-✅ **Implemented:** Every ship has a hull, and the tools in its weapon slots decide what it's able to do. There are transporters, miners, gas harvesters and construction ships so far, and nobody can design new ones. Shipyards need the materials for the hull and all of its tools.
+✅ **Implemented:** Every ship has a hull, and the tools in its weapon slots decide what it's able to do. There are only two hulls so far: a transporter without any slots, and a miner with two of them. Shipyards need the materials for the hull and all of its tools.
 
 # Templates
-🛠️ **Planned** ([#14](https://github.com/Jacudibu/rusty_space/issues/14))
+✅ **Implemented**
 
-Players design their own ships: a hull, everything that's attached to it, and the role that new ships start with. Shipyards can then build any of these templates.
+Players design their own ships, and shipyards can then build any of these templates. T opens the window for it, just like the button next to the orders of a shipyard. It shows what a ship like that would be able to do, and which materials it needs. A template consists of:
+- **Name:** All ships that are built from it have the same one.
+- **Hull**
+- **Equipment:** One tool for every slot of the hull, but slots may also stay empty.
+- **Default role:** What new ships are going to do. It has to fit their equipment, just like any other [role](factions.md#what-can-a-faction-do). Miners and harvesters can also start with whatever is the closest to their shipyard.
+
+There are a couple of rules:
+- Every faction starts with a transporter, a miner, a harvester and a builder. There's nothing special about these four, so they can be changed or deleted like any other template.
+- Templates belong to a single faction. Nobody else is able to change or order them.
+- Ships don't change just because there's a better design, not even those that are already under construction. Shipyards use the new design for everything that's still waiting in their queue.
+- Deleted templates can't be ordered anymore, but shipyards still build what's already in their queue.
 
 # Ship Configuration in Other Games
 ## EVE Online
@@ -127,6 +137,8 @@ Increases the amount of drones this ship can launch. Costs Power and CPU.
 
 # In-Game Configurator
 💡 **Idea**
+
+✅ **Implemented:** A small window with a dropdown for every part of the ship, see [templates](#templates).
 
 - Ship Icon can be freely set (and combined with small icons) by the player
 - Ships can be upgraded to different configurations.

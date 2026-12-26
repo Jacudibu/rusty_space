@@ -1,5 +1,6 @@
 use bevy::prelude::{Resource, Vec2};
-use common::session_data::ShipConfigId;
+use common::session_data::ship_configs::{ShipDesign, Version};
+use common::session_data::{ShipConfigId, ShipTemplateId};
 use common::simulation_time::SimulationTimestamp;
 use common::types::celestial_mass::CelestialMass;
 use common::types::local_hex_position::LocalHexPosition;
@@ -43,6 +44,7 @@ pub struct SessionSaveData {
     pub factions: Vec<FactionSaveData>,
     pub players: Vec<PlayerSaveData>,
     pub local_player_faction: Option<PersistentFactionId>,
+    pub ship_templates: Vec<ShipTemplateSaveData>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -58,6 +60,16 @@ pub struct FactionSaveData {
 pub struct PlayerSaveData {
     pub id: PersistentPlayerId,
     pub name: String,
+}
+
+/// A ship that was designed by one of the factions, or one of those it started with.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ShipTemplateSaveData {
+    pub id: ShipTemplateId,
+    pub owner: PersistentFactionId,
+    pub is_deleted: bool,
+    /// Ships still look like the version with which they've been built.
+    pub versions: Vec<(Version, ShipDesign)>,
 }
 
 #[derive(Resource, Serialize, Deserialize, Clone, Debug, PartialEq)]

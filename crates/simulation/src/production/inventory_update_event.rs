@@ -200,7 +200,7 @@ fn start_ship_production(
     let mut kept_materials = HashMap::<ItemId, u32>::default();
     let mut index = 0;
     while let Some(order) = shipyard.queue.get_mut(index) {
-        let ship_config = order.ship_config;
+        let template = order.template;
         let Some((module_id, module)) = shipyard
             .modules
             .iter_mut()
@@ -209,8 +209,8 @@ fn start_ship_production(
             break;
         };
 
-        let Some(configuration) = ship_configs.get_by_id(&ship_config) else {
-            error!("Removing unknown ship {ship_config:?} from the shipyard queue of {entity}!");
+        let Some(configuration) = ship_configs.get_latest(&template) else {
+            error!("Removing unknown ship {template:?} from the shipyard queue of {entity}!");
             shipyard.queue.remove(index);
             continue;
         };
@@ -233,7 +233,7 @@ fn start_ship_production(
 
         let finished_at = now.add_milliseconds(configuration.computed_stats.build_time);
         module.active.push(OngoingShipConstructionOrder {
-            ship_config,
+            ship_config: configuration.id,
             finished_at,
         });
         production_start_event_writer.write(ProductionStartedEvent::new(

@@ -9,6 +9,7 @@ use common::components::{
     Asteroid, ConstructionSite, Gate, LocalPlayerFaction, Owner, Sector, SelectableEntity, Ship,
     Station,
 };
+use common::session_data::ShipConfigurationManifest;
 use common::types::entity_id_map::SectorIdMap;
 use common::types::entity_wrappers::{SectorEntity, StationEntity};
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentEntityId};
@@ -54,6 +55,7 @@ pub struct Targets<'w, 's> {
     faction: Res<'w, LocalPlayerFaction>,
     icons: Res<'w, UiIcons>,
     items: Res<'w, ItemManifest>,
+    ship_configurations: Res<'w, ShipConfigurationManifest>,
     targets: Query<'w, 's, TargetComponents>,
     construction_sites: Query<'w, 's, &'static ConstructionSite>,
     positions: Query<'w, 's, &'static SectorPosition>,
@@ -67,6 +69,11 @@ impl Targets<'_, '_> {
         self.targets.get(menu.target?).ok()
     }
 
+    fn icon(&self, target: &TargetComponentsItem) -> SizedTexture {
+        let configurations = &self.ship_configurations;
+        self.icons.get_selectable(target.selectable, configurations)
+    }
+
     fn sector(&self, sector: SectorEntity) -> Option<(&Sector, &Name)> {
         self.sectors.get(sector.into()).ok()
     }
@@ -75,7 +82,7 @@ impl Targets<'_, '_> {
     pub fn draw_name(&self, ui: &mut Ui, menu: &OpenedContextMenu) {
         if let Some(target) = self.get(menu) {
             ui.horizontal(|ui| {
-                ui.image(self.icons.get_selectable(target.selectable));
+                ui.image(self.icon(&target));
                 ui.strong(target.name.as_str());
             });
             return;
@@ -123,11 +130,10 @@ impl Targets<'_, '_> {
             orders.push(Order::new(icons.follow, "Follow Target", task));
         }
         if let Some(asteroid) = target.asteroid {
-            let icon = icons.get_selectable(target.selectable);
             let task = RequestedTask::MineAsteroid {
                 target: asteroid.id(),
             };
-            orders.push(Order::new(icon, "Mine Asteroid", task));
+            orders.push(Order::new(self.icon(&target), "Mine Asteroid", task));
         }
         if let (Some(celestial), Some(gas_giant)) = (target.celestial, target.gas_giant) {
             for gas in gas_giant.resources.iter().copied() {

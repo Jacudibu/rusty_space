@@ -9,11 +9,11 @@ Everything players do to the universe is a [`PlayerCommand`](../../crates/player
 - **Plan their way:** Waypoints can be dragged around on the map, or removed through the same menu.
 - **Cancel tasks** and **destroy ships** in the window of the ship.
 - **Build stations:** V opens the station planner. More modules can be added in the window of the station.
-- **Give ships a job:** The window of a ship has a dropdown with every role it's equipped for: trading, mining, harvesting, constructing, or just waiting for orders. If the ship still has something to do, its owner decides whether it should finish that first. New ships start with a role that fits their equipment.
-- **Order ships** in the window of a station with a shipyard. It lists the required materials, and what's missing. Everything that isn't under construction yet waits in a queue, where orders can be moved forward or removed. If materials are scarce, they are kept for the first ship in the queue, and the ones behind it may only use what's left.
+- **Give ships a job:** The window of a ship has a dropdown with every role it's equipped for: trading, mining, harvesting, constructing, or just waiting for orders. If the ship still has something to do, its owner decides whether it should finish that first.
+- **[Design ships](ship_configuration.md#templates):** T opens a window where players choose the hull and the equipment of their own ships, and the role that new ones start with. Every faction already has a few of them at the start.
+- **Order ships** in the window of a station with a shipyard, by choosing one of these designs. It lists the required materials, and what's missing. Everything that isn't under construction yet waits in a queue, where orders can be moved forward or removed. If materials are scarce, they are kept for the first ship in the queue, and the ones behind it may only use what's left.
 
 🛠️ **Planned**
-- **[Design ships](ship_configuration.md#templates)** ([#14](https://github.com/Jacudibu/rusty_space/issues/14)): Shipyards only know four kinds of ships so far.
 - **[Claim sectors](sector_claiming.md#generators)**
 - **[Open gates](map.md#gates)**
 

@@ -18,6 +18,7 @@ use common::components::{
     Sector, SectorContents, SectorWithAsteroids, SectorWithCelestials, Ship, SimulationScale,
     Station, StationExtensions,
 };
+use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
 use common::types::auto_mine_state::AutoMineState;
 use common::types::entity_id_map::AllEntityIdMaps;
@@ -146,6 +147,7 @@ struct SessionParams<'w, 's> {
     local_player_faction: Option<Res<'w, LocalPlayerFaction>>,
     factions: Query<'w, 's, (&'static Faction, &'static Name)>,
     players: Query<'w, 's, (&'static Player, &'static Name)>,
+    ship_configurations: Res<'w, ShipConfigurationManifest>,
 }
 
 impl SessionParams<'_, '_> {
@@ -179,7 +181,26 @@ impl SessionParams<'_, '_> {
             factions,
             players,
             local_player_faction: self.local_player_faction.as_ref().map(|x| x.faction_id),
+            ship_templates: self.collect_ship_templates(),
         }
+    }
+
+    fn collect_ship_templates(&self) -> Vec<ShipTemplateSaveData> {
+        let mut result: Vec<_> = self
+            .ship_configurations
+            .iter()
+            .map(|(id, template)| ShipTemplateSaveData {
+                id: *id,
+                owner: template.owner,
+                is_deleted: template.is_deleted,
+                versions: template
+                    .versions()
+                    .map(|x| (x.id.version, x.design.clone()))
+                    .collect(),
+            })
+            .collect();
+        result.sort_by_key(|x| x.id);
+        result
     }
 }
 

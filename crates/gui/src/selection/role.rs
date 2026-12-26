@@ -1,7 +1,8 @@
 use crate::selection::details::{DetailsContext, SelectableComponentsItem};
 use bevy_egui::egui::{ComboBox, Id, Ui};
 use common::types::persistent_entity_id::PersistentShipId;
-use common::types::ship_role::ShipRole;
+use common::types::ship_role::{DefaultShipRole, ShipRole};
+use game_data::ItemManifest;
 use player_commands::{PlayerCommand, PlayerCommandWriter};
 use ship_ai::has_tasks_to_finish;
 
@@ -31,7 +32,8 @@ pub fn draw_role(
     player_commands: &mut PlayerCommandWriter,
 ) {
     let Some(ship) = our_ship else {
-        ui.label(format!("Role: {}", name_of_role(context, item.role.get())));
+        let role = name_of_role(&context.game_data.items, item.role.get());
+        ui.label(format!("Role: {role}"));
         return;
     };
 
@@ -83,16 +85,17 @@ fn draw_dropdown(
     item: &SelectableComponentsItem,
     role: &mut ShipRole,
 ) {
+    let items = &context.game_data.items;
     ui.horizontal(|ui| {
         ui.label("Role:");
         ComboBox::from_id_salt("role")
-            .selected_text(name_of_role(context, *role))
+            .selected_text(name_of_role(items, *role))
             .show_ui(ui, |ui| {
                 let mut options: Vec<_> = context
                     .available_roles
                     .of(item.entity.into())
                     .into_iter()
-                    .map(|x| (name_of_role(context, x), x))
+                    .map(|x| (name_of_role(items, x), x))
                     .collect();
                 options.sort_by(|(a, _), (b, _)| a.cmp(b));
                 for (name, option) in options {
@@ -119,8 +122,15 @@ fn draw_question(ui: &mut Ui) -> Option<Decision> {
     decision
 }
 
-fn name_of_role(context: &DetailsContext, role: ShipRole) -> String {
-    let items = &context.game_data.items;
+pub fn name_of_default_role(items: &ItemManifest, role: DefaultShipRole) -> String {
+    match role {
+        DefaultShipRole::MineClosestOre => "Mine Closest Ore".to_string(),
+        DefaultShipRole::HarvestClosestGas => "Harvest Closest Gas".to_string(),
+        DefaultShipRole::Fixed(role) => name_of_role(items, role),
+    }
+}
+
+fn name_of_role(items: &ItemManifest, role: ShipRole) -> String {
     match role {
         ShipRole::Trade => "Trade".to_string(),
         ShipRole::MineAsteroids { ore } => format!("Mine {}", items[ore].name),

@@ -26,6 +26,23 @@ pub enum ShipRole {
     HoldPosition,
 }
 
+/// What new ships are going to do, until their owner comes up with something else.
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
+pub enum DefaultShipRole {
+    /// Mine whatever ore is the closest to the shipyard.
+    MineClosestOre,
+    /// Harvest whatever gas is the closest to the shipyard.
+    HarvestClosestGas,
+    /// Always the same, no matter where they were built.
+    Fixed(ShipRole),
+}
+
+impl From<ShipRole> for DefaultShipRole {
+    fn from(role: ShipRole) -> Self {
+        Self::Fixed(role)
+    }
+}
+
 impl From<ShipRole> for BehaviorBuilder {
     fn from(role: ShipRole) -> Self {
         // They'll notice on their own if there's no space left

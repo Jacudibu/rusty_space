@@ -4,6 +4,7 @@ use bevy::prelude::{Message, MessageWriter, Res};
 use common::commands::TaskInsertionMode;
 use common::commands::{BuildOrderChange, ShipOrderChange};
 use common::components::{LocalPlayerFaction, Owner};
+use common::session_data::ship_configs::ShipTemplateChange;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
     PersistentFactionId, PersistentShipId, PersistentStationId,
@@ -55,6 +56,8 @@ pub enum PlayerCommand {
         station: PersistentStationId,
         change: ShipOrderChange,
     },
+    /// Decides what our ships look like. New ones can be ordered right away.
+    ChangeShipTemplate(ShipTemplateChange),
     /// Creates a new station that's owned by the player.
     PlaceConstructionSite {
         position: LocalHexPosition,
@@ -99,6 +102,11 @@ impl PlayerCommandWriter<'_> {
             faction: self.faction.faction_id,
             command,
         });
+    }
+
+    /// Whoever these commands belong to.
+    pub fn faction(&self) -> PersistentFactionId {
+        self.faction.faction_id
     }
 
     /// Whether the local player is allowed to do anything with entities that belong to this owner.

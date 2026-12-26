@@ -4,7 +4,7 @@ use bevy::state::app::StatesPlugin;
 use bevy::time::{TimePlugin, TimeUpdateStrategy};
 use common::CommonPlugin;
 use common::constants;
-use common::session_data::{SessionData, ShipConfigId};
+use common::session_data::{ShipConfigId, ShipConfigurationManifest};
 use common::states::ApplicationState;
 use common::types::entity_id_map::{FactionIdMap, PlayerIdMap};
 use common::types::local_hex_position::LocalHexPosition;
@@ -111,7 +111,7 @@ impl TestApp {
         self.app.add_plugins(CommonPlugin);
 
         GameData::load(Path::new(GAME_DATA_DIRECTORY), self.app.world_mut()).unwrap();
-        SessionData::initialize_mock_data(self.app.world_mut());
+        use_mock_ship_templates(&mut self.app, PersistentFactionId::next());
 
         self.app.insert_resource(FactionIdMap::default());
         self.app.insert_resource(PlayerIdMap::default());
@@ -135,6 +135,15 @@ impl TestApp {
         }
         self.app
     }
+}
+
+/// Makes this faction the owner of all templates which are used by tests (`MOCK_..._SHIP_CONFIG_ID`).
+/// Everyone may have ships like that, so it's only necessary if somebody wants to order them or change their design.
+pub fn use_mock_ship_templates(app: &mut App, faction: PersistentFactionId) {
+    let world = app.world();
+    let (hulls, weapons) = (world.resource(), world.resource());
+    let templates = ShipConfigurationManifest::mock_data(faction, hulls, weapons);
+    app.insert_resource(templates);
 }
 
 fn still_loading(app: &App) -> bool {

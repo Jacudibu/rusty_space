@@ -1,11 +1,11 @@
 use crate::session_data::ship_configs::version::{INITIAL_VERSION, Version};
 use game_data::Id;
-use serde::ser::SerializeStruct;
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 use std::fmt::{Debug, Formatter};
 use std::hash::{Hash, Hasher};
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
+#[serde(bound = "")]
 pub struct VersionedId<T> {
     pub id: Id<T>,
     pub version: Version,
@@ -14,17 +14,14 @@ pub struct VersionedId<T> {
 impl<T> VersionedId<T> {
     #[must_use]
     pub const fn from_name(name: &str) -> Self {
-        Self {
-            id: Id::from_name(name),
-            version: INITIAL_VERSION,
-        }
+        Self::initial_version_of(Id::from_name(name))
     }
 
     #[must_use]
-    pub const fn from_name_and_version(name: &str, version: Version) -> Self {
+    pub const fn initial_version_of(id: Id<T>) -> Self {
         Self {
-            id: Id::from_name(name),
-            version,
+            id,
+            version: INITIAL_VERSION,
         }
     }
 }
@@ -60,15 +57,3 @@ impl<T> Clone for VersionedId<T> {
 }
 
 impl<T> Copy for VersionedId<T> {}
-
-impl<T> Serialize for VersionedId<T> {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        let mut serialize_struct = serializer.serialize_struct("VersionedId", 2)?;
-        serialize_struct.serialize_field("id", &self.id)?;
-        serialize_struct.serialize_field("version", &self.version)?;
-        serialize_struct.end()
-    }
-}
