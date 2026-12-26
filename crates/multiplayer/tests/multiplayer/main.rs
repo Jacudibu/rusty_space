@@ -1,5 +1,6 @@
 //! What it's like to play with others. All of them are part of the same process, and so is the network in between.
 
+mod connection;
 mod network;
 
 use crate::network::{
@@ -23,6 +24,7 @@ use game_data::{
     ConstructableModuleId, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID,
     REFINED_METALS_RECIPE_ID,
 };
+use multiplayer::{MultiplayerStatus, Players};
 use persistence::data::{
     AsteroidSaveData, AutoMineStateSaveData, ShipBehaviorSaveData, UniverseSaveData,
 };
@@ -274,16 +276,25 @@ fn everything_stands_still_while_somebody_joins() {
         latency: 1000,
         ..Quality::PERFECT
     };
-    let mut network = Network::new(create_universe(), quality);
-    network.run(10 * TICK);
-    network.join(FIRST, create_other_universe());
-    network.run(TICK);
-    let [host, client] = [network.host.tick(), network.client(FIRST).tick()];
+    let mut network = create_network(quality, &[FIRST]);
+    // The host doesn't know about it for the first second
+    network.join(SECOND, create_other_universe());
+    network.run(1100);
+    let tick = network.host.tick();
 
-    // The universe needs a second to get there, and so does the answer
+    // The universe needs another one to get there, and so does the answer
     network.run(1800);
-    assert_eq!(host, network.host.tick());
-    assert!(network.client(FIRST).tick() <= client || network.client(FIRST).tick() == host);
+    assert_eq!(tick, network.host.tick());
+    assert_eq!(tick, network.client(FIRST).tick());
+    let status = MultiplayerStatus::Playing {
+        players: Players {
+            total: 3,
+            waiting_for: 1,
+        },
+    };
+    assert_eq!(&status, network.client(FIRST).status());
+
+    // Everyone is told that it continues
     network.wait_for_clients();
 }
 

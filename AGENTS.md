@@ -8,6 +8,7 @@ An economy-focused 2D space sandbox in Rust and Bevy 0.20. Ships and stations ru
 - Linux packages: `pkg-config libwayland-dev libxkbcommon-dev libasound2-dev libudev-dev`, and `libxkbcommon-x11-0` to run the game on X11
 - `cargo run` starts a small test universe, `cargo run -- --help` lists its settings
 - `cargo run -p graphics --example celestials` shows all kinds of planets and stars
+- `cargo run -- --host` and `cargo run -- --join 127.0.0.1` try out multiplayer on the same computer
 - While you are working: `cargo test -p <crate>`. The slow ones are `simulation` (economy.rs), `save_games` and the main crate. `cargo nextest run` takes about half the time, if it's installed.
 - Before you are done, all of these have to pass, just like in CI:
 
@@ -35,7 +36,7 @@ Every crate has a README. Read it before you change something in there.
 | `crates/save_games` | Universe to save data and back, files, loading a universe |
 | `crates/universe_builder` | Creates universes in code, used by the test universe and by tests |
 | `crates/player_commands` | `PlayerCommand`: everything a player can do to the universe |
-| `crates/multiplayer` | Host and clients: who calculates which tick with which commands, sending the universe, checksums |
+| `crates/multiplayer` | Host and clients: who calculates which tick with which commands, connecting them, sending the universe, checksums |
 | `crates/player_input` | Camera, selection, who gets to react to a click, waypoints on the map, placing stations |
 | `crates/graphics` | Sprites, SVG files, planets and stars (shaders), colors, gizmos, interpolation. Only reads the simulation |
 | `crates/gui` | All windows, the menu for right clicks, icons, saving and loading with a key |

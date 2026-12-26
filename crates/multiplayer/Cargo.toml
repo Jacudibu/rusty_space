@@ -10,6 +10,7 @@ flate2 = { workspace = true }
 hexx = { workspace = true }
 postcard = { workspace = true }
 serde = { workspace = true }
+socket2 = { workspace = true }
 
 # internal dependencies
 common = { workspace = true }

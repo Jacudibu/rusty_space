@@ -5,6 +5,7 @@ mod context_menu;
 mod icons;
 mod input;
 mod loading_screen;
+mod multiplayer_menu;
 mod performance;
 mod save_menu;
 mod scroll_area;
@@ -34,6 +35,7 @@ impl Plugin for GuiPlugin {
             icons::IconPlugin,
             input::InputPlugin,
             loading_screen::LoadingScreenPlugin,
+            multiplayer_menu::MultiplayerMenuPlugin,
             performance::PerformancePlugin,
             save_menu::SaveMenuPlugin,
             sector_info::SectorInfoPlugin,

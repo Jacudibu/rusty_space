@@ -96,7 +96,7 @@ fn hash(value: &impl Hash) -> u64 {
 
 /// [FNV-1a](http://www.isthe.com/chongo/tech/comp/fnv/). Unlike the hashers of Rust and Bevy, this is guaranteed to be
 /// the same everywhere.
-struct Fnv1a(u64);
+pub(crate) struct Fnv1a(u64);
 
 impl Default for Fnv1a {
     fn default() -> Self {

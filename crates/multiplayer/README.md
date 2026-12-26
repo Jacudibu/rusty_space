@@ -5,13 +5,16 @@ Everyone calculates the entire universe on their own. The only thing they need t
 
 Other crates don't have to know about any of this, as long as they stick to the rules for [determinism](../../docs/technical/networking.md#determinism) and only change the universe with a `PlayerCommandWriter`.
 
+- `connection`: Hosts, joins and leaves a game whenever there's a `MultiplayerCommand`, and exchanges packets with other computers.
+- `status`: What's going on right now (`MultiplayerStatus`), so that the UI is able to display it.
+- `version`: Makes sure that everyone uses the same rules.
 - `host`: Exists while others are able to join (`Host`). Sends them the universe and every single tick, and collects their commands.
 - `client`: Exists while we are playing in the universe of somebody else (`Client`). Only starts ticks for which it has already received all commands.
 - `protocol`: The messages they send to each other, and what they look like as bytes.
 - `checksum`: Turns the universe into a single number, in order to find out whether it's still the same one.
 - `tick_limit`: Stops the time before Bevy starts a tick that isn't supposed to happen yet.
 
-There's nothing in here yet that connects two computers. `Host::start` and `Client::start` prepare everything else, and expect that somebody exchanges the packets of `RenetServer` and `RenetClient`.
+Only `connection` knows how packets get to another computer, and uses UDP for that. `Host::start` and `Client::start` prepare everything else. If players are supposed to find each other in some other way, such as through Steam, that's the only part that has to change.
 
 #### What happens to a command
 1. `PlayerCommandWriter` puts it into the `CommandOutbox` if we are a client, and we send it to the host. The host executes its own commands during its next tick, just like in single-player.
@@ -22,9 +25,10 @@ There's nothing in here yet that connects two computers. `Host::start` and `Clie
 Pausing works in the same way, but it happens in between two ticks. That's why it has its own message.
 
 #### Joining
-1. As soon as somebody connects, the host doesn't start any more ticks, and sends a copy of its universe. That's the same data as in a save file, but a lot smaller.
-2. The client loads it, just like a save file, and tells the host once that's done.
-3. The host continues. It never has to load anything itself.
+1. The client tells the host which version of the game it is using: the current commit, and a checksum of `assets/data`. If it's a different one, it gets an explanation and leaves. That's why these two messages must never change.
+2. The host doesn't start any more ticks, and sends a copy of its universe. That's the same data as in a save file, but a lot smaller.
+3. The client loads it, just like a save file, and tells the host once that's done.
+4. The host continues. It never has to load anything itself.
 
 The same thing happens to everyone if the host loads a save file.
 
@@ -35,4 +39,4 @@ The same thing happens to everyone if the host loads a save file.
 - Without a connection, clients end up in a paused game of their own, and may do with it whatever they want.
 
 #### Tests
-`tests/multiplayer` runs multiple games in the same process. `Network` connects them, and is able to delay or lose packets. If you add a new command or something else that players are able to do, use it in `everyone_ends_up_with_the_same_universe`.
+`tests/multiplayer` runs multiple games in the same process. `Network` connects them, and is able to delay or lose packets. If you add a new command or something else that players are able to do, use it in `everyone_ends_up_with_the_same_universe`. `connection.rs` uses real sockets, but never leaves the computer.

@@ -9,7 +9,9 @@ use bevy_renet::renet::ClientId;
 use bevy_renet::{RenetClient, RenetServer};
 use common::simulation_time::SimulationTime;
 use common::states::{ApplicationState, SimulationState};
-use multiplayer::{Client, Host, MultiplayerPlugin, OutOfSyncDirectory};
+use multiplayer::{
+    Client, GameVersion, Host, MultiplayerPlugin, MultiplayerStatus, OutOfSyncDirectory, Players,
+};
 use persistence::data::UniverseSaveData;
 use player_commands::{PlayerCommand, PlayerCommandWriter, PlayerCommandsPlugin};
 use rand::rngs::ChaCha8Rng;
@@ -48,14 +50,18 @@ struct LoadedUniverses(usize);
 
 /// An app with everything that's required to play with others.
 pub fn create_test_app() -> TestApp {
+    let version = GameVersion {
+        name: "Test".into(),
+        game_data: 0,
+    };
     TestApp::default()
         .with_one_tick_per_update()
-        .with_setup(|app| {
+        .with_setup(move |app| {
             app.add_plugins((
                 SimulationPlugin,
                 ShipAiPlugin,
                 PlayerCommandsPlugin,
-                MultiplayerPlugin,
+                MultiplayerPlugin { version },
             ))
             .init_resource::<Snapshots>()
             .init_resource::<LoadedUniverses>()
@@ -136,6 +142,10 @@ impl Player {
 
     pub fn is_client(&self) -> bool {
         self.app.world().contains_resource::<Client>()
+    }
+
+    pub fn status(&self) -> &MultiplayerStatus {
+        self.app.world().resource()
     }
 
     /// Same as clicking on a button.
@@ -277,13 +287,17 @@ impl Network {
 
     /// Until all of them play in the same universe.
     pub fn wait_for_clients(&mut self) {
-        let tick = self.host.tick();
+        let status = MultiplayerStatus::Playing {
+            players: Players {
+                total: self.clients.len() as u32 + 1,
+                waiting_for: 0,
+            },
+        };
         self.run_until("everyone to join", |x| {
-            let is_ready = |client: &Player| {
-                client.is_in_game() && client.tick() > tick && client.tick() <= x.host.tick()
-            };
-            x.host.tick() > tick + 5 && x.clients.values().all(is_ready)
+            let mut clients = x.clients.values();
+            clients.all(|client| client.is_in_game() && client.status() == &status)
         });
+        self.run(5 * TICK);
     }
 
     fn deliver_packets(&mut self) {

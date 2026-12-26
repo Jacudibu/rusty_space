@@ -16,6 +16,8 @@ Save files only work with the version of the game that created them.
 
 Right click on the map to choose what the selected ships should do there. Hold the Ctrl key to do that before everything else. The small hexagons along their way can be dragged around, or removed through the same menu.
 
+To play with friends, open "Multiplayer" below the buttons for saving and loading. One of you hosts the game, everyone else joins with the IP address of the host. `cargo run -- --host` and `cargo run -- --join <address>` do the same thing right away. Over the internet, the host has to open the UDP port 24550, or all of you use a VPN. Everyone needs the same version of the game.
+
 F1 shows or hides the frame rate and the speed of the simulation.
 
 Items, recipes, modules and ships are defined in [assets/data](assets/data).

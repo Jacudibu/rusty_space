@@ -1,9 +1,12 @@
 use crate::checksum::UniverseChecksum;
+use crate::connection;
 use crate::protocol::{
     TickData, ToClient, ToHost, connection_config, decompress_universe, receive_from_host,
     send_to_host,
 };
+use crate::status::{MultiplayerStatus, Players};
 use crate::tick_limit::limit_ticks;
+use crate::version::GameVersion;
 use bevy::app::{
     App, FixedLast, FixedUpdate, Plugin, PreUpdate, RunFixedMainLoop, RunFixedMainLoopSystems,
 };
@@ -78,10 +81,16 @@ pub struct Client {
     phase: Phase,
     /// All parts of the universe which have arrived so far.
     downloaded: Vec<u8>,
+    /// Goes up to 1.0. Only exists while we are downloading something.
+    download_progress: Option<f32>,
     /// Everything that has already happened at the host, but not in here.
     next_steps: VecDeque<Step>,
     /// We've noticed that something is different, and are waiting for a new copy of the universe.
     is_out_of_sync: bool,
+    /// What the host has told us about them.
+    players: Option<Players>,
+    /// Something the player should know about once we've left.
+    problem: Option<String>,
 }
 
 #[derive(Default, PartialEq, Copy, Clone)]
@@ -116,29 +125,51 @@ impl Client {
     pub fn start(world: &mut World) {
         world.insert_resource(Self::default());
         world.insert_resource(CommandOutbox::default());
-        world.insert_resource(RenetClient::new(connection_config()));
+        let mut connection = RenetClient::new(connection_config());
+        let version = world.resource::<GameVersion>().clone();
+        send_to_host(&mut connection, &ToHost::Hello(version));
+        world.insert_resource(connection);
+    }
+
+    /// Doesn't return anything if we haven't heard anything from the host yet.
+    pub(crate) fn status(&self) -> Option<MultiplayerStatus> {
+        if let Some(progress) = self.download_progress {
+            return Some(MultiplayerStatus::Downloading { progress });
+        }
+        let players = self.players?;
+        Some(MultiplayerStatus::Playing { players })
     }
 
     /// We are on our own again. If it's still the universe of the host, players get some time to notice that.
-    fn stop(self, world: &mut World) {
+    pub(crate) fn stop(world: &mut World) {
+        let Some(client) = world.remove_resource::<Self>() else {
+            return;
+        };
+        let reason = connection::close(world);
+        world.insert_resource(MultiplayerStatus::Offline(client.problem.or(reason)));
         world.remove_resource::<CommandOutbox>();
-        world.remove_resource::<RenetClient>();
         let mut time = world.resource_mut::<Time<Virtual>>();
         time.set_relative_speed(1.0);
-        if self.phase != Phase::WaitsForUniverse {
+        if client.phase != Phase::WaitsForUniverse {
             set_paused(world, true);
         }
     }
 
     fn receive(&mut self, message: ToClient) -> Result<(), String> {
         match message {
+            ToClient::Refused(reason) => return Err(reason),
+            ToClient::Players(players) => self.players = Some(players),
             ToClient::UniversePart {
                 data,
                 remaining_bytes,
             } => {
                 self.downloaded.extend(data);
+                let bytes = self.downloaded.len() as f32;
+                self.download_progress = Some(bytes / (bytes + remaining_bytes as f32));
                 if remaining_bytes == 0 {
-                    let universe = decompress_universe(&std::mem::take(&mut self.downloaded))?;
+                    self.download_progress = None;
+                    let compressed = std::mem::take(&mut self.downloaded);
+                    let universe = decompress_universe(&compressed).map_err(describe_nonsense)?;
                     // Nobody needs to know how we'd have gotten there, unless we want to compare both of them
                     if !self.is_out_of_sync {
                         self.next_steps.clear();
@@ -195,12 +226,18 @@ fn set_paused(world: &mut World, is_paused: bool) {
 
 fn receive_messages(mut client: ResMut<Client>, mut connection: ResMut<RenetClient>) {
     while let Some(message) = receive_from_host(&mut connection) {
-        if let Err(error) = message.and_then(|x| client.receive(x)) {
-            error!("Leaving the game, unable to read a message of the host: {error}");
+        let result = message.map_err(describe_nonsense);
+        if let Err(problem) = result.and_then(|x| client.receive(x)) {
+            client.problem = Some(problem);
             connection.disconnect();
             break;
         }
     }
+}
+
+fn describe_nonsense(error: String) -> String {
+    error!("Unable to read a message of the host: {error}");
+    "Unable to understand what the host is telling us.".into()
 }
 
 /// The host sends them back to us once they are part of a tick, and that's when they are executed.
@@ -213,10 +250,7 @@ fn send_commands(mut outbox: ResMut<CommandOutbox>, mut connection: ResMut<Renet
 /// Does whatever the host has already done. Ticks aren't started in here, this just decides how many of them we are ready for.
 fn follow_host(world: &mut World) {
     if world.resource::<RenetClient>().is_disconnected() {
-        if let Some(client) = world.remove_resource::<Client>() {
-            info!("Lost the connection to the host");
-            client.stop(world);
-        }
+        Client::stop(world);
         limit_ticks_in_world(world, 0);
         return;
     }

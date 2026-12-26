@@ -1,7 +1,12 @@
 use bevy::prelude::Resource;
+use multiplayer::{DEFAULT_PORT, MultiplayerCommand, parse_address};
 
-pub const USAGE: &str =
-    "Usage: rusty_space [--slow-loading] [--stress-test] [--<setting> <value>]...
+pub const USAGE: &str = "Usage: rusty_space [--host [port]] [--join <address>]
+                   [--slow-loading] [--stress-test] [--<setting> <value>]...
+
+Multiplayer:
+    --host [port]                       Lets others join right away. Uses port 24550 by default.
+    --join <address>                    The IP address of the host, with or without a port.
 
 Settings:
     --trade-ships <amount>
@@ -29,6 +34,8 @@ pub struct Settings {
     pub storage_modules: u32,
     /// To have a closer look at the loading screen.
     pub slow_loading: bool,
+    /// Executed as soon as the test universe has been loaded.
+    pub multiplayer: Option<MultiplayerCommand>,
 }
 
 impl Default for Settings {
@@ -41,6 +48,7 @@ impl Default for Settings {
             asteroids_per_sector: 400,
             storage_modules: 2,
             slow_loading: false,
+            multiplayer: None,
         }
     }
 }
@@ -58,8 +66,9 @@ impl Settings {
     ///
     /// # Returns
     /// A message for the user in case there's something wrong with them.
-    pub fn from_arguments(mut arguments: impl Iterator<Item = String>) -> Result<Self, String> {
+    pub fn from_arguments(arguments: impl Iterator<Item = String>) -> Result<Self, String> {
         let mut result = Self::default();
+        let mut arguments = arguments.peekable();
 
         while let Some(name) = arguments.next() {
             let mut parse_value = || {
@@ -75,10 +84,24 @@ impl Settings {
                 "--stress-test" => {
                     result = Self {
                         slow_loading: result.slow_loading,
+                        multiplayer: result.multiplayer,
                         ..Self::stress_test()
                     }
                 }
                 "--slow-loading" => result.slow_loading = true,
+                "--host" => {
+                    let port = match arguments.next_if(|x| !x.starts_with("--")) {
+                        Some(port) => port
+                            .parse()
+                            .map_err(|_| format!("'{port}' is not a valid port"))?,
+                        None => DEFAULT_PORT,
+                    };
+                    result.multiplayer = Some(MultiplayerCommand::Host { port });
+                }
+                "--join" => {
+                    let address = arguments.next().ok_or("--join requires an address")?;
+                    result.multiplayer = Some(MultiplayerCommand::Join(parse_address(&address)?));
+                }
                 "--trade-ships" => result.trade_ships = parse_value()?,
                 "--mining-ships" => result.mining_ships = parse_value()?,
                 "--harvesting-ships" => result.harvesting_ships = parse_value()?,
@@ -136,7 +159,29 @@ mod test {
     }
 
     #[test]
+    fn games_can_be_hosted_and_joined() {
+        for (arguments, port) in [
+            (vec!["--host"], DEFAULT_PORT),
+            (vec!["--host", "1234"], 1234),
+            (vec!["--host", "--slow-loading"], DEFAULT_PORT),
+            (vec!["--host", "1234", "--stress-test"], 1234),
+        ] {
+            let command = parse(&arguments).unwrap().multiplayer;
+            assert_eq!(Some(MultiplayerCommand::Host { port }), command);
+        }
+
+        let command = parse(&["--join", "127.0.0.1"]).unwrap().multiplayer;
+        let address = ([127, 0, 0, 1], DEFAULT_PORT).into();
+        assert_eq!(Some(MultiplayerCommand::Join(address)), command);
+
+        assert!(USAGE.contains(&DEFAULT_PORT.to_string()));
+    }
+
+    #[test]
     fn invalid_arguments_are_rejected() {
+        assert!(parse(&["--host", "everyone"]).is_err());
+        assert!(parse(&["--join"]).is_err());
+        assert!(parse(&["--join", "my friend"]).is_err());
         assert!(parse(&["--trade-ships"]).is_err());
         assert!(parse(&["--trade-ships", "many"]).is_err());
         assert!(parse(&["--trade-shps", "5"]).is_err());

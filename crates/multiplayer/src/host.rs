@@ -3,7 +3,9 @@ use crate::protocol::{
     TickData, ToClient, ToHost, connection_config, receive_from_client, send_to_clients,
     split_universe,
 };
+use crate::status::Players;
 use crate::tick_limit::limit_ticks;
+use crate::version::GameVersion;
 use bevy::app::{
     App, FixedUpdate, Last, Plugin, PreUpdate, RunFixedMainLoop, RunFixedMainLoopSystems,
 };
@@ -62,9 +64,12 @@ impl Plugin for HostPlugin {
             .add_systems(
                 Last,
                 // Just like saving, this happens in between two ticks
-                send_universe
-                    .run_if(is_host)
-                    .run_if(in_state(ApplicationState::InGame)),
+                (
+                    send_universe.run_if(in_state(ApplicationState::InGame)),
+                    broadcast_players,
+                )
+                    .chain()
+                    .run_if(is_host),
             )
             .add_systems(
                 OnExit(ApplicationState::InGame),
@@ -79,10 +84,16 @@ impl Plugin for HostPlugin {
 #[derive(Resource, Default)]
 pub struct Host {
     clients: BTreeMap<ClientId, ClientState>,
+    /// What we've told everyone else about [Self::players].
+    announced_players: Players,
 }
 
 #[derive(Debug, PartialEq)]
 enum ClientState {
+    /// We are still waiting for its first message.
+    Unknown,
+    /// Has another version than we do, and is going to leave on its own.
+    Refused,
     /// Gets a copy of ours as soon as possible.
     NeedsUniverse,
     /// The copy is on its way, or the client is still busy with loading it.
@@ -99,21 +110,32 @@ impl Host {
         world.insert_resource(RenetServer::new(connection_config()));
     }
 
-    /// Everything stands still until these clients have caught up.
-    fn is_waiting(&self, current_tick: u32) -> bool {
-        self.clients.values().any(|x| match x {
-            ClientState::NeedsUniverse | ClientState::LoadsUniverse => true,
-            ClientState::Plays {
-                last_completed_tick,
-            } => current_tick.saturating_sub(*last_completed_tick) > MAX_DELAY_IN_TICKS,
-        })
+    pub(crate) fn players(&self, current_tick: u32) -> Players {
+        let mut result = Players::ONLY_HOST;
+        for client in self.clients.values() {
+            let is_ready = match client {
+                ClientState::Unknown | ClientState::Refused => continue,
+                ClientState::NeedsUniverse | ClientState::LoadsUniverse => false,
+                ClientState::Plays {
+                    last_completed_tick,
+                } => current_tick.saturating_sub(*last_completed_tick) <= MAX_DELAY_IN_TICKS,
+            };
+            result.total += 1;
+            result.waiting_for += u32::from(!is_ready);
+        }
+        result
     }
 
     /// Everyone who either has our universe, or will have it once all messages before this one have arrived.
     fn with_universe(&self) -> impl Iterator<Item = ClientId> {
         let clients = self.clients.iter();
         clients
-            .filter(|(_, state)| **state != ClientState::NeedsUniverse)
+            .filter(|(_, state)| {
+                matches!(
+                    state,
+                    ClientState::LoadsUniverse | ClientState::Plays { .. }
+                )
+            })
             .map(|(id, _)| *id)
     }
 }
@@ -122,7 +144,7 @@ fn update_clients(event: On<RenetServerEvent>, mut host: ResMut<Host>) {
     match &event.0 {
         ServerEvent::ClientConnected { client_id } => {
             info!("Client {client_id} has connected");
-            host.clients.insert(*client_id, ClientState::NeedsUniverse);
+            host.clients.insert(*client_id, ClientState::Unknown);
         }
         ServerEvent::ClientDisconnected { client_id, reason } => {
             info!("Client {client_id} has disconnected: {reason}");
@@ -134,13 +156,19 @@ fn update_clients(event: On<RenetServerEvent>, mut host: ResMut<Host>) {
 fn receive_messages(
     mut host: ResMut<Host>,
     mut server: ResMut<RenetServer>,
+    version: Res<GameVersion>,
     faction: Res<LocalPlayerFaction>,
     time: Res<SimulationTime>,
     mut commands: MessageWriter<IssuedPlayerCommand>,
 ) {
     for (id, state) in &mut host.clients {
         while let Some(message) = receive_from_client(&mut server, *id) {
+            if *state == ClientState::Unknown {
+                *state = welcome(&mut server, *id, &version, message);
+                continue;
+            }
             match message {
+                Ok(ToHost::Hello(_)) => {}
                 Ok(ToHost::UniverseLoaded) => {
                     if *state == ClientState::LoadsUniverse {
                         *state = ClientState::Plays {
@@ -167,8 +195,10 @@ fn receive_messages(
                     }
                 }
                 Ok(ToHost::OutOfSync) => {
-                    warn!("Client {id} has a different universe, and gets a new copy");
-                    *state = ClientState::NeedsUniverse;
+                    if matches!(state, ClientState::Plays { .. }) {
+                        warn!("Client {id} has a different universe, and gets a new copy");
+                        *state = ClientState::NeedsUniverse;
+                    }
                 }
                 Err(error) => {
                     error!("Disconnecting client {id}, unable to read its message: {error}");
@@ -180,13 +210,37 @@ fn receive_messages(
     }
 }
 
+/// Decides what happens after the first message of a client.
+fn welcome(
+    server: &mut RenetServer,
+    client: ClientId,
+    version: &GameVersion,
+    message: Result<ToHost, String>,
+) -> ClientState {
+    let problem = match message {
+        Ok(ToHost::Hello(theirs)) => version.find_problem(&theirs),
+        _ => Some(format!(
+            "The host uses version {} of the game, and you have a different one.",
+            version.name
+        )),
+    };
+    let Some(problem) = problem else {
+        return ClientState::NeedsUniverse;
+    };
+    info!("Client {client} isn't able to join: {problem}");
+    // It'd never get this message if we were the ones who end the connection
+    send_to_clients(server, [client], &ToClient::Refused(problem));
+    ClientState::Refused
+}
+
+/// Everything stands still until they have caught up.
 fn wait_for_clients(
     host: Res<Host>,
     simulation_time: Res<SimulationTime>,
     mut virtual_time: ResMut<Time<Virtual>>,
     fixed_time: Res<Time<Fixed>>,
 ) {
-    if host.is_waiting(simulation_time.tick()) {
+    if host.players(simulation_time.tick()).waiting_for > 0 {
         limit_ticks(0, &mut virtual_time, &fixed_time);
     }
 }
@@ -257,9 +311,27 @@ fn send_universe(world: &mut World) {
     });
 }
 
+fn broadcast_players(
+    mut host: ResMut<Host>,
+    mut server: ResMut<RenetServer>,
+    time: Res<SimulationTime>,
+) {
+    let players = host.players(time.tick());
+    if host.announced_players != players {
+        host.announced_players = players;
+        let message = ToClient::Players(players);
+        send_to_clients(&mut server, host.with_universe(), &message);
+    }
+}
+
 /// We are about to load something else.
 fn request_new_universe(mut host: ResMut<Host>) {
     for state in host.clients.values_mut() {
-        *state = ClientState::NeedsUniverse;
+        if matches!(
+            state,
+            ClientState::LoadsUniverse | ClientState::Plays { .. }
+        ) {
+            *state = ClientState::NeedsUniverse;
+        }
     }
 }
