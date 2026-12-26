@@ -1,6 +1,6 @@
 use crate::types::entity_wrappers::{
     AsteroidEntity, CelestialEntity, ConstructionSiteEntity, FactionEntity, GateEntity,
-    PlayerEntity, SectorEntity, ShipEntity, StationEntity, TypedEntity,
+    GeneratorEntity, PlayerEntity, SectorEntity, ShipEntity, StationEntity, TypedEntity,
 };
 use crate::types::persistent_entity_id::{
     PersistentAsteroidId, PersistentCelestialId, PersistentConstructionSiteId, PersistentEntityId,
@@ -17,6 +17,7 @@ use std::hash::Hash;
 pub struct AllEntityIdMaps<'w> {
     pub asteroids: Res<'w, AsteroidIdMap>,
     pub gates: Res<'w, GateIdMap>,
+    pub generators: Res<'w, GeneratorIdMap>,
     pub celestials: Res<'w, CelestialIdMap>,
     pub sectors: Res<'w, SectorIdMap>,
     pub ships: Res<'w, ShipIdMap>,
@@ -33,6 +34,11 @@ impl AllEntityIdMaps<'_> {
                 self.construction_sites.get_id(site).map(Into::into)
             }
             TypedEntity::Gate(gate) => self.gates.get_id(gate).map(Into::into),
+            TypedEntity::Generator(generator) => self
+                .generators
+                .get_id(generator)
+                .copied()
+                .map(PersistentEntityId::Generator),
             TypedEntity::Celestial(celestial) => self.celestials.get_id(celestial).map(Into::into),
             TypedEntity::Sector(sector) => self.sectors.get_id(sector).map(Into::into),
             TypedEntity::Ship(ship) => self.ships.get_id(ship).map(Into::into),
@@ -45,7 +51,13 @@ impl AllEntityIdMaps<'_> {
                         .get_id(&entity.into())
                         .map(Into::into)
                 };
-                ship.or_else(station).or_else(site)
+                let generator = || {
+                    self.generators
+                        .get_id(&entity.into())
+                        .copied()
+                        .map(PersistentEntityId::Generator)
+                };
+                ship.or_else(station).or_else(site).or_else(generator)
             }
         }
     }
@@ -61,6 +73,9 @@ impl AllEntityIdMaps<'_> {
                 self.construction_sites.get_entity(id).map(|x| (*x).into())
             }
             PersistentEntityId::Gate(id) => self.gates.get_entity(id).map(|x| (*x).into()),
+            PersistentEntityId::Generator(id) => {
+                self.generators.get_entity(id).map(|x| (*x).into())
+            }
             PersistentEntityId::Sector(id) => {
                 self.sectors.get_entity(id).map(|x| TypedEntity::Sector(*x))
             }
@@ -77,6 +92,9 @@ pub type AsteroidIdMap = EntityIdMap<PersistentAsteroidId, AsteroidEntity>;
 
 /// Maps [PersistentGateId]s with the [GateEntity]s they are representing.
 pub type GateIdMap = EntityIdMap<PersistentGateId, GateEntity>;
+
+/// Maps the coordinates of sectors with the [GeneratorEntity]s inside of them.
+pub type GeneratorIdMap = EntityIdMap<Hex, GeneratorEntity>;
 
 /// Maps [PersistentCelestialId]s with the [CelestialEntity]s they are representing.
 pub type CelestialIdMap = EntityIdMap<PersistentCelestialId, CelestialEntity>;

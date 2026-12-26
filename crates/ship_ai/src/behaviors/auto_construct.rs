@@ -6,6 +6,7 @@ use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::components::ConstructionSite;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
+use common::sector_ownership::SectorOwnership;
 use common::types::entity_wrappers::ConstructionSiteEntity;
 use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::AutoConstructBehavior;
@@ -16,6 +17,7 @@ pub fn handle_idle_ships(
     mut ships: IdleShips<AutoConstructBehavior>,
     task_queues: Query<(Entity, &TaskQueue)>,
     all_construction_sites: Query<(Entity, &ConstructionSite)>,
+    ownership: SectorOwnership,
     mut distances: Distances,
     mut task_writer: MessageWriter<InsertTaskIntoQueueCommand>,
 ) {
@@ -31,7 +33,13 @@ pub fn handle_idle_ships(
 
     for ship in ships {
         let Some(build_site) = distances.position_of(ship.entity).and_then(|position| {
-            find_build_site(position, &all_construction_sites, &builders, &mut distances)
+            find_build_site(
+                position,
+                &all_construction_sites,
+                &ownership,
+                &builders,
+                &mut distances,
+            )
         }) else {
             continue;
         };
@@ -46,15 +54,18 @@ pub fn handle_idle_ships(
 }
 
 /// Close construction sites are preferred, but the more builders there are, the less attractive they become.
+/// There's nothing to do at those without any power.
 #[must_use]
 fn find_build_site(
     position: SectorPosition,
     all_construction_sites: &Query<(Entity, &ConstructionSite)>,
+    ownership: &SectorOwnership,
     builders: &Assignments,
     distances: &mut Distances,
 ) -> Option<ConstructionSiteEntity> {
     all_construction_sites
         .iter()
+        .filter(|(_, site)| ownership.has_power(site.station))
         .filter_map(|(entity, site)| {
             let site_position = distances.position_of(entity)?;
             let distance = distances.between(position, site_position)?;
@@ -69,10 +80,10 @@ fn find_build_site(
 mod test {
     use crate::test_helpers::*;
     use bevy::prelude::{App, Entity, Vec2};
-    use common::components::ConstructionSite;
     use common::components::ship_behavior::ShipBehavior;
     use common::components::task_kind::TaskKind;
     use common::components::task_queue::TaskQueue;
+    use common::components::{ConstructionSite, Owner};
     use common::session_data::ship_configs::MOCK_CONSTRUCTION_SHIP_CONFIG_ID;
     use common::simulation_time::SimulationTimestamp;
     use common::types::local_hex_position::LocalHexPosition;
@@ -86,8 +97,9 @@ mod test {
     /// All ships start in the center of the left sector.
     fn create_app<const SHIPS: usize>(sites: &[LocalHexPosition]) -> (App, [Entity; SHIPS]) {
         let mut universe = create_test_app();
+        let faction = PersistentFactionId::next();
         for sector in [LEFT_SECTOR, RIGHT_SECTOR, UNREACHABLE_SECTOR] {
-            universe.sectors.add(sector);
+            universe.sectors.add(sector).with_owner(faction);
         }
         universe
             .gate_pairs
@@ -97,7 +109,7 @@ mod test {
             let name = format!("Station {i}");
             universe
                 .stations
-                .add(position.clone(), name, PersistentFactionId::next())
+                .add(position.clone(), name, faction)
                 .with_construction_site(
                     vec![ConstructableModuleId::ProductionModule(
                         REFINED_METALS_PRODUCTION_MODULE_ID,
@@ -181,6 +193,15 @@ mod test {
         let (mut app, ships) = create_app::<3>(&sites);
         start_building(&mut app, &ships);
         assert_eq!([1, 2], builders(&mut app));
+    }
+
+    #[test]
+    fn construction_sites_without_power_are_ignored() {
+        let (mut app, ships) = create_app::<5>(&[left(100.0, 0.0), right(0.0, 100.0)]);
+        let sector = find_sector(&mut app, LEFT_SECTOR);
+        app.world_mut().entity_mut(sector).remove::<Owner>();
+        start_building(&mut app, &ships);
+        assert_eq!([0, 5], builders(&mut app));
     }
 
     #[test]

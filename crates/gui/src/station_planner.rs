@@ -1,14 +1,14 @@
-use crate::build_order::{draw_build_order_editor, draw_expected_result};
+use crate::build_order::{WARNING_COLOR, draw_build_order_editor, draw_expected_result};
 use crate::scroll_area::create_scroll_area;
-use bevy::prelude::{App, IntoScheduleConfigs, Plugin, ResMut, in_state};
+use bevy::prelude::{App, IntoScheduleConfigs, Plugin, Res, ResMut, in_state};
 use bevy_egui::egui::{Align2, Ui};
 use bevy_egui::{EguiContexts, EguiPrimaryContextPass, egui};
 use common::components::StationExtensions;
 use common::constants::BevyResult;
 use common::stock_planner::StockPlanner;
 use common::types::queued_module::QueuedModule;
-use game_data::{ConstructableModules, ItemManifest};
-use player_input::{ConstructionMode, PlannedStation};
+use game_data::{ConstructableModuleId, ConstructableModules, ItemManifest};
+use player_input::{ConstructionMode, ConstructionSiteTarget, PlannedStation};
 
 /// Provides a UI to choose the modules of new stations.
 pub struct StationPlannerPlugin;
@@ -24,6 +24,7 @@ impl Plugin for StationPlannerPlugin {
 fn draw_station_planner(
     mut context: EguiContexts,
     mut planned_station: ResMut<PlannedStation>,
+    target: Option<Res<ConstructionSiteTarget>>,
     modules: ConstructableModules,
     stock_planner: StockPlanner,
 ) -> BevyResult {
@@ -40,8 +41,11 @@ fn draw_station_planner(
                     ui.text_edit_singleline(&mut planned_station.entered_name);
                 });
 
+                // Nobody knows yet where it's going to be, so there might be a star
+                let is_available = |_: &ConstructableModuleId| true;
+                let build_order = planned_station.build_order();
                 if let Some(change) =
-                    draw_build_order_editor(ui, &modules, planned_station.build_order(), 0)
+                    draw_build_order_editor(ui, &modules, is_available, build_order, 0)
                 {
                     planned_station.change(change);
                 }
@@ -67,7 +71,12 @@ fn draw_station_planner(
                     planned_station.build_order(),
                 );
                 ui.separator();
-                ui.label("Click on the map to place it, press V to cancel.");
+                match target.as_ref().and_then(|x| x.problem()) {
+                    Some(problem) if target.as_ref().is_some_and(|x| x.sector_pos.is_some()) => {
+                        ui.colored_label(WARNING_COLOR, problem.to_string())
+                    }
+                    _ => ui.label("Click on the map to place it, press V to cancel."),
+                };
             });
         });
 

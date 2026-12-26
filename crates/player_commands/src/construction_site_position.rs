@@ -1,22 +1,28 @@
+use crate::ModuleRequirements;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Or, Query, Res, Vec2, With};
 use common::components::celestials::Celestial;
-use common::components::{Gate, SectorWithCelestials, Station};
+use common::components::{Gate, Generator, SectorWithCelestials, Station};
+use common::sector_ownership::SectorOwnership;
 use common::types::entity_id_map::SectorIdMap;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_layout::MapLayout;
+use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::sector_position::SectorPosition;
 use common::{constants, geometry};
+use game_data::ConstructableModuleId;
 use std::fmt::{Display, Formatter};
 
 /// Everything that's big enough to block a construction site.
-type IsBlockingConstruction = Or<(With<Station>, With<Celestial>, With<Gate>)>;
+type IsBlockingConstruction = Or<(With<Station>, With<Celestial>, With<Gate>, With<Generator>)>;
 
 /// Knows where construction sites can be placed.
 #[derive(SystemParam)]
 pub struct ConstructionSitePositions<'w, 's> {
     map_layout: Res<'w, MapLayout>,
     sector_ids: Res<'w, SectorIdMap>,
+    ownership: SectorOwnership<'w, 's>,
+    module_requirements: ModuleRequirements<'w, 's>,
     sectors_with_celestials: Query<'w, 's, (), With<SectorWithCelestials>>,
     obstacles: Query<'w, 's, &'static SectorPosition, IsBlockingConstruction>,
 }
@@ -25,6 +31,12 @@ pub struct ConstructionSitePositions<'w, 's> {
 pub enum ConstructionSitePositionError {
     /// The position isn't within any sector.
     NotWithinSector,
+
+    /// Someone else owns the sector, or its generator is dormant.
+    SectorIsNotOurs,
+
+    /// At least one of the modules only works close to a star.
+    NoStar,
 
     /// The position is too close to one of the sector edges.
     TooCloseToSectorEdge,
@@ -37,6 +49,11 @@ impl Display for ConstructionSitePositionError {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotWithinSector => write!(f, "The position isn't within any sector"),
+            Self::SectorIsNotOurs => write!(
+                f,
+                "You need to own the sector, so its generator has to be powered first"
+            ),
+            Self::NoStar => write!(f, "Solar panels need to be in a sector with a star"),
             Self::TooCloseToSectorEdge => write!(f, "Too close to the edge of the sector"),
             Self::TooCloseTo(_) => write!(f, "Too close to something else"),
         }
@@ -49,15 +66,26 @@ impl ConstructionSitePositions<'_, '_> {
         sector_center + position.local_position
     }
 
+    /// Whether this faction may build a station with these modules here.
     pub fn validate(
         &self,
+        faction: PersistentFactionId,
         position: &LocalHexPosition,
+        modules: impl IntoIterator<Item = ConstructableModuleId>,
     ) -> Result<(), ConstructionSitePositionError> {
         let sector_entity = self
             .sector_ids
             .get_entity(&position.sector)
             .filter(|_| self.map_layout.is_within_sector(position.local_position))
             .ok_or(ConstructionSitePositionError::NotWithinSector)?;
+
+        if self.ownership.owner_of(*sector_entity) != Some(faction) {
+            return Err(ConstructionSitePositionError::SectorIsNotOurs);
+        }
+        let mut modules = modules.into_iter();
+        if !modules.all(|x| self.module_requirements.are_met(&x, *sector_entity)) {
+            return Err(ConstructionSitePositionError::NoStar);
+        }
 
         // TODO: Add a definitive marker component for orbit mechanics rather than just checking the star. That way we could easily orbit other things in the future!
         let has_orbit_mechanics = self

@@ -8,11 +8,14 @@ It has no idea how any of this looks, that's up to the `graphics` crate.
 ### asteroids
 Updates Asteroids: Movement and (re-/de-)spawning them.
 
+### generators
+Uses up energy cells, and decides who owns which [sector](../../docs/design/sector_claiming.md#generators). As soon as a generator runs dry, its sector becomes neutral. The first delivery after that claims the sector, together with all of its stations.
+
 ### physics
 Moves ships and everything in orbit. Ships have to stop at the border of their [sector](../../docs/design/map.md).
 
 ### production
-Provides systems which handle material and ship production systems.
+Provides systems which handle material and ship production systems. Nothing new gets started in stations without power, but whatever is already running gets finished.
 
 Shipyards work through their orders from first to last. If there aren't enough materials for the next ship, everything it needs is kept until the rest arrives. Orders behind it don't have to wait for that, but they may only use what's left. Otherwise, cheap ships would always overtake expensive ones.
 

@@ -12,6 +12,7 @@ use common::types::persistent_entity_id::{
 use common::types::ship_role::ShipRole;
 use common::types::task_id::TaskId;
 use game_data::ConstructableModuleId;
+use hexx::Hex;
 use serde::{Deserialize, Serialize};
 
 /// Everything a player can do to the universe.
@@ -58,7 +59,13 @@ pub enum PlayerCommand {
     },
     /// Decides what our ships look like. New ones can be ordered right away.
     ChangeShipTemplate(ShipTemplateChange),
-    /// Creates a new station that's owned by the player.
+    /// Whether our traders deliver energy cells to the generator of this sector on their own.
+    /// If it's dormant, they claim the sector that way.
+    SupplyGenerator {
+        sector: Hex,
+        is_enabled: bool,
+    },
+    /// Creates a new station that's owned by the player. That's only possible in our own sectors.
     PlaceConstructionSite {
         position: LocalHexPosition,
         name: String,

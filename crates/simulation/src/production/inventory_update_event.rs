@@ -8,6 +8,7 @@ use bevy::prelude::{Added, Entity, MessageReader, MessageWriter, Or, Query, Res,
 use common::components::production_facility::{ProductionFacility, RunningProductionQueueElement};
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard};
 use common::events::InventoryForProductionChangedEvent;
+use common::sector_ownership::SectorOwnership;
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
 use economy::{BuyOrders, Inventory, SellOrders};
@@ -43,6 +44,7 @@ pub fn handle_inventory_updates(
         Or<(With<ProductionFacility>, With<Shipyard>)>,
     >,
     item_manifest: Res<ItemManifest>,
+    ownership: SectorOwnership,
 ) {
     let now = simulation_time.now();
     let mut already_updated = EntityHashSet::default();
@@ -52,6 +54,7 @@ pub fn handle_inventory_updates(
             continue;
         }
 
+        let has_power = ownership.has_power(event.entity.into());
         let Ok((production, shipyard, mut inventory, buy_orders, sell_orders)) =
             query.get_mut(event.entity)
         else {
@@ -68,15 +71,16 @@ pub fn handle_inventory_updates(
                     now,
                 );
 
-                let has_started_anything = start_item_production(
-                    event.entity,
-                    &mut production,
-                    &mut inventory,
-                    &recipes,
-                    &item_manifest,
-                    now,
-                    &mut production_start_event_writer,
-                );
+                let has_started_anything = has_power
+                    && start_item_production(
+                        event.entity,
+                        &mut production,
+                        &mut inventory,
+                        &recipes,
+                        &item_manifest,
+                        now,
+                        &mut production_start_event_writer,
+                    );
                 if !has_started_anything {
                     break;
                 }
@@ -84,7 +88,7 @@ pub fn handle_inventory_updates(
             }
         }
 
-        if let Some(mut shipyard) = shipyard {
+        if has_power && let Some(mut shipyard) = shipyard {
             start_ship_production(
                 event.entity,
                 &mut shipyard,

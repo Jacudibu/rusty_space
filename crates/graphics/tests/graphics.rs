@@ -18,16 +18,17 @@ use common::components::celestials::Planet;
 use common::components::task_kind::TaskKind;
 use common::components::{
     Asteroid, ConstantOrbit, ConstructionSite, DespawningAsteroid, Faction, Gate, GateConnection,
-    IsDocked, LocalPlayerFaction, Rotation, Sector, SelectableEntity, Ship, SimulationScale,
+    IsDocked, LocalPlayerFaction, Owner, Rotation, Sector, SelectableEntity, Ship, SimulationScale,
     Station,
 };
 use common::constants;
+use common::constants::NEUTRAL_COLOR;
 use common::session_data::ship_configs::{
     MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
 use common::simulation_time::SimulationTimestamp;
 use common::states::MouseCursorOverUiState;
-use common::types::entity_id_map::FactionIdMap;
+use common::types::entity_id_map::{FactionIdMap, GeneratorIdMap};
 use common::types::entity_wrappers::{SectorEntity, TypedEntity};
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
 use common::types::sector_position::SectorPosition;
@@ -112,7 +113,10 @@ fn create_app_with_everything() -> App {
             Vec2::new(0.0, 100.0),
         ))
         .with_owner(faction);
-    app.sectors.add(RIGHT_SECTOR);
+    app.sectors
+        .add(RIGHT_SECTOR)
+        .with_owner(faction)
+        .with_generator_at(Vec2::new(0.0, -300.0));
     app.gate_pairs.add(left(200.0, 0.0), right(-200.0, 0.0));
     app.stations
         .add(right(0.0, 100.0), "Station", faction)
@@ -172,6 +176,11 @@ fn everything_has_a_sprite() {
                 Color::linear_rgb(1.0, 1.0, 1.0),
             ),
             SelectableEntity::Gate => ("sprites/gate.svg", z_layers::GATE, Color::WHITE),
+            SelectableEntity::Generator => {
+                let has_owner = app.world().get::<Owner>(entity).is_some();
+                let color = if has_owner { faction } else { NEUTRAL_COLOR };
+                ("sprites/generator.svg", z_layers::GENERATOR, color)
+            }
             SelectableEntity::Celestial => (
                 "sprites/planet.svg",
                 z_layers::PLANET_AND_STARS,
@@ -193,8 +202,8 @@ fn everything_has_a_sprite() {
         assert_transform_matches_simulation(&app, entity, z_layer);
         found += 1;
     }
-    // Asteroid, star, planet, gas giant, station, two gates and two ships
-    assert_eq!(9, found);
+    // Asteroid, star, planet, gas giant, station, two gates, two generators and two ships
+    assert_eq!(11, found);
 
     let site = single::<ConstructionSite>(&mut app);
     assert_eq!("sprites/construction_site.svg", image_of(&app, site));
@@ -413,15 +422,45 @@ fn asteroids_fade_in_and_out() {
 }
 
 #[test]
-fn sectors_are_outlined_in_the_color_of_their_owner() {
+fn sectors_and_their_generators_have_the_color_of_their_owner() {
     let mut app = create_app_with_everything();
+    let owner = single::<Station>(&mut app);
+    let owner = get::<Owner>(&app, owner).faction_id;
+    assert_sector_colors(&mut app, [FACTION_COLOR, FACTION_COLOR]);
 
-    for (coordinate, color) in [
-        (LEFT_SECTOR, FACTION_COLOR),
-        (RIGHT_SECTOR, constants::NEUTRAL_COLOR),
-    ] {
-        let sector = find_sector(&mut app, coordinate);
-        let outlines: Vec<_> = get::<Children>(&app, sector)
+    change_owner(&mut app, RIGHT_SECTOR, None);
+    assert_sector_colors(&mut app, [FACTION_COLOR, NEUTRAL_COLOR]);
+    change_owner(&mut app, LEFT_SECTOR, None);
+    change_owner(&mut app, RIGHT_SECTOR, Some(owner));
+    assert_sector_colors(&mut app, [NEUTRAL_COLOR, FACTION_COLOR]);
+}
+
+fn change_owner(app: &mut App, sector: Hex, owner: Option<PersistentFactionId>) {
+    let generator = generator_of(app, sector);
+    let sector = find_sector(app, sector);
+    for entity in [sector, generator] {
+        let mut entity = app.world_mut().entity_mut(entity);
+        match owner {
+            Some(faction_id) => entity.insert(Owner { faction_id }),
+            None => entity.remove::<Owner>(),
+        };
+    }
+    app.update();
+}
+
+fn generator_of(app: &App, sector: Hex) -> Entity {
+    let generators = app.world().resource::<GeneratorIdMap>();
+    (*generators.get_entity(&sector).unwrap()).into()
+}
+
+/// Both for the left and the right one.
+fn assert_sector_colors(app: &mut App, [left, right]: [Color; 2]) {
+    for (coordinate, color) in [(LEFT_SECTOR, left), (RIGHT_SECTOR, right)] {
+        let generator = generator_of(app, coordinate);
+        assert_eq!(color, get::<Sprite>(app, generator).color);
+
+        let sector = find_sector(app, coordinate);
+        let outlines: Vec<_> = get::<Children>(app, sector)
             .iter()
             .filter_map(|x| app.world().get::<Gizmo>(*x))
             .collect();

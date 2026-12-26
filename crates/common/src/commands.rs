@@ -5,9 +5,11 @@ mod change_ship_orders_command;
 mod destroy_ship_command;
 mod insert_task_into_queue_command;
 mod send_signal_command;
+mod supply_generator_command;
 
 pub use change_build_order_command::{BuildOrderChange, ChangeBuildOrderCommand};
 pub use change_ship_orders_command::{ChangeShipOrdersCommand, ShipOrderChange};
 pub use destroy_ship_command::DestroyShipCommand;
 pub use insert_task_into_queue_command::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 pub use send_signal_command::SendSignalCommand;
+pub use supply_generator_command::SupplyGeneratorCommand;

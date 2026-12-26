@@ -8,8 +8,8 @@ use common::commands::TaskInsertionMode;
 use common::components::celestials::Celestial;
 use common::components::production_facility::ProductionFacility;
 use common::components::{
-    Asteroid, ConstructionSite, DockingBay, Gate, InSector, LocalPlayerFaction, Sector, Ship,
-    Station,
+    Asteroid, ConstructionSite, DockingBay, Gate, Generator, InSector, LocalPlayerFaction, Sector,
+    Ship, Station,
 };
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
@@ -29,10 +29,10 @@ use common::types::ship_role::{DefaultShipRole, ShipRole};
 use common::types::ship_tasks::{DockAtEntity, Follow, MoveToEntity, MoveToSector};
 use economy::{Inventory, PriceSetting};
 use game_data::{
-    ConstructableModuleId, DOCKING_MODULE_ID, GAS_COLLECTOR_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID,
-    IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID, ORE_MINING_LASER_ID, REFINED_METALS_ITEM_ID,
-    REFINED_METALS_PRODUCTION_MODULE_ID, REFINED_METALS_RECIPE_ID, SHIP_HULL_MINER_ID,
-    SILICA_ITEM_ID, STORAGE_MODULE_ID, WAFER_ITEM_ID,
+    ConstructableModuleId, DOCKING_MODULE_ID, ENERGY_CELL_ITEM_ID, GAS_COLLECTOR_ID,
+    HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID,
+    ORE_MINING_LASER_ID, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID,
+    REFINED_METALS_RECIPE_ID, SHIP_HULL_MINER_ID, SILICA_ITEM_ID, STORAGE_MODULE_ID, WAFER_ITEM_ID,
 };
 use hexx::Hex;
 use persistence::data::*;
@@ -185,7 +185,10 @@ fn create_busy_universe() -> App {
                 resources: vec![HYDROGEN_ITEM_ID],
             },
             Vec2::new(180.0, 0.0),
-        ));
+        ))
+        .with_owner(faction)
+        // Nobody delivers any new ones, so it becomes neutral at some point
+        .with_energy_cells(100);
     universe
         .gate_pairs
         .add(left(250.0, 0.0), right(-250.0, 0.0));
@@ -355,6 +358,8 @@ fn collect_encountered_cases(data: &UniverseSaveData, cases: &mut HashSet<String
         }
     }
     for sector in &data.sectors {
+        add(sector.owner.is_none(), "neutral sector");
+        add(sector.owner.is_some(), "sector with an owner");
         if let Some(asteroids) = &sector.features.asteroids {
             add(
                 !asteroids.respawning_asteroids.is_empty(),
@@ -396,6 +401,7 @@ fn assert_sectors_match_positions(app: &mut App) {
     check::<Celestial>(app);
     check::<ConstructionSite>(app);
     check::<Gate>(app);
+    check::<Generator>(app);
     check::<Ship>(app);
     check::<Station>(app);
 }
@@ -441,9 +447,11 @@ fn nothing_changes_by_saving_and_loading() {
         "harvested gas giant",
         "inbound ship",
         "mined asteroid",
+        "neutral sector",
         "outbound ship",
         "respawning asteroid",
         "running recipe",
+        "sector with an owner",
         "ship in between two gates",
         "ship under construction",
     ];
@@ -502,6 +510,53 @@ fn create_universe_with_new_roles() -> App {
     app
 }
 
+/// Everybody wants to claim the same sectors, and all of them arrive at the same time.
+fn create_contested_universe() -> App {
+    let mut universe = create_test_app();
+    let factions: [_; 8] = std::array::from_fn(|_| PersistentFactionId::next());
+    let sectors = [(0, 0), (1, 0), (0, 1)].map(|(x, y)| Hex::new(x, y));
+    for (i, sector) in sectors.into_iter().enumerate() {
+        let position = |x: f32, y: f32| LocalHexPosition::new(sector, Vec2::new(x, y));
+        let next_sector = sectors[(i + 1) % sectors.len()];
+        universe.gate_pairs.add(
+            position(250.0, 0.0),
+            LocalHexPosition::new(next_sector, Vec2::new(-250.0, 0.0)),
+        );
+        // Forges only work as soon as somebody has claimed the sector
+        universe.sectors.add(sector).generator.suppliers = factions.to_vec();
+        universe
+            .stations
+            .add(position(0.0, 150.0), "Trader", factions[i])
+            .with_basic_modules()
+            .with_sells(vec![ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID]);
+        universe
+            .stations
+            .add(position(0.0, -150.0), "Forge", factions[i])
+            .with_basic_modules()
+            .with_production(
+                2,
+                REFINED_METALS_PRODUCTION_MODULE_ID,
+                REFINED_METALS_RECIPE_ID,
+            );
+        for faction in factions {
+            universe.ships.add(
+                MOCK_TRANSPORT_SHIP_CONFIG_ID,
+                position(100.0, 0.0),
+                0.0,
+                "Ship",
+                ShipBehaviorSaveData::AutoTrade,
+                faction,
+            );
+        }
+    }
+
+    let mut app = universe.build();
+    app.insert_resource(LocalPlayerFaction {
+        faction_id: factions[0],
+    });
+    app
+}
+
 /// Something always happens in multiple places at once, and there's always more than one way to do things.
 fn create_symmetric_universe() -> App {
     let mut universe = create_test_app();
@@ -516,7 +571,8 @@ fn create_symmetric_universe() -> App {
             position(250.0, 0.0),
             LocalHexPosition::new(next_sector, Vec2::new(-250.0, 0.0)),
         );
-        universe.sectors.add(sector).with_asteroids(asteroids());
+        let sector = universe.sectors.add(sector);
+        sector.with_asteroids(asteroids()).with_owner(faction);
 
         let trader = universe
             .stations
@@ -621,6 +677,7 @@ fn shuffle_query_order(world: &mut World) {
 #[rstest]
 #[case::busy(create_busy_universe)]
 #[case::symmetric(create_symmetric_universe)]
+#[case::contested(create_contested_universe)]
 #[case::followers(create_universe_with_followers)]
 #[case::new_roles(create_universe_with_new_roles)]
 fn copies_of_a_universe_stay_the_same(#[case] create_universe: fn() -> App) {
@@ -642,6 +699,21 @@ fn copies_of_a_universe_stay_the_same(#[case] create_universe: fn() -> App) {
         run_ticks(&mut original, 50);
         run_ticks(&mut copy, 50);
     }
+}
+
+#[test]
+fn contested_sectors_are_claimed_by_a_single_faction() {
+    let mut app = create_contested_universe();
+    run_ticks(&mut app, 100);
+    let owners = |app: &mut App| {
+        let snapshot = create_snapshot(app.world_mut());
+        let sectors = snapshot.sectors.into_iter();
+        sectors.map(|x| x.owner).collect::<Vec<_>>()
+    };
+    assert_eq!(vec![None; 3], owners(&mut app));
+    // That's while the copies are compared to each other
+    run_ticks(&mut app, 1400);
+    assert!(owners(&mut app).iter().all(|x| x.is_some()));
 }
 
 /// Faster computers load more things during every frame, which must not make any difference.

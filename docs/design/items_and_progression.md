@@ -16,7 +16,7 @@ These can be harvested from Asteroids, Gas Giants, and Planets with varying diff
 
 ✅ **Implemented:** Refined metals, silicon wafers, and ships made out of both.
 
-🛠️ **Planned:** Energy cells, because [generators](sector_claiming.md#generators) need them. They come from solar panels, a station module that's built out of refined metals and silica. It doesn't need any goods after that, but it can only be built in sectors with a star. The recipe with gas below is still just an idea.
+✅ **Implemented:** Energy cells, because [generators](sector_claiming.md#generators) need them. They come from solar panels, a station module that's built out of refined metals and silica. It doesn't need any goods after that, but it can only be built in sectors with a star. The recipe with gas below is still just an idea.
 
 **T1 Ships** are cheap, and they perform like one would expect: A hunk of scrap, merely held together by some duct-tape. The fact that they are somewhat capable of space travel is a miracle. Don't expect them to last long in any kind of fight.
 

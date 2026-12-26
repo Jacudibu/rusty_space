@@ -13,6 +13,7 @@ use bevy::sprite::Anchor;
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::{ConstructionSite, IsDocked, Sector, SelectableEntity, Station};
+use common::constants;
 use common::session_data::ShipConfigurationManifest;
 use common::stock_planner::StockPlanner;
 use economy::{SellOrders, StockUsage, TradeOrder};
@@ -23,6 +24,7 @@ fn z_layer(entity: &SelectableEntity) -> f32 {
     match entity {
         SelectableEntity::Asteroid(_) => z_layers::ASTEROID,
         SelectableEntity::Gate => z_layers::GATE,
+        SelectableEntity::Generator => z_layers::GENERATOR,
         SelectableEntity::Celestial | SelectableEntity::Star => z_layers::PLANET_AND_STARS,
         SelectableEntity::Ship(_) => z_layers::SHIP,
         SelectableEntity::Station => z_layers::STATION,
@@ -43,6 +45,7 @@ pub fn add_sprites_to_selectable_entities(
         };
         let color = match selectable {
             SelectableEntity::Asteroid(id) => asteroids[id].sprite_color,
+            SelectableEntity::Generator => constants::NEUTRAL_COLOR,
             _ => Color::WHITE,
         };
 

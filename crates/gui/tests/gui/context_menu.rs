@@ -4,13 +4,17 @@ use crate::*;
 use bevy::platform::collections::HashSet;
 use common::commands::TaskInsertionMode;
 use common::components::celestials::{Celestial, GasGiant};
-use common::components::{Asteroid, ConstructionSite};
+use common::components::{Asteroid, ConstructionSite, Owner};
 use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::MOCK_CONSTRUCTION_SHIP_CONFIG_ID;
+use common::types::entity_id_map::GeneratorIdMap;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{PersistentEntityId, PersistentShipId};
 use economy::ExchangeWareData;
-use game_data::{HYDROGEN_ITEM_ID as HYDROGEN, IRON_ORE_ITEM_ID as IRON, SILICA_ITEM_ID as SILICA};
+use game_data::{
+    ENERGY_CELL_ITEM_ID as ENERGY_CELLS, HYDROGEN_ITEM_ID as HYDROGEN, IRON_ORE_ITEM_ID as IRON,
+    SILICA_ITEM_ID as SILICA,
+};
 use hexx::Hex;
 use persistence::data::CelestialKindSaveData;
 use player_commands::{RequestedTask, Waypoint};
@@ -240,6 +244,70 @@ fn only_ships_that_are_able_to_do_something_are_told_to_do_it() {
         let expected_ships: HashSet<_> = ships.iter().map(|x| id_of(&mut app, x)).collect();
         assert_eq!(expected_ships, actual_ships.iter().copied().collect());
     }
+}
+
+/// There's one in the left sector, which is ours, and the right one is dormant.
+#[rstest]
+#[case::ours(
+    LEFT_SECTOR,
+    "Supply Generator",
+    "No energy cells, or no space for them"
+)]
+#[case::dormant(
+    RIGHT_SECTOR,
+    "Claim Sector",
+    "Ships need to have energy cells on board"
+)]
+fn energy_cells_can_be_delivered_to_generators(
+    #[case] sector: Hex,
+    #[case] name: &str,
+    #[case] hint: &str,
+) {
+    let mut app = create_universe();
+    for ship in ["Our Ship", "Our Miner"] {
+        let ship = select(&mut app, ship);
+        give(&mut app, ship, IRON, 1);
+    }
+    let generator = generator_of(&app, sector);
+    set_storage_space(&mut app, generator, ENERGY_CELLS, 100);
+    let open = |app: &mut App| open_menu_with(app, None, |x| x.target = Some(generator));
+    open(&mut app);
+    let expected = ["Move There", name, "⏵"];
+    assert_eq!(expected, *visible_entries(&app, GENERATOR));
+    click(&mut app, name);
+    assert_eq!([hint], *visible_entries(&app, "⏵"));
+
+    let ship = find_by_name(&mut app, "Our Ship");
+    give(&mut app, ship, ENERGY_CELLS, 5);
+    run_ticks(&mut app, 5);
+    click(&mut app, &format!("{name} (1 of 2 ships)"));
+    let expected = ["Energy Cells", "5", "1 of 2 ships", "Unload"];
+    assert_eq!(expected, *visible_entries(&app, "On Board"));
+    click(&mut app, "Unload");
+    let target = PersistentEntityId::Generator(sector);
+    let data = ExchangeWareData::Sell(ENERGY_CELLS, 5);
+    let expected = exchange(&mut app, "Our Ship", data, target);
+    assert_eq!(vec![expected], take_commands(&mut app));
+}
+
+#[test]
+fn nobody_supplies_the_generator_of_someone_else() {
+    let mut app = create_universe();
+    let ship = select(&mut app, "Our Ship");
+    give(&mut app, ship, ENERGY_CELLS, 5);
+    let generator = generator_of(&app, LEFT_SECTOR);
+    let station = find_by_name(&mut app, "Their Station");
+    let faction_id = get::<Owner>(&app, station).faction_id;
+    app.world_mut()
+        .entity_mut(generator)
+        .insert(Owner { faction_id });
+    open_menu_with(&mut app, None, |x| x.target = Some(generator));
+    assert_eq!(["Move There"], *visible_entries(&app, GENERATOR));
+}
+
+fn generator_of(app: &App, sector: Hex) -> Entity {
+    let generators = app.world().resource::<GeneratorIdMap>();
+    (*generators.get_entity(&sector).unwrap()).into()
 }
 
 /// Two of our ships are selected. Both of them have enough space for ten pieces of iron.

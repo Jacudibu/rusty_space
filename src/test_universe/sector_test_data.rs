@@ -59,7 +59,9 @@ pub fn create_test_data(
                 angle: 0.0,
             }
             .to_cartesian(),
-        ));
+        ))
+        .with_generator_at(PolarCoordinates::new(300.0, 280.0).to_cartesian())
+        .with_owner(player_faction);
 
     sectors.add(coordinates::TOP_RIGHT).with_asteroids(
         SectorAsteroidBuilder::new()

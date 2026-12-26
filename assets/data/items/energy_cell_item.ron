@@ -1,0 +1,6 @@
+(
+    name: "Energy Cells",
+    icon: "sprites/items/energy_cell.svg",
+    price: (min: 5, max: 1000),
+    size: 5,
+)

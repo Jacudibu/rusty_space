@@ -12,6 +12,7 @@ use player_input::EntityIsSelected;
 struct SelectableCount {
     pub asteroids: HashMap<AsteroidDataId, u32>,
     pub gates: u32,
+    pub generators: u32,
     pub stations: u32,
     /// Ships that look the same are counted together, even if somebody has changed their design in the meantime.
     pub ships: HashMap<ShipHullId, u32>,
@@ -25,6 +26,7 @@ impl SelectableCount {
         Self {
             asteroids: asteroid_manifest.iter().map(|(id, _)| (*id, 0)).collect(),
             gates: 0,
+            generators: 0,
             ships: icons.ship_hulls.keys().map(|id| (*id, 0)).collect(),
             stations: 0,
             planets: 0,
@@ -36,6 +38,7 @@ impl SelectableCount {
         self.stations
             + self.ships.values().sum::<u32>()
             + self.gates
+            + self.generators
             + self.asteroids.values().sum::<u32>()
             + self.stars
             + self.planets
@@ -49,6 +52,7 @@ impl SelectableCount {
         match selectable_entity {
             SelectableEntity::Asteroid(id) => *self.asteroids.get_mut(id).unwrap() += 1,
             SelectableEntity::Gate => self.gates += 1,
+            SelectableEntity::Generator => self.generators += 1,
             SelectableEntity::Celestial => self.planets += 1,
             SelectableEntity::Ship(id) => {
                 let hull = ship_configurations.get_by_id(id).unwrap().design.hull;
@@ -100,6 +104,10 @@ pub fn draw_selection_counts(
                 if counts.gates > 0 {
                     ui.image(images.gate);
                     ui.label(format!("x {}", counts.gates));
+                }
+                if counts.generators > 0 {
+                    ui.image(images.generator);
+                    ui.label(format!("x {}", counts.generators));
                 }
                 for (id, count) in &counts.ships {
                     if count == &0 {

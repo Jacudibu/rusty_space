@@ -47,7 +47,6 @@ pub fn draw_exchanges(
     ships: usize,
 ) -> Option<Vec<(PersistentShipId, RequestedTask)>> {
     if exchanges.is_empty() {
-        ui.label("Nothing to load or unload");
         return None;
     }
 
