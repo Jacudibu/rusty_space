@@ -1,3 +1,4 @@
+use crate::session_data::ShipConfigurationAddedEvent;
 use crate::simulation_time::SimulationTimePlugin;
 use crate::system_sets::SimulationSystemsPlugin;
 use crate::types::map_layout::MapLayout;
@@ -27,6 +28,7 @@ impl Plugin for CommonPlugin {
         app.add_sub_state::<states::MenuState>();
 
         app.init_resource::<MapLayout>();
+        app.add_message::<ShipConfigurationAddedEvent>();
 
         SimulationSystemsPlugin::ensure_is_added(app);
         app.add_plugins(SimulationTimePlugin);

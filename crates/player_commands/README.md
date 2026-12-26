@@ -6,7 +6,7 @@ Behaviors of ships and everything else that's part of the simulation doesn't nee
 #### What happens to a command
 1. `PlayerCommandWriter` adds the faction of the local player and sends it as an `IssuedPlayerCommand`.
 2. At the start of the next tick, `SimulationSystems::PlayerCommands` (common) checks whether the command makes sense: the faction has to own whatever it's giving commands to, and everything that's mentioned has to exist. Otherwise the command is ignored and there's a warning in the log.
-3. Commands are then translated into the messages the simulation is using internally, which will be processed within the very same tick.
+3. Commands are then translated into the messages the simulation is using internally, which will be processed within the very same tick. Ship templates are an exception: They are changed right away, so the very next command is already able to order a new one.
 
 Ships check on their own whether they are able to do something (`TaskLifecycle::check` in `ship_ai`), so behaviors can't get around it either. If a command is meant for many ships, those that can't do it continue with whatever they were doing.
 

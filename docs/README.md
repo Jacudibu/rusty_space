@@ -38,14 +38,13 @@ So far, every game starts in the same small test universe. We still need [random
 ✅ **Implemented**
 
 - Ships that trade, mine, harvest gas and construct stations on their own, or do whatever players tell them to. Every ship has a role, and its owner gets to choose
-- Stations with production, storage, docking bays and shipyards. Players can place new ones, expand them, and order ships
+- Stations with production, storage, docking bays and shipyards. Players can place new ones, expand them, and order ships that they've designed on their own
 - Sectors with asteroids, stars, planets and gas giants, all of them connected by gates
 - Saving and loading
 
 ## What's next?
 🛠️ **Planned**, but the order isn't decided yet:
 
-- Things players aren't able to do yet, such as [designing their own ships](design/factions.md#what-can-a-faction-do)
 - [Claiming sectors](design/sector_claiming.md#generators) with generators that need goods all the time
 - [Gates](design/map.md#gates) that need to be opened first, and can't be closed again
 - A proper [start](#start) instead of the test universe

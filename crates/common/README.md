@@ -16,6 +16,13 @@ That's the only kind of position the simulation knows. Numbers stay small that w
 - The direction in which a ship is facing is a separate component, `Rotation`.
 - Global positions are only needed to draw things, the [graphics crate](../graphics) takes care of that.
 
+## What ships look like
+- `ShipDesign` is everything players decide about: name, hull, equipment and default role.
+- `ShipTemplate` is what can be ordered at a shipyard. It belongs to the faction that created it, and contains all versions of its design.
+- `ShipConfiguration` is one of these versions, together with everything that can be calculated from it, such as the required materials.
+
+Orders refer to a template (`ShipTemplateId`) and always use its latest version. Ships refer to the version they were built with (`ShipConfigId`), so a version must never change once it's there. All of them are part of the `ShipConfigurationManifest`.
+
 ## Finding things inside a sector
 Everything inside a sector has an `InSector<T>` component, whereby `T` is the component which tells what kind of thing it is: `InSector<Ship>`, `InSector<Station>`, `InSector<Gate>`...
 Bevy keeps the other side in sync, so `SectorContents<Ship>` on a sector always contains all the ships inside of it.

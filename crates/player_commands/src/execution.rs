@@ -15,7 +15,10 @@ use common::commands::{
 use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::{ConstructionSite, Owner, SectorWithCelestials};
-use common::session_data::{ShipConfigId, ShipConfigurationManifest};
+use common::session_data::ship_configs::{ShipDesignError, ShipTemplateChange, ShipTemplateError};
+use common::session_data::{
+    ShipConfigurationAddedEvent, ShipConfigurationManifest, ShipTemplateId,
+};
 use common::simulation_time::SimulationTime;
 use common::states::SimulationState;
 use common::stock_planner::StockPlanner;
@@ -28,9 +31,15 @@ use common::types::persistent_entity_id::{
     NextPersistentIds, PersistentEntityId, PersistentFactionId, PersistentShipId,
     PersistentStationId,
 };
+use common::types::ship_role::DefaultShipRole;
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
-use game_data::{ConstructableModuleId, ConstructableModules, ItemId};
-use ship_ai::{CancelTaskCommand, ChangeRoleCommand, ChangeWaypointCommand, WaypointChange};
+use game_data::{
+    ConstructableModuleId, ConstructableModules, ItemId, ShipHullManifest, ShipWeaponManifest,
+};
+use ship_ai::{
+    AvailableDefaultRoles, CancelTaskCommand, ChangeRoleCommand, ChangeWaypointCommand,
+    WaypointChange,
+};
 use std::fmt::{Display, Formatter};
 
 /// Tells why a command has been ignored.
@@ -44,7 +53,9 @@ pub(crate) enum PlayerCommandError {
     NotWithinSector,
     UnknownItem(ItemId),
     UnknownModule(ConstructableModuleId),
-    UnknownShip(ShipConfigId),
+    UnknownShip(ShipTemplateId),
+    InvalidShipTemplate(ShipTemplateError),
+    NotEquippedFor(DefaultShipRole),
     NothingToBuild,
     InvalidPosition(ConstructionSitePositionError),
 }
@@ -61,9 +72,23 @@ impl Display for PlayerCommandError {
             Self::UnknownItem(id) => write!(f, "There's no item like {id:?}"),
             Self::UnknownModule(id) => write!(f, "There's no module like {id:?}"),
             Self::UnknownShip(id) => write!(f, "There's no ship like {id:?}"),
+            Self::InvalidShipTemplate(error) => write!(f, "{error}"),
+            Self::NotEquippedFor(role) => write!(f, "The ship isn't equipped for {role:?}"),
             Self::NothingToBuild => write!(f, "The build order is empty"),
             Self::InvalidPosition(error) => write!(f, "{error}"),
         }
+    }
+}
+
+impl From<ShipTemplateError> for PlayerCommandError {
+    fn from(error: ShipTemplateError) -> Self {
+        Self::InvalidShipTemplate(error)
+    }
+}
+
+impl From<ShipDesignError> for PlayerCommandError {
+    fn from(error: ShipDesignError) -> Self {
+        ShipTemplateError::from(error).into()
     }
 }
 
@@ -141,6 +166,56 @@ impl Permissions<'_, '_> {
     }
 }
 
+/// Everything that can be ordered at a shipyard. Templates are changed right away, so they can already be ordered with the
+/// very next command.
+#[derive(SystemParam)]
+pub(crate) struct ShipTemplates<'w, 's> {
+    templates: ResMut<'w, ShipConfigurationManifest>,
+    ship_hulls: Res<'w, ShipHullManifest>,
+    ship_weapons: Res<'w, ShipWeaponManifest>,
+    available_roles: AvailableDefaultRoles<'w, 's>,
+    next_ids: ResMut<'w, NextPersistentIds>,
+    added_events: MessageWriter<'w, ShipConfigurationAddedEvent>,
+}
+
+impl ShipTemplates<'_, '_> {
+    fn change(
+        &mut self,
+        faction: PersistentFactionId,
+        change: &ShipTemplateChange,
+    ) -> Result<(), PlayerCommandError> {
+        if let Some(design) = change.design() {
+            let stats = design.compute_stats(&self.ship_hulls, &self.ship_weapons)?;
+            if !self.available_roles.of(&stats).contains(&design.role) {
+                return Err(PlayerCommandError::NotEquippedFor(design.role));
+            }
+        }
+
+        let new_version = change.apply(
+            faction,
+            &mut self.templates,
+            &self.ship_hulls,
+            &self.ship_weapons,
+            &mut self.next_ids,
+        )?;
+        if let Some(id) = new_version {
+            self.added_events.write(ShipConfigurationAddedEvent { id });
+        }
+        Ok(())
+    }
+
+    fn check_order(
+        &self,
+        faction: PersistentFactionId,
+        id: ShipTemplateId,
+    ) -> Result<(), PlayerCommandError> {
+        match self.templates.get_template(&id) {
+            Some(template) if template.is_available_to(faction) => Ok(()),
+            _ => Err(PlayerCommandError::UnknownShip(id)),
+        }
+    }
+}
+
 /// The messages which are used by the simulation, none of which care about who sent them.
 #[derive(SystemParam)]
 pub(crate) struct InternalMessageWriters<'w> {
@@ -159,7 +234,7 @@ pub(crate) fn execute_commands(
     permissions: Permissions,
     task_resolver: TaskResolver,
     modules: ConstructableModules,
-    ship_configs: Res<ShipConfigurationManifest>,
+    mut ship_templates: ShipTemplates,
     mut writers: InternalMessageWriters,
 ) {
     for message in messages.read() {
@@ -231,10 +306,8 @@ pub(crate) fn execute_commands(
             }
             PlayerCommand::ChangeShipOrders { station, change } => {
                 permissions.shipyard(faction, *station).and_then(|station| {
-                    if let ShipOrderChange::Add { ship_config, .. } = change
-                        && ship_configs.get_by_id(ship_config).is_none()
-                    {
-                        return Err(PlayerCommandError::UnknownShip(*ship_config));
+                    if let ShipOrderChange::Add { template, .. } = change {
+                        ship_templates.check_order(faction, *template)?;
                     }
                     writers.change_ship_orders.write(ChangeShipOrdersCommand {
                         station,
@@ -243,6 +316,7 @@ pub(crate) fn execute_commands(
                     Ok(())
                 })
             }
+            PlayerCommand::ChangeShipTemplate(change) => ship_templates.change(faction, change),
             PlayerCommand::DestroyShip { ship } => permissions.ship(faction, *ship).map(|ship| {
                 writers.destroy_ship.write(DestroyShipCommand { ship });
             }),
@@ -410,7 +484,7 @@ mod test {
     use common::components::{ConstructionSite, Ship, Station};
     use common::constants;
     use common::session_data::ship_configs::{
-        MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
+        MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipDesign,
     };
     use common::types::celestial_mass::{CelestialMass, SolarMass};
     use common::types::entity_id_map::ShipIdMap;
@@ -418,7 +492,8 @@ mod test {
     use common::types::persistent_entity_id::ComponentWithPersistentId;
     use common::types::ship_role::ShipRole;
     use game_data::{
-        IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID, ProductionModuleId, SILICA_PRODUCTION_MODULE_ID,
+        IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID, ORE_MINING_LASER_ID, ProductionModuleId,
+        SHIP_HULL_MINER_ID, SILICA_PRODUCTION_MODULE_ID, ShipHullId,
     };
     use hexx::Hex;
     use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
@@ -432,6 +507,8 @@ mod test {
 
     const MODULE: ConstructableModuleId =
         ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_ID);
+
+    const MINER: ShipTemplateId = MOCK_MINING_SHIP_CONFIG_ID.id;
 
     /// There's a star in its center.
     const STAR_SECTOR: Hex = Hex::new(0, 1);
@@ -540,14 +617,29 @@ mod test {
             }
         }
 
-        fn order_ships(&self, ship_config: ShipConfigId) -> PlayerCommand {
+        fn order_ships(&self, template: ShipTemplateId) -> PlayerCommand {
             PlayerCommand::ChangeShipOrders {
                 station: self.station,
                 change: ShipOrderChange::Add {
-                    ship_config,
+                    template,
                     amount: NonZeroU32::new(3).unwrap(),
                 },
             }
+        }
+
+        /// All ships that were designed by this faction.
+        fn templates_of(&self, faction: PersistentFactionId) -> Vec<(ShipTemplateId, ShipDesign)> {
+            let templates = self.app.world().resource::<ShipConfigurationManifest>();
+            let templates = templates.available_to(faction).into_iter();
+            templates
+                .filter(|(_, template)| template.owner.is_some())
+                .map(|(id, template)| (id, template.latest().design.clone()))
+                .collect()
+        }
+
+        /// The template that's already there in [only_owners_are_allowed_to_do_this].
+        fn template(&self) -> ShipTemplateId {
+            self.templates_of(self.owner)[0].0
         }
 
         /// How many ships were ordered, but aren't under construction yet.
@@ -598,6 +690,28 @@ mod test {
         }
     }
 
+    /// Ships that are able to mine, and nothing else.
+    fn digger(role: impl Into<DefaultShipRole>) -> ShipDesign {
+        ShipDesign {
+            name: "Digger".to_string(),
+            hull: SHIP_HULL_MINER_ID,
+            weapons: vec![ORE_MINING_LASER_ID],
+            role: role.into(),
+        }
+    }
+
+    fn create_template(design: ShipDesign) -> PlayerCommand {
+        PlayerCommand::ChangeShipTemplate(ShipTemplateChange::Create(design))
+    }
+
+    fn update_template(template: ShipTemplateId, design: ShipDesign) -> PlayerCommand {
+        PlayerCommand::ChangeShipTemplate(ShipTemplateChange::Update { template, design })
+    }
+
+    fn delete_template(template: ShipTemplateId) -> PlayerCommand {
+        PlayerCommand::ChangeShipTemplate(ShipTemplateChange::Delete(template))
+    }
+
     /// Nobody should be able to do any of this with things that belong to someone else.
     #[rstest]
     #[case::give_task(|x: &TestUniverse| move_somewhere(vec![x.ship]))]
@@ -612,7 +726,11 @@ mod test {
         station: x.station,
         change: BuildOrderChange::Add(MODULE),
     })]
-    #[case::order_ships(|x: &TestUniverse| x.order_ships(MOCK_MINING_SHIP_CONFIG_ID))]
+    #[case::order_ships(|x: &TestUniverse| x.order_ships(MINER))]
+    #[case::update_ship_template(|x: &TestUniverse| {
+        update_template(x.template(), digger(ShipRole::Trade))
+    })]
+    #[case::delete_ship_template(|x: &TestUniverse| delete_template(x.template()))]
     #[case::destroy_ship(|x: &TestUniverse| PlayerCommand::DestroyShip { ship: x.ship })]
     fn only_owners_are_allowed_to_do_this(
         #[case] create_command: impl Fn(&TestUniverse) -> PlayerCommand,
@@ -621,12 +739,15 @@ mod test {
         for _ in 0..2 {
             universe.execute(universe.owner, move_somewhere(vec![universe.ship]));
         }
+        let design = digger(DefaultShipRole::MineClosestOre);
+        universe.execute(universe.owner, create_template(design));
         let state = |universe: &mut TestUniverse| {
             (
                 universe.waypoint_positions(),
                 universe.role(),
                 universe.stations_and_modules(),
                 universe.queued_ships(),
+                universe.templates_of(universe.owner),
             )
         };
         let before = state(&mut universe);
@@ -817,7 +938,7 @@ mod test {
     #[test]
     fn unknown_ships_can_not_be_ordered() {
         let mut universe = TestUniverse::new();
-        let command = universe.order_ships(ShipConfigId::from_name("unknown"));
+        let command = universe.order_ships(ShipTemplateId::from_name("unknown"));
         universe.execute(universe.owner, command);
         assert_eq!(0, universe.queued_ships());
     }
@@ -829,9 +950,65 @@ mod test {
         let new_station = find_by_name(&mut universe.app, "New Station");
         universe.station = get::<Station>(&universe.app, new_station).id();
 
-        let command = universe.order_ships(MOCK_MINING_SHIP_CONFIG_ID);
+        let command = universe.order_ships(MINER);
         universe.execute(universe.owner, command);
         assert_eq!(0, universe.queued_ships());
+    }
+
+    /// Players don't want to wait for the next tick, especially if there won't be any because the game is paused.
+    #[test]
+    fn new_templates_can_be_ordered_right_away() {
+        let mut universe = TestUniverse::new();
+        let next_ids = universe.app.world().resource::<NextPersistentIds>();
+        let new_template = next_ids.clone().ship_template();
+        let design = digger(DefaultShipRole::MineClosestOre);
+        universe.send(universe.owner, create_template(design.clone()));
+        universe.send(universe.owner, universe.order_ships(new_template));
+        universe.app.update();
+        let expected = vec![(new_template, design)];
+        assert_eq!(expected, universe.templates_of(universe.owner));
+        let queued_ships = universe.queued_ships();
+        assert!(queued_ships > 0);
+
+        // Whatever has already been ordered will still be built
+        universe.send(universe.owner, delete_template(new_template));
+        universe.send(universe.owner, universe.order_ships(new_template));
+        universe.app.update();
+        assert!(universe.templates_of(universe.owner).is_empty());
+        assert_eq!(queued_ships, universe.queued_ships());
+    }
+
+    #[test]
+    fn templates_of_others_can_not_be_ordered() {
+        let mut universe = TestUniverse::new();
+        let someone_else = PersistentFactionId::next();
+        let design = digger(DefaultShipRole::MineClosestOre);
+        universe.execute(someone_else, create_template(design));
+        let (template, _) = universe.templates_of(someone_else)[0];
+
+        universe.execute(universe.owner, universe.order_ships(template));
+        assert_eq!(0, universe.queued_ships());
+    }
+
+    #[rstest]
+    #[case::unknown_hull(ShipDesign {
+        hull: ShipHullId::from_name("unknown"),
+        ..digger(ShipRole::Trade)
+    })]
+    #[case::wrong_equipment(digger(ShipRole::Construct))]
+    #[case::wrong_equipment_for_the_closest_gas(digger(DefaultShipRole::HarvestClosestGas))]
+    // There isn't any iron in this universe
+    #[case::unavailable_ore(digger(ShipRole::MineAsteroids { ore: IRON_ORE_ITEM_ID }))]
+    fn templates_have_to_make_sense(#[case] design: ShipDesign) {
+        let mut universe = TestUniverse::new();
+        let owner = universe.owner;
+        let previous_design = digger(DefaultShipRole::MineClosestOre);
+        universe.execute(owner, create_template(previous_design));
+        let before = universe.templates_of(owner);
+
+        universe.execute(owner, update_template(universe.template(), design.clone()));
+        universe.execute(owner, create_template(design));
+        assert_eq!(before, universe.templates_of(owner));
     }
 
     #[test]
@@ -878,7 +1055,10 @@ mod test {
                 station: universe.station,
                 change: BuildOrderChange::Add(MODULE),
             },
-            universe.order_ships(MOCK_MINING_SHIP_CONFIG_ID),
+            universe.order_ships(MINER),
+            create_template(digger(DefaultShipRole::MineClosestOre)),
+            update_template(MINER, digger(ShipRole::Trade)),
+            delete_template(MINER),
             place_construction_site(left(1.0, 2.0)),
             PlayerCommand::DestroyShip {
                 ship: universe.ship,

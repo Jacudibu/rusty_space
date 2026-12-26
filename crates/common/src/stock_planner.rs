@@ -1,10 +1,12 @@
 use crate::components::production_facility::ProductionFacility;
 use crate::components::shipyard::Shipyard;
-use crate::session_data::ShipConfigurationManifest;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::Res;
 use economy::{ItemFlows, StockPlan};
-use game_data::{ConstructableModuleId, ItemManifest, ProductionModuleManifest, RecipeManifest};
+use game_data::{
+    ConstructableModuleId, ItemManifest, ProductionModuleManifest, RecipeManifest,
+    ShipHullManifest, ShipWeaponManifest,
+};
 
 /// Figures out what stations need to store and trade in order to keep all their modules running.
 #[derive(SystemParam)]
@@ -12,7 +14,8 @@ pub struct StockPlanner<'w> {
     pub items: Res<'w, ItemManifest>,
     recipes: Res<'w, RecipeManifest>,
     production_modules: Res<'w, ProductionModuleManifest>,
-    ship_configurations: Res<'w, ShipConfigurationManifest>,
+    ship_hulls: Res<'w, ShipHullManifest>,
+    ship_weapons: Res<'w, ShipWeaponManifest>,
 }
 
 impl StockPlanner<'_> {
@@ -56,9 +59,13 @@ impl StockPlanner<'_> {
         }
 
         if has_shipyard {
-            // Any ship might get ordered at any time, so materials for all of them should be in stock.
-            for configuration in self.ship_configurations.iter_latest() {
-                flows.add_occasional_demand(&configuration.computed_stats.required_materials);
+            // Any ship might get designed and ordered at any time, so materials for everything that could be part of one
+            // should be in stock.
+            for (_, hull) in self.ship_hulls.iter() {
+                flows.add_occasional_demand(&hull.required_materials);
+            }
+            for (_, weapon) in self.ship_weapons.iter() {
+                flows.add_occasional_demand(&weapon.required_materials);
             }
         }
 

@@ -2,7 +2,6 @@ use bevy::DefaultPlugins;
 use bevy::app::Plugins;
 use bevy::asset::io::file::FileAssetReader;
 use bevy::prelude::{App, AppExit, PluginGroup, Window, WindowPlugin, error};
-use common::session_data;
 use game_data::GameData;
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::GuiPlugin;
@@ -73,7 +72,6 @@ fn create_app<M>(
         GraphicsPlugin,
         GuiPlugin,
         SaveGamesPlugin,
-        session_data::SessionDataPlugin,
         ship_ai::ShipAiPlugin,
         player_commands::PlayerCommandsPlugin,
         player_input::PlayerInputPlugin,

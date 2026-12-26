@@ -10,6 +10,8 @@ mod save_menu;
 mod scroll_area;
 mod sector_info;
 mod selection;
+mod ship_stats;
+mod ship_templates;
 mod station_planner;
 
 pub use save_menu::QuicksavePath;
@@ -36,6 +38,7 @@ impl Plugin for GuiPlugin {
             save_menu::SaveMenuPlugin,
             sector_info::SectorInfoPlugin,
             selection::SelectionPlugin,
+            ship_templates::ShipTemplatePlugin,
             station_planner::StationPlannerPlugin,
         ));
     }

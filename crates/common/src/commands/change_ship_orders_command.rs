@@ -1,4 +1,4 @@
-use crate::session_data::ShipConfigId;
+use crate::session_data::ShipTemplateId;
 use crate::types::entity_wrappers::StationEntity;
 use crate::types::persistent_entity_id::NextPersistentIds;
 use crate::types::ship_order::{ShipOrder, ShipOrderId};
@@ -19,7 +19,7 @@ pub struct ChangeShipOrdersCommand {
 pub enum ShipOrderChange {
     /// Adds another order to the end.
     Add {
-        ship_config: ShipConfigId,
+        template: ShipTemplateId,
         amount: NonZeroU32,
     },
     /// Removes an order, no matter how many of its ships are left.
@@ -37,10 +37,9 @@ impl ShipOrderChange {
         let find = |id| queue.iter().position(|x| x.id == id);
 
         match *self {
-            ShipOrderChange::Add {
-                ship_config,
-                amount,
-            } => queue.push(next_ids.ship_order(ship_config, amount)),
+            ShipOrderChange::Add { template, amount } => {
+                queue.push(next_ids.ship_order(template, amount));
+            }
             ShipOrderChange::Remove(id) => {
                 let Some(index) = find(id) else {
                     return false;
@@ -73,7 +72,7 @@ mod test {
     const NEW: ShipOrderId = ShipOrderId(4);
 
     const ADD: ShipOrderChange = ShipOrderChange::Add {
-        ship_config: MINER,
+        template: MINER.id,
         amount: NonZeroU32::MIN,
     };
 
@@ -89,7 +88,7 @@ mod test {
     fn apply(#[case] change: ShipOrderChange, #[case] expected: Option<Vec<ShipOrderId>>) {
         let mut next_ids = NextPersistentIds::default();
         let mut queue: Vec<_> = (0..4)
-            .map(|_| next_ids.ship_order(TRANSPORTER, NonZeroU32::MIN))
+            .map(|_| next_ids.ship_order(TRANSPORTER.id, NonZeroU32::MIN))
             .collect();
         queue.remove(0);
 
@@ -103,14 +102,14 @@ mod test {
         let mut queue = Vec::new();
         let amount = NonZeroU32::new(20).unwrap();
         let change = ShipOrderChange::Add {
-            ship_config: MINER,
+            template: MINER.id,
             amount,
         };
         change.apply(&mut queue, &mut NextPersistentIds::default());
         assert_eq!(
             vec![ShipOrder {
                 id: ShipOrderId(0),
-                ship_config: MINER,
+                template: MINER.id,
                 amount,
             }],
             queue

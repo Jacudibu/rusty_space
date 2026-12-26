@@ -23,10 +23,9 @@ use common::components::{
     Station,
 };
 use common::constants;
-use common::session_data::ShipConfigId;
+use common::session_data::ShipTemplateId;
 use common::session_data::ship_configs::{
-    MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
-    MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipConfigurationAddedEvent,
+    MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
 use common::states::{MouseCursorOverUiState, SimulationState};
 use common::types::entity_id_map::FactionIdMap;
@@ -55,16 +54,14 @@ use test_utils::test_app::TestApp;
 use universe_builder::station_builder::IndividualStationBuilder;
 
 mod context_menu;
+mod ship_templates;
 
 /// Every update takes 100 milliseconds in here.
 const FRAME_RATE: &str = "FPS: 10 (~100.0ms, 100ms max)";
 
-const ALL_SHIP_CONFIGS: [ShipConfigId; 4] = [
-    MOCK_TRANSPORT_SHIP_CONFIG_ID,
-    MOCK_MINING_SHIP_CONFIG_ID,
-    MOCK_HARVESTING_SHIP_CONFIG_ID,
-    MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
-];
+const HARVESTER: ShipTemplateId = MOCK_HARVESTING_SHIP_CONFIG_ID.id;
+const MINER: ShipTemplateId = MOCK_MINING_SHIP_CONFIG_ID.id;
+const TRANSPORTER: ShipTemplateId = MOCK_TRANSPORT_SHIP_CONFIG_ID.id;
 
 /// All text that's visible right now, and where it is.
 #[derive(Resource, Default)]
@@ -167,12 +164,6 @@ fn create_app_with(
                     .resource_mut::<FactionIdMap>()
                     .insert(faction_id, faction);
             }
-            app.add_message::<ShipConfigurationAddedEvent>();
-            for id in ALL_SHIP_CONFIGS {
-                app.world_mut()
-                    .write_message(ShipConfigurationAddedEvent { id });
-            }
-
             app.init_resource::<SentCommands>();
             app.add_systems(Last, remember_commands);
             app.init_resource::<VisibleText>();
@@ -726,7 +717,7 @@ fn build_orders_can_be_changed() {
 }
 
 /// There are enough materials for a single ship, unless it needs any silica.
-fn create_app_with_shipyards(orders: &[(ShipConfigId, u32)]) -> App {
+fn create_app_with_shipyards(orders: &[(ShipTemplateId, u32)]) -> App {
     let add_shipyard = |station: &mut IndividualStationBuilder| {
         station.with_shipyard(1, MOCK_SHIPYARD_MODULE_ID);
         for (ship, amount) in orders {
@@ -753,9 +744,9 @@ fn take_ship_order_changes(app: &mut App, station: Entity) -> Vec<ShipOrderChang
         .collect()
 }
 
-fn order_ships(ship_config: ShipConfigId, amount: u32) -> ShipOrderChange {
+fn order_ships(template: ShipTemplateId, amount: u32) -> ShipOrderChange {
     ShipOrderChange::Add {
-        ship_config,
+        template,
         amount: NonZeroU32::new(amount).unwrap(),
     }
 }
@@ -803,7 +794,7 @@ fn ships_can_be_ordered() {
     assert!(take_commands(&mut app).is_empty());
 
     click(&mut app, "Order");
-    let expected = vec![order_ships(MOCK_HARVESTING_SHIP_CONFIG_ID, 12)];
+    let expected = vec![order_ships(HARVESTER, 12)];
     assert_eq!(expected, take_ship_order_changes(&mut app, station));
     // Nobody wants to order another dozen by accident
     assert_text_below(&app, "Order Ships", &["1", "x", "Harvester", "Order"]);
@@ -811,11 +802,7 @@ fn ships_can_be_ordered() {
 
 #[test]
 fn the_queue_of_a_shipyard_can_be_changed() {
-    let orders = [
-        (MOCK_MINING_SHIP_CONFIG_ID, 20),
-        (MOCK_TRANSPORT_SHIP_CONFIG_ID, 1),
-    ];
-    let mut app = create_app_with_shipyards(&orders);
+    let mut app = create_app_with_shipyards(&[(MINER, 20), (TRANSPORTER, 1)]);
     let station = select(&mut app, "Our Station");
     let queue = &get::<Shipyard>(&app, station).queue;
     let ids: Vec<_> = queue.iter().map(|x| x.id).collect();
@@ -857,7 +844,7 @@ fn the_queue_of_a_shipyard_can_be_changed() {
 /// There's exactly enough for the ships inside the queue, and nothing left for anything else.
 #[test]
 fn materials_for_the_queue_are_not_available_anymore() {
-    let mut app = create_app_with_shipyards(&[(MOCK_TRANSPORT_SHIP_CONFIG_ID, 1)]);
+    let mut app = create_app_with_shipyards(&[(TRANSPORTER, 1)]);
     let station = select(&mut app, "Our Station");
     assert!(!is_visible(&app, "Missing Materials"));
     let expected = [
@@ -883,7 +870,7 @@ fn materials_for_the_queue_are_not_available_anymore() {
 /// Commands are only executed once the game continues. Until then, it should look like that has already happened.
 #[test]
 fn ships_can_be_ordered_during_a_break() {
-    let mut app = create_app_with_shipyards(&[(MOCK_TRANSPORT_SHIP_CONFIG_ID, 1)]);
+    let mut app = create_app_with_shipyards(&[(TRANSPORTER, 1)]);
     let station = select(&mut app, "Our Station");
     set_paused(&mut app, true);
     run_ticks(&mut app, 5);
@@ -918,9 +905,8 @@ fn ships_can_be_ordered_during_a_break() {
     for change in take_ship_order_changes(&mut app, station) {
         assert!(change.apply(&mut queue, &mut next_ids));
     }
-    let ships: Vec<_> = queue.iter().map(|x| x.ship_config).collect();
-    let expected = vec![MOCK_TRANSPORT_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID];
-    assert_eq!(expected, ships);
+    let ships: Vec<_> = queue.iter().map(|x| x.template).collect();
+    assert_eq!(vec![TRANSPORTER, MINER], ships);
 
     // Nothing executes these commands in here, so this is still the actual queue
     set_paused(&mut app, false);

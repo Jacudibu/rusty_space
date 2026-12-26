@@ -1,16 +1,13 @@
 use bevy::app::{App, Plugin, Startup};
 use bevy::platform::collections::HashMap;
-use bevy::prelude::{
-    Commands, Handle, Image, IntoScheduleConfigs, MessageReader, Res, ResMut, Resource, on_message,
-};
+use bevy::prelude::{Commands, Handle, Image, Res, Resource};
 use bevy_egui::egui::load::SizedTexture;
-use bevy_egui::{EguiContexts, EguiPrimaryContextPass, EguiTextureHandle};
+use bevy_egui::{EguiContexts, EguiTextureHandle};
 use common::components::SelectableEntity;
 use common::components::task_kind::TaskKind;
-use common::session_data::ship_configs::ShipConfigurationAddedEvent;
-use common::session_data::{ShipConfigId, ShipConfigurationManifest};
+use common::session_data::ShipConfigurationManifest;
 use economy::ExchangeWareData;
-use game_data::{AsteroidDataId, IRON_ASTEROID_ID, ItemId};
+use game_data::{AsteroidDataId, IRON_ASTEROID_ID, ItemId, ShipHullId};
 use graphics::SpriteHandles;
 
 const ICON_SIZE: [f32; 2] = [16.0, 16.0];
@@ -19,10 +16,7 @@ const ICON_SIZE: [f32; 2] = [16.0, 16.0];
 pub struct IconPlugin;
 impl Plugin for IconPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, load_icons).add_systems(
-            EguiPrimaryContextPass,
-            on_ship_configuration_added.run_if(on_message::<ShipConfigurationAddedEvent>),
-        );
+        app.add_systems(Startup, load_icons);
     }
 }
 
@@ -31,7 +25,7 @@ pub struct UiIcons {
     pub asteroids: HashMap<AsteroidDataId, SizedTexture>,
     pub gate: SizedTexture,
     pub planet: SizedTexture,
-    pub ships: HashMap<ShipConfigId, SizedTexture>,
+    pub ship_hulls: HashMap<ShipHullId, SizedTexture>,
     pub star: SizedTexture,
     pub station: SizedTexture,
 
@@ -51,12 +45,19 @@ pub struct UiIcons {
 }
 
 impl UiIcons {
-    pub fn get_selectable(&self, selectable: &SelectableEntity) -> SizedTexture {
+    pub fn get_selectable(
+        &self,
+        selectable: &SelectableEntity,
+        ship_configurations: &ShipConfigurationManifest,
+    ) -> SizedTexture {
         match selectable {
             SelectableEntity::Asteroid(id) => self.asteroids[id],
             SelectableEntity::Gate => self.gate,
             SelectableEntity::Celestial => self.planet,
-            SelectableEntity::Ship(id) => self.ships[id],
+            SelectableEntity::Ship(id) => {
+                let configuration = ship_configurations.get_by_id(id).unwrap();
+                self.ship_hulls[&configuration.design.hull]
+            }
             SelectableEntity::Star => self.star,
             SelectableEntity::Station => self.station,
         }
@@ -93,7 +94,11 @@ fn load_icons(mut contexts: EguiContexts, mut commands: Commands, sprites: Res<S
             .iter()
             .map(|(id, sprite)| (*id, icon(&sprite.default)))
             .collect(),
-        ships: HashMap::default(),
+        ship_hulls: sprites
+            .ship_hulls
+            .iter()
+            .map(|(id, sprite)| (*id, icon(&sprite.default)))
+            .collect(),
         gate: icon(&sprites.gate.default),
         planet: icon(&sprites.planet.default),
         star: icon(&sprites.star.default),
@@ -123,18 +128,4 @@ fn create_icon(contexts: &mut EguiContexts, image: &Handle<Image>) -> SizedTextu
         contexts.add_image(EguiTextureHandle::Weak(image.id())),
         ICON_SIZE,
     )
-}
-
-fn on_ship_configuration_added(
-    mut events: MessageReader<ShipConfigurationAddedEvent>,
-    ship_configs: Res<ShipConfigurationManifest>,
-    sprites: Res<SpriteHandles>,
-    mut context: EguiContexts,
-    mut images: ResMut<UiIcons>,
-) {
-    for event in events.read() {
-        let sprite = sprites.get(&SelectableEntity::Ship(event.id), &ship_configs);
-        let image = create_icon(&mut context, &sprite.default);
-        images.ships.insert(event.id, image);
-    }
 }

@@ -1,4 +1,4 @@
-use crate::session_data::ShipConfigId;
+use crate::session_data::ShipTemplateId;
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -26,7 +26,8 @@ impl ShipOrderId {
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
 pub struct ShipOrder {
     pub id: ShipOrderId,
-    pub ship_config: ShipConfigId,
+    /// Always refers to its latest version, so players are still able to improve the design of ships they have already ordered.
+    pub template: ShipTemplateId,
     /// How many ships are left. Doesn't include those that are already under construction.
     pub amount: NonZeroU32,
 }

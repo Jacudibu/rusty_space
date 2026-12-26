@@ -3,7 +3,8 @@ use std::fmt::{Display, Formatter};
 
 pub const INITIAL_VERSION: Version = Version { version: 1 };
 
-#[derive(Copy, Clone, PartialEq, Eq, Debug, Hash, Serialize, Deserialize)]
+/// Later ones are always greater than earlier ones.
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash, Serialize, Deserialize)]
 pub struct Version {
     version: u32,
 }

@@ -6,6 +6,9 @@ use serde::Deserialize;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ShipWeaponData {
+    /// What it's called inside the game.
+    pub name: String,
+
     pub energy_cost: u16,
     pub cpu_cost: u16,
 

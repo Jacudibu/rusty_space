@@ -9,15 +9,17 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Commands, Entity, Message, MessageReader, Query, Res, ResMut, Vec2, warn};
 use common::components::celestials::{Celestial, GasGiant};
 use common::components::task_queue::TaskQueue;
-use common::components::{Sector, SectorWithAsteroids};
+use common::components::{Sector, SectorWithAsteroids, Ship};
 use common::events::ShipWasBuiltEvent;
 use common::events::task_events::{AllTaskCancelledMessageWriters, AllTaskStartedMessageWriters};
+use common::session_data::ShipConfigurationManifest;
+use common::session_data::ship_configs::ShipConfigurationComputedStats;
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_wrappers::ShipEntity;
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::sector_position::SectorPosition;
-use common::types::ship_role::{CurrentShipRole, ShipRole};
+use common::types::ship_role::{CurrentShipRole, DefaultShipRole, ShipRole};
 use game_data::ItemId;
 use navigation::Distances;
 use std::collections::BTreeSet;
@@ -38,24 +40,73 @@ pub struct ChangeRoleCommand {
 #[derive(SystemParam)]
 pub struct AvailableRoles<'w, 's> {
     equipment: ShipEquipment<'w, 's>,
-    sectors_with_asteroids: Query<'w, 's, &'static SectorWithAsteroids>,
-    gas_giants: Query<'w, 's, &'static GasGiant>,
+    resources: AvailableResources<'w, 's>,
 }
 
 impl AvailableRoles<'_, '_> {
     /// Everything this ship is equipped for, as long as its ore or gas can be found somewhere in this universe.
     pub fn of(&self, ship: ShipEntity) -> Vec<ShipRole> {
+        self.resources.find_roles(
+            self.equipment.can_construct(ship),
+            self.equipment.can_mine_asteroids(ship),
+            self.equipment.can_harvest_gas(ship),
+        )
+    }
+}
+
+/// Knows which roles make sense for ships that don't exist yet.
+#[derive(SystemParam)]
+pub struct AvailableDefaultRoles<'w, 's> {
+    resources: AvailableResources<'w, 's>,
+}
+
+impl AvailableDefaultRoles<'_, '_> {
+    /// Same as [AvailableRoles::of]. There's always at least one, and the first one is what the ship is good at.
+    pub fn of(&self, stats: &ShipConfigurationComputedStats) -> Vec<DefaultShipRole> {
+        let can_mine_asteroids = stats.asteroid_mining_amount.is_some();
+        let can_harvest_gas = stats.gas_harvesting_amount.is_some();
+
+        let mut roles = Vec::new();
+        if can_mine_asteroids {
+            roles.push(DefaultShipRole::MineClosestOre);
+        }
+        if can_harvest_gas {
+            roles.push(DefaultShipRole::HarvestClosestGas);
+        }
+        let can_construct = stats.build_power.is_some();
+        let fixed_roles =
+            self.resources
+                .find_roles(can_construct, can_mine_asteroids, can_harvest_gas);
+        roles.extend(fixed_roles.into_iter().map(DefaultShipRole::from));
+        roles
+    }
+}
+
+/// Everything that can be found somewhere in this universe.
+#[derive(SystemParam)]
+struct AvailableResources<'w, 's> {
+    sectors_with_asteroids: Query<'w, 's, &'static SectorWithAsteroids>,
+    gas_giants: Query<'w, 's, &'static GasGiant>,
+}
+
+impl AvailableResources<'_, '_> {
+    fn find_roles(
+        &self,
+        can_construct: bool,
+        can_mine_asteroids: bool,
+        can_harvest_gas: bool,
+    ) -> Vec<ShipRole> {
         let mut roles = Vec::new();
 
-        if self.equipment.can_construct(ship) {
+        if can_construct {
             roles.push(ShipRole::Construct);
         }
-        if self.equipment.can_mine_asteroids(ship) {
+        if can_mine_asteroids {
             let sectors = self.sectors_with_asteroids.iter();
             let ores: BTreeSet<_> = sectors.flat_map(|x| x.asteroid_types()).collect();
             roles.extend(ores.iter().map(|x| ShipRole::MineAsteroids { ore: **x }));
         }
-        if self.equipment.can_harvest_gas(ship) {
+        if can_harvest_gas {
             let gases: BTreeSet<_> = self.gas_giants.iter().flat_map(|x| &x.resources).collect();
             roles.extend(gases.iter().map(|x| ShipRole::HarvestGas { gas: **x }));
         }
@@ -140,11 +191,14 @@ fn stop_following(
 }
 
 /// Shipyards don't know what their ships are good for, so this is where new ships find their purpose.
-/// Miners and harvesters take whatever is the closest to them.
+/// Whoever designed them has already decided what that's supposed to be.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn choose_roles_of_new_ships(
     mut commands: Commands,
     mut events: MessageReader<ShipWasBuiltEvent>,
-    equipment: ShipEquipment,
+    ships: Query<&Ship>,
+    ship_configurations: Res<ShipConfigurationManifest>,
+    available_roles: AvailableRoles,
     sectors_with_asteroids: Query<(Entity, &Sector, &SectorWithAsteroids)>,
     gas_giants: Query<(Entity, &Celestial, &GasGiant)>,
     mut distances: Distances,
@@ -154,20 +208,26 @@ pub(crate) fn choose_roles_of_new_ships(
             continue;
         };
 
-        let role = if equipment.can_construct(*ship) {
-            Some(ShipRole::Construct)
-        } else if equipment.can_mine_asteroids(*ship) {
-            find_closest_ore(position, &sectors_with_asteroids, &mut distances)
-                .map(|ore| ShipRole::MineAsteroids { ore })
-        } else if equipment.can_harvest_gas(*ship) {
-            find_closest_gas(position, &gas_giants, &mut distances)
-                .map(|gas| ShipRole::HarvestGas { gas })
-        } else {
-            Some(ShipRole::Trade)
-        };
+        let configuration = ships
+            .get((*ship).into())
+            .ok()
+            .and_then(|x| ship_configurations.get_by_id(&x.config_id()));
+        let role = configuration.and_then(|x| match x.design.role {
+            DefaultShipRole::MineClosestOre => {
+                find_closest_ore(position, &sectors_with_asteroids, &mut distances)
+                    .map(|ore| ShipRole::MineAsteroids { ore })
+            }
+            DefaultShipRole::HarvestClosestGas => {
+                find_closest_gas(position, &gas_giants, &mut distances)
+                    .map(|gas| ShipRole::HarvestGas { gas })
+            }
+            DefaultShipRole::Fixed(role) => Some(role),
+        });
 
         // If there's nothing to do for them, it's up to their owner.
-        let role = role.unwrap_or(ShipRole::HoldPosition);
+        let role = role
+            .filter(|x| available_roles.of(*ship).contains(x))
+            .unwrap_or(ShipRole::HoldPosition);
         BehaviorBuilder::from(role)
             .build_and_replace_component(commands.entity((*ship).into()), SimulationTimestamp::MIN);
     }

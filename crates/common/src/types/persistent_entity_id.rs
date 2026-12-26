@@ -1,6 +1,6 @@
 use crate::components::celestials::Celestial;
 use crate::components::{Asteroid, ConstructionSite, Faction, Gate, Player, Ship, Station};
-use crate::session_data::ShipConfigId;
+use crate::session_data::ShipTemplateId;
 use crate::types::queued_module::{NEXT_QUEUED_MODULE_ID, QueuedModule, QueuedModuleId};
 use crate::types::ship_order::{NEXT_SHIP_ORDER_ID, ShipOrder, ShipOrderId};
 use crate::types::task_id::TaskId;
@@ -121,6 +121,7 @@ macro_rules! impl_next_persistent_ids {
             $($field: u32,)*
             queued_module: u64,
             ship_order: u64,
+            ship_template: u64,
             task: u64,
         }
 
@@ -131,6 +132,8 @@ macro_rules! impl_next_persistent_ids {
                     $($field: $name.load(Ordering::Relaxed),)*
                     queued_module: NEXT_QUEUED_MODULE_ID.load(Ordering::Relaxed),
                     ship_order: NEXT_SHIP_ORDER_ID.load(Ordering::Relaxed),
+                    // Nobody has designed anything yet
+                    ship_template: 0,
                     // Ships only receive tasks once the simulation is running
                     task: 0,
                 }
@@ -155,10 +158,18 @@ macro_rules! impl_next_persistent_ids {
 
             /// Creates an order that can be added to the queue of a shipyard.
             #[must_use]
-            pub fn ship_order(&mut self, ship_config: ShipConfigId, amount: NonZeroU32) -> ShipOrder {
+            pub fn ship_order(&mut self, template: ShipTemplateId, amount: NonZeroU32) -> ShipOrder {
                 let id = ShipOrderId(self.ship_order);
                 self.ship_order += 1;
-                ShipOrder { id, ship_config, amount }
+                ShipOrder { id, template, amount }
+            }
+
+            /// Players may use the same name twice, so this doesn't have anything to do with the name of the ship.
+            #[must_use]
+            pub fn ship_template(&mut self) -> ShipTemplateId {
+                let id = ShipTemplateId::from_name(&format!("ship_template_{}", self.ship_template));
+                self.ship_template += 1;
+                id
             }
 
             #[must_use]

@@ -5,15 +5,16 @@ use bevy_egui::egui::Align2;
 use bevy_egui::{EguiContexts, egui};
 use common::components::SelectableEntity;
 use common::constants::BevyResult;
-use common::session_data::ShipConfigId;
-use game_data::{AsteroidDataId, AsteroidManifest};
+use common::session_data::ShipConfigurationManifest;
+use game_data::{AsteroidDataId, AsteroidManifest, ShipHullId};
 use player_input::EntityIsSelected;
 
 struct SelectableCount {
     pub asteroids: HashMap<AsteroidDataId, u32>,
     pub gates: u32,
     pub stations: u32,
-    pub ships: HashMap<ShipConfigId, u32>,
+    /// Ships that look the same are counted together, even if somebody has changed their design in the meantime.
+    pub ships: HashMap<ShipHullId, u32>,
     pub planets: u32,
     pub stars: u32,
 }
@@ -24,7 +25,7 @@ impl SelectableCount {
         Self {
             asteroids: asteroid_manifest.iter().map(|(id, _)| (*id, 0)).collect(),
             gates: 0,
-            ships: icons.ships.keys().map(|id| (*id, 0)).collect(),
+            ships: icons.ship_hulls.keys().map(|id| (*id, 0)).collect(),
             stations: 0,
             planets: 0,
             stars: 0,
@@ -40,12 +41,19 @@ impl SelectableCount {
             + self.planets
     }
 
-    pub fn add(mut self, selectable_entity: &SelectableEntity) -> Self {
+    pub fn add(
+        mut self,
+        selectable_entity: &SelectableEntity,
+        ship_configurations: &ShipConfigurationManifest,
+    ) -> Self {
         match selectable_entity {
             SelectableEntity::Asteroid(id) => *self.asteroids.get_mut(id).unwrap() += 1,
             SelectableEntity::Gate => self.gates += 1,
             SelectableEntity::Celestial => self.planets += 1,
-            SelectableEntity::Ship(id) => *self.ships.get_mut(id).unwrap() += 1,
+            SelectableEntity::Ship(id) => {
+                let hull = ship_configurations.get_by_id(id).unwrap().design.hull;
+                *self.ships.get_mut(&hull).unwrap() += 1;
+            }
             SelectableEntity::Star => self.stars += 1,
             SelectableEntity::Station => self.stations += 1,
         }
@@ -59,10 +67,11 @@ pub fn draw_selection_counts(
     images: Res<UiIcons>,
     selected: Query<&SelectableEntity, With<EntityIsSelected>>,
     asteroid_manifest: Res<AsteroidManifest>,
+    ship_configurations: Res<ShipConfigurationManifest>,
 ) -> BevyResult {
     let counts = selected.iter().fold(
         SelectableCount::new(&asteroid_manifest, &images),
-        |acc, x| acc.add(x),
+        |acc, x| acc.add(x, &ship_configurations),
     );
 
     if counts.total() == 0 {
@@ -97,7 +106,7 @@ pub fn draw_selection_counts(
                         continue;
                     }
 
-                    ui.image(images.ships[id]);
+                    ui.image(images.ship_hulls[id]);
                     ui.label(format!("x {}", count));
                 }
                 for (id, count) in &counts.asteroids {

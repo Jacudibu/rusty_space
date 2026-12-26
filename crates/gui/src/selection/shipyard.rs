@@ -1,10 +1,11 @@
 use crate::build_order::WARNING_COLOR;
 use crate::selection::details::DetailsContext;
+use crate::ship_templates::ShipTemplateWindow;
 use bevy_egui::egui::{Button, ComboBox, DragValue, Grid, Id, Ui};
 use common::commands::ShipOrderChange;
 use common::components::shipyard::Shipyard;
-use common::session_data::ShipConfigId;
-use common::types::persistent_entity_id::PersistentStationId;
+use common::session_data::{ShipConfiguration, ShipTemplateId};
+use common::types::persistent_entity_id::{PersistentFactionId, PersistentStationId};
 use common::types::ship_order::ShipOrder;
 use economy::Inventory;
 use game_data::ItemId;
@@ -18,14 +19,14 @@ const MAX_AMOUNT: u32 = 999;
 /// What the player is about to order.
 #[derive(Copy, Clone)]
 struct PlannedOrder {
-    ship_config: Option<ShipConfigId>,
+    template: Option<ShipTemplateId>,
     amount: u32,
 }
 
 impl Default for PlannedOrder {
     fn default() -> Self {
         Self {
-            ship_config: None,
+            template: None,
             amount: 1,
         }
     }
@@ -89,6 +90,7 @@ pub fn draw_shipyard(
     inventory: &Inventory,
     our_station: Option<PersistentStationId>,
     player_commands: &mut PlayerCommandWriter,
+    template_window: &mut ShipTemplateWindow,
 ) {
     ui.heading("Ship Construction");
     draw_ships_in_progress(ui, context, shipyard);
@@ -102,20 +104,24 @@ pub fn draw_shipyard(
     let queue = sent_changes.apply_to(context, station, shipyard);
     let changed_order = draw_queue(ui, context, &queue, true);
 
-    let configurations = &context.session_data.ship_configurations;
-    let required =
-        configurations.required_materials(queue.iter().map(|x| (x.ship_config, x.amount)));
+    let templates = context.ship_templates.get();
+    let required = templates.required_materials(queue.iter().map(|x| (x.template, x.amount)));
     draw_missing_materials(ui, context, &required, inventory);
 
-    let new_order = draw_new_order(ui, context, station, &required, inventory);
+    let faction = player_commands.faction();
+    let new_order = draw_new_order(ui, context, faction, station, &required, inventory);
     if let Some(change) = changed_order.or(new_order) {
         player_commands.send(PlayerCommand::ChangeShipOrders { station, change });
         sent_changes.add(ui, station, change);
+    }
+    if ui.button("Design Ships (T)").clicked() {
+        template_window.is_open = true;
     }
 }
 
 fn draw_ships_in_progress(ui: &mut Ui, context: &DetailsContext, shipyard: &Shipyard) {
     let now = context.simulation_time.now();
+    let templates = context.ship_templates.get();
     for (id, module) in &shipyard.modules {
         let definition = context.game_data.shipyard_modules.get(id).unwrap();
         ui.label(format!("{}x {}", module.amount, definition.name));
@@ -123,7 +129,7 @@ fn draw_ships_in_progress(ui: &mut Ui, context: &DetailsContext, shipyard: &Ship
         for order in &module.active {
             ui.label(format!(
                 "  - {} | {}",
-                name_of_ship(context, order.ship_config),
+                name_of(templates.get_by_id(&order.ship_config)),
                 now.remaining_time(order.finished_at).as_secs() + 1
             ));
         }
@@ -145,6 +151,7 @@ fn draw_queue(
     }
 
     let mut result = None;
+    let templates = context.ship_templates.get();
     ui.strong("Queue");
     for (index, order) in queue.iter().enumerate() {
         // The next order takes its place once there's nothing left of it, even if the mouse button is still held down
@@ -159,7 +166,7 @@ fn draw_queue(
                         result = Some(ShipOrderChange::Remove(order.id));
                     }
                 }
-                let name = name_of_ship(context, order.ship_config);
+                let name = name_of(templates.get_latest(&order.template));
                 ui.label(format!("{} x {name}", order.amount));
             });
         });
@@ -196,13 +203,13 @@ fn draw_missing_materials(
 fn draw_new_order(
     ui: &mut Ui,
     context: &DetailsContext,
+    faction: PersistentFactionId,
     station: PersistentStationId,
     required_for_queue: &BTreeMap<ItemId, u32>,
     inventory: &Inventory,
 ) -> Option<ShipOrderChange> {
-    let configurations = &context.session_data.ship_configurations;
-    let mut options: Vec<_> = configurations.iter_latest().collect();
-    options.sort_by(|a, b| a.name.cmp(&b.name));
+    let templates = context.ship_templates.get();
+    let options = templates.available_to(faction);
 
     let id = Id::new(("planned_ship_order", station));
     let mut planned = ui
@@ -210,19 +217,19 @@ fn draw_new_order(
         .unwrap_or_default();
     let mut selected = options
         .iter()
-        .map(|x| x.id)
-        .find(|x| planned.ship_config == Some(*x))
-        .or(options.first().map(|x| x.id))?;
+        .map(|(id, _)| *id)
+        .find(|x| planned.template == Some(*x))
+        .or(options.first().map(|(id, _)| *id))?;
 
     ui.strong("Order Ships");
     let is_ordered = ui.horizontal(|ui| {
         ui.add(DragValue::new(&mut planned.amount).range(1..=MAX_AMOUNT));
         ui.label("x");
-        ComboBox::from_id_salt("ship_config")
-            .selected_text(name_of_ship(context, selected))
+        ComboBox::from_id_salt("ship_template")
+            .selected_text(name_of(templates.get_latest(&selected)))
             .show_ui(ui, |ui| {
-                for option in options {
-                    ui.selectable_value(&mut selected, option.id, &option.name);
+                for (id, option) in options {
+                    ui.selectable_value(&mut selected, id, &option.latest().design.name);
                 }
             });
         ui.button("Order").clicked()
@@ -230,16 +237,16 @@ fn draw_new_order(
     let is_ordered = is_ordered.inner;
 
     let amount = NonZeroU32::new(planned.amount)?;
-    let required = configurations.required_materials([(selected, amount)]);
+    let required = templates.required_materials([(selected, amount)]);
     draw_required_materials(ui, context, &required, required_for_queue, inventory);
 
-    planned.ship_config = Some(selected);
+    planned.template = Some(selected);
     if is_ordered {
         planned.amount = PlannedOrder::default().amount;
     }
     ui.data_mut(|x| x.insert_temp(id, planned));
     is_ordered.then_some(ShipOrderChange::Add {
-        ship_config: selected,
+        template: selected,
         amount,
     })
 }
@@ -290,9 +297,6 @@ fn sort_by_name<'a>(
     result
 }
 
-fn name_of_ship<'a>(context: &'a DetailsContext, id: ShipConfigId) -> &'a str {
-    let configurations = &context.session_data.ship_configurations;
-    configurations
-        .get_by_id(&id)
-        .map_or("[Unknown]", |x| x.name.as_str())
+fn name_of(ship: Option<&ShipConfiguration>) -> &str {
+    ship.map_or("[Unknown]", |x| x.design.name.as_str())
 }

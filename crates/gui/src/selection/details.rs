@@ -1,9 +1,11 @@
 use crate::icons::UiIcons;
 use crate::scroll_area::create_scroll_area;
 use crate::selection::{role, shipyard, station, tasks};
+use crate::ship_stats::draw_ship_stats;
+use crate::ship_templates::{ShipTemplateWindow, ShipTemplates};
 use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Entity, Name, Query, Res, With};
+use bevy::prelude::{Entity, Name, Query, Res, ResMut, With};
 use bevy_egui::egui::{Align2, Ui};
 use bevy_egui::{EguiContexts, egui};
 use common::components::interaction_queue::InteractionQueue;
@@ -17,7 +19,7 @@ use common::components::{
     StationExtensions,
 };
 use common::constants::BevyResult;
-use common::session_data::{SessionData, ShipConfiguration};
+use common::session_data::ShipConfiguration;
 use common::simulation_time::SimulationTime;
 use common::stock_planner::StockPlanner;
 use common::types::persistent_entity_id::{
@@ -58,7 +60,7 @@ pub struct SelectableComponents {
 #[derive(SystemParam)]
 pub struct DetailsContext<'w, 's> {
     pub game_data: GameData<'w>,
-    pub session_data: SessionData<'w>,
+    pub ship_templates: ShipTemplates<'w>,
     pub simulation_time: Res<'w, SimulationTime>,
     pub next_ids: Res<'w, NextPersistentIds>,
     pub icons: Res<'w, UiIcons>,
@@ -92,6 +94,7 @@ pub fn draw_selection_details(
     context: DetailsContext,
     selected: Query<SelectableComponents, With<EntityIsSelected>>,
     mut player_commands: PlayerCommandWriter,
+    mut ship_template_window: ResMut<ShipTemplateWindow>,
 ) -> BevyResult {
     if selected.is_empty() {
         return Ok(());
@@ -106,13 +109,19 @@ pub fn draw_selection_details(
     if let Ok(item) = selected.single() {
         window.show(egui.ctx_mut()?, |ui| {
             create_scroll_area(ui).show(ui, |ui| {
-                draw_details(ui, &context, &item, &mut player_commands);
+                draw_details(
+                    ui,
+                    &context,
+                    &item,
+                    &mut player_commands,
+                    &mut ship_template_window,
+                );
             });
         });
     } else {
         window.vscroll(true).show(egui.ctx_mut()?, |ui| {
             for item in &selected {
-                draw_summary_row(ui, &context.icons, &item);
+                draw_summary_row(ui, &context, &item);
             }
         });
     }
@@ -125,12 +134,13 @@ fn draw_details(
     context: &DetailsContext,
     item: &SelectableComponentsItem,
     player_commands: &mut PlayerCommandWriter,
+    ship_template_window: &mut ShipTemplateWindow,
 ) {
     let is_ours = item.owner.is_some_and(|x| player_commands.owns(x));
     let our_ship = item.ship.filter(|_| is_ours).map(|x| x.id());
     let our_station = item.station.filter(|_| is_ours).map(|x| x.id);
 
-    draw_summary_row(ui, &context.icons, item);
+    draw_summary_row(ui, context, item);
     draw_sector(ui, context, item);
     if item.ship.is_some() {
         role::draw_role(ui, context, item, our_ship, player_commands);
@@ -166,11 +176,12 @@ fn draw_details(
             inventory,
             our_station,
             player_commands,
+            ship_template_window,
         );
     }
     if let Some(ship) = item.ship {
-        let configurations = &context.session_data.ship_configurations;
-        draw_ship_config_stats(ui, configurations.get_by_id(&ship.config_id()).unwrap());
+        let templates = context.ship_templates.get();
+        draw_stats(ui, templates.get_by_id(&ship.config_id()).unwrap());
     }
     if let Some(station) = item.station {
         station::draw_construction_site(ui, context, station);
@@ -246,9 +257,10 @@ fn draw_asteroid(ui: &mut Ui, context: &DetailsContext, asteroid: &Asteroid) {
     ui.label(format!("Amount: {}", asteroid.ore_remaining));
 }
 
-fn draw_summary_row(ui: &mut Ui, icons: &UiIcons, item: &SelectableComponentsItem) {
+fn draw_summary_row(ui: &mut Ui, context: &DetailsContext, item: &SelectableComponentsItem) {
+    let icons = &context.icons;
     ui.horizontal(|ui| {
-        ui.image(icons.get_selectable(item.selectable));
+        ui.image(icons.get_selectable(item.selectable, context.ship_templates.get()));
         ui.label(format!("{} ({})", item.name, item.entity));
 
         if let Some(task_queue) = item.task_queue
@@ -272,30 +284,13 @@ fn draw_summary_row(ui: &mut Ui, icons: &UiIcons, item: &SelectableComponentsIte
     });
 }
 
-fn draw_ship_config_stats(ui: &mut Ui, config: &ShipConfiguration) {
+fn draw_stats(ui: &mut Ui, configuration: &ShipConfiguration) {
     ui.heading("Stats");
     ui.label(format!(
-        "Ship Config: {} (v{})",
-        config.name, config.id.version
+        "Template: {} (v{})",
+        configuration.design.name, configuration.id.version
     ));
-    ui.label(format!(
-        "Inventory Size: {}",
-        config.computed_stats.inventory_size
-    ));
-    ui.label(format!(
-        "Engine: Fw{}|Acc{}|Rot{}|RotAcc{}",
-        config.computed_stats.engine.max_speed,
-        config.computed_stats.engine.acceleration,
-        config.computed_stats.engine.max_angular_speed,
-        config.computed_stats.engine.angular_acceleration,
-    ));
-
-    if let Some(ore_miner) = config.computed_stats.asteroid_mining_amount {
-        ui.label(format!("Ore Mining Strength: {}", ore_miner));
-    }
-    if let Some(gas_harvester) = config.computed_stats.gas_harvesting_amount {
-        ui.label(format!("Gas Harvesting Strength: {}", gas_harvester));
-    }
+    draw_ship_stats(ui, &configuration.computed_stats);
 }
 
 fn draw_self_destruct_button(

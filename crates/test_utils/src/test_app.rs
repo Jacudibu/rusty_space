@@ -4,7 +4,7 @@ use bevy::state::app::StatesPlugin;
 use bevy::time::{TimePlugin, TimeUpdateStrategy};
 use common::CommonPlugin;
 use common::constants;
-use common::session_data::{SessionData, ShipConfigId};
+use common::session_data::{ShipConfigId, ShipConfigurationManifest};
 use common::states::ApplicationState;
 use common::types::entity_id_map::{FactionIdMap, PlayerIdMap};
 use common::types::local_hex_position::LocalHexPosition;
@@ -111,7 +111,9 @@ impl TestApp {
         self.app.add_plugins(CommonPlugin);
 
         GameData::load(Path::new(GAME_DATA_DIRECTORY), self.app.world_mut()).unwrap();
-        SessionData::initialize_mock_data(self.app.world_mut());
+        let world = self.app.world();
+        let templates = ShipConfigurationManifest::mock_data(world.resource(), world.resource());
+        self.app.insert_resource(templates);
 
         self.app.insert_resource(FactionIdMap::default());
         self.app.insert_resource(PlayerIdMap::default());

@@ -1,5 +1,5 @@
 use bevy::prelude::{Deref, DerefMut};
-use common::session_data::ShipConfigId;
+use common::session_data::ShipTemplateId;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
     PersistentConstructionSiteId, PersistentFactionId, PersistentStationId,
@@ -157,10 +157,10 @@ impl IndividualStationBuilder {
     ///
     /// # Panics
     /// If the amount is 0.
-    pub fn with_ship_order(&mut self, ship_config: ShipConfigId, amount: u32) -> &mut Self {
+    pub fn with_ship_order(&mut self, template: ShipTemplateId, amount: u32) -> &mut Self {
         self.shipyard().queue.push(ShipOrder {
             id: ShipOrderId::next(),
-            ship_config,
+            template,
             amount: NonZeroU32::new(amount).expect("Nobody would order 0 ships"),
         });
         self

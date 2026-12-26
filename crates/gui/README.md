@@ -3,6 +3,8 @@ All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 
 - `selection`: Everything that's selected. `counts` is the bar at the bottom. `details` is the window on the left, and uses `role`, `shipyard`, `station` and `tasks` for its larger sections.
 - `context_menu`: Everything the selected ships are able to do with whatever the player has right-clicked on. `orders` knows what makes sense for each kind of target, and `exchange` lists the goods that could be loaded or unloaded. `player_input` takes care of opening and closing it.
+- `ship_templates`: Players design their ships in here. `list` shows everything they are able to order, and `editor` changes one of these templates. `preview` knows what they are going to look like after the next tick.
+- `ship_stats`: What a ship is capable of. Used by `selection` and `ship_templates`.
 - `station_planner`: Chooses the modules of new stations. `player_input` takes care of placing them.
 - `build_order`: The list of modules, and what they are good for. Used by the station planner, and to expand existing stations.
 - `sector_info`: The position of the mouse.
@@ -13,5 +15,7 @@ All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 - `input`: Tells everyone else when the mouse is above a window, and ignores shortcuts while the player is typing.
 
 Windows only read the state of the simulation. Buttons send a command through `player_commands`, which checks whether the player is allowed to do that. `PossibleOrders` tells in advance what ships are going to do, so there's no need to repeat any rules in here.
+
+Commands have to wait while the game is paused, but nobody would expect that from a queue or a list. So until the next tick, `shipyard` and `ship_templates` show what they are going to look like. The rules for that are the same ones as in the simulation (`ShipOrderChange::apply` and `ShipTemplateChange::apply` in `common`).
 
 The tests read the text inside of the windows and click on buttons, all of which works without a screen.
