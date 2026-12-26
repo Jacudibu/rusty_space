@@ -3,17 +3,21 @@ Sectors are neutral by default. But that's boring! So how do we claim them and w
 # Generators
 🛠️ **Planned** ([#31](https://github.com/Jacudibu/rusty_space/issues/31))
 
-- Factions need to claim a sector in order to build in it, and nobody else is able to run stations in there.
-- Claiming a sector requires a generator, and that one needs goods all the time (see [running costs](running_costs.md)).
-- Without these goods, all stations in the sector shut down. If that takes too long, the sector becomes neutral again, and anybody can claim it.
-- The first sector of a faction is free, so nobody ever loses everything.
+Every sector has a generator. Nobody has to build them: They're remnants of an ancient civilization that nobody understands, and they stay dormant until somebody supplies them with energy cells.
 
-That's also how to take a sector away from somebody else: Just keep blowing up its supplies for long enough. With a large fleet, even a small fish is able to do that.
+- **Claiming:** Whoever powers a dormant generator owns the sector. Factions have to do that before they can build in there, and nobody else is able to run stations in it.
+- **Running costs:** Generators need energy cells all the time, and even more of them for every module that's built in their sector (see [running costs](running_costs.md#sectors)).
+- **Supplies:** Every generator has its own storage, which lasts for about ten minutes when it's full. For now, it gets refilled through regular buy orders, just like the storage of a station, so traders take care of it on their own. Players can also send ships there by hand, and that's how they claim a new sector.
+- **Losing a sector:** As soon as the storage is empty, the sector becomes neutral, so it's clearly visible why all of its stations stop working. Nothing gets produced or built in there anymore. Ships are still able to dock, undock, and exchange goods with these stations, so their owner has some time to evacuate everything.
+- **Taking over:** Whoever powers the generator next also gets all the stations in its sector. That could be somebody else, but their previous owner is also able to win them back.
+- **First sector:** It's free, so nobody ever loses everything.
+
+To take a sector away from somebody else, just keep blowing up its supplies for long enough. With a large fleet, even a small fish is able to do that.
 
 💡 **Ideas**
-- The more there is in a sector, the more its generator needs. That's yet another reason to expand, and explains the "weird space magic effects" in our [notes](../notes.md#station-balancing).
-- Generators run on energy cells.
-- Stations blow up some time after their generator has lost its power. If somebody else powers a new one before that happens, they get to keep the stations. That turns every siege into a race.
+- Not all generators are the same. Some of them need more than others, have to be repaired first, or want something a lot stranger than energy cells. That's something for later, a single kind is enough for a start.
+- Once there's combat, stations could blow up if nobody powers their generator for too long. That turns every siege into a race.
+- Factions can build things around their generators, such as storage for a longer siege, or something that makes them need less.
 - In a universe that's already developed, a couple of sectors stay neutral, so that newcomers have a place to settle down.
 
 # Other Effects
@@ -46,12 +50,17 @@ Reward: Depending on the built station, the sector will have different buffs. Mi
 
 
 # Claiming Sectors should not be free.
-🛠️ **Planned:** I like the idea that laying claims to a sector comes with a reoccurring cost, as that keeps the economy busy.
+🛠️ **Planned:** I like the idea that laying claims to a sector comes with a reoccurring cost, as that keeps the economy busy. It increases with every module that's built in there, to give people yet another reason to expand.
 
-💡 **Idea:** Optionally paying more for a greater reward is a very juicy idea as well. Could also somewhat exponentially increase the cost based on the size of the stations owned in that system to give people yet another reason to expand.
+💡 **Idea:** Optionally paying more for a greater reward is a very juicy idea as well. Could also somewhat exponentially increase the cost, instead of adding the same amount for every module.
 
 ## Potential Rewards
 💡 **Idea**
 - 🛠️ **Planned:** Other factions cannot claim a sector while it is already claimed. It must first be forced into a neutral state.
 - Increase the amount of ore found in asteroids
 - Buff friendly ships
+
+# Open Questions
+- How free is the first sector? If its generator never needs anything, no matter how much gets built in there, there's hardly any reason to expand.
+- How are [energy cells](items_and_progression.md#t1-pure-scrap) made?
+- Is anybody able to loot the stations in a neutral sector? For now, goods can only be exchanged with stations of the same faction.

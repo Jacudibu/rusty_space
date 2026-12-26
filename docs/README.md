@@ -43,9 +43,9 @@ So far, every game starts in the same small test universe. We still need [random
 - Saving and loading
 
 ## What's next?
-🛠️ **Planned**, but the order isn't decided yet:
+🛠️ **Planned.** Claiming sectors comes first, the order of everything else isn't decided yet:
 
-- [Claiming sectors](design/sector_claiming.md#generators) with generators that need goods all the time
+- [Claiming sectors](design/sector_claiming.md#generators) with ancient generators that need energy cells all the time
 - [Gates](design/map.md#gates) that need to be opened first, and can't be closed again
 - A proper [start](#start) instead of the test universe
 - [Co-op](technical/networking.md)
@@ -56,7 +56,7 @@ So far, every game starts in the same small test universe. We still need [random
 ## Open Questions
 Please ask before implementing something that depends on one of these. Most pages have a couple more of them.
 
-- What gets built first?
+- What gets built after claiming sectors?
 - What does a trading partner pay with if there's no [money](design/currency_favor.md)?
 - What can be [automated](design/factions.md#automation), and what's always up to the player?
 - Who is this game for? The page about our [target audience](design/target_audience.md) is still empty.

@@ -14,7 +14,9 @@ These can be harvested from Asteroids, Gas Giants, and Planets with varying diff
 ### T1: Pure Scrap
 *Serving as an introductory tier, the recipes here are very uncomplicated, and the required ingredients are available in abundance across the universe.*
 
-✅ **Implemented:** Refined metals, silicon wafers, and ships made out of both. There aren't any energy cells yet.
+✅ **Implemented:** Refined metals, silicon wafers, and ships made out of both.
+
+🛠️ **Planned:** Energy cells, because [generators](sector_claiming.md#generators) need them. It isn't decided yet how they are made, so the two recipes for them below are just ideas.
 
 **T1 Ships** are cheap, and they perform like one would expect: A hunk of scrap, merely held together by some duct-tape. The fact that they are somewhat capable of space travel is a miracle. Don't expect them to last long in any kind of fight.
 

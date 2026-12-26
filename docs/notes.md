@@ -23,14 +23,14 @@ Stations there. While practical (and also rather logical), this approach complet
 In order to remedy this and make sector ownership matter more, building bigger stations or multiple stations in the same
 sector should come at a cost.
 
-Some ideas:
+🛠️ **Planned:** Stations themselves don't become more expensive. Instead, the [generator](design/sector_claiming.md#generators)
+of a sector needs more energy cells for every module that's built in there. Could explain that away with weird space magic
+effects, which get harder to withstand the more there already is in the vicinity or so.
+
+Some other ideas:
 
 - Systems with lots and big stations attract space bugs, which want to eat that juicy metal (Similar to Kha'ak in X4,
   but instead of just randomly appearing in mining areas, they get drawn to the stations here)
-- Station module costs increase for each module already added to the station
-- Stations themselves become more expensive the more there already are in the system. Could explain that away with
-  requiring some hard-to-craft devices to withstand weird space magic effects which gets harder the more there already
-  are in the vicinity or so.
 - ✅ **Implemented:** There's a minimum distance between stations, probably twice its size or so.
 - Building Stations in systems with Solar Systems require expensive radiation shielding and cannot be placed within vicinity to the orbit paths of planets... and only at a distance to the sun which would avoid component malfunction.
 - Building Stations in systems with Asteroids require expensive protective plating.
