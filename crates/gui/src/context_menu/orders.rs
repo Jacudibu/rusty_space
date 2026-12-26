@@ -6,12 +6,12 @@ use bevy_egui::egui::Ui;
 use bevy_egui::egui::load::SizedTexture;
 use common::components::celestials::{Celestial, GasGiant};
 use common::components::{
-    Asteroid, ConstructionSite, Gate, LocalPlayerFaction, Owner, Sector, SelectableEntity, Ship,
-    Station,
+    Asteroid, ConstructionSite, Gate, Generator, InSector, LocalPlayerFaction, Owner, Sector,
+    SelectableEntity, Ship, Station,
 };
 use common::session_data::ShipConfigurationManifest;
 use common::types::entity_id_map::SectorIdMap;
-use common::types::entity_wrappers::{SectorEntity, StationEntity};
+use common::types::entity_wrappers::{GeneratorEntity, SectorEntity, StationEntity};
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentEntityId};
 use common::types::sector_position::SectorPosition;
 use game_data::ItemManifest;
@@ -47,6 +47,7 @@ pub struct TargetComponents {
     gate: Option<&'static Gate>,
     ship: Option<&'static Ship>,
     station: Option<&'static Station>,
+    generator: Option<&'static InSector<Generator>>,
 }
 
 /// Knows everything about whatever the player has clicked on.
@@ -104,17 +105,44 @@ impl Targets<'_, '_> {
         (is_ours && target.station.is_some()).then(|| target.entity.into())
     }
 
+    /// Returns None if this isn't a generator, or if it belongs to someone else.
+    /// Also tells whether it's dormant.
+    pub fn generator(&self, menu: &OpenedContextMenu) -> Option<(GeneratorEntity, bool)> {
+        let target = self.get(menu)?;
+        let belongs_to_someone_else = target.owner.is_some_and(|x| !self.faction.owns(x));
+        (target.generator.is_some() && !belongs_to_someone_else)
+            .then(|| (target.entity.into(), target.owner.is_none()))
+    }
+
     /// The most obvious thing to do. Only missing if it isn't possible for anyone to be there.
     pub fn move_there(&self, menu: &OpenedContextMenu) -> Option<Order> {
         let task = match self.get(menu) {
             Some(target) => RequestedTask::MoveToEntity {
-                target: target.id()?,
+                target: self.id_of(&target)?,
             },
             None => RequestedTask::MoveToPosition {
                 position: menu.position.clone()?,
             },
         };
         Some(Order::new(self.icons.move_to, "Move There", task))
+    }
+
+    fn id_of(&self, target: &TargetComponentsItem) -> Option<PersistentEntityId> {
+        let asteroid = target.asteroid.map(|x| x.id().into());
+        let celestial = target.celestial.map(|x| x.id.into());
+        let gate = target.gate.map(|x| x.id().into());
+        let generator = target
+            .generator
+            .and_then(|x| self.sector(x.sector()))
+            .map(|(sector, _)| PersistentEntityId::Generator(sector.coordinate));
+        let ship = target.ship.map(|x| x.id().into());
+        let station = target.station.map(|x| x.id.into());
+        asteroid
+            .or(celestial)
+            .or(gate)
+            .or(generator)
+            .or(ship)
+            .or(station)
     }
 
     /// Everything else that makes sense in here. Our ships might not be able to do that, though.
@@ -171,16 +199,5 @@ impl Targets<'_, '_> {
             }
         }
         orders
-    }
-}
-
-impl TargetComponentsItem<'_, '_> {
-    fn id(&self) -> Option<PersistentEntityId> {
-        let asteroid = self.asteroid.map(|x| x.id().into());
-        let celestial = self.celestial.map(|x| x.id.into());
-        let gate = self.gate.map(|x| x.id().into());
-        let ship = self.ship.map(|x| x.id().into());
-        let station = self.station.map(|x| x.id.into());
-        asteroid.or(celestial).or(gate).or(ship).or(station)
     }
 }

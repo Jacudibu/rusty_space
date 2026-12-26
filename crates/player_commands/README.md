@@ -10,7 +10,9 @@ Behaviors of ships and everything else that's part of the simulation doesn't nee
 
 Ships check on their own whether they are able to do something (`TaskLifecycle::check` in `ship_ai`), so behaviors can't get around it either. If a command is meant for many ships, those that can't do it continue with whatever they were doing.
 
-Everyone may fly wherever they want, but goods can only be exchanged with stations of the same faction.
+Everyone may fly wherever they want, but goods can only be exchanged with stations of the same faction. Dormant generators are there for everybody, but only to deliver something.
+
+New stations can only be placed in sectors of the same faction. `ConstructionSitePositions` checks that together with everything else that might be in the way, and `ModuleRequirements` knows which modules only work close to a star.
 
 There are no ticks whilst the game is paused, so commands have to wait until it continues. `SetPaused` is the only exception.
 

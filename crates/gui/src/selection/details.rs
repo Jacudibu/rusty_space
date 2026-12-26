@@ -1,6 +1,6 @@
 use crate::icons::UiIcons;
 use crate::scroll_area::create_scroll_area;
-use crate::selection::{role, shipyard, station, tasks};
+use crate::selection::{generator, role, shipyard, station, tasks};
 use crate::ship_stats::draw_ship_stats;
 use crate::ship_templates::{ShipTemplateWindow, ShipTemplates};
 use bevy::ecs::query::QueryData;
@@ -16,10 +16,12 @@ use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    Asteroid, ConstructionSite, DockingBay, Owner, PlanetSurface, SelectableEntity, Ship, Station,
-    StationExtensions,
+    Asteroid, ConstructionSite, DockingBay, Generator, Owner, PlanetSurface, Sector,
+    SelectableEntity, Ship, Station, StationExtensions,
 };
 use common::constants::BevyResult;
+use common::energy_demand::EnergyDemand;
+use common::sector_ownership::SectorOwnership;
 use common::session_data::ShipConfiguration;
 use common::simulation_time::SimulationTime;
 use common::stock_planner::StockPlanner;
@@ -31,7 +33,7 @@ use common::types::ship_role::CurrentShipRole;
 use common::types::spectral_class::SpectralClass;
 use economy::{BuyOrders, Inventory, SellOrders};
 use game_data::{ConstructableModules, GameData};
-use player_commands::{PlayerCommand, PlayerCommandWriter};
+use player_commands::{ModuleRequirements, PlayerCommand, PlayerCommandWriter};
 use player_input::EntityIsSelected;
 use ship_ai::AvailableRoles;
 
@@ -59,6 +61,7 @@ pub struct SelectableComponents {
     pub position: Option<&'static SectorPosition>,
     pub interaction_queue: Option<&'static InteractionQueue>,
     pub docking_bay: Option<&'static DockingBay>,
+    pub generator: Option<&'static Generator>,
 }
 
 /// Everything that's required to describe an entity, no matter what it is.
@@ -81,6 +84,10 @@ pub struct DetailsContext<'w, 's> {
             Option<&'static SellOrders>,
         ),
     >,
+    pub energy_demand: EnergyDemand<'w, 's>,
+    pub module_requirements: ModuleRequirements<'w, 's>,
+    pub ownership: SectorOwnership<'w, 's>,
+    pub sectors: Query<'w, 's, &'static Sector>,
     names: Query<'w, 's, &'static Name>,
 }
 
@@ -152,6 +159,12 @@ fn draw_details(
     }
     if item.ship.is_some() {
         role::draw_role(ui, context, item, our_ship, player_commands);
+    }
+    if let Some(generator) = item.generator {
+        generator::draw_generator(ui, context, item, generator, player_commands);
+    }
+    if item.station.is_some() {
+        station::draw_power(ui, context, item);
     }
     if let Some(interaction_queue) = item.interaction_queue {
         draw_interaction_queue(ui, interaction_queue);

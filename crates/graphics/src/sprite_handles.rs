@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 #[derive(Resource)]
 pub struct SpriteHandles {
     pub gate: SelectableSprite,
+    pub generator: SelectableSprite,
     pub station: SelectableSprite,
     pub asteroids: HashMap<AsteroidDataId, SelectableSprite>,
     pub ship_hulls: HashMap<ShipHullId, SelectableSprite>,
@@ -191,6 +192,7 @@ impl SpriteHandles {
 
         Self {
             gate: selectable(loader, "sprites/gate.svg"),
+            generator: selectable(loader, "sprites/generator.svg"),
             station: selectable(loader, "sprites/station.svg"),
             asteroids: loader.load_all(
                 world.resource::<AsteroidManifest>(),
@@ -236,6 +238,7 @@ impl SpriteHandles {
         Some(match entity {
             SelectableEntity::Asteroid(id) => &self.asteroids[id],
             SelectableEntity::Gate => &self.gate,
+            SelectableEntity::Generator => &self.generator,
             SelectableEntity::Celestial | SelectableEntity::Star => return None,
             SelectableEntity::Ship(id) => {
                 // TODO: These sprites should be customizable per config by the user to some degree

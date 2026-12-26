@@ -12,8 +12,8 @@ use bevy::prelude::{SubStates, in_state};
 use common::commands::SendSignalCommand;
 use common::states::ApplicationState;
 use common::types::entity_id_map::{
-    AsteroidIdMap, CelestialIdMap, ConstructionSiteIdMap, GateIdMap, SectorIdMap, ShipIdMap,
-    StationIdMap,
+    AsteroidIdMap, CelestialIdMap, ConstructionSiteIdMap, GateIdMap, GeneratorIdMap, SectorIdMap,
+    ShipIdMap, StationIdMap,
 };
 use persistence::data::{
     GatePairSaveData, SaveDataCollection, SectorSaveData, ShipSaveData, StationSaveData,
@@ -127,6 +127,7 @@ fn init(
     commands.insert_resource(AsteroidIdMap::default());
     commands.insert_resource(CelestialIdMap::default());
     commands.insert_resource(GateIdMap::default());
+    commands.insert_resource(GeneratorIdMap::default());
     commands.insert_resource(StationIdMap::default());
     commands.insert_resource(ConstructionSiteIdMap::default());
     commands.insert_resource(ShipIdMap::default());

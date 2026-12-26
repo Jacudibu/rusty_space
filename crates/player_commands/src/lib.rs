@@ -3,6 +3,7 @@
 mod command;
 mod construction_site_position;
 mod execution;
+mod module_requirements;
 mod possible_orders;
 mod requested_task;
 
@@ -15,6 +16,7 @@ pub use command::{IssuedPlayerCommand, PlayerCommand, PlayerCommandWriter, Waypo
 pub use construction_site_position::{
     ConstructionSitePositionError, ConstructionSitePositions, Obstacle,
 };
+pub use module_requirements::ModuleRequirements;
 pub use possible_orders::{PossibleExchange, PossibleOrders};
 pub use requested_task::RequestedTask;
 

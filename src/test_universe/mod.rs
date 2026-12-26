@@ -96,6 +96,8 @@ mod test {
 
         let mut result = Vec::new();
         for sector in &sectors.data {
+            let generator = sector.generator.local_position;
+            result.push((sector.coordinate, generator, SelectableEntity::Generator));
             for celestial in sector
                 .features
                 .celestials
@@ -159,7 +161,7 @@ mod test {
                 found += 1;
             }
         }
-        // Three planets and two gates
-        assert_eq!(5, found);
+        // Three planets, two gates, a generator and a station
+        assert_eq!(7, found);
     }
 }

@@ -1,38 +1,35 @@
 use crate::spawn_asteroid::spawn_asteroid;
 use crate::spawn_celestial::spawn_celestial;
+use crate::spawn_generator::spawn_generator;
 use bevy::prelude::{Commands, Name};
 use common::components::{
     Owner, RespawningAsteroidData, Sector, SectorWithAsteroids, SectorWithCelestials,
 };
 use common::simulation_time::SimulationTime;
-use common::types::entity_id_map::{AsteroidIdMap, CelestialIdMap};
+use common::types::entity_id_map::{AsteroidIdMap, CelestialIdMap, GeneratorIdMap};
 use common::types::entity_wrappers::SectorEntity;
-use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::sector_position::SectorPosition;
 use game_data::AsteroidManifest;
-use hexx::{Hex, HexLayout};
-use persistence::data::SectorFeatureSaveData;
+use hexx::HexLayout;
+use persistence::data::SectorSaveData;
 
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_sector(
     commands: &mut Commands,
     layout: &HexLayout,
-    coordinate: Hex,
-    features: &SectorFeatureSaveData, // Create a feature list if we ever want to spawn sectors from something else than save data, but for now that's enough
+    data: &SectorSaveData,
+    generator_id_map: &mut GeneratorIdMap,
     asteroid_id_map: &mut AsteroidIdMap,
     celestial_id_map: &mut CelestialIdMap,
     asteroid_manifest: &AsteroidManifest,
-    owner: Option<PersistentFactionId>,
     simulation_time: &SimulationTime,
 ) -> SectorEntity {
-    let mut entity_commands = commands.spawn((
+    let coordinate = data.coordinate;
+    let features = &data.features;
+    let entity_commands = commands.spawn((
         Name::new(format!("[{},{}]", coordinate.x, coordinate.y)),
         Sector::new(coordinate, layout.hex_to_world_pos(coordinate)),
     ));
-
-    if let Some(owner) = owner {
-        entity_commands.insert(Owner { faction_id: owner });
-    }
 
     let sector_entity = entity_commands.id();
     let sector = SectorEntity::from(sector_entity);
@@ -94,6 +91,20 @@ pub fn spawn_sector(
         commands
             .entity(sector_entity)
             .insert(SectorWithCelestials::new(celestials.center_mass));
+    }
+
+    let generator = spawn_generator(
+        commands,
+        &data.generator,
+        sector,
+        features.celestials.as_ref().map(|x| &x.center_mass),
+        simulation_time,
+    );
+    generator_id_map.insert(coordinate, generator);
+    if let Some(faction_id) = data.owner {
+        for entity in [sector_entity, generator.into()] {
+            commands.entity(entity).insert(Owner { faction_id });
+        }
     }
 
     sector

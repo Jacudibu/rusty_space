@@ -63,7 +63,9 @@ pub fn create_test_data(
             )
             // Just like Jupiter
             .with_mass(CelestialMass::EarthMass(EarthMass::from_earth_mass(318, 0))),
-        );
+        )
+        .with_generator_at(PolarCoordinates::new(coordinates::ORBITS[1], 280.0).to_cartesian())
+        .with_owner(player_faction);
 
     sectors.add(coordinates::TOP_RIGHT).with_asteroids(
         SectorAsteroidBuilder::new()

@@ -58,6 +58,12 @@ impl StationExtensions {
         *self.docking_modules.entry(id).or_default() += 1;
     }
 
+    pub fn amount_of_modules(&self) -> u32 {
+        let storage: u32 = self.storage_modules.values().sum();
+        let docking: u32 = self.docking_modules.values().sum();
+        storage + docking
+    }
+
     pub fn storage_capacity(&self, modules: &ConstructableModules) -> u32 {
         self.installed_storage_modules(modules)
             .fold(0u32, |sum, (amount, module)| {

@@ -1,4 +1,4 @@
-use crate::build_order::{draw_build_order_editor, draw_expected_result};
+use crate::build_order::{WARNING_COLOR, draw_build_order_editor, draw_expected_result};
 use crate::selection::details::{DetailsContext, SelectableComponentsItem};
 use bevy_egui::egui::{self, Ui};
 use common::components::production_facility::ProductionFacility;
@@ -25,6 +25,16 @@ pub fn draw_docking_bay(ui: &mut Ui, context: &DetailsContext, docking_bay: &Doc
             ui.label(context.name_of(x));
         }
     });
+}
+
+/// Nobody should have to wonder why a station doesn't do anything.
+pub fn draw_power(ui: &mut Ui, context: &DetailsContext, item: &SelectableComponentsItem) {
+    if !context.ownership.has_power(item.entity.into()) {
+        ui.colored_label(
+            WARNING_COLOR,
+            "No power: The generator of this sector is dormant",
+        );
+    }
 }
 
 pub fn draw_extensions(ui: &mut Ui, context: &DetailsContext, extensions: &StationExtensions) {
@@ -116,6 +126,9 @@ pub fn draw_construction_site(ui: &mut Ui, context: &DetailsContext, station: &S
                 ConstructionSiteStatus::MissingBuilders => {
                     ui.label("No builders!");
                 }
+                ConstructionSiteStatus::NoPower => {
+                    ui.label("No power!");
+                }
             }
 
             draw_orders(ui, context, buy_orders, sell_orders);
@@ -142,7 +155,16 @@ pub fn draw_station_expansion(
     let change = egui::CollapsingHeader::new("Expand Station")
         .id_salt("build_order")
         .show(ui, |ui| {
-            let change = draw_build_order_editor(ui, modules, build_order, modules_in_progress);
+            let sector = item.position.map(|x| x.sector);
+            let requirements = &context.module_requirements;
+            let is_available = |module: &_| sector.is_some_and(|x| requirements.are_met(module, x));
+            let change = draw_build_order_editor(
+                ui,
+                modules,
+                is_available,
+                build_order,
+                modules_in_progress,
+            );
             if !build_order.is_empty()
                 && let Some(extensions) = item.extensions
             {

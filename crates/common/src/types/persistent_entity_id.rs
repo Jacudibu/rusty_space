@@ -24,6 +24,8 @@ pub enum PersistentEntityId {
     Celestial(PersistentCelestialId),
     ConstructionSite(PersistentConstructionSiteId),
     Gate(PersistentGateId),
+    /// Every sector has exactly one, so its coordinate is all we need.
+    Generator(Hex),
     Player(PersistentPlayerId),
     Faction(PersistentFactionId),
     Sector(Hex),

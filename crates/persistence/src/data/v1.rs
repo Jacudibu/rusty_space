@@ -210,7 +210,20 @@ pub struct SectorFeatureSaveData {
 pub struct SectorSaveData {
     pub coordinate: Hex,
     pub features: SectorFeatureSaveData,
-    pub owner: Option<PersistentFactionId>, // TODO: Ideally that should be persisted implicitly given ownership circumstances later on
+    pub owner: Option<PersistentFactionId>,
+    pub generator: GeneratorSaveData,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct GeneratorSaveData {
+    pub local_position: Vec2,
+    pub orbit: Option<OrbitSaveData>,
+    /// If there's nothing specified, there are as many as it's able to store.
+    pub energy_cells: Option<u32>,
+    pub cell_lasts_until: SimulationTimestamp,
+    /// All factions whose traders deliver energy cells to it on their own.
+    pub suppliers: Vec<PersistentFactionId>,
+    pub docking_bay: DockingBaySaveData,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
