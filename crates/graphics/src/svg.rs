@@ -76,6 +76,13 @@ impl Svg {
         Self::parse(&std::fs::read(path)?)
     }
 
+    /// There's nothing to see inside of this one, but it's still possible to draw something around it.
+    pub fn empty(size: Vec2) -> Self {
+        let Vec2 { x, y } = size;
+        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{x}" height="{y}"/>"#);
+        Self::parse(svg.as_bytes()).expect("It's valid, unless it's too large")
+    }
+
     fn parse(data: &[u8]) -> Result<Self, BevyError> {
         let svg = Self(Tree::from_data(
             data,

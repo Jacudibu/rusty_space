@@ -103,8 +103,8 @@ fn load_icons(mut contexts: EguiContexts, mut commands: Commands, sprites: Res<S
             .collect(),
         gate: icon(&sprites.gate.default),
         generator: icon(&sprites.generator.default),
-        planet: icon(&sprites.planet.default),
-        star: icon(&sprites.star.default),
+        planet: icon(&sprites.icon_planet),
+        star: icon(&sprites.icon_star),
         station: icon(&sprites.station.default),
         items: sprites
             .items

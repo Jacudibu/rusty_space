@@ -5,9 +5,10 @@ use crate::ship_stats::draw_ship_stats;
 use crate::ship_templates::{ShipTemplateWindow, ShipTemplates};
 use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Entity, Name, Query, Res, ResMut, With};
+use bevy::prelude::{Entity, Has, Name, Query, Res, ResMut, With};
 use bevy_egui::egui::{Align2, Ui};
 use bevy_egui::{EguiContexts, egui};
+use common::components::celestials::{Celestial, Star};
 use common::components::interaction_queue::InteractionQueue;
 use common::components::production_facility::ProductionFacility;
 use common::components::ship_velocity::ShipVelocity;
@@ -15,8 +16,8 @@ use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    Asteroid, ConstructionSite, DockingBay, Generator, Owner, Sector, SelectableEntity, Ship,
-    Station, StationExtensions,
+    Asteroid, ConstructionSite, DockingBay, Generator, Owner, PlanetSurface, Sector,
+    SelectableEntity, Ship, Station, StationExtensions,
 };
 use common::constants::BevyResult;
 use common::energy_demand::EnergyDemand;
@@ -29,6 +30,7 @@ use common::types::persistent_entity_id::{
 };
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::CurrentShipRole;
+use common::types::spectral_class::SpectralClass;
 use economy::{BuyOrders, Inventory, SellOrders};
 use game_data::{ConstructableModules, GameData};
 use player_commands::{ModuleRequirements, PlayerCommand, PlayerCommandWriter};
@@ -44,6 +46,9 @@ pub struct SelectableComponents {
     pub role: CurrentShipRole,
     pub inventory: Option<&'static Inventory>,
     pub asteroid: Option<&'static Asteroid>,
+    pub celestial: Option<&'static Celestial>,
+    pub is_star: Has<Star>,
+    pub planet_surface: Option<&'static PlanetSurface>,
     pub ship_velocity: Option<&'static ShipVelocity>,
     pub task_queue: Option<&'static TaskQueue>,
     pub buy_orders: Option<&'static BuyOrders>,
@@ -149,6 +154,9 @@ fn draw_details(
 
     draw_summary_row(ui, context, item);
     draw_sector(ui, context, item);
+    if let Some(celestial) = item.celestial {
+        draw_celestial(ui, celestial, item.is_star, item.planet_surface);
+    }
     if item.ship.is_some() {
         role::draw_role(ui, context, item, our_ship, player_commands);
     }
@@ -268,6 +276,21 @@ fn draw_asteroid(ui: &mut Ui, context: &DetailsContext, asteroid: &Asteroid) {
     ));
 
     ui.label(format!("Amount: {}", asteroid.ore_remaining));
+}
+
+fn draw_celestial(
+    ui: &mut Ui,
+    celestial: &Celestial,
+    is_star: bool,
+    planet_surface: Option<&PlanetSurface>,
+) {
+    ui.label(format!("Mass: {}", celestial.mass));
+    if is_star {
+        ui.label(format!("Class: {}", SpectralClass::new(celestial.mass)));
+    }
+    if let Some(surface) = planet_surface {
+        ui.label(format!("Surface: {surface}"));
+    }
 }
 
 fn draw_summary_row(ui: &mut Ui, context: &DetailsContext, item: &SelectableComponentsItem) {

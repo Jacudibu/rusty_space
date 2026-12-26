@@ -1,5 +1,5 @@
 use crate::settings::Settings;
-use crate::test_universe::coordinates::{BOTTOM_LEFT, CENTER, RIGHT};
+use crate::test_universe::coordinates::{BOTTOM_LEFT, CENTER, ORBITS, RIGHT};
 use common::components::Faction;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::TypedPersistentEntityId;
@@ -88,7 +88,7 @@ pub fn create_test_data(
     // More than enough to power all the generators
     result
         .add(
-            LocalHexPosition::from_polar(RIGHT, PolarCoordinates::new(160.0, 320.0)),
+            LocalHexPosition::from_polar(RIGHT, PolarCoordinates::new(ORBITS[0], 320.0)),
             "Solar Farm",
             player_faction,
         )

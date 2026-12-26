@@ -2,7 +2,7 @@ use crate::ModuleRequirements;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Or, Query, Res, Vec2, With};
 use common::components::celestials::Celestial;
-use common::components::{Gate, Generator, SectorWithCelestials, Station};
+use common::components::{Gate, Generator, SectorWithCelestials, SelectableEntity, Station};
 use common::sector_ownership::SectorOwnership;
 use common::types::entity_id_map::SectorIdMap;
 use common::types::local_hex_position::LocalHexPosition;
@@ -24,7 +24,30 @@ pub struct ConstructionSitePositions<'w, 's> {
     ownership: SectorOwnership<'w, 's>,
     module_requirements: ModuleRequirements<'w, 's>,
     sectors_with_celestials: Query<'w, 's, (), With<SectorWithCelestials>>,
-    obstacles: Query<'w, 's, &'static SectorPosition, IsBlockingConstruction>,
+    obstacles:
+        Query<'w, 's, (&'static SectorPosition, &'static SelectableEntity), IsBlockingConstruction>,
+}
+
+/// Something that needs enough space around it.
+#[derive(Debug, Copy, Clone, PartialEq)]
+pub struct Obstacle {
+    pub local_position: Vec2,
+    pub radius: f32,
+}
+
+impl Obstacle {
+    pub(crate) fn new(local_position: Vec2, kind: &SelectableEntity) -> Self {
+        Self {
+            local_position,
+            radius: kind.radius(),
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn is_too_close_to(&self, construction_site: Vec2) -> bool {
+        self.local_position.distance(construction_site)
+            < constants::MINIMUM_DISTANCE_BETWEEN_STATIONS + self.radius
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -41,8 +64,8 @@ pub enum ConstructionSitePositionError {
     /// The position is too close to one of the sector edges.
     TooCloseToSectorEdge,
 
-    /// The position is too close to one or more existing objects at the given local positions within the same sector.
-    TooCloseTo(Vec<Vec2>),
+    /// The position is too close to one or more existing objects within the same sector.
+    TooCloseTo(Vec<Obstacle>),
 }
 
 impl Display for ConstructionSitePositionError {
@@ -98,9 +121,9 @@ impl ConstructionSitePositions<'_, '_> {
         let conflicts: Vec<_> = self
             .obstacles
             .iter()
-            .filter(|x| x.sector == *sector_entity)
-            .map(|x| x.local_position)
-            .filter(|x| is_too_close(*x, position.local_position))
+            .filter(|(x, _)| x.sector == *sector_entity)
+            .map(|(x, kind)| Obstacle::new(x.local_position, kind))
+            .filter(|x| x.is_too_close_to(position.local_position))
             .collect();
         if conflicts.is_empty() {
             Ok(())
@@ -125,10 +148,4 @@ impl ConstructionSitePositions<'_, '_> {
             )
         })
     }
-}
-
-#[must_use]
-pub(crate) fn is_too_close(obstacle: Vec2, construction_site: Vec2) -> bool {
-    obstacle.distance(construction_site)
-        < constants::MINIMUM_DISTANCE_BETWEEN_STATIONS + constants::STATION_GATE_PLANET_RADIUS
 }

@@ -99,10 +99,10 @@ fn update_preview(
     };
 
     let sector_center = world_pos - sector_pos.local_position;
-    for local_position in target.conflicts() {
+    for obstacle in target.conflicts() {
         gizmos.circle_2d(
-            Isometry2d::from_translation(sector_center + *local_position),
-            constants::STATION_GATE_PLANET_RADIUS,
+            Isometry2d::from_translation(sector_center + obstacle.local_position),
+            obstacle.radius,
             constants::colors::INVALID_PREVIEW_COLOR,
         );
     }

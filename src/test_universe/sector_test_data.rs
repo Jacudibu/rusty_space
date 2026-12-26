@@ -1,6 +1,6 @@
 use crate::test_universe::coordinates;
 use bevy::math::Vec2;
-use common::types::celestial_mass::{CelestialMass, SolarMass};
+use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::polar_coordinates::PolarCoordinates;
@@ -37,7 +37,7 @@ pub fn create_test_data(
         .with_celestial(SectorCelestialBuilder::new(
             CelestialKindSaveData::Terrestrial,
             PolarCoordinates {
-                radial_distance: 120.0,
+                radial_distance: coordinates::ORBITS[0],
                 angle: 100.0,
             }
             .to_cartesian(),
@@ -45,22 +45,26 @@ pub fn create_test_data(
         .with_celestial(SectorCelestialBuilder::new(
             CelestialKindSaveData::Terrestrial,
             PolarCoordinates {
-                radial_distance: 240.0,
+                radial_distance: coordinates::ORBITS[1],
                 angle: 210.0,
             }
             .to_cartesian(),
         ))
-        .with_celestial(SectorCelestialBuilder::new(
-            CelestialKindSaveData::GasGiant {
-                resources: vec![HYDROGEN_ITEM_ID],
-            },
-            PolarCoordinates {
-                radial_distance: 360.0,
-                angle: 0.0,
-            }
-            .to_cartesian(),
-        ))
-        .with_generator_at(PolarCoordinates::new(300.0, 280.0).to_cartesian())
+        .with_celestial(
+            SectorCelestialBuilder::new(
+                CelestialKindSaveData::GasGiant {
+                    resources: vec![HYDROGEN_ITEM_ID],
+                },
+                PolarCoordinates {
+                    radial_distance: coordinates::ORBITS[2],
+                    angle: 0.0,
+                }
+                .to_cartesian(),
+            )
+            // Just like Jupiter
+            .with_mass(CelestialMass::EarthMass(EarthMass::from_earth_mass(318, 0))),
+        )
+        .with_generator_at(PolarCoordinates::new(coordinates::ORBITS[1], 280.0).to_cartesian())
         .with_owner(player_faction);
 
     sectors.add(coordinates::TOP_RIGHT).with_asteroids(

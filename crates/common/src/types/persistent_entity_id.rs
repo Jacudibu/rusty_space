@@ -199,6 +199,13 @@ impl_next_persistent_ids!(
     (faction, PersistentFactionId, NEXT_FACTION_ID)
 );
 
+impl<T: Component> TypedPersistentEntityId<T> {
+    /// Useful as a seed for things that should always be the same for the same entity.
+    pub fn as_u32(&self) -> u32 {
+        self.0
+    }
+}
+
 impl<T: Component> Copy for TypedPersistentEntityId<T> {}
 impl<T: Component> Clone for TypedPersistentEntityId<T> {
     fn clone(&self) -> Self {

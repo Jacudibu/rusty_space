@@ -1,6 +1,6 @@
 use crate::command::{IssuedPlayerCommand, PlayerCommand, Waypoint};
 use crate::construction_site_position::{
-    ConstructionSitePositionError, ConstructionSitePositions, is_too_close,
+    ConstructionSitePositionError, ConstructionSitePositions, Obstacle,
 };
 use crate::module_requirements::ModuleRequirements;
 use crate::requested_task::TaskResolver;
@@ -15,7 +15,9 @@ use common::commands::{
 };
 use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
-use common::components::{ConstructionSite, InSector, Owner, SectorWithCelestials, Station};
+use common::components::{
+    ConstructionSite, InSector, Owner, SectorWithCelestials, SelectableEntity, Station,
+};
 use common::session_data::ship_configs::{ShipDesignError, ShipTemplateChange, ShipTemplateError};
 use common::session_data::{
     ShipConfigurationAddedEvent, ShipConfigurationManifest, ShipTemplateId,
@@ -474,8 +476,8 @@ pub(crate) fn place_construction_sites(
         let conflicts: Vec<_> = new_stations
             .iter()
             .filter(|x| x.sector == position.sector)
-            .map(|x| x.local_position)
-            .filter(|x| is_too_close(*x, position.local_position))
+            .map(|x| Obstacle::new(x.local_position, &SelectableEntity::Station))
+            .filter(|x| x.is_too_close_to(position.local_position))
             .collect();
         let result =
             match positions.validate(message.faction, position, build_order.iter().copied()) {
@@ -1030,6 +1032,8 @@ mod test {
     #[rstest]
     #[case::too_close_to_another_station(left(10.0, 0.0))]
     #[case::too_close_to_the_generator(left(GENERATOR_POSITION.x + 10.0, 0.0))]
+    // That would be far enough away from another station, but stars are larger.
+    #[case::too_close_to_the_star(LocalHexPosition::new(STAR_SECTOR, Vec2::new(0.0, 120.0)))]
     #[case::too_close_to_the_edge(left(0.0, constants::SECTOR_SIZE - 1.0))]
     #[case::outside_of_the_sector(left(constants::SECTOR_SIZE * 10.0, 0.0))]
     #[case::missing_sector(LocalHexPosition::new(Hex::new(5, 5), Vec2::ZERO))]

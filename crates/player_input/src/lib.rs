@@ -11,7 +11,7 @@ mod planned_station;
 mod test_helpers;
 mod waypoints;
 
-pub use camera::{CameraSettings, MainCamera};
+pub use camera::{CameraPlugin, CameraSettings, MainCamera};
 pub use caught_clicks::ClickSystems;
 pub use construction_site_placement::{
     ConstructionMode, ConstructionSiteTarget, ConstructionSiteTargetSystems,

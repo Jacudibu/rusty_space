@@ -7,14 +7,17 @@ use bevy::prelude::{
     AppExtStates, Commands, IntoScheduleConfigs, KeyCode, MouseButton, NextState, OnEnter, OnExit,
     Query, Res, ResMut, Resource, State, States, SystemSet, Update, Vec2, in_state,
 };
-use common::components::{ConstantOrbit, LocalPlayerFaction, Sector, SectorWithCelestials};
+use common::components::{
+    ConstantOrbit, LocalPlayerFaction, Sector, SectorWithCelestials, SelectableEntity,
+};
 use common::constants;
 use common::states::ApplicationState;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_position::SectorPosition;
 use player_commands::{
-    ConstructionSitePositionError, ConstructionSitePositions, PlayerCommand, PlayerCommandWriter,
+    ConstructionSitePositionError, ConstructionSitePositions, Obstacle, PlayerCommand,
+    PlayerCommandWriter,
 };
 
 /// Lets the player place new construction sites.
@@ -108,8 +111,8 @@ impl ConstructionSiteTarget {
         self.validity.as_ref().err()
     }
 
-    /// The local positions of everything that's too close to this.
-    pub fn conflicts(&self) -> &[Vec2] {
+    /// Everything that's too close to this.
+    pub fn conflicts(&self) -> &[Obstacle] {
         match &self.validity {
             Err(ConstructionSitePositionError::TooCloseTo(conflicts)) => conflicts,
             _ => &[],
@@ -155,7 +158,7 @@ fn update_target(
     mut target: ResMut<ConstructionSiteTarget>,
     mouse_cursor: Res<MouseCursor>,
     all_sectors: Query<(&Sector, Option<&SectorWithCelestials>)>,
-    orbiting_objects: Query<(&SectorPosition, &ConstantOrbit)>,
+    orbiting_objects: Query<(&SectorPosition, &ConstantOrbit, &SelectableEntity)>,
     construction_site_positions: ConstructionSitePositions,
     planned_station: Res<PlannedStation>,
     faction: Res<LocalPlayerFaction>,
@@ -178,8 +181,8 @@ fn update_target(
         let polar = calculate_snapped_polar_coordinates(
             orbiting_objects
                 .iter()
-                .filter(|(position, _)| position.sector == sector_entity)
-                .map(|(_, orbit)| orbit.radius()),
+                .filter(|(position, _, _)| position.sector == sector_entity)
+                .map(|(_, orbit, kind)| (orbit.radius(), kind.radius())),
             sector_pos.sector_position.local_position,
         );
         target.orbit_radius = Some(polar.radial_distance);
@@ -198,21 +201,22 @@ fn update_target(
     target.sector_pos = Some(position);
 }
 
-/// Calculates the polar coordinates for our new station within a sector with orbit mechanics
+/// Calculates the polar coordinates for our new station within a sector with orbit mechanics.
+/// It needs to know the distance to the center and the radius of everything that's already orbiting in there.
 fn calculate_snapped_polar_coordinates(
-    orbit_distances: impl Iterator<Item = f32>,
+    orbits: impl Iterator<Item = (f32, f32)>,
     local_pos: Vec2,
 ) -> PolarCoordinates {
     let desired_polar_pos = PolarCoordinates::from_cartesian(&local_pos);
 
     let mut closest_position = None;
     let mut closest_distance = f32::MAX;
-    for orbit_distance in orbit_distances {
+    for (orbit_distance, object_radius) in orbits {
         let min = orbit_distance - constants::MINIMUM_DISTANCE_BETWEEN_STATIONS;
         let max = orbit_distance + constants::MINIMUM_DISTANCE_BETWEEN_STATIONS;
 
-        let snap = desired_polar_pos.radial_distance > min - constants::STATION_GATE_PLANET_RADIUS
-            && desired_polar_pos.radial_distance < max + constants::STATION_GATE_PLANET_RADIUS;
+        let snap = desired_polar_pos.radial_distance > min - object_radius
+            && desired_polar_pos.radial_distance < max + object_radius;
         if snap {
             let distance_to_orbit = (orbit_distance - desired_polar_pos.radial_distance).abs();
             if distance_to_orbit < closest_distance {
@@ -396,7 +400,11 @@ mod test {
         point_at(&mut app, LEFT_SECTOR, Vec2::new(50.0, 0.0));
         assert!(click(&mut app).is_empty());
         assert!(!target(&app).is_valid());
-        assert_eq!([Vec2::ZERO], target(&app).conflicts());
+        let station = Obstacle {
+            local_position: Vec2::ZERO,
+            radius: 16.0,
+        };
+        assert_eq!([station], target(&app).conflicts());
         assert!(target(&app).problem().is_some());
     }
 

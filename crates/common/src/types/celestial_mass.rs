@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::fmt::{Display, Formatter};
 
 /// A Solar Mass equals about 332,946 Earth Masses, and a Stellar Mass is a hundredth of that.
 const EARTH_MASSES_PER_STELLAR_MASS: f32 = 3329.46;
@@ -20,6 +21,26 @@ impl CelestialMass {
             CelestialMass::SolarMass(mass) => mass.inner() as f32,
             CelestialMass::EarthMass(mass) => mass.as_earth_mass() / EARTH_MASSES_PER_STELLAR_MASS,
         }
+    }
+
+    /// This mass in Earth Masses, no matter which class it belongs to.
+    pub fn as_earth_mass(&self) -> f32 {
+        match self {
+            CelestialMass::SolarMass(mass) => mass.inner() as f32 * EARTH_MASSES_PER_STELLAR_MASS,
+            CelestialMass::EarthMass(mass) => mass.as_earth_mass(),
+        }
+    }
+}
+
+impl Display for CelestialMass {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        // Dividing the integers with a higher precision results in a number without any rounding errors at its end
+        let (amount, unit) = match self {
+            CelestialMass::SolarMass(mass) => (f64::from(mass.inner()) / 100.0, "solar"),
+            CelestialMass::EarthMass(mass) => (f64::from(mass.inner()) / 100_000.0, "earth"),
+        };
+        let plural = if amount == 1.0 { "" } else { "es" };
+        write!(f, "{amount} {unit} mass{plural}")
     }
 }
 
@@ -73,8 +94,37 @@ mod test {
     // About as heavy as the smallest stars
     #[case(CelestialMass::EarthMass(EarthMass::from_earth_mass(26_636, 0)), 8.0)]
     #[case(CelestialMass::EarthMass(EarthMass::from_earth_mass(1, 0)), 0.0003)]
-    fn as_stellar_mass_works_for_all_classes(#[case] mass: CelestialMass, #[case] expected: f32) {
+    fn masses_can_be_compared_across_classes(#[case] mass: CelestialMass, #[case] expected: f32) {
         let result = mass.as_stellar_mass();
         assert!((result - expected).abs() < expected * 0.01, "{result}");
+
+        let result = mass.as_earth_mass();
+        let expected = expected * EARTH_MASSES_PER_STELLAR_MASS;
+        assert!((result - expected).abs() < expected * 0.01, "{result}");
+    }
+
+    #[rstest]
+    #[case(
+        CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0)),
+        "1 solar mass"
+    )]
+    #[case(
+        CelestialMass::SolarMass(SolarMass::from_solar_mass(0, 8)),
+        "0.08 solar masses"
+    )]
+    #[case(
+        CelestialMass::EarthMass(EarthMass::from_earth_mass(1, 0)),
+        "1 earth mass"
+    )]
+    #[case(
+        CelestialMass::EarthMass(EarthMass::from_earth_mass(317, 50_000)),
+        "317.5 earth masses"
+    )]
+    #[case(
+        CelestialMass::EarthMass(EarthMass::from_earth_mass(0, 15)),
+        "0.00015 earth masses"
+    )]
+    fn masses_can_be_displayed(#[case] mass: CelestialMass, #[case] expected: &str) {
+        assert_eq!(expected, mass.to_string());
     }
 }

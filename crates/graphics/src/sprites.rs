@@ -31,6 +31,7 @@ fn z_layer(entity: &SelectableEntity) -> f32 {
     }
 }
 
+/// Takes care of everything apart from [planets and stars](crate::celestials).
 pub fn add_sprites_to_selectable_entities(
     mut commands: Commands,
     sprites: Res<SpriteHandles>,
@@ -40,6 +41,9 @@ pub fn add_sprites_to_selectable_entities(
     sectors: Query<&Sector>,
 ) {
     for (entity, selectable, placement) in &new_entities {
+        let Some(sprite) = sprites.get(selectable, &ship_configurations) else {
+            continue;
+        };
         let Some(transforms) = placement.create_transforms(&sectors, z_layer(selectable)) else {
             continue;
         };
@@ -49,12 +53,9 @@ pub fn add_sprites_to_selectable_entities(
             _ => Color::WHITE,
         };
 
-        commands.entity(entity).insert((
-            sprites
-                .get(selectable, &ship_configurations)
-                .create_sprite(color),
-            transforms,
-        ));
+        commands
+            .entity(entity)
+            .insert((sprite.create_sprite(color), transforms));
     }
 }
 

@@ -7,14 +7,17 @@ use bevy::gizmos::GizmoAsset;
 use bevy::image::Image;
 use bevy::input::mouse::MouseButtonInput;
 use bevy::input::{ButtonState, InputPlugin};
+use bevy::mesh::{Mesh, Mesh2d};
 use bevy::prelude::{
     App, AppExtStates, Children, Color, Component, Entity, Fixed, FixedUpdate, Gizmo, Handle,
     MouseButton, Name, NextState, Query, Sprite, Time, Transform, Vec2, ViewVisibility, Visibility,
     Window, With, Without,
 };
+use bevy::shader::Shader;
+use bevy::sprite_render::MeshMaterial2d;
 use bevy::time::TimeUpdateStrategy;
 use bevy::window::WindowResolution;
-use common::components::celestials::Planet;
+use common::components::celestials::{GasGiant, Planet, Star};
 use common::components::task_kind::TaskKind;
 use common::components::{
     Asteroid, ConstantOrbit, ConstructionSite, DespawningAsteroid, Faction, Gate, GateConnection,
@@ -37,7 +40,7 @@ use game_data::{
     ConstructableModuleId, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID,
     REFINED_METALS_PRODUCTION_MODULE_ID, SILICA_ITEM_ID,
 };
-use graphics::{GraphicsPlugin, SpriteHandles, z_layers};
+use graphics::{GraphicsPlugin, PlanetMaterial, SpriteHandles, StarMaterial, z_layers};
 use hexx::Hex;
 use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
 use player_commands::IssuedPlayerCommand;
@@ -50,6 +53,7 @@ use std::time::{Duration, Instant};
 use test_utils::helpers::*;
 use test_utils::test_app::TestApp;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
+use universe_builder::sector_builder::IndividualSectorBuilder;
 use universe_builder::station_builder::IndividualStationBuilder;
 
 type Builder = IndividualStationBuilder;
@@ -81,6 +85,8 @@ fn create_test_app() -> (TestApp, PersistentFactionId) {
                 ..Default::default()
             });
             app.init_asset::<Image>();
+            app.init_asset::<Mesh>();
+            app.init_asset::<Shader>();
             app.init_asset::<GizmoAsset>();
             SpriteHandles::load(&asset_directory, app).unwrap();
             app.add_plugins(GraphicsPlugin);
@@ -166,7 +172,7 @@ fn everything_has_a_sprite() {
     let mut found = 0;
     for (entity, selectable) in app
         .world_mut()
-        .query::<(Entity, &SelectableEntity)>()
+        .query_filtered::<(Entity, &SelectableEntity), With<Sprite>>()
         .iter(app.world())
     {
         let (image, z_layer, color) = match selectable {
@@ -181,19 +187,14 @@ fn everything_has_a_sprite() {
                 let color = if has_owner { faction } else { NEUTRAL_COLOR };
                 ("sprites/generator.svg", z_layers::GENERATOR, color)
             }
-            SelectableEntity::Celestial => (
-                "sprites/planet.svg",
-                z_layers::PLANET_AND_STARS,
-                Color::WHITE,
-            ),
+            SelectableEntity::Celestial | SelectableEntity::Star => {
+                panic!("Shaders take care of planets and stars")
+            }
             SelectableEntity::Ship(id) if *id == MOCK_MINING_SHIP_CONFIG_ID => {
                 ("sprites/ships/ship_fighter.svg", z_layers::SHIP, faction)
             }
             SelectableEntity::Ship(_) => {
                 ("sprites/ships/ship_civilian.svg", z_layers::SHIP, faction)
-            }
-            SelectableEntity::Star => {
-                ("sprites/star.svg", z_layers::PLANET_AND_STARS, Color::WHITE)
             }
             SelectableEntity::Station => ("sprites/station.svg", z_layers::STATION, faction),
         };
@@ -202,12 +203,72 @@ fn everything_has_a_sprite() {
         assert_transform_matches_simulation(&app, entity, z_layer);
         found += 1;
     }
-    // Asteroid, star, planet, gas giant, station, two gates, two generators and two ships
-    assert_eq!(11, found);
+    // Asteroid, station, two gates, two generators and two ships
+    assert_eq!(8, found);
 
     let site = single::<ConstructionSite>(&mut app);
     assert_eq!("sprites/construction_site.svg", image_of(&app, site));
     assert_transform_matches_simulation(&app, site, z_layers::BUILD_SITE);
+}
+
+fn material_of(app: &App, planet: Entity) -> &PlanetMaterial {
+    let material = get::<MeshMaterial2d<PlanetMaterial>>(app, planet);
+    let materials = app.world().resource::<Assets<PlanetMaterial>>();
+    materials.get(material).unwrap()
+}
+
+#[test]
+fn planets_and_stars_are_drawn_by_shaders() {
+    let mut app = create_app_with_everything();
+
+    for (planet, is_gas_giant) in [
+        (single::<Planet>(&mut app), 0),
+        (single::<GasGiant>(&mut app), 1),
+    ] {
+        assert!(app.world().get::<Mesh2d>(planet).is_some());
+        assert_eq!(is_gas_giant, material_of(&app, planet).planet.is_gas_giant);
+        assert_transform_matches_simulation(&app, planet, z_layers::PLANET_AND_STARS);
+    }
+
+    let star = single::<Star>(&mut app);
+    assert!(app.world().get::<Mesh2d>(star).is_some());
+    let material = get::<MeshMaterial2d<StarMaterial>>(&app, star);
+    let materials = app.world().resource::<Assets<StarMaterial>>();
+    assert!(materials.get(material).is_some());
+    assert_transform_matches_simulation(&app, star, z_layers::PLANET_AND_STARS);
+}
+
+#[test]
+fn planets_are_lit_by_the_star_of_their_sector() {
+    let (mut app, _) = create_test_app();
+    let add = |sector: &mut IndividualSectorBuilder, kind, x| {
+        sector.with_celestial(SectorCelestialBuilder::new(kind, Vec2::new(x, 0.0)));
+    };
+    let sector = app.sectors.add(LEFT_SECTOR);
+    add(sector, CelestialKindSaveData::Star, 0.0);
+    add(sector, CelestialKindSaveData::Terrestrial, 100.0);
+    // Its neighbor is too far away
+    let sector = app.sectors.add(RIGHT_SECTOR);
+    add(sector, CelestialKindSaveData::Terrestrial, 0.0);
+    let mut app = app.build();
+
+    let star = single::<Star>(&mut app);
+    let star_sector = position_of(&app, star).sector;
+    let star_position = get::<Transform>(&app, star).translation.truncate();
+    let planets: Vec<Entity> = app
+        .world_mut()
+        .query_filtered::<Entity, With<Planet>>()
+        .iter(app.world())
+        .collect();
+    assert_eq!(2, planets.len());
+    for planet in planets {
+        let looks = &material_of(&app, planet).planet;
+        if position_of(&app, planet).sector == star_sector {
+            assert_eq!((1, star_position), (looks.has_star, looks.star_position));
+        } else {
+            assert_eq!(0, looks.has_star);
+        }
+    }
 }
 
 fn assert_transform_matches_simulation(app: &App, entity: Entity, z_layer: f32) {
@@ -297,22 +358,63 @@ fn selected_entities_are_highlighted() {
     assert_eq!(Vec2::splat(32.0), size_of(&app, gates[0]));
 }
 
+/// They don't have a sprite, so it needs to be added on top of them.
+#[test]
+fn selected_planets_and_stars_are_highlighted() {
+    let mut app = create_app_with_everything();
+    let highlights_of = |app: &App, celestial: Entity| -> Vec<Sprite> {
+        let children = app.world().get::<Children>(celestial);
+        let children = children.iter().flat_map(|x| x.iter());
+        children.map(|x| get::<Sprite>(app, *x).clone()).collect()
+    };
+
+    for (celestial, size) in [
+        (single::<Planet>(&mut app), 32.0),
+        (single::<GasGiant>(&mut app), 32.0),
+        (single::<Star>(&mut app), 48.0),
+    ] {
+        assert!(highlights_of(&app, celestial).is_empty());
+
+        app.world_mut()
+            .entity_mut(celestial)
+            .insert(EntityIsSelected {});
+        // Selecting it again right away shouldn't lead to twice as many
+        for _ in 0..2 {
+            app.update();
+            let highlights = highlights_of(&app, celestial);
+            assert_eq!(1, highlights.len());
+            // There are three units for the corners on each side
+            let size = Vec2::splat(size + 6.0);
+            assert_eq!(Some(size), highlights[0].custom_size);
+            let images = app.world().resource::<Assets<Image>>();
+            let corners = images.get(&highlights[0].image).unwrap();
+            assert_eq!(size * 8.0, corners.size_f32());
+
+            app.world_mut()
+                .entity_mut(celestial)
+                .remove::<EntityIsSelected>()
+                .insert(EntityIsSelected {});
+        }
+
+        app.world_mut()
+            .entity_mut(celestial)
+            .remove::<EntityIsSelected>();
+        app.update();
+        assert!(highlights_of(&app, celestial).is_empty());
+    }
+}
+
 /// Nobody would notice a missing file until there's something which uses it.
 #[test]
 fn all_images_are_loaded() {
     let mut app = create_app_with_everything();
     let sprites = app.world().resource::<SpriteHandles>();
-    let selectables: Vec<_> = [
-        &sprites.gate,
-        &sprites.planet,
-        &sprites.star,
-        &sprites.station,
-    ]
-    .into_iter()
-    .chain(sprites.asteroids.values())
-    .chain(sprites.ship_hulls.values())
-    .cloned()
-    .collect();
+    let selectables: Vec<_> = [&sprites.gate, &sprites.station]
+        .into_iter()
+        .chain(sprites.asteroids.values())
+        .chain(sprites.ship_hulls.values())
+        .cloned()
+        .collect();
     let icons: Vec<_> = [
         &sprites.construction_site,
         &sprites.icon_unknown,
@@ -322,6 +424,8 @@ fn all_images_are_loaded() {
     .chain(sprites.items.values())
     .cloned()
     .collect();
+
+    let large_icons = [&sprites.icon_planet, &sprites.icon_star].map(Handle::clone);
 
     // There are eight pixels for every unit.
     for sprite in selectables {
@@ -333,6 +437,9 @@ fn all_images_are_loaded() {
     }
     for icon in icons {
         assert_eq!(Vec2::splat(16.0 * 8.0), load(&mut app, &icon));
+    }
+    for icon in large_icons {
+        assert_eq!(Vec2::splat(32.0 * 8.0), load(&mut app, &icon));
     }
 }
 
@@ -803,11 +910,11 @@ fn new_stations_have_a_preview() {
     assert!(drawn_points(&app, VALID).is_empty());
     let (around_station, around_preview): (Vec<_>, Vec<_>) = drawn_points(&app, INVALID)
         .into_iter()
-        .partition(|x| x.distance(center + station) < constants::STATION_GATE_PLANET_RADIUS + 1.0);
+        .partition(|x| x.distance(center + station) < SelectableEntity::Station.radius() + 1.0);
     assert!(is_circle(
         &around_station,
         center + station,
-        constants::STATION_GATE_PLANET_RADIUS
+        SelectableEntity::Station.radius()
     ));
     assert!(is_circle(
         &around_preview,

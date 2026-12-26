@@ -16,5 +16,6 @@ pub mod ship_behaviors;
 pub mod ship_order;
 pub mod ship_role;
 pub mod ship_tasks;
+pub mod spectral_class;
 pub mod task_id;
 pub mod universe_seed;
