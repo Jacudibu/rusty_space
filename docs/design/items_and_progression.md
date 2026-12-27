@@ -51,7 +51,7 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 ### Made in T0 Modules
 | Good | Made of | Used for |
 |---|---|---|
-| Energy Cells ✅ | Sunlight | Generators, and most goods that are made in T1 and T2 modules |
+| Energy Cells ✅ | Sunlight | Generators, launches from planets, and most goods that are made in T1 and T2 modules |
 | Refined Metals ✅ | Iron Ore | Steel Beams, Machine Parts, Superalloys, Smart Plating, Ammunition, T1 ships, Gates |
 | Silica ✅ | Crystal Ore | Panels, Wafers, Lab Supplies |
 | Copper Wire | Copper Ore | Machine Parts, Circuits, Superconductors |
@@ -66,6 +66,10 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 | Meals | Crops, Water | Workers |
 
 ✅ **Implemented:** Energy cells come from solar panels, a station module that doesn't need any goods, but can only be built in sectors with a star. All [generators](sector_claiming.md#generators) need them.
+
+🛠️ **Planned:** Colonies on planets make them out of [spare power](raw_resources/terrestrial_planets.md#power). So all energy comes from solar systems, and everyone else depends on deliveries.
+
+💡 **Idea** for the future: A reactor turns rare earths into energy cells. It would work without a star, so that empty sectors get a purpose as well.
 
 ### Made in T1 Modules
 | Good | Made of | Used for |

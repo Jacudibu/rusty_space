@@ -29,7 +29,7 @@ Resources on planets never run out, but every slot with a mine is one less for a
 |---|---|---|
 | Only on planets | **Mine** | Digs up a single resource forever, without any ships. How fast depends on the [climate](#resources) |
 | | **Power plant** | Provides [power](#power) for all the other buildings |
-| | **Spaceport** | Ships land here instead of at a docking bay |
+| | **Spaceport** | Ships land here instead of at a docking bay. [Launching](#gravity) them costs energy cells |
 | Planets and stations | **Farm** | Grows crops. That needs water, except on temperate planets, where they grow on their own |
 | | **Factories** | Make all the [goods](../items_and_progression.md#goods) that only need T0 or T1 modules |
 | | **Storage** | Same as on stations |
@@ -59,8 +59,15 @@ Only one faction can settle on a planet at the same time, so good ones are worth
 💡 **Idea:** T0 factories on a single planet are enough for that. They're able to make everything for the first T1 ships, as long as [hydrogen](../items_and_progression.md#raw-resources) can be made out of water. The first trip then goes to a gas giant, because T1 modules need its methane.
 
 ## Gravity
-Because of its gravity, landing on a planet and starting from there could cost some resource. That makes up for the endless supply on the ground, and asteroids stay the cheaper source for as long as there are enough of them. Later on, [space elevators](asteroids.md#nickel--iron) could get rid of these costs.
+🛠️ **Planned**
+
+Because of its gravity, launching a ship from a planet costs energy cells. The spaceport takes them out of the storage of its colony, so ships don't need any fuel tanks. Landing is free.
+
+That makes up for the endless supply on the ground, and asteroids stay the cheaper source for as long as there are enough of them. Colonies make energy cells out of their own [power](#power), so nobody gets stuck on the ground because some other resource is missing.
+
+💡 **Ideas**
+- Launches cost more on heavier planets, and with more cargo on board.
+- Later on, [space elevators](asteroids.md#nickel--iron) could get rid of these costs.
 
 ## Open Questions
-- Which resource do ships need in order to land and start? Hydrogen would work well as fuel, because gas giants have plenty of it. But then colonies need a way to make their own, so that nobody gets stuck on the ground.
 - Do buildings have [tiers](../items_and_progression.md#tiers-of-station-modules) as well?
