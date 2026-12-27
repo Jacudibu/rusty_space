@@ -8,7 +8,7 @@ So far, all they do is fly in circles around their star.
 ## Resources
 🛠️ **Planned:** Planets share most of their resources with asteroids: iron ore, crystal ore, copper ore and ice. But **lithium** only exists on planets. Batteries and fusion cores need it, so nobody is able to build [T3](../items_and_progression.md#tiers-of-station-modules) without a colony. Everything up to T2 works without planets.
 
-💡 **Idea:** What a planet has depends on how [warm](../artistic_vision.md#planets-and-stars) it is, and so does what's needed for every building on it. All of these materials contain something from asteroids or gas giants, so no planet can make them on its own:
+What a planet has depends on how [warm](../artistic_vision.md#planets-and-stars) it is, and so does what's needed for every building on it. All of these materials contain something from asteroids or gas giants, so no planet can make them on its own. This is just a first version, playtesting is going to show how it works out:
 
 | Climate | What it's good for | What's missing | Every building also needs |
 |---|---|---|---|
@@ -26,7 +26,7 @@ The first building of every colony is a spaceport. The one on the planet where p
 
 Colonies never have everything they need. Ships have to bring the rest, and what that is depends on the planet.
 
-💡 **Idea:** There's no limit for the number of buildings, but they get more expensive the more of them there are. So it's up to the players how many they want to afford. What makes them more expensive has to be something that doesn't exist on the planet itself, because everything else is endless.
+There's no limit for the number of buildings, but they get more expensive the more of them there are. So it's up to the players how many they want to afford. Every planet counts its own buildings, so it's always worth it to settle on another one. What makes them more expensive has to be something that doesn't exist on the planet itself, because everything else is endless.
 
 ### Buildings
 | Where | Building | What it does |
@@ -58,9 +58,9 @@ Only one faction can settle on a planet at the same time, so good ones are worth
 - Colonies stay with their owner, even if somebody else claims the sector around them. That way, there's always a home to start over from.
 
 ### Starting on a Planet
-🛠️ **Planned**, but only for later: Players [start](../../README.md#start) on a planet, instead of somewhere in space with a random assembly of stations. In order to expand, they have to power the generator of their solar system.
+🛠️ **Planned**, but only for later: Players [start](../../README.md#start) on a planet, instead of somewhere in space with a random assembly of stations. It's always a temperate one. In order to expand, they have to power the generator of their solar system.
 
-💡 **Idea:** T0 factories on a single planet are enough for that. They're able to make everything for the first T1 ships, as long as [hydrogen](../items_and_progression.md#raw-resources) can be made out of water. The first trip then goes to a gas giant, because T1 modules need its methane.
+💡 **Idea:** T0 factories are enough for that. They're able to make everything for the first T1 ships, as long as [hydrogen](../items_and_progression.md#raw-resources) can be made out of water. The first trip then goes to a gas giant, because T1 modules need its methane.
 
 ## Gravity
 🛠️ **Planned**
@@ -75,4 +75,3 @@ That makes up for the endless supply on the ground, and asteroids stay the cheap
 
 ## Open Questions
 - Do buildings have [tiers](../items_and_progression.md#tiers-of-station-modules) as well, or do players just build more of the same?
-- If buildings get more expensive, does that count for every planet on its own, or for all buildings of a faction?
