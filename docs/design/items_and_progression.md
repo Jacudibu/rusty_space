@@ -27,7 +27,7 @@ Modules of one tier are able to make everything that's needed to build the next 
 
 These are 42 goods, plus sunlight. Names and recipes may still change while we're building them, and the amounts are completely open. Prices and balance come last, once all of this exists.
 
-There's no need for energy cells in T0 modules. Most of the better ones can't work without them.
+There's no need for energy cells in T0 modules. Most of the better ones can't work without them. [Colonies on planets](raw_resources/terrestrial_planets.md#power) never do, because they have power plants instead.
 
 ### Raw Resources
 | Raw resource | Where it comes from | Used for |
@@ -46,7 +46,7 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 
 ✅ **Implemented:** Nobody owns these, every ship with the right tool is able to get them. There's a page for each kind of source: [asteroids](raw_resources/asteroids.md), [gas giants](raw_resources/gas_giants.md), [planets](raw_resources/terrestrial_planets.md).
 
-💡 **Idea:** Hydrogen can also be made out of water and energy cells, for everyone who doesn't have a gas giant yet. Together with a T0 module for wafers, a single planet is enough to build the first ships, which matters if that's where [players start](../README.md#start).
+💡 **Idea:** Hydrogen can also be made out of water and energy cells (or [power](raw_resources/terrestrial_planets.md#power) on planets), for everyone who doesn't have a gas giant yet. Together with a T0 module for wafers, a single planet is enough to build the first ships, which matters if that's where [players start](../README.md#start).
 
 ### Made in T0 Modules
 | Good | Made of | Used for |
@@ -85,6 +85,8 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 | Gadgets | Circuits, Polymers, Energy Cells | Workers |
 
 ### Made in T2 Modules
+These need weightlessness, so nobody can make them [on a planet](raw_resources/terrestrial_planets.md#buildings).
+
 | Good | Made of | Used for |
 |---|---|---|
 | Carbon Nanotubes | Graphene, Helium, Energy Cells | Advanced Circuits, Smart Plating |

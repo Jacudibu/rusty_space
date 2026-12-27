@@ -32,7 +32,7 @@ The rules are always the same. What kind of game it's going to be only depends o
 - **Tiny pockets of space:** Every faction starts in its own little corner of an otherwise empty map.
 - **Small fish, huge universe:** Everything has already been developed by others, and players start with a single ship and some money. That needs [AI factions](design/factions.md#ai-factions) first.
 
-🛠️ **Planned**, but only for later: Players start with a [colony on a planet](design/raw_resources/terrestrial_planets.md#colonies), instead of somewhere in space with a random assembly of stations. In order to expand, they have to wake up the generator of their solar system.
+🛠️ **Planned**, but only for later: Players start with a [colony on a planet](design/raw_resources/terrestrial_planets.md#starting-on-a-planet), instead of somewhere in space with a random assembly of stations. In order to expand, they have to wake up the generator of their solar system.
 
 ✅ **Implemented:** Every game starts on a [random map](design/map.md#random-maps), in a tiny pocket of space with a couple of ships and stations. By default, they are just enough to open the first gates and to build more ships. Players may choose how many of each kind there are, and what their map is [going to be like](design/map.md#map-settings). Nobody else is around yet.
 

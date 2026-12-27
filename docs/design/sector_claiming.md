@@ -17,7 +17,7 @@ To take a sector away from somebody else, just keep blowing up its supplies for 
 
 💡 **Ideas**
 - Some generators could have to be repaired first.
-- [Planets](raw_resources/terrestrial_planets.md#colonies) could be an exception, so that players can build something on them without a generator.
+- [Planets](raw_resources/terrestrial_planets.md#owners) could be an exception, so that players can build something on them without a generator.
 - Once there's combat, stations could blow up if nobody powers their generator for too long. That turns every siege into a race.
 - Factions can build things around their generators, such as storage for a longer siege, or something that makes them need less.
 - In a universe that's already developed, a couple of sectors stay neutral, so that newcomers have a place to settle down.

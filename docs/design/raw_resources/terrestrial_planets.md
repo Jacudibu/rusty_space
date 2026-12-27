@@ -18,18 +18,48 @@ So far, all they do is fly in circles around their star.
 | Cold | Endless ice |
 
 ## Colonies
-Players could also [colonize](https://github.com/Jacudibu/rusty_space/issues/21) them. That could work just like building a station, but with different modules.
+🛠️ **Planned** ([#21](https://github.com/Jacudibu/rusty_space/issues/21))
 
-Planets could be the only place where nobody needs a powered [generator](../sector_claiming.md#generators) to build something. Their resources never run out, but there's only limited space to build on them, so everybody has to expand at some point.
+Players can settle on planets. That works just like building a station, but its modules are called buildings here, and there's only a limited number of slots for them. Larger planets have more of them.
 
-Colonies stay with their owner, even if somebody else claims the sector around them. That way, there's always a home to start over from.
+Resources on planets never run out, but every slot with a mine is one less for a factory. So everybody has to expand at some point.
 
+### Buildings
+| Where | Building | What it does |
+|---|---|---|
+| Only on planets | **Mine** | Digs up a single resource forever, without any ships. How fast depends on the [climate](#resources) |
+| | **Power plant** | Provides [power](#power) for all the other buildings |
+| | **Spaceport** | Ships land here instead of at a docking bay |
+| Planets and stations | **Farm** | Grows crops. That needs water, except on temperate planets, where they grow on their own |
+| | **Factories** | Make all the [goods](../items_and_progression.md#goods) that only need T0 or T1 modules |
+| | **Storage** | Same as on stations |
+| | **Small shipyard** | Enough to build the first ships |
+| Only on stations | **High-tech factories** | Make all the goods that need [T2 modules](../items_and_progression.md#made-in-t2-modules), such as superconductors. That only works in weightlessness |
+| | **Large shipyards** | Large ships would never get off the ground |
+
+Lithium only exists on planets, and high-tech goods can only be made in space. So neither of them can replace the other.
+
+### Power
+Buildings don't need any energy cells. Power plants keep them running instead, and use whatever the planet has to offer: lava, wind or sunlight. They need slots as well, so there have to be enough of them for everything else.
+
+💡 **Ideas**
+- If there's more power than necessary, the rest gets stored in energy cells, without any additional buildings. Colonies need some of them for the [generator](../sector_claiming.md#generators) of their solar system, because nobody can build solar panels in space before it's running.
+- If there's not enough power, all buildings slow down by the same amount.
+
+### Owners
+💡 **Ideas**
+- There's only a single colony on every planet, so good ones are worth racing for.
+- Planets could be the only place where nobody needs a powered [generator](../sector_claiming.md#generators) to build something.
+- Colonies stay with their owner, even if somebody else claims the sector around them. That way, there's always a home to start over from.
+
+### Starting on a Planet
 🛠️ **Planned**, but only for later: Players [start](../../README.md#start) on a planet, instead of somewhere in space with a random assembly of stations. In order to expand, they have to power the generator of their solar system.
 
-💡 **Idea:** T0 modules on a single planet are enough for that. It has everything for energy cells, and for the first T1 ships, as long as [hydrogen](../items_and_progression.md#raw-resources) can be made out of water. The first trip then goes to a gas giant, because T1 modules need its methane.
+💡 **Idea:** T0 factories on a single planet are enough for that. They're able to make everything for the first T1 ships, as long as [hydrogen](../items_and_progression.md#raw-resources) can be made out of water. The first trip then goes to a gas giant, because T1 modules need its methane.
 
 ## Gravity
 Because of its gravity, landing on a planet and starting from there could cost some resource. That makes up for the endless supply on the ground, and asteroids stay the cheaper source for as long as there are enough of them. Later on, [space elevators](asteroids.md#nickel--iron) could get rid of these costs.
 
 ## Open Questions
 - Which resource do ships need in order to land and start? Hydrogen would work well as fuel, because gas giants have plenty of it. But then colonies need a way to make their own, so that nobody gets stuck on the ground.
+- Do buildings have [tiers](../items_and_progression.md#tiers-of-station-modules) as well?
