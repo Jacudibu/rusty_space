@@ -1,4 +1,5 @@
 use crate::MapGenerator;
+use crate::clusters::ALL_ARE_SMALLER;
 use crate::resources::{choose_index, choose_resources, sorted_ids};
 use crate::star_systems::StarSystem;
 use bevy::prelude::Vec2;
@@ -21,6 +22,10 @@ use universe_builder::sector_builder::{
 /// Before the [density](common::types::map_settings::OreSettings::density) and the size of the sector are taken into account.
 pub(crate) const ASTEROIDS_PER_FIELD: RangeInclusive<u32> = 100..=400;
 const ASTEROID_SPEED: RangeInclusive<f32> = 1.0..=2.0;
+/// How much the size of a sector matters for what's inside, in percent. It doesn't make a difference with 0. If asteroid fields
+/// and star systems are equally common, 100 would mean that there's never a field in the largest sectors, and never a star in
+/// the smallest ones.
+const INFLUENCE_OF_SIZE: i64 = 75;
 
 /// What players find once they get there.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
@@ -63,7 +68,7 @@ impl MapGenerator<'_> {
     /// Also works for sectors that don't exist yet.
     pub fn kind_of(&self, sector: Hex) -> SectorKind {
         let kind_at_start = self.starting_area.kind_of(sector);
-        kind_at_start.unwrap_or_else(|| self.choose_kind(&mut self.random_features(sector)))
+        kind_at_start.unwrap_or_else(|| self.choose_kind(sector, &mut self.random_features(sector)))
     }
 
     /// Also works for sectors that don't exist yet.
@@ -143,7 +148,7 @@ impl MapGenerator<'_> {
             return plan;
         }
 
-        match self.choose_kind(&mut rng) {
+        match self.choose_kind(sector, &mut rng) {
             SectorKind::Empty => SectorPlan::Empty,
             SectorKind::AsteroidField => {
                 SectorPlan::AsteroidField(self.create_random_field(&mut rng, self.size_of(sector)))
@@ -165,16 +170,31 @@ impl MapGenerator<'_> {
         (self.seed).for_sector(sector, RandomNumbersFor::SectorFeatures)
     }
 
-    fn choose_kind(&self, rng: &mut ChaCha8Rng) -> SectorKind {
+    /// Large sectors have enough space for lots of planets, so that's where most of the stars are. Small ones are more likely
+    /// to be an asteroid field instead.
+    ///
+    /// That only decides who gets what. There are always as many of each kind on the entire map as players have asked for.
+    fn choose_kind(&self, sector: Hex, rng: &mut ChaCha8Rng) -> SectorKind {
+        const SCALE: i64 = 100 * ALL_ARE_SMALLER as i64;
+
         let shares = &self.settings.sectors;
-        let shares = [
-            (SectorKind::Empty, shares.empty),
-            (SectorKind::AsteroidField, shares.asteroid_fields),
-            (SectorKind::StarSystem, shares.star_systems),
+        let [empty, asteroid_fields, star_systems] =
+            [shares.empty, shares.asteroid_fields, shares.star_systems].map(i64::from);
+        // Whatever one of them gets is taken away from the other one, so it can't be more than what's there of both
+        let compared_size = i64::from(self.clusters.compare_size(sector));
+        let shift = asteroid_fields.min(star_systems) * INFLUENCE_OF_SIZE * compared_size;
+        let weights = [
+            empty * SCALE,
+            asteroid_fields * SCALE - shift,
+            star_systems * SCALE + shift,
         ];
+
         // If nobody wants any of them, all sectors are empty
-        let index = choose_index(rng, &shares.map(|(_, share)| share)).unwrap_or(0);
-        shares[index].0
+        match choose_index(rng, &weights.map(i64::unsigned_abs)) {
+            Some(1) => SectorKind::AsteroidField,
+            Some(2) => SectorKind::StarSystem,
+            _ => SectorKind::Empty,
+        }
     }
 
     /// Most of the asteroids belong to the first kind.

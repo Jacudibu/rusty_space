@@ -57,6 +57,9 @@ const MIN_BORDER: i32 = radius(SectorSize::NORMAL) * 2 / 5;
 /// How much worse than the best one a place for a sector might be. Every cluster would have a similar shape without that.
 const ACCEPTABLE_RATING: i32 = radius(SectorSize::NORMAL) / 5;
 
+/// The highest possible result of [Clusters::compare_size].
+pub(crate) const ALL_ARE_SMALLER: i32 = 100;
+
 /// Knows where all the sectors are, and how to get from one to another.
 ///
 /// Every cluster only depends on the ones around it, so nobody needs to know the rest of the map.
@@ -102,6 +105,12 @@ struct Cluster {
     /// Just enough of them to get from every sector to all the other ones. These are indices of [Self::sectors], and the
     /// first one is always the lower one.
     connections: Vec<(usize, usize)>,
+}
+
+impl Cluster {
+    fn sector(&self, coordinate: Hex) -> Option<&PlacedSector> {
+        self.sectors.iter().find(|x| x.coordinate == coordinate)
+    }
 }
 
 /// A gate that leads from one sector to another one. There's always the same one in the other direction.
@@ -160,9 +169,7 @@ impl Clusters {
 
     /// Returns None if there's only empty space.
     pub fn sector(&self, coordinate: Hex) -> Option<PlacedSector> {
-        let cluster = self.cluster_with(coordinate)?;
-        let mut sectors = cluster.sectors.iter();
-        sectors.find(|x| x.coordinate == coordinate).copied()
+        self.cluster_with(coordinate)?.sector(coordinate).copied()
     }
 
     /// All sectors in the same cluster, including this one. Empty if there isn't any sector with this coordinate.
@@ -175,6 +182,29 @@ impl Clusters {
         } else {
             Vec::new()
         }
+    }
+
+    /// How large this sector is, compared to the ones around it. That's its own cluster, and all the ones next to it.
+    ///
+    /// It's [ALL_ARE_SMALLER] if it's larger than all of them, the same but negative if all of them are larger, and 0 if it's
+    /// right in the middle. That's also what it is on average, no matter how common every size is: Whenever a sector is
+    /// larger than another one, the other one is smaller in return.
+    pub fn compare_size(&self, coordinate: Hex) -> i32 {
+        let Some(cluster) = self.cluster_with(coordinate) else {
+            return 0;
+        };
+        let Some(sector) = cluster.sector(coordinate) else {
+            return 0;
+        };
+        let (mut result, mut amount) = (0, 0);
+        for cluster in cluster.coordinate.range(1).map(|x| self.cluster(x)) {
+            for other in cluster.sectors.iter().filter(|x| *x != sector) {
+                // 1 if the other one is smaller, and -1 if it's larger
+                result += sector.size.cmp(&other.size) as i32;
+                amount += 1;
+            }
+        }
+        result * ALL_ARE_SMALLER / amount.max(1)
     }
 
     /// Everything that's at most that far away from the first sector.
