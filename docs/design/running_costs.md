@@ -12,7 +12,7 @@ Factions need to claim a sector in order to build something in there. For that, 
 
 It needs 10 of them per minute, and 2 more for every module that's built in the sector, instead of making stations themselves more expensive. These numbers are just a first guess, and defined in `crates/common/src/constants.rs`. That way, it's cheap to get started, but at some point, it's better to claim another sector than to put everything into a [single one](../notes.md#station-balancing).
 
-💡 **Idea:** Owners can also [upgrade](sector_claiming.md#upgrades) their generators. That's optional, and needs better goods all the time.
+🛠️ **Planned**, but only for later: Owners can also [upgrade](sector_claiming.md#upgrades) their generators. That's optional, and needs better goods all the time.
 
 ## Workforce
 🛠️ **Planned**
@@ -35,6 +35,6 @@ Structures don't break down over time. Having to repair something everywhere is 
 ## Which Goods?
 ✅ **Implemented:** Generators start with energy cells, which are made out of [sunlight](items_and_progression.md#made-in-t0-modules).
 
-💡 **Ideas**
-- Sunlight doesn't cost anything, so miners and refineries run out of work once everything has been built. [Upgrades](sector_claiming.md#upgrades) for generators could change that, because they'd need other goods for as long as they run.
-- If everything else needs different goods, each of them keeps another part of the economy busy. For example food, tools and gadgets for the workforce, and ammunition for war.
+🛠️ **Planned:** Sunlight doesn't cost anything, so miners and refineries run out of work once everything has been built. [Upgrades](sector_claiming.md#upgrades) for generators are going to change that, because they need other goods for as long as they run.
+
+🛠️ **Planned:** Everything else needs different goods, so each of them keeps another part of the economy busy: food, tools and gadgets for the workforce, and ammunition for war.

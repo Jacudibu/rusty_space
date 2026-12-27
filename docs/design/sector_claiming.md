@@ -23,18 +23,20 @@ To take a sector away from somebody else, just keep blowing up its supplies for 
 - In a universe that's already developed, a couple of sectors stay neutral, so that newcomers have a place to settle down.
 
 ## Upgrades
-🛠️ **Planned**, but only for later: The generators in sectors with [asteroids](raw_resources/asteroids.md#stations) can be upgraded, so that there are more asteroids in there. Ships are able to mine in every sector, no matter who owns it, and nobody is able to build next to asteroids, so that's going to be the reason to own it. Until then, all it does is to decide who opens its [gates](map.md#gates).
+🛠️ **Planned**, but only for later
 
-💡 **Idea:** All generators can be upgraded, and always make more out of whatever is in their sector:
-
-| Sector | What an upgrade does |
-|---|---|
-| Asteroids | There are more of them |
-| Solar system | Solar panels make more energy cells, and more ships can harvest a gas giant at the same time |
-| Empty | Modules need fewer energy cells |
+Owners can upgrade every generator, in order to get more out of whatever is in its sector:
 
 - **Costs:** Upgrades need goods for as long as they run, on top of the energy cells. The first one needs machine parts, the second one also needs coolant, and the third one also needs superconductors.
 - **Always optional:** If these goods run out, only the upgrade stops working. Energy cells alone are still enough to own a sector, no matter which one it is.
+- **Next to asteroids:** There are more of them. Ships are able to mine in every sector, no matter who owns it, and nobody is able to build next to [asteroids](raw_resources/asteroids.md#stations), so that's going to be the reason to own it. Until then, all it does is to decide who opens its [gates](map.md#gates).
+
+💡 **Ideas** for all the other sectors, the precise bonuses are still open:
+
+| Sector | What an upgrade does |
+|---|---|
+| Solar system | Solar panels make more energy cells, and more ships can harvest a gas giant at the same time |
+| Empty | Modules need fewer energy cells |
 
 Two other ways didn't work out:
 - If generators needed better goods because of better modules, nobody could switch to the next [tier](items_and_progression.md#tiers-of-station-modules). They'd need goods right away that they aren't able to make yet.
