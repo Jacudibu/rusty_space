@@ -52,9 +52,6 @@ pub struct ClusterSettings {
     pub size: u32,
     /// None of the clusters have fewer sectors than that. It's never larger than [Self::size].
     pub min_size: u32,
-    /// How far the clusters are pulled apart, in halves of a sector. There's always some space in between, even with zero.
-    /// Nothing else changes, all clusters still look the same.
-    pub distance: u32,
 }
 
 impl Default for ClusterSettings {
@@ -62,14 +59,12 @@ impl Default for ClusterSettings {
         Self {
             size: 4,
             min_size: 1,
-            distance: 0,
         }
     }
 }
 
 impl ClusterSettings {
     pub const SIZES: RangeInclusive<u32> = 1..=10;
-    pub const DISTANCES: RangeInclusive<u32> = 0..=5;
 
     /// As far away from the average as [Self::min_size], just in the other direction.
     pub fn max_size(&self) -> u32 {
@@ -83,7 +78,6 @@ impl ClusterSettings {
         Self {
             size,
             min_size: clamp(self.min_size, *Self::SIZES.start()..=size),
-            distance: clamp(self.distance, Self::DISTANCES),
         }
     }
 }

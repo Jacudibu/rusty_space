@@ -1,8 +1,9 @@
 use crate::MapGenerator;
 use crate::sectors::SectorKind;
 use crate::star_systems::orbits_in;
-use common::constants::GOODS_TO_OPEN_A_GATE;
+use common::constants::{GOODS_TO_OPEN_A_GATE, SECTOR_INCIRCLE_RADIUS};
 use common::types::local_hex_position::LocalHexPosition;
+use common::types::map_position::MapPosition;
 use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::polar_coordinates::PolarCoordinates;
@@ -48,12 +49,27 @@ pub fn goods_to_open_a_gate(settings: &MapSettings) -> [(ItemId, u32); GOODS_TO_
 impl MapGenerator<'_> {
     /// Returns false if there's nothing but empty space in between the [clusters](common::types::map_settings::ClusterSettings).
     pub fn has_sector(&self, coordinate: Hex) -> bool {
-        self.clusters.size_of(coordinate).is_some()
+        self.clusters.sector(coordinate).is_some()
+    }
+
+    /// Everything that's at most that far away from the center of the map in global space. Doesn't miss anything, but there
+    /// might be some more sectors around it.
+    pub fn sectors_within(&self, radius: f32) -> impl Iterator<Item = Hex> {
+        const STEP: f32 = SECTOR_INCIRCLE_RADIUS / SectorSize::NORMAL.percentage() as f32;
+        let sectors = self.clusters.sectors_within((radius / STEP).ceil() as i32);
+        sectors.map(|x| x.coordinate)
     }
 
     /// Also works if there isn't any sector, as there might be a gate that leads there in the universe of an older version.
     pub fn size_of(&self, sector: Hex) -> SectorSize {
-        self.clusters.size_of(sector).unwrap_or_default()
+        let sector = self.clusters.sector(sector);
+        sector.map(|x| x.size).unwrap_or_default()
+    }
+
+    /// Its coordinates aren't enough to know where it is. Always returns something, just like [Self::size_of].
+    pub fn position_of(&self, sector: Hex) -> MapPosition {
+        let position = self.clusters.sector(sector).map(|x| x.position);
+        position.unwrap_or_else(|| sector.into())
     }
 
     /// Everything the gates of this sector lead to, no matter whether they are open. There's always at least one.
@@ -66,11 +82,6 @@ impl MapGenerator<'_> {
     /// Everything counts twice because there's a gate on both sides. It'd be 2.0 if there weren't any circular connections.
     pub fn average_gates_per_sector(&self) -> f32 {
         self.clusters.average_gates_per_sector()
-    }
-
-    /// Compared to the width of a normal sector.
-    pub fn average_distance_between_clusters(&self) -> f32 {
-        self.clusters.average_distance()
     }
 
     /// All gates inside this sector, always in the same order.
@@ -90,12 +101,13 @@ impl MapGenerator<'_> {
     }
 
     fn plan_gates(&self, sector: Hex, connected_sectors: &[Hex]) -> Vec<PlannedGate> {
-        let mut rng = self.random_numbers_for(sector, RandomNumbersFor::GatePositions);
+        let mut rng = (self.seed).for_sector(sector, RandomNumbersFor::GatePositions);
         let size = self.size_of(sector);
-        let center = self.layout.hex_layout.hex_to_world_pos(sector);
+        let center_of = |x| self.layout.to_global_position(self.position_of(x));
+        let center = center_of(sector);
         let mut gates: Vec<_> = (connected_sectors.iter())
             .map(|leads_to| {
-                let direction = self.layout.hex_layout.hex_to_world_pos(*leads_to) - center;
+                let direction = center_of(*leads_to) - center;
                 let mut position = PolarCoordinates::from_cartesian(&direction);
                 position.angle += rng.random_range(ANGLE_VARIATION);
                 position.radial_distance = rng.random_range(DISTANCE_TO_CENTER) * size.scale();

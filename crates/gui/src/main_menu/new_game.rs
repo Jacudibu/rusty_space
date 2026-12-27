@@ -171,9 +171,9 @@ impl NewGameMenu<'_> {
         let NewGameSettings { seed, map, .. } = &mut self.draft.settings;
         ui.strong("Map");
         Grid::new("Map Settings").num_columns(3).show(ui, |ui| {
-            let averages = self.preview.averages(*seed, map);
+            let average_gates = self.preview.average_gates(*seed, map);
             draw_sector_shares(ui, &mut map.sectors);
-            draw_clusters(ui, &mut map.clusters, averages.distance_between_clusters);
+            draw_clusters(ui, &mut map.clusters);
 
             draw_label(
                 ui,
@@ -183,7 +183,7 @@ impl NewGameMenu<'_> {
             );
             let connections = &mut map.circular_connections;
             ui.add(Slider::new(&mut connections.0.0, 0..=100).suffix(" %"));
-            ui.weak(format!("{:.1} gates per sector", averages.gates_per_sector));
+            ui.weak(format!("{average_gates:.1} gates per sector"));
             ui.end_row();
 
             draw_label(
@@ -325,11 +325,12 @@ fn draw_sector_shares(ui: &mut Ui, shares: &mut SectorShares) {
     }
 }
 
-fn draw_clusters(ui: &mut Ui, clusters: &mut ClusterSettings, average_distance: f32) {
+fn draw_clusters(ui: &mut Ui, clusters: &mut ClusterSettings) {
     draw_label(
         ui,
         "Cluster size",
-        "How many sectors are right next to each other, on average.",
+        "How many sectors are right next to each other, on average.\n\
+        There's no way to get to the empty space in between, but it makes it easier to recognize where you are.",
     );
     ui.add(Slider::new(&mut clusters.size, ClusterSettings::SIZES));
     // The minimum is never larger than the average
@@ -351,19 +352,6 @@ fn draw_clusters(ui: &mut Ui, clusters: &mut ClusterSettings, average_distance: 
     if clusters.min_size == 1 && clusters.size > 1 {
         ui.weak("Some sectors are on their own");
     }
-    ui.end_row();
-
-    draw_label(
-        ui,
-        "Cluster distance",
-        "How far the clusters are pulled apart. Nothing else changes, all of them still look the same.\n\
-        There's no way to get to the empty space in between, but it makes it easier to recognize where you are.",
-    );
-    ui.add(Slider::new(
-        &mut clusters.distance,
-        ClusterSettings::DISTANCES,
-    ));
-    ui.weak(format!("About {average_distance:.1} sectors wide"));
     ui.end_row();
 }
 

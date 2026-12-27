@@ -88,11 +88,6 @@ impl Display for ConstructionSitePositionError {
 }
 
 impl ConstructionSitePositions<'_, '_> {
-    pub fn to_global_position(&self, position: &LocalHexPosition) -> Vec2 {
-        let sector_center = self.map_layout.hex_layout.hex_to_world_pos(position.sector);
-        sector_center + position.local_position
-    }
-
     /// Whether this faction may build a station with these modules here.
     pub fn validate(
         &self,

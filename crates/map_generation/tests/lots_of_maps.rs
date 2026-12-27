@@ -7,6 +7,7 @@ use common::components::SelectableEntity;
 use common::constants::MINIMUM_DISTANCE_BETWEEN_STATIONS;
 use common::simulation_time::SimulationTimestamp;
 use common::types::map_layout::MapLayout;
+use common::types::map_position::MapPosition;
 use common::types::map_settings::{
     CircularConnections, ClusterSettings, MapSettings, OreSettings, Percentage, SectorShares,
 };
@@ -75,11 +76,10 @@ fn with_ore(ore: ItemId, settings: OreSettings) -> MapSettings {
     }
 }
 
-fn with_clusters(size: u32, distance: u32) -> MapSettings {
+fn with_clusters(size: u32) -> MapSettings {
     MapSettings {
         clusters: ClusterSettings {
             size,
-            distance,
             ..Default::default()
         },
         ..Default::default()
@@ -172,6 +172,39 @@ fn ships_can_reach_the_entire_start_but_nothing_else() {
     });
 }
 
+/// Everything in there would be shown twice, or not at all.
+#[test]
+fn finds_all_sectors_around_the_start() {
+    let layout = MapLayout::default();
+    for_every_map(|map, seed| {
+        let actual: HashSet<_> = map.sectors_within(6000.0).collect();
+        for sector in sectors_around(map, Hex::ZERO, 12) {
+            let position = layout.to_global_position(map.position_of(sector));
+            if position.length() <= 6000.0 {
+                assert!(actual.contains(&sector), "{seed} {sector:?}");
+            }
+        }
+    });
+}
+
+/// None of them cover the same space, no matter how large they are.
+#[test]
+fn sectors_never_overlap() {
+    for_every_map(|map, seed| {
+        let sectors: Vec<_> = map.sectors_within(8000.0).collect();
+        for (i, sector) in sectors.iter().enumerate() {
+            for other in &sectors[..i] {
+                let [size, other_size] = [sector, other].map(|x| map.size_of(*x).percentage());
+                let distance = map
+                    .position_of(*sector)
+                    .distance_to(map.position_of(*other));
+                let min_distance = (size + other_size) as i32;
+                assert!(distance >= min_distance, "{seed} {sector:?} {other:?}");
+            }
+        }
+    });
+}
+
 /// Gates, planets, stations and the generator either stay where they are, or all of them move along their orbits.
 #[rstest]
 #[case::as_few_gates_as_possible(0)]
@@ -235,13 +268,11 @@ fn gates_of(sector: Hex, map: &MapGenerator) -> Vec<Hex> {
 }
 
 #[rstest]
-#[case::single_sectors(1, 1)]
-#[case::normal(4, 1)]
-#[case::close_together(4, 0)]
-#[case::far_away(4, 5)]
-#[case::large(10, 2)]
-fn both_sides_agree_on_gates(#[case] size: u32, #[case] distance: u32) {
-    for_every_map_with(&with_clusters(size, distance), |map, seed| {
+#[case::single_sectors(1)]
+#[case::normal(4)]
+#[case::large(10)]
+fn both_sides_agree_on_gates(#[case] size: u32) {
+    for_every_map_with(&with_clusters(size), |map, seed| {
         for sector in sectors_around(map, Hex::ZERO, 8) {
             let gates = gates_of(sector, map);
             assert!(!gates.is_empty());
@@ -270,19 +301,14 @@ fn reachable_sectors(map: &MapGenerator, radius: u32) -> HashSet<Hex> {
 }
 
 #[rstest]
-#[case::only_branches(0, 4, 1)]
-#[case::normal(10, 4, 1)]
-#[case::everything_is_connected(100, 4, 1)]
-#[case::single_sectors(0, 1, 1)]
-#[case::close_together(0, 4, 0)]
-#[case::large_and_far_away(0, 10, 5)]
-fn there_is_a_way_to_every_sector(
-    #[case] circular_connections: u32,
-    #[case] size: u32,
-    #[case] distance: u32,
-) {
+#[case::only_branches(0, 4)]
+#[case::normal(10, 4)]
+#[case::everything_is_connected(100, 4)]
+#[case::single_sectors(0, 1)]
+#[case::large(0, 10)]
+fn there_is_a_way_to_every_sector(#[case] circular_connections: u32, #[case] size: u32) {
     let settings = MapSettings {
-        clusters: with_clusters(size, distance).clusters,
+        clusters: with_clusters(size).clusters,
         ..with_circular_connections(circular_connections)
     };
     let mut is_far_enough = 0;
@@ -330,7 +356,7 @@ fn amount_of_gates_varies() {
 #[case::only_branches(0, 2.0)]
 #[case::normal(10, 2.2)]
 #[case::half_of_them(50, 2.85)]
-#[case::everything_is_connected(100, 3.7)]
+#[case::everything_is_connected(100, 3.9)]
 fn circular_connections_add_more_gates(#[case] percentage: u32, #[case] expected: f32) {
     let settings = with_circular_connections(percentage);
     let actual = average(&shares_of_gates(&settings));
@@ -386,48 +412,6 @@ fn contents_of(map: &MapGenerator, sector: Hex) -> impl PartialEq + Debug + use<
     )
 }
 
-/// Players should be able to pull the clusters apart without getting an entirely different map.
-#[rstest]
-#[case::as_little_as_possible(1)]
-#[case::as_far_as_possible(5)]
-fn distance_does_not_change_what_is_inside(#[case] distance: u32) {
-    let normal = MapSettings::default();
-    let size = normal.clusters.size;
-    let settings = with_clusters(size, distance);
-    let mut world = create_world(0);
-    let mut state = SystemState::<MapResources>::new(&mut world);
-    let resources = state.get(&world).unwrap();
-    let mut found_elsewhere = 0;
-    for seed in 0..50 {
-        let seed = UniverseSeed::from_seed(seed);
-        let map = resources.generator(seed, &normal);
-        let other_map = resources.generator(seed, &settings);
-
-        // They are somewhere else, but the same gates still lead to them
-        let mut pairs = HashMap::from([(Hex::ZERO, Hex::ZERO)]);
-        let mut open = VecDeque::from([(Hex::ZERO, Hex::ZERO)]);
-        while let Some((sector, other_sector)) = open.pop_front() {
-            let contents = contents_of(&map, sector);
-            assert_eq!(contents, contents_of(&other_map, other_sector), "{seed}");
-            found_elsewhere += usize::from(sector != other_sector);
-
-            let (gates, other_gates) = (gates_of(sector, &map), gates_of(other_sector, &other_map));
-            assert_eq!(gates.len(), other_gates.len());
-            for pair in gates.into_iter().zip(other_gates) {
-                match pairs.get(&pair.0) {
-                    Some(known) => assert_eq!(*known, pair.1),
-                    None if pairs.len() < 50 => {
-                        pairs.insert(pair.0, pair.1);
-                        open.push_back(pair);
-                    }
-                    None => {}
-                }
-            }
-        }
-    }
-    assert!(found_elsewhere > 1000);
-}
-
 /// These should only add some more gates.
 #[test]
 fn circular_connections_do_not_change_what_is_inside() {
@@ -466,8 +450,8 @@ fn sizes_of_sectors_vary() {
         let matching = sizes.iter().filter(|x| range.contains(x)).count();
         matching as f32 / sizes.len() as f32
     };
-    assert!((0.3..0.45).contains(&share(75..=99)));
-    assert!((0.3..0.45).contains(&share(100..=100)));
+    assert!((0.15..0.3).contains(&share(75..=99)));
+    assert!((0.4..0.55).contains(&share(100..=100)));
     assert!((0.02..0.06).contains(&share(166..=200)));
 }
 
@@ -517,16 +501,12 @@ fn there_is_more_in_larger_sectors() {
 
 /// These settings might come from someone else, so nobody knows what's in there.
 #[rstest]
-#[case::nothing(0, 0, 0)]
-#[case::way_too_much(u32::MAX, u32::MAX, u32::MAX)]
-#[case::minimum_above_average(3, 4, 0)]
-fn weird_clusters_are_limited(#[case] size: u32, #[case] min_size: u32, #[case] distance: u32) {
+#[case::nothing(0, 0)]
+#[case::way_too_much(u32::MAX, u32::MAX)]
+#[case::minimum_above_average(3, 4)]
+fn weird_clusters_are_limited(#[case] size: u32, #[case] min_size: u32) {
     let settings = MapSettings {
-        clusters: ClusterSettings {
-            size,
-            min_size,
-            distance,
-        },
+        clusters: ClusterSettings { size, min_size },
         ..Default::default()
     };
     for_every_map_with(&settings, |map, _| {
@@ -791,21 +771,29 @@ fn seeds_always_lead_to_the_same_map() {
         })
         .collect();
     let expected = [
-        "...... ...... *2:100 ...... ...... ...... o3:100 ...... ...... *2:075 *6:123",
-        "...... o4:180 ...... *2:075 ...... ...... ...... ...... ...... -3:100 ......",
-        "...... ...... o2:100 ...... ...... ...... ...... ...... ...... ...... ......",
-        "...... -2:075 ...... ...... ...... -2:119 ...... ...... ...... ...... ......",
-        "o2:075 ...... ...... *2:139 ...... ...... ...... ...... ...... ...... ......",
-        "...... o2:075 ...... ...... ...... -2:100 ...... ...... o3:081 ...... ......",
-        "...... *2:075 ...... ...... o1:100 o3:090 ...... ...... o2:100 -2:100 ......",
+        "...... *3:180 ...... ...... ...... o3:100 ...... ...... ...... ...... ......",
+        "...... ...... o3:100 *1:075 ...... ...... ...... ...... ...... ...... ......",
         "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
-        "...... ...... ...... ...... ...... ...... *4:100 ...... ...... ...... ......",
-        "...... *3:100 *2:100 ...... ...... *3:100 *1:100 ...... ...... *2:100 -3:100",
-        "...... ...... ...... ...... ...... ...... *2:100 *2:100 ...... ...... ......",
+        "-2:075 ...... ...... ...... o1:139 ...... ...... ...... ...... ...... ......",
+        "o2:100 ...... ...... ...... ...... o2:100 ...... ...... ...... ...... ......",
+        "...... ...... ...... ...... *1:090 -4:100 ...... ...... ...... o1:081 o2:100",
+        "...... *3:100 ...... ...... ...... o2:100 ...... ...... ...... ...... *3:100",
+        "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
+        "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
+        "...... ...... ...... ...... ...... ...... ...... ...... o2:146 ...... ......",
+        "...... ...... *2:100 ...... ...... *3:100 ...... *4:100 ...... ...... ......",
     ];
     assert_eq!(expected.as_slice(), rows);
 
+    let start = map.starting_area().sectors();
+    let positions: Vec<_> = start.iter().map(|x| map.position_of(*x)).collect();
+    let expected = [(0, 0), (-81, -109), (-239, 120), (-80, 200)];
+    assert_eq!(
+        expected.map(|(x, y)| MapPosition::new(x, y)).as_slice(),
+        positions
+    );
+
     let gate = map.gates_of(Hex::ZERO).swap_remove(0);
-    let expected = Vec2::new(-287.0107, 214.4355);
+    let expected = Vec2::new(254.93188, 278.73627);
     assert_eq!(expected, gate.position.local_position);
 }

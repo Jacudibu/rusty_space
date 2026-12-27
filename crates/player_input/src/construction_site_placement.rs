@@ -202,7 +202,7 @@ fn update_target(
     };
 
     let position = LocalHexPosition::new(sector.coordinate, local_target_pos);
-    target.world_pos = Some(construction_site_positions.to_global_position(&position));
+    target.world_pos = Some(sector.world_pos + local_target_pos);
     target.validity = construction_site_positions.validate(
         faction.faction_id,
         &position,

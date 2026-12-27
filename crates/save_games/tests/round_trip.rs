@@ -25,6 +25,7 @@ use common::types::celestial_mass::{CelestialMass, SolarMass};
 use common::types::entity_id_map::GateIdMap;
 use common::types::entity_wrappers::{GateEntity, TypedEntity};
 use common::types::local_hex_position::LocalHexPosition;
+use common::types::map_position::MapPosition;
 use common::types::map_settings::{CircularConnections, MapSettings, OreSettings, Percentage};
 use common::types::persistent_entity_id::{
     PersistentAsteroidId, PersistentFactionId, PersistentGateId,
@@ -182,6 +183,7 @@ fn create_busy_universe() -> App {
     universe
         .sectors
         .add(RIGHT_SECTOR)
+        .with_position(MapPosition::new(295, 7))
         .with_size(SectorSize::LARGEST)
         .with_celestial(
             SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
@@ -218,6 +220,7 @@ fn create_busy_universe() -> App {
     universe.unexplored_gates.push(UnexploredGateSaveData {
         gate,
         leads_to: Hex::new(1, 1),
+        leads_to_position: MapPosition::new(-20, 317),
     });
 
     universe

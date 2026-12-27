@@ -4,6 +4,7 @@ use common::session_data::{ShipConfigId, ShipConfigurationManifest, ShipTemplate
 use common::simulation_time::SimulationTimestamp;
 use common::types::celestial_mass::CelestialMass;
 use common::types::local_hex_position::LocalHexPosition;
+use common::types::map_position::MapPosition;
 use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::{
     NextPersistentIds, PersistentAsteroidId, PersistentCelestialId, PersistentConstructionSiteId,
@@ -120,6 +121,7 @@ pub struct GatePairSaveData {
 pub struct UnexploredGateSaveData {
     pub gate: GateSaveData,
     pub leads_to: Hex,
+    pub leads_to_position: MapPosition,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -257,6 +259,7 @@ pub struct SectorFeatureSaveData {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SectorSaveData {
     pub coordinate: Hex,
+    pub position: MapPosition,
     pub size: SectorSize,
     pub features: SectorFeatureSaveData,
     pub owner: Option<PersistentFactionId>,

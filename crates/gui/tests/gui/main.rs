@@ -1310,6 +1310,7 @@ fn unexplored_gates_give_a_hint() {
             universe.unexplored_gates.push(UnexploredGateSaveData {
                 gate: closed_gate(PersistentGateId::next(), left(300.0, 0.0), goods),
                 leads_to: RIGHT_SECTOR,
+                leads_to_position: RIGHT_SECTOR.into(),
             });
         },
     );
@@ -1326,8 +1327,11 @@ fn unexplored_gates_give_a_hint() {
         let map = map.generator();
         let mut sectors = Hex::ZERO.range(5);
         let leads_to = sectors.find(|x| map.kind_of(*x) == kind).unwrap();
-        let mut entity = app.world_mut().entity_mut(gate);
-        entity.insert(UnexploredGate { leads_to });
+        let unexplored = UnexploredGate {
+            leads_to,
+            leads_to_position: map.position_of(leads_to),
+        };
+        app.world_mut().entity_mut(gate).insert(unexplored);
         run_ticks(&mut app, 2);
 
         assert!(is_visible(&app, "Closed"));

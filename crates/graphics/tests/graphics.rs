@@ -36,6 +36,7 @@ use common::states::MouseCursorOverUiState;
 use common::types::entity_id_map::{FactionIdMap, GeneratorIdMap};
 use common::types::entity_wrappers::{SectorEntity, TypedEntity};
 use common::types::map_layout::MapLayout;
+use common::types::map_position::MapPosition;
 use common::types::persistent_entity_id::{
     PersistentAsteroidId, PersistentFactionId, PersistentGateId,
 };
@@ -557,9 +558,10 @@ fn sectors_and_their_generators_have_the_color_of_their_owner() {
 fn new_sectors_have_a_border_as_well(#[case] size: SectorSize) {
     let mut app = create_app_with_everything();
     let coordinate = Hex::new(0, 1);
-    let layout = &app.world().resource::<MapLayout>().hex_layout;
-    let center = layout.hex_to_world_pos(coordinate);
-    app.world_mut().spawn(Sector::new(coordinate, center, size));
+    let layout = app.world().resource::<MapLayout>();
+    let sector = Sector::new(coordinate, MapPosition::new(-130, 210), size, layout);
+    let center = sector.world_pos;
+    app.world_mut().spawn(sector);
     app.update();
 
     let outline = outline_of(&mut app, coordinate);
@@ -725,6 +727,8 @@ fn closed_gates_look_different_until_they_are_opened() {
 fn unexplored_ways_fade_out() {
     let (mut app, _) = create_test_app();
     app.sectors.add(LEFT_SECTOR);
+    // Not exactly where it'd be if both sectors had the same size
+    let leads_to_position = MapPosition::new(280, -80);
     app.unexplored_gates.push(UnexploredGateSaveData {
         gate: closed_gate(
             PersistentGateId::next(),
@@ -732,14 +736,15 @@ fn unexplored_ways_fade_out() {
             [(SILICA_ITEM_ID, 1)],
         ),
         leads_to: RIGHT_SECTOR,
+        leads_to_position,
     });
     let mut app = app.build();
     run_ticks(&mut app, 3);
 
     let gate = single::<Gate>(&mut app);
     let start = position_on_screen(&app, gate);
-    let layout = &app.world().resource::<MapLayout>().hex_layout;
-    let end = layout.hex_to_world_pos(RIGHT_SECTOR);
+    let layout = app.world().resource::<MapLayout>();
+    let end = layout.to_global_position(leads_to_position);
 
     let grey = LinearRgba::from(css::GREY);
     let line: Vec<_> = all_drawn_points(&app)

@@ -4,6 +4,7 @@ use common::constants;
 use common::shared_logic::calculate_milliseconds_until_asteroid_leaves_hexagon;
 use common::simulation_time::SimulationTimestamp;
 use common::types::map_layout::MapLayout;
+use common::types::map_position::MapPosition;
 use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
 use common::types::sector_size::SectorSize;
@@ -49,11 +50,13 @@ impl SectorBuilder {
 }
 
 impl IndividualSectorBuilder {
-    /// Same as [SectorBuilder::add], in case there's only one of them. Has a normal size.
+    /// Same as [SectorBuilder::add], in case there's only one of them. Has a normal size, and is right next to all other
+    /// sectors with neighboring coordinates.
     pub fn new(hex: Hex) -> Self {
         Self {
             data: SectorSaveData {
                 coordinate: hex,
+                position: hex.into(),
                 size: SectorSize::NORMAL,
                 features: SectorFeatureSaveData::default(),
                 owner: None,
@@ -67,6 +70,12 @@ impl IndividualSectorBuilder {
                 },
             },
         }
+    }
+
+    /// Large sectors would overlap with their neighbors otherwise.
+    pub fn with_position(&mut self, position: MapPosition) -> &mut Self {
+        self.position = position;
+        self
     }
 
     /// Nothing that's already inside of the sector is moved by this.

@@ -20,7 +20,6 @@ use common::types::map_settings::MapSettings;
 use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
 use game_data::{AsteroidManifest, ItemManifest};
 use hexx::Hex;
-use rand::rngs::ChaCha8Rng;
 
 pub use gates::{PlannedGate, goods_to_open_a_gate};
 pub use sectors::{SectorKind, SectorSummary};
@@ -79,12 +78,5 @@ impl MapResources<'_> {
             starting_area: StartingArea::new(&clusters, &mut rng),
             clusters,
         }
-    }
-}
-
-impl MapGenerator<'_> {
-    /// They stay the same if the sector is somewhere else because of the distance between clusters.
-    fn random_numbers_for(&self, sector: Hex, purpose: RandomNumbersFor) -> ChaCha8Rng {
-        self.seed.for_sector(self.clusters.id_of(sector), purpose)
     }
 }

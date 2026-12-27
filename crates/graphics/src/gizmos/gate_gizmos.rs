@@ -130,7 +130,7 @@ fn draw_unexplored_ways(
     const VISIBLE_DASHES: usize = 6;
     for (gate, transform) in &gates {
         let start = transform.translation.truncate();
-        let end = map_layout.hex_layout.hex_to_world_pos(gate.leads_to);
+        let end = map_layout.to_global_position(gate.leads_to_position);
         let points = points_between(start, end);
         let dashes = points.as_chunks().0.iter().take(VISIBLE_DASHES);
         for (i, [start, end]) in dashes.enumerate() {

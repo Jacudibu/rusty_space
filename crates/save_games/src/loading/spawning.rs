@@ -155,7 +155,7 @@ pub(crate) fn spawn_sector_from_save_data(In(next): In<SectorSaveData>, mut args
     let coordinate = next.coordinate;
     let entity = spawn_sector(
         &mut args.commands,
-        &args.map_layout.hex_layout,
+        &args.map_layout,
         &next,
         &mut args.generator_id_map,
         &mut args.asteroid_id_map,
@@ -237,10 +237,12 @@ pub(crate) fn spawn_unexplored_gate_from_save_data(
     In(next): In<UnexploredGateSaveData>,
     mut args: SpawnGatesArgs,
 ) {
-    let leads_to = next.leads_to;
-    let gate = args.spawn(next.gate, leads_to).entity;
+    let gate = args.spawn(next.gate, next.leads_to).entity;
     let mut commands = args.commands.entity(gate.into());
-    commands.insert(UnexploredGate { leads_to });
+    commands.insert(UnexploredGate {
+        leads_to: next.leads_to,
+        leads_to_position: next.leads_to_position,
+    });
 }
 
 #[derive(SystemParam)]
