@@ -1,0 +1,6 @@
+(
+    name: "Steel Beams",
+    icon: "sprites/items/steel_beam.svg",
+    price: (min: 5, max: 1000),
+    size: 10,
+)

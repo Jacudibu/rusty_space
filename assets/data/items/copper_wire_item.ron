@@ -1,0 +1,6 @@
+(
+    name: "Copper Wire",
+    icon: "sprites/items/copper_wire.svg",
+    price: (min: 5, max: 1000),
+    size: 5,
+)

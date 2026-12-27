@@ -1,0 +1,7 @@
+(
+    name: "Cobalt Ore",
+    icon: "sprites/items/cobalt_ore.svg",
+    color: "#5a78ff",
+    price: (min: 5, max: 1000),
+    size: 20,
+)

@@ -1,0 +1,7 @@
+(
+    name: "Ice",
+    icon: "sprites/items/ice.svg",
+    color: "#c8dcf0",
+    price: (min: 5, max: 1000),
+    size: 20,
+)

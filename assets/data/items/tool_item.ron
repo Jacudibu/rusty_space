@@ -1,0 +1,6 @@
+(
+    name: "Tools",
+    icon: "sprites/items/tool.svg",
+    price: (min: 5, max: 1000),
+    size: 5,
+)

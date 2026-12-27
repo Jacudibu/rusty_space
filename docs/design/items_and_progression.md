@@ -1,7 +1,7 @@
 # Items and Progression
 Everything players build consists of goods, and the best ones need the longest production chains. The basis for those are the chains of [X4](market_analysis/x4.md), but slightly more complex, and a bit less fantastic. [Prosperous Universe](market_analysis/prosperous_universe.md) helped with the latter, but its many consumables would be too much for us.
 
-✅ **Implemented:** All goods with this mark in the tables below, T1 ships, and station modules that don't have any tiers yet.
+✅ **Implemented:** All goods with this mark in the tables below, T1 ships, and station modules that don't have any tiers yet. The other goods only have their [data files](../../assets/data/items) and icons so far. There's no way to get them before something needs them.
 
 ## Tiers of Station Modules
 🛠️ **Planned**

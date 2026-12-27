@@ -1,0 +1,6 @@
+(
+    name: "Crops",
+    icon: "sprites/items/crop.svg",
+    price: (min: 5, max: 1000),
+    size: 5,
+)

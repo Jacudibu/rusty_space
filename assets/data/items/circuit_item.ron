@@ -1,0 +1,6 @@
+(
+    name: "Circuits",
+    icon: "sprites/items/circuit.svg",
+    price: (min: 5, max: 1000),
+    size: 2,
+)

@@ -1,0 +1,6 @@
+(
+    name: "Meals",
+    icon: "sprites/items/meal.svg",
+    price: (min: 5, max: 1000),
+    size: 2,
+)

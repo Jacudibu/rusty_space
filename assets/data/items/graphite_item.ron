@@ -1,0 +1,6 @@
+(
+    name: "Graphite",
+    icon: "sprites/items/graphite.svg",
+    price: (min: 5, max: 1000),
+    size: 10,
+)

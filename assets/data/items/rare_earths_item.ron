@@ -1,0 +1,7 @@
+(
+    name: "Rare Earths",
+    icon: "sprites/items/rare_earths.svg",
+    color: "#b46ef0",
+    price: (min: 5, max: 1000),
+    size: 20,
+)
