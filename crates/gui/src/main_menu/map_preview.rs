@@ -48,7 +48,14 @@ pub fn color_of_ore(asteroids: &AsteroidManifest, ore: ItemId) -> Color32 {
 pub struct MapPreview {
     calculated_for: Option<(u64, MapSettings, egui::Vec2)>,
     sectors: Vec<PreviewSector>,
-    average_gates: Option<(u64, MapSettings, f32)>,
+    averages: Option<(u64, MapSettings, MapAverages)>,
+}
+
+/// It isn't that obvious what the settings lead to, so that's what players get to see next to them.
+#[derive(Copy, Clone)]
+pub struct MapAverages {
+    pub gates_per_sector: f32,
+    pub distance_between_clusters: f32,
 }
 
 struct PreviewSector {
@@ -103,17 +110,20 @@ impl MapPreviewParams<'_> {
     }
 
     /// Works no matter whether the preview is visible.
-    pub fn average_gates_per_sector(&mut self, seed: u64, settings: &MapSettings) -> f32 {
-        if let Some((known_seed, known_settings, gates)) = &self.preview.average_gates
+    pub fn averages(&mut self, seed: u64, settings: &MapSettings) -> MapAverages {
+        if let Some((known_seed, known_settings, averages)) = &self.preview.averages
             && *known_seed == seed
             && known_settings == settings
         {
-            return *gates;
+            return *averages;
         }
         let map = (self.resources).generator(UniverseSeed::from_seed(seed), settings);
-        let gates = map.average_gates_per_sector();
-        self.preview.average_gates = Some((seed, settings.clone(), gates));
-        gates
+        let averages = MapAverages {
+            gates_per_sector: map.average_gates_per_sector(),
+            distance_between_clusters: map.average_distance_between_clusters(),
+        };
+        self.preview.averages = Some((seed, settings.clone(), averages));
+        averages
     }
 
     fn update(&mut self, size: egui::Vec2, seed: u64, settings: &MapSettings) {

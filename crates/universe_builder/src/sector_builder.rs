@@ -203,6 +203,7 @@ impl SectorAsteroidBuilder {
 
 /// Everything that determines what the asteroids in a sector look like, and where they are.
 pub struct RandomAsteroids<'a> {
+    /// Leads to different random numbers. It doesn't matter if the sector is somewhere else.
     pub sector: Hex,
     pub size: SectorSize,
     pub amounts: &'a [(AsteroidDataId, u32)],

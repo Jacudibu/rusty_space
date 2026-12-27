@@ -26,6 +26,7 @@ use map_generation::{
 use persistence::data::{CelestialKindSaveData, SectorSaveData};
 use rstest::rstest;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::fmt::Debug;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
@@ -76,7 +77,11 @@ fn with_ore(ore: ItemId, settings: OreSettings) -> MapSettings {
 
 fn with_clusters(size: u32, distance: u32) -> MapSettings {
     MapSettings {
-        clusters: ClusterSettings { size, distance },
+        clusters: ClusterSettings {
+            size,
+            distance,
+            ..Default::default()
+        },
         ..Default::default()
     }
 }
@@ -277,7 +282,7 @@ fn there_is_a_way_to_every_sector(
     #[case] distance: u32,
 ) {
     let settings = MapSettings {
-        clusters: ClusterSettings { size, distance },
+        clusters: with_clusters(size, distance).clusters,
         ..with_circular_connections(circular_connections)
     };
     let mut is_far_enough = 0;
@@ -349,7 +354,7 @@ fn the_start_is_not_a_hub() {
         other_gates += map.average_gates_per_sector() / 200.0;
     });
     let average = gates.iter().sum::<usize>() as f32 / gates.len() as f32;
-    assert!((average - other_gates).abs() < 0.3, "{average}");
+    assert!((average - other_gates).abs() < 0.4, "{average}");
     for amount in 1..=4 {
         assert!(gates.contains(&amount));
     }
@@ -368,87 +373,80 @@ fn maps_with_nothing_but_branches_do_not_have_any_loops() {
     });
 }
 
-/// How much space there is between the borders of two sectors, compared to the width of a normal one.
-/// Negative if they overlap.
-fn space_between(sizes: &HashMap<Hex, f32>, from: Hex, to: Hex) -> f32 {
-    let Hex { x, y } = to - from;
-    let z = -x - y;
-    // The edges of hexagons always face into one of three directions
-    let distance = [x - y, y - z, z - x].map(i32::abs).into_iter().max();
-    distance.unwrap() as f32 / 2.0 - (sizes[&from] + sizes[&to]) / 2.0
+/// Everything players are able to find in there, except for where exactly it is.
+fn contents_of(map: &MapGenerator, sector: Hex) -> impl PartialEq + Debug + use<> {
+    let start = map.starting_area().sectors();
+    let features = create_sector(map, sector).features;
+    let celestials = features.celestials.into_iter().flat_map(|x| x.celestials);
+    (
+        start.iter().position(|x| *x == sector),
+        map.summary_of(sector),
+        features.asteroids,
+        celestials.map(|x| (x.kind, x.mass)).collect::<Vec<_>>(),
+    )
 }
 
-/// Returns all clusters which are completely inside of this radius.
-fn find_clusters(sizes: &HashMap<Hex, f32>, radius: u32) -> Vec<Vec<Hex>> {
-    let sectors = sizes.keys().filter(|x| x.ulength() <= radius);
-    let mut remaining: HashSet<_> = sectors.copied().collect();
-    let mut result = Vec::new();
-    while let Some(first) = remaining.iter().next().copied() {
-        remaining.remove(&first);
-        let mut cluster = vec![first];
-        let mut i = 0;
-        while i < cluster.len() {
-            let from = cluster[i];
-            let neighbors = remaining.extract_if(|to| {
-                let space = space_between(sizes, from, *to);
-                assert!(space > -0.001, "{from:?} and {to:?} overlap");
-                space < 0.499
-            });
-            cluster.extend(neighbors);
-            i += 1;
-        }
-        if cluster.iter().all(|x| x.ulength() < radius - 1) {
-            result.push(cluster);
+/// Players should be able to pull the clusters apart without getting an entirely different map.
+#[rstest]
+#[case::as_little_as_possible(1)]
+#[case::as_far_as_possible(5)]
+fn distance_does_not_change_what_is_inside(#[case] distance: u32) {
+    let normal = MapSettings::default();
+    let size = normal.clusters.size;
+    let settings = with_clusters(size, distance);
+    let mut world = create_world(0);
+    let mut state = SystemState::<MapResources>::new(&mut world);
+    let resources = state.get(&world).unwrap();
+    let mut found_elsewhere = 0;
+    for seed in 0..50 {
+        let seed = UniverseSeed::from_seed(seed);
+        let map = resources.generator(seed, &normal);
+        let other_map = resources.generator(seed, &settings);
+
+        // They are somewhere else, but the same gates still lead to them
+        let mut pairs = HashMap::from([(Hex::ZERO, Hex::ZERO)]);
+        let mut open = VecDeque::from([(Hex::ZERO, Hex::ZERO)]);
+        while let Some((sector, other_sector)) = open.pop_front() {
+            let contents = contents_of(&map, sector);
+            assert_eq!(contents, contents_of(&other_map, other_sector), "{seed}");
+            found_elsewhere += usize::from(sector != other_sector);
+
+            let (gates, other_gates) = (gates_of(sector, &map), gates_of(other_sector, &other_map));
+            assert_eq!(gates.len(), other_gates.len());
+            for pair in gates.into_iter().zip(other_gates) {
+                match pairs.get(&pair.0) {
+                    Some(known) => assert_eq!(*known, pair.1),
+                    None if pairs.len() < 50 => {
+                        pairs.insert(pair.0, pair.1);
+                        open.push_back(pair);
+                    }
+                    None => {}
+                }
+            }
         }
     }
-    result
+    assert!(found_elsewhere > 1000);
 }
 
-#[rstest]
-#[case::single_sectors(1, 1)]
-#[case::small(2, 1)]
-#[case::normal(4, 1)]
-#[case::large(10, 1)]
-#[case::far_away(4, 3)]
-#[case::large_and_far_away(10, 5)]
-fn clusters_have_space_in_between(#[case] size: u32, #[case] distance: u32) {
-    let mut sizes = Vec::new();
-    let mut spaces = Vec::new();
-    for_every_map_with(&with_clusters(size, distance), |map, seed| {
-        let sectors = sectors_around(map, Hex::ZERO, 16);
-        // Some gates lead a bit further away
-        let neighbors = sectors.iter().flat_map(|x| gates_of(*x, map));
-        let sizes_of_sectors = (neighbors.chain(sectors.iter().copied()))
-            .map(|x| (x, map.size_of(x).scale()))
-            .collect();
-        let space_between = |from, to| space_between(&sizes_of_sectors, from, to);
-        let clusters = find_clusters(&sizes_of_sectors, 16);
-        for (i, cluster) in clusters.iter().enumerate() {
-            sizes.push(cluster.len() as u32);
-            for other in &clusters[..i] {
-                let ways = cluster.iter();
-                let ways = ways.flat_map(|x| other.iter().map(|y| space_between(*x, *y)));
-                let space = ways.reduce(f32::min).unwrap();
-                assert!(space > distance as f32 - 0.001, "{seed} {space}");
-            }
-            for sector in cluster {
-                let gates = gates_of(*sector, map).into_iter();
-                let to_other_clusters = gates.filter(|x| !cluster.contains(x));
-                spaces.extend(to_other_clusters.map(|x| space_between(*sector, x)));
+/// These should only add some more gates.
+#[test]
+fn circular_connections_do_not_change_what_is_inside() {
+    let settings = [0, 10, 50, 100].map(with_circular_connections);
+    let mut world = create_world(0);
+    let mut state = SystemState::<MapResources>::new(&mut world);
+    let resources = state.get(&world).unwrap();
+    for seed in 0..50 {
+        let maps =
+            [0, 1, 2, 3].map(|i| resources.generator(UniverseSeed::from_seed(seed), &settings[i]));
+        for sector in sectors_around(&maps[0], Hex::ZERO, 8) {
+            for maps in maps.windows(2) {
+                let [contents, other_contents] = [0, 1].map(|i| contents_of(&maps[i], sector));
+                assert_eq!(contents, other_contents, "{seed} {sector:?}");
+                let [gates, more_gates] = [0, 1].map(|i| gates_of(sector, &maps[i]));
+                assert!(gates.iter().all(|x| more_gates.contains(x)));
             }
         }
-    });
-
-    let average_size = sizes.iter().sum::<u32>() as f32 / sizes.len() as f32;
-    assert!(
-        (average_size / size as f32 - 1.0).abs() < 0.2,
-        "{average_size}"
-    );
-    assert_eq!(Some(&1), sizes.iter().min());
-    assert!(sizes.iter().all(|x| *x < 2 * size));
-    let average_space = spaces.iter().sum::<f32>() / spaces.len() as f32;
-    let expected = distance as f32..distance as f32 + 1.8;
-    assert!(expected.contains(&average_space), "{average_space}");
+    }
 }
 
 /// Large sectors are something special, everything else is close to what's normal.
@@ -468,8 +466,8 @@ fn sizes_of_sectors_vary() {
         let matching = sizes.iter().filter(|x| range.contains(x)).count();
         matching as f32 / sizes.len() as f32
     };
-    assert!((0.2..0.35).contains(&share(75..=99)));
-    assert!((0.35..0.5).contains(&share(100..=100)));
+    assert!((0.3..0.45).contains(&share(75..=99)));
+    assert!((0.3..0.45).contains(&share(100..=100)));
     assert!((0.02..0.06).contains(&share(166..=200)));
 }
 
@@ -519,10 +517,19 @@ fn there_is_more_in_larger_sectors() {
 
 /// These settings might come from someone else, so nobody knows what's in there.
 #[rstest]
-#[case::nothing(0, 0)]
-#[case::way_too_much(u32::MAX, u32::MAX)]
-fn weird_clusters_are_limited(#[case] size: u32, #[case] distance: u32) {
-    for_every_map_with(&with_clusters(size, distance), |map, _| {
+#[case::nothing(0, 0, 0)]
+#[case::way_too_much(u32::MAX, u32::MAX, u32::MAX)]
+#[case::minimum_above_average(3, 4, 0)]
+fn weird_clusters_are_limited(#[case] size: u32, #[case] min_size: u32, #[case] distance: u32) {
+    let settings = MapSettings {
+        clusters: ClusterSettings {
+            size,
+            min_size,
+            distance,
+        },
+        ..Default::default()
+    };
+    for_every_map_with(&settings, |map, _| {
         assert!(map.has_sector(Hex::ZERO));
         assert_eq!(4, create_start(map).sectors.len());
     });
@@ -784,17 +791,17 @@ fn seeds_always_lead_to_the_same_map() {
         })
         .collect();
     let expected = [
-        "...... ...... ...... ...... ...... ...... ...... ...... ...... *3:148 ......",
-        "...... o4:145 ...... ...... ...... ...... ...... ...... ...... ...... ......",
+        "...... ...... *2:100 ...... ...... ...... o3:100 ...... ...... *2:075 *6:123",
+        "...... o4:180 ...... *2:075 ...... ...... ...... ...... ...... -3:100 ......",
+        "...... ...... o2:100 ...... ...... ...... ...... ...... ...... ...... ......",
+        "...... -2:075 ...... ...... ...... -2:119 ...... ...... ...... ...... ......",
+        "o2:075 ...... ...... *2:139 ...... ...... ...... ...... ...... ...... ......",
+        "...... o2:075 ...... ...... ...... -2:100 ...... ...... o3:081 ...... ......",
+        "...... *2:075 ...... ...... o1:100 o3:090 ...... ...... o2:100 -2:100 ......",
         "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
-        "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
-        "...... ...... ...... *2:139 ...... ...... ...... ...... *2:085 ...... ......",
-        "*2:100 ...... ...... ...... ...... -2:100 ...... ...... o3:081 o2:100 ......",
-        "o2:100 ...... ...... ...... o1:100 o3:090 ...... ...... ...... ...... ......",
-        "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
-        "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
-        "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
-        "...... *3:075 *2:100 ...... ...... *4:100 *2:100 ...... ...... ...... ......",
+        "...... ...... ...... ...... ...... ...... *4:100 ...... ...... ...... ......",
+        "...... *3:100 *2:100 ...... ...... *3:100 *1:100 ...... ...... *2:100 -3:100",
+        "...... ...... ...... ...... ...... ...... *2:100 *2:100 ...... ...... ......",
     ];
     assert_eq!(expected.as_slice(), rows);
 

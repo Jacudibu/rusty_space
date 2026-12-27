@@ -14,6 +14,7 @@ The entire map already depends on the `UniverseSeed` and on what players have ch
 `MapGenerator` is the way to use all of it. Systems get it from `CurrentMap` for the universe we are in, or from `MapResources` for any other seed and settings. The result is save data, just like everything from `universe_builder`. `simulation` spawns a new sector as soon as its gate opens, `new_game` adds ships and stations to the first ones, and `gui` uses `MapGenerator::summary_of` for the preview.
 
 ## Changing something
+- Random numbers for a sector always come from `MapGenerator::random_numbers_for`, which doesn't use its real coordinate. Otherwise, players would get different sectors just because they changed the distance between clusters.
 - Every purpose has its own variant of `RandomNumbersFor`. Changing the planets doesn't affect any gates that way.
 - Whatever changes the result for a seed also changes what's behind the closed gates of existing saves. That isn't a problem: Every gate that already exists still gets a counterpart. But if the clusters are somewhere else after that, some of these gates lead to a place where there shouldn't be anything, and that sector won't have any other gates. So increase `SAVE_FILE_VERSION` in that case. In multiplayer, everyone needs the same version anyway.
 - `seeds_always_lead_to_the_same_map` fails whenever that happens. If you did it on purpose, update the map in there. If it was an update of a dependency, players with different versions would end up in different universes.

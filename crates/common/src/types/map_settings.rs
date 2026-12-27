@@ -50,8 +50,10 @@ impl Default for SectorShares {
 pub struct ClusterSettings {
     /// How many sectors there are in every cluster. That's the average, some are smaller and others are larger.
     pub size: u32,
-    /// How much space there is between two clusters, compared to the size of a sector. Most of them are a bit further
-    /// away from each other than that, but none of them get any closer.
+    /// None of the clusters have fewer sectors than that. It's never larger than [Self::size].
+    pub min_size: u32,
+    /// How far the clusters are pulled apart, in halves of a sector. There's always some space in between, even with zero.
+    /// Nothing else changes, all clusters still look the same.
     pub distance: u32,
 }
 
@@ -59,7 +61,8 @@ impl Default for ClusterSettings {
     fn default() -> Self {
         Self {
             size: 4,
-            distance: 1,
+            min_size: 1,
+            distance: 0,
         }
     }
 }
@@ -67,6 +70,22 @@ impl Default for ClusterSettings {
 impl ClusterSettings {
     pub const SIZES: RangeInclusive<u32> = 1..=10;
     pub const DISTANCES: RangeInclusive<u32> = 0..=5;
+
+    /// As far away from the average as [Self::min_size], just in the other direction.
+    pub fn max_size(&self) -> u32 {
+        2 * self.size - self.min_size
+    }
+
+    /// These settings might come from a file or from somebody else, so there could be anything in them.
+    pub fn clamped(self) -> Self {
+        let clamp = |x: u32, range: RangeInclusive<u32>| x.clamp(*range.start(), *range.end());
+        let size = clamp(self.size, Self::SIZES);
+        Self {
+            size,
+            min_size: clamp(self.min_size, *Self::SIZES.start()..=size),
+            distance: clamp(self.distance, Self::DISTANCES),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]

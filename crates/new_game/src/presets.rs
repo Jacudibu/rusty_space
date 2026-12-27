@@ -66,6 +66,7 @@ impl MapPreset {
                 },
                 clusters: ClusterSettings {
                     size: 3,
+                    min_size: 1,
                     distance: 2,
                 },
                 ores: for_all_ores(50, 50),

@@ -68,6 +68,11 @@ impl MapGenerator<'_> {
         self.clusters.average_gates_per_sector()
     }
 
+    /// Compared to the width of a normal sector.
+    pub fn average_distance_between_clusters(&self) -> f32 {
+        self.clusters.average_distance()
+    }
+
     /// All gates inside this sector, always in the same order.
     pub fn gates_of(&self, sector: Hex) -> Vec<PlannedGate> {
         self.plan_gates(sector, &self.connected_sectors(sector))
@@ -85,7 +90,7 @@ impl MapGenerator<'_> {
     }
 
     fn plan_gates(&self, sector: Hex, connected_sectors: &[Hex]) -> Vec<PlannedGate> {
-        let mut rng = (self.seed).for_sector(sector, RandomNumbersFor::GatePositions);
+        let mut rng = self.random_numbers_for(sector, RandomNumbersFor::GatePositions);
         let size = self.size_of(sector);
         let center = self.layout.hex_layout.hex_to_world_pos(sector);
         let mut gates: Vec<_> = (connected_sectors.iter())

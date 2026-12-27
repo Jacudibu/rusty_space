@@ -177,6 +177,7 @@ fn stations(settings: &NewGameSettings, kind: StartingStation) -> u32 {
 
 #[rstest]
 #[case("Cluster size", 0, |x: &NewGameSettings| x.map.clusters.size, [1, 10])]
+#[case("Minimum cluster size", 0, |x: &NewGameSettings| x.map.clusters.min_size, [1, 4])]
 #[case("Cluster distance", 0, |x: &NewGameSettings| x.map.clusters.distance, [0, 5])]
 #[case("Circular connections", 0, |x: &NewGameSettings| x.map.circular_connections.0.0, [0, 100])]
 #[case("Gate cost", 0, |x: &NewGameSettings| x.map.gate_cost.0, [10, 1000])]
@@ -210,8 +211,28 @@ fn every_slider_changes_a_single_setting(
             assert_eq!(x.len(), y.len());
             x.into_iter().zip(y).filter(|(x, y)| x != y).count()
         };
-        assert_eq!(1, count(&map, &map_before));
+        // Some of them already are at one end of the slider
+        let changes = usize::from(expected != read(&before));
+        assert_eq!(changes, count(&map, &map_before));
     }
+}
+
+#[test]
+fn clusters_never_get_smaller_than_their_minimum() {
+    let mut app = open_menu();
+    assert!(is_visible(&app, "1 to 7 sectors"));
+    assert!(is_visible(&app, "Some sectors are on their own"));
+
+    click_slider(&mut app, "Minimum cluster size", 0, 1.0);
+    assert!(is_visible(&app, "Always 4 sectors"));
+    assert!(!is_visible(&app, "Some sectors are on their own"));
+
+    // The other one follows if there's no other way
+    click_slider(&mut app, "Cluster size", 0, 1.0);
+    assert!(is_visible(&app, "4 to 16 sectors"));
+    click_slider(&mut app, "Cluster size", 0, 0.0);
+    assert!(is_visible(&app, "All sectors are on their own"));
+    assert_eq!(1, start(&mut app).map.clusters.min_size);
 }
 
 /// They are compared to each other, so there's no other way to see what they are going to do.

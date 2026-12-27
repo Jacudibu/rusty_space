@@ -113,7 +113,7 @@ impl MapGenerator<'_> {
                     .with_average_velocity(field.average_velocity)
                     .add_random_live_asteroids(
                         &RandomAsteroids {
-                            sector,
+                            sector: self.clusters.id_of(sector),
                             size,
                             amounts: &field.amounts,
                             now,
@@ -156,7 +156,7 @@ impl MapGenerator<'_> {
     }
 
     fn random_features(&self, sector: Hex) -> ChaCha8Rng {
-        (self.seed).for_sector(sector, RandomNumbersFor::SectorFeatures)
+        self.random_numbers_for(sector, RandomNumbersFor::SectorFeatures)
     }
 
     fn choose_kind(&self, rng: &mut ChaCha8Rng) -> SectorKind {

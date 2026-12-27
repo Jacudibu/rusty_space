@@ -30,7 +30,7 @@ impl SectorSize {
         Self(percentage.clamp(Self::SMALLEST.0, Self::LARGEST.0))
     }
 
-    pub fn percentage(self) -> u32 {
+    pub const fn percentage(self) -> u32 {
         self.0
     }
 

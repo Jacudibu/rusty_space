@@ -171,8 +171,9 @@ impl NewGameMenu<'_> {
         let NewGameSettings { seed, map, .. } = &mut self.draft.settings;
         ui.strong("Map");
         Grid::new("Map Settings").num_columns(3).show(ui, |ui| {
+            let averages = self.preview.averages(*seed, map);
             draw_sector_shares(ui, &mut map.sectors);
-            draw_clusters(ui, &mut map.clusters);
+            draw_clusters(ui, &mut map.clusters, averages.distance_between_clusters);
 
             draw_label(
                 ui,
@@ -182,8 +183,7 @@ impl NewGameMenu<'_> {
             );
             let connections = &mut map.circular_connections;
             ui.add(Slider::new(&mut connections.0.0, 0..=100).suffix(" %"));
-            let gates = self.preview.average_gates_per_sector(*seed, map);
-            ui.weak(format!("{gates:.1} gates per sector"));
+            ui.weak(format!("{:.1} gates per sector", averages.gates_per_sector));
             ui.end_row();
 
             draw_label(
@@ -325,32 +325,45 @@ fn draw_sector_shares(ui: &mut Ui, shares: &mut SectorShares) {
     }
 }
 
-fn draw_clusters(ui: &mut Ui, clusters: &mut ClusterSettings) {
-    let ClusterSettings { size, distance } = clusters;
+fn draw_clusters(ui: &mut Ui, clusters: &mut ClusterSettings, average_distance: f32) {
     draw_label(
         ui,
         "Cluster size",
         "How many sectors are right next to each other, on average.",
     );
-    ui.add(Slider::new(size, ClusterSettings::SIZES));
-    ui.weak(match *size {
-        1 => "All sectors are on their own".to_string(),
-        size => format!("1 to {} sectors", 2 * size - 1),
+    ui.add(Slider::new(&mut clusters.size, ClusterSettings::SIZES));
+    // The minimum is never larger than the average
+    *clusters = clusters.clamped();
+    ui.weak(match (clusters.min_size, clusters.max_size()) {
+        (_, 1) => "All sectors are on their own".to_string(),
+        (min, max) if min == max => format!("Always {max} sectors"),
+        (min, max) => format!("{min} to {max} sectors"),
     });
     ui.end_row();
 
     draw_label(
         ui,
-        "Cluster distance",
-        "How much empty space there is between two clusters, compared to the size of a sector.\n\
-        There's no way to get there, but it makes it easier to recognize where you are.",
+        "Minimum cluster size",
+        "None of the clusters have fewer sectors than that. The average stays the same, so the largest ones also get smaller.",
     );
-    ui.add(Slider::new(distance, ClusterSettings::DISTANCES));
-    ui.weak(match *distance {
-        0 => "Some are right next to each other".to_string(),
-        1 => "At least 1 sector wide".to_string(),
-        distance => format!("At least {distance} sectors wide"),
-    });
+    let sizes = *ClusterSettings::SIZES.start()..=clusters.size;
+    ui.add(Slider::new(&mut clusters.min_size, sizes));
+    if clusters.min_size == 1 && clusters.size > 1 {
+        ui.weak("Some sectors are on their own");
+    }
+    ui.end_row();
+
+    draw_label(
+        ui,
+        "Cluster distance",
+        "How far the clusters are pulled apart. Nothing else changes, all of them still look the same.\n\
+        There's no way to get to the empty space in between, but it makes it easier to recognize where you are.",
+    );
+    ui.add(Slider::new(
+        &mut clusters.distance,
+        ClusterSettings::DISTANCES,
+    ));
+    ui.weak(format!("About {average_distance:.1} sectors wide"));
     ui.end_row();
 }
 
