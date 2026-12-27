@@ -75,3 +75,4 @@ That makes up for the endless supply on the ground, and asteroids stay the cheap
 
 ## Open Questions
 - Do buildings have [tiers](../items_and_progression.md#tiers-of-station-modules) as well, or do players just build more of the same?
+- Buildings on temperate planets don't need anything from space at first. So what makes them more expensive over there? Steel beams could work, because they need methane from gas giants.
