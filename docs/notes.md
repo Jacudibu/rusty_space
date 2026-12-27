@@ -33,7 +33,7 @@ Some other ideas:
   but instead of just randomly appearing in mining areas, they get drawn to the stations here)
 - ✅ **Implemented:** There's a minimum distance between stations, probably twice its size or so.
 - Building Stations in systems with Solar Systems require expensive radiation shielding and cannot be placed within vicinity to the orbit paths of planets... and only at a distance to the sun which would avoid component malfunction.
-- Building Stations in systems with Asteroids require expensive protective plating.
+- Building Stations in systems with Asteroids require expensive protective plating. ✅ **Implemented:** For now, it [isn't possible](design/raw_resources/asteroids.md#stations) at all.
 - Ores can be compressed at stations and then be moved more efficiently to different sectors -> if someone builds a station in an asteroid field, it'd probably be this or a refinery. Thus, make compressed ore easier to transport than refined metals.
 
 # Rendering

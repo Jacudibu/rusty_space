@@ -14,7 +14,7 @@ Every new game starts on a different map. It has no end, but only the sectors th
 - **Clusters:** A couple of sectors that are right next to each other. The space between two clusters would usually be large enough for another sector, but there's nothing in there, and no way to get there. Only the lines between two gates lead across it, some of which are a lot longer than others. That doesn't make a difference to ships, they always need the same time to get through a gate.
 - **Sizes:** Every sector has its own [size](#sector-sizes), and the largest ones are easy to recognize from far away. Most of the large ones are solar systems with lots of planets, while the small ones are more likely to be asteroid fields.
 - **Gates:** There's a way to everywhere, but it might be a detour. Within a cluster, there are just enough gates to get from every sector to all the others. The clusters themselves are connected through the two sectors that are closest to each other. On top of that, there are some additional gates, depending on the [gate frequency](#map-settings). Some sectors are dead ends because of that, and others are hubs with lots of gates. Only the gates between two clusters are closed at first, the ones within a cluster are always open. That's why opening a gate creates the entire cluster behind it. There's always at least one more gate to open.
-- **Asteroid fields** are the most common sectors. Most of them only have a single kind of [asteroids](raw_resources/asteroids.md), some have a few of another one. The larger the sector, the more of them there are.
+- **Asteroid fields** are the most common sectors. Most of them only have a single kind of [asteroids](raw_resources/asteroids.md), some have a few of another one. The larger the sector, the more of them there are. Nobody is able to [build stations](raw_resources/asteroids.md#stations) in there.
 - **Solar systems** are almost as common. There are one to three [planets](raw_resources/terrestrial_planets.md) or [gas giants](raw_resources/gas_giants.md) around the star, and up to seven of them in the largest sectors. All of them are on the [orbits](#orbits) below. All gates are on the outermost one.
 - **Empty sectors** are rare, and offer lots of space for stations.
 
@@ -73,7 +73,7 @@ Bubbles are 3D, it's just the [user interface](artistic_vision.md#the-user-inter
 
 The loading screen tells players about most of this (`crates/gui/src/loading_screen.rs`).
 
-There's a [generator](sector_claiming.md#generators) in every bubble, left behind by an ancient civilization that nobody understands. Even while dormant, these generators could be the reason why the bubbles exist in the first place. But it's only safe to build something in there once somebody powers them.
+There's a [generator](sector_claiming.md#generators) in every bubble, left behind by an ancient civilization that nobody understands. Even while dormant, these generators could be the reason why the bubbles exist in the first place. But it's only safe to build something in there once somebody powers them. Asteroids don't even leave a scratch on them, while everything we build gets torn apart sooner or later.
 
 💡 **Ideas**
 - Bubbles protect everything inside from dangerous space radiation, but a dormant generator isn't strong enough for that. It only keeps the bubble itself alive.

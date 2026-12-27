@@ -1158,6 +1158,22 @@ fn generators_tell_how_long_they_last() {
     assert!(is_visible(&app, "Needs 26 energy cells per minute"));
 }
 
+/// Nobody should have to claim the sector first to find out about that.
+#[test]
+fn generators_warn_about_asteroids() {
+    const WARNING: &str = "would destroy any station";
+    for mut app in [create_app(), create_app_without_power()] {
+        select(&mut app, GENERATOR);
+        assert!(!is_visible(&app, WARNING));
+
+        let sector = find_sector(&mut app, LEFT_SECTOR);
+        let asteroids = SectorWithAsteroids::new(Vec2::X, vec![IRON_ORE_ITEM_ID]);
+        app.world_mut().entity_mut(sector).insert(asteroids);
+        run_ticks(&mut app, 2);
+        assert!(is_visible(&app, WARNING));
+    }
+}
+
 #[test]
 fn players_decide_whether_their_traders_supply_a_generator() {
     let supply = |is_enabled| PlayerCommand::SupplyGenerator {

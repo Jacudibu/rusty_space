@@ -506,7 +506,7 @@ pub(crate) struct StationSpawner<'w, 's> {
     simulation_time: Res<'w, SimulationTime>,
 }
 
-/// Everyone is allowed to build new stations in their own sectors, as long as there's enough space for them.
+/// Everyone is allowed to build new stations in their own sectors, as long as there's enough space for them and no asteroids.
 pub(crate) fn place_construction_sites(
     mut messages: MessageReader<IssuedPlayerCommand>,
     positions: ConstructionSitePositions,
@@ -639,6 +639,7 @@ mod test {
     use test_utils::helpers::*;
     use test_utils::test_app::{TestApp, use_mock_ship_templates};
     use universe_builder::celestial_builder::SectorCelestialBuilder;
+    use universe_builder::sector_builder::SectorAsteroidBuilder;
 
     const MODULE: ConstructableModuleId =
         ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_ID);
@@ -650,6 +651,7 @@ mod test {
 
     /// Its generator is dormant.
     const NEUTRAL_SECTOR: Hex = Hex::new(1, 1);
+    const ASTEROID_SECTOR: Hex = Hex::new(3, 0);
     const SMALL_SECTOR: Hex = Hex::new(5, 0);
     const LARGE_SECTOR: Hex = Hex::new(8, 0);
     const LARGE_STAR_SECTOR: Hex = Hex::new(0, 5);
@@ -692,6 +694,11 @@ mod test {
                 .with_owner(owner)
                 .with_celestial(star());
             universe.sectors.add(NEUTRAL_SECTOR);
+            universe
+                .sectors
+                .add(ASTEROID_SECTOR)
+                .with_owner(owner)
+                .with_asteroids(SectorAsteroidBuilder::new());
             for (sector, size) in [
                 (SMALL_SECTOR, SectorSize::SMALLEST),
                 (LARGE_SECTOR, SectorSize::LARGEST),
@@ -1212,6 +1219,7 @@ mod test {
     // That would be far enough away from another station, but stars are larger.
     #[case::too_close_to_the_star(LocalHexPosition::new(STAR_SECTOR, Vec2::new(0.0, 120.0)))]
     #[case::too_close_to_the_edge(left(0.0, constants::SECTOR_SIZE - 1.0))]
+    #[case::next_to_asteroids(LocalHexPosition::new(ASTEROID_SECTOR, Vec2::new(0.0, 300.0)))]
     #[case::outside_of_the_sector(left(constants::SECTOR_SIZE * 10.0, 0.0))]
     #[case::missing_sector(LocalHexPosition::new(Hex::new(5, 5), Vec2::ZERO))]
     #[case::not_a_position(left(f32::NAN, f32::NAN))]
