@@ -12,9 +12,7 @@ use std::ops::RangeInclusive;
 pub struct MapSettings {
     pub sectors: SectorShares,
     pub clusters: ClusterSettings,
-    /// The chance for a gate between two neighbors that would also be connected without it.
-    /// Without any of these, the map only has branches. The more there are, the more loops it has.
-    pub circular_connections: CircularConnections,
+    pub gate_frequency: GateFrequency,
     /// How many goods it takes to open a gate.
     pub gate_cost: Percentage,
     /// Whatever is missing in here uses the default, so nobody has to know which ores there are.
@@ -82,16 +80,20 @@ impl ClusterSettings {
     }
 }
 
+/// The chance for a gate between two neighbors that would also be connected without it, in percent.
+///
+/// Without any of these additional gates, there's only a single way to everywhere, and lots of dead ends. The more there
+/// are, the more ways there are to choose from.
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
-pub struct CircularConnections(pub Percentage);
+pub struct GateFrequency(pub Percentage);
 
-impl Default for CircularConnections {
+impl Default for GateFrequency {
     fn default() -> Self {
         Self(Percentage(10))
     }
 }
 
-impl CircularConnections {
+impl GateFrequency {
     /// Goes from 0.0 to 1.0.
     pub fn chance(&self) -> f64 {
         f64::from(self.0.0.min(100)) / 100.0

@@ -79,7 +79,8 @@ impl MapGenerator<'_> {
         self.clusters.connected_sectors(sector)
     }
 
-    /// Everything counts twice because there's a gate on both sides. It'd be 2.0 if there weren't any circular connections.
+    /// Everything counts twice because there's a gate on both sides. It'd be 2.0 if there weren't any additional gates, see
+    /// [GateFrequency](common::types::map_settings::GateFrequency).
     pub fn average_gates_per_sector(&self) -> f32 {
         self.clusters.average_gates_per_sector()
     }

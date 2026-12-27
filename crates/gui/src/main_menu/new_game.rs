@@ -177,12 +177,13 @@ impl NewGameMenu<'_> {
 
             draw_label(
                 ui,
-                "Circular connections",
-                "How likely it is that two neighbors have a gate between them, even though there's already another way.\n\
-                Without any, the map only consists of branches. The more there are, the more loops there will be.",
+                "Gate frequency",
+                "A lower frequency means more linear connections and dead ends.\n\
+                A higher frequency means more possible paths from one sector to another.\n\
+                There's always a way to everywhere, even with 0 %.",
             );
-            let connections = &mut map.circular_connections;
-            ui.add(Slider::new(&mut connections.0.0, 0..=100).suffix(" %"));
+            let frequency = &mut map.gate_frequency;
+            ui.add(Slider::new(&mut frequency.0.0, 0..=100).suffix(" %"));
             ui.weak(format!("{average_gates:.1} gates per sector"));
             ui.end_row();
 

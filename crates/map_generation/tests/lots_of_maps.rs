@@ -9,7 +9,7 @@ use common::simulation_time::SimulationTimestamp;
 use common::types::map_layout::MapLayout;
 use common::types::map_position::MapPosition;
 use common::types::map_settings::{
-    CircularConnections, ClusterSettings, MapSettings, OreSettings, Percentage, SectorShares,
+    ClusterSettings, GateFrequency, MapSettings, OreSettings, Percentage, SectorShares,
 };
 use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId};
 use common::types::sector_size::SectorSize;
@@ -62,9 +62,9 @@ fn for_every_map_with(settings: &MapSettings, mut check: impl FnMut(&MapGenerato
     }
 }
 
-fn with_circular_connections(percentage: u32) -> MapSettings {
+fn with_gate_frequency(percentage: u32) -> MapSettings {
     MapSettings {
-        circular_connections: CircularConnections(Percentage(percentage)),
+        gate_frequency: GateFrequency(Percentage(percentage)),
         ..Default::default()
     }
 }
@@ -210,8 +210,8 @@ fn sectors_never_overlap() {
 #[case::as_few_gates_as_possible(0)]
 #[case::normal(10)]
 #[case::as_many_gates_as_possible(100)]
-fn everything_fits_into_its_sector(#[case] circular_connections: u32) {
-    let settings = with_circular_connections(circular_connections);
+fn everything_fits_into_its_sector(#[case] gate_frequency: u32) {
+    let settings = with_gate_frequency(gate_frequency);
     for_every_map_with(&settings, |map, seed| {
         for coordinate in sectors_around(map, Hex::ZERO, 5) {
             let sector = create_sector(map, coordinate);
@@ -306,10 +306,10 @@ fn reachable_sectors(map: &MapGenerator, radius: u32) -> HashSet<Hex> {
 #[case::everything_is_connected(100, 4)]
 #[case::single_sectors(0, 1)]
 #[case::large(0, 10)]
-fn there_is_a_way_to_every_sector(#[case] circular_connections: u32, #[case] size: u32) {
+fn there_is_a_way_to_every_sector(#[case] gate_frequency: u32, #[case] size: u32) {
     let settings = MapSettings {
         clusters: with_clusters(size).clusters,
-        ..with_circular_connections(circular_connections)
+        ..with_gate_frequency(gate_frequency)
     };
     let mut is_far_enough = 0;
     for_every_map_with(&settings, |map, seed| {
@@ -357,8 +357,8 @@ fn amount_of_gates_varies() {
 #[case::normal(10, 2.2)]
 #[case::half_of_them(50, 2.85)]
 #[case::everything_is_connected(100, 3.9)]
-fn circular_connections_add_more_gates(#[case] percentage: u32, #[case] expected: f32) {
-    let settings = with_circular_connections(percentage);
+fn gate_frequency_adds_more_gates(#[case] percentage: u32, #[case] expected: f32) {
+    let settings = with_gate_frequency(percentage);
     let actual = average(&shares_of_gates(&settings));
     assert!((actual - expected).abs() < 0.15, "{actual}");
 
@@ -386,10 +386,10 @@ fn the_start_is_not_a_hub() {
     }
 }
 
-/// Without any circular connections, going around in a circle has to be impossible.
+/// Without any additional gates, going around in a circle has to be impossible.
 #[test]
 fn maps_with_nothing_but_branches_do_not_have_any_loops() {
-    for_every_map_with(&with_circular_connections(0), |map, seed| {
+    for_every_map_with(&with_gate_frequency(0), |map, seed| {
         let sectors = reachable_sectors(map, 12);
         let gates: usize = (sectors.iter())
             .map(|x| gates_of(*x, map))
@@ -412,10 +412,10 @@ fn contents_of(map: &MapGenerator, sector: Hex) -> impl PartialEq + Debug + use<
     )
 }
 
-/// These should only add some more gates.
+/// It should only add some more gates.
 #[test]
-fn circular_connections_do_not_change_what_is_inside() {
-    let settings = [0, 10, 50, 100].map(with_circular_connections);
+fn gate_frequency_does_not_change_what_is_inside() {
+    let settings = [0, 10, 50, 100].map(with_gate_frequency);
     let mut world = create_world(0);
     let mut state = SystemState::<MapResources>::new(&mut world);
     let resources = state.get(&world).unwrap();

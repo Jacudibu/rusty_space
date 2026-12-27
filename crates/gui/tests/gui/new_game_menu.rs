@@ -178,7 +178,7 @@ fn stations(settings: &NewGameSettings, kind: StartingStation) -> u32 {
 #[rstest]
 #[case("Cluster size", 0, |x: &NewGameSettings| x.map.clusters.size, [1, 10])]
 #[case("Minimum cluster size", 0, |x: &NewGameSettings| x.map.clusters.min_size, [1, 4])]
-#[case("Circular connections", 0, |x: &NewGameSettings| x.map.circular_connections.0.0, [0, 100])]
+#[case("Gate frequency", 0, |x: &NewGameSettings| x.map.gate_frequency.0.0, [0, 100])]
 #[case("Gate cost", 0, |x: &NewGameSettings| x.map.gate_cost.0, [10, 1000])]
 #[case("Iron Ore", 0, |x: &NewGameSettings| x.map.ore(IRON_ORE_ITEM_ID).frequency.0, [25, 400])]
 #[case("Iron Ore", 1, |x: &NewGameSettings| x.map.ore(IRON_ORE_ITEM_ID).density.0, [25, 400])]

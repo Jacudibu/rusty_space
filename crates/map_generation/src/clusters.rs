@@ -62,7 +62,7 @@ const ACCEPTABLE_RATING: i32 = radius(SectorSize::NORMAL) / 5;
 pub(crate) struct Clusters {
     seed: UniverseSeed,
     settings: ClusterSettings,
-    chance_for_circular_connections: f64,
+    chance_for_additional_gates: f64,
     /// One of the [CLUSTER_RADII].
     radius: i32,
     /// Moves the entire map, because the first sector always has the coordinate zero, and is in the center of the map.
@@ -108,7 +108,8 @@ struct Cluster {
 struct Connection {
     from: Hex,
     to: Hex,
-    /// Without these, there wouldn't be a way to everywhere. All others are circular.
+    /// Without these, there wouldn't be a way to everywhere. How many others there are depends on the
+    /// [GateFrequency](common::types::map_settings::GateFrequency).
     is_required: bool,
 }
 
@@ -134,7 +135,7 @@ impl Clusters {
         let result = Self {
             seed,
             settings: clusters,
-            chance_for_circular_connections: settings.circular_connections.chance(),
+            chance_for_additional_gates: settings.gate_frequency.chance(),
             radius: CLUSTER_RADII[clusters.size as usize - 1],
             offset: Default::default(),
             origins: Default::default(),
@@ -180,7 +181,7 @@ impl Clusters {
         self.find_connected_sectors(coordinate, |_| true)
     }
 
-    /// Leaves out all circular connections, but these are still enough to get to every other sector.
+    /// Leaves out all additional gates, but these are still enough to get to every other sector.
     pub fn required_connections(&self, coordinate: Hex) -> Vec<Hex> {
         self.find_connected_sectors(coordinate, |x| x.is_required)
     }
@@ -317,9 +318,9 @@ impl Clusters {
         for (j, to) in cluster.sectors.iter().enumerate() {
             for (i, from) in cluster.sectors[..j].iter().enumerate() {
                 // Decide it for all of them, no matter how many turn out to be neighbors
-                let is_circular = rng.random_bool(self.chance_for_circular_connections);
+                let has_additional_gate = rng.random_bool(self.chance_for_additional_gates);
                 let is_required = cluster.connections.contains(&(i, j));
-                if is_required || (is_circular && from.is_next_to(to)) {
+                if is_required || (has_additional_gate && from.is_next_to(to)) {
                     for (from, to) in [(from, to), (to, from)] {
                         result.push(Connection {
                             from: from.coordinate,
@@ -332,7 +333,7 @@ impl Clusters {
         }
         for neighbor in cluster.coordinate.all_neighbors() {
             let is_required = self.is_connection_required(cluster.coordinate, neighbor);
-            if is_required || self.is_circular(cluster.coordinate, neighbor) {
+            if is_required || self.has_additional_gate(cluster.coordinate, neighbor) {
                 let way = closest_sectors(cluster, &self.cluster(neighbor));
                 result.extend(way.map(|(from, to)| Connection {
                     from,
@@ -341,7 +342,7 @@ impl Clusters {
                 }));
             }
         }
-        // More circular connections shouldn't change anything about the others
+        // More of the additional gates shouldn't change anything about the others
         result.sort_by_key(|x| !x.is_required);
         result
     }
@@ -369,9 +370,9 @@ impl Clusters {
         way.map(|(coordinate, _)| *coordinate)
     }
 
-    /// Whether there's a gate between two neighbors, even if they don't need it to get anywhere. These turn branches into
-    /// loops. It doesn't matter which one of them comes first.
-    fn is_circular(&self, from: ClusterCoordinate, to: ClusterCoordinate) -> bool {
+    /// Whether there's a gate between two neighbors, even if they don't need it to get anywhere. It doesn't matter which one
+    /// of them comes first.
+    fn has_additional_gate(&self, from: ClusterCoordinate, to: ClusterCoordinate) -> bool {
         let [first, second] = if (from.x, from.y) < (to.x, to.y) {
             [from, to]
         } else {
@@ -382,7 +383,7 @@ impl Clusters {
             return false;
         };
         let mut rng = (self.seed).for_sector(first, RandomNumbersFor::GatesBetweenClusters);
-        let mut decide = || rng.random_bool(self.chance_for_circular_connections);
+        let mut decide = || rng.random_bool(self.chance_for_additional_gates);
         for _ in 0..index {
             decide();
         }
