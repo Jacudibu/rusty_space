@@ -42,13 +42,14 @@ Lithium only exists on planets, and high-tech goods can only be made in space. S
 ### Power
 Buildings don't need any energy cells. Power plants keep them running instead, and use whatever the planet has to offer: lava, wind or sunlight. They need slots as well, so there have to be enough of them for everything else.
 
-💡 **Ideas**
-- If there's more power than necessary, the rest gets stored in energy cells, without any additional buildings. Colonies need some of them for the [generator](../sector_claiming.md#generators) of their solar system, because nobody can build solar panels in space before it's running.
-- If there's not enough power, all buildings slow down by the same amount.
+If there's more power than necessary, the rest gets stored in energy cells, without any additional buildings. Colonies need some of them for the [generator](../sector_claiming.md#generators) of their solar system, because nobody can build solar panels in space before it's running.
+
+If there's not enough power, all buildings slow down by the same amount.
 
 ### Owners
+Only one faction can settle on a planet at the same time, so good ones are worth racing for.
+
 💡 **Ideas**
-- There's only a single colony on every planet, so good ones are worth racing for.
 - Planets could be the only place where nobody needs a powered [generator](../sector_claiming.md#generators) to build something.
 - Colonies stay with their owner, even if somebody else claims the sector around them. That way, there's always a home to start over from.
 
