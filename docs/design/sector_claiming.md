@@ -16,7 +16,7 @@ Every sector has a generator. Nobody has to build them: They're remnants of an a
 To take a sector away from somebody else, just keep blowing up its supplies for long enough. With a large fleet, even a small fish is able to do that. Sectors without a star are the easiest targets: They can't make any [energy cells](items_and_progression.md#made-in-t0-modules) on their own, so they always depend on deliveries.
 
 💡 **Ideas**
-- Some generators could have to be repaired first, or want something a lot stranger than energy cells.
+- Some generators could have to be repaired first.
 - [Planets](raw_resources/terrestrial_planets.md#colonies) could be an exception, so that players can build something on them without a generator.
 - Once there's combat, stations could blow up if nobody powers their generator for too long. That turns every siege into a race.
 - Factions can build things around their generators, such as storage for a longer siege, or something that makes them need less.
@@ -74,7 +74,9 @@ Reward: Depending on the built station, the sector will have different buffs. Mi
 # Claiming Sectors should not be free.
 ✅ **Implemented:** I like the idea that laying claims to a sector comes with a reoccurring cost, as that keeps the economy busy. It increases with every module that's built in there, to give people yet another reason to expand.
 
-💡 **Idea:** Optionally paying more for a greater reward is a very juicy idea as well. Could also somewhat exponentially increase the cost, instead of adding the same amount for every module.
+🛠️ **Planned:** Optionally paying more for a greater reward is a very juicy idea as well, that's what [upgrades](#upgrades) are for.
+
+💡 **Idea:** Could also somewhat exponentially increase the cost, instead of adding the same amount for every module.
 
 ## Potential Rewards
 💡 **Idea**
