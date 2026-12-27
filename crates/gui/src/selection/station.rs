@@ -4,6 +4,7 @@ use bevy_egui::egui::{self, Ui};
 use common::components::production_facility::ProductionFacility;
 use common::components::{ConstructionSiteStatus, DockingBay, Station, StationExtensions};
 use economy::{BuyOrders, SellOrders, TradeOrder};
+use game_data::Constructable;
 use player_commands::{PlayerCommand, PlayerCommandWriter};
 
 pub fn draw_docking_bay(ui: &mut Ui, context: &DetailsContext, docking_bay: &DockingBay) {
@@ -45,10 +46,10 @@ pub fn draw_extensions(ui: &mut Ui, context: &DetailsContext, extensions: &Stati
     let modules = &context.constructable_modules;
     ui.heading("Extensions");
     for (amount, module) in extensions.installed_storage_modules(modules) {
-        ui.label(format!("  {amount}x {}", module.name));
+        ui.label(format!("  {amount}x {}", module.name_with_tier()));
     }
     for (amount, module) in extensions.installed_docking_modules(modules) {
-        ui.label(format!("  {amount}x {}", module.name));
+        ui.label(format!("  {amount}x {}", module.name_with_tier()));
     }
 }
 
@@ -59,7 +60,8 @@ pub fn draw_production(ui: &mut Ui, context: &DetailsContext, production: &Produ
     ui.heading("Production");
     for (id, module) in &production.modules {
         let definition = game_data.production_modules.get(id).unwrap();
-        ui.label(format!("  {}x {}", module.amount, definition.name));
+        let name = definition.name_with_tier();
+        ui.label(format!("  {}x {name}", module.amount));
         for running in &module.running_recipes {
             let recipe = game_data.item_recipes.get(&running.recipe).unwrap();
             if now.has_passed(running.finished_at) {

@@ -8,7 +8,7 @@ use common::session_data::{ShipConfiguration, ShipTemplateId};
 use common::types::persistent_entity_id::{PersistentFactionId, PersistentStationId};
 use common::types::ship_order::ShipOrder;
 use economy::Inventory;
-use game_data::ItemId;
+use game_data::{Constructable, ItemId};
 use player_commands::{PlayerCommand, PlayerCommandWriter, SentCommand};
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -125,7 +125,8 @@ fn draw_ships_in_progress(ui: &mut Ui, context: &DetailsContext, shipyard: &Ship
     let templates = context.ship_templates.get();
     for (id, module) in &shipyard.modules {
         let definition = context.game_data.shipyard_modules.get(id).unwrap();
-        ui.label(format!("{}x {}", module.amount, definition.name));
+        let name = definition.name_with_tier();
+        ui.label(format!("{}x {name}", module.amount));
 
         for order in &module.active {
             ui.label(format!(

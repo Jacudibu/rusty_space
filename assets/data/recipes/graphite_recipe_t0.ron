@@ -1,0 +1,6 @@
+(
+    name: "5 CH4 -> 10 GRA",
+    duration: 20000,
+    input: [(item: "methane_item", amount: 5)],
+    output: [(item: "graphite_item", amount: 10)],
+)

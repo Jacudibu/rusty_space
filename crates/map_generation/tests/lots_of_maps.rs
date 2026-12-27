@@ -16,9 +16,9 @@ use common::types::sector_size::SectorSize;
 use common::types::spectral_class::SpectralClass;
 use common::types::universe_seed::UniverseSeed;
 use game_data::{
-    AsteroidData, AsteroidDataId, AsteroidManifest, CRYSTAL_ORE_ITEM_ID, GameData,
-    HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemData, ItemId, ItemManifest,
-    PriceRange,
+    AsteroidData, AsteroidDataId, AsteroidManifest, COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID,
+    GameData, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemData, ItemId, ItemManifest,
+    METHANE_ITEM_ID, PriceRange,
 };
 use hexx::Hex;
 use map_generation::{
@@ -134,7 +134,13 @@ fn every_start_has_all_we_need(#[case] size: u32) {
         let start = create_start(map);
 
         let resources: BTreeSet<_> = start.sectors.iter().flat_map(resources_in).collect();
-        let expected = [IRON_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, HYDROGEN_ITEM_ID];
+        let expected = [
+            IRON_ORE_ITEM_ID,
+            CRYSTAL_ORE_ITEM_ID,
+            COPPER_ORE_ITEM_ID,
+            HYDROGEN_ITEM_ID,
+            METHANE_ITEM_ID,
+        ];
         assert_eq!(BTreeSet::from(expected), resources, "{seed}");
 
         let area = map.starting_area();
@@ -150,8 +156,8 @@ fn every_start_has_all_we_need(#[case] size: u32) {
 
 /// Small clusters don't have enough space for everything players need.
 #[rstest]
-#[case::single_sectors(1, 4)]
-#[case::small(2, 2)]
+#[case::single_sectors(1, 5)]
+#[case::small(2, 3)]
 #[case::normal(4, 1)]
 #[case::large(10, 1)]
 fn the_start_is_a_single_cluster(#[case] size: u32, #[case] max_clusters: usize) {
@@ -567,7 +573,7 @@ fn weird_clusters_are_limited(#[case] size: u32, #[case] min_size: u32) {
     };
     for_every_map_with(&settings, |map, _| {
         assert!(map.has_sector(Hex::ZERO));
-        assert!(create_start(map).sectors.len() >= 4);
+        assert!(create_start(map).sectors.len() >= 5);
     });
 }
 
@@ -716,14 +722,14 @@ fn players_decide_how_common_an_ore_is() {
             fields.partition(|x| x.asteroids.last().unwrap().0 == IRON_ASTEROID_ID);
         iron.len() as f32 / other.len() as f32
     };
-    // Compared to crystals, as that's the only other one
+    // Compared to crystals and copper, which are just as common as usual
     assert_eq!(0.0, fields_with(0));
-    assert!((0.2..0.3).contains(&fields_with(25)));
-    assert!((0.9..1.1).contains(&fields_with(100)));
-    assert!((3.5..4.5).contains(&fields_with(400)));
+    assert!((0.1..0.15).contains(&fields_with(25)));
+    assert!((0.45..0.55).contains(&fields_with(100)));
+    assert!((1.8..2.2).contains(&fields_with(400)));
 }
 
-/// The other ore stays the same, and so does everything else about the map.
+/// All other ores stay the same, and so does everything else about the map.
 #[test]
 fn players_decide_how_dense_and_rich_asteroid_fields_are() {
     let normal = MapSettings::default();
@@ -816,10 +822,12 @@ fn there_is_a_bit_of_everything() {
     assert!((0.10..0.20).contains(&share(kinds[&SectorKind::Empty])));
     assert!((0.40..0.50).contains(&share(kinds[&SectorKind::AsteroidField])));
     assert!((0.35..0.45).contains(&share(kinds[&SectorKind::StarSystem])));
-    for ore in [IRON_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID] {
-        assert!((0.2..0.4).contains(&share(resources[&ore])));
+    for ore in [IRON_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, COPPER_ORE_ITEM_ID] {
+        assert!((0.15..0.3).contains(&share(resources[&ore])));
     }
-    assert!((0.1..0.4).contains(&share(resources[&HYDROGEN_ITEM_ID])));
+    for gas in [HYDROGEN_ITEM_ID, METHANE_ITEM_ID] {
+        assert!((0.1..0.4).contains(&share(resources[&gas])));
+    }
 }
 
 /// There's nothing to change in here if there are more of them in the data files.
@@ -910,8 +918,8 @@ fn seeds_always_lead_to_the_same_map() {
         "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
         "-2:075 ...... ...... ...... o1:139 ...... ...... ...... ...... ...... ......",
         "o2:100 ...... ...... ...... ...... o2:100 ...... ...... ...... ...... ......",
-        "...... ...... ...... ...... *2:090 -4:100 ...... ...... ...... o1:081 o2:100",
-        "...... *3:100 ...... ...... o1:075 o2:100 ...... ...... ...... ...... *3:100",
+        "...... ...... ...... ...... o2:090 -5:100 ...... ...... ...... o1:081 o2:100",
+        "...... *3:100 ...... ...... o1:075 *3:100 o2:075 ...... ...... ...... *3:100",
         "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
         "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
         "...... ...... ...... ...... ...... ...... ...... ...... o2:146 ...... ......",
@@ -928,6 +936,7 @@ fn seeds_always_lead_to_the_same_map() {
         (109, -200),
         (-80, 200),
         (8, -274),
+        (175, -91),
     ];
     assert_eq!(
         expected.map(|(x, y)| MapPosition::new(x, y)).as_slice(),

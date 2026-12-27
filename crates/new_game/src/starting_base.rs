@@ -5,11 +5,12 @@ use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::polar_coordinates::PolarCoordinates;
 use game_data::{
-    CRYSTAL_ORE_ITEM_ID, DOCKING_MODULE_ID, ENERGY_CELL_ITEM_ID, HYDROGEN_ITEM_ID,
-    IRON_ORE_ITEM_ID, ItemId, MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_ITEM_ID,
-    REFINED_METALS_PRODUCTION_MODULE_ID, REFINED_METALS_RECIPE_ID, SILICA_ITEM_ID,
-    SILICA_PRODUCTION_MODULE_ID, SILICA_RECIPE_ID, SOLAR_ENERGY_RECIPE_ID, SOLAR_PANELS_MODULE_ID,
-    STORAGE_MODULE_ID, WAFER_ITEM_ID, WAFERS_PRODUCTION_MODULE_ID, WAFERS_RECIPE_ID,
+    CRYSTAL_ORE_ITEM_ID, DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID, HYDROGEN_ITEM_ID,
+    IRON_ORE_ITEM_ID, ItemId, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+    REFINED_METALS_RECIPE_T0_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID,
+    SILICA_PRODUCTION_MODULE_T0_ID, SILICA_RECIPE_T0_ID, SOLAR_ENERGY_RECIPE_T0_ID,
+    SOLAR_PANELS_MODULE_T0_ID, STORAGE_MODULE_T0_ID, WAFER_ITEM_ID, WAFERS_PRODUCTION_MODULE_T0_ID,
+    WAFERS_RECIPE_T0_ID,
 };
 use map_generation::MapGenerator;
 use persistence::data::{
@@ -96,17 +97,17 @@ impl StartingStation {
             Self::Forge => {
                 station.with_production(
                     1,
-                    REFINED_METALS_PRODUCTION_MODULE_ID,
-                    REFINED_METALS_RECIPE_ID,
+                    REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+                    REFINED_METALS_RECIPE_T0_ID,
                 );
                 &[(IRON_ORE_ITEM_ID, 50), (REFINED_METALS_ITEM_ID, 200)]
             }
             Self::CrystalProcessor => {
-                station.with_production(1, SILICA_PRODUCTION_MODULE_ID, SILICA_RECIPE_ID);
+                station.with_production(1, SILICA_PRODUCTION_MODULE_T0_ID, SILICA_RECIPE_T0_ID);
                 &[(CRYSTAL_ORE_ITEM_ID, 50), (SILICA_ITEM_ID, 200)]
             }
             Self::WaferFab => {
-                station.with_production(1, WAFERS_PRODUCTION_MODULE_ID, WAFERS_RECIPE_ID);
+                station.with_production(1, WAFERS_PRODUCTION_MODULE_T0_ID, WAFERS_RECIPE_T0_ID);
                 &[
                     (SILICA_ITEM_ID, 50),
                     (HYDROGEN_ITEM_ID, 50),
@@ -114,18 +115,18 @@ impl StartingStation {
                 ]
             }
             Self::Shipyard => {
-                station.with_shipyard(1, MOCK_SHIPYARD_MODULE_ID);
+                station.with_shipyard(1, SHIPYARD_MODULE_T0_ID);
                 &[]
             }
             // More than enough to power everything else
             Self::SolarFarm => {
-                station.with_production(4, SOLAR_PANELS_MODULE_ID, SOLAR_ENERGY_RECIPE_ID);
+                station.with_production(4, SOLAR_PANELS_MODULE_T0_ID, SOLAR_ENERGY_RECIPE_T0_ID);
                 &[(ENERGY_CELL_ITEM_ID, 200)]
             }
         };
         station
-            .with_storage(1, STORAGE_MODULE_ID)
-            .with_docking(1, DOCKING_MODULE_ID);
+            .with_storage(1, STORAGE_MODULE_T0_ID)
+            .with_docking(1, DOCKING_MODULE_T0_ID);
         station.inventory = Some(InventorySaveData {
             items: stock.into(),
         });

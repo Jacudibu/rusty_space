@@ -237,7 +237,7 @@ mod test {
     use common::types::persistent_entity_id::PersistentFactionId;
     use economy::{Inventory, TradeOrder};
     use game_data::{
-        DOCKING_MODULE_ID, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, ItemId, STORAGE_MODULE_ID,
+        DOCKING_MODULE_T0_ID, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, ItemId, STORAGE_MODULE_T0_ID,
     };
     use persistence::data::{AutoMineStateSaveData, InventorySaveData, ShipBehaviorSaveData};
     use rstest::rstest;
@@ -275,8 +275,8 @@ mod test {
                 .stations
                 .add(position, name, PersistentFactionId::next());
             station
-                .with_storage(1, STORAGE_MODULE_ID)
-                .with_docking(1, DOCKING_MODULE_ID)
+                .with_storage(1, STORAGE_MODULE_T0_ID)
+                .with_docking(1, DOCKING_MODULE_T0_ID)
                 .with_buys(vec![item]);
             station.inventory = Some(InventorySaveData::default());
         }

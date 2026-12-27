@@ -12,5 +12,6 @@ Everything in here is loaded when the game starts, so there's no need to recompi
 - Items can have a `color`, for example `"#ff8800"`. It's used for their icon, for the asteroids that contain them, and for the preview of the map. Without one, they stay white. Every ore needs its own, so that players are able to recognize it from far away. Other raw resources have one as well, but nothing that's produced by a station does.
 - [Random maps](../../docs/design/map.md#random-maps) contain all kinds of asteroids, and all items with `is_gas: true` in gas giants. New ones show up on their own. An ore without any asteroid, or a gas without `is_gas`, doesn't exist on the map.
 - Production modules with `requires_star: true` can only be built in sectors with a star.
+- Every station module has a [tier](../../docs/design/items_and_progression.md#tiers-of-station-modules). Its name shouldn't mention that, because the game adds it on its own. Modules of one tier should only be made of goods that modules of the previous one are able to produce, otherwise nobody could ever build them. T0 modules only need ore from asteroids.
+- The `build_speed` of a shipyard is a percentage of the time that's defined by the hulls of ships. With 200, it only takes half as long.
 - Stations are neither able to store anything nor can they be docked at without storage and docking modules.
-  Building those should only require raw materials, as nobody would be able to produce anything else otherwise.

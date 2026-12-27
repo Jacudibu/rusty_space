@@ -1,5 +1,6 @@
 (
     name: "Storage",
+    tier: T0,
     capacity: 25000,
     construction: (
         required_build_power: 1000,

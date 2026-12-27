@@ -627,8 +627,9 @@ mod test {
     use common::types::sector_size::SectorSize;
     use common::types::ship_role::ShipRole;
     use game_data::{
-        IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID, ORE_MINING_LASER_ID, ProductionModuleId,
-        SHIP_HULL_MINER_ID, SILICA_PRODUCTION_MODULE_ID, SOLAR_PANELS_MODULE_ID, ShipHullId,
+        IRON_ORE_ITEM_ID, ORE_MINING_LASER_ID, ProductionModuleId, SHIP_HULL_MINER_ID,
+        SHIPYARD_MODULE_T0_ID, SILICA_PRODUCTION_MODULE_T0_ID, SOLAR_PANELS_MODULE_T0_ID,
+        ShipHullId,
     };
     use hexx::Hex;
     use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
@@ -642,7 +643,7 @@ mod test {
     use universe_builder::sector_builder::SectorAsteroidBuilder;
 
     const MODULE: ConstructableModuleId =
-        ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_ID);
+        ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_T0_ID);
 
     const MINER: ShipTemplateId = MOCK_MINING_SHIP_CONFIG_ID.id;
 
@@ -723,7 +724,7 @@ mod test {
                 .stations
                 .add(left(0.0, 0.0), "Station", owner)
                 .with_basic_modules()
-                .with_shipyard(1, MOCK_SHIPYARD_MODULE_ID);
+                .with_shipyard(1, SHIPYARD_MODULE_T0_ID);
             universe.ships.add(
                 MOCK_TRANSPORT_SHIP_CONFIG_ID,
                 left(100.0, 0.0),
@@ -1153,7 +1154,7 @@ mod test {
     #[case::without_a_star(LEFT_SECTOR, 0)]
     #[case::with_a_star(STAR_SECTOR, 1)]
     fn some_modules_need_a_star(#[case] sector: Hex, #[case] expected: usize) {
-        let solar_panels = ConstructableModuleId::ProductionModule(SOLAR_PANELS_MODULE_ID);
+        let solar_panels = ConstructableModuleId::ProductionModule(SOLAR_PANELS_MODULE_T0_ID);
         let mut universe = TestUniverse::new();
         universe.execute(
             universe.owner,

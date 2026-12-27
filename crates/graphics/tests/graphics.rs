@@ -45,7 +45,7 @@ use common::types::sector_size::SectorSize;
 use common::types::ship_tasks::MoveToEntity;
 use game_data::{
     ConstructableModuleId, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemManifest,
-    MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_PRODUCTION_MODULE_ID, SILICA_ITEM_ID,
+    REFINED_METALS_PRODUCTION_MODULE_T0_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID,
 };
 use graphics::{GraphicsPlugin, PlanetMaterial, SpriteHandles, StarMaterial, z_layers};
 use hexx::Hex;
@@ -67,7 +67,7 @@ use universe_builder::station_builder::IndividualStationBuilder;
 type Builder = IndividualStationBuilder;
 
 const METAL_PRODUCTION: ConstructableModuleId =
-    ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_ID);
+    ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID);
 const FACTION_COLOR: Color = Color::srgb(0.1, 0.2, 0.3);
 
 /// Everything is owned by the returned faction.
@@ -137,7 +137,7 @@ fn create_app_with_everything() -> App {
         .with_basic_modules()
         .with_construction_site(
             vec![ConstructableModuleId::ProductionModule(
-                REFINED_METALS_PRODUCTION_MODULE_ID,
+                REFINED_METALS_PRODUCTION_MODULE_T0_ID,
             )],
             0.0,
         );
@@ -305,7 +305,7 @@ fn assert_transform_matches_simulation(app: &App, entity: Entity, z_layer: f32) 
     "sprites/items/unknown.svg"
 )]
 #[case::shipyard(
-    |x: &mut Builder| { x.with_shipyard(1, MOCK_SHIPYARD_MODULE_ID); },
+    |x: &mut Builder| { x.with_shipyard(1, SHIPYARD_MODULE_T0_ID); },
     "sprites/ships/ship_fighter.svg"
 )]
 #[case::planned_modules(

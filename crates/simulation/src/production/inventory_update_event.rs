@@ -12,7 +12,11 @@ use common::sector_ownership::SectorOwnership;
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
 use economy::{BuyOrders, Inventory, SellOrders};
-use game_data::{ItemId, ItemManifest, RecipeElement, RecipeManifest};
+use game_data::{
+    ItemId, ItemManifest, Milliseconds, ProductionModuleManifest, RecipeElement, RecipeManifest,
+    ShipyardModuleId, ShipyardModuleManifest,
+};
+use std::cmp::Reverse;
 use std::num::NonZeroU32;
 
 /// Nobody might ever touch the inventory of a new station, yet it could already contain everything that's needed.
@@ -44,6 +48,8 @@ pub fn handle_inventory_updates(
         Or<(With<ProductionFacility>, With<Shipyard>)>,
     >,
     item_manifest: Res<ItemManifest>,
+    production_modules: Res<ProductionModuleManifest>,
+    shipyard_modules: Res<ShipyardModuleManifest>,
     ownership: SectorOwnership,
 ) {
     let now = simulation_time.now();
@@ -78,6 +84,7 @@ pub fn handle_inventory_updates(
                         &mut inventory,
                         &recipes,
                         &item_manifest,
+                        &production_modules,
                         now,
                         &mut production_start_event_writer,
                     );
@@ -95,6 +102,7 @@ pub fn handle_inventory_updates(
                 &mut inventory,
                 &ship_configs,
                 &item_manifest,
+                &shipyard_modules,
                 now,
                 &mut production_start_event_writer,
             );
@@ -134,21 +142,26 @@ fn store_finished_yields(
     }
 }
 
-/// Starts as many production runs as there are idle modules and materials.
+/// Starts as many production runs as there are idle modules and materials. If there isn't enough for everyone, the most
+/// advanced modules go first, since they get more out of it.
 ///
 /// # Returns
 /// Whether anything has been started.
+#[allow(clippy::too_many_arguments)]
 fn start_item_production(
     entity: Entity,
     production: &mut ProductionFacility,
     inventory: &mut Inventory,
     recipes: &RecipeManifest,
     item_manifest: &ItemManifest,
+    definitions: &ProductionModuleManifest,
     now: CurrentSimulationTimestamp,
     production_start_event_writer: &mut MessageWriter<ProductionStartedEvent>,
 ) -> bool {
     let mut has_started_anything = false;
-    for (id, module) in production.modules.iter_mut() {
+    let mut modules: Vec<_> = production.modules.iter_mut().collect();
+    modules.sort_by_key(|(id, _)| Reverse(definitions.get(id).map(|x| x.tier)));
+    for (id, module) in modules {
         while module.running_recipes.len() < module.amount as usize {
             let Some(next_queue_element) = module.queued_recipes.first() else {
                 break;
@@ -192,24 +205,26 @@ fn start_item_production(
 ///
 /// If something is missing for the next ship of an order, everything else it needs is kept until that arrives.
 /// Orders behind it don't have to wait, but they may only use what's left.
+#[allow(clippy::too_many_arguments)]
 fn start_ship_production(
     entity: Entity,
     shipyard: &mut Shipyard,
     inventory: &mut Inventory,
     ship_configs: &ShipConfigurationManifest,
     item_manifest: &ItemManifest,
+    definitions: &ShipyardModuleManifest,
     now: CurrentSimulationTimestamp,
     production_start_event_writer: &mut MessageWriter<ProductionStartedEvent>,
 ) {
+    let build_speed = |id: &ShipyardModuleId| definitions.get(id).map_or(100, |x| x.build_speed);
     let mut kept_materials = HashMap::<ItemId, u32>::default();
     let mut index = 0;
     while let Some(order) = shipyard.queue.get_mut(index) {
         let template = order.template;
-        let Some((module_id, module)) = shipyard
-            .modules
-            .iter_mut()
-            .find(|(_, module)| module.active.len() < module.amount as usize)
-        else {
+        let modules = shipyard.modules.iter_mut();
+        let idle_modules = modules.filter(|(_, x)| x.active.len() < x.amount as usize);
+        let fastest_module = idle_modules.max_by_key(|(id, _)| build_speed(id));
+        let Some((module_id, module)) = fastest_module else {
             break;
         };
 
@@ -235,7 +250,9 @@ fn start_ship_production(
 
         remove_materials(inventory, materials, item_manifest);
 
-        let finished_at = now.add_milliseconds(configuration.computed_stats.build_time);
+        let build_time = configuration.computed_stats.build_time * 100;
+        let build_time = build_time / Milliseconds::from(build_speed(module_id));
+        let finished_at = now.add_milliseconds(build_time);
         module.active.push(OngoingShipConstructionOrder {
             ship_config: configuration.id,
             finished_at,

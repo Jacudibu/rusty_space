@@ -66,16 +66,17 @@ impl BuildOrderChange {
 mod test {
     use super::*;
     use game_data::{
-        MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_PRODUCTION_MODULE_ID, SILICA_PRODUCTION_MODULE_ID,
+        REFINED_METALS_PRODUCTION_MODULE_T0_ID, SHIPYARD_MODULE_T0_ID,
+        SILICA_PRODUCTION_MODULE_T0_ID,
     };
     use rstest::rstest;
 
     const METALS: ConstructableModuleId =
-        ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_ID);
+        ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID);
     const SILICA: ConstructableModuleId =
-        ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_ID);
+        ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_T0_ID);
     const SHIPYARD: ConstructableModuleId =
-        ConstructableModuleId::ShipyardModule(MOCK_SHIPYARD_MODULE_ID);
+        ConstructableModuleId::ShipyardModule(SHIPYARD_MODULE_T0_ID);
 
     const FINISHED: QueuedModuleId = QueuedModuleId(0);
     const FIRST: QueuedModuleId = QueuedModuleId(1);

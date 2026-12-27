@@ -22,8 +22,8 @@ use common::types::ship_behaviors::AutoTradeBehavior;
 use common::types::ship_tasks::{DockAtEntity, ExchangeWares, MoveToSector};
 use economy::{ExchangeWareData, Inventory};
 use game_data::{
-    DOCKING_MODULE_ID, IRON_ORE_ITEM_ID as IRON, REFINED_METALS_ITEM_ID as METALS,
-    STORAGE_MODULE_ID,
+    DOCKING_MODULE_T0_ID, IRON_ORE_ITEM_ID as IRON, REFINED_METALS_ITEM_ID as METALS,
+    STORAGE_MODULE_T0_ID,
 };
 use helpers::*;
 use hexx::Hex;
@@ -339,8 +339,8 @@ fn the_last_goods_are_worth_the_way() {
     universe
         .stations
         .add(left(0.0, -150.0), "Buyer", us)
-        .with_storage(10, STORAGE_MODULE_ID)
-        .with_docking(1, DOCKING_MODULE_ID)
+        .with_storage(10, STORAGE_MODULE_T0_ID)
+        .with_docking(1, DOCKING_MODULE_T0_ID)
         .with_buys(vec![METALS])
         .inventory = Some(InventorySaveData::default());
     let mut universe = TestUniverse::add_to(universe, us, them, false);

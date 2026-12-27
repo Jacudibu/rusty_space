@@ -33,8 +33,8 @@ use common::types::ship_tasks::{
 use economy::ExchangeWareData;
 use economy::{BuyOrders, TradeOrder};
 use game_data::{
-    ConstructableModuleId, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, REFINED_METALS_ITEM_ID,
-    REFINED_METALS_PRODUCTION_MODULE_ID, SILICA_ITEM_ID, WAFERS_PRODUCTION_MODULE_ID,
+    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID,
+    REFINED_METALS_PRODUCTION_MODULE_T0_ID, WAFERS_PRODUCTION_MODULE_T0_ID,
 };
 use helpers::*;
 use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
@@ -416,8 +416,8 @@ fn construction_sites_build_all_modules_in_order() {
         .add(left(0.0, 100.0), "Station", faction)
         .with_construction_site(
             vec![
-                ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_ID),
-                ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_ID),
+                ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
+                ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_T0_ID),
             ],
             0.0,
         );
@@ -439,9 +439,8 @@ fn construction_sites_build_all_modules_in_order() {
             .get(&item)
             .map_or(0, |x| x.amount)
     };
-    assert_eq!(100, requested(&app, IRON_ORE_ITEM_ID));
-    assert_eq!(100, requested(&app, REFINED_METALS_ITEM_ID));
-    assert_eq!(42, requested(&app, SILICA_ITEM_ID));
+    assert_eq!(200, requested(&app, IRON_ORE_ITEM_ID));
+    assert_eq!(50, requested(&app, CRYSTAL_ORE_ITEM_ID));
 
     command(
         &mut app,
@@ -451,21 +450,16 @@ fn construction_sites_build_all_modules_in_order() {
         },
         TaskInsertionMode::Append,
     );
-    for (item, amount) in [
-        (IRON_ORE_ITEM_ID, 100),
-        (REFINED_METALS_ITEM_ID, 100),
-        (SILICA_ITEM_ID, 42),
-    ] {
-        give(&mut app, site, item, amount);
-    }
+    give(&mut app, site, IRON_ORE_ITEM_ID, 200);
+    give(&mut app, site, CRYSTAL_ORE_ITEM_ID, 50);
 
     run_until(&mut app, 20_000, "the first module", |app| {
         app.world().get::<ProductionFacility>(station).is_some()
     });
     let modules = &get::<ProductionFacility>(&app, station).modules;
-    assert!(modules.contains_key(&REFINED_METALS_PRODUCTION_MODULE_ID));
-    assert!(!modules.contains_key(&WAFERS_PRODUCTION_MODULE_ID));
-    assert_eq!(0, stored(&app, site, IRON_ORE_ITEM_ID));
+    assert!(modules.contains_key(&REFINED_METALS_PRODUCTION_MODULE_T0_ID));
+    assert!(!modules.contains_key(&WAFERS_PRODUCTION_MODULE_T0_ID));
+    assert_eq!(100, stored(&app, site, IRON_ORE_ITEM_ID));
     assert_eq!(0, requested(&app, IRON_ORE_ITEM_ID));
 
     run_until(
@@ -479,7 +473,7 @@ fn construction_sites_build_all_modules_in_order() {
     assert!(
         get::<ProductionFacility>(&app, station)
             .modules
-            .contains_key(&WAFERS_PRODUCTION_MODULE_ID)
+            .contains_key(&WAFERS_PRODUCTION_MODULE_T0_ID)
     );
     assert!(get::<Station>(&app, station).construction_site.is_none());
     assert!(is_idle(&app, builder));

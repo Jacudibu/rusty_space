@@ -40,8 +40,8 @@ use common::types::ship_tasks::Follow;
 use economy::{Inventory, TradeIntent};
 use game_data::{
     CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID,
-    ItemManifest, MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_ITEM_ID, SILICA_ITEM_ID,
-    STORAGE_MODULE_ID, WAFER_ITEM_ID,
+    ItemManifest, REFINED_METALS_ITEM_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID,
+    STORAGE_MODULE_T0_ID, WAFER_ITEM_ID,
 };
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::{GuiPlugin, PlayerNamePath, QuicksavePath};
@@ -772,7 +772,7 @@ fn our_own_stations_can_be_expanded() {
     click(&mut app, "+ Storage");
     let expected = PlayerCommand::ChangeBuildOrder {
         station: get::<Station>(&app, station).id,
-        change: BuildOrderChange::Add(ConstructableModuleId::StorageModule(STORAGE_MODULE_ID)),
+        change: BuildOrderChange::Add(ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID)),
     };
     assert_eq!(vec![expected], take_commands(&mut app));
     deselect(&mut app, station);
@@ -784,7 +784,7 @@ fn our_own_stations_can_be_expanded() {
 
 #[test]
 fn build_orders_can_be_changed() {
-    let module = ConstructableModuleId::StorageModule(STORAGE_MODULE_ID);
+    let module = ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID);
     let add_modules = |station: &mut IndividualStationBuilder| {
         station.with_construction_site(vec![module; 3], 0.0);
     };
@@ -833,7 +833,7 @@ fn build_orders_can_be_changed() {
 /// There are enough materials for a single ship, unless it needs any silica.
 fn create_app_with_shipyards(orders: &[(ShipTemplateId, u32)]) -> App {
     let add_shipyard = |station: &mut IndividualStationBuilder| {
-        station.with_shipyard(1, MOCK_SHIPYARD_MODULE_ID);
+        station.with_shipyard(1, SHIPYARD_MODULE_T0_ID);
         for (ship, amount) in orders {
             station.with_ship_order(*ship, *amount);
         }
@@ -1072,7 +1072,7 @@ fn new_stations_can_be_planned() {
     assert!(is_visible(&app, "New Station"));
 
     click(&mut app, "+ Storage");
-    expected.push(ConstructableModuleId::StorageModule(STORAGE_MODULE_ID));
+    expected.push(ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID));
     assert_eq!(expected, planned(&app));
 
     click(&mut app, "x");
@@ -1084,7 +1084,7 @@ fn new_stations_can_be_planned() {
     click(&mut app, "+ Storage");
     click(&mut app, "x");
     expected.remove(0);
-    expected.push(ConstructableModuleId::StorageModule(STORAGE_MODULE_ID));
+    expected.push(ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID));
     assert_eq!(expected, planned(&app));
 }
 

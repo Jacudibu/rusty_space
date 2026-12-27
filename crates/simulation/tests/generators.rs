@@ -21,9 +21,9 @@ use common::types::ship_tasks::ExchangeWares;
 use economy::{BuyOrders, ExchangeWareData, TradeOrder};
 use game_data::{
     ConstructableModuleId, ENERGY_CELL_ITEM_ID as ENERGY_CELLS, IRON_ORE_ITEM_ID as IRON,
-    MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_ITEM_ID as METALS, REFINED_METALS_PRODUCTION_MODULE_ID,
-    REFINED_METALS_RECIPE_ID, SOLAR_ENERGY_RECIPE_ID, SOLAR_PANELS_MODULE_ID, STORAGE_MODULE_ID,
-    WAFER_ITEM_ID as WAFERS,
+    REFINED_METALS_ITEM_ID as METALS, REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+    REFINED_METALS_RECIPE_T0_ID, SHIPYARD_MODULE_T0_ID, SOLAR_ENERGY_RECIPE_T0_ID,
+    SOLAR_PANELS_MODULE_T0_ID, STORAGE_MODULE_T0_ID, WAFER_ITEM_ID as WAFERS,
 };
 use helpers::*;
 use hexx::Hex;
@@ -73,8 +73,8 @@ impl TestUniverse {
             .with_basic_modules()
             .with_production(
                 1,
-                REFINED_METALS_PRODUCTION_MODULE_ID,
-                REFINED_METALS_RECIPE_ID,
+                REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+                REFINED_METALS_RECIPE_T0_ID,
             )
             .inventory = Some(InventorySaveData {
             items: vec![(IRON, 200)],
@@ -201,7 +201,7 @@ fn every_module_uses_up_more_energy_cells(
             universe
                 .stations
                 .add(left(0.0, -150.0), "Storage", faction)
-                .with_storage(additional_modules, STORAGE_MODULE_ID);
+                .with_storage(additional_modules, STORAGE_MODULE_T0_ID);
         }
     });
     universe.run(1);
@@ -224,7 +224,7 @@ fn new_modules_make_generators_store_more() {
             .stations
             .add(left(150.0, 0.0), "Construction Site", faction)
             .with_construction_site(
-                vec![ConstructableModuleId::StorageModule(STORAGE_MODULE_ID)],
+                vec![ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID)],
                 0.0,
             );
         universe.ships.add(
@@ -294,7 +294,7 @@ fn whoever_powers_a_dormant_generator_claims_the_sector() {
             .stations
             .add(left(-150.0, 0.0), "Shipyard", us)
             .with_basic_modules()
-            .with_shipyard(1, MOCK_SHIPYARD_MODULE_ID);
+            .with_shipyard(1, SHIPYARD_MODULE_T0_ID);
         // It's not in the same sector
         universe
             .stations
@@ -328,7 +328,7 @@ fn ship_orders_do_not_survive_a_new_owner() {
             .stations
             .add(left(-150.0, 0.0), "Shipyard", us)
             .with_basic_modules()
-            .with_shipyard(1, MOCK_SHIPYARD_MODULE_ID)
+            .with_shipyard(1, SHIPYARD_MODULE_T0_ID)
             .with_ship_order(MOCK_TRANSPORT_SHIP_CONFIG_ID.id, 3)
             .inventory = Some(InventorySaveData {
             items: vec![(METALS, 100), (WAFERS, 100)],
@@ -377,7 +377,7 @@ fn nothing_is_built_without_power() {
             .stations
             .add(left(150.0, 0.0), "Construction Site", faction)
             .with_construction_site(
-                vec![ConstructableModuleId::StorageModule(STORAGE_MODULE_ID); 2],
+                vec![ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID); 2],
                 0.0,
             );
         universe.ships.add(
@@ -484,7 +484,7 @@ fn solar_panels_keep_sectors_running() {
         .stations
         .add(right(0.0, 200.0), "Solar Farm", faction)
         .with_basic_modules()
-        .with_production(3, SOLAR_PANELS_MODULE_ID, SOLAR_ENERGY_RECIPE_ID)
+        .with_production(3, SOLAR_PANELS_MODULE_T0_ID, SOLAR_ENERGY_RECIPE_T0_ID)
         .inventory = Some(InventorySaveData { items: Vec::new() });
     for i in 0..3 {
         universe.ships.add(

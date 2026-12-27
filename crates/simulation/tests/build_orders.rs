@@ -20,9 +20,9 @@ use common::types::queued_module::{QueuedModule, QueuedModuleId};
 use common::types::ship_tasks::{AwaitingSignal, ExchangeWares};
 use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders, TradeOrder};
 use game_data::{
-    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_ID, IRON_ORE_ITEM_ID, ItemId,
-    MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID,
-    REFINED_METALS_RECIPE_ID, SILICA_ITEM_ID, SILICA_PRODUCTION_MODULE_ID, STORAGE_MODULE_ID,
+    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID, IRON_ORE_ITEM_ID, ItemId,
+    REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID, SHIPYARD_MODULE_T0_ID,
+    SILICA_ITEM_ID, SILICA_PRODUCTION_MODULE_T0_ID, STORAGE_MODULE_T0_ID,
 };
 use helpers::*;
 use persistence::data::{CelestialKindSaveData, InventorySaveData, ShipBehaviorSaveData};
@@ -30,14 +30,14 @@ use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::sector_builder::IndividualSectorBuilder;
 
 const METALS: ConstructableModuleId =
-    ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_ID);
+    ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID);
 const SILICA: ConstructableModuleId =
-    ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_ID);
+    ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_T0_ID);
 const SHIPYARD: ConstructableModuleId =
-    ConstructableModuleId::ShipyardModule(MOCK_SHIPYARD_MODULE_ID);
+    ConstructableModuleId::ShipyardModule(SHIPYARD_MODULE_T0_ID);
 
-const STORAGE: ConstructableModuleId = ConstructableModuleId::StorageModule(STORAGE_MODULE_ID);
-const DOCKING: ConstructableModuleId = ConstructableModuleId::DockingModule(DOCKING_MODULE_ID);
+const STORAGE: ConstructableModuleId = ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID);
+const DOCKING: ConstructableModuleId = ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID);
 
 /// Creates a station and a ship which builds everything on its own, for as long as there are materials.
 fn create_app(build_order: Vec<ConstructableModuleId>) -> (App, Entity) {
@@ -58,8 +58,8 @@ fn create_app_with(
         .with_basic_modules()
         .with_production(
             1,
-            REFINED_METALS_PRODUCTION_MODULE_ID,
-            REFINED_METALS_RECIPE_ID,
+            REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+            REFINED_METALS_RECIPE_T0_ID,
         );
     if !build_order.is_empty() {
         station.with_construction_site(build_order, 0.0);
@@ -124,8 +124,8 @@ fn finished_stations_can_be_expanded() {
     change(&mut app, station, &[Add(SHIPYARD), Add(METALS)]);
     assert_eq!(1, count::<IsConstructionSite>(&mut app));
     assert_eq!(vec![SHIPYARD, METALS], build_order(&app, station));
-    assert_eq!(500, requested(&app, station, REFINED_METALS_ITEM_ID));
-    assert_eq!(100, requested(&app, station, IRON_ORE_ITEM_ID));
+    assert_eq!(300, requested(&app, station, IRON_ORE_ITEM_ID));
+    assert_eq!(100, requested(&app, station, CRYSTAL_ORE_ITEM_ID));
 
     let construction_site = site(&app, station).unwrap();
     assert_eq!(
@@ -133,8 +133,8 @@ fn finished_stations_can_be_expanded() {
         position_of(&app, construction_site)
     );
 
-    give(&mut app, construction_site, REFINED_METALS_ITEM_ID, 500);
-    give(&mut app, construction_site, IRON_ORE_ITEM_ID, 100);
+    give(&mut app, construction_site, IRON_ORE_ITEM_ID, 300);
+    give(&mut app, construction_site, CRYSTAL_ORE_ITEM_ID, 100);
     run_until(&mut app, 5000, "everything to be built", |app| {
         site(app, station).is_none()
     });
@@ -145,7 +145,7 @@ fn finished_stations_can_be_expanded() {
     let production = get::<ProductionFacility>(&app, station);
     assert_eq!(
         2,
-        production.modules[&REFINED_METALS_PRODUCTION_MODULE_ID].amount
+        production.modules[&REFINED_METALS_PRODUCTION_MODULE_T0_ID].amount
     );
 }
 
@@ -181,9 +181,8 @@ fn changes_update_the_required_materials() {
         &[Add(SILICA), Remove(metals), Add(SHIPYARD)],
     );
     assert_eq!(vec![SILICA, SILICA, SHIPYARD], build_order(&app, station));
-    assert_eq!(0, requested(&app, station, IRON_ORE_ITEM_ID));
-    assert_eq!(200, requested(&app, station, CRYSTAL_ORE_ITEM_ID));
-    assert_eq!(500, requested(&app, station, REFINED_METALS_ITEM_ID));
+    assert_eq!(200, requested(&app, station, IRON_ORE_ITEM_ID));
+    assert_eq!(300, requested(&app, station, CRYSTAL_ORE_ITEM_ID));
 
     // Whatever has already been delivered isn't needed anymore
     let construction_site = site(&app, station).unwrap();
@@ -191,7 +190,7 @@ fn changes_update_the_required_materials() {
     let shipyard = id(&app, station, 2);
     change(&mut app, station, &[MoveForward(shipyard)]);
     assert_eq!(vec![SILICA, SHIPYARD, SILICA], build_order(&app, station));
-    assert_eq!(170, requested(&app, station, CRYSTAL_ORE_ITEM_ID));
+    assert_eq!(270, requested(&app, station, CRYSTAL_ORE_ITEM_ID));
 }
 
 #[test]
@@ -439,7 +438,7 @@ fn stations_without_docking_modules_cannot_be_docked_at() {
     universe
         .stations
         .add(left(100.0, 50.0), "Station", faction)
-        .with_storage(1, STORAGE_MODULE_ID)
+        .with_storage(1, STORAGE_MODULE_T0_ID)
         .with_sells(vec![IRON_ORE_ITEM_ID])
         .with_construction_site(vec![DOCKING], 0.0);
     universe
@@ -533,17 +532,17 @@ fn the_last_materials_are_worth_the_way() {
         .stations
         .add(left(-150.0, 0.0), "Seller", faction)
         .with_basic_modules()
-        .with_sells(vec![REFINED_METALS_ITEM_ID])
+        .with_sells(vec![IRON_ORE_ITEM_ID])
         .inventory = Some(InventorySaveData {
-        items: vec![(REFINED_METALS_ITEM_ID, 1000)],
+        items: vec![(IRON_ORE_ITEM_ID, 1000)],
     });
     // There's always something to do for the only trader
     universe
         .stations
         .add(left(0.0, -150.0), "Buyer", faction)
-        .with_storage(10, STORAGE_MODULE_ID)
-        .with_docking(1, DOCKING_MODULE_ID)
-        .with_buys(vec![REFINED_METALS_ITEM_ID])
+        .with_storage(10, STORAGE_MODULE_T0_ID)
+        .with_docking(1, DOCKING_MODULE_T0_ID)
+        .with_buys(vec![IRON_ORE_ITEM_ID])
         .inventory = Some(InventorySaveData::default());
     universe.ships.add(
         MOCK_TRANSPORT_SHIP_CONFIG_ID,
@@ -557,10 +556,10 @@ fn the_last_materials_are_worth_the_way() {
     let mut app = universe.build();
     let station = find_by_name(&mut app, "Station");
     let site = site(&app, station).unwrap();
-    let required = get::<BuyOrders>(&app, site).orders()[&REFINED_METALS_ITEM_ID].buy_up_to;
+    let required = get::<BuyOrders>(&app, site).orders()[&IRON_ORE_ITEM_ID].buy_up_to;
     // The first delivery is already on its way
-    let missing = requested(&app, station, REFINED_METALS_ITEM_ID);
-    give(&mut app, site, REFINED_METALS_ITEM_ID, missing - 1);
+    let missing = requested(&app, station, IRON_ORE_ITEM_ID);
+    give(&mut app, site, IRON_ORE_ITEM_ID, missing - 1);
     run_ticks(&mut app, 600);
-    assert_eq!(required, stored(&app, site, REFINED_METALS_ITEM_ID));
+    assert_eq!(required, stored(&app, site, IRON_ORE_ITEM_ID));
 }

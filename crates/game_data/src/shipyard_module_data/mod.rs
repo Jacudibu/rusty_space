@@ -8,4 +8,4 @@ pub type ShipyardModuleId = Id<ShipyardModuleData>;
 /// Contains all parsed Shipyard Modules.
 pub type ShipyardModuleManifest = Manifest<ShipyardModuleData>;
 
-create_id_constants!(ShipyardModuleId, MOCK_SHIPYARD_MODULE);
+create_id_constants!(ShipyardModuleId, SHIPYARD_MODULE_T0);

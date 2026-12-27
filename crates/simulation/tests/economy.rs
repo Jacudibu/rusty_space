@@ -16,13 +16,13 @@ use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::PersistentFactionId;
 use economy::{BuyOrders, Inventory, PriceSetting, SellOrders, TradeOrder};
 use game_data::{
-    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_ID, IRON_ORE_ITEM_ID, ItemId,
-    ItemManifest, MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_ITEM_ID,
-    REFINED_METALS_PRODUCTION_MODULE_ID, REFINED_METALS_RECIPE_ID, SILICA_ITEM_ID,
-    STORAGE_MODULE_ID, WAFER_ITEM_ID,
+    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID,
+    IRON_ORE_ITEM_ID, ItemId, ItemManifest, ProductionModuleId, REFINED_METALS_ITEM_ID,
+    REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID, RecipeId,
+    SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, WAFER_ITEM_ID,
 };
 use helpers::*;
-use persistence::data::ShipBehaviorSaveData;
+use persistence::data::{InventorySaveData, ShipBehaviorSaveData};
 use ship_ai::CancelTaskCommand;
 
 const SHIP_COUNT: usize = 8;
@@ -65,8 +65,8 @@ fn create_economy() -> App {
         .with_basic_modules()
         .with_production(
             5,
-            REFINED_METALS_PRODUCTION_MODULE_ID,
-            REFINED_METALS_RECIPE_ID,
+            REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+            REFINED_METALS_RECIPE_T0_ID,
         );
     universe
         .stations
@@ -145,8 +145,8 @@ fn ships_start_trading_right_away() {
             "Mine",
             faction,
         )
-        .with_storage(1_560, STORAGE_MODULE_ID)
-        .with_docking(2, DOCKING_MODULE_ID)
+        .with_storage(1_560, STORAGE_MODULE_T0_ID)
+        .with_docking(2, DOCKING_MODULE_T0_ID)
         .with_sells(vec![IRON_ORE_ITEM_ID]);
     universe
         .stations
@@ -155,12 +155,12 @@ fn ships_start_trading_right_away() {
             "Forge",
             faction,
         )
-        .with_storage(1_560, STORAGE_MODULE_ID)
-        .with_docking(2, DOCKING_MODULE_ID)
+        .with_storage(1_560, STORAGE_MODULE_T0_ID)
+        .with_docking(2, DOCKING_MODULE_T0_ID)
         .with_production(
             5,
-            REFINED_METALS_PRODUCTION_MODULE_ID,
-            REFINED_METALS_RECIPE_ID,
+            REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+            REFINED_METALS_RECIPE_T0_ID,
         );
     for i in 0..SHIP_COUNT {
         universe.add_ship(
@@ -276,8 +276,8 @@ fn stations_start_producing_whatever_they_have_materials_for() {
         .with_basic_modules()
         .with_production(
             2,
-            REFINED_METALS_PRODUCTION_MODULE_ID,
-            REFINED_METALS_RECIPE_ID,
+            REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+            REFINED_METALS_RECIPE_T0_ID,
         );
     let mut app = universe.build();
     let forge = find_by_name(&mut app, "Forge");
@@ -286,6 +286,47 @@ fn stations_start_producing_whatever_they_have_materials_for() {
     run_until(&mut app, 210, "two production runs", |app| {
         stored(app, forge, REFINED_METALS_ITEM_ID) == metals_before + 2 * 13
     });
+}
+
+/// They need less of them to make the same amount of goods.
+#[test]
+fn better_modules_are_the_first_to_get_scarce_materials() {
+    const MODULE_T1: ProductionModuleId =
+        ProductionModuleId::from_name("refined_metals_production_module_t1");
+    const RECIPE_T1: RecipeId = RecipeId::from_name("refined_metals_recipe_t1");
+
+    let mut universe = create_test_app();
+    let faction = PersistentFactionId::next();
+    universe.sectors.add(LEFT_SECTOR).with_owner(faction);
+    let forge = universe
+        .stations
+        .add(left(0.0, 0.0), "Forge", faction)
+        .with_basic_modules()
+        .with_production(
+            1,
+            REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+            REFINED_METALS_RECIPE_T0_ID,
+        )
+        .with_production(1, MODULE_T1, RECIPE_T1);
+    forge.inventory = Some(InventorySaveData {
+        items: vec![(IRON_ORE_ITEM_ID, 9), (ENERGY_CELL_ITEM_ID, 100)],
+    });
+    let mut app = universe.build();
+    let forge = find_by_name(&mut app, "Forge");
+    let running = |app: &App| {
+        [REFINED_METALS_PRODUCTION_MODULE_T0_ID, MODULE_T1].map(|x| {
+            let modules = &get::<ProductionFacility>(app, forge).modules;
+            modules[&x].running_recipes.len()
+        })
+    };
+    run_ticks(&mut app, 1);
+    assert_eq!([0, 1], running(&app));
+
+    give(&mut app, forge, IRON_ORE_ITEM_ID, 5);
+    app.world_mut()
+        .write_message(InventoryForProductionChangedEvent::new(forge));
+    run_ticks(&mut app, 1);
+    assert_eq!([1, 1], running(&app));
 }
 
 #[test]
@@ -299,13 +340,13 @@ fn finished_production_runs_wait_for_storage_space() {
         .with_basic_modules()
         .with_production(
             2,
-            REFINED_METALS_PRODUCTION_MODULE_ID,
-            REFINED_METALS_RECIPE_ID,
+            REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+            REFINED_METALS_RECIPE_T0_ID,
         );
     let mut app = universe.build();
     let forge = find_by_name(&mut app, "Forge");
     let running = |app: &App| {
-        get::<ProductionFacility>(app, forge).modules[&REFINED_METALS_PRODUCTION_MODULE_ID]
+        get::<ProductionFacility>(app, forge).modules[&REFINED_METALS_PRODUCTION_MODULE_T0_ID]
             .running_recipes
             .len()
     };
@@ -357,8 +398,8 @@ fn take(app: &mut App, entity: Entity, item: ItemId, amount: u32) {
 /// A station with nothing but a construction site, and everything it takes to turn that into a running business.
 fn create_construction_economy(additional_modules: Vec<ConstructableModuleId>) -> App {
     let mut modules = vec![
-        ConstructableModuleId::StorageModule(STORAGE_MODULE_ID),
-        ConstructableModuleId::DockingModule(DOCKING_MODULE_ID),
+        ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID),
+        ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID),
     ];
     modules.extend(additional_modules);
 
@@ -404,7 +445,7 @@ fn create_construction_economy(additional_modules: Vec<ConstructableModuleId>) -
 #[test]
 fn newly_built_stations_run_their_own_business() {
     let mut app = create_construction_economy(vec![ConstructableModuleId::ProductionModule(
-        REFINED_METALS_PRODUCTION_MODULE_ID,
+        REFINED_METALS_PRODUCTION_MODULE_T0_ID,
     )]);
     let station = find_by_name(&mut app, "New Station");
     let consumer = find_by_name(&mut app, "Consumer");
@@ -445,8 +486,8 @@ fn newly_built_stations_run_their_own_business() {
 #[test]
 fn additional_modules_update_the_orders() {
     let mut app = create_construction_economy(vec![
-        ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_ID),
-        ConstructableModuleId::ShipyardModule(MOCK_SHIPYARD_MODULE_ID),
+        ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
+        ConstructableModuleId::ShipyardModule(SHIPYARD_MODULE_T0_ID),
     ]);
     let station = find_by_name(&mut app, "New Station");
     let site = single::<ConstructionSite>(&mut app);

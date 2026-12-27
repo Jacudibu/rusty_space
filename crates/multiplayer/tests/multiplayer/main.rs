@@ -29,7 +29,7 @@ use common::types::universe_seed::UniverseSeed;
 use economy::ExchangeWareData;
 use game_data::{
     ConstructableModuleId, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemId, REFINED_METALS_ITEM_ID,
-    REFINED_METALS_PRODUCTION_MODULE_ID, REFINED_METALS_RECIPE_ID,
+    REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID,
 };
 use multiplayer::{Host, JoinedPlayer, PlayerState};
 use persistence::data::{
@@ -89,8 +89,8 @@ fn create_universe() -> App {
         .with_basic_modules()
         .with_production(
             5,
-            REFINED_METALS_PRODUCTION_MODULE_ID,
-            REFINED_METALS_RECIPE_ID,
+            REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+            REFINED_METALS_RECIPE_T0_ID,
         );
 
     let miner = ShipBehaviorSaveData::AutoMine {
@@ -233,7 +233,7 @@ fn everyone_ends_up_with_the_same_universe(#[case] quality: Quality) {
             position: right(-100.0, -200.0),
             name: "Second Forge".into(),
             build_order: vec![ConstructableModuleId::ProductionModule(
-                REFINED_METALS_PRODUCTION_MODULE_ID,
+                REFINED_METALS_PRODUCTION_MODULE_T0_ID,
             )],
         });
     let trader = ship(&mut network.client(SECOND).app, "Trader 2");

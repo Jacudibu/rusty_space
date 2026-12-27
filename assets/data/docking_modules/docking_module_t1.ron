@@ -1,0 +1,14 @@
+(
+    name: "Docking Bay",
+    tier: T1,
+    ship_capacity: 20,
+    simultaneous_interactions: 4,
+    construction: (
+        required_build_power: 1000,
+        required_materials: [
+            (item: "steel_beam_item", amount: 40),
+            (item: "panel_item", amount: 10),
+            (item: "machine_part_item", amount: 20),
+        ],
+    ),
+)

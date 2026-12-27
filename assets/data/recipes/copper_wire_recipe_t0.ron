@@ -1,0 +1,6 @@
+(
+    name: "5 COP -> 10 WIRE",
+    duration: 20000,
+    input: [(item: "copper_ore_item", amount: 5)],
+    output: [(item: "copper_wire_item", amount: 10)],
+)

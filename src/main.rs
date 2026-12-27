@@ -284,7 +284,7 @@ mod test {
         );
         assert_eq!(
             MouseCursorOverUiState::NotOverUI,
-            hover(&mut app, ui_window.right_top() + egui::vec2(50.0, -50.0))
+            hover(&mut app, ui_window.center_top() - egui::vec2(0.0, 50.0))
         );
 
         let test_name = match universe {

@@ -27,7 +27,8 @@ mod test {
     use common::types::persistent_entity_id::PersistentFactionId;
     use economy::{PriceSetting, SellOrders, TradeOrder};
     use game_data::{
-        DOCKING_MODULE_ID, IRON_ORE_ITEM_ID as IRON, ItemId, SILICA_ITEM_ID, STORAGE_MODULE_ID,
+        DOCKING_MODULE_T0_ID, IRON_ORE_ITEM_ID as IRON, ItemId, SILICA_ITEM_ID,
+        STORAGE_MODULE_T0_ID,
     };
     use persistence::data::{InventorySaveData, ShipBehaviorSaveData};
     use rstest::rstest;
@@ -63,8 +64,8 @@ mod test {
                     .stations
                     .add(left(-300.0 + i as f32 * 100.0, 200.0), *name, faction);
             station
-                .with_storage(1, STORAGE_MODULE_ID)
-                .with_docking(1, DOCKING_MODULE_ID);
+                .with_storage(1, STORAGE_MODULE_T0_ID)
+                .with_docking(1, DOCKING_MODULE_T0_ID);
             station.inventory = Some(InventorySaveData {
                 items: vec![(IRON, *iron)],
             });

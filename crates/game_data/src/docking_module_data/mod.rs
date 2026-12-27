@@ -8,4 +8,4 @@ pub type DockingModuleId = Id<DockingModuleData>;
 /// Contains all parsed Docking Modules.
 pub type DockingModuleManifest = Manifest<DockingModuleData>;
 
-create_id_constants!(DockingModuleId, DOCKING_MODULE);
+create_id_constants!(DockingModuleId, DOCKING_MODULE_T0);

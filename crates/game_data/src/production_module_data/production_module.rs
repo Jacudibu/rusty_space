@@ -1,6 +1,6 @@
 use crate::manifest::ManifestEntry;
 use crate::serde_ids::ids_from_names;
-use crate::{Constructable, ConstructableSiteData, RecipeId};
+use crate::{Constructable, ConstructableSiteData, RecipeId, Tier};
 use serde::Deserialize;
 
 /// Defines the costs and capabilities of a single Production Line
@@ -9,6 +9,7 @@ use serde::Deserialize;
 pub struct ProductionModuleData {
     /// User Facing name thingy
     pub name: String,
+    pub tier: Tier,
     /// List of things that can be produced
     #[serde(deserialize_with = "ids_from_names")]
     pub available_recipes: Vec<RecipeId>,
@@ -25,6 +26,14 @@ impl ManifestEntry for ProductionModuleData {
 }
 
 impl Constructable for ProductionModuleData {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn tier(&self) -> Tier {
+        self.tier
+    }
+
     fn get_constructable_data(&self) -> &ConstructableSiteData {
         &self.constructable_data
     }

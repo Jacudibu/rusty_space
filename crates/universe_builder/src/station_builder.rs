@@ -7,8 +7,8 @@ use common::types::persistent_entity_id::{
 use common::types::queued_module::{QueuedModule, QueuedModuleId};
 use common::types::ship_order::{ShipOrder, ShipOrderId};
 use game_data::{
-    ConstructableModuleId, DOCKING_MODULE_ID, DockingModuleId, ItemId, ProductionModuleId,
-    RecipeId, STORAGE_MODULE_ID, ShipyardModuleId, StorageModuleId,
+    ConstructableModuleId, DOCKING_MODULE_T0_ID, DockingModuleId, ItemId, ProductionModuleId,
+    RecipeId, STORAGE_MODULE_T0_ID, ShipyardModuleId, StorageModuleId,
 };
 use persistence::data::{
     ConstructionSiteSaveData, InventorySaveData, ProductionModuleQueueElementSaveData,
@@ -75,8 +75,8 @@ impl IndividualStationBuilder {
 
     /// Adds some storage and docking modules, as stations aren't able to do anything without those.
     pub fn with_basic_modules(&mut self) -> &mut Self {
-        self.with_storage(2, STORAGE_MODULE_ID)
-            .with_docking(2, DOCKING_MODULE_ID)
+        self.with_storage(2, STORAGE_MODULE_T0_ID)
+            .with_docking(2, DOCKING_MODULE_T0_ID)
     }
 
     /// Disables automatic trade orders: This station will only trade the specified items, no matter which modules it has.

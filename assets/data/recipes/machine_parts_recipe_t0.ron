@@ -1,0 +1,9 @@
+(
+    name: "5 RM + 5 WIRE -> 6 PART",
+    duration: 30000,
+    input: [
+        (item: "refined_metals_item", amount: 5),
+        (item: "copper_wire_item", amount: 5),
+    ],
+    output: [(item: "machine_part_item", amount: 6)],
+)

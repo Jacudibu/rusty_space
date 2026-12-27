@@ -1,0 +1,9 @@
+(
+    name: "10 RM + 5 GRA -> 6 BEAM",
+    duration: 30000,
+    input: [
+        (item: "refined_metals_item", amount: 10),
+        (item: "graphite_item", amount: 5),
+    ],
+    output: [(item: "steel_beam_item", amount: 6)],
+)

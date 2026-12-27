@@ -1,0 +1,9 @@
+(
+    name: "5 CH4 + 5 H -> 10 POL",
+    duration: 20000,
+    input: [
+        (item: "methane_item", amount: 5),
+        (item: "hydrogen_item", amount: 5),
+    ],
+    output: [(item: "polymer_item", amount: 10)],
+)

@@ -1,0 +1,182 @@
+//! Nobody should ever get stuck in one tier of station modules, because of something that's only made in a better one.
+
+use bevy::ecs::system::SystemState;
+use bevy::prelude::World;
+use game_data::{
+    AsteroidManifest, Constructable, ConstructableModules, ENERGY_CELL_ITEM_ID, GameData, ItemId,
+    ItemManifest, ProductionModuleData, RecipeData, ShipHullManifest, ShipWeaponManifest,
+    ShipyardModuleManifest, StorageModuleManifest, Tier,
+};
+use rstest::rstest;
+use std::collections::BTreeSet;
+use std::path::Path;
+
+fn load() -> World {
+    let mut world = World::new();
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/data");
+    GameData::load(&data, &mut world).unwrap();
+    world
+}
+
+fn with_data(check: impl FnOnce(&GameData)) {
+    let mut world = load();
+    let mut state = SystemState::<GameData>::new(&mut world);
+    check(&state.get(&world).unwrap());
+}
+
+/// Everything that ships are able to get without any stations.
+fn raw_resources(asteroids: &AsteroidManifest, items: &ItemManifest) -> BTreeSet<ItemId> {
+    let ores = asteroids.iter().map(|(_, x)| x.material);
+    let gases = items.iter().filter(|(_, x)| x.is_gas).map(|(id, _)| *id);
+    ores.chain(gases).collect()
+}
+
+/// Everything that players are able to get their hands on without any modules above the given tier.
+fn available_goods(data: &GameData, tier: Option<Tier>) -> BTreeSet<ItemId> {
+    let mut result = raw_resources(&data.asteroids, &data.items);
+    let recipes: Vec<_> = (data.production_modules.iter())
+        .filter(|(_, x)| Some(x.tier) <= tier)
+        .flat_map(|(_, x)| recipes_of(x, data))
+        .collect();
+    loop {
+        let amount = result.len();
+        for recipe in &recipes {
+            if recipe.input.iter().all(|x| result.contains(&x.item_id)) {
+                result.extend(recipe.output.iter().map(|x| x.item_id));
+            }
+        }
+        if result.len() == amount {
+            return result;
+        }
+    }
+}
+
+fn recipes_of<'a>(
+    module: &'a ProductionModuleData,
+    data: &'a GameData,
+) -> impl Iterator<Item = &'a RecipeData> {
+    let recipes = module.available_recipes.iter();
+    recipes.map(|x| &data.item_recipes[x])
+}
+
+#[rstest]
+#[case::t0(Tier::T0, None)]
+#[case::t1(Tier::T1, Some(Tier::T0))]
+fn modules_are_made_of_goods_from_the_previous_tier(
+    #[case] tier: Tier,
+    #[case] previous: Option<Tier>,
+) {
+    let mut world = load();
+    let mut state = SystemState::<(GameData, ConstructableModules)>::new(&mut world);
+    let (data, modules) = state.get(&world).unwrap();
+    let available = available_goods(&data, previous);
+
+    let modules_of_tier = modules.of_tier(tier);
+    assert!(!modules_of_tier.is_empty());
+    for (id, name) in modules_of_tier {
+        for material in &modules.get(&id).unwrap().required_materials {
+            let item = &data.items[material.item_id].name;
+            assert!(available.contains(&material.item_id), "{name}: {item}");
+        }
+    }
+}
+
+/// Otherwise, they'd never do anything.
+#[test]
+fn all_modules_can_be_used() {
+    with_data(|data| {
+        for tier in Tier::ALL {
+            let available = available_goods(data, Some(tier));
+            for (_, module) in data.production_modules.iter().filter(|x| x.1.tier == tier) {
+                for ingredient in recipes_of(module, data).flat_map(|x| &x.input) {
+                    let is_available = available.contains(&ingredient.item_id);
+                    assert!(is_available, "{}", module.name_with_tier());
+                }
+            }
+        }
+    });
+}
+
+#[test]
+fn ships_do_not_need_anything_above_t0() {
+    with_data(|data| {
+        let available = available_goods(data, Some(Tier::T0));
+        let hulls: &ShipHullManifest = &data.ship_hulls;
+        let weapons: &ShipWeaponManifest = &data.ship_weapons;
+        let hulls = hulls.iter().flat_map(|(_, x)| &x.required_materials);
+        let weapons = weapons.iter().flat_map(|(_, x)| &x.required_materials);
+        for material in hulls.chain(weapons) {
+            assert!(available.contains(&material.item_id));
+        }
+    });
+}
+
+/// They wouldn't be worth it otherwise. Energy cells don't count, because better modules are the ones that need them.
+#[test]
+fn better_modules_are_faster_and_waste_less() {
+    with_data(|data| {
+        let modules = &data.production_modules;
+        for (_, worse) in modules.iter() {
+            for (_, better) in modules.iter() {
+                if worse.name != better.name || worse.tier >= better.tier {
+                    continue;
+                }
+                assert_eq!(worse.requires_star, better.requires_star);
+                let recipes = recipes_of(worse, data).zip(recipes_of(better, data));
+                for (worse, better) in recipes {
+                    let name = &better.name;
+                    assert!(output_of(worse).0 == output_of(better).0, "{name}");
+                    assert!(better.duration < worse.duration, "{name}");
+                    assert!(yields(worse) < yields(better), "{name}");
+                }
+            }
+        }
+
+        let shipyards: &ShipyardModuleManifest = &data.shipyard_modules;
+        let speeds = shipyards.iter().map(|(_, x)| (x.tier, x.build_speed));
+        assert_gets_better(speeds.collect());
+        let storages: &StorageModuleManifest = &data.storage_modules;
+        let capacities = storages.iter().map(|(_, x)| (x.tier, x.capacity));
+        assert_gets_better(capacities.collect());
+        let docks = data.docking_modules.iter();
+        assert_gets_better(docks.map(|(_, x)| (x.tier, x.ship_capacity)).collect());
+    });
+}
+
+fn output_of(recipe: &RecipeData) -> (ItemId, u32) {
+    let [output] = recipe.output.as_slice() else {
+        panic!("There's more than one result: {}", recipe.name);
+    };
+    (output.item_id, output.amount)
+}
+
+/// How much comes out of a single unit of ingredients. Sunlight is free, so solar panels count as if they had one.
+fn yields(recipe: &RecipeData) -> f32 {
+    let ingredients = recipe.input.iter();
+    let ingredients = ingredients.filter(|x| x.item_id != ENERGY_CELL_ITEM_ID);
+    let ingredients: u32 = ingredients.map(|x| x.amount).sum();
+    output_of(recipe).1 as f32 / ingredients.max(1) as f32
+}
+
+fn assert_gets_better(mut values: Vec<(Tier, u32)>) {
+    values.sort();
+    assert_eq!(
+        Tier::ALL.to_vec(),
+        values.iter().map(|x| x.0).collect::<Vec<_>>()
+    );
+    assert!(values.is_sorted_by(|a, b| a.1 < b.1), "{values:?}");
+}
+
+/// T0 only needs miners, everything above it also needs a steady supply of energy cells.
+#[test]
+fn only_better_modules_need_energy_cells() {
+    with_data(|data| {
+        for (_, module) in data.production_modules.iter() {
+            for recipe in recipes_of(module, data).filter(|x| !x.input.is_empty()) {
+                let mut ingredients = recipe.input.iter().map(|x| x.item_id);
+                let needs_energy = ingredients.any(|x| x == ENERGY_CELL_ITEM_ID);
+                assert_eq!(module.tier > Tier::T0, needs_energy, "{}", recipe.name);
+            }
+        }
+    });
+}

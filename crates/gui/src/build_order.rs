@@ -1,4 +1,4 @@
-use bevy_egui::egui::{self, Color32, Ui};
+use bevy_egui::egui::{self, CollapsingHeader, Color32, Ui};
 use common::commands::BuildOrderChange;
 use common::components::StationExtensions;
 use common::components::production_facility::ProductionFacility;
@@ -6,7 +6,7 @@ use common::components::shipyard::Shipyard;
 use common::stock_planner::StockPlanner;
 use common::types::queued_module::QueuedModule;
 use economy::StockUsage;
-use game_data::{ConstructableModuleId, ConstructableModules};
+use game_data::{ConstructableModuleId, ConstructableModules, Tier};
 use std::ops::Not;
 
 pub const WARNING_COLOR: Color32 = Color32::ORANGE;
@@ -51,15 +51,21 @@ pub fn draw_build_order_editor(
     }
 
     ui.strong("Available Modules");
-    for (id, name) in modules.all() {
-        let button = egui::Button::new(format!("+ {name}")).small();
-        let button = ui.add_enabled(is_available(&id), button);
-        if button
-            .on_disabled_hover_text("Only works in sectors with a star")
-            .clicked()
-        {
-            result = Some(BuildOrderChange::Add(id));
-        }
+    for tier in Tier::ALL {
+        // The first one is all that players are able to build at the start
+        let header = CollapsingHeader::new(format!("{tier}: {}", tier.name()));
+        header.default_open(tier == Tier::T0).show(ui, |ui| {
+            for (id, name) in modules.of_tier(tier) {
+                let button = egui::Button::new(format!("+ {name}")).small();
+                let button = ui.add_enabled(is_available(&id), button);
+                if button
+                    .on_disabled_hover_text("Only works in sectors with a star")
+                    .clicked()
+                {
+                    result = Some(BuildOrderChange::Add(id));
+                }
+            }
+        });
     }
 
     result

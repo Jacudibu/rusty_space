@@ -70,16 +70,16 @@ impl StarSystem {
         Self::with_planets(rng, gases, gates, size, amount as usize)
     }
 
-    /// There's always a gas giant, and another planet.
+    /// There's always a gas giant with all of these gases, and another planet.
     pub fn for_start(
         rng: &mut ChaCha8Rng,
-        gas: ItemId,
+        gases: &[ItemId],
         gates: &[PlannedGate],
         size: SectorSize,
     ) -> Self {
-        let mut result = Self::with_planets(rng, &[gas], gates, size, 2);
+        let mut result = Self::with_planets(rng, gases, gates, size, 2);
         if let Some(planet) = result.planets.first_mut() {
-            *planet = Planet::random_gas_giant(rng, planet.position, vec![gas]);
+            *planet = Planet::random_gas_giant(rng, planet.position, gases.to_vec());
         }
         result
     }

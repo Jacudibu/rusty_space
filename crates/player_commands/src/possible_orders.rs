@@ -200,7 +200,7 @@ mod test {
     use economy::TradeIntent::{Buy, Sell};
     use game_data::{
         ConstructableModuleId, ENERGY_CELL_ITEM_ID as ENERGY_CELLS, IRON_ORE_ITEM_ID as IRON,
-        SILICA_ITEM_ID as SILICA, STORAGE_MODULE_ID,
+        SILICA_ITEM_ID as SILICA, STORAGE_MODULE_T0_ID,
     };
     use hexx::Hex;
     use persistence::data::ShipBehaviorSaveData;
@@ -235,7 +235,7 @@ mod test {
 
             let [player, someone_else] = [PersistentFactionId::next(), PersistentFactionId::next()];
             for (name, x, owner) in [(STATION, 0.0, player), (OTHER_STATION, 200.0, someone_else)] {
-                let storage_module = ConstructableModuleId::StorageModule(STORAGE_MODULE_ID);
+                let storage_module = ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID);
                 universe
                     .stations
                     .add(left(x, 200.0), name, owner)

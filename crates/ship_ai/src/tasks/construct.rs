@@ -128,7 +128,7 @@ mod test {
         MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
     };
     use common::types::persistent_entity_id::PersistentFactionId;
-    use game_data::{ConstructableModuleId, REFINED_METALS_PRODUCTION_MODULE_ID};
+    use game_data::{ConstructableModuleId, REFINED_METALS_PRODUCTION_MODULE_T0_ID};
 
     fn create_app<const SHIPS: usize>(config: ShipConfigId) -> (App, Entity, [Entity; SHIPS]) {
         let mut universe = create_test_app();
@@ -139,7 +139,7 @@ mod test {
             .add(left(0.0, 100.0), "Station", faction)
             .with_construction_site(
                 vec![ConstructableModuleId::ProductionModule(
-                    REFINED_METALS_PRODUCTION_MODULE_ID,
+                    REFINED_METALS_PRODUCTION_MODULE_T0_ID,
                 )],
                 0.0,
             );

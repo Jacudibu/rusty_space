@@ -8,4 +8,4 @@ pub type StorageModuleId = Id<StorageModuleData>;
 /// Contains all parsed Storage Modules.
 pub type StorageModuleManifest = Manifest<StorageModuleData>;
 
-create_id_constants!(StorageModuleId, STORAGE_MODULE);
+create_id_constants!(StorageModuleId, STORAGE_MODULE_T0);

@@ -20,9 +20,9 @@ use common::types::ship_order::ShipOrderId;
 use common::types::ship_role::{DefaultShipRole, ShipRole};
 use game_data::{
     CRYSTAL_ORE_ITEM_ID as CRYSTAL, GAS_COLLECTOR_ID as GAS_COLLECTOR,
-    HYDROGEN_ITEM_ID as HYDROGEN, IRON_ORE_ITEM_ID as IRON, ItemId, MOCK_SHIPYARD_MODULE_ID,
-    ORE_MINING_LASER_ID as LASER, REFINED_METALS_ITEM_ID as METALS, SHIP_HULL_MINER_ID,
-    SILICA_ITEM_ID as SILICA, ShipWeaponId, WAFER_ITEM_ID as WAFERS,
+    HYDROGEN_ITEM_ID as HYDROGEN, IRON_ORE_ITEM_ID as IRON, ItemId, ORE_MINING_LASER_ID as LASER,
+    REFINED_METALS_ITEM_ID as METALS, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID,
+    SILICA_ITEM_ID as SILICA, ShipWeaponId, ShipyardModuleId, WAFER_ITEM_ID as WAFERS,
 };
 use helpers::*;
 use hexx::Hex;
@@ -33,17 +33,29 @@ use std::num::NonZeroU32;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::sector_builder::SectorAsteroidBuilder;
 
+const SHIPYARD_MODULE_T1_ID: ShipyardModuleId = ShipyardModuleId::from_name("shipyard_module_t1");
+
 /// There's nobody else around, so nobody is going to deliver anything.
 fn create_shipyard(modules: u32, metals: u32, wafers: u32) -> (App, Entity) {
+    create_shipyard_with(&[(SHIPYARD_MODULE_T0_ID, modules)], metals, wafers)
+}
+
+fn create_shipyard_with(
+    modules: &[(ShipyardModuleId, u32)],
+    metals: u32,
+    wafers: u32,
+) -> (App, Entity) {
     let mut universe = create_test_app();
     let faction = PersistentFactionId::next();
     universe.sectors.add(LEFT_SECTOR).with_owner(faction);
-    universe
+    let shipyard = universe
         .stations
         .add(left(0.0, 0.0), "Shipyard", faction)
-        .with_basic_modules()
-        .with_shipyard(modules, MOCK_SHIPYARD_MODULE_ID)
-        .inventory = Some(InventorySaveData {
+        .with_basic_modules();
+    for (module, amount) in modules {
+        shipyard.with_shipyard(*amount, *module);
+    }
+    shipyard.inventory = Some(InventorySaveData {
         items: vec![(METALS, metals), (WAFERS, wafers)],
     });
 
@@ -118,6 +130,39 @@ fn orders_are_built_as_soon_as_there_is_a_free_module() {
     });
     assert!(in_progress(&app, shipyard).is_empty());
     assert!(queue(&app, shipyard).is_empty());
+}
+
+/// How many ticks it takes to build a single ship.
+fn build_time(module: ShipyardModuleId) -> u32 {
+    let (mut app, shipyard) = create_shipyard_with(&[(module, 1)], 1000, 1000);
+    change(&mut app, shipyard, &[order(MINER, 1)]);
+    let mut ticks = 0;
+    while count::<IsShip>(&mut app) == 0 {
+        run_ticks(&mut app, 1);
+        ticks += 1;
+        assert!(ticks < 1000);
+    }
+    ticks
+}
+
+#[test]
+fn better_modules_build_ships_in_less_time() {
+    let [slow, fast] = [SHIPYARD_MODULE_T0_ID, SHIPYARD_MODULE_T1_ID].map(build_time);
+    assert!(slow.abs_diff(2 * fast) <= 2, "{slow} {fast}");
+}
+
+/// Slow ones are only going to be used if there's nothing else left.
+#[test]
+fn the_fastest_module_goes_first() {
+    let modules = [(SHIPYARD_MODULE_T0_ID, 1), (SHIPYARD_MODULE_T1_ID, 1)];
+    let (mut app, shipyard) = create_shipyard_with(&modules, 1000, 1000);
+    let active =
+        |app: &App| modules.map(|(id, _)| get::<Shipyard>(app, shipyard).modules[&id].active.len());
+
+    change(&mut app, shipyard, &[order(MINER, 1)]);
+    assert_eq!([0, 1], active(&app));
+    change(&mut app, shipyard, &[order(MINER, 1)]);
+    assert_eq!([1, 1], active(&app));
 }
 
 #[rstest]
@@ -337,7 +382,7 @@ fn build_ship_with_role(
         .stations
         .add(left(0.0, 0.0), "Shipyard", faction)
         .with_basic_modules()
-        .with_shipyard(1, MOCK_SHIPYARD_MODULE_ID)
+        .with_shipyard(1, SHIPYARD_MODULE_T0_ID)
         .with_ship_order(config.id, 1)
         .inventory = Some(InventorySaveData {
         items: vec![(METALS, 100), (WAFERS, 100), (SILICA, 100)],
