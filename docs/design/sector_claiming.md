@@ -15,6 +15,8 @@ Every sector has a generator. Nobody has to build them: They're remnants of an a
 
 To take a sector away from somebody else, just keep blowing up its supplies for long enough. With a large fleet, even a small fish is able to do that. Sectors without a star are the easiest targets: They can't make any [energy cells](items_and_progression.md#t1-pure-scrap) on their own, so they always depend on deliveries.
 
+🛠️ **Planned**, but not anytime soon: The generators in sectors with [asteroids](raw_resources/asteroids.md#stations) can be upgraded, so that there are more asteroids in there. Everyone is able to mine in a neutral sector, and nobody is able to build in one with asteroids, so that's going to be the reason to own it. Until then, all it does is to decide who opens its [gates](map.md#gates). What these upgrades cost and how much they change is still open.
+
 💡 **Ideas**
 - Later on, generators become more resource hungry. Some of them could need more than others, or other goods on top of their energy cells. They could also have to be repaired first, or want something a lot stranger. Bigger modules could make them need more as well. A single kind is enough for a start.
 - [Planets](raw_resources/terrestrial_planets.md#colonies) could be an exception, so that players can build something on them without a generator.
@@ -59,5 +61,5 @@ Reward: Depending on the built station, the sector will have different buffs. Mi
 ## Potential Rewards
 💡 **Idea**
 - ✅ **Implemented:** Other factions cannot claim a sector while it is already claimed. It must first be forced into a neutral state.
-- Increase the amount of ore found in asteroids
+- Increase the amount of ore found in asteroids. 🛠️ **Planned:** [Upgrades](#generators) for more asteroids
 - Buff friendly ships
