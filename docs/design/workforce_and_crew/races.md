@@ -37,6 +37,6 @@ A **Regolith-based** life form. Moving stones.
 ## AI Zerg
 A **sentient AI**, controlling its own zerg swarm in an attempt to gather more energy for its computation. What happened to its original creators is unknown, but now it's sitting in front of your doorstep and wants to acquire more energy cells.
 
-- Only one consumable: Energy. Lots of it. Workforce mechanic is either completely skipped at the cost of higher energy costs for recipes, or robots are still a "Habitation" module that only requires energy as consumable.
+- Only one consumable: Energy. Lots of it. Workforce mechanic is either completely skipped at the cost of higher energy costs for recipes, or their robots are a workforce that only requires energy as consumable.
 - No luxury goods. 
 - Ships and components are rather cheap. Since the AI got no pilot lives to worry about, it focuses on quantity over quality. Since their ships lack a cockpit or crew, they cannot be boarded.

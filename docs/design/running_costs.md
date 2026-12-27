@@ -12,15 +12,20 @@ Factions need to claim a sector in order to build something in there. For that, 
 
 It needs 10 of them per minute, and 2 more for every module that's built in the sector, instead of making stations themselves more expensive. These numbers are just a first guess, and defined in `crates/common/src/constants.rs`. That way, it's cheap to get started, but at some point, it's better to claim another sector than to put everything into a [single one](../notes.md#station-balancing).
 
-## Population and Workforce
-💡 **Idea**
+💡 **Idea:** Owners can also [upgrade](sector_claiming.md#upgrades) their generators. That's optional, and needs better goods all the time.
 
-Everyone who lives and works on a station needs [consumables](workforce_and_crew/overview.md#consumables).
+## Workforce
+🛠️ **Planned**
 
-## Maintenance
-💡 **Idea**
+Everyone who works in a production module wants [consumables](workforce_and_crew/overview.md#consumables). They work without them, but a lot slower.
 
-Structures break down over time, and need to be repaired.
+## War
+🛠️ **Planned**, once there's [combat](https://github.com/Jacudibu/rusty_space/issues/29)
+
+Ships and stations that blow up have to be replaced, and weapons need ammunition. That's going to be one of the main reasons to produce something.
+
+## No Maintenance
+Structures don't break down over time. Having to repair something everywhere is just annoying. Generators do the same job, but in a single place for every sector.
 
 ## Gates
 ✅ **Implemented:** [Opening a gate](map.md#gates) costs a lot of goods, but only once.
@@ -28,8 +33,8 @@ Structures break down over time, and need to be repaired.
 💡 **Idea:** Keeping gates open could cost something as well. But nobody can close them again, so what would happen if nobody pays?
 
 ## Which Goods?
-✅ **Implemented:** Generators start with energy cells, which are made out of [sunlight](items_and_progression.md#t1-pure-scrap).
+✅ **Implemented:** Generators start with energy cells, which are made out of [sunlight](items_and_progression.md#made-in-t0-modules).
 
 💡 **Ideas**
-- Sunlight doesn't cost anything, so miners and refineries run out of work once everything has been built. That's going to change later on, with [generators](sector_claiming.md#generators) that need other goods as well, or with bigger modules that make them more resource hungry.
-- If everything else needs different goods, each of them keeps another part of the economy busy. For example food for workers, and spare parts for maintenance.
+- Sunlight doesn't cost anything, so miners and refineries run out of work once everything has been built. [Upgrades](sector_claiming.md#upgrades) for generators could change that, because they'd need other goods for as long as they run.
+- If everything else needs different goods, each of them keeps another part of the economy busy. For example food, tools and gadgets for the workforce, and ammunition for war.

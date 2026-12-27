@@ -16,13 +16,15 @@ asteroids / minerals available per sector is limited, which should become notice
 
 Nobody is able to build stations in a sector with asteroids, not even its owner. The ancient [generators](../sector_claiming.md#generators) are safe from them, but nothing we build is impact proof. So it's still possible to claim such a sector, and ships don't have to worry about it either. While planning a station, players see that before they claim anything, and so does everyone who has a look at the generator.
 
-That leaves empty sectors and solar systems to build something. The ore always has to be moved to another sector before anyone is able to refine it. Later on, upgrades for its [generator](../sector_claiming.md#generators) make up for that with a higher density of asteroids.
+That leaves empty sectors and solar systems to build something. The ore always has to be moved to another sector before anyone is able to refine it. Later on, [upgrades](../sector_claiming.md#upgrades) for its generator make up for that with a higher density of asteroids.
 
 💡 **Idea:** Expensive protective plating could make it possible after all.
 
 ## Types
 Scientifically, Asteroids can be classified into 3 overarching Types: C, M and S. Would be fun if we could have all
 three of them to some degree. So far, there's only iron ore and crystal ore.
+
+🛠️ **Planned:** Copper ore and ice are just as common as these two. Cobalt ore is uncommon, and rare earths are hard to find. What they are used for is part of the [goods](../items_and_progression.md#goods). Everything below is a collection of further ideas.
 
 ## C-Type Asteroids (Cabonaceous)
 
