@@ -1,0 +1,164 @@
+use crate::resources::choose_resources;
+use bevy::prelude::Vec2;
+use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
+use common::types::persistent_entity_id::NextPersistentIds;
+use common::types::polar_coordinates::PolarCoordinates;
+use game_data::ItemId;
+use persistence::data::CelestialKindSaveData;
+use rand::RngExt;
+use rand::prelude::SliceRandom;
+use rand::rngs::ChaCha8Rng;
+use std::ops::RangeInclusive;
+use universe_builder::celestial_builder::SectorCelestialBuilder;
+use universe_builder::sector_builder::IndividualSectorBuilder;
+
+/// Everything in a star system is moving along one of these, starting with the one that's closest to the star.
+///
+/// There's enough space in between for stations on all of them, no matter where everything else is right now.
+pub const ORBITS: [f32; 3] = [130.0, 260.0, 390.0];
+
+const GAS_GIANT_CHANCE: f64 = 0.4;
+
+/// The sun has 100 of these. The lighter a star is, the more of them there are.
+const STELLAR_MASSES: [(u32, RangeInclusive<u32>); 3] =
+    [(60, 20..=80), (30, 80..=150), (10, 150..=300)];
+/// Compared to earth, and with 100,000th of it on top. Some are too light for an atmosphere, others are super-earths.
+const PLANET_MASSES: (RangeInclusive<u16>, RangeInclusive<u16>) = (0..=3, 5_000..=60_000);
+/// Compared to earth, which goes from Uranus to something a bit heavier than Jupiter.
+const GAS_GIANT_MASSES: RangeInclusive<u16> = 15..=400;
+
+/// A star, everything that orbits around it, and the place that's left for the generator.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct StarSystem {
+    mass: SolarMass,
+    planets: Vec<Planet>,
+    generator: Vec2,
+    /// There's nothing next to it on the same orbit, so that's a good place for a station.
+    pub free_position: Vec2,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Planet {
+    position: Vec2,
+    mass: EarthMass,
+    /// Empty if it isn't a gas giant.
+    gases: Vec<ItemId>,
+}
+
+impl StarSystem {
+    pub fn random(rng: &mut ChaCha8Rng, gases: &[ItemId]) -> Self {
+        let amount = rng.random_range(1..=3);
+        Self::with_planets(rng, gases, amount)
+    }
+
+    /// There's always a gas giant, and another planet.
+    pub fn for_start(rng: &mut ChaCha8Rng, gas: ItemId) -> Self {
+        let mut result = Self::with_planets(rng, &[gas], 2);
+        if let Some(planet) = result.planets.first_mut() {
+            *planet = Planet::random_gas_giant(rng, planet.position, vec![gas]);
+        }
+        result
+    }
+
+    fn with_planets(rng: &mut ChaCha8Rng, gases: &[ItemId], amount: usize) -> Self {
+        let mass = random_star_mass(rng);
+        let (free_position, [generator, planets @ ..]) = choose_positions(rng);
+        let planets = planets
+            .into_iter()
+            .take(amount)
+            .map(|position| {
+                let is_gas_giant = rng.random_bool(GAS_GIANT_CHANCE);
+                if is_gas_giant && !gases.is_empty() {
+                    let gases = choose_resources(rng, gases);
+                    Planet::random_gas_giant(rng, position, gases)
+                } else {
+                    Planet::random_terrestrial(rng, position)
+                }
+            })
+            .collect();
+
+        Self {
+            mass,
+            planets,
+            generator,
+            free_position,
+        }
+    }
+
+    pub fn add_to(self, builder: &mut IndividualSectorBuilder, ids: &mut NextPersistentIds) {
+        let star = SectorCelestialBuilder::with_id(
+            ids.celestial(),
+            CelestialKindSaveData::Star,
+            Vec2::ZERO,
+        );
+        builder
+            .with_celestial(star.with_mass(CelestialMass::SolarMass(self.mass)))
+            .with_generator_at(self.generator);
+
+        for planet in self.planets {
+            let kind = if planet.gases.is_empty() {
+                CelestialKindSaveData::Terrestrial
+            } else {
+                CelestialKindSaveData::GasGiant {
+                    resources: planet.gases,
+                }
+            };
+            let celestial = SectorCelestialBuilder::with_id(ids.celestial(), kind, planet.position);
+            builder.with_celestial(celestial.with_mass(CelestialMass::EarthMass(planet.mass)));
+        }
+    }
+}
+
+impl Planet {
+    fn random_gas_giant(rng: &mut ChaCha8Rng, position: Vec2, gases: Vec<ItemId>) -> Self {
+        Self {
+            position,
+            mass: EarthMass::from_earth_mass(rng.random_range(GAS_GIANT_MASSES), 0),
+            gases,
+        }
+    }
+
+    fn random_terrestrial(rng: &mut ChaCha8Rng, position: Vec2) -> Self {
+        Self {
+            position,
+            mass: EarthMass::from_earth_mass(
+                rng.random_range(PLANET_MASSES.0),
+                rng.random_range(PLANET_MASSES.1),
+            ),
+            gases: Vec::new(),
+        }
+    }
+}
+
+fn random_star_mass(rng: &mut ChaCha8Rng) -> SolarMass {
+    let mut number = rng.random_range(0..100);
+    let masses = STELLAR_MASSES.iter().find(|(share, _)| {
+        let is_chosen = number < *share;
+        number = number.saturating_sub(*share);
+        is_chosen
+    });
+    let (_, masses) = masses.expect("There should be masses for 100 % of all stars");
+    let mass = rng.random_range(masses.clone());
+    SolarMass::from_solar_mass(mass / 100, (mass % 100) as u8)
+}
+
+/// Returns one that has to stay free, and the ones for everything else in random order.
+///
+/// All of these either stay as far away from each other as they are now, or they are on different orbits.
+fn choose_positions(rng: &mut ChaCha8Rng) -> (Vec2, [Vec2; 4]) {
+    let first_angle = rng.random_range(0.0..360.0);
+    let second_angle = rng.random_range(0.0..360.0);
+    // Gates are using the last orbit as well, and there might be one every 60 degrees, starting with 0
+    let between_gates = 30.0 + 60.0 * rng.random_range(0..6) as f32;
+
+    let mut positions = [
+        PolarCoordinates::new(ORBITS[0], first_angle),
+        PolarCoordinates::new(ORBITS[1], second_angle),
+        PolarCoordinates::new(ORBITS[1], second_angle + 180.0),
+        PolarCoordinates::new(ORBITS[2], between_gates),
+    ]
+    .map(|x| x.to_cartesian());
+    positions.shuffle(rng);
+    let free_position = PolarCoordinates::new(ORBITS[1], second_angle + 90.0);
+    (free_position.to_cartesian(), positions)
+}

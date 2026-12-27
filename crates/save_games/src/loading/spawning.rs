@@ -10,7 +10,9 @@ use common::components::production_facility::{
 };
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard, ShipyardModule};
-use common::components::{Sector, SectorWithCelestials, SimulationScale, StationExtensions};
+use common::components::{
+    Sector, SectorWithCelestials, SimulationScale, StationExtensions, UnexploredGate,
+};
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::SimulationTime;
 use common::stock_planner::StockPlanner;
@@ -24,17 +26,19 @@ use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::PersistentEntityId;
 use common::types::sector_position::SectorPosition;
 use economy::StockPlan;
-use entity_spawners::spawn_gates::spawn_gate_pair;
+use entity_spawners::spawn_gates::{UnconnectedGate, connect_gates, spawn_gate};
 use entity_spawners::spawn_sector::spawn_sector;
 use entity_spawners::spawn_ship::spawn_ship;
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
 use game_data::{
     AsteroidManifest, ConstructableModules, ItemManifest, ProductionModuleId, ShipyardModuleId,
 };
+use hexx::Hex;
 use persistence::data::{
-    ActiveShipyardOrderSaveData, AutoMineStateSaveData, GatePairSaveData, ProductionModuleSaveData,
-    ProductionSaveData, SaveDataCollection, SectorSaveData, ShipBehaviorSaveData, ShipSaveData,
-    ShipyardModuleSaveData, ShipyardSaveData, StationSaveData,
+    ActiveShipyardOrderSaveData, AutoMineStateSaveData, GatePairSaveData, GateSaveData,
+    ProductionModuleSaveData, ProductionSaveData, SaveDataCollection, SectorSaveData,
+    ShipBehaviorSaveData, ShipSaveData, ShipyardModuleSaveData, ShipyardSaveData, StationSaveData,
+    UnexploredGateSaveData,
 };
 use std::time::Duration;
 
@@ -189,26 +193,54 @@ pub(crate) struct SpawnGatesArgs<'w, 's> {
     pending: ResMut<'w, PendingReferences>,
 }
 
-pub(crate) fn spawn_gates_from_save_data(In(next): In<GatePairSaveData>, mut args: SpawnGatesArgs) {
-    spawn_gate_pair(
-        &mut args.commands,
-        &mut args.gate_id_map,
-        &args.sectors,
-        &args.items,
-        &next,
-        next.from_position.to_sector_position(&args.sector_id_map),
-        next.to_position.to_sector_position(&args.sector_id_map),
-        &args.simulation_time,
-    );
+impl SpawnGatesArgs<'_, '_> {
+    fn spawn(&mut self, data: GateSaveData, leads_to: Hex) -> UnconnectedGate {
+        let sector_entity = self.sector_id_map.id_to_entity()[&data.position.sector];
+        let (sector, celestials) = self.sectors.get(sector_entity.into()).unwrap();
 
-    if let Some(closed) = next.closed {
-        for (id, gate) in [(next.from_id, closed.from), (next.to_id, closed.to)] {
-            let id = PersistentEntityId::from(id);
-            let docking_bays = &mut args.pending.docking_bays;
-            docking_bays.push((id.clone(), gate.docking_bay));
-            args.pending.inventories.push((id, gate.delivered_goods));
+        let entity = spawn_gate(
+            &mut self.commands,
+            &mut self.gate_id_map,
+            &self.items,
+            &data,
+            leads_to,
+            sector_entity,
+            celestials.map(|x| &x.center_mass),
+            &self.simulation_time,
+        );
+
+        if let Some(closed) = data.closed {
+            let id = PersistentEntityId::from(data.id);
+            let docking_bays = &mut self.pending.docking_bays;
+            docking_bays.push((id.clone(), closed.docking_bay));
+            let inventories = &mut self.pending.inventories;
+            inventories.push((id, closed.delivered_goods));
+        }
+
+        UnconnectedGate {
+            entity,
+            local_position: data.position.local_position,
+            sector_center: sector.world_pos,
+            is_orbiting: celestials.is_some(),
         }
     }
+}
+
+pub(crate) fn spawn_gates_from_save_data(In(next): In<GatePairSaveData>, mut args: SpawnGatesArgs) {
+    let [from_sector, to_sector] = [&next.from, &next.to].map(|x| x.position.sector);
+    let from = args.spawn(next.from, to_sector);
+    let to = args.spawn(next.to, from_sector);
+    connect_gates(&mut args.commands, &from, &to);
+}
+
+pub(crate) fn spawn_unexplored_gate_from_save_data(
+    In(next): In<UnexploredGateSaveData>,
+    mut args: SpawnGatesArgs,
+) {
+    let leads_to = next.leads_to;
+    let gate = args.spawn(next.gate, leads_to).entity;
+    let mut commands = args.commands.entity(gate.into());
+    commands.insert(UnexploredGate { leads_to });
 }
 
 #[derive(SystemParam)]

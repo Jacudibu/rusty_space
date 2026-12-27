@@ -1,4 +1,5 @@
 use bevy::app::{Plugins, TaskPoolPlugin};
+use bevy::ecs::system::SystemState;
 use bevy::prelude::{App, AppExtStates, Resource, State};
 use bevy::state::app::StatesPlugin;
 use bevy::time::{TimePlugin, TimeUpdateStrategy};
@@ -8,10 +9,12 @@ use common::session_data::{ShipConfigId, ShipConfigurationManifest};
 use common::states::ApplicationState;
 use common::types::entity_id_map::{FactionIdMap, PlayerIdMap};
 use common::types::local_hex_position::LocalHexPosition;
-use common::types::persistent_entity_id::PersistentFactionId;
+use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId};
 use common::types::precomputed_orbit_directions::PrecomputedOrbitDirections;
+use common::types::universe_seed::UniverseSeed;
 use game_data::GameData;
-use persistence::data::ShipBehaviorSaveData;
+use map_generation::MapGenerator;
+use persistence::data::{SaveDataCollection, ShipBehaviorSaveData, UnexploredGateSaveData};
 use save_games::SaveGamesPlugin;
 use std::path::Path;
 use std::time::Duration;
@@ -32,6 +35,7 @@ pub struct TestApp {
     app: App,
     pub sectors: SectorBuilder,
     pub gate_pairs: GatePairBuilder,
+    pub unexplored_gates: Vec<UnexploredGateSaveData>,
     pub stations: StationBuilder,
     pub ships: ShipBuilder,
     setups: Vec<AppSetup>,
@@ -84,6 +88,28 @@ impl TestApp {
         })
     }
 
+    /// Replaces all sectors and gates with a random map. This faction owns the first two sectors.
+    pub fn with_random_map(mut self, seed: u64, owner: PersistentFactionId) -> Self {
+        self.insert_resource(UniverseSeed::from_seed(seed));
+        self.with_setup(move |app| {
+            let world = app.world_mut();
+            let mut next_ids = NextPersistentIds::after_building_universe();
+            let mut state = SystemState::<MapGenerator>::new(world);
+            let map = state.get(world).unwrap();
+            let start = map.create_start(owner, &mut next_ids);
+            world.insert_resource(next_ids);
+            world.insert_resource(SaveDataCollection {
+                data: start.sectors,
+            });
+            world.insert_resource(SaveDataCollection {
+                data: start.gate_pairs,
+            });
+            world.insert_resource(SaveDataCollection {
+                data: start.unexplored_gates,
+            });
+        })
+    }
+
     /// Registers a function which will be executed once everything required by the simulation has been set up,
     /// right before the universe is loaded. Use this to add plugins which depend on states or time.
     pub fn with_setup(mut self, setup: impl FnOnce(&mut App) + 'static) -> Self {
@@ -118,12 +144,22 @@ impl TestApp {
 
         self.app.insert_resource(self.sectors.build());
         self.app.insert_resource(self.gate_pairs.build());
+        self.app.insert_resource(SaveDataCollection {
+            data: self.unexplored_gates,
+        });
         self.app.insert_resource(self.stations.build());
         self.app.insert_resource(self.ships.build());
 
         self.app.add_plugins(SaveGamesPlugin);
         for setup in self.setups {
             setup(&mut self.app);
+        }
+        if !self.app.world().contains_resource::<UniverseSeed>() {
+            self.app.insert_resource(UniverseSeed::from_seed(42));
+        }
+        if !self.app.world().contains_resource::<NextPersistentIds>() {
+            let next_ids = NextPersistentIds::after_building_universe();
+            self.app.insert_resource(next_ids);
         }
         self.app.insert_state(ApplicationState::LoadingUniverse);
 

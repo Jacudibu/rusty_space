@@ -10,7 +10,7 @@ use std::{fs, io};
 
 /// Needs to be increased whenever something within [crate::data] changes.
 /// There are no migrations yet, so files with any other version are rejected.
-pub const SAVE_FILE_VERSION: u32 = 14;
+pub const SAVE_FILE_VERSION: u32 = 15;
 
 const HEADER: &str = "rusty_space save file, version ";
 
@@ -111,6 +111,7 @@ pub fn read(path: &Path) -> Result<UniverseSaveData, SaveFileError> {
 mod test {
     use super::*;
     use crate::data::SessionSaveData;
+    use common::types::universe_seed::UniverseSeed;
     use std::path::PathBuf;
     use std::time::Duration;
 
@@ -142,6 +143,7 @@ mod test {
             session: SessionSaveData {
                 simulation_time: Duration::from_millis(tick as u64 * 100),
                 tick,
+                seed: UniverseSeed::from_seed(42),
                 next_ids: Default::default(),
                 factions: Vec::new(),
                 players: Vec::new(),
@@ -150,6 +152,7 @@ mod test {
             },
             sectors: Vec::new(),
             gate_pairs: Vec::new(),
+            unexplored_gates: Vec::new(),
             stations: Vec::new(),
             ships: Vec::new(),
         }

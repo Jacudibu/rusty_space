@@ -1,30 +1,47 @@
 use bevy::prelude::Resource;
 use multiplayer::{DEFAULT_PORT, MultiplayerCommand, parse_address};
+use std::str::FromStr;
 
-pub const USAGE: &str = "Usage: rusty_space [--host [port]] [--join <address>]
-                   [--name <name>] [--slow-loading] [--stress-test] [--<setting> <value>]...
+pub const USAGE: &str = "Usage: rusty_space [--seed <number>] [--host [port]] [--join <address>]
+                   [--name <name>] [--slow-loading]
+                   [--test-universe] [--stress-test] [--<setting> <value>]...
+
+    --seed <number>                     The same number always leads to the same map.
+                                        If it's missing, every game starts on a new one.
+    --slow-loading                      Every step of loading takes at least two seconds,
+                                        to have a closer look at the loading screen.
 
 Multiplayer:
     --host [port]                       Lets others join right away. Uses port 24550 by default.
     --join <address>                    The IP address of the host, with or without a port.
     --name <name>                       What everyone else calls you. Uses the last one by default.
 
-Settings:
+Test universe:
+    --test-universe                     A small one that's always the same, and already running.
+                                        That's also what you get for all of these:
     --trade-ships <amount>
     --mining-ships <amount>             per material
     --harvesting-ships <amount>
     --construction-ships <amount>
     --asteroids-per-sector <amount>
     --storage-modules <amount>          per station
-
-    --slow-loading                      Every step of loading takes at least two seconds,
-                                        to have a closer look at the loading screen.
     --stress-test                       Lots of ships, best used with a release build.
                                         Settings after this one take precedence.";
 
-/// Determines the size of the test universe, and how long it takes to load it.
+/// What we start with.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum UniverseKind {
+    /// Without a seed, it's a new map every time.
+    Random {
+        seed: Option<u64>,
+    },
+    Test,
+}
+
+/// Everything that can be changed with command line arguments. The amounts are only used by the test universe.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct Settings {
+    pub universe: UniverseKind,
     pub trade_ships: u32,
     pub mining_ships: u32,
     pub harvesting_ships: u32,
@@ -35,7 +52,7 @@ pub struct Settings {
     pub storage_modules: u32,
     /// To have a closer look at the loading screen.
     pub slow_loading: bool,
-    /// Executed as soon as the test universe has been loaded.
+    /// Executed as soon as the new universe has been loaded.
     pub multiplayer: Option<MultiplayerCommand>,
     /// What everyone else calls us. If it's missing, we use the last one that was entered in the menu.
     pub player_name: Option<String>,
@@ -44,6 +61,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            universe: UniverseKind::Random { seed: None },
             trade_ships: 20,
             mining_ships: 20,
             harvesting_ships: 20,
@@ -60,6 +78,7 @@ impl Default for Settings {
 impl Settings {
     fn stress_test() -> Self {
         Self {
+            universe: UniverseKind::Test,
             trade_ships: 200_000,
             storage_modules: 1_560,
             ..Default::default()
@@ -72,16 +91,14 @@ impl Settings {
     /// A message for the user in case there's something wrong with them.
     pub fn from_arguments(arguments: impl Iterator<Item = String>) -> Result<Self, String> {
         let mut result = Self::default();
+        let mut seed = None;
         let mut arguments = arguments.peekable();
 
         while let Some(name) = arguments.next() {
             let mut parse_value = || {
-                let value = arguments
-                    .next()
-                    .ok_or_else(|| format!("{name} requires a value"))?;
-                value
-                    .parse::<u32>()
-                    .map_err(|_| format!("'{value}' is not a valid number for {name}"))
+                // There are no other settings for any of the amounts
+                result.universe = UniverseKind::Test;
+                parse_number::<u32>(&name, arguments.next())
             };
 
             match name.as_str() {
@@ -93,6 +110,8 @@ impl Settings {
                         ..Self::stress_test()
                     }
                 }
+                "--test-universe" => result.universe = UniverseKind::Test,
+                "--seed" => seed = Some(parse_number(&name, arguments.next())?),
                 "--slow-loading" => result.slow_loading = true,
                 "--host" => {
                     let port = match arguments.next_if(|x| !x.starts_with("--")) {
@@ -120,6 +139,12 @@ impl Settings {
             }
         }
 
+        if seed.is_some() {
+            if result.universe == UniverseKind::Test {
+                return Err("The test universe is always the same, no matter which --seed".into());
+            }
+            result.universe = UniverseKind::Random { seed };
+        }
         Ok(result)
     }
 
@@ -133,6 +158,13 @@ impl Settings {
     }
 }
 
+fn parse_number<T: FromStr>(name: &str, value: Option<String>) -> Result<T, String> {
+    let value = value.ok_or_else(|| format!("{name} requires a value"))?;
+    value
+        .parse()
+        .map_err(|_| format!("'{value}' is not a valid number for {name}"))
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
@@ -144,6 +176,19 @@ mod test {
     #[test]
     fn no_arguments_result_in_default_settings() {
         assert_eq!(Ok(Settings::default()), parse(&[]));
+    }
+
+    #[test]
+    fn maps_are_random_unless_somebody_wants_the_test_universe() {
+        let kind = |arguments: &[&str]| parse(arguments).unwrap().universe;
+        let random = |seed| UniverseKind::Random { seed };
+
+        assert_eq!(random(None), kind(&[]));
+        assert_eq!(random(None), kind(&["--name", "Anna", "--slow-loading"]));
+        assert_eq!(random(Some(123)), kind(&["--seed", "123"]));
+        assert_eq!(UniverseKind::Test, kind(&["--test-universe"]));
+        assert_eq!(UniverseKind::Test, kind(&["--trade-ships", "5"]));
+        assert_eq!(UniverseKind::Test, kind(&["--stress-test"]));
     }
 
     #[test]
@@ -206,5 +251,9 @@ mod test {
         assert!(parse(&["--trade-ships"]).is_err());
         assert!(parse(&["--trade-ships", "many"]).is_err());
         assert!(parse(&["--trade-shps", "5"]).is_err());
+        assert!(parse(&["--seed"]).is_err());
+        assert!(parse(&["--seed", "-1"]).is_err());
+        assert!(parse(&["--seed", "123", "--test-universe"]).is_err());
+        assert!(parse(&["--trade-ships", "5", "--seed", "123"]).is_err());
     }
 }

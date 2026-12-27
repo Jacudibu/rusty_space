@@ -6,8 +6,8 @@ use bevy_egui::egui::Ui;
 use bevy_egui::egui::load::SizedTexture;
 use common::components::celestials::{Celestial, GasGiant};
 use common::components::{
-    Asteroid, ClosedGate, ConstructionSite, Gate, Generator, InSector, LocalPlayerFaction, Owner,
-    Sector, SelectableEntity, Ship, Station,
+    Asteroid, ClosedGate, ConstructionSite, Gate, GateExit, Generator, InSector,
+    LocalPlayerFaction, Owner, Sector, SelectableEntity, Ship, Station,
 };
 use common::sector_ownership::SectorOwnership;
 use common::session_data::ShipConfigurationManifest;
@@ -46,6 +46,7 @@ pub struct TargetComponents {
     celestial: Option<&'static Celestial>,
     gas_giant: Option<&'static GasGiant>,
     gate: Option<&'static Gate>,
+    gate_exit: Option<&'static GateExit>,
     is_closed: Has<ClosedGate>,
     ship: Option<&'static Ship>,
     station: Option<&'static Station>,
@@ -183,9 +184,9 @@ impl Targets<'_, '_> {
                 orders.push(Order::new(icons.items[&gas], name, task));
             }
         }
-        if let Some(gate) = target.gate
+        if let Some(exit) = target.gate_exit
             && !target.is_closed
-            && let Ok(exit) = self.positions.get(gate.exit().into())
+            && let Ok(exit) = self.positions.get(exit.gate().into())
             && let Some((sector, name)) = self.sector(exit.sector)
         {
             let task = RequestedTask::MoveToSector {

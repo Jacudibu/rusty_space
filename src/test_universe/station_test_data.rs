@@ -1,5 +1,5 @@
 use crate::settings::Settings;
-use crate::test_universe::coordinates::{BOTTOM_LEFT, CENTER, ORBITS, RIGHT};
+use crate::test_universe::coordinates::{BOTTOM_LEFT, CENTER, RIGHT};
 use common::components::Faction;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::TypedPersistentEntityId;
@@ -10,6 +10,7 @@ use game_data::{
     SILICA_RECIPE_ID, SOLAR_ENERGY_RECIPE_ID, SOLAR_PANELS_MODULE_ID, STORAGE_MODULE_ID,
     WAFERS_PRODUCTION_MODULE_ID, WAFERS_RECIPE_ID,
 };
+use map_generation::ORBITS;
 use persistence::data::{SaveDataCollection, StationSaveData};
 use universe_builder::station_builder::StationBuilder;
 

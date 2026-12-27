@@ -12,6 +12,7 @@ use common::types::persistent_entity_id::{
 use common::types::queued_module::QueuedModule;
 use common::types::ship_order::ShipOrder;
 use common::types::task_id::TaskId;
+use common::types::universe_seed::UniverseSeed;
 use economy::PriceSetting;
 use game_data::{
     AsteroidDataId, DockingModuleId, ItemId, ProductionModuleId, RecipeId, ShipyardModuleId,
@@ -30,6 +31,7 @@ pub struct UniverseSaveData {
     pub session: SessionSaveData,
     pub sectors: Vec<SectorSaveData>,
     pub gate_pairs: Vec<GatePairSaveData>,
+    pub unexplored_gates: Vec<UnexploredGateSaveData>,
     pub stations: Vec<StationSaveData>,
     pub ships: Vec<ShipSaveData>,
 }
@@ -40,6 +42,8 @@ pub struct SessionSaveData {
     /// The total [Duration] since the simulation has started.
     pub simulation_time: Duration,
     pub tick: u32,
+    /// Determines what's behind all the gates that haven't been opened yet.
+    pub seed: UniverseSeed,
     pub next_ids: NextPersistentIds,
     pub factions: Vec<FactionSaveData>,
     pub players: Vec<PlayerSaveData>,
@@ -83,40 +87,33 @@ impl<T> Default for SaveDataCollection<T> {
     }
 }
 
+/// Two gates that are connected with each other.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct GatePairSaveData {
-    pub from_id: PersistentGateId,
-    pub from_position: LocalHexPosition,
-    pub from_orbit: Option<OrbitSaveData>,
-    pub to_id: PersistentGateId,
-    pub to_position: LocalHexPosition,
-    pub to_orbit: Option<OrbitSaveData>,
-    /// None if ships are already able to use them.
-    pub closed: Option<ClosedGatePairSaveData>,
+    pub from: GateSaveData,
+    pub to: GateSaveData,
 }
 
-/// Two gates that need to be opened first. That's possible from both sides, and each of them has its own goods.
+/// The sector on the other side of this gate doesn't exist yet.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct ClosedGatePairSaveData {
-    /// Everything that has to be delivered to one of them.
-    pub required_goods: Vec<(ItemId, u32)>,
-    pub from: ClosedGateSaveData,
-    pub to: ClosedGateSaveData,
+pub struct UnexploredGateSaveData {
+    pub gate: GateSaveData,
+    pub leads_to: Hex,
 }
 
-impl ClosedGatePairSaveData {
-    /// Nothing has been delivered yet.
-    pub fn new(required_goods: impl Into<Vec<(ItemId, u32)>>) -> Self {
-        Self {
-            required_goods: required_goods.into(),
-            from: ClosedGateSaveData::default(),
-            to: ClosedGateSaveData::default(),
-        }
-    }
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct GateSaveData {
+    pub id: PersistentGateId,
+    pub position: LocalHexPosition,
+    pub orbit: Option<OrbitSaveData>,
+    /// None if ships are already able to use it. Always the same on both sides.
+    pub closed: Option<ClosedGateSaveData>,
 }
 
+/// A gate that needs to be opened first. That's possible from both sides, and each of them has its own goods.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct ClosedGateSaveData {
+    pub required_goods: Vec<(ItemId, u32)>,
     pub delivered_goods: InventorySaveData,
     /// All factions whose traders deliver goods to it on their own.
     pub suppliers: Vec<PersistentFactionId>,

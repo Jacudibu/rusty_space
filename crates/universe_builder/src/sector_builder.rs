@@ -13,7 +13,6 @@ use persistence::data::{
     SectorAsteroidSaveData, SectorCelestialsSaveData, SectorFeatureSaveData, SectorSaveData,
 };
 use rand::RngExt;
-use rand::prelude::Distribution;
 
 #[derive(Deref, DerefMut, Default)]
 pub struct SectorBuilder {
@@ -36,7 +35,21 @@ const DEFAULT_GENERATOR_ORBIT: Vec2 = Vec2::new(0.0, -450.0);
 impl SectorBuilder {
     /// Adds a neutral sector. Its generator is dormant, and usually right in the center.
     pub fn add(&mut self, hex: Hex) -> &mut IndividualSectorBuilder {
-        self.data.push(IndividualSectorBuilder {
+        self.data.push(IndividualSectorBuilder::new(hex));
+        self.data.last_mut().unwrap()
+    }
+
+    pub fn build(self) -> SaveDataCollection<SectorSaveData> {
+        SaveDataCollection {
+            data: self.data.into_iter().map(|x| x.build()).collect(),
+        }
+    }
+}
+
+impl IndividualSectorBuilder {
+    /// Same as [SectorBuilder::add], in case there's only one of them.
+    pub fn new(hex: Hex) -> Self {
+        Self {
             data: SectorSaveData {
                 coordinate: hex,
                 features: SectorFeatureSaveData::default(),
@@ -50,18 +63,9 @@ impl SectorBuilder {
                     docking_bay: DockingBaySaveData::default(),
                 },
             },
-        });
-        self.data.last_mut().unwrap()
-    }
-
-    pub fn build(self) -> SaveDataCollection<SectorSaveData> {
-        SaveDataCollection {
-            data: self.data.into_iter().map(|x| x.build()).collect(),
         }
     }
-}
 
-impl IndividualSectorBuilder {
     /// Adds a celestial to this sector. Everything inside the sector orbits around the heaviest one.
     pub fn with_celestial(&mut self, builder: SectorCelestialBuilder) -> &mut Self {
         let celestial = builder.data;
@@ -103,7 +107,7 @@ impl IndividualSectorBuilder {
         self
     }
 
-    fn build(mut self) -> SectorSaveData {
+    pub fn build(mut self) -> SectorSaveData {
         if self.features.celestials.is_some() && self.generator.local_position == Vec2::ZERO {
             self.generator.local_position = DEFAULT_GENERATOR_ORBIT;
         }
@@ -134,67 +138,68 @@ impl SectorAsteroidBuilder {
         self
     }
 
+    /// Every asteroid receives the next id.
     pub fn add_random_live_asteroids(
         mut self,
-        sector_hex: Hex,
-        amount: usize,
-        universe_seed: &UniverseSeed,
-        map_layout: &MapLayout,
-        asteroid_manifest: &AsteroidManifest,
-        asteroid_data_id: AsteroidDataId,
+        asteroids: &RandomAsteroids,
+        mut next_id: impl FnMut() -> PersistentAsteroidId,
     ) -> Self {
+        let RandomAsteroids { seed, sector, .. } = asteroids;
         let shape = Circle::new(constants::ASTEROID_AREA_RADIUS);
-        let position_rng =
-            universe_seed.for_sector(sector_hex, RandomNumbersFor::AsteroidPositions);
-        let mut inner_rng =
-            universe_seed.for_sector(sector_hex, RandomNumbersFor::AsteroidProperties);
+        let mut position_rng = seed.for_sector(*sector, RandomNumbersFor::AsteroidPositions);
+        let mut inner_rng = seed.for_sector(*sector, RandomNumbersFor::AsteroidProperties);
+        let average_velocity = self.average_velocity;
 
-        let manifest = asteroid_manifest.get(&asteroid_data_id).unwrap();
-        if !self.asteroid_materials.contains(&manifest.material) {
-            self.asteroid_materials.push(manifest.material);
+        for (kind, amount) in asteroids.amounts {
+            let material = asteroids.manifest[kind].material;
+            if !self.asteroid_materials.contains(&material) {
+                self.asteroid_materials.push(material);
+            }
+
+            for _ in 0..*amount {
+                let position = shape.sample_interior(&mut position_rng);
+                let velocity = Vec2::new(
+                    average_velocity.x
+                        * inner_rng.random_range(constants::ASTEROID_VELOCITY_RANDOM_RANGE),
+                    average_velocity.y
+                        * inner_rng.random_range(constants::ASTEROID_VELOCITY_RANDOM_RANGE),
+                );
+
+                let despawn_after = calculate_milliseconds_until_asteroid_leaves_hexagon(
+                    asteroids.map_layout.hex_edge_vertices,
+                    position,
+                    velocity,
+                );
+
+                let rotation = inner_rng.random_range(constants::ASTEROID_ROTATION_RANDOM_RANGE);
+                let ore = inner_rng.random_range(constants::ASTEROID_ORE_RANGE);
+                self.live_asteroids.push(AsteroidSaveData {
+                    id: next_id(),
+                    manifest_id: *kind,
+                    position,
+                    velocity,
+                    rotation: rotation * std::f32::consts::PI * 1000.0,
+                    angular_velocity: rotation,
+                    ore_item_id: material,
+                    ore_current: ore,
+                    ore_max: ore,
+                    lifetime: asteroids.now + despawn_after,
+                });
+            }
         }
-
-        let velocity = self.average_velocity;
-
-        self.live_asteroids.extend(
-            shape
-                .interior_dist()
-                .sample_iter(position_rng)
-                .take(amount)
-                .map(|local_position| {
-                    let velocity = Vec2::new(
-                        velocity.x
-                            * inner_rng.random_range(constants::ASTEROID_VELOCITY_RANDOM_RANGE),
-                        velocity.y
-                            * inner_rng.random_range(constants::ASTEROID_VELOCITY_RANDOM_RANGE),
-                    );
-
-                    let despawn_after = calculate_milliseconds_until_asteroid_leaves_hexagon(
-                        map_layout.hex_edge_vertices,
-                        local_position,
-                        velocity,
-                    );
-
-                    let rotation =
-                        inner_rng.random_range(constants::ASTEROID_ROTATION_RANDOM_RANGE);
-                    let ore = inner_rng.random_range(constants::ASTEROID_ORE_RANGE);
-                    AsteroidSaveData {
-                        id: PersistentAsteroidId::next(),
-                        manifest_id: asteroid_data_id,
-                        position: local_position,
-                        velocity,
-                        rotation: rotation * std::f32::consts::PI * 1000.0,
-                        angular_velocity: rotation,
-                        ore_item_id: manifest.material,
-                        ore_current: ore,
-                        ore_max: ore,
-                        lifetime: SimulationTimestamp::from(despawn_after),
-                    }
-                }),
-        );
 
         self
     }
+}
+
+/// Everything that determines what the asteroids in a sector look like, and where they are.
+pub struct RandomAsteroids<'a> {
+    pub sector: Hex,
+    pub amounts: &'a [(AsteroidDataId, usize)],
+    pub now: SimulationTimestamp,
+    pub seed: &'a UniverseSeed,
+    pub map_layout: &'a MapLayout,
+    pub manifest: &'a AsteroidManifest,
 }
 
 #[cfg(test)]
@@ -220,12 +225,15 @@ mod test {
         };
         let manifest = AsteroidManifest::from_iter([(IRON_ASTEROID_ID, asteroid)]);
         let asteroids = SectorAsteroidBuilder::new().add_random_live_asteroids(
-            Hex::new(1, -2),
-            1000,
-            &UniverseSeed::from_seed(42),
-            &MapLayout::default(),
-            &manifest,
-            IRON_ASTEROID_ID,
+            &RandomAsteroids {
+                sector: Hex::new(1, -2),
+                amounts: &[(IRON_ASTEROID_ID, 1000)],
+                now: SimulationTimestamp::from(0),
+                seed: &UniverseSeed::from_seed(42),
+                map_layout: &MapLayout::default(),
+                manifest: &manifest,
+            },
+            PersistentAsteroidId::next,
         );
 
         let asteroid = asteroids.live_asteroids.last().unwrap();

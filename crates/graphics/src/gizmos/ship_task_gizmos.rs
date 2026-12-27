@@ -7,7 +7,7 @@ use bevy::prelude::{
 };
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
-use common::components::{Gate, Sector};
+use common::components::{GateExit, Sector};
 use common::states::ApplicationState;
 use player_input::{ClickSystems, EntityIsSelected, WaypointHandles};
 use std::f32::consts::FRAC_PI_3;
@@ -47,7 +47,7 @@ fn draw_selected_ship_task(
     selected_ships: Query<(Entity, &TaskQueue, &Transform), With<EntityIsSelected>>,
     waypoint_handles: Res<WaypointHandles>,
     all_transforms: Query<&Transform>,
-    all_gates: Query<&Gate>,
+    gate_exits: Query<&GateExit>,
     all_sectors: Query<&Sector>,
 ) {
     for (ship, task_queue, transform) in selected_ships.iter() {
@@ -58,7 +58,7 @@ fn draw_selected_ship_task(
             if let Some(new_position) = draw_gizmos_for_task(
                 &mut gizmos,
                 &all_transforms,
-                &all_gates,
+                &gate_exits,
                 &all_sectors,
                 current_position,
                 task,
@@ -119,7 +119,7 @@ fn draw_filled_hexagon(
 fn draw_gizmos_for_task(
     gizmos: &mut Gizmos<SelectedShipTaskGizmos>,
     all_transforms: &Query<&Transform>,
-    all_gates: &Query<&Gate>,
+    gate_exits: &Query<&GateExit>,
     all_sectors: &Query<&Sector>,
     current_position: Vec3,
     task: &TaskKind,
@@ -142,9 +142,9 @@ fn draw_gizmos_for_task(
             Some(target_position)
         }
         TaskKind::UseGate { data } => {
-            let gate = all_gates.get(data.enter_gate.into()).ok()?;
+            let exit = gate_exits.get(data.enter_gate.into()).ok()?;
             let sector_center = all_sectors.get(data.exit_sector.into()).ok()?.world_pos;
-            let curve = &gate.transit_curve;
+            let curve = &exit.transit_curve;
             gizmos.linestrip_2d(
                 curve.iter_positions(10).map(|x| sector_center + x),
                 GIZMO_COLOR,

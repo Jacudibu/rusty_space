@@ -11,10 +11,12 @@ use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::GuiPlugin;
 use multiplayer::{GameVersion, MultiplayerPlugin, PlayerName};
 use save_games::{MinStepDuration, SaveGamesPlugin};
-use settings::Settings;
+use settings::{Settings, UniverseKind};
 use std::error::Error;
 use std::time::Duration;
 
+mod new_universe;
+mod random_universe;
 mod settings;
 mod test_universe;
 
@@ -98,7 +100,7 @@ fn create_app<M>(
         player_commands::PlayerCommandsPlugin,
         player_input::PlayerInputPlugin,
         simulation::plugin::SimulationPlugin,
-        test_universe::TestUniverseDataPlugin,
+        new_universe::NewUniversePlugin,
     ));
 
     Ok(app)
@@ -111,7 +113,10 @@ fn get_window_title(settings: &Settings) -> String {
         "RELEASE"
     };
 
-    format!("{} ships [{config}]", settings.total_ships())
+    match settings.universe {
+        UniverseKind::Random { .. } => format!("Rusty Space [{config}]"),
+        UniverseKind::Test => format!("{} ships [{config}]", settings.total_ships()),
+    }
 }
 
 #[cfg(test)]
@@ -137,6 +142,7 @@ mod test {
     use common::states::MouseCursorOverUiState;
     use gui::QuicksavePath;
     use player_input::{ConstructionMode, EntityIsSelected};
+    use rstest::rstest;
     use save_games::SaveFileStatus;
 
     #[derive(Resource, Default)]
@@ -151,11 +157,14 @@ mod test {
         }
     }
 
-    /// Runs the entire game without a window or a graphics card.
-    #[test]
-    fn the_game_runs() {
+    /// The entire game, but without a window or a graphics card.
+    fn create_headless_app(universe: UniverseKind) -> App {
+        let settings = Settings {
+            universe,
+            ..Default::default()
+        };
         let mut app = create_app(
-            Settings::default(),
+            settings,
             DefaultPlugins
                 .set(WindowPlugin {
                     primary_window: Some(Window::default()),
@@ -178,6 +187,17 @@ mod test {
         )
         .unwrap();
         app.insert_resource(FallbackErrorHandler(panic_unless_window_is_required));
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+            100,
+        )));
+        app
+    }
+
+    #[rstest]
+    #[case::random_universe(UniverseKind::Random { seed: Some(42) })]
+    #[case::test_universe(UniverseKind::Test)]
+    fn the_game_runs(#[case] universe: UniverseKind) {
+        let mut app = create_headless_app(universe);
         app.init_resource::<DrawnUiFrames>();
         app.add_systems(
             EguiPrimaryContextPass,
@@ -189,9 +209,6 @@ mod test {
                 .after(EguiPreUpdateSet::ProcessInput)
                 .before(EguiPreUpdateSet::BeginPass),
         );
-        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
-            100,
-        )));
         // Otherwise, there might not be a single frame before some of these steps are done
         app.insert_resource(MinStepDuration(Duration::from_millis(100)));
         app.finish();
@@ -264,13 +281,19 @@ mod test {
             hover(&mut app, ui_window.right_top() + egui::vec2(50.0, -50.0))
         );
 
-        save_and_load(&mut app);
+        let test_name = match universe {
+            UniverseKind::Random { .. } => "random",
+            UniverseKind::Test => "test",
+        };
+        save_and_load(&mut app, test_name);
     }
 
     /// Everything is still selected and the construction mode is active, so there's a lot that could go wrong here.
-    fn save_and_load(app: &mut App) {
-        let directory =
-            std::env::temp_dir().join(format!("rusty_space_game_{}", std::process::id()));
+    fn save_and_load(app: &mut App, test_name: &str) {
+        let directory = std::env::temp_dir().join(format!(
+            "rusty_space_game_{test_name}_{}",
+            std::process::id()
+        ));
         app.insert_resource(QuicksavePath(directory.join("quicksave.ron")));
         press_key(app, KeyCode::Escape);
         assert!(find_ui_window(app, "Game Menu").is_some());

@@ -1,9 +1,11 @@
 //! Everything that's spawned by the simulation should receive the right graphics, without the simulation knowing about it.
 
 use bevy::asset::{AssetApp, AssetPlugin, AssetServer, Assets};
-use bevy::color::Alpha;
 use bevy::color::palettes::css;
+use bevy::color::{Alpha, LinearRgba};
 use bevy::gizmos::GizmoAsset;
+use bevy::gizmos::config::ErasedGizmoConfigGroup;
+use bevy::gizmos::gizmos::GizmoBuffer;
 use bevy::image::Image;
 use bevy::input::mouse::MouseButtonInput;
 use bevy::input::{ButtonState, InputPlugin};
@@ -33,7 +35,10 @@ use common::simulation_time::SimulationTimestamp;
 use common::states::MouseCursorOverUiState;
 use common::types::entity_id_map::{FactionIdMap, GeneratorIdMap};
 use common::types::entity_wrappers::{SectorEntity, TypedEntity};
-use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
+use common::types::map_layout::MapLayout;
+use common::types::persistent_entity_id::{
+    PersistentAsteroidId, PersistentFactionId, PersistentGateId,
+};
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::MoveToEntity;
 use game_data::{
@@ -42,7 +47,7 @@ use game_data::{
 };
 use graphics::{GraphicsPlugin, PlanetMaterial, SpriteHandles, StarMaterial, z_layers};
 use hexx::Hex;
-use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
+use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData, UnexploredGateSaveData};
 use player_commands::CommandQueuePlugin;
 use player_input::{
     ConstructionMode, EntityIsSelected, MouseCursor, MouseSectorPosition, PlayerInputPlugin,
@@ -53,6 +58,7 @@ use std::time::{Duration, Instant};
 use test_utils::helpers::*;
 use test_utils::test_app::TestApp;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
+use universe_builder::gate_builder::closed_gate;
 use universe_builder::sector_builder::IndividualSectorBuilder;
 use universe_builder::station_builder::IndividualStationBuilder;
 
@@ -542,6 +548,22 @@ fn sectors_and_their_generators_have_the_color_of_their_owner() {
     assert_sector_colors(&mut app, [NEUTRAL_COLOR, FACTION_COLOR]);
 }
 
+/// They are created as soon as somebody opens a gate that leads to them.
+#[test]
+fn new_sectors_have_a_border_as_well() {
+    let mut app = create_app_with_everything();
+    let coordinate = Hex::new(0, 1);
+    let layout = &app.world().resource::<MapLayout>().hex_layout;
+    let center = layout.hex_to_world_pos(coordinate);
+    app.world_mut().spawn(Sector::new(coordinate, center));
+    app.update();
+
+    let outline = outline_of(&mut app, coordinate);
+    assert_eq!(vec![NEUTRAL_COLOR.to_linear(); 12], outline.list_colors);
+    let sector = find_sector(&mut app, coordinate);
+    assert_eq!(center, position_on_screen(&app, sector));
+}
+
 fn change_owner(app: &mut App, sector: Hex, owner: Option<PersistentFactionId>) {
     let generator = generator_of(app, sector);
     let sector = find_sector(app, sector);
@@ -566,27 +588,32 @@ fn assert_sector_colors(app: &mut App, [left, right]: [Color; 2]) {
         let generator = generator_of(app, coordinate);
         assert_eq!(color, get::<Sprite>(app, generator).color);
 
-        let sector = find_sector(app, coordinate);
-        let outlines: Vec<_> = get::<Children>(app, sector)
-            .iter()
-            .filter_map(|x| app.world().get::<Gizmo>(*x))
-            .collect();
-        assert_eq!(1, outlines.len());
-
-        let outline = app
-            .world()
-            .resource::<Assets<GizmoAsset>>()
-            .get(&outlines[0].handle)
-            .unwrap()
-            .buffer();
+        let outline = outline_of(app, coordinate);
         assert_eq!(vec![color.to_linear(); 12], outline.list_colors);
         assert_eq!(12, outline.list_positions.len());
     }
 }
 
+fn outline_of(app: &mut App, sector: Hex) -> &GizmoBuffer<ErasedGizmoConfigGroup, ()> {
+    let sector = find_sector(app, sector);
+    let outlines: Vec<_> = get::<Children>(app, sector)
+        .iter()
+        .filter_map(|x| app.world().get::<Gizmo>(*x))
+        .collect();
+    assert_eq!(1, outlines.len());
+
+    let assets = app.world().resource::<Assets<GizmoAsset>>();
+    assets.get(&outlines[0].handle).unwrap().buffer()
+}
+
 /// Returns the corners of all lines of the given color, in global space. Doesn't contain the outlines of sectors.
 fn drawn_points(app: &App, color: impl Into<Color>) -> Vec<Vec2> {
     let color = color.into().to_linear();
+    let points = all_drawn_points(app).into_iter();
+    points.filter(|x| x.1 == color).map(|x| x.0).collect()
+}
+
+fn all_drawn_points(app: &App) -> Vec<(Vec2, LinearRgba)> {
     let mut result = Vec::new();
     for (_, gizmo) in app.world().resource::<Assets<GizmoAsset>>().iter() {
         let buffer = gizmo.buffer();
@@ -595,8 +622,8 @@ fn drawn_points(app: &App, color: impl Into<Color>) -> Vec<Vec2> {
         result.extend(
             lines
                 .chain(strips)
-                .filter(|(position, x)| **x == color && position.is_finite())
-                .map(|(position, _)| position.truncate()),
+                .filter(|(position, _)| position.is_finite())
+                .map(|(position, color)| (position.truncate(), *color)),
         );
     }
     result
@@ -669,6 +696,44 @@ fn closed_gates_look_different_until_they_are_opened() {
     let points = drawn_points(&app, css::GREY);
     let gaps = points.windows(2).map(|x| x[0].distance(x[1]));
     assert!(gaps.sum::<f32>() > 0.99 * distance);
+}
+
+#[test]
+fn unexplored_ways_fade_out() {
+    let (mut app, _) = create_test_app();
+    app.sectors.add(LEFT_SECTOR);
+    app.unexplored_gates.push(UnexploredGateSaveData {
+        gate: closed_gate(
+            PersistentGateId::next(),
+            left(200.0, 0.0),
+            [(SILICA_ITEM_ID, 1)],
+        ),
+        leads_to: RIGHT_SECTOR,
+    });
+    let mut app = app.build();
+    run_ticks(&mut app, 3);
+
+    let gate = single::<Gate>(&mut app);
+    let start = position_on_screen(&app, gate);
+    let layout = &app.world().resource::<MapLayout>().hex_layout;
+    let end = layout.hex_to_world_pos(RIGHT_SECTOR);
+
+    let grey = LinearRgba::from(css::GREY);
+    let line: Vec<_> = all_drawn_points(&app)
+        .into_iter()
+        .filter(|(_, color)| color.with_alpha(1.0) == grey)
+        .collect();
+    let (first, color) = line[0];
+    assert_close(start, first);
+    assert_eq!(grey, color);
+    for [previous, next] in line.windows(2).map(|x| [x[0], x[1]]) {
+        assert!(previous.0.distance(end) > next.0.distance(end));
+        assert!(previous.1.alpha >= next.1.alpha);
+    }
+    let (last, color) = line[line.len() - 1];
+    assert!(color.alpha < 0.3);
+    // Nobody knows where the other gate is going to be
+    assert!(last.distance(end) > 200.0, "{last}, {end}");
 }
 
 #[test]

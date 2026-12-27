@@ -1,0 +1,267 @@
+//! There's nothing behind a gate until somebody opens it for the first time.
+
+mod helpers;
+
+use bevy::ecs::system::SystemState;
+use bevy::prelude::{App, Entity, With};
+use common::commands::{OpenGateCommand, TaskInsertionMode};
+use common::components::{
+    Asteroid, ClosedGate, Gate, GateConnection, GateExit, Owner, Sector, SectorContents,
+    UnexploredGate,
+};
+use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
+use common::types::entity_id_map::{GateIdMap, GeneratorIdMap, SectorIdMap};
+use common::types::entity_wrappers::GateEntity;
+use common::types::persistent_entity_id::{
+    ComponentWithPersistentId, PersistentAsteroidId, PersistentFactionId, PersistentGateId,
+};
+use common::types::ship_tasks::{ExchangeWares, MoveToSector};
+use economy::{BuyOrders, ExchangeWareData, Inventory, TradeOrder};
+use game_data::{ENERGY_CELL_ITEM_ID, REFINED_METALS_ITEM_ID as METALS};
+use helpers::*;
+use hexx::Hex;
+use map_generation::{MapGenerator, SectorKind};
+use persistence::data::{ShipBehaviorSaveData, UnexploredGateSaveData};
+use rstest::rstest;
+use std::collections::{BTreeMap, HashSet};
+use universe_builder::gate_builder::closed_gate;
+
+/// Next to [LEFT_SECTOR] and [RIGHT_SECTOR], both of which have a gate that leads there.
+const TOP_SECTOR: Hex = Hex::new(0, 1);
+const REQUIRED: u32 = 120;
+
+/// Creates two connected sectors with a transporter in each of them, and returns their unexplored gates as well.
+fn create_universe() -> (App, [Entity; 2]) {
+    let mut universe = create_test_app();
+    universe.sectors.add(LEFT_SECTOR);
+    universe.sectors.add(RIGHT_SECTOR);
+    let gate_pairs = &mut universe.gate_pairs;
+    gate_pairs.add(left(300.0, 0.0), right(-300.0, 0.0));
+
+    let gates = [left(100.0, 300.0), right(-100.0, 300.0)].map(|position| {
+        let id = PersistentGateId::next();
+        universe.unexplored_gates.push(UnexploredGateSaveData {
+            gate: closed_gate(id, position, [(METALS, REQUIRED)]),
+            leads_to: TOP_SECTOR,
+        });
+        id
+    });
+
+    for (name, position) in [
+        ("Left Ship", left(50.0, 0.0)),
+        ("Right Ship", right(0.0, 0.0)),
+    ] {
+        let config = MOCK_TRANSPORT_SHIP_CONFIG_ID;
+        universe.add_ship(config, position, name, ShipBehaviorSaveData::HoldPosition);
+    }
+    let app = universe.build();
+    let gate_ids = app.world().resource::<GateIdMap>();
+    let gates = gates.map(|x| (*gate_ids.get_entity(&x).unwrap()).into());
+    (app, gates)
+}
+
+/// Whether there's enough inside of the gates is up to the command of the player, so that doesn't matter here.
+fn open(app: &mut App, gates: &[Entity]) {
+    let faction = PersistentFactionId::next();
+    for gate in gates {
+        let gate = GateEntity::from(*gate);
+        app.world_mut()
+            .write_message(OpenGateCommand { gate, faction });
+    }
+    run_ticks(app, 1);
+}
+
+fn coordinate_of(app: &App, gate: Entity) -> Hex {
+    get::<Sector>(app, sector_of(app, gate)).coordinate
+}
+
+/// Leaves out everyone whose sector wasn't explored yet.
+fn exit_of(app: &App, gate: Entity) -> Option<Entity> {
+    let exit = app.world().get::<GateExit>(gate);
+    exit.map(|x| x.gate().into())
+}
+
+fn is_closed(app: &App, gate: Entity) -> bool {
+    app.world().get::<ClosedGate>(gate).is_some()
+}
+
+fn gates_in(app: &App, sector: Entity) -> Vec<Entity> {
+    let gates = app.world().get::<SectorContents<Gate>>(sector);
+    let gates = gates.into_iter().flat_map(|x| x.iter());
+    gates.map(Entity::from).collect()
+}
+
+fn all_unexplored_gates(app: &mut App) -> BTreeMap<PersistentGateId, (Entity, Hex)> {
+    let world = app.world_mut();
+    let mut gates = world.query::<(Entity, &Gate, &UnexploredGate)>();
+    gates
+        .iter(world)
+        .map(|(entity, gate, unexplored)| (gate.id(), (entity, unexplored.leads_to)))
+        .collect()
+}
+
+fn fly_to(app: &mut App, ship: Entity, sector: Hex) {
+    let sector = find_sector(app, sector);
+    let task = MoveToSector {
+        sector: sector.into(),
+    };
+    command(app, ship, task, TaskInsertionMode::Append);
+    run_until(app, 1000, "the ship to arrive", |app| {
+        is_idle(app, ship) && sector_of(app, ship) == sector
+    });
+}
+
+#[test]
+fn opening_a_gate_creates_the_sector_behind_it() {
+    let (mut app, [gate, _]) = create_universe();
+    run_ticks(&mut app, 10);
+    assert_eq!(2, count::<With<Sector>>(&mut app));
+
+    open(&mut app, &[gate]);
+    assert_eq!(3, count::<With<Sector>>(&mut app));
+    let exit = exit_of(&app, gate).unwrap();
+    assert_eq!(TOP_SECTOR, coordinate_of(&app, exit));
+    assert_eq!(Some(gate), exit_of(&app, exit));
+    assert!(!is_closed(&app, gate) && !is_closed(&app, exit));
+    assert!(app.world().get::<UnexploredGate>(gate).is_none());
+
+    let ship = find_by_name(&mut app, "Left Ship");
+    fly_to(&mut app, ship, TOP_SECTOR);
+    fly_to(&mut app, ship, RIGHT_SECTOR);
+}
+
+/// Otherwise nobody would be able to claim it.
+#[test]
+fn generators_of_new_sectors_need_energy_cells() {
+    let (mut app, [gate, _]) = create_universe();
+    open(&mut app, &[gate]);
+
+    let world = app.world();
+    let generators = world.resource::<GeneratorIdMap>();
+    let [old, new] =
+        [LEFT_SECTOR, TOP_SECTOR].map(|x| Entity::from(*generators.get_entity(&x).unwrap()));
+    let requested = |generator| {
+        let orders = &get::<BuyOrders>(&app, generator).orders()[&ENERGY_CELL_ITEM_ID];
+        (get::<Inventory>(&app, generator).capacity(), orders.amount)
+    };
+    assert!(requested(new).0 > 0);
+    assert_eq!(requested(old), requested(new));
+    assert!(world.get::<Owner>(new).is_none());
+}
+
+/// Whoever is about to open it doesn't lose anything just because somebody else has found another way.
+#[test]
+fn other_gates_that_lead_there_stay_closed() {
+    let (mut app, [opened_gate, other_gate]) = create_universe();
+    give(&mut app, other_gate, METALS, 50);
+    let ship = find_by_name(&mut app, "Right Ship");
+    give(&mut app, ship, METALS, REQUIRED - 50);
+    let data = ExchangeWareData::Sell(METALS, REQUIRED - 50);
+    let task = ExchangeWares::new(GateEntity::from(other_gate).into(), data);
+    command(&mut app, ship, task, TaskInsertionMode::Append);
+    run_ticks(&mut app, 1);
+
+    open(&mut app, &[opened_gate]);
+    let exit = exit_of(&app, other_gate).unwrap();
+    assert_eq!(TOP_SECTOR, coordinate_of(&app, exit));
+    assert!(is_closed(&app, other_gate) && is_closed(&app, exit));
+    assert!(app.world().get::<UnexploredGate>(other_gate).is_none());
+
+    run_until(&mut app, 1000, "the ship to arrive", |app| {
+        stored(app, other_gate, METALS) == REQUIRED
+    });
+    open(&mut app, &[other_gate]);
+    assert!(!is_closed(&app, other_gate) && !is_closed(&app, exit));
+    assert_eq!(3, count::<With<Sector>>(&mut app));
+}
+
+#[test]
+fn gates_that_lead_to_the_same_sector_can_be_opened_at_once() {
+    let (mut app, gates) = create_universe();
+    open(&mut app, &gates);
+    assert_eq!(3, count::<With<Sector>>(&mut app));
+    for gate in gates {
+        let exit = exit_of(&app, gate).unwrap();
+        assert_eq!(TOP_SECTOR, coordinate_of(&app, exit));
+        assert!(!is_closed(&app, gate) && !is_closed(&app, exit));
+    }
+}
+
+/// When they leave the sector depends on when it was created, otherwise all of them would do that right away.
+#[test]
+fn asteroids_stay_in_new_sectors() {
+    let mut app = create_test_app()
+        .with_random_map(42, PersistentFactionId::next())
+        .build();
+    run_ticks(&mut app, 3000);
+
+    let sector = open_gate_to(&mut app, SectorKind::AsteroidField);
+    let asteroids_in = |app: &App| get::<SectorContents<Asteroid>>(app, sector).iter().count();
+    let asteroids = asteroids_in(&app);
+    assert!(asteroids >= 100);
+    run_ticks(&mut app, 100);
+    assert!(asteroids_in(&app) > asteroids * 9 / 10);
+}
+
+/// Opens gates until there's a sector of this kind behind one of them.
+fn open_gate_to(app: &mut App, kind: SectorKind) -> Entity {
+    for _ in 0..20 {
+        let (_, (gate, coordinate)) = all_unexplored_gates(app).pop_first().unwrap();
+        let world = app.world_mut();
+        let mut map = SystemState::<MapGenerator>::new(world);
+        let is_right_kind = map.get(world).unwrap().kind_of(coordinate) == kind;
+        open(app, &[gate]);
+        if is_right_kind {
+            return find_sector(app, coordinate);
+        }
+    }
+    panic!("There's no {kind:?} anywhere close to the start");
+}
+
+/// No matter in which order gates are opened, the result has to be the map that belongs to this seed.
+#[rstest]
+fn the_map_never_ends(#[values(1, 2, 3, 4, 5)] seed: u64) {
+    let mut app = create_test_app()
+        .with_random_map(seed, PersistentFactionId::next())
+        .build();
+
+    for i in 0..30 {
+        let gates: Vec<_> = all_unexplored_gates(&mut app).into_values().collect();
+        assert!(!gates.is_empty());
+        let (gate, coordinate) = gates[i * 7 % gates.len()];
+        open(&mut app, &[gate]);
+        find_sector(&mut app, coordinate);
+    }
+
+    let mut map = SystemState::<MapGenerator>::new(app.world_mut());
+    let sectors = app.world().resource::<SectorIdMap>().id_to_entity().clone();
+    assert_eq!(4 + 30, sectors.len());
+    for (coordinate, sector) in &sectors {
+        let gates = gates_in(&app, (*sector).into());
+        let leads_to = |gate: &Entity| match exit_of(&app, *gate) {
+            Some(exit) => {
+                assert_eq!(Some(*gate), exit_of(&app, exit));
+                assert_eq!(is_closed(&app, *gate), is_closed(&app, exit));
+                coordinate_of(&app, exit)
+            }
+            None => {
+                assert!(is_closed(&app, *gate));
+                let leads_to = get::<UnexploredGate>(&app, *gate).leads_to;
+                assert!(!sectors.contains_key(&leads_to));
+                leads_to
+            }
+        };
+        let actual: Vec<_> = gates.iter().map(leads_to).collect();
+        let planned = map.get(app.world()).unwrap().gates_of(*coordinate);
+        assert_eq!(planned.len(), actual.len());
+        assert!(planned.iter().all(|x| actual.contains(&x.leads_to)));
+    }
+
+    let mut asteroids = app.world_mut().query::<&Asteroid>();
+    let ids: Vec<_> = asteroids.iter(app.world()).map(|x| x.id()).collect();
+    let unique_ids: HashSet<PersistentAsteroidId> = ids.iter().copied().collect();
+    assert_eq!(ids.len(), unique_ids.len());
+    let connected_gates = count::<With<GateExit>>(&mut app);
+    let connections = count::<With<GateConnection>>(&mut app);
+    assert_eq!(connected_gates, 2 * connections);
+}

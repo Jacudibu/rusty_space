@@ -1,134 +1,105 @@
 use crate::orbit::create_orbit;
-use bevy::prelude::{Bundle, Commands, Name, Query};
+use bevy::prelude::{Bundle, Commands, Name, Vec2};
 use common::components::{
-    ClosedGate, DockingBay, Gate, GateConnection, InSector, MovingGateConnection, Sector,
-    SectorWithCelestials, SelectableEntity, SimulationScale,
+    ClosedGate, DockingBay, Gate, GateConnection, GateExit, InSector, MovingGateConnection,
+    SelectableEntity, SimulationScale, UnexploredGate,
 };
 use common::constants;
 use common::simulation_time::SimulationTime;
+use common::types::celestial_mass::CelestialMass;
 use common::types::entity_id_map::GateIdMap;
-use common::types::entity_wrappers::GateEntity;
+use common::types::entity_wrappers::{GateEntity, SectorEntity};
 use common::types::sector_position::SectorPosition;
 use economy::{BuyOrderData, BuyOrders, Inventory, PriceSetting, TradeOrder};
-use game_data::{ItemId, ItemManifest};
-use persistence::data::{ClosedGateSaveData, GatePairSaveData};
-use std::collections::BTreeMap;
+use game_data::ItemManifest;
+use hexx::Hex;
+use persistence::data::{ClosedGateSaveData, GateSaveData};
 
-/// Whatever has already been delivered to a closed gate needs to be added to its [Inventory] afterwards.
+/// Creates a gate without anything on the other side, so it needs to be [connected](connect_gates) afterwards.
+///
+/// Whatever has already been delivered to a closed gate needs to be added to its [Inventory] as well.
 #[allow(clippy::too_many_arguments)]
-pub fn spawn_gate_pair(
+pub fn spawn_gate(
     commands: &mut Commands,
     gate_id_map: &mut GateIdMap,
-    sectors: &Query<(&Sector, Option<&SectorWithCelestials>)>,
     items: &ItemManifest,
-    data: &GatePairSaveData,
-    from_pos: SectorPosition,
-    to_pos: SectorPosition,
+    data: &GateSaveData,
+    leads_to: Hex,
+    sector: SectorEntity,
+    center_mass: Option<&CelestialMass>,
     simulation_time: &SimulationTime,
-) {
-    let [(from_sector, from_celestial), (to_sector, to_celestial)] = sectors
-        .get_many([from_pos.sector.into(), to_pos.sector.into()])
-        .unwrap();
-
-    let from_curve = GateConnection::calculate_curve(
-        from_pos.local_position + from_sector.offset_from(to_sector),
-        to_pos.local_position,
-    );
-    let to_curve = GateConnection::calculate_curve(
-        to_pos.local_position + to_sector.offset_from(from_sector),
-        from_pos.local_position,
-    );
-
-    // They need to know each other, so both of them have to exist first
-    let from_gate = GateEntity::from(commands.spawn_empty().id());
-    let to_gate = GateEntity::from(commands.spawn_empty().id());
-
-    gate_id_map.insert(data.from_id, from_gate);
-    commands.entity(from_gate.into()).insert(create_gate(
-        Gate::new(data.from_id, to_gate, from_curve),
-        from_pos,
-        from_sector,
-        to_sector,
-    ));
-    gate_id_map.insert(data.to_id, to_gate);
-    commands.entity(to_gate.into()).insert(create_gate(
-        Gate::new(data.to_id, from_gate, to_curve),
-        to_pos,
-        to_sector,
-        from_sector,
-    ));
-
-    for (gate, position, orbit, celestial) in [
-        (from_gate, from_pos, data.from_orbit, from_celestial),
-        (to_gate, to_pos, data.to_orbit, to_celestial),
-    ] {
-        if let Some(celestial) = celestial {
-            commands.entity(gate.into()).insert(create_orbit(
-                orbit,
-                position.local_position,
-                &celestial.center_mass,
-                simulation_time,
-            ));
-        }
-    }
-
-    if let Some(closed) = &data.closed {
-        for (gate, data) in [(from_gate, &closed.from), (to_gate, &closed.to)] {
-            let required_goods = closed.required_goods.iter().copied().collect();
-            commands
-                .entity(gate.into())
-                .insert(create_closed_gate(required_goods, data, items));
-        }
-    }
-
-    spawn_gate_connection(
-        commands,
-        from_gate,
-        to_gate,
-        from_celestial.is_some() || to_celestial.is_some(),
-    );
-}
-
-fn spawn_gate_connection(
-    commands: &mut Commands,
-    from: GateEntity,
-    to: GateEntity,
-    has_orbital_mechanics: bool,
-) {
-    let mut entity_commands = commands.spawn(GateConnection { from, to });
-
-    if has_orbital_mechanics {
-        entity_commands.insert(MovingGateConnection);
-    }
-}
-
-fn create_gate(gate: Gate, position: SectorPosition, from: &Sector, to: &Sector) -> impl Bundle {
-    (
+) -> GateEntity {
+    let from = data.position.sector;
+    let local_position = data.position.local_position;
+    let mut entity_commands = commands.spawn((
         Name::new(format!(
             "Gate [{},{}] -> [{},{}]",
-            from.coordinate.x, from.coordinate.y, to.coordinate.x, to.coordinate.y
+            from.x, from.y, leads_to.x, leads_to.y
         )),
-        gate,
-        InSector::<Gate>::new(position.sector),
+        Gate::new(data.id),
+        InSector::<Gate>::new(sector),
         SelectableEntity::Gate,
-        position,
+        SectorPosition::new(sector, local_position),
         SimulationScale::default(),
-    )
+    ));
+
+    if let Some(center_mass) = center_mass {
+        let orbit = create_orbit(data.orbit, local_position, center_mass, simulation_time);
+        entity_commands.insert(orbit);
+    }
+    if let Some(closed) = &data.closed {
+        entity_commands.insert(create_closed_gate(closed, items));
+    }
+
+    let gate = GateEntity::from(entity_commands.id());
+    gate_id_map.insert(data.id, gate);
+    gate
+}
+
+/// A gate that has just been spawned, or one that has only been [unexplored](UnexploredGate) until now.
+pub struct UnconnectedGate {
+    pub entity: GateEntity,
+    pub local_position: Vec2,
+    /// The global position of its sector.
+    pub sector_center: Vec2,
+    pub is_orbiting: bool,
+}
+
+impl UnconnectedGate {
+    /// Creates the way from this gate to the other one.
+    fn create_exit(&self, exit: &UnconnectedGate) -> GateExit {
+        let start = self.local_position + self.sector_center - exit.sector_center;
+        let curve = GateConnection::calculate_curve(start, exit.local_position);
+        GateExit::new(exit.entity, curve)
+    }
+}
+
+/// From now on, ships that enter one of these gates leave through the other one. They still need to be open for that.
+pub fn connect_gates(commands: &mut Commands, from: &UnconnectedGate, to: &UnconnectedGate) {
+    for (gate, exit) in [(from, to), (to, from)] {
+        commands
+            .entity(gate.entity.into())
+            .remove::<UnexploredGate>()
+            .insert(gate.create_exit(exit));
+    }
+
+    let mut connection = commands.spawn(GateConnection {
+        from: from.entity,
+        to: to.entity,
+    });
+    if from.is_orbiting || to.is_orbiting {
+        connection.insert(MovingGateConnection);
+    }
 }
 
 /// Works like a construction site: It pays a good price, and only has enough space for what's required.
-fn create_closed_gate(
-    required_goods: BTreeMap<ItemId, u32>,
-    data: &ClosedGateSaveData,
-    items: &ItemManifest,
-) -> impl Bundle {
-    let capacity = required_goods
-        .iter()
-        .map(|(x, amount)| items[x].size * amount);
+fn create_closed_gate(data: &ClosedGateSaveData, items: &ItemManifest) -> impl Bundle {
+    let required_goods = data.required_goods.iter();
+    let capacity = (required_goods.clone()).map(|(x, amount)| items[x].size * amount);
     let inventory = Inventory::new(capacity.sum());
 
     let mut buy_orders = BuyOrders::default();
-    for (item, amount) in &required_goods {
+    for (item, amount) in required_goods.clone() {
         let price = PriceSetting::UntilComplete(items[item].price.max);
         let order = BuyOrderData::new(*amount, price);
         buy_orders.orders.insert(*item, order);
@@ -137,7 +108,7 @@ fn create_closed_gate(
 
     (
         ClosedGate {
-            required_goods,
+            required_goods: required_goods.copied().collect(),
             suppliers: data.suppliers.iter().copied().collect(),
         },
         inventory,

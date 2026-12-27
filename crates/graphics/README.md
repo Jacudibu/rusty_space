@@ -7,7 +7,7 @@ Everything about how the universe looks. The simulation doesn't know about any o
 - `celestials`: Planets and stars, the only things that aren't sprites. `planets` and `stars` decide what they look like, based on what the simulation knows about them. `planet.wesl` and `star.wesl` are the shaders that draw them, `pixel_sphere.wesl` is what both have in common, and `materials` is how they receive the result. The shaders also take care of everything that moves: how far a planet has turned, on which side the light is, and the flames around stars. So nothing has to be updated while the game is running.
 - `faction_colors`, `selection`, `asteroid_fading`: Change these sprites depending on what's going on.
 - `construction_site_preview`: Shows where the next station would be placed, and what's in the way.
-- `gizmos`: Everything that's made out of lines: borders of sectors in the color of their owner, connections between gates, orbits, where selected ships are going, and the handles to change that.
+- `gizmos`: Everything that's made out of lines: borders of sectors in the color of their owner, connections between gates, the direction of gates nobody has been through yet, orbits, where selected ships are going, and the handles to change that.
 - `simulation_transform`: Remembers where everything was before and after the last tick, and moves sprites smoothly from one to the other. This is the only place that turns a `SectorPosition` into a global one in order to display it.
 
 There's only one direction: This crate reads the state of the simulation, but it never changes it.

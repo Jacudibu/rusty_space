@@ -11,7 +11,7 @@ use common::components::interaction_queue::{InteractionQueue, InteractionQueueRe
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::{QueuedTask, TaskQueue};
-use common::components::{DockingBay, Gate, IsDocked, SectorContents};
+use common::components::{DockingBay, Gate, GateExit, IsDocked, SectorContents};
 use common::events::task_events::AllTaskStartedMessageWriters;
 use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
@@ -106,7 +106,7 @@ impl ConnectedSectors {
     pub fn gates(&self) -> (Entity, Entity) {
         let mut gates = get::<SectorContents<Gate>>(&self.app, self.left_sector).iter();
         let gate = gates.next().unwrap().into();
-        (gate, get::<Gate>(&self.app, gate).exit().into())
+        (gate, get::<GateExit>(&self.app, gate).gate().into())
     }
 }
 

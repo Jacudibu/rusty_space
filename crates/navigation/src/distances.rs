@@ -4,7 +4,7 @@ use bevy::app::{App, Plugin};
 use bevy::ecs::system::SystemParam;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{Add, Entity, On, Query, Remove, ResMut, Resource};
-use common::components::{ClosedGate, Gate};
+use common::components::{ClosedGate, GateExit};
 use common::types::entity_wrappers::{GateEntity, SectorEntity};
 use common::types::sector_position::SectorPosition;
 use std::cmp::Reverse;
@@ -15,8 +15,8 @@ pub struct DistancesPlugin;
 impl Plugin for DistancesPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SectorDistances>();
-        app.add_observer(|_: On<Add<Gate>>, mut x: ResMut<SectorDistances>| x.0.clear());
-        app.add_observer(|_: On<Remove<Gate>>, mut x: ResMut<SectorDistances>| x.0.clear());
+        app.add_observer(|_: On<Add<GateExit>>, mut x: ResMut<SectorDistances>| x.0.clear());
+        app.add_observer(|_: On<Remove<GateExit>>, mut x: ResMut<SectorDistances>| x.0.clear());
         app.add_observer(|_: On<Remove<ClosedGate>>, mut x: ResMut<SectorDistances>| x.0.clear());
     }
 }
@@ -93,6 +93,7 @@ mod test {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
     use bevy::prelude::{Res, Vec2, With};
+    use common::components::Gate;
     use common::types::entity_id_map::SectorIdMap;
     use common::types::local_hex_position::LocalHexPosition;
     use hexx::Hex;

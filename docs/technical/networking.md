@@ -69,7 +69,7 @@ The order makes a difference as soon as things compete with each other (the firs
 New ids come from the `NextPersistentIds` resource. The static `next()` functions are shared by the entire process, and only meant to be used whilst building a new universe.
 
 **Random numbers come from the `UniverseSeed`.**
-It returns a `ChaCha8Rng`, which always leads to the same numbers for the same seed. The algorithm behind `StdRng` may change with every update of `rand`. Things that need random numbers for different purposes use different variants of `RandomNumbersFor`, so they don't affect each other. If `seeds_always_lead_to_the_same_asteroids` (universe_builder) fails after updating a dependency, everyone with the older version gets different asteroids for the same seed.
+It returns a `ChaCha8Rng`, which always leads to the same numbers for the same seed. The algorithm behind `StdRng` may change with every update of `rand`. Things that need random numbers for different purposes use different variants of `RandomNumbersFor`, so they don't affect each other. If `seeds_always_lead_to_the_same_asteroids` (universe_builder) or `seeds_always_lead_to_the_same_map` (map_generation) fails after updating a dependency, everyone with the older version gets another universe for the same seed.
 
 ### Experiment
 💡 **Idea**

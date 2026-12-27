@@ -4,7 +4,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Commands, CubicCurve, Entity, Query, Res, Time, Vec2, With};
 use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
-use common::components::{Gate, InSector, Sector, Ship};
+use common::components::{GateExit, InSector, Sector, Ship};
 use common::constants::BevyResult;
 use common::events::task_events::CancelledTaskState;
 use common::types::entity_wrappers::ShipEntity;
@@ -73,7 +73,7 @@ fn run(
 #[derive(SystemParam)]
 pub struct UpdateParams<'w, 's> {
     time: Res<'w, Time>,
-    gates: Query<'w, 's, &'static Gate>,
+    gate_exits: Query<'w, 's, &'static GateExit>,
     ships: Query<
         'w,
         's,
@@ -143,8 +143,8 @@ impl TaskLifecycle for UseGate {
             .ships
             .par_iter_mut()
             .for_each(|(entity, mut task, mut position)| {
-                let result = match params.gates.get(task.enter_gate.into()) {
-                    Ok(gate) => run(&mut task, delta_travel, &mut position, &gate.transit_curve),
+                let result = match params.gate_exits.get(task.enter_gate.into()) {
+                    Ok(exit) => run(&mut task, delta_travel, &mut position, &exit.transit_curve),
                     Err(_) => TaskResult::Aborted,
                 };
                 results.add(entity, result);

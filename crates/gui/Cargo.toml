@@ -13,6 +13,7 @@ common = { workspace = true }
 economy = { workspace = true }
 game_data = { workspace = true }
 graphics = { workspace = true }
+map_generation = { workspace = true }
 multiplayer = { workspace = true }
 player_commands = { workspace = true }
 player_input = { workspace = true }

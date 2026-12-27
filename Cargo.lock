@@ -3360,6 +3360,7 @@ dependencies = [
  "game_data",
  "graphics",
  "hexx",
+ "map_generation",
  "multiplayer",
  "navigation",
  "persistence",
@@ -4160,6 +4161,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6a1b95cd5421ec55b445b5ae102f5ea0e768de1f82bd3001e11f426c269c3aea"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "map_generation"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "common",
+ "game_data",
+ "hexx",
+ "persistence",
+ "rand",
+ "rstest",
+ "universe_builder",
 ]
 
 [[package]]
@@ -5581,10 +5596,12 @@ dependencies = [
  "graphics",
  "gui",
  "hexx",
+ "map_generation",
  "multiplayer",
  "persistence",
  "player_commands",
  "player_input",
+ "rstest",
  "save_games",
  "ship_ai",
  "simulation",
@@ -5768,6 +5785,7 @@ dependencies = [
  "entity_spawners",
  "game_data",
  "hexx",
+ "map_generation",
  "persistence",
  "player_commands",
  "rstest",
@@ -6064,6 +6082,7 @@ dependencies = [
  "economy",
  "game_data",
  "hexx",
+ "map_generation",
  "persistence",
  "save_games",
  "universe_builder",

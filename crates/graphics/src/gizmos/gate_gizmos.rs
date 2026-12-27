@@ -1,12 +1,15 @@
 use crate::z_layers;
 use bevy::app::App;
-use bevy::color::Srgba;
+use bevy::color::{Alpha, Srgba};
 use bevy::prelude::{
     Added, AppGizmoBuilder, Commands, Component, Entity, GizmoConfigGroup, Gizmos,
-    IntoScheduleConfigs, Plugin, Query, Reflect, Transform, Update, Vec2, Vec3, With,
+    IntoScheduleConfigs, Plugin, Query, Reflect, Res, Transform, Update, Vec2, Vec3, With,
 };
-use common::components::{ClosedGate, Gate, GateConnection, MovingGateConnection, Sector};
+use common::components::{
+    ClosedGate, Gate, GateConnection, MovingGateConnection, Sector, UnexploredGate,
+};
 use common::types::entity_wrappers::GateEntity;
+use common::types::map_layout::MapLayout;
 use common::types::sector_position::SectorPosition;
 
 pub struct GateGizmoPlugin;
@@ -19,6 +22,7 @@ impl Plugin for GateGizmoPlugin {
                 add_lines_to_gate_connections,
                 update_moving_lines,
                 draw_gate_connections,
+                draw_unexplored_ways,
             )
                 .chain(),
         );
@@ -86,12 +90,13 @@ fn update_moving_lines(
 #[derive(Default, Reflect, GizmoConfigGroup)]
 struct GateConnectionGizmos;
 
+const COLOR: Srgba = bevy::color::palettes::css::GREY;
+
 fn draw_gate_connections(
     mut gizmos: Gizmos<GateConnectionGizmos>,
     lines: Query<(&GateConnection, &GateConnectionLine)>,
     closed_gates: Query<(), With<ClosedGate>>,
 ) {
-    const COLOR: Srgba = bevy::color::palettes::css::GREY;
     for (connection, line) in &lines {
         // TODO: Only do this if the connection is visible
         if closed_gates.contains(connection.from.into()) {
@@ -101,6 +106,28 @@ fn draw_gate_connections(
             }
         } else {
             gizmos.linestrip(line.0.iter().copied(), COLOR);
+        }
+    }
+}
+
+/// Looks like the way through a closed gate, but fades out before there's any other gate.
+fn draw_unexplored_ways(
+    mut gizmos: Gizmos<GateConnectionGizmos>,
+    gates: Query<(&UnexploredGate, &Transform)>,
+    map_layout: Res<MapLayout>,
+) {
+    /// The way would end in the center of the next sector, but nobody knows that much about it.
+    const VISIBLE_DASHES: usize = 6;
+    for (gate, transform) in &gates {
+        let start = transform.translation.truncate();
+        let end = map_layout.hex_layout.hex_to_world_pos(gate.leads_to);
+        let points: Vec<_> = GateConnection::calculate_curve(start, end)
+            .iter_positions(20)
+            .collect();
+        let dashes = points.as_chunks().0.iter().take(VISIBLE_DASHES);
+        for (i, [start, end]) in dashes.enumerate() {
+            let alpha = 1.0 - i as f32 / VISIBLE_DASHES as f32;
+            gizmos.line_2d(*start, *end, COLOR.with_alpha(alpha));
         }
     }
 }

@@ -18,6 +18,10 @@ pub struct ItemData {
 
     /// How much space a single instance of this item uses. A bigger size means less items will fit into a ship.
     pub size: u32,
+
+    /// Whether there are gas giants made of this. That's where ships get it from, instead of asteroids or stations.
+    #[serde(default)]
+    pub is_gas: bool,
 }
 
 impl ManifestEntry for ItemData {

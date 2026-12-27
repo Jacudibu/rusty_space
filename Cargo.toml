@@ -37,6 +37,7 @@ entity_spawners = { path = "crates/entity_spawners" }
 game_data = { path = "crates/game_data" }
 graphics = { path = "crates/graphics" }
 gui = { path = "crates/gui" }
+map_generation = { path = "crates/map_generation" }
 multiplayer = { path = "crates/multiplayer" }
 navigation = { path = "crates/navigation" }
 persistence = { path = "crates/persistence" }
@@ -57,6 +58,7 @@ common = { workspace = true }
 game_data = { workspace = true }
 graphics = { workspace = true }
 gui = { workspace = true }
+map_generation = { workspace = true }
 multiplayer = { workspace = true }
 persistence = { workspace = true }
 player_commands = { workspace = true }
@@ -68,3 +70,4 @@ universe_builder = { workspace = true }
 
 [dev-dependencies]
 bevy_egui = { workspace = true }
+rstest = { workspace = true }

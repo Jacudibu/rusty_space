@@ -34,24 +34,23 @@ The rules are always the same. What kind of game it's going to be only depends o
 
 💡 **Idea:** In solo play, players start with a [colony on a planet](design/raw_resources/terrestrial_planets.md#colonies). In order to expand, they have to wake up the generator of their solar system.
 
-So far, every game starts in the same small test universe. We still need [random maps](https://github.com/Jacudibu/rusty_space/issues/16).
+✅ **Implemented:** Every game starts on a [random map](design/map.md#random-maps), in a tiny pocket of space with a couple of ships and stations. They are just enough to open the first gates and to build more ships. Nobody else is around yet.
 
 ## What's already there?
 ✅ **Implemented**
 
 - Ships that trade, mine, harvest gas and construct stations on their own, or do whatever players tell them to. Every ship has a role, and its owner gets to choose
 - Stations with production, storage, docking bays and shipyards. Players can place new ones, expand them, and order ships that they've designed on their own
-- Sectors with asteroids, stars, planets and gas giants, all of them connected by gates
+- [Random maps](design/map.md#random-maps) with asteroids, stars, planets and gas giants, all of them connected by gates
 - Ancient [generators](design/sector_claiming.md#generators) that need energy cells all the time. Whoever delivers them owns the sector, and all the stations inside
-- Closed [gates](design/map.md#gates) that open once somebody has delivered enough goods, and can't be closed again
+- Closed [gates](design/map.md#gates) that open once somebody has delivered enough goods, and can't be closed again. The map grows whenever that happens
 - Saving and loading
 - Playing together with friends, a first version of [co-op](design/co_op.md)
 
 ## What's next?
-🛠️ **Planned.** Co-op and random maps come first, the order of everything else isn't decided yet:
+🛠️ **Planned.** Co-op comes first, the order of everything else isn't decided yet:
 
 - [Co-op](design/co_op.md), so that friends are able to play together. They can already join each other
-- [Random maps](https://github.com/Jacudibu/rusty_space/issues/16) that grow whenever somebody opens a [gate](design/map.md#gates), and a proper [start](#start) instead of the test universe
 - [AI factions](design/factions.md#ai-factions) that use the same commands as players
 
 💡 **Idea:** Do it in this order. A building game works without any opponents, and an AI needs everything players are able to do anyway. The very first version could even go without money and combat: open a gate, claim the sector behind it, keep its generator running, and use whatever is in there to open the next one.

@@ -1,0 +1,186 @@
+//! The map keeps on growing: There's nothing behind a gate until somebody opens it for the first time.
+
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::{
+    Commands, Entity, Has, In, Query, QueryState, Res, ResMut, With, Without, World,
+};
+use common::components::{
+    ClosedGate, Gate, Generator, Sector, SectorWithCelestials, UnexploredGate,
+};
+use common::constants::BevyResult;
+use common::energy_demand::EnergyDemand;
+use common::simulation_time::SimulationTime;
+use common::types::entity_id_map::{
+    AsteroidIdMap, CelestialIdMap, GateIdMap, GeneratorIdMap, SectorIdMap,
+};
+use common::types::entity_wrappers::GateEntity;
+use common::types::map_layout::MapLayout;
+use common::types::persistent_entity_id::{ComponentWithPersistentId, NextPersistentIds};
+use common::types::sector_position::SectorPosition;
+use economy::{BuyOrders, Inventory};
+use entity_spawners::spawn_gates::{UnconnectedGate, connect_gates, spawn_gate};
+use entity_spawners::spawn_sector::spawn_sector;
+use game_data::{AsteroidManifest, ItemManifest};
+use hexx::Hex;
+use map_generation::MapGenerator;
+use persistence::data::GateSaveData;
+
+type OpenedGates = QueryState<&'static UnexploredGate, Without<ClosedGate>>;
+
+/// Creates the sectors behind all gates that have just been opened.
+pub fn create_sectors_behind_opened_gates(
+    world: &mut World,
+    opened_gates: &mut OpenedGates,
+) -> BevyResult {
+    let gates = opened_gates.iter(world);
+    let mut sectors: Vec<_> = gates.map(|x| x.leads_to).collect();
+    sectors.sort_unstable_by_key(|x| (x.x, x.y));
+    // Somebody else might have opened another way to get there at the same time
+    sectors.dedup();
+
+    // One after another, because there might be a gate between two of them
+    for sector in sectors {
+        world.run_system_cached_with(create_sector, sector)?;
+        world.run_system_cached_with(prepare_generator, sector)?;
+        world.run_system_cached_with(create_gates, sector)?;
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn create_sector(
+    In(coordinate): In<Hex>,
+    mut commands: Commands,
+    map: MapGenerator,
+    map_layout: Res<MapLayout>,
+    asteroid_manifest: Res<AsteroidManifest>,
+    simulation_time: Res<SimulationTime>,
+    mut next_ids: ResMut<NextPersistentIds>,
+    mut sector_id_map: ResMut<SectorIdMap>,
+    mut generator_id_map: ResMut<GeneratorIdMap>,
+    mut asteroid_id_map: ResMut<AsteroidIdMap>,
+    mut celestial_id_map: ResMut<CelestialIdMap>,
+) {
+    let now = simulation_time.now().into();
+    let data = map.create_sector(coordinate, now, &mut next_ids);
+    let sector = spawn_sector(
+        &mut commands,
+        &map_layout.hex_layout,
+        &data,
+        &mut generator_id_map,
+        &mut asteroid_id_map,
+        &mut celestial_id_map,
+        &asteroid_manifest,
+        &simulation_time,
+    );
+    sector_id_map.insert(coordinate, sector);
+}
+
+/// From now on, traders are able to deliver energy cells to it.
+fn prepare_generator(
+    In(coordinate): In<Hex>,
+    sector_id_map: Res<SectorIdMap>,
+    generator_id_map: Res<GeneratorIdMap>,
+    mut generators: Query<(&mut Inventory, &mut BuyOrders), With<Generator>>,
+    demand: EnergyDemand,
+) {
+    if let Some(sector) = sector_id_map.get_entity(&coordinate)
+        && let Some(generator) = generator_id_map.get_entity(&coordinate)
+        && let Ok((mut inventory, mut buy_orders)) = generators.get_mut((*generator).into())
+    {
+        demand.update_storage(*sector, &mut inventory, &mut buy_orders);
+    }
+}
+
+#[derive(SystemParam)]
+struct GateSpawner<'w, 's> {
+    commands: Commands<'w, 's>,
+    sectors: Query<'w, 's, (&'static Sector, Option<&'static SectorWithCelestials>)>,
+    sector_id_map: Res<'w, SectorIdMap>,
+    gate_id_map: ResMut<'w, GateIdMap>,
+    items: Res<'w, ItemManifest>,
+    simulation_time: Res<'w, SimulationTime>,
+}
+
+impl GateSpawner<'_, '_> {
+    /// Returns None if one of the gates is inside a sector that doesn't exist.
+    fn at(&self, entity: GateEntity, position: &SectorPosition) -> Option<UnconnectedGate> {
+        let (sector, celestials) = self.sectors.get(position.sector.into()).ok()?;
+        Some(UnconnectedGate {
+            entity,
+            local_position: position.local_position,
+            sector_center: sector.world_pos,
+            is_orbiting: celestials.is_some(),
+        })
+    }
+
+    fn spawn(&mut self, data: &GateSaveData, leads_to: Hex) -> Option<UnconnectedGate> {
+        let position = &data.position;
+        let sector = *self.sector_id_map.get_entity(&position.sector)?;
+        let (_, celestials) = self.sectors.get(sector.into()).ok()?;
+        let entity = spawn_gate(
+            &mut self.commands,
+            &mut self.gate_id_map,
+            &self.items,
+            data,
+            leads_to,
+            sector,
+            celestials.map(|x| &x.center_mass),
+            &self.simulation_time,
+        );
+        self.at(
+            entity,
+            &SectorPosition::new(sector, position.local_position),
+        )
+    }
+}
+
+/// Everyone who already has a gate that leads here gets one in return. The others lead to sectors which don't exist yet.
+#[allow(clippy::type_complexity)]
+fn create_gates(
+    In(coordinate): In<Hex>,
+    map: MapGenerator,
+    mut next_ids: ResMut<NextPersistentIds>,
+    unexplored_gates: Query<(
+        Entity,
+        &Gate,
+        &UnexploredGate,
+        &SectorPosition,
+        Has<ClosedGate>,
+    )>,
+    mut gates: GateSpawner,
+) {
+    let mut waiting_gates: Vec<_> = unexplored_gates
+        .iter()
+        .filter(|(_, _, gate, _, _)| gate.leads_to == coordinate)
+        .collect();
+    waiting_gates.sort_unstable_by_key(|(_, gate, ..)| gate.id());
+
+    for (entity, _, _, position, is_closed) in waiting_gates {
+        let Some(neighbor) = gates.sector_id_map.get_id(&position.sector).copied() else {
+            continue;
+        };
+        let other_side = map.gate(coordinate, neighbor);
+        let other_side = if is_closed {
+            other_side.closed(&mut next_ids)
+        } else {
+            other_side.open(&mut next_ids)
+        };
+        if let Some(from) = gates.at(entity.into(), position)
+            && let Some(to) = gates.spawn(&other_side, neighbor)
+        {
+            connect_gates(&mut gates.commands, &from, &to);
+        }
+    }
+
+    for gate in map.gates_of(coordinate) {
+        let leads_to = gate.leads_to;
+        // Older universes might be missing a gate on the other side, there's no way to connect those
+        if gates.sector_id_map.get_entity(&leads_to).is_none()
+            && let Some(gate) = gates.spawn(&gate.closed(&mut next_ids), leads_to)
+        {
+            let mut commands = gates.commands.entity(gate.entity.into());
+            commands.insert(UnexploredGate { leads_to });
+        }
+    }
+}

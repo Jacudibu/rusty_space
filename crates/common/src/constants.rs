@@ -58,7 +58,7 @@ pub const CLOSED_GATE_SHIP_CAPACITY: u32 = 20;
 pub const SIMULTANEOUS_CLOSED_GATE_INTERACTIONS: u32 = 4;
 /// What it takes to open a gate, unless the universe says something else for that one.
 pub const GOODS_TO_OPEN_A_GATE: [(ItemId, u32); 2] =
-    [(REFINED_METALS_ITEM_ID, 2000), (WAFER_ITEM_ID, 500)];
+    [(REFINED_METALS_ITEM_ID, 400), (WAFER_ITEM_ID, 50)];
 
 pub const SIMULTANEOUS_PLANET_INTERACTIONS: u32 = 8;
 pub const DOCKING_DISTANCE_TO_STATION: f32 = 24.0;
