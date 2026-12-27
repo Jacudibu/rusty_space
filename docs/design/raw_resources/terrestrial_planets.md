@@ -51,7 +51,7 @@ If there's more power than necessary, the rest gets stored in energy cells, with
 If there's not enough power, all buildings slow down by the same amount.
 
 ### Owners
-Only one faction can settle on a planet at the same time, so good ones are worth racing for.
+Only one faction can settle on a planet at the same time, so good ones are worth racing for. Once there's [combat](https://github.com/Jacudibu/rusty_space/issues/29), others are able to bombard them.
 
 💡 **Ideas**
 - Planets could be the only place where nobody needs a powered [generator](../sector_claiming.md#generators) to build something.
@@ -74,5 +74,7 @@ That makes up for the endless supply on the ground, and asteroids stay the cheap
 - Later on, [space elevators](asteroids.md#nickel--iron) could get rid of these costs.
 
 ## Open Questions
+- How do [generators](../sector_claiming.md#generators) affect planets? There's no need to decide that yet.
+- What happens to a colony that has been bombarded for long enough? Can somebody else take it over?
 - Do buildings have [tiers](../items_and_progression.md#tiers-of-station-modules) as well, or do players just build more of the same?
 - Buildings on temperate planets don't need anything from space at first. So what makes them more expensive over there? Steel beams could work, because they need methane from gas giants.
