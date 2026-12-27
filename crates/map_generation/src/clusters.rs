@@ -1,6 +1,7 @@
 //! Sectors come in small groups, with nothing but empty space in between. That makes it easier to recognize where you are.
 
 use crate::resources::choose_from_ranges;
+use crate::start::SECTORS_TO_START_WITH;
 use bevy::platform::collections::HashMap;
 use common::types::map_position::MapPosition;
 use common::types::map_settings::{ClusterSettings, MapSettings};
@@ -164,6 +165,18 @@ impl Clusters {
         sectors.find(|x| x.coordinate == coordinate).copied()
     }
 
+    /// All sectors in the same cluster, including this one. Empty if there isn't any sector with this coordinate.
+    pub fn sectors_around(&self, coordinate: Hex) -> Vec<Hex> {
+        let cluster = self.cluster_with(coordinate);
+        let sectors = cluster.iter().flat_map(|x| &x.sectors);
+        let sectors: Vec<_> = sectors.map(|x| x.coordinate).collect();
+        if sectors.contains(&coordinate) {
+            sectors
+        } else {
+            Vec::new()
+        }
+    }
+
     /// Everything that's at most that far away from the first sector.
     pub fn sectors_within(&self, max_distance: i32) -> impl Iterator<Item = PlacedSector> {
         // Two steps in the grid of the clusters are at least three times as long as their radius. The first sector isn't in the
@@ -236,8 +249,13 @@ impl Clusters {
             (to_closest_other - position.distance_to(center) - MIN_SPACE) / 2
         };
 
-        let min_size = self.settings.min_size;
-        let amount = rng.random_range(min_size..=self.settings.max_size()) as usize;
+        let max_size = self.settings.max_size() as usize;
+        let mut min_size = self.settings.min_size as usize;
+        if coordinate == FIRST_CLUSTER {
+            // There should be everything players need, without having to go anywhere else
+            min_size = min_size.max(SECTORS_TO_START_WITH).min(max_size);
+        }
+        let amount = rng.random_range(min_size..=max_size);
         let mut grow = |largest: SectorSize| {
             let mut size = random_size(&mut rng).min(largest);
             if coordinate == FIRST_CLUSTER {
@@ -261,7 +279,7 @@ impl Clusters {
         // Large sectors might take away the space for all the others. If they do, try it again without them
         let mut cluster = grow(SectorSize::LARGEST);
         for largest in [SectorSize::NORMAL, SectorSize::SMALLEST] {
-            if cluster.sectors.len() < min_size as usize {
+            if cluster.sectors.len() < min_size {
                 cluster = grow(largest);
             }
         }

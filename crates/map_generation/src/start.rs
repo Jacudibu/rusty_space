@@ -13,11 +13,15 @@ use rand::rngs::ChaCha8Rng;
 /// Everything the first stations need to keep on running.
 const STARTING_ASTEROIDS: [AsteroidDataId; 2] = [IRON_ASTEROID_ID, CRYSTAL_ASTEROID_ID];
 const STARTING_GAS: ItemId = HYDROGEN_ITEM_ID;
+/// The first one, one with a star, and the ones with asteroids.
+pub(crate) const SECTORS_TO_START_WITH: usize = 2 + STARTING_ASTEROIDS.len();
 
-/// The sectors that already exist in a new universe. The gates that are required to get to all of them are already open,
-/// all the others are closed.
+/// The sectors that already exist in a new universe, together with all gates in between.
 ///
-/// They follow the same rules as the rest of the map, except that they always provide the same resources.
+/// That's the entire first cluster. If clusters are too small to have everything players need, some of the next ones are
+/// open as well.
+///
+/// They follow the same rules as the rest of the map, except that some of them always provide the same resources.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StartingArea {
     /// There's nothing but space for stations in here.
@@ -25,7 +29,8 @@ pub struct StartingArea {
     /// Has a gas giant, and one of the gates in the first sector leads there.
     pub star_system: Hex,
     asteroid_fields: [Hex; STARTING_ASTEROIDS.len()],
-    open_gates: Vec<(Hex, Hex)>,
+    /// All of them, including those without anything special.
+    sectors: Vec<Hex>,
 }
 
 /// Everything that's required to start a new universe, except for whatever has been built by somebody.
@@ -37,29 +42,28 @@ pub struct StartingMap {
 
 impl StartingArea {
     pub(crate) fn new(clusters: &Clusters, rng: &mut ChaCha8Rng) -> Self {
-        let mut sectors = vec![Hex::ZERO];
-        let mut open_gates = Vec::new();
+        let mut special_sectors = vec![Hex::ZERO];
+        let mut sectors = clusters.sectors_around(Hex::ZERO);
         let mut add_sector = || {
-            let way = choose_new_way(clusters, &sectors, rng);
-            let way = way.expect("The map has no end");
-            open_gates.push(way);
-            sectors.push(way.1);
-            way.1
+            let sector = choose_next_sector(clusters, &special_sectors, &sectors, rng);
+            let sector = sector.expect("The map has no end");
+            if !sectors.contains(&sector) {
+                sectors.extend(clusters.sectors_around(sector));
+            }
+            special_sectors.push(sector);
+            sector
         };
 
         Self {
             home: Hex::ZERO,
             star_system: add_sector(),
             asteroid_fields: STARTING_ASTEROIDS.map(|_| add_sector()),
-            open_gates,
+            sectors,
         }
     }
 
-    /// All of them, starting with [Self::home].
-    pub fn sectors(&self) -> Vec<Hex> {
-        let mut result = vec![self.home, self.star_system];
-        result.extend(self.asteroid_fields);
-        result
+    pub fn sectors(&self) -> &[Hex] {
+        &self.sectors
     }
 
     /// Returns None for all other sectors.
@@ -74,26 +78,22 @@ impl StartingArea {
             None
         }
     }
-
-    /// Whether there's an open gate between them, no matter in which direction.
-    pub fn is_connected(&self, from: Hex, to: Hex) -> bool {
-        self.open_gates.contains(&(from, to)) || self.open_gates.contains(&(to, from))
-    }
 }
 
-/// Chooses one of the gates that lead from these sectors to another one that isn't a part of them yet.
-fn choose_new_way(
+/// Follows one of the gates that lead from the special sectors to any other one. Only leaves the ones that are already open
+/// if there's nothing left in there.
+fn choose_next_sector(
     clusters: &Clusters,
-    sectors: &[Hex],
+    special_sectors: &[Hex],
+    open_sectors: &[Hex],
     rng: &mut ChaCha8Rng,
-) -> Option<(Hex, Hex)> {
-    let mut ways = Vec::new();
-    for from in sectors {
-        let new_sectors = clusters.required_connections(*from).into_iter();
-        let new_sectors = new_sectors.filter(|x| !sectors.contains(x));
-        ways.extend(new_sectors.map(|to| (*from, to)));
-    }
-    ways.choose(rng).copied()
+) -> Option<Hex> {
+    let next_sectors = special_sectors.iter();
+    let next_sectors = next_sectors.flat_map(|x| clusters.required_connections(*x));
+    let next_sectors = next_sectors.filter(|x| !special_sectors.contains(x));
+    let (open, closed): (Vec<_>, Vec<_>) = next_sectors.partition(|x| open_sectors.contains(x));
+    let next_sectors = if open.is_empty() { closed } else { open };
+    next_sectors.choose(rng).copied()
 }
 
 impl MapGenerator<'_> {
@@ -130,7 +130,7 @@ impl MapGenerator<'_> {
         ids: &mut NextPersistentIds,
     ) -> StartingMap {
         let area = self.starting_area();
-        let sectors = area.sectors();
+        let sectors = &area.sectors;
         let mut result = StartingMap {
             sectors: Vec::new(),
             gate_pairs: Vec::new(),
@@ -153,14 +153,10 @@ impl MapGenerator<'_> {
                         leads_to_position: self.position_of(neighbor),
                     });
                 } else if !sectors[..i].contains(&neighbor) {
-                    let [from, to] = [gate, self.gate(neighbor, *sector)].map(|x| {
-                        if area.is_connected(*sector, neighbor) {
-                            x.open(ids)
-                        } else {
-                            x.closed(ids, self.settings)
-                        }
+                    result.gate_pairs.push(GatePairSaveData {
+                        from: gate.open(ids),
+                        to: self.gate(neighbor, *sector).open(ids),
                     });
-                    result.gate_pairs.push(GatePairSaveData { from, to });
                 }
             }
         }

@@ -52,6 +52,19 @@ impl MapGenerator<'_> {
         self.clusters.sector(coordinate).is_some()
     }
 
+    /// All sectors in the same cluster, including this one. The gates between them are never closed, so they always have to be
+    /// created together.
+    ///
+    /// Always returns something, just like [Self::size_of].
+    pub fn cluster_of(&self, sector: Hex) -> Vec<Hex> {
+        let sectors = self.clusters.sectors_around(sector);
+        if sectors.is_empty() {
+            vec![sector]
+        } else {
+            sectors
+        }
+    }
+
     /// Everything that's at most that far away from the center of the map in global space. Doesn't miss anything, but there
     /// might be some more sectors around it.
     pub fn sectors_within(&self, radius: f32) -> impl Iterator<Item = Hex> {

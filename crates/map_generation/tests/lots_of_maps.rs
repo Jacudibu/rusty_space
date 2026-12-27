@@ -123,9 +123,13 @@ fn resources_in(sector: &SectorSaveData) -> BTreeSet<ItemId> {
         .collect()
 }
 
-#[test]
-fn every_start_has_all_we_need() {
-    for_every_map(|map, seed| {
+#[rstest]
+#[case::single_sectors(1)]
+#[case::small(2)]
+#[case::normal(4)]
+#[case::large(10)]
+fn every_start_has_all_we_need(#[case] size: u32) {
+    for_every_map_with(&with_clusters(size), |map, seed| {
         let start = create_start(map);
 
         let resources: BTreeSet<_> = start.sectors.iter().flat_map(resources_in).collect();
@@ -143,20 +147,45 @@ fn every_start_has_all_we_need() {
     });
 }
 
-#[test]
-fn ships_can_reach_the_entire_start_but_nothing_else() {
-    for_every_map(|map, seed| {
+/// Small clusters don't have enough space for everything players need.
+#[rstest]
+#[case::single_sectors(1, 4)]
+#[case::small(2, 2)]
+#[case::normal(4, 1)]
+#[case::large(10, 1)]
+fn the_start_is_a_single_cluster(#[case] size: u32, #[case] max_clusters: usize) {
+    let mut amounts = HashSet::new();
+    for_every_map_with(&with_clusters(size), |map, seed| {
+        let start = create_start(map);
+        let sectors: BTreeSet<_> = (start.sectors.iter())
+            .map(|x| x.coordinate.to_array())
+            .collect();
+        assert_eq!(start.sectors.len(), sectors.len(), "{seed}");
+        let clusters: BTreeSet<_> = (start.sectors.iter())
+            .map(|x| map.cluster_of(x.coordinate))
+            .map(|x| x.into_iter().map(|x| x.to_array()).collect::<Vec<_>>())
+            .collect();
+        assert!(clusters.iter().flatten().all(|x| sectors.contains(x)));
+        amounts.insert(clusters.len());
+    });
+    assert_eq!(Some(&max_clusters), amounts.iter().max());
+}
+
+#[rstest]
+#[case::single_sectors(1)]
+#[case::normal(4)]
+#[case::large(10)]
+fn ships_can_reach_the_entire_start_but_nothing_else(#[case] size: u32) {
+    for_every_map_with(&with_clusters(size), |map, seed| {
         let start = create_start(map);
         let sectors: HashSet<_> = start.sectors.iter().map(|x| x.coordinate).collect();
 
         let mut reachable = HashSet::from([map.starting_area().home]);
         for _ in 0..sectors.len() {
             for pair in &start.gate_pairs {
-                assert_eq!(pair.from.closed, pair.to.closed);
+                assert!(pair.from.closed.is_none() && pair.to.closed.is_none());
                 let pair_of_sectors = [&pair.from, &pair.to].map(|x| x.position.sector);
-                if pair.from.closed.is_none()
-                    && pair_of_sectors.iter().any(|x| reachable.contains(x))
-                {
+                if pair_of_sectors.iter().any(|x| reachable.contains(x)) {
                     reachable.extend(pair_of_sectors);
                 }
             }
@@ -281,6 +310,32 @@ fn both_sides_agree_on_gates(#[case] size: u32) {
                     gates_of(other_side, map).contains(&sector),
                     "{seed} {sector:?}"
                 );
+            }
+        }
+    });
+}
+
+/// Gates within a cluster are always open, so nobody should have to leave it to get to all of its sectors.
+#[rstest]
+#[case::as_few_gates_as_possible(0)]
+#[case::normal(10)]
+fn clusters_are_connected_on_their_own(#[case] gate_frequency: u32) {
+    for_every_map_with(&with_gate_frequency(gate_frequency), |map, seed| {
+        for sector in sectors_around(map, Hex::ZERO, 8) {
+            let cluster = map.cluster_of(sector);
+            assert!(cluster.contains(&sector));
+            let mut reachable = HashSet::from([sector]);
+            for _ in &cluster {
+                for from in &cluster {
+                    if reachable.contains(from) {
+                        let gates = gates_of(*from, map).into_iter();
+                        reachable.extend(gates.filter(|x| cluster.contains(x)));
+                    }
+                }
+            }
+            assert_eq!(cluster.len(), reachable.len(), "{seed} {sector:?}");
+            for other in &cluster {
+                assert_eq!(cluster, map.cluster_of(*other));
             }
         }
     });
@@ -511,7 +566,7 @@ fn weird_clusters_are_limited(#[case] size: u32, #[case] min_size: u32) {
     };
     for_every_map_with(&settings, |map, _| {
         assert!(map.has_sector(Hex::ZERO));
-        assert_eq!(4, create_start(map).sectors.len());
+        assert!(create_start(map).sectors.len() >= 4);
     });
 }
 
@@ -776,8 +831,8 @@ fn seeds_always_lead_to_the_same_map() {
         "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
         "-2:075 ...... ...... ...... o1:139 ...... ...... ...... ...... ...... ......",
         "o2:100 ...... ...... ...... ...... o2:100 ...... ...... ...... ...... ......",
-        "...... ...... ...... ...... *1:090 -4:100 ...... ...... ...... o1:081 o2:100",
-        "...... *3:100 ...... ...... ...... o2:100 ...... ...... ...... ...... *3:100",
+        "...... ...... ...... ...... *2:090 -4:100 ...... ...... ...... o1:081 o2:100",
+        "...... *3:100 ...... ...... *1:075 o2:100 ...... ...... ...... ...... *3:100",
         "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
         "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
         "...... ...... ...... ...... ...... ...... ...... ...... o2:146 ...... ......",
@@ -787,7 +842,14 @@ fn seeds_always_lead_to_the_same_map() {
 
     let start = map.starting_area().sectors();
     let positions: Vec<_> = start.iter().map(|x| map.position_of(*x)).collect();
-    let expected = [(0, 0), (-81, -109), (-239, 120), (-80, 200)];
+    let expected = [
+        (0, 0),
+        (-239, 120),
+        (-81, -109),
+        (109, -200),
+        (-80, 200),
+        (8, -274),
+    ];
     assert_eq!(
         expected.map(|(x, y)| MapPosition::new(x, y)).as_slice(),
         positions
