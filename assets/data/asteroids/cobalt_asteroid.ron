@@ -1,0 +1,7 @@
+(
+    name: "Cobalt Asteroid",
+    material: "cobalt_ore_item",
+    amount: (start: 200, end: 500),
+    frequency: 50,
+    sprite: "sprites/asteroids/cobalt_asteroid.svg",
+)

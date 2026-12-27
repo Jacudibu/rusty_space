@@ -32,6 +32,7 @@ use std::fmt::Debug;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
+const COBALT_ORE_ITEM_ID: ItemId = ItemId::from_name("cobalt_ore_item");
 const NEW_ASTEROID: AsteroidDataId = AsteroidDataId::from_name("new_asteroid");
 const NEW_ORE: ItemId = ItemId::from_name("new_ore_item");
 const NEW_GAS: ItemId = ItemId::from_name("new_gas_item");
@@ -134,14 +135,14 @@ fn every_start_has_all_we_need(#[case] size: u32) {
         let start = create_start(map);
 
         let resources: BTreeSet<_> = start.sectors.iter().flat_map(resources_in).collect();
-        let expected = [
+        let required = [
             IRON_ORE_ITEM_ID,
             CRYSTAL_ORE_ITEM_ID,
             COPPER_ORE_ITEM_ID,
             HYDROGEN_ITEM_ID,
             METHANE_ITEM_ID,
         ];
-        assert_eq!(BTreeSet::from(expected), resources, "{seed}");
+        assert!(resources.is_superset(&BTreeSet::from(required)), "{seed}");
 
         let area = map.starting_area();
         let sector = |x| start.sectors.iter().find(|y| y.coordinate == x).unwrap();
@@ -152,6 +153,33 @@ fn every_start_has_all_we_need(#[case] size: u32) {
         // There has to be enough space for the first stations
         assert!(sector(area.home).size >= SectorSize::NORMAL);
     });
+}
+
+/// T2 modules need cobalt, and the first cluster doesn't have to contain any. How many gates players need to open one after
+/// another depends on their luck, but nobody should have to search for it forever.
+#[test]
+fn there_is_always_some_cobalt_within_reach() {
+    let mut gates_to_open = Vec::new();
+    for_every_map(|map, seed| {
+        let mut known: HashSet<_> = map.starting_area().sectors().iter().copied().collect();
+        let mut newest: Vec<_> = known.iter().copied().collect();
+        let mut opened = 0;
+        while !newest.iter().any(|x| has_cobalt(map, *x)) {
+            opened += 1;
+            assert!(opened <= 3, "{seed}");
+            let next = newest.iter().flat_map(|x| gates_of(*x, map));
+            let next: Vec<_> = next.flat_map(|x| map.cluster_of(x)).collect();
+            newest = next.into_iter().filter(|x| known.insert(*x)).collect();
+        }
+        gates_to_open.push(opened);
+    });
+    let average = gates_to_open.iter().sum::<u32>() as f32 / gates_to_open.len() as f32;
+    assert!((1.0..2.0).contains(&average), "{average}");
+}
+
+fn has_cobalt(map: &MapGenerator, sector: Hex) -> bool {
+    let resources = resources_in(&create_sector(map, sector));
+    resources.contains(&COBALT_ORE_ITEM_ID)
 }
 
 /// Small clusters don't have enough space for everything players need.
@@ -722,11 +750,11 @@ fn players_decide_how_common_an_ore_is() {
             fields.partition(|x| x.asteroids.last().unwrap().0 == IRON_ASTEROID_ID);
         iron.len() as f32 / other.len() as f32
     };
-    // Compared to crystals and copper, which are just as common as usual
+    // Compared to crystals and copper, which are just as common as usual, and to cobalt with half of that
     assert_eq!(0.0, fields_with(0));
-    assert!((0.1..0.15).contains(&fields_with(25)));
-    assert!((0.45..0.55).contains(&fields_with(100)));
-    assert!((1.8..2.2).contains(&fields_with(400)));
+    assert!((0.08..0.12).contains(&fields_with(25)));
+    assert!((0.36..0.44).contains(&fields_with(100)));
+    assert!((1.45..1.75).contains(&fields_with(400)));
 }
 
 /// All other ores stay the same, and so does everything else about the map.
@@ -823,8 +851,10 @@ fn there_is_a_bit_of_everything() {
     assert!((0.40..0.50).contains(&share(kinds[&SectorKind::AsteroidField])));
     assert!((0.35..0.45).contains(&share(kinds[&SectorKind::StarSystem])));
     for ore in [IRON_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, COPPER_ORE_ITEM_ID] {
-        assert!((0.15..0.3).contains(&share(resources[&ore])));
+        assert!((0.12..0.25).contains(&share(resources[&ore])));
     }
+    // It's supposed to be uncommon
+    assert!((0.05..0.12).contains(&share(resources[&COBALT_ORE_ITEM_ID])));
     for gas in [HYDROGEN_ITEM_ID, METHANE_ITEM_ID] {
         assert!((0.1..0.4).contains(&share(resources[&gas])));
     }
@@ -838,6 +868,7 @@ fn new_resources_can_be_found() {
         name: "New Asteroid".to_string(),
         material: NEW_ORE,
         amount: 0..1,
+        frequency: 100,
         sprite: PathBuf::new(),
     };
     world.insert_resource(AsteroidManifest::from_iter([(NEW_ASTEROID, new_asteroid)]));

@@ -1,0 +1,9 @@
+(
+    name: "5 GRA + 3 EC -> 8 GPH",
+    duration: 7500,
+    input: [
+        (item: "graphite_item", amount: 5),
+        (item: "energy_cell_item", amount: 3),
+    ],
+    output: [(item: "graphene_item", amount: 8)],
+)

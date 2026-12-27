@@ -1,12 +1,12 @@
 # Items and Progression
 Everything players build consists of goods, and the best ones need the longest production chains. The basis for those are the chains of [X4](market_analysis/x4.md), but slightly more complex, and a bit less fantastic. [Prosperous Universe](market_analysis/prosperous_universe.md) helped with the latter, but its many consumables would be too much for us.
 
-✅ **Implemented:** T0 and T1 station modules, all goods with this mark in the tables below, and T1 ships. The other goods only have their [data files](../../assets/data/items) and icons so far. There's no way to get them before something needs them.
+✅ **Implemented:** T0, T1 and T2 station modules, all goods with this mark in the tables below, and T1 ships. The other goods only have their [data files](../../assets/data/items) and icons so far. There's no way to get them before something needs them.
 
 ## Tiers of Station Modules
-✅ **Implemented:** T0 and T1
+✅ **Implemented:** T0, T1 and T2
 
-🛠️ **Planned:** T2 and T3
+🛠️ **Planned:** T3
 
 Every tier needs more kinds of raw resources than the one before, so there's always a reason to expand:
 
@@ -26,12 +26,12 @@ Modules of one tier are able to make everything that's needed to build the next 
 
 Better modules get more out of the same ingredients, and they are faster:
 
-| | T0 | T1 |
+| Compared to T0 | T1 | T2 |
 |---|---|---|
-| **Production** | | Twice as fast, and 50 % more out of the same ingredients. Needs energy cells |
-| **Storage** | | Twice as much space |
-| **Docking Bays** | | Twice as many ships at once |
-| **Shipyards** | | Twice as fast. Ships still need the same materials |
+| **Production** | Twice as fast, and 50 % more out of the same ingredients. Needs energy cells | Four times as fast, and twice as much out of the same ingredients. Needs energy cells |
+| **Storage** | Twice as much space | Four times as much space |
+| **Docking Bays** | Twice as many ships at once | Four times as many ships at once |
+| **Shipyards** | Twice as fast. Ships still need the same materials | Four times as fast. Ships still need the same materials |
 
 A station can have modules of several tiers. If there aren't enough ingredients for all of them, the most advanced ones go first. New ships are always built in the fastest module that's idle right now. All modules need the same amount of energy from their [generator](sector_claiming.md#generators), no matter which tier they are.
 
@@ -52,7 +52,7 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 | Crystal Ore ✅ | Asteroids, Planets | Silica, T0 modules |
 | Copper Ore ✅ | Asteroids, Planets | Copper Wire |
 | Ice | Asteroids, Planets | Water |
-| Cobalt Ore | Asteroids (uncommon) | Superalloys, Batteries |
+| Cobalt Ore ✅ | Asteroids (uncommon) | Superalloys, Batteries |
 | Rare Earths | Asteroids (rare) | Superconductors |
 | Lithium | Planets | Batteries, Fusion Cores |
 | Hydrogen ✅ | Gas Giants | Polymers, Wafers, Fusion Cores |
@@ -90,11 +90,11 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 | Good | Made of | Used for |
 |---|---|---|
 | Coolant | Helium, Energy Cells | Superconductors, Shield Emitters, Generator upgrades |
-| Graphene | Graphite, Energy Cells | Composites, Carbon Nanotubes |
-| Superalloys | Refined Metals, Cobalt Ore, Energy Cells | Engine Parts, T2 modules |
-| Circuits | Wafers, Copper Wire, Energy Cells | Control Units, Advanced Circuits, Shield Emitters, Weapon Parts, Gadgets, T2 ships |
-| Composites | Graphene, Polymers, Energy Cells | T2 modules, T2 ships |
-| Control Units | Circuits, Machine Parts, Energy Cells | T2 modules |
+| Graphene ✅ | Graphite, Energy Cells | Composites, Carbon Nanotubes |
+| Superalloys ✅ | Refined Metals, Cobalt Ore, Energy Cells | Engine Parts, T2 modules |
+| Circuits ✅ | Wafers, Copper Wire, Energy Cells | Control Units, Advanced Circuits, Shield Emitters, Weapon Parts, Gadgets, T2 ships |
+| Composites ✅ | Graphene, Polymers, Energy Cells | T2 modules, T2 ships |
+| Control Units ✅ | Circuits, Machine Parts, Energy Cells | T2 modules |
 | Engine Parts | Machine Parts, Superalloys, Energy Cells | T2 ships, T3 ships |
 | Shield Emitters | Circuits, Coolant, Energy Cells | T2 ships, T3 ships |
 | Weapon Parts | Steel Beams, Circuits, Energy Cells | T2 ships, T3 ships |

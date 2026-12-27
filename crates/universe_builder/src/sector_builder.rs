@@ -240,6 +240,7 @@ mod test {
             name: "Iron Asteroid".to_string(),
             material: IRON_ORE_ITEM_ID,
             amount: 0..1,
+            frequency: 100,
             sprite: PathBuf::new(),
         };
         let manifest = AsteroidManifest::from_iter([(IRON_ASTEROID_ID, asteroid)]);

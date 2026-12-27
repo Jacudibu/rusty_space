@@ -95,6 +95,7 @@ fn create_universe(tier: Tier, next_module: ProductionModuleId) -> App {
 
 #[rstest]
 #[case::t0(Tier::T0, "refined_metals_production_module_t1")]
+#[case::t1(Tier::T1, "refined_metals_production_module_t2")]
 fn every_tier_builds_the_next_one(#[case] tier: Tier, #[case] next_module: &'static str) {
     let next_module = ProductionModuleId::from_name(next_module);
     let mut app = create_universe(tier, next_module);

@@ -62,6 +62,7 @@ fn recipes_of<'a>(
 #[rstest]
 #[case::t0(Tier::T0, None)]
 #[case::t1(Tier::T1, Some(Tier::T0))]
+#[case::t2(Tier::T2, Some(Tier::T1))]
 fn modules_are_made_of_goods_from_the_previous_tier(
     #[case] tier: Tier,
     #[case] previous: Option<Tier>,

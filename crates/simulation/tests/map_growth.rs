@@ -21,7 +21,7 @@ use common::types::persistent_entity_id::{
 use common::types::ship_tasks::{ExchangeWares, MoveToSector};
 use economy::{BuyOrders, ExchangeWareData, Inventory, TradeOrder};
 use game_data::{
-    COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID,
+    COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID, ItemId,
     REFINED_METALS_ITEM_ID as METALS,
 };
 use helpers::*;
@@ -280,6 +280,7 @@ fn new_sectors_follow_the_settings() {
     let frequencies = [
         (IRON_ORE_ITEM_ID, 0),
         (COPPER_ORE_ITEM_ID, 0),
+        (ItemId::from_name("cobalt_ore_item"), 0),
         (CRYSTAL_ORE_ITEM_ID, 100),
     ];
     for (ore, frequency) in frequencies {

@@ -1,0 +1,10 @@
+(
+    name: "5 CIRC + 5 PART + 3 EC -> 6 CTRL",
+    duration: 15000,
+    input: [
+        (item: "circuit_item", amount: 5),
+        (item: "machine_part_item", amount: 5),
+        (item: "energy_cell_item", amount: 3),
+    ],
+    output: [(item: "control_unit_item", amount: 6)],
+)

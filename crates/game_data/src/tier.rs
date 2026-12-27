@@ -8,15 +8,17 @@ use std::fmt::{Display, Formatter};
 pub enum Tier {
     T0,
     T1,
+    T2,
 }
 
 impl Tier {
-    pub const ALL: [Self; 2] = [Self::T0, Self::T1];
+    pub const ALL: [Self; 3] = [Self::T0, Self::T1, Self::T2];
 
     pub fn name(&self) -> &'static str {
         match self {
             Self::T0 => "Makeshift",
             Self::T1 => "Standard",
+            Self::T2 => "Advanced",
         }
     }
 }
@@ -27,6 +29,7 @@ impl Display for Tier {
         match self {
             Self::T0 => write!(f, "T0"),
             Self::T1 => write!(f, "T1"),
+            Self::T2 => write!(f, "T2"),
         }
     }
 }

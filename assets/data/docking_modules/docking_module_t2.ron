@@ -1,0 +1,14 @@
+(
+    name: "Docking Bay",
+    tier: T2,
+    ship_capacity: 40,
+    simultaneous_interactions: 8,
+    construction: (
+        required_build_power: 1000,
+        required_materials: [
+            (item: "superalloy_item", amount: 40),
+            (item: "composite_item", amount: 10),
+            (item: "control_unit_item", amount: 20),
+        ],
+    ),
+)

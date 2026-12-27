@@ -49,7 +49,7 @@ pub(crate) fn choose_from_ranges<const N: usize>(
 pub(crate) fn choose_resources<T: Copy>(
     rng: &mut ChaCha8Rng,
     mut all: Vec<T>,
-    weight: impl Fn(&T) -> u32,
+    weight: impl Fn(&T) -> u64,
 ) -> Vec<T> {
     let amount = if rng.random_bool(SECOND_RESOURCE_CHANCE) {
         2
@@ -58,7 +58,7 @@ pub(crate) fn choose_resources<T: Copy>(
     };
     let mut result = Vec::with_capacity(amount);
     for _ in 0..amount {
-        let weights: Vec<_> = all.iter().map(|x| u64::from(weight(x))).collect();
+        let weights: Vec<_> = all.iter().map(&weight).collect();
         if let Some(index) = choose_index(rng, &weights) {
             result.push(all.remove(index));
         }
