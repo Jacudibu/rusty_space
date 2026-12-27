@@ -6,6 +6,7 @@ use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_size::SectorSize;
+use common::types::spectral_class::SpectralClass;
 use game_data::ItemId;
 use persistence::data::CelestialKindSaveData;
 use rand::RngExt;
@@ -113,6 +114,10 @@ impl StarSystem {
             generator,
             free_position,
         }
+    }
+
+    pub fn class_of_star(&self) -> SpectralClass {
+        SpectralClass::new(CelestialMass::SolarMass(self.mass))
     }
 
     pub fn gases(&self) -> impl Iterator<Item = ItemId> {

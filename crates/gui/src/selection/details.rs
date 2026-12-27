@@ -1,4 +1,4 @@
-use crate::icons::UiIcons;
+use crate::icons::{Icon, UiIcons};
 use crate::scroll_area::create_scroll_area;
 use crate::selection::{gate, generator, role, shipyard, station, tasks};
 use crate::ship_stats::draw_ship_stats;
@@ -95,6 +95,7 @@ pub struct DetailsContext<'w, 's> {
     pub sectors: Query<'w, 's, &'static Sector>,
     pub map: CurrentMap<'w>,
     names: Query<'w, 's, &'static Name>,
+    selectable_entities: Query<'w, 's, &'static SelectableEntity>,
 }
 
 impl DetailsContext<'_, '_> {
@@ -103,6 +104,16 @@ impl DetailsContext<'_, '_> {
         self.names
             .get(entity.into())
             .map_or("[Destroyed]", |name| name.as_str())
+    }
+
+    pub fn icon_of(&self, task: &TaskKind) -> Icon {
+        if let TaskKind::MineAsteroid { data } = task
+            && let Ok(asteroid) = self.selectable_entities.get(data.target.into())
+        {
+            let ship_templates = self.ship_templates.get();
+            return self.icons.get_selectable(asteroid, ship_templates);
+        }
+        self.icons.get_task_icon(task)
     }
 }
 
@@ -308,17 +319,17 @@ fn draw_celestial(
 fn draw_summary_row(ui: &mut Ui, context: &DetailsContext, item: &SelectableComponentsItem) {
     let icons = &context.icons;
     ui.horizontal(|ui| {
-        ui.image(icons.get_selectable(item.selectable, context.ship_templates.get()));
+        ui.add(icons.get_selectable(item.selectable, context.ship_templates.get()));
         ui.label(format!("{} ({})", item.name, item.entity));
 
         if let Some(task_queue) = item.task_queue
             && let Some(task) = task_queue.active_task()
         {
-            ui.image(icons.get_task_icon(&task.kind));
+            ui.add(context.icon_of(&task.kind));
             if let TaskKind::MoveToEntity { .. } = task.kind
                 && let Some(next_task) = task_queue.queue.front()
             {
-                ui.image(icons.get_task_icon(&next_task.kind));
+                ui.add(context.icon_of(&next_task.kind));
             }
         }
 

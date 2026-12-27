@@ -58,7 +58,7 @@ pub fn draw_templates(
 
 fn draw_design(ui: &mut Ui, context: &DesignContext, design: &ShipDesign) {
     ui.horizontal(|ui| {
-        ui.image(context.icons.ship_hulls[&design.hull]);
+        ui.add(context.icons.ship_hulls[&design.hull]);
         ui.label(&design.name);
     });
     ui.label(&context.game_data.ship_hulls[design.hull].name);

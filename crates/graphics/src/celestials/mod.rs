@@ -7,6 +7,7 @@ mod planets;
 mod stars;
 
 pub use materials::{PlanetMaterial, StarMaterial};
+pub use stars::color_of_star;
 
 use crate::celestials::planets::PlanetProperties;
 use crate::celestials::stars::StarProperties;

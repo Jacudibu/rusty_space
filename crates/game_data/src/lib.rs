@@ -1,6 +1,7 @@
 //! Definitions for everything that never changes whilst playing, all of which are loaded from files on startup.
 
 mod asteroid_data;
+mod color;
 mod create_id_constants;
 mod docking_module_data;
 mod id;

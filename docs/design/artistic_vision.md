@@ -17,6 +17,8 @@ The game itself plays the role of the user interface of a real space colony. Tha
 ### Colors
 Anything player-made will be tinted in the respective faction color.
 
+Every ore has its own color as well. That's what its asteroids and its icon look like everywhere: on the map, in all windows, and in the [preview](map.md#map-settings) of a new one. The stars in there have the color of the real ones too.
+
 💡 **Idea:** There should also be a toggleable "Me/Friends/Enemies" color setting to further simplify that color coding. Colors in general should always be customizable, even those of non-player factions.
 
 ### Custom Ship Icons

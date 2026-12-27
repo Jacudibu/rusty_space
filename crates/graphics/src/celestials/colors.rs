@@ -19,7 +19,7 @@ pub fn transparent(hex: u32, alpha: f32) -> Vec4 {
     LinearRgba::from(srgb(hex)).with_alpha(alpha).to_vec4()
 }
 
-fn srgb(hex: u32) -> Srgba {
+pub fn srgb(hex: u32) -> Srgba {
     let [_, red, green, blue] = hex.to_be_bytes();
     Srgba::rgb_u8(red, green, blue)
 }

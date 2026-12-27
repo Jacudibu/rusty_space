@@ -6,6 +6,7 @@ use common::simulation_time::SimulationTimestamp;
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_size::SectorSize;
+use common::types::spectral_class::SpectralClass;
 use common::types::universe_seed::RandomNumbersFor;
 use game_data::{AsteroidDataId, ItemId};
 use hexx::Hex;
@@ -40,6 +41,8 @@ pub struct SectorSummary {
     pub asteroids: Vec<(AsteroidDataId, u32)>,
     /// What the gas giants are made of. Might contain the same one more than once.
     pub gases: Vec<ItemId>,
+    /// None if there isn't any star.
+    pub star: Option<SpectralClass>,
 }
 
 /// Everything that makes a sector different from all the other ones, except for its gates.
@@ -70,6 +73,7 @@ impl MapGenerator<'_> {
             size: self.size_of(sector),
             asteroids: Vec::new(),
             gases: Vec::new(),
+            star: None,
         };
         match self.plan(sector) {
             SectorPlan::Empty => {}
@@ -80,6 +84,7 @@ impl MapGenerator<'_> {
             SectorPlan::StarSystem(system) => {
                 result.kind = SectorKind::StarSystem;
                 result.gases = system.gases().collect();
+                result.star = Some(system.class_of_star());
             }
         }
         result

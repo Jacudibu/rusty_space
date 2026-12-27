@@ -18,7 +18,7 @@ All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 - `performance`: How many frames are drawn and how many ticks are simulated per second, and how long they take. F1 shows or hides it.
 - `loading_screen`: Fills the entire window until the universe has been loaded. Shows our progress and some lore, new texts can be added at the top of that file. Use `cargo run -- --slow-loading` to have enough time to look at it.
 - `background`: What's behind the main menu and the loading screen. Moves with the mouse.
-- `icons`: Turns the images from `graphics` into something egui understands.
+- `icons`: Turns the images from `graphics` into something egui understands, and gives them the color of whatever they stand for.
 - `input`: Tells everyone else when the mouse is above a window, and ignores shortcuts while the player is typing.
 
 Windows only read the state of the simulation. Buttons send a command through `player_commands`, which checks whether the player is allowed to do that. `PossibleOrders` tells in advance what ships are going to do, so there's no need to repeat any rules in here.

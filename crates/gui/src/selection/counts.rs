@@ -90,23 +90,23 @@ pub fn draw_selection_counts(
         .show(context.ctx_mut()?, |ui| {
             ui.horizontal(|ui| {
                 if counts.stations > 0 {
-                    ui.image(images.station);
+                    ui.add(images.station);
                     ui.label(format!("x {}", counts.stations));
                 }
                 if counts.planets > 0 {
-                    ui.image(images.planet);
+                    ui.add(images.planet);
                     ui.label(format!("x {}", counts.planets));
                 }
                 if counts.stars > 0 {
-                    ui.image(images.star);
+                    ui.add(images.star);
                     ui.label(format!("x {}", counts.stars));
                 }
                 if counts.gates > 0 {
-                    ui.image(images.gate);
+                    ui.add(images.gate);
                     ui.label(format!("x {}", counts.gates));
                 }
                 if counts.generators > 0 {
-                    ui.image(images.generator);
+                    ui.add(images.generator);
                     ui.label(format!("x {}", counts.generators));
                 }
                 for (id, count) in &counts.ships {
@@ -114,7 +114,7 @@ pub fn draw_selection_counts(
                         continue;
                     }
 
-                    ui.image(images.ship_hulls[id]);
+                    ui.add(images.ship_hulls[id]);
                     ui.label(format!("x {}", count));
                 }
                 for (id, count) in &counts.asteroids {
@@ -122,7 +122,7 @@ pub fn draw_selection_counts(
                         continue;
                     }
 
-                    ui.image(images.asteroids[id]);
+                    ui.add(images.asteroids[id]);
                     ui.label(format!("x {}", count));
                 }
             });

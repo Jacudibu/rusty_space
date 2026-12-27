@@ -226,7 +226,6 @@ pub struct RandomAsteroids<'a> {
 #[cfg(test)]
 mod test {
     use super::*;
-    use bevy::prelude::Color;
     use common::types::celestial_mass::{CelestialMass, SolarMass};
     use game_data::{AsteroidData, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID};
     use persistence::data::CelestialKindSaveData;
@@ -242,7 +241,6 @@ mod test {
             material: IRON_ORE_ITEM_ID,
             amount: 0..1,
             sprite: PathBuf::new(),
-            sprite_color: Color::WHITE,
         };
         let manifest = AsteroidManifest::from_iter([(IRON_ASTEROID_ID, asteroid)]);
         let asteroids = SectorAsteroidBuilder::new().add_random_live_asteroids(

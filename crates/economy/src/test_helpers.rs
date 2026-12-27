@@ -12,6 +12,7 @@ fn create_item(name: &str, size: u32) -> ItemData {
     ItemData {
         name: name.into(),
         icon: Default::default(),
+        color: Default::default(),
         price: PriceRange::new(10, 20),
         size,
         is_gas: false,
