@@ -25,7 +25,10 @@ impl MapSettings {
     }
 }
 
-/// How often every kind of sector shows up, compared to the other ones. They don't have to add up to anything.
+/// How often every kind of sector shows up, in percent.
+///
+/// The menu makes sure that they always add up to 100. It also works if they don't, because all that matters is how they
+/// compare to each other.
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
 pub struct SectorShares {
     pub asteroid_fields: u32,

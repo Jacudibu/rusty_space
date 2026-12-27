@@ -33,7 +33,7 @@ Players decide what their map is going to be like before they start a new game. 
 
 - **Presets** change everything below at once: Standard, Rich or Sparse. Every single setting can still be adjusted after that.
 - **Seed:** A random number, or the one of a friend.
-- **Asteroid fields, star systems and empty sectors:** How common they are, compared to each other.
+- **Asteroid fields, star systems and empty sectors:** How common they are. They always add up to 100 %: raising one of them lowers the other two by the same amount, and the other way around. If one of them is already at 0 %, the last one takes the rest.
 - **Cluster size:** Roughly how many sectors there are in a [cluster](#random-maps) on average. With a size of 4, there's anything between a single sector and 7 of them.
 - **Minimum cluster size:** None of the clusters have fewer sectors than that. The average stays the same, so the largest clusters also get smaller. With a size of 4 and a minimum of 3, all of them have between 3 and 5 sectors.
 - **Gate frequency:** The odds for a gate between two neighbors that would also be connected without it. That counts for sectors within the same cluster, and for clusters that are next to each other. A lower frequency means more linear connections and dead ends. With 0 %, there's only a single way to everywhere. A higher frequency means more possible paths from one sector to another, which also makes it harder to defend something.

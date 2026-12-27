@@ -35,6 +35,16 @@ pub struct NewGameDraft {
     /// Whatever the player has typed in so far.
     seed: String,
     is_preview_visible: bool,
+    last_changed_share: Option<ChangedShare>,
+}
+
+/// All kinds of sectors, in the same order as their sliders. Together, they are always 100 %.
+type Shares = [u32; 3];
+
+/// The kind of sector that has been changed last, and all of them as they've been before that.
+struct ChangedShare {
+    kind: usize,
+    before: Shares,
 }
 
 impl FromWorld for NewGameDraft {
@@ -45,6 +55,7 @@ impl FromWorld for NewGameDraft {
             settings,
             seed: String::new(),
             is_preview_visible: false,
+            last_changed_share: None,
         }
     }
 }
@@ -168,11 +179,12 @@ impl NewGameMenu<'_> {
     }
 
     fn draw_map_settings(&mut self, ui: &mut Ui) {
-        let NewGameSettings { seed, map, .. } = &mut self.draft.settings;
+        let draft = &mut *self.draft;
+        let NewGameSettings { seed, map, .. } = &mut draft.settings;
         ui.strong("Map");
         Grid::new("Map Settings").num_columns(3).show(ui, |ui| {
             let average_gates = self.preview.average_gates(*seed, map);
-            draw_sector_shares(ui, &mut map.sectors);
+            draw_sector_shares(ui, &mut map.sectors, &mut draft.last_changed_share);
             draw_clusters(ui, &mut map.clusters);
 
             draw_label(
@@ -295,35 +307,62 @@ fn sorted_ores(map: &MapSettings, items: &ItemManifest) -> Vec<ItemId> {
     result
 }
 
-/// They are compared to each other, so the sliders alone don't tell how many there are going to be.
-fn draw_sector_shares(ui: &mut Ui, shares: &mut SectorShares) {
-    let total = shares.asteroid_fields + shares.star_systems + shares.empty;
-    for (name, description, share) in [
+/// Changing one of them also changes the other two.
+fn draw_sector_shares(
+    ui: &mut Ui,
+    sectors: &mut SectorShares,
+    last_change: &mut Option<ChangedShare>,
+) {
+    let mut shares = [sectors.asteroid_fields, sectors.star_systems, sectors.empty];
+    for (kind, (name, description)) in [
         (
             "Asteroid fields",
             "That's where all kinds of ore come from.",
-            &mut shares.asteroid_fields,
         ),
         (
             "Star systems",
             "Solar panels only work next to a star, and gas giants are the only source of hydrogen.",
-            &mut shares.star_systems,
         ),
         (
             "Empty sectors",
             "Nothing but space. There's a lot of room for stations.",
-            &mut shares.empty,
         ),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
         draw_label(ui, name, description);
-        ui.add(Slider::new(share, 0..=100).show_value(false));
-        let percentage = (*share * 100).checked_div(total);
-        match percentage {
-            Some(percentage) => ui.weak(format!("{percentage} % of all sectors")),
-            None => ui.weak("Everything is empty without any of them"),
-        };
+        let mut share = shares[kind];
+        ui.add(Slider::new(&mut share, 0..=100).suffix(" %"));
+        ui.weak("of all sectors");
         ui.end_row();
+
+        if share != shares[kind] {
+            // The others should return to where they were if somebody moves the same slider too far and then back again
+            let same_slider = last_change.take().filter(|x| {
+                x.kind == kind && change_share(x.before, kind, shares[kind]) == shares
+            });
+            let before = same_slider.map_or(shares, |x| x.before);
+            shares = change_share(before, kind, share);
+            *last_change = Some(ChangedShare { kind, before });
+        }
     }
+    [sectors.asteroid_fields, sectors.star_systems, sectors.empty] = shares;
+}
+
+/// The other two change by the same amount in the other direction, so that they still add up to 100 %. If one of them can't
+/// go any lower, the last one takes the rest.
+fn change_share(before: Shares, kind: usize, share: u32) -> Shares {
+    let [first, second] = [1, 2].map(|x| (kind + x) % 3);
+    let remaining = 100 - share.min(100);
+    let change = i64::from(share) - i64::from(before[kind]);
+    let first_share = i64::from(before[first]) - change / 2;
+
+    let mut result = before;
+    result[kind] = 100 - remaining;
+    result[first] = first_share.clamp(0, remaining.into()) as u32;
+    result[second] = remaining - result[first];
+    result
 }
 
 fn draw_clusters(ui: &mut Ui, clusters: &mut ClusterSettings) {
@@ -364,4 +403,51 @@ fn draw_percentage(ui: &mut Ui, value: &mut Percentage, range: RangeInclusive<u3
     // This way, half as much is as far away from the middle as twice as much
     let slider = Slider::new(&mut value.0, range).logarithmic(true);
     ui.add(slider.suffix(" %"));
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case::nothing_changes([45, 40, 15], 1, 40, [45, 40, 15])]
+    #[case::raise([45, 40, 15], 1, 60, [35, 60, 5])]
+    #[case::lower([45, 40, 15], 0, 25, [25, 50, 25])]
+    #[case::one_reaches_zero([45, 40, 15], 1, 80, [20, 80, 0])]
+    #[case::other_one_reaches_zero([15, 40, 45], 1, 80, [0, 80, 20])]
+    #[case::one_already_is_at_zero([60, 40, 0], 1, 50, [50, 50, 0])]
+    #[case::everything([45, 40, 15], 2, 100, [0, 0, 100])]
+    #[case::back_from_everything([0, 0, 100], 2, 40, [30, 30, 40])]
+    #[case::nothing([45, 40, 15], 2, 0, [52, 48, 0])]
+    #[case::does_not_add_up([1, 2, 3], 0, 10, [10, 0, 90])]
+    fn other_kinds_of_sectors_make_space(
+        #[case] before: Shares,
+        #[case] kind: usize,
+        #[case] share: u32,
+        #[case] expected: Shares,
+    ) {
+        assert_eq!(expected, change_share(before, kind, share));
+    }
+
+    #[test]
+    fn kinds_of_sectors_always_add_up() {
+        for before in [[45, 40, 15], [100, 0, 0], [33, 33, 34], [0, 99, 1]] {
+            for kind in 0..3 {
+                for share in 0..=100 {
+                    let after = change_share(before, kind, share);
+                    assert_eq!(share, after[kind]);
+                    assert_eq!(100, after.iter().sum::<u32>());
+
+                    // It's not always possible to split the change into two equal parts
+                    let changes = [1, 2].map(|i| {
+                        let other = (kind + i) % 3;
+                        after[other] as i32 - before[other] as i32
+                    });
+                    let is_at_the_end = [1, 2].iter().any(|i| after[(kind + i) % 3] == 0);
+                    assert!(is_at_the_end || changes[0].abs_diff(changes[1]) <= 1);
+                }
+            }
+        }
+    }
 }
