@@ -57,7 +57,11 @@ impl AllEntityIdMaps<'_> {
                         .copied()
                         .map(PersistentEntityId::Generator)
                 };
-                ship.or_else(station).or_else(site).or_else(generator)
+                let gate = || self.gates.get_id(&entity.into()).map(Into::into);
+                ship.or_else(station)
+                    .or_else(site)
+                    .or_else(generator)
+                    .or_else(gate)
             }
         }
     }

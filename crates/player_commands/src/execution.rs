@@ -11,13 +11,15 @@ use bevy::prelude::{
 };
 use common::commands::{
     BuildOrderChange, ChangeBuildOrderCommand, ChangeShipOrdersCommand, DestroyShipCommand,
-    InsertTaskIntoQueueCommand, ShipOrderChange, SupplyGeneratorCommand,
+    InsertTaskIntoQueueCommand, OpenGateCommand, ShipOrderChange, SupplyGateCommand,
+    SupplyGeneratorCommand,
 };
 use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::{
-    ConstructionSite, InSector, Owner, SectorWithCelestials, SelectableEntity, Station,
+    ClosedGate, ConstructionSite, InSector, Owner, SectorWithCelestials, SelectableEntity, Station,
 };
+use common::sector_ownership::SectorOwnership;
 use common::session_data::ship_configs::{ShipDesignError, ShipTemplateChange, ShipTemplateError};
 use common::session_data::{
     ShipConfigurationAddedEvent, ShipConfigurationManifest, ShipTemplateId,
@@ -28,14 +30,16 @@ use common::stock_planner::StockPlanner;
 use common::types::entity_id_map::{
     AllEntityIdMaps, ConstructionSiteIdMap, SectorIdMap, StationIdMap,
 };
-use common::types::entity_wrappers::{GeneratorEntity, ShipEntity, StationEntity, TypedEntity};
+use common::types::entity_wrappers::{
+    GateEntity, GeneratorEntity, ShipEntity, StationEntity, TypedEntity,
+};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
-    NextPersistentIds, PersistentEntityId, PersistentFactionId, PersistentShipId,
+    NextPersistentIds, PersistentEntityId, PersistentFactionId, PersistentGateId, PersistentShipId,
     PersistentStationId,
 };
 use common::types::ship_role::DefaultShipRole;
-use economy::TradeIntent;
+use economy::{Inventory, TradeIntent};
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
 use game_data::{
     ConstructableModuleId, ConstructableModules, ItemId, ShipHullManifest, ShipWeaponManifest,
@@ -65,6 +69,9 @@ pub(crate) enum PlayerCommandError {
     InvalidPosition(ConstructionSitePositionError),
     NoStar,
     GeneratorsKeepTheirEnergyCells,
+    GateIsAlreadyOpen,
+    GateNeedsMoreGoods,
+    GatesKeepTheirGoods,
 }
 
 impl Display for PlayerCommandError {
@@ -86,6 +93,11 @@ impl Display for PlayerCommandError {
             Self::NoStar => write!(f, "The module only works in sectors with a star"),
             Self::GeneratorsKeepTheirEnergyCells => {
                 write!(f, "Nobody is able to get energy cells out of a generator")
+            }
+            Self::GateIsAlreadyOpen => write!(f, "The gate is already open"),
+            Self::GateNeedsMoreGoods => write!(f, "The gate still needs more goods"),
+            Self::GatesKeepTheirGoods => {
+                write!(f, "Nobody is able to get any goods out of a gate")
             }
         }
     }
@@ -117,6 +129,8 @@ pub(crate) struct Permissions<'w, 's> {
     shipyards: Query<'w, 's, (), With<Shipyard>>,
     stations: Query<'w, 's, &'static InSector<Station>>,
     module_requirements: ModuleRequirements<'w, 's>,
+    closed_gates: Query<'w, 's, (&'static ClosedGate, &'static Inventory)>,
+    ownership: SectorOwnership<'w, 's>,
 }
 
 impl Permissions<'_, '_> {
@@ -167,6 +181,31 @@ impl Permissions<'_, '_> {
         Ok(entity)
     }
 
+    /// Everyone may supply and open gates, unless their sector belongs to someone else.
+    fn closed_gate(
+        &self,
+        faction: PersistentFactionId,
+        id: PersistentGateId,
+    ) -> Result<GateEntity, PlayerCommandError> {
+        let entity = self.ids.gates.get_entity(&id);
+        let entity = *entity.ok_or(PlayerCommandError::TargetDoesNotExist(id.into()))?;
+        if !self.closed_gates.contains(entity.into()) {
+            return Err(PlayerCommandError::GateIsAlreadyOpen);
+        }
+        match self.ownership.may_open(faction, entity) {
+            true => Ok(entity),
+            false => Err(PlayerCommandError::BelongsToSomeoneElse),
+        }
+    }
+
+    fn check_goods(&self, gate: GateEntity) -> Result<(), PlayerCommandError> {
+        let gate = self.closed_gates.get(gate.into());
+        match gate.is_ok_and(|(gate, inventory)| gate.is_ready(inventory)) {
+            true => Ok(()),
+            false => Err(PlayerCommandError::GateNeedsMoreGoods),
+        }
+    }
+
     fn check_requirements(
         &self,
         module: &ConstructableModuleId,
@@ -201,12 +240,17 @@ impl Permissions<'_, '_> {
         intent: TradeIntent,
     ) -> Result<(), PlayerCommandError> {
         let target = Entity::from(target);
-        let Some(sector) = self.ids.generators.get_id(&target.into()) else {
+        let error = if let Some(sector) = self.ids.generators.get_id(&target.into()) {
+            self.generator(faction, *sector)?;
+            PlayerCommandError::GeneratorsKeepTheirEnergyCells
+        } else if let Some(gate) = self.ids.gates.get_id(&target.into()) {
+            self.closed_gate(faction, *gate)?;
+            PlayerCommandError::GatesKeepTheirGoods
+        } else {
             return self.check_owner(faction, target);
         };
-        self.generator(faction, *sector)?;
         match intent {
-            TradeIntent::Buy => Err(PlayerCommandError::GeneratorsKeepTheirEnergyCells),
+            TradeIntent::Buy => Err(error),
             TradeIntent::Sell => Ok(()),
         }
     }
@@ -287,6 +331,8 @@ pub(crate) struct InternalMessageWriters<'w> {
     change_ship_orders: MessageWriter<'w, ChangeShipOrdersCommand>,
     destroy_ship: MessageWriter<'w, DestroyShipCommand>,
     supply_generator: MessageWriter<'w, SupplyGeneratorCommand>,
+    supply_gate: MessageWriter<'w, SupplyGateCommand>,
+    open_gate: MessageWriter<'w, OpenGateCommand>,
 }
 
 /// Translates commands into messages for the simulation, in case the player is allowed to send them.
@@ -386,6 +432,22 @@ pub(crate) fn execute_commands(
                         faction,
                         is_enabled: *is_enabled,
                     });
+                })
+            }
+            PlayerCommand::SupplyGate { gate, is_enabled } => {
+                permissions.closed_gate(faction, *gate).map(|gate| {
+                    writers.supply_gate.write(SupplyGateCommand {
+                        gate,
+                        faction,
+                        is_enabled: *is_enabled,
+                    });
+                })
+            }
+            PlayerCommand::OpenGate { gate } => {
+                permissions.closed_gate(faction, *gate).and_then(|gate| {
+                    permissions.check_goods(gate)?;
+                    writers.open_gate.write(OpenGateCommand { gate, faction });
+                    Ok(())
                 })
             }
             PlayerCommand::DestroyShip { ship } => permissions.ship(faction, *ship).map(|ship| {
@@ -559,7 +621,7 @@ mod test {
         MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipDesign,
     };
     use common::types::celestial_mass::{CelestialMass, SolarMass};
-    use common::types::entity_id_map::{GeneratorIdMap, ShipIdMap};
+    use common::types::entity_id_map::{GateIdMap, GeneratorIdMap, ShipIdMap};
     use common::types::local_hex_position::LocalHexPosition;
     use common::types::persistent_entity_id::ComponentWithPersistentId;
     use common::types::ship_role::ShipRole;
@@ -597,6 +659,8 @@ mod test {
         owner: PersistentFactionId,
         ship: PersistentShipId,
         station: PersistentStationId,
+        /// They connect [LEFT_SECTOR] and [NEUTRAL_SECTOR].
+        closed_gates: [PersistentGateId; 2],
     }
 
     impl TestUniverse {
@@ -622,6 +686,12 @@ mod test {
                 .with_owner(owner)
                 .with_celestial(star);
             universe.sectors.add(NEUTRAL_SECTOR);
+            let closed_gates = universe.gate_pairs.add_closed(
+                left(300.0, 0.0),
+                LocalHexPosition::new(NEUTRAL_SECTOR, Vec2::new(-300.0, 0.0)),
+                [(IRON_ORE_ITEM_ID, 10)],
+            );
+            let closed_gates = [closed_gates.from_id, closed_gates.to_id];
 
             universe
                 .stations
@@ -643,6 +713,7 @@ mod test {
             Self {
                 ship: get::<Ship>(&app, ship).id(),
                 station: get::<Station>(&app, station).id(),
+                closed_gates,
                 owner,
                 app,
             }
@@ -697,6 +768,21 @@ mod test {
             let generator = (*generators.get_entity(&sector).unwrap()).into();
             let suppliers = &get::<Generator>(&self.app, generator).suppliers;
             suppliers.iter().copied().collect()
+        }
+
+        fn gate_entity(&self, gate: PersistentGateId) -> Entity {
+            let gates = self.app.world().resource::<GateIdMap>();
+            (*gates.get_entity(&gate).unwrap()).into()
+        }
+
+        fn gate_suppliers(&self, gate: PersistentGateId) -> Vec<PersistentFactionId> {
+            let gate = get::<ClosedGate>(&self.app, self.gate_entity(gate));
+            gate.suppliers.iter().copied().collect()
+        }
+
+        fn is_closed(&self, gate: PersistentGateId) -> bool {
+            let gate = self.app.world().entity(self.gate_entity(gate));
+            gate.contains::<ClosedGate>()
         }
 
         fn role(&self) -> Option<ShipRole> {
@@ -963,6 +1049,78 @@ mod test {
 
         // There's no such sector
         universe.execute(owner, supply(Hex::new(5, 5), true));
+    }
+
+    /// Same as for generators, everyone may open gates in neutral sectors.
+    #[test]
+    fn only_owners_decide_who_supplies_their_gates() {
+        let mut universe = TestUniverse::new();
+        let someone_else = PersistentFactionId::next();
+        let owner = universe.owner;
+        let [ours, neutral] = universe.closed_gates;
+        let supply = |gate, is_enabled| PlayerCommand::SupplyGate { gate, is_enabled };
+
+        universe.execute(someone_else, supply(ours, true));
+        assert!(universe.gate_suppliers(ours).is_empty());
+        universe.execute(owner, supply(ours, true));
+        universe.execute(someone_else, supply(ours, false));
+        assert_eq!(vec![owner], universe.gate_suppliers(ours));
+        assert!(universe.gate_suppliers(neutral).is_empty());
+
+        for faction in [owner, someone_else] {
+            universe.execute(faction, supply(neutral, true));
+        }
+        assert_eq!(2, universe.gate_suppliers(neutral).len());
+        universe.execute(owner, supply(neutral, false));
+        assert_eq!(vec![someone_else], universe.gate_suppliers(neutral));
+
+        // There's no such gate
+        universe.execute(owner, supply(PersistentGateId::next(), true));
+    }
+
+    #[test]
+    fn gates_are_only_opened_once_everything_is_there() {
+        let mut universe = TestUniverse::new();
+        let someone_else = PersistentFactionId::next();
+        let owner = universe.owner;
+        let [ours, neutral] = universe.closed_gates;
+        let open = |gate| PlayerCommand::OpenGate { gate };
+
+        for amount in [0, 9] {
+            let gate = universe.gate_entity(ours);
+            give(&mut universe.app, gate, IRON_ORE_ITEM_ID, amount);
+            universe.execute(owner, open(ours));
+            assert!(universe.is_closed(ours));
+        }
+        let gate = universe.gate_entity(ours);
+        give(&mut universe.app, gate, IRON_ORE_ITEM_ID, 1);
+        universe.execute(someone_else, open(ours));
+        universe.execute(owner, open(neutral));
+        assert!(universe.is_closed(ours));
+
+        universe.execute(owner, open(ours));
+        assert!(!universe.is_closed(ours) && !universe.is_closed(neutral));
+
+        // It's too late for these ones, and there's no such gate
+        universe.execute(owner, open(neutral));
+        universe.execute(owner, open(PersistentGateId::next()));
+        let supply = |gate| PlayerCommand::SupplyGate {
+            gate,
+            is_enabled: true,
+        };
+        universe.execute(owner, supply(ours));
+        assert!(!universe.is_closed(ours));
+    }
+
+    #[test]
+    fn everyone_may_open_gates_in_neutral_sectors() {
+        let mut universe = TestUniverse::new();
+        let [ours, neutral] = universe.closed_gates;
+        let gate = universe.gate_entity(neutral);
+        give(&mut universe.app, gate, IRON_ORE_ITEM_ID, 10);
+        let command = PlayerCommand::OpenGate { gate: neutral };
+        universe.execute(PersistentFactionId::next(), command);
+        assert!(!universe.is_closed(ours) && !universe.is_closed(neutral));
     }
 
     #[rstest]

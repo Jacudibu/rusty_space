@@ -5,7 +5,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Query, Res};
 use common::components::{LocalPlayerFaction, Station};
 use common::types::entity_id_map::AllEntityIdMaps;
-use common::types::entity_wrappers::{GeneratorEntity, ShipEntity, StationEntity, TypedEntity};
+use common::types::entity_wrappers::{ShipEntity, StationEntity, TypedEntity};
 use common::types::persistent_entity_id::{PersistentEntityId, PersistentShipId};
 use common::types::ship_tasks::DockAtEntity;
 use economy::{ExchangeWareData, TradeIntent};
@@ -48,13 +48,13 @@ impl PossibleOrders<'_, '_> {
         ships
     }
 
-    /// Returns everything these ships could unload at a generator, which claims the sector if it's dormant.
-    pub fn generator_supplies(
+    /// Returns everything these ships could unload at a generator or a closed gate. Both of them keep whatever they get.
+    pub fn supplies(
         &mut self,
-        generator: GeneratorEntity,
+        target: impl Into<TypedEntity>,
         ships: &[PersistentShipId],
     ) -> Vec<PossibleExchange> {
-        self.exchanges_with(generator.into(), &[TradeIntent::Sell], ships)
+        self.exchanges_with(target.into(), &[TradeIntent::Sell], ships)
     }
 
     /// Returns everything these ships could load or unload at a station, in no particular order.
@@ -370,7 +370,7 @@ mod test {
             let world = universe.app.world_mut();
             world
                 .run_system_once(move |mut orders: PossibleOrders| {
-                    orders.generator_supplies(generator, &ships)
+                    orders.supplies(generator, &ships)
                 })
                 .unwrap()
         };

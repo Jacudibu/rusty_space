@@ -1,6 +1,6 @@
 use crate::icons::UiIcons;
 use crate::scroll_area::create_scroll_area;
-use crate::selection::{generator, role, shipyard, station, tasks};
+use crate::selection::{gate, generator, role, shipyard, station, tasks};
 use crate::ship_stats::draw_ship_stats;
 use crate::ship_templates::{ShipTemplateWindow, ShipTemplates};
 use bevy::ecs::query::QueryData;
@@ -16,8 +16,8 @@ use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    Asteroid, ConstructionSite, DockingBay, Generator, Owner, PlanetSurface, Sector,
-    SelectableEntity, Ship, Station, StationExtensions,
+    Asteroid, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, Owner, PlanetSurface,
+    Sector, SelectableEntity, Ship, Station, StationExtensions,
 };
 use common::constants::BevyResult;
 use common::energy_demand::EnergyDemand;
@@ -62,6 +62,8 @@ pub struct SelectableComponents {
     pub interaction_queue: Option<&'static InteractionQueue>,
     pub docking_bay: Option<&'static DockingBay>,
     pub generator: Option<&'static Generator>,
+    pub gate: Option<&'static Gate>,
+    pub closed_gate: Option<&'static ClosedGate>,
 }
 
 /// Everything that's required to describe an entity, no matter what it is.
@@ -164,6 +166,9 @@ fn draw_details(
     if let Some(generator) = item.generator {
         generator::draw_generator(ui, context, item, generator, player_commands);
     }
+    if let Some(gate) = item.gate {
+        gate::draw_gate(ui, context, item, gate, player_commands);
+    }
     if item.station.is_some() {
         station::draw_power(ui, context, item);
     }
@@ -175,7 +180,8 @@ fn draw_details(
     } else if item.station.is_some() {
         ui.label("No Docking Bay");
     }
-    if let Some(inventory) = item.inventory {
+    // Gates have already listed everything they need
+    if let Some(inventory) = item.inventory.filter(|_| item.gate.is_none()) {
         draw_inventory(ui, context, inventory);
     }
     if let Some(asteroid) = item.asteroid {
@@ -187,7 +193,9 @@ fn draw_details(
     if let Some(production) = item.production {
         station::draw_production(ui, context, production);
     }
-    station::draw_orders(ui, context, item.buy_orders, item.sell_orders);
+    if item.gate.is_none() {
+        station::draw_orders(ui, context, item.buy_orders, item.sell_orders);
+    }
     if let Some(shipyard) = item.shipyard
         && let Some(inventory) = item.inventory
     {

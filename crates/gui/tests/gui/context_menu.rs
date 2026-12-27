@@ -4,7 +4,7 @@ use crate::*;
 use bevy::platform::collections::HashSet;
 use common::commands::TaskInsertionMode;
 use common::components::celestials::{Celestial, GasGiant};
-use common::components::{Asteroid, ConstructionSite, Owner};
+use common::components::{Asteroid, ConstructionSite, Gate, Owner};
 use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::MOCK_CONSTRUCTION_SHIP_CONFIG_ID;
 use common::types::entity_id_map::GeneratorIdMap;
@@ -32,7 +32,8 @@ const SHIP_CONFIGS: [ShipConfigId; 4] = [
 const ASTEROID: &str = "Iron Asteroid";
 const GAS_GIANT: &str = "Gas Giant";
 const GATE: &str = "Gate [0,0] -> [1,0]";
-/// There's no way to get there.
+const CLOSED_GATE: &str = "Gate [0,0] -> [0,5]";
+/// There's no way to get there, because its only gate is closed.
 const ISOLATED_SECTOR: Hex = Hex::new(0, 5);
 
 /// We have a ship of every kind, and there's something to do for each of them.
@@ -59,6 +60,9 @@ fn create_universe() -> App {
             .gate_pairs
             .add(left(300.0, 0.0), right(-300.0, 0.0));
         universe.sectors.add(ISOLATED_SECTOR);
+        let isolated = LocalHexPosition::new(ISOLATED_SECTOR, Vec2::ZERO);
+        let gate_pairs = &mut universe.gate_pairs;
+        gate_pairs.add_closed(left(-300.0, 0.0), isolated, [(IRON, 10)]);
         for (index, name) in EVERYONE.into_iter().enumerate().skip(1) {
             universe.ships.add(
                 SHIP_CONFIGS[index],
@@ -303,6 +307,44 @@ fn nobody_supplies_the_generator_of_someone_else() {
         .insert(Owner { faction_id });
     open_menu_with(&mut app, None, |x| x.target = Some(generator));
     assert_eq!(["Move There"], *visible_entries(&app, GENERATOR));
+}
+
+#[test]
+fn goods_can_be_delivered_to_closed_gates() {
+    const DELIVER: &str = "Deliver Goods";
+    let mut app = create_universe();
+    let ships = ["Our Ship", "Our Miner"].map(|x| select(&mut app, x));
+    let gate = find_by_name(&mut app, CLOSED_GATE);
+    give(&mut app, ships[0], SILICA, 5);
+
+    // Nobody gets to the other side
+    open_menu(&mut app, Some(CLOSED_GATE));
+    let expected = ["Move There", DELIVER, "⏵"];
+    assert_eq!(expected, *visible_entries(&app, CLOSED_GATE));
+    click(&mut app, DELIVER);
+    let expected = ["Nothing on board that's still needed"];
+    assert_eq!(expected, *visible_entries(&app, "⏵"));
+
+    give(&mut app, ships[0], IRON, 5);
+    run_ticks(&mut app, 5);
+    click(&mut app, &format!("{DELIVER} (1 of 2 ships)"));
+    let expected = ["Iron Ore", "5", "1 of 2 ships", "Unload"];
+    assert_eq!(expected, *visible_entries(&app, "On Board"));
+    click(&mut app, "Unload");
+    let target = PersistentEntityId::Gate(get::<Gate>(&app, gate).id());
+    let data = ExchangeWareData::Sell(IRON, 5);
+    let expected = exchange(&mut app, "Our Ship", data, target);
+    assert_eq!(vec![expected], take_commands(&mut app));
+
+    // It's up to whoever owns the sector
+    let their_station = find_by_name(&mut app, "Their Station");
+    let faction_id = get::<Owner>(&app, their_station).faction_id;
+    let sector = find_sector(&mut app, LEFT_SECTOR);
+    app.world_mut()
+        .entity_mut(sector)
+        .insert(Owner { faction_id });
+    open_menu(&mut app, Some(CLOSED_GATE));
+    assert_eq!(["Move There"], *visible_entries(&app, CLOSED_GATE));
 }
 
 fn generator_of(app: &App, sector: Hex) -> Entity {

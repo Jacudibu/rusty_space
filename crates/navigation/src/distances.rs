@@ -4,7 +4,7 @@ use bevy::app::{App, Plugin};
 use bevy::ecs::system::SystemParam;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{Add, Entity, On, Query, Remove, ResMut, Resource};
-use common::components::Gate;
+use common::components::{ClosedGate, Gate};
 use common::types::entity_wrappers::{GateEntity, SectorEntity};
 use common::types::sector_position::SectorPosition;
 use std::cmp::Reverse;
@@ -17,11 +17,12 @@ impl Plugin for DistancesPlugin {
         app.init_resource::<SectorDistances>();
         app.add_observer(|_: On<Add<Gate>>, mut x: ResMut<SectorDistances>| x.0.clear());
         app.add_observer(|_: On<Remove<Gate>>, mut x: ResMut<SectorDistances>| x.0.clear());
+        app.add_observer(|_: On<Remove<ClosedGate>>, mut x: ResMut<SectorDistances>| x.0.clear());
     }
 }
 
 /// How far it is from the center of one sector to the center of another one, including the [costs](GATE_COST) of all gates in between.
-/// Gates orbit around the center of their sector, so none of this changes unless there are other gates.
+/// Gates orbit around the center of their sector, so none of this changes unless there are other gates, or one of them opens.
 ///
 /// Calculated on demand, and only for the sectors we need.
 #[derive(Resource, Default)]
@@ -91,7 +92,7 @@ fn calculate_distances(from: SectorEntity, network: &GateNetwork) -> HashMap<Sec
 mod test {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
-    use bevy::prelude::{Res, Vec2};
+    use bevy::prelude::{Res, Vec2, With};
     use common::types::entity_id_map::SectorIdMap;
     use common::types::local_hex_position::LocalHexPosition;
     use hexx::Hex;
@@ -166,13 +167,32 @@ mod test {
     }
 
     #[test]
+    fn nobody_gets_through_a_closed_gate_until_somebody_opens_it() {
+        let mut app = create_app(&[(LEFT, CENTER), (CENTER, RIGHT)]);
+        let world = app.world_mut();
+        let mut gates = world.query_filtered::<Entity, With<Gate>>();
+        let gates: Vec<_> = gates.iter(world).collect();
+        for gate in &gates {
+            world.entity_mut(*gate).insert(ClosedGate::default());
+        }
+
+        let between = |app: &mut App| distance(app, (LEFT, Vec2::ZERO), (RIGHT, Vec2::ZERO));
+        assert_eq!(None, between(&mut app));
+        for gate in gates {
+            app.world_mut().entity_mut(gate).remove::<ClosedGate>();
+        }
+        let to_neighbor = 200 + GATE_COST + 200;
+        assert_eq!(Some(2 * to_neighbor), between(&mut app));
+    }
+
+    #[test]
     fn changing_gates_updates_the_distances() {
         let mut app = create_app(&[(LEFT, CENTER)]);
         assert!(distance(&mut app, (LEFT, Vec2::ZERO), (CENTER, Vec2::ZERO)).is_some());
 
         let gates: Vec<_> = app
             .world_mut()
-            .query_filtered::<Entity, bevy::prelude::With<Gate>>()
+            .query_filtered::<Entity, With<Gate>>()
             .iter(app.world())
             .collect();
         for gate in gates {

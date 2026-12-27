@@ -22,17 +22,28 @@ There's a [generator](sector_claiming.md#generators) in every bubble, left behin
 💡 **Ideas**
 - Bubbles protect everything inside from dangerous space radiation, but a dormant generator isn't strong enough for that. It only keeps the bubble itself alive.
 - Ships can withstand this radiation for a while, stations can't. That's why they stop working when their generator runs dry, and why it needs more energy for every module. Planets protect their [colonies](raw_resources/terrestrial_planets.md#colonies) on their own.
-- The same civilization might have built the gates. Both are machines that wake up if somebody throws enough goods at them. But gates stay open forever, while generators stay hungry.
+- The same civilization might have built the gates. Both are machines that wake up if somebody throws enough goods at them. But [gates](#gates) stay open forever, while generators stay hungry.
 - Some bubbles might be unstable, so their border slowly shrinks and pulls everything towards the center of the sector.
 
 ### Gates
-🛠️ **Planned**
+✅ **Implemented**
 
-Gates need to be opened before anybody can use them. Nobody is able to close them again after that, so defense isn't too easy. Right now, all of them are always open.
+Gates can be closed. Ships don't get through those, and they don't even look for anything on the other side. Whoever wants to change that has to throw enough goods at them:
+
+- **Deliveries:** Players see which goods a gate needs, how many of them are already there, and how many are still on their way. Same as for [generators](sector_claiming.md#generators), they decide with a box on every gate whether their traders deliver those. The box is empty by default. Ships can also be sent there by hand, no matter what the box says. Nobody is able to get the goods out again.
+- **Opening:** Nothing happens on its own. Once everything is there, players decide when it's time to press the button.
+- **Both sides:** A gate and its counterpart always open together. It's enough to fill one of them. Each side has its own goods, and whatever has been delivered to the other one is lost.
+- **Who can do that:** Everyone in a neutral sector, and only the owner in any other one. If somebody claims the sector in the meantime, they also get everything that has already been delivered.
+- **No way back:** Nobody is able to close a gate again, so defense isn't too easy.
+
+Every pair of gates knows on its own whether it's open and what it needs. A [huge universe](../README.md#start) that's already developed just starts with lots of open gates, so small fish don't have to care about any of that until they get to its edge.
+
+Right now, every closed gate needs the same goods: refined metals and wafers. That's just a first guess, defined in `crates/common/src/constants.rs`. In the test universe, there's a single closed gate to the left of the first sector.
+
+🛠️ **Planned:** The sectors behind a gate are only [generated](https://github.com/Jacudibu/rusty_space/issues/16) and simulated once it's open, so the map can keep on growing.
 
 💡 **Ideas**
-- Opening a gate costs a lot of goods.
-- The sectors behind a gate are only generated and simulated once it's open, so the map can keep on growing.
+- Gates further away from the start need more goods, or more advanced ones.
 - [Another faction](factions.md#meeting-other-factions) might come through a gate as soon as it opens.
 - If a gate connects two sectors that already exist, players are able to see that, and get a warning when the other side starts to power it.
 

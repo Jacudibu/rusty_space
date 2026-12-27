@@ -58,6 +58,7 @@ impl Plugin for GraphicsPlugin {
                         .chain(),
                     selection::highlight_selected_entities,
                     sprites::hide_docked_ships,
+                    sprites::light_up_opened_gates,
                     (
                         asteroid_fading::fade_asteroids_in,
                         asteroid_fading::fade_asteroids_out,

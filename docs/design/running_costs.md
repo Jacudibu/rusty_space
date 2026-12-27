@@ -23,9 +23,9 @@ Everyone who lives and works on a station needs [consumables](workforce_and_crew
 Structures break down over time, and need to be repaired.
 
 ## Gates
-💡 **Idea**
+✅ **Implemented:** [Opening a gate](map.md#gates) costs a lot of goods, but only once.
 
-Keeping gates open could cost something as well. But [nobody can close them again](map.md#gates), so what would happen if nobody pays? It's probably easier if only opening them is expensive.
+💡 **Idea:** Keeping gates open could cost something as well. But nobody can close them again, so what would happen if nobody pays?
 
 ## Which Goods?
 ✅ **Implemented:** Generators start with energy cells, which are made out of [sunlight](items_and_progression.md#t1-pure-scrap).

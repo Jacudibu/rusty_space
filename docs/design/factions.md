@@ -9,13 +9,11 @@ Everything players do to the universe is a [`PlayerCommand`](../../crates/player
 - **Plan their way:** Waypoints can be dragged around on the map, or removed through the same menu.
 - **Cancel tasks** and **destroy ships** in the window of the ship.
 - **[Claim sectors](sector_claiming.md#generators):** Every generator has a box in its window that decides whether traders deliver energy cells to it. The menu for right clicks also sends ships there by hand, as long as they have some on board. Whoever powers a dormant generator owns the sector.
+- **[Open gates](map.md#gates):** Closed gates list the goods they need in their window, together with a box that decides whether traders deliver them. The menu for right clicks sends ships there by hand. Once everything is there, a button opens the gate.
 - **Build stations:** V opens the station planner. That's only possible in our own sectors. More modules can be added in the window of the station.
 - **Give ships a job:** The window of a ship has a dropdown with every role it's equipped for: trading, mining, harvesting, constructing, or just waiting for orders. If the ship still has something to do, its owner decides whether it should finish that first.
 - **[Design ships](ship_configuration.md#templates):** T opens a window where players choose the hull and the equipment of their own ships, and the role that new ones start with. Every faction already has a few of them at the start.
 - **Order ships** in the window of a station with a shipyard, by choosing one of these designs. It lists the required materials, and what's missing. Everything that isn't under construction yet waits in a queue, where orders can be moved forward or removed. If materials are scarce, they are kept for the first ship in the queue, and the ones behind it may only use what's left.
-
-🛠️ **Planned**
-- **[Open gates](map.md#gates)**
 
 💡 **Idea**
 - **Keybindings for commands:** The menu always opens, even if there's only a single thing to choose from. Later on, keybindings could be faster.

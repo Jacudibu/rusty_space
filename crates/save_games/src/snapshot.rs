@@ -13,10 +13,10 @@ use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::{QueuedTask, TaskQueue};
 use common::components::{
-    Asteroid, AutomaticTradeOrders, ConstantOrbit, ConstructionSite, DockingBay, Faction, Gate,
-    GateConnection, Generator, IsDocked, LocalPlayerFaction, Owner, Player, RespawningAsteroidData,
-    Rotation, Sector, SectorContents, SectorWithAsteroids, SectorWithCelestials, Ship,
-    SimulationScale, Station, StationExtensions,
+    Asteroid, AutomaticTradeOrders, ClosedGate, ConstantOrbit, ConstructionSite, DockingBay,
+    Faction, Gate, GateConnection, Generator, IsDocked, LocalPlayerFaction, Owner, Player,
+    RespawningAsteroidData, Rotation, Sector, SectorContents, SectorWithAsteroids,
+    SectorWithCelestials, Ship, SimulationScale, Station, StationExtensions,
 };
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
@@ -65,7 +65,7 @@ fn collect(
     UniverseSaveData {
         session: session.collect(),
         sectors: sector_data,
-        gate_pairs: sectors.collect_gate_pairs(&positions),
+        gate_pairs: sectors.collect_gate_pairs(&positions, &ids),
         stations: stations.collect(&positions, &ids),
         ships: ships.collect(&positions, &targets),
     }
@@ -250,6 +250,7 @@ struct SectorParams<'w, 's> {
     generators: Query<'w, 's, (&'static Generator, &'static Inventory, &'static DockingBay)>,
     gates: Query<'w, 's, &'static Gate>,
     gate_connections: Query<'w, 's, &'static GateConnection>,
+    closed_gates: Query<'w, 's, (&'static ClosedGate, &'static Inventory, &'static DockingBay)>,
 }
 
 impl SectorParams<'_, '_> {
@@ -390,7 +391,11 @@ impl SectorParams<'_, '_> {
         }
     }
 
-    fn collect_gate_pairs(&self, positions: &Positions) -> Vec<GatePairSaveData> {
+    fn collect_gate_pairs(
+        &self,
+        positions: &Positions,
+        ids: &AllEntityIdMaps,
+    ) -> Vec<GatePairSaveData> {
         let mut result: Vec<_> = self
             .gate_connections
             .iter()
@@ -401,10 +406,32 @@ impl SectorParams<'_, '_> {
                 to_id: self.gate_id(connection.to),
                 to_position: positions.get(connection.to),
                 to_orbit: positions.orbit(connection.to),
+                closed: self.collect_closed_gates(connection, ids),
             })
             .collect();
         result.sort_by_key(|x| x.from_id);
         result
+    }
+
+    /// Returns None if they are open.
+    fn collect_closed_gates(
+        &self,
+        connection: &GateConnection,
+        ids: &AllEntityIdMaps,
+    ) -> Option<ClosedGatePairSaveData> {
+        let gates = [connection.from.into(), connection.to.into()];
+        let [from, to] = self.closed_gates.get_many(gates).ok()?;
+        let required_goods = from.0.required_goods.iter();
+        let collect = |(gate, inventory, docking_bay): (&ClosedGate, _, _)| ClosedGateSaveData {
+            delivered_goods: collect_inventory(inventory),
+            suppliers: gate.suppliers.iter().copied().collect(),
+            docking_bay: collect_docking_bay(docking_bay, ids),
+        };
+        Some(ClosedGatePairSaveData {
+            required_goods: required_goods.map(|(x, amount)| (*x, *amount)).collect(),
+            from: collect(from),
+            to: collect(to),
+        })
     }
 
     fn gate_id(&self, gate: GateEntity) -> PersistentGateId {

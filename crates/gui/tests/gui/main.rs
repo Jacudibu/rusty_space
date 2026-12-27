@@ -8,7 +8,7 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input::{ButtonState, InputPlugin};
 use bevy::mesh::Mesh;
 use bevy::prelude::{
-    App, Color, Entity, IntoScheduleConfigs, KeyCode, Message, MessageReader, Name, NextState,
+    App, Color, Entity, IntoScheduleConfigs, KeyCode, Message, MessageReader, Mut, Name, NextState,
     PostUpdate, Query, ResMut, Resource, State, Time, Vec2, Virtual, Window,
 };
 use bevy::shader::Shader;
@@ -19,8 +19,8 @@ use common::commands::{BuildOrderChange, ShipOrderChange};
 use common::components::shipyard::Shipyard;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    AsteroidMiner, ConstructionSite, Faction, Generator, LocalPlayerFaction, Owner, Sector,
-    SectorWithAsteroids, Ship, Station,
+    AsteroidMiner, ClosedGate, ConstructionSite, Faction, Gate, Generator, LocalPlayerFaction,
+    Owner, Sector, SectorWithAsteroids, Ship, Station,
 };
 use common::constants;
 use common::session_data::ShipTemplateId;
@@ -36,9 +36,11 @@ use common::types::persistent_entity_id::{
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::ShipRole;
 use common::types::ship_tasks::Follow;
+use economy::{Inventory, TradeIntent};
 use game_data::{
     CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID,
-    MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_ITEM_ID, STORAGE_MODULE_ID, WAFER_ITEM_ID,
+    ItemManifest, MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_ITEM_ID, SILICA_ITEM_ID,
+    STORAGE_MODULE_ID, WAFER_ITEM_ID,
 };
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::{GuiPlugin, PlayerNamePath};
@@ -74,6 +76,7 @@ const FRAME_RATE: &str = "FPS: 10 (~100.0ms, 100ms max)";
 
 /// All of them share the same name.
 const GENERATOR: &str = "Ancient Generator";
+const SUPPLY_BOX: &str = "Supplied by our traders";
 
 const HARVESTER: ShipTemplateId = MOCK_HARVESTING_SHIP_CONFIG_ID.id;
 const MINER: ShipTemplateId = MOCK_MINING_SHIP_CONFIG_ID.id;
@@ -1137,21 +1140,20 @@ fn generators_tell_how_long_they_last() {
 
 #[test]
 fn players_decide_whether_their_traders_supply_a_generator() {
-    const BOX: &str = "Supplied by our traders";
     let supply = |is_enabled| PlayerCommand::SupplyGenerator {
         sector: LEFT_SECTOR,
         is_enabled,
     };
     for mut app in [create_app(), create_app_without_power()] {
         let generator = select(&mut app, GENERATOR);
-        click(&mut app, BOX);
+        click(&mut app, SUPPLY_BOX);
         assert_eq!(vec![supply(false)], take_commands(&mut app));
 
         // Nobody executes these commands in here
         let mut generator = app.world_mut().get_mut::<Generator>(generator).unwrap();
         generator.suppliers.clear();
         run_ticks(&mut app, 2);
-        click(&mut app, BOX);
+        click(&mut app, SUPPLY_BOX);
         assert_eq!(vec![supply(true)], take_commands(&mut app));
     }
 
@@ -1164,7 +1166,118 @@ fn players_decide_whether_their_traders_supply_a_generator() {
         .insert(Owner { faction_id });
     run_ticks(&mut app, 5);
     assert!(is_visible(&app, "Lasts for another"));
-    assert!(!is_visible(&app, BOX));
+    assert!(!is_visible(&app, SUPPLY_BOX));
+}
+
+/// Same as [create_app], but there's also a closed gate which needs some silica and wafers.
+fn create_app_with_closed_gate() -> App {
+    let goods = [(SILICA_ITEM_ID, 20), (WAFER_ITEM_ID, 5)];
+    create_app_with(
+        |_| {},
+        |universe, _| {
+            universe.sectors.add(RIGHT_SECTOR);
+            let gate_pairs = &mut universe.gate_pairs;
+            gate_pairs.add_closed(left(300.0, 0.0), right(-300.0, 0.0), goods);
+        },
+    )
+}
+
+const LEFT_GATE: &str = "Gate [0,0] -> [1,0]";
+
+#[test]
+fn closed_gates_tell_what_they_need() {
+    let mut app = create_app_with_closed_gate();
+    let gate = select(&mut app, LEFT_GATE);
+    let id = get::<Gate>(&app, gate).id();
+    for expected in ["Closed", "Required Goods", "0/20 Silica", "0/5 Wafers"] {
+        assert!(is_visible(&app, expected), "{:#?}", visible_text(&app));
+    }
+    assert!(!is_visible(&app, "on their way"));
+
+    give(&mut app, gate, SILICA_ITEM_ID, 20);
+    app.world_mut()
+        .resource_scope(|world, items: Mut<ItemManifest>| {
+            let mut inventory = world.get_mut::<Inventory>(gate).unwrap();
+            inventory.create_order(WAFER_ITEM_ID, TradeIntent::Buy, 3, &items);
+        });
+    run_ticks(&mut app, 2);
+    for expected in ["20/20 Silica", "0/5 Wafers", "(+3 on their way)"] {
+        assert!(is_visible(&app, expected), "{:#?}", visible_text(&app));
+    }
+
+    // It's not possible to open it yet
+    click(&mut app, "Open Gate");
+    assert!(take_commands(&mut app).is_empty());
+    give(&mut app, gate, WAFER_ITEM_ID, 5);
+    run_ticks(&mut app, 2);
+    click(&mut app, "Open Gate");
+    let expected = vec![PlayerCommand::OpenGate { gate: id }];
+    assert_eq!(expected, take_commands(&mut app));
+
+    app.world_mut().entity_mut(gate).remove::<ClosedGate>();
+    run_ticks(&mut app, 2);
+    assert!(is_visible(&app, "Open"));
+    for text in [
+        "Closed",
+        "Required Goods",
+        "Silica",
+        "Open Gate",
+        SUPPLY_BOX,
+    ] {
+        assert!(!is_visible(&app, text), "{:#?}", visible_text(&app));
+    }
+}
+
+/// In multiplayer, commands have to get to the host and back before they are executed.
+#[test]
+fn gates_open_as_soon_as_the_host_has_answered() {
+    let mut app = create_app_with_closed_gate();
+    app.init_resource::<CommandOutbox>();
+    let gate = select(&mut app, LEFT_GATE);
+    give(&mut app, gate, SILICA_ITEM_ID, 20);
+    give(&mut app, gate, WAFER_ITEM_ID, 5);
+    run_ticks(&mut app, 2);
+    click(&mut app, "Open Gate");
+    click(&mut app, "Opening...");
+    assert!(!is_visible(&app, "Open Gate"));
+
+    // Something else was faster, so there's another chance
+    let mut pending = app.world_mut().resource_mut::<PendingCommands>();
+    pending.mark_as_executed(1);
+    run_ticks(&mut app, 5);
+    assert!(is_visible(&app, "Open Gate"));
+}
+
+#[test]
+fn players_decide_whether_their_traders_supply_a_gate() {
+    let mut app = create_app_with_closed_gate();
+    let gate = select(&mut app, LEFT_GATE);
+    let id = get::<Gate>(&app, gate).id();
+    let supply = |is_enabled| PlayerCommand::SupplyGate {
+        gate: id,
+        is_enabled,
+    };
+    click(&mut app, SUPPLY_BOX);
+    assert_eq!(vec![supply(true)], take_commands(&mut app));
+
+    // Nobody executes these commands in here
+    let player = app.world().resource::<LocalPlayerFaction>().faction_id;
+    let mut closed_gate = app.world_mut().get_mut::<ClosedGate>(gate).unwrap();
+    closed_gate.suppliers.insert(player);
+    run_ticks(&mut app, 2);
+    click(&mut app, SUPPLY_BOX);
+    assert_eq!(vec![supply(false)], take_commands(&mut app));
+
+    let their_station = find_by_name(&mut app, "Their Station");
+    let faction_id = get::<Owner>(&app, their_station).faction_id;
+    let sector = find_sector(&mut app, LEFT_SECTOR);
+    app.world_mut()
+        .entity_mut(sector)
+        .insert(Owner { faction_id });
+    run_ticks(&mut app, 2);
+    assert!(is_visible(&app, "0/20 Silica"));
+    assert!(is_visible(&app, "Only the owner of this sector"));
+    assert!(!is_visible(&app, SUPPLY_BOX) && !is_visible(&app, "Open Gate"));
 }
 
 #[test]

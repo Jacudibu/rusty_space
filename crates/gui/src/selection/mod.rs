@@ -5,10 +5,12 @@ use common::states::ApplicationState;
 
 mod counts;
 mod details;
+mod gate;
 mod generator;
 pub mod role;
 mod shipyard;
 mod station;
+mod supply_box;
 mod tasks;
 
 /// Displays everything that's currently selected.

@@ -1,7 +1,8 @@
 use crate::test_universe::coordinates::{
-    BOTTOM_LEFT, CENTER, ORBITS, RIGHT, TOP_RIGHT, TOP_RIGHT_TOP_RIGHT,
+    BOTTOM_LEFT, CENTER, LEFT, ORBITS, RIGHT, TOP_RIGHT, TOP_RIGHT_TOP_RIGHT,
 };
 use bevy::prelude::Vec2;
+use common::constants::GOODS_TO_OPEN_A_GATE;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::polar_coordinates::PolarCoordinates;
 use persistence::data::{GatePairSaveData, SaveDataCollection};
@@ -24,6 +25,12 @@ pub fn create_test_data() -> SaveDataCollection<GatePairSaveData> {
     result.add(
         LocalHexPosition::new(CENTER, Vec2::new(-150.0, -150.0)),
         LocalHexPosition::new(BOTTOM_LEFT, Vec2::new(200.0, 130.0)),
+    );
+
+    result.add_closed(
+        LocalHexPosition::new(CENTER, Vec2::new(-300.0, -20.0)),
+        LocalHexPosition::from_polar(LEFT, PolarCoordinates::new(ORBITS[2], 0.0)),
+        GOODS_TO_OPEN_A_GATE,
     );
 
     result.build()

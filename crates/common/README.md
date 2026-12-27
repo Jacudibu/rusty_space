@@ -32,6 +32,13 @@ Every sector has exactly one `Generator`, which is identified by the coordinate 
 - `EnergyDemand` knows how many energy cells a generator needs and stores, which depends on all the modules in its sector.
 - The rules are described in the [docs](../../docs/design/sector_claiming.md#generators), and the numbers are part of the `constants`.
 
+## Which gates are closed
+Two gates always belong together. As long as they are closed, both of them have a `ClosedGate` component, which knows what's required and who supplies it. They also have an `Inventory`, `BuyOrders` and a `DockingBay`, so ships deliver goods to them just like they would to a construction site. All of that is gone once they are open.
+
+- `SectorOwnership::may_open` knows who is allowed to supply and open a gate.
+- To react to it, wait for the `GateWasOpenedEvent`. There's only one for both sides.
+- The rules are described in the [docs](../../docs/design/map.md#gates), and the default goods are part of the `constants`.
+
 ## Finding things inside a sector
 Everything inside a sector has an `InSector<T>` component, whereby `T` is the component which tells what kind of thing it is: `InSector<Ship>`, `InSector<Station>`, `InSector<Gate>`...
 Bevy keeps the other side in sync, so `SectorContents<Ship>` on a sector always contains all the ships inside of it.

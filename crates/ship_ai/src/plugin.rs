@@ -7,7 +7,7 @@ use bevy::app::App;
 use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, Plugin, on_message};
 use common::commands::DestroyShipCommand;
 use common::commands::SendSignalCommand;
-use common::events::ShipWasBuiltEvent;
+use common::events::{GateWasOpenedEvent, ShipWasBuiltEvent};
 use common::system_sets::{SimulationSystems, SimulationSystemsPlugin};
 use navigation::DistancesPlugin;
 
@@ -24,6 +24,7 @@ impl Plugin for ShipAiPlugin {
         app.add_message::<ChangeWaypointCommand>();
         app.add_message::<ChangeRoleCommand>();
         app.add_message::<ShipWasBuiltEvent>();
+        app.add_message::<GateWasOpenedEvent>();
 
         task_lifecycle::register_all_tasks(app);
 
@@ -38,6 +39,8 @@ impl Plugin for ShipAiPlugin {
                     behaviors::auto_trade::handle_idle_ships,
                     behaviors::auto_harvest::handle_idle_ships,
                     behaviors::auto_mine::handle_idle_ships,
+                    behaviors::leave_opened_gates::leave_opened_gates
+                        .run_if(on_message::<GateWasOpenedEvent>),
                     stop_idle_ships::stop_idle_ships,
                 )
                     .chain()

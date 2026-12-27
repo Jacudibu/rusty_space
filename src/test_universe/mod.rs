@@ -162,6 +162,7 @@ mod test {
             }
         }
         // Three planets, two gates, a generator and a station
-        assert_eq!(7, found);
+        // One planet, one gate and a generator behind the closed gate
+        assert_eq!(7 + 3, found);
     }
 }

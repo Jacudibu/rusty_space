@@ -137,11 +137,16 @@ impl MenuContent<'_, '_> {
             self.draw_exchanges(ui, names, &exchanges, ships.len(), &mut choice);
         }
         if let Some((generator, is_dormant)) = self.targets.generator(menu) {
-            let supplies = self.possible_orders.generator_supplies(generator, &ships);
+            let supplies = self.possible_orders.supplies(generator, &ships);
             let names = match is_dormant {
                 true => ("Claim Sector", "Ships need to have energy cells on board"),
                 false => ("Supply Generator", "No energy cells, or no space for them"),
             };
+            self.draw_exchanges(ui, names, &supplies, ships.len(), &mut choice);
+        }
+        if let Some(gate) = self.targets.closed_gate(menu) {
+            let supplies = self.possible_orders.supplies(gate, &ships);
+            let names = ("Deliver Goods", "Nothing on board that's still needed");
             self.draw_exchanges(ui, names, &supplies, ships.len(), &mut choice);
         }
 

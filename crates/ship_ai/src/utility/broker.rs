@@ -7,9 +7,10 @@ use bevy::prelude::{Entity, Or, Query, With};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    ConstructionSite, DockingBay, Generator, InSector, Owner, Sector, Station,
+    ClosedGate, ConstructionSite, DockingBay, Gate, Generator, InSector, Owner, Sector, Station,
 };
 use common::constants::BevyResult;
+use common::sector_ownership::SectorOwnership;
 use common::types::entity_wrappers::TypedEntity;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
 use common::types::ship_tasks::ExchangeWares;
@@ -33,40 +34,47 @@ pub(crate) struct Broker<'w, 's> {
             Option<&'static Station>,
             Option<&'static ConstructionSite>,
             Option<&'static InSector<Generator>>,
+            Option<&'static Gate>,
         ),
         (
             Or<(
                 With<InSector<Station>>,
                 With<InSector<ConstructionSite>>,
                 With<InSector<Generator>>,
+                With<InSector<Gate>>,
             )>,
             With<DockingBay>,
             Or<(With<BuyOrders>, With<SellOrders>)>,
         ),
     >,
-    suppliers: GeneratorSuppliers<'w, 's>,
+    suppliers: Suppliers<'w, 's>,
     sectors: Query<'w, 's, &'static Sector>,
     task_creator: TaskCreator<'w, 's>,
     pub distances: Distances<'w, 's>,
 }
 
-/// Knows whose traders deliver something to which generators.
+/// Knows whose traders deliver something to which generators and gates.
 #[derive(SystemParam)]
-struct GeneratorSuppliers<'w, 's> {
+struct Suppliers<'w, 's> {
     generators: Query<'w, 's, &'static Generator>,
+    closed_gates: Query<'w, 's, &'static ClosedGate>,
+    ownership: SectorOwnership<'w, 's>,
     owners: Query<'w, 's, &'static Owner>,
 }
 
-impl GeneratorSuppliers<'_, '_> {
+impl Suppliers<'_, '_> {
     /// Whoever delivers energy cells to a dormant generator claims its sector, and running ones keep the stations of their
-    /// owner alive. So that's only a good idea if the player wants it.
+    /// owner alive. Nobody ever gets anything back from a gate either. So that's only a good idea if the player wants it.
     fn may_sell_to(&self, ship: Entity, buyer: Entity) -> bool {
-        let Ok(generator) = self.generators.get(buyer) else {
+        let generator = self.generators.get(buyer).ok().map(|x| &x.suppliers);
+        let gate = self.closed_gates.get(buyer).ok().map(|x| &x.suppliers);
+        let Some(suppliers) = generator.or(gate) else {
             return true;
         };
-        self.owners
-            .get(ship)
-            .is_ok_and(|x| generator.suppliers.contains(&x.faction_id))
+        self.owners.get(ship).is_ok_and(|x| {
+            suppliers.contains(&x.faction_id)
+                && (gate.is_none() || self.ownership.may_open(x.faction_id, buyer.into()))
+        })
     }
 }
 
@@ -82,12 +90,13 @@ impl Broker<'_, '_> {
         let mut traders: Vec<_> = self
             .traders
             .iter()
-            .map(|(entity, station, site, generator)| {
+            .map(|(entity, station, site, generator, gate)| {
                 let sector = generator.and_then(|x| self.sectors.get(x.sector().into()).ok());
                 let id = (
                     station.map(|x| x.id()),
                     site.map(|x| x.id),
                     sector.map(|x| (x.coordinate.x, x.coordinate.y)),
+                    gate.map(|x| x.id()),
                 );
                 (id, entity)
             })

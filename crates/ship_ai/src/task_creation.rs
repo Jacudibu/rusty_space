@@ -107,6 +107,10 @@ impl TaskCreator<'_, '_> {
         self.task_queues.iter()
     }
 
+    pub fn task_queue(&self, ship: Entity) -> Option<&TaskQueue> {
+        self.task_queues.get(ship).ok().map(|(_, queue)| queue)
+    }
+
     /// Adds all tasks which are necessary to fulfill the command to the queue.
     /// The queue stays as it is if this returns an error.
     pub fn execute(&mut self, command: &InsertTaskIntoQueueCommand) -> BevyResult {

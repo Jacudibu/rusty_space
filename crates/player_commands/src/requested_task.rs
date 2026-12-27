@@ -169,9 +169,9 @@ mod test {
         MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
     };
     use common::types::celestial_mass::{CelestialMass, SolarMass};
-    use common::types::entity_id_map::GeneratorIdMap;
+    use common::types::entity_id_map::{GateIdMap, GeneratorIdMap, SectorIdMap};
     use common::types::persistent_entity_id::{
-        ComponentWithPersistentId, PersistentFactionId, PersistentStationId,
+        ComponentWithPersistentId, PersistentFactionId, PersistentGateId, PersistentStationId,
     };
     use economy::ExchangeWareData::{Buy, Sell};
     use game_data::{
@@ -191,7 +191,7 @@ mod test {
     const HARVESTER: &str = "Harvester";
     const BUILDER: &str = "Builder";
     const EVERYONE: [&str; 4] = [TRANSPORTER, MINER, HARVESTER, BUILDER];
-    /// There's no way to get there.
+    /// There's no way to get there, because its only gate is closed.
     const ISOLATED_SECTOR: Hex = Hex::new(0, 5);
 
     /// One ship of every kind, and something to do for each one of them.
@@ -199,6 +199,8 @@ mod test {
         app: App,
         owner: PersistentFactionId,
         asteroid: PersistentAsteroidId,
+        /// Within our own sector, and on the other side.
+        closed_gates: [PersistentGateId; 2],
         construction_site: PersistentConstructionSiteId,
         gas_giant: PersistentCelestialId,
         star: PersistentCelestialId,
@@ -240,6 +242,10 @@ mod test {
             universe
                 .gate_pairs
                 .add(left(300.0, 0.0), right(-300.0, 0.0));
+            let isolated = LocalHexPosition::new(ISOLATED_SECTOR, Vec2::ZERO);
+            let gate_pairs = &mut universe.gate_pairs;
+            let closed_gates = gate_pairs.add_closed(left(-300.0, 0.0), isolated, [(IRON, 10)]);
+            let closed_gates = [closed_gates.from_id, closed_gates.to_id];
 
             for (name, x, owner) in [
                 ("Station", 0.0, owner),
@@ -301,6 +307,7 @@ mod test {
             Self {
                 owner,
                 asteroid: get::<Asteroid>(&app, asteroid).id(),
+                closed_gates,
                 construction_site: get::<ConstructionSite>(&app, construction_site).id,
                 gas_giant: get::<Celestial>(&app, gas_giant).id,
                 star: get::<Celestial>(&app, star).id,
@@ -382,6 +389,7 @@ mod test {
     #[case::sell_construction_materials(|x: &TestUniverse| exchange(x.construction_site, Sell(IRON, 1)), &EVERYONE)]
     #[case::supply_our_generator(|_: &TestUniverse| exchange(generator(LEFT_SECTOR), Sell(ENERGY_CELLS, 1)), &EVERYONE)]
     #[case::claim_a_sector(|_: &TestUniverse| exchange(generator(RIGHT_SECTOR), Sell(ENERGY_CELLS, 1)), &EVERYONE)]
+    #[case::supply_a_gate(|x: &TestUniverse| exchange(x.closed_gates[0], Sell(IRON, 1)), &EVERYONE)]
     #[case::move_to_entity(|x: &TestUniverse| RequestedTask::MoveToEntity { target: x.star.into() }, &EVERYONE)]
     #[case::move_to_position(|_: &TestUniverse| move_to_position(right(100.0, 0.0)), &EVERYONE)]
     #[case::move_to_sector(|_: &TestUniverse| RequestedTask::MoveToSector { sector: RIGHT_SECTOR }, &EVERYONE)]
@@ -419,6 +427,10 @@ mod test {
     #[case::selling_the_wrong_goods_to_a_generator(|_: &TestUniverse| exchange(generator(LEFT_SECTOR), Sell(IRON, 1)))]
     #[case::missing_generator(|_: &TestUniverse| exchange(generator(Hex::new(5, 5)), Sell(ENERGY_CELLS, 1)))]
     #[case::generator_which_is_too_far_away(|_: &TestUniverse| exchange(generator(ISOLATED_SECTOR), Sell(ENERGY_CELLS, 1)))]
+    #[case::buying_from_a_gate(|x: &TestUniverse| exchange(x.closed_gates[0], Buy(IRON, 1)))]
+    #[case::selling_the_wrong_goods_to_a_gate(|x: &TestUniverse| exchange(x.closed_gates[0], Sell(SILICA, 1)))]
+    #[case::other_side_of_a_closed_gate(|x: &TestUniverse| exchange(x.closed_gates[1], Sell(IRON, 1)))]
+    #[case::missing_gate(|_: &TestUniverse| exchange(PersistentGateId::next(), Sell(IRON, 1)))]
     #[case::no_way_to_get_there(|_: &TestUniverse| RequestedTask::MoveToSector { sector: ISOLATED_SECTOR })]
     #[case::too_far_away(|_: &TestUniverse| move_to_position(left(100_000.0, 0.0)))]
     #[case::infinitely_far_away(|_: &TestUniverse| move_to_position(left(0.0, f32::INFINITY)))]
@@ -432,15 +444,49 @@ mod test {
     }
 
     #[test]
-    fn nobody_supplies_the_generator_of_someone_else() {
+    fn nobody_supplies_the_generator_or_the_gates_of_someone_else() {
         let mut universe = TestUniverse::new();
-        let generators = universe.app.world().resource::<GeneratorIdMap>();
-        let entity = Entity::from(*generators.get_entity(&LEFT_SECTOR).unwrap());
+        let world = universe.app.world();
+        let generator_entity = world.resource::<GeneratorIdMap>().get_entity(&LEFT_SECTOR);
+        let sector = world.resource::<SectorIdMap>().get_entity(&LEFT_SECTOR);
+        let entities = [
+            Entity::from(*generator_entity.unwrap()),
+            Entity::from(*sector.unwrap()),
+        ];
         let faction_id = PersistentFactionId::next();
-        let world = universe.app.world_mut();
-        world.entity_mut(entity).insert(Owner { faction_id });
+        for entity in entities {
+            let world = universe.app.world_mut();
+            world.entity_mut(entity).insert(Owner { faction_id });
+        }
 
         let task = exchange(generator(LEFT_SECTOR), Sell(ENERGY_CELLS, 1));
         assert!(universe.who_is_able_to(task).is_empty());
+        let task = exchange(universe.closed_gates[0], Sell(IRON, 1));
+        assert!(universe.who_is_able_to(task).is_empty());
+    }
+
+    #[test]
+    fn nobody_delivers_anything_to_an_open_gate() {
+        let mut universe = TestUniverse::new();
+        let gate = universe.closed_gates[0];
+        let entity = *universe
+            .app
+            .world()
+            .resource::<GateIdMap>()
+            .get_entity(&gate)
+            .unwrap();
+        give(&mut universe.app, entity.into(), IRON, 10);
+        universe.app.world_mut().write_message(IssuedPlayerCommand {
+            faction: universe.owner,
+            command: PlayerCommand::OpenGate { gate },
+        });
+        universe.app.update();
+
+        let task = exchange(gate, Sell(IRON, 1));
+        assert!(universe.who_is_able_to(task).is_empty());
+        let task = RequestedTask::MoveToSector {
+            sector: ISOLATED_SECTOR,
+        };
+        assert_eq!(EVERYONE.to_vec(), universe.who_is_able_to(task));
     }
 }
