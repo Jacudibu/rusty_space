@@ -1,4 +1,6 @@
-use common::types::map_settings::{MapSettings, OreSettings, Percentage, SectorShares};
+use common::types::map_settings::{
+    ClusterSettings, MapSettings, OreSettings, Percentage, SectorShares,
+};
 use game_data::AsteroidManifest;
 
 /// A good start for everyone who doesn't want to think about every single setting.
@@ -61,6 +63,10 @@ impl MapPreset {
                     asteroid_fields: 30,
                     star_systems: 25,
                     empty: 45,
+                },
+                clusters: ClusterSettings {
+                    size: 3,
+                    distance: 2,
                 },
                 ores: for_all_ores(50, 50),
                 ..Default::default()

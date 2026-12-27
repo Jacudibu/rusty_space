@@ -1,18 +1,16 @@
 use crate::MapGenerator;
 use crate::sectors::SectorKind;
 use crate::star_systems::ORBITS;
-use bevy::prelude::Vec2;
 use common::constants::GOODS_TO_OPEN_A_GATE;
 use common::types::local_hex_position::LocalHexPosition;
-use common::types::map_settings::{CircularConnections, MapSettings};
+use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::polar_coordinates::PolarCoordinates;
-use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
+use common::types::universe_seed::RandomNumbersFor;
 use game_data::ItemId;
 use hexx::Hex;
 use persistence::data::GateSaveData;
-use rand::prelude::IndexedRandom;
-use rand::{Rng, RngExt};
+use rand::RngExt;
 use std::ops::Range;
 use universe_builder::gate_builder::{closed_gate, open_gate};
 
@@ -20,6 +18,8 @@ use universe_builder::gate_builder::{closed_gate, open_gate};
 const DISTANCE_TO_CENTER: Range<f32> = 340.0..400.0;
 /// They are usually where the next sector is, give or take some degrees.
 const ANGLE_VARIATION: Range<f32> = -15.0..15.0;
+/// Together with their [distance to the center](DISTANCE_TO_CENTER), this leaves enough space to build something in between.
+pub(crate) const MIN_ANGLE_BETWEEN_GATES: f32 = 30.0;
 
 /// A gate that belongs into a sector, no matter whether it's already there.
 #[derive(Clone, Debug, PartialEq)]
@@ -44,98 +44,80 @@ pub fn goods_to_open_a_gate(settings: &MapSettings) -> [(ItemId, u32); GOODS_TO_
     GOODS_TO_OPEN_A_GATE.map(|(item, amount)| (item, settings.gate_cost.of(amount).max(1)))
 }
 
-/// Everyone has three neighbors on average for which nobody else has to decide whether there's a gate. One of them is
-/// always connected, as that's the way back to the start. Every gate has a counterpart, so all of that counts twice.
-pub fn average_gates_per_sector(connections: CircularConnections) -> f64 {
-    2.0 + 4.0 * connections.chance()
-}
-
 impl MapGenerator<'_> {
+    /// Returns false if there's nothing but empty space in between the [clusters](common::types::map_settings::ClusterSettings).
+    pub fn has_sector(&self, coordinate: Hex) -> bool {
+        self.clusters.has_sector(coordinate)
+    }
+
+    /// Everything the gates of this sector lead to, no matter whether they are open. There's always at least one.
+    ///
+    /// These sectors are either right next to it, or somewhere in the next cluster.
+    pub fn connected_sectors(&self, sector: Hex) -> Vec<Hex> {
+        self.clusters.connected_sectors(sector)
+    }
+
+    /// Everything counts twice because there's a gate on both sides. It'd be 2.0 if there weren't any circular connections.
+    pub fn average_gates_per_sector(&self) -> f32 {
+        self.clusters.average_gates_per_sector()
+    }
+
     /// All gates inside this sector, always in the same order.
     pub fn gates_of(&self, sector: Hex) -> Vec<PlannedGate> {
-        self.connected_neighbors(sector)
-            .map(|neighbor| self.gate(sector, neighbor))
-            .collect()
+        self.plan_gates(sector, &self.connected_sectors(sector))
     }
 
-    /// All neighbors for which there is a gate. There's always at least one.
-    pub fn connected_neighbors(&self, sector: Hex) -> impl Iterator<Item = Hex> {
-        let circular_connections = self.settings.circular_connections;
-        let connections = Connections::of(&self.seed, circular_connections, sector);
-        sector.all_neighbors().into_iter().filter(move |neighbor| {
-            connections.contain(*neighbor)
-                || Connections::of(&self.seed, circular_connections, *neighbor).contain(sector)
-                || self.starting_area.is_connected(sector, *neighbor)
-        })
-    }
-
-    /// The gate that leads from one sector to one of its neighbors.
-    pub fn gate(&self, sector: Hex, neighbor: Hex) -> PlannedGate {
-        let position = self.gate_position(sector, neighbor);
-        PlannedGate {
-            position: LocalHexPosition::new(sector, position),
-            leads_to: neighbor,
+    /// The gate that leads from one sector to another one, even if there usually isn't any.
+    pub fn gate(&self, sector: Hex, leads_to: Hex) -> PlannedGate {
+        let mut connected_sectors = self.connected_sectors(sector);
+        if !connected_sectors.contains(&leads_to) {
+            connected_sectors.push(leads_to);
         }
+        let mut gates = self.plan_gates(sector, &connected_sectors).into_iter();
+        let gate = gates.find(|x| x.leads_to == leads_to);
+        gate.expect("There should be one for every connected sector")
     }
 
-    fn gate_position(&self, sector: Hex, neighbor: Hex) -> Vec2 {
-        let layout = &self.layout.hex_layout;
-        let direction = layout.hex_to_world_pos(neighbor) - layout.hex_to_world_pos(sector);
-        let angle = PolarCoordinates::from_cartesian(&direction).angle;
-
-        if self.kind_of(sector) == SectorKind::StarSystem {
-            // All of them move at the same speed, so nothing else fits on this orbit unless it's right in between
-            return PolarCoordinates::new(ORBITS[2], angle).to_cartesian();
-        }
-
-        // Every neighbor has its own numbers, so it doesn't matter which other gates there are
-        let mut rng = self
-            .seed
-            .for_sector(sector, RandomNumbersFor::GatePositions);
-        let mut position = PolarCoordinates::new(0.0, 0.0);
-        for hex in sector.all_neighbors() {
-            let distance = rng.random_range(DISTANCE_TO_CENTER);
-            let variation = rng.random_range(ANGLE_VARIATION);
-            if hex == neighbor {
-                position = PolarCoordinates::new(distance, angle + variation);
-            }
-        }
-        position.to_cartesian()
-    }
-}
-
-/// Every sector decides about some of the gates to its neighbors, so both sides always agree on it.
-struct Connections {
-    /// The way back to the start. If every sector has one of these, there's a path between all of them.
-    /// There's also always another gate to open, as the map would be endless otherwise.
-    to_start: Option<Hex>,
-    /// All of these turn branches into loops.
-    circular: [Option<Hex>; 3],
-}
-
-impl Connections {
-    fn of(seed: &UniverseSeed, circular_connections: CircularConnections, sector: Hex) -> Self {
-        let mut rng = seed.for_sector(sector, RandomNumbersFor::Gates);
-
-        let neighbors = sector.all_neighbors();
-        let distance = sector.length();
-        let closer_to_start: Vec<_> = (neighbors.into_iter())
-            .filter(|x| x.length() < distance)
+    fn plan_gates(&self, sector: Hex, connected_sectors: &[Hex]) -> Vec<PlannedGate> {
+        let mut rng = (self.seed).for_sector(sector, RandomNumbersFor::GatePositions);
+        let center = self.layout.hex_layout.hex_to_world_pos(sector);
+        let mut gates: Vec<_> = (connected_sectors.iter())
+            .map(|leads_to| {
+                let direction = self.layout.hex_layout.hex_to_world_pos(*leads_to) - center;
+                let mut position = PolarCoordinates::from_cartesian(&direction);
+                position.angle += rng.random_range(ANGLE_VARIATION);
+                position.radial_distance = rng.random_range(DISTANCE_TO_CENTER);
+                (*leads_to, position)
+            })
             .collect();
-        let to_start = closer_to_start.choose(&mut rng).copied();
-        if to_start.is_none() {
-            // Nothing else should change just because this is where everything starts
-            rng.next_u32();
-        }
+        gates.sort_by(|(_, a), (_, b)| a.angle.total_cmp(&b.angle));
+        push_apart(gates.iter_mut().map(|(_, x)| &mut x.angle).collect());
 
-        // The other three are up to our neighbors
-        let chance = circular_connections.chance();
-        let circular = std::array::from_fn(|i| rng.random_bool(chance).then_some(neighbors[i]));
-
-        Self { to_start, circular }
+        let is_orbiting = self.kind_of(sector) == SectorKind::StarSystem;
+        let gates = gates.into_iter().map(|(leads_to, mut position)| {
+            if is_orbiting {
+                position.radial_distance = ORBITS[2];
+            }
+            PlannedGate {
+                position: LocalHexPosition::from_polar(sector, position),
+                leads_to,
+            }
+        });
+        gates.collect()
     }
+}
 
-    fn contain(&self, sector: Hex) -> bool {
-        self.to_start == Some(sector) || self.circular.contains(&Some(sector))
+/// Some gates lead into almost the same direction. The angles need to be sorted.
+fn push_apart(mut angles: Vec<&mut f32>) {
+    // There's more than enough space for all of them, so that's a lot more often than required
+    for _ in 0..100 {
+        for i in 0..angles.len() {
+            let next = (i + 1) % angles.len();
+            let full_circle = if next == 0 { 360.0 } else { 0.0 };
+            let angle_between = *angles[next] + full_circle - *angles[i];
+            let missing = (MIN_ANGLE_BETWEEN_GATES - angle_between).max(0.0);
+            *angles[i] -= missing / 2.0;
+            *angles[next] += missing / 2.0;
+        }
     }
 }

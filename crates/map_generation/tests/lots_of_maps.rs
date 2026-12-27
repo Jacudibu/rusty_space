@@ -7,7 +7,7 @@ use common::constants::{MINIMUM_DISTANCE_BETWEEN_STATIONS, SECTOR_INCIRCLE_RADIU
 use common::simulation_time::SimulationTimestamp;
 use common::types::map_layout::MapLayout;
 use common::types::map_settings::{
-    CircularConnections, MapSettings, OreSettings, Percentage, SectorShares,
+    CircularConnections, ClusterSettings, MapSettings, OreSettings, Percentage, SectorShares,
 };
 use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId};
 use common::types::universe_seed::UniverseSeed;
@@ -19,7 +19,7 @@ use game_data::{
 use hexx::Hex;
 use map_generation::{
     CurrentMap, MapGenerator, MapResources, ORBITS, SectorKind, SectorSummary, StartingMap,
-    average_gates_per_sector, goods_to_open_a_gate,
+    goods_to_open_a_gate,
 };
 use persistence::data::{CelestialKindSaveData, SectorSaveData};
 use rstest::rstest;
@@ -71,6 +71,19 @@ fn with_ore(ore: ItemId, settings: OreSettings) -> MapSettings {
     }
 }
 
+fn with_clusters(size: u32, distance: u32) -> MapSettings {
+    MapSettings {
+        clusters: ClusterSettings { size, distance },
+        ..Default::default()
+    }
+}
+
+/// Leaves out the empty space between the clusters.
+fn sectors_around(map: &MapGenerator, center: Hex, radius: u32) -> Vec<Hex> {
+    let sectors = center.range(radius);
+    sectors.filter(|x| map.has_sector(*x)).collect()
+}
+
 fn create_sector(map: &MapGenerator, sector: Hex) -> SectorSaveData {
     map.create_sector(sector, SimulationTimestamp::MIN, &mut Default::default())
 }
@@ -115,7 +128,8 @@ fn every_start_has_all_we_need() {
         let sector = |x| start.sectors.iter().find(|y| y.coordinate == x).unwrap();
         assert_eq!(SectorKind::Empty, kind_of(sector(area.home)));
         assert_eq!(SectorKind::StarSystem, kind_of(sector(area.star_system)));
-        assert_eq!(1, area.home.distance_to(area.star_system));
+        assert!(gates_of(area.home, map).contains(&area.star_system));
+        assert!(start.sectors.iter().all(|x| map.has_sector(x.coordinate)));
     });
 }
 
@@ -139,8 +153,7 @@ fn ships_can_reach_the_entire_start_but_nothing_else() {
         }
         assert_eq!(sectors, reachable, "{seed}");
 
-        // Nobody should be stuck behind a single choke point
-        assert!(start.unexplored_gates.len() >= 3, "{seed}");
+        assert!(!start.unexplored_gates.is_empty(), "{seed}");
         for unexplored in &start.unexplored_gates {
             assert!(unexplored.gate.closed.is_some());
             assert!(sectors.contains(&unexplored.gate.position.sector));
@@ -157,7 +170,7 @@ fn ships_can_reach_the_entire_start_but_nothing_else() {
 fn everything_fits_into_its_sector(#[case] circular_connections: u32) {
     let settings = with_circular_connections(circular_connections);
     for_every_map_with(&settings, |map, seed| {
-        for coordinate in Hex::ZERO.range(3) {
+        for coordinate in sectors_around(map, Hex::ZERO, 5) {
             let sector = create_sector(map, coordinate);
             let gates = map.gates_of(coordinate).into_iter();
             let mut things: Vec<_> = gates
@@ -206,16 +219,23 @@ fn everything_fits_into_its_sector(#[case] circular_connections: u32) {
 }
 
 fn gates_of(sector: Hex, map: &MapGenerator) -> Vec<Hex> {
-    map.connected_neighbors(sector).collect()
+    map.connected_sectors(sector)
 }
 
-#[test]
-fn both_sides_agree_on_gates() {
-    for_every_map(|map, seed| {
-        for sector in Hex::ZERO.range(6) {
-            for neighbor in gates_of(sector, map) {
+#[rstest]
+#[case::single_sectors(1, 1)]
+#[case::normal(4, 1)]
+#[case::close_together(4, 0)]
+#[case::far_away(4, 5)]
+#[case::large(10, 2)]
+fn both_sides_agree_on_gates(#[case] size: u32, #[case] distance: u32) {
+    for_every_map_with(&with_clusters(size, distance), |map, seed| {
+        for sector in sectors_around(map, Hex::ZERO, 8) {
+            let gates = gates_of(sector, map);
+            assert!(!gates.is_empty());
+            for other_side in gates {
                 assert!(
-                    gates_of(neighbor, map).contains(&sector),
+                    gates_of(other_side, map).contains(&sector),
                     "{seed} {sector:?}"
                 );
             }
@@ -223,40 +243,64 @@ fn both_sides_agree_on_gates() {
     });
 }
 
-/// The way there never leads further away from the start than the sector itself, so looking at a part of the map is enough.
-#[rstest]
-#[case::only_branches(0)]
-#[case::normal(10)]
-#[case::everything_is_connected(100)]
-fn there_is_a_way_to_every_sector(#[case] circular_connections: u32) {
-    const RADIUS: u32 = 8;
-    let settings = with_circular_connections(circular_connections);
-    for_every_map_with(&settings, |map, seed| {
-        let mut found = HashSet::from([Hex::ZERO]);
-        let mut open = VecDeque::from([Hex::ZERO]);
-        while let Some(sector) = open.pop_front() {
-            for neighbor in gates_of(sector, map) {
-                if neighbor.ulength() <= RADIUS && found.insert(neighbor) {
-                    open.push_back(neighbor);
-                }
+/// Finds everything that's reachable from the start without going too far away from it.
+fn reachable_sectors(map: &MapGenerator, radius: u32) -> HashSet<Hex> {
+    let mut found = HashSet::from([Hex::ZERO]);
+    let mut open = VecDeque::from([Hex::ZERO]);
+    while let Some(sector) = open.pop_front() {
+        for next in gates_of(sector, map) {
+            if next.ulength() <= radius && found.insert(next) {
+                open.push_back(next);
             }
         }
-        assert_eq!(Hex::ZERO.range(RADIUS).count(), found.len(), "{seed}");
-    });
+    }
+    found
 }
 
-/// How many sectors have which amount of gates, going up to 1.0.
-///
-/// They are far away from the start: All ways lead there, so there are a few more gates around it.
-fn shares_of_gates(settings: &MapSettings) -> [f64; 7] {
-    let mut sectors_with_gates = [0; 7];
+#[rstest]
+#[case::only_branches(0, 4, 1)]
+#[case::normal(10, 4, 1)]
+#[case::everything_is_connected(100, 4, 1)]
+#[case::single_sectors(0, 1, 1)]
+#[case::close_together(0, 4, 0)]
+#[case::large_and_far_away(0, 10, 5)]
+fn there_is_a_way_to_every_sector(
+    #[case] circular_connections: u32,
+    #[case] size: u32,
+    #[case] distance: u32,
+) {
+    let settings = MapSettings {
+        clusters: ClusterSettings { size, distance },
+        ..with_circular_connections(circular_connections)
+    };
+    let mut is_far_enough = 0;
+    for_every_map_with(&settings, |map, seed| {
+        // It might be necessary to take a detour
+        let reachable = reachable_sectors(map, 24);
+        for sector in sectors_around(map, Hex::ZERO, 10) {
+            assert!(reachable.contains(&sector), "{seed} {sector:?}");
+            is_far_enough += 1;
+        }
+    });
+    assert!(is_far_enough > 1000);
+}
+
+/// How many sectors have which amount of gates, going up to 1.0. They are far away from the start.
+fn shares_of_gates(settings: &MapSettings) -> Vec<f32> {
+    let mut sectors_with_gates = vec![0; 10];
     for_every_map_with(settings, |map, _| {
-        for sector in Hex::ZERO.ring(20) {
+        for sector in sectors_around(map, Hex::new(50, -20), 6) {
             sectors_with_gates[gates_of(sector, map).len()] += 1;
         }
     });
     let total: i32 = sectors_with_gates.iter().sum();
-    sectors_with_gates.map(|x| f64::from(x) / f64::from(total))
+    let shares = sectors_with_gates.into_iter();
+    shares.map(|x| x as f32 / total as f32).collect()
+}
+
+fn average(shares: &[f32]) -> f32 {
+    let shares = shares.iter().enumerate();
+    shares.map(|(gates, share)| gates as f32 * share).sum()
 }
 
 /// There need to be choke points, dead ends, and sectors with lots of ways to choose from.
@@ -265,43 +309,126 @@ fn amount_of_gates_varies() {
     let shares = shares_of_gates(&MapSettings::default());
     assert_eq!(0.0, shares[0]);
     assert!((0.1..0.3).contains(&shares[1]), "{shares:?}");
-    assert!((0.2..0.4).contains(&shares[2]), "{shares:?}");
+    assert!((0.3..0.5).contains(&shares[2]), "{shares:?}");
     assert!((0.2..0.4).contains(&shares[3]), "{shares:?}");
-    assert!(shares[5] + shares[6] > 0.01, "{shares:?}");
+    assert!((0.05..0.2).contains(&shares[4]), "{shares:?}");
 }
 
 #[rstest]
 #[case::only_branches(0, 2.0)]
-#[case::normal(10, 2.4)]
-#[case::half_of_them(50, 4.0)]
-#[case::everything_is_connected(100, 6.0)]
-fn circular_connections_add_more_gates(#[case] percentage: u32, #[case] expected: f64) {
+#[case::normal(10, 2.2)]
+#[case::half_of_them(50, 3.0)]
+#[case::everything_is_connected(100, 4.0)]
+fn circular_connections_add_more_gates(#[case] percentage: u32, #[case] expected: f32) {
     let settings = with_circular_connections(percentage);
-    let promised = average_gates_per_sector(settings.circular_connections);
-    assert_eq!(expected, promised);
+    let actual = average(&shares_of_gates(&settings));
+    assert!((actual - expected).abs() < 0.15, "{actual}");
 
-    let shares = shares_of_gates(&settings).into_iter().enumerate();
-    let average: f64 = shares.map(|(gates, share)| gates as f64 * share).sum();
-    assert!((average - promised).abs() < 0.1, "{average}");
+    // That's what players are told before they start the game
+    let mut promised = 0.0;
+    for_every_map_with(&settings, |map, _| {
+        promised += map.average_gates_per_sector() / 200.0
+    });
+    assert!((actual - promised).abs() < 0.1, "{actual} {promised}");
+}
+
+/// Players shouldn't have gates into every direction right away, unless that's also the case everywhere else.
+#[test]
+fn the_start_is_not_a_hub() {
+    let mut gates = Vec::new();
+    let mut other_gates = 0.0;
+    for_every_map(|map, _| {
+        gates.push(gates_of(Hex::ZERO, map).len());
+        other_gates += map.average_gates_per_sector() / 200.0;
+    });
+    let average = gates.iter().sum::<usize>() as f32 / gates.len() as f32;
+    assert!((average - other_gates).abs() < 0.2, "{average}");
+    for amount in 1..=4 {
+        assert!(gates.contains(&amount));
+    }
 }
 
 /// Without any circular connections, going around in a circle has to be impossible.
 #[test]
 fn maps_with_nothing_but_branches_do_not_have_any_loops() {
-    const RADIUS: u32 = 6;
     for_every_map_with(&with_circular_connections(0), |map, seed| {
-        let start = map.starting_area().sectors();
-        let gates: usize = Hex::ZERO
-            .range(RADIUS)
-            .map(|x| {
-                let gates = gates_of(x, map).into_iter();
-                gates.filter(|x| x.ulength() <= RADIUS).count()
-            })
+        let sectors = reachable_sectors(map, 12);
+        let gates: usize = (sectors.iter())
+            .map(|x| gates_of(*x, map))
+            .map(|x| x.iter().filter(|x| sectors.contains(x)).count())
             .sum();
-        let sectors = Hex::ZERO.range(RADIUS).count();
-        // The start has its own connections, some of which might be on top of the regular ones
-        let loops = gates / 2 + 1 - sectors;
-        assert!(loops < start.len(), "{seed}: {loops}");
+        assert_eq!(sectors.len() - 1, gates / 2, "{seed}");
+    });
+}
+
+/// Returns all clusters which are completely inside of this radius.
+fn find_clusters(map: &MapGenerator, radius: u32) -> Vec<Vec<Hex>> {
+    let mut remaining: HashSet<_> = sectors_around(map, Hex::ZERO, radius).into_iter().collect();
+    let mut result = Vec::new();
+    while let Some(first) = remaining.iter().next().copied() {
+        remaining.remove(&first);
+        let mut cluster = vec![first];
+        let mut i = 0;
+        while i < cluster.len() {
+            let neighbors = cluster[i].all_neighbors().into_iter();
+            cluster.extend(neighbors.filter(|x| remaining.remove(x)));
+            i += 1;
+        }
+        if cluster.iter().all(|x| x.ulength() < radius) {
+            result.push(cluster);
+        }
+    }
+    result
+}
+
+#[rstest]
+#[case::single_sectors(1, 1)]
+#[case::small(2, 1)]
+#[case::normal(4, 1)]
+#[case::large(10, 1)]
+#[case::far_away(4, 3)]
+#[case::large_and_far_away(10, 5)]
+fn clusters_have_space_in_between(#[case] size: u32, #[case] distance: u32) {
+    let mut sizes = Vec::new();
+    let mut distances = Vec::new();
+    for_every_map_with(&with_clusters(size, distance), |map, seed| {
+        let clusters = find_clusters(map, 16);
+        for (i, cluster) in clusters.iter().enumerate() {
+            sizes.push(cluster.len() as u32);
+            for other in &clusters[..i] {
+                let ways = cluster.iter();
+                let ways = ways.flat_map(|x| other.iter().map(|y| x.unsigned_distance_to(*y)));
+                let empty_space = ways.min().unwrap() - 1;
+                assert!(empty_space >= distance, "{seed} {empty_space}");
+            }
+            for sector in cluster {
+                let gates = gates_of(*sector, map).into_iter();
+                let to_other_clusters = gates.filter(|x| !cluster.contains(x));
+                distances.extend(to_other_clusters.map(|x| sector.unsigned_distance_to(x) - 1));
+            }
+        }
+    });
+
+    let average = |x: &[u32]| x.iter().sum::<u32>() as f32 / x.len() as f32;
+    let average_size = average(&sizes);
+    assert!(
+        (average_size / size as f32 - 1.0).abs() < 0.15,
+        "{average_size}"
+    );
+    assert_eq!(Some(&1), sizes.iter().min());
+    assert!(sizes.iter().all(|x| *x < 2 * size));
+    let average_distance = average(&distances) - distance as f32;
+    assert!((0.5..2.0).contains(&average_distance), "{average_distance}");
+}
+
+/// These settings might come from someone else, so nobody knows what's in there.
+#[rstest]
+#[case::nothing(0, 0)]
+#[case::way_too_much(u32::MAX, u32::MAX)]
+fn weird_clusters_are_limited(#[case] size: u32, #[case] distance: u32) {
+    for_every_map_with(&with_clusters(size, distance), |map, _| {
+        assert!(map.has_sector(Hex::ZERO));
+        assert_eq!(4, create_start(map).sectors.len());
     });
 }
 
@@ -331,7 +458,10 @@ fn players_decide_what_a_gate_costs() {
 fn summaries(settings: &MapSettings) -> Vec<SectorSummary> {
     let mut result = Vec::new();
     for_every_map_with(settings, |map, _| {
-        result.extend(Hex::ZERO.ring(5).map(|x| map.summary_of(x)));
+        let start = map.starting_area().sectors();
+        let mut sectors = sectors_around(map, Hex::ZERO, 8);
+        sectors.retain(|x| !start.contains(x));
+        result.extend(sectors.into_iter().map(|x| map.summary_of(x)));
     });
     result
 }
@@ -397,7 +527,7 @@ fn players_decide_how_dense_and_rich_asteroid_fields_are() {
     let resources = state.get(&world).unwrap();
     for seed in (0..5).map(UniverseSeed::from_seed) {
         let [normal, changed] = [&normal, &changed].map(|x| resources.generator(seed, x));
-        for sector in Hex::ZERO.range(3) {
+        for sector in sectors_around(&normal, Hex::ZERO, 7) {
             assert_eq!(normal.gates_of(sector), changed.gates_of(sector));
             let [normal, changed] = [&normal, &changed].map(|x| create_sector(x, sector));
             assert_eq!(kind_of(&normal), kind_of(&changed));
@@ -427,7 +557,7 @@ fn summaries_are_right() {
     let world = create_world(0);
     let asteroids = world.resource::<AsteroidManifest>();
     for_every_map(|map, _| {
-        for coordinate in Hex::ZERO.range(2) {
+        for coordinate in sectors_around(map, Hex::ZERO, 5) {
             let sector = create_sector(map, coordinate);
             let summary = map.summary_of(coordinate);
             assert_eq!(kind_of(&sector), summary.kind);
@@ -453,7 +583,7 @@ fn there_is_a_bit_of_everything() {
     let mut kinds: HashMap<_, usize> = HashMap::new();
     let mut resources: HashMap<_, usize> = HashMap::new();
     for_every_map(|map, _| {
-        for coordinate in Hex::ZERO.ring(5) {
+        for coordinate in sectors_around(map, Hex::new(20, -10), 5) {
             let sector = create_sector(map, coordinate);
             // That's what players are told before they get there
             assert_eq!(map.kind_of(coordinate), kind_of(&sector));
@@ -499,7 +629,8 @@ fn new_resources_can_be_found() {
     let mut state = SystemState::<CurrentMap>::new(&mut world);
     let map = state.get(&world).unwrap();
     let map = map.generator();
-    let sectors = Hex::ZERO.ring(5).map(|x| create_sector(&map, x));
+    let sectors = sectors_around(&map, Hex::new(20, -10), 7).into_iter();
+    let sectors = sectors.map(|x| create_sector(&map, x));
     let resources: BTreeSet<_> = sectors.flat_map(|x| resources_in(&x)).collect();
     assert_eq!(BTreeSet::from([NEW_ORE, NEW_GAS]), resources);
 }
@@ -508,7 +639,7 @@ fn new_resources_can_be_found() {
 #[test]
 fn the_order_does_not_matter() {
     for_every_map(|map, seed| {
-        let sector = Hex::new(3, -1);
+        let sector = *sectors_around(map, Hex::new(5, -1), 5).last().unwrap();
         let mut ids = NextPersistentIds::default();
         let create = |ids: &mut _| {
             let mut result = map.create_sector(sector, SimulationTimestamp::MIN, ids);
@@ -538,6 +669,9 @@ fn seeds_always_lead_to_the_same_map() {
     let map = state.get(&world).unwrap();
     let map = map.generator();
     let describe = |sector: Hex| {
+        if !map.has_sector(sector) {
+            return "..".to_string();
+        }
         let kind = match map.kind_of(sector) {
             SectorKind::Empty => '-',
             SectorKind::AsteroidField => 'o',
@@ -545,11 +679,27 @@ fn seeds_always_lead_to_the_same_map() {
         };
         format!("{kind}{}", map.gates_of(sector).len())
     };
-    let sectors: Vec<_> = Hex::ZERO.range(2).map(describe).collect();
-    let expected = "*2 o2 o4 *3 *3 *3 -1 *2 o3 -6 o3 o3 -4 *4 *4 *3 -4 -1 o3";
-    assert_eq!(expected, sectors.join(" "));
+    let rows: Vec<_> = (-4..=4)
+        .rev()
+        .map(|y| {
+            let sectors = (-4..=4).map(|x| Hex::new(x - y / 2, y));
+            sectors.map(describe).collect::<Vec<_>>().join(" ")
+        })
+        .collect();
+    let expected = [
+        "o3 o2 .. .. .. .. .. .. ..",
+        "*2 .. .. .. .. .. .. .. ..",
+        ".. .. .. o1 o3 .. *1 .. ..",
+        ".. .. .. *3 .. .. -3 *2 ..",
+        ".. .. .. *2 -1 .. .. .. ..",
+        ".. .. .. .. .. .. .. .. ..",
+        "-2 .. .. *4 -2 .. .. .. ..",
+        "o3 .. .. .. o2 *1 .. .. ..",
+        ".. .. .. .. *3 .. .. .. *2",
+    ];
+    assert_eq!(expected.as_slice(), rows);
 
     let gate = map.gates_of(Hex::ZERO).swap_remove(0);
-    let expected = Vec2::new(356.37933, -8.069569);
+    let expected = Vec2::new(-144.9448, 337.60623);
     assert_eq!(expected, gate.position.local_position);
 }

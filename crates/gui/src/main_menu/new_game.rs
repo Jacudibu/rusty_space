@@ -6,9 +6,9 @@ use bevy::prelude::{FromWorld, MessageWriter, Res, ResMut, Resource, World};
 use bevy_egui::egui::{
     Button, Grid, Image, Response, ScrollArea, Slider, TextEdit, Ui, Vec2, vec2,
 };
-use common::types::map_settings::{MapSettings, Percentage, SectorShares};
+use common::types::map_settings::{ClusterSettings, MapSettings, Percentage, SectorShares};
 use game_data::{AsteroidManifest, ItemId, ItemManifest};
-use map_generation::{average_gates_per_sector, goods_to_open_a_gate};
+use map_generation::goods_to_open_a_gate;
 use new_game::{
     MAX_STATIONS_PER_KIND, MapPreset, NewGameSettings, StartNewGameCommand, choose_seed,
 };
@@ -168,10 +168,11 @@ impl NewGameMenu<'_> {
     }
 
     fn draw_map_settings(&mut self, ui: &mut Ui) {
-        let map = &mut self.draft.settings.map;
+        let NewGameSettings { seed, map, .. } = &mut self.draft.settings;
         ui.strong("Map");
         Grid::new("Map Settings").num_columns(3).show(ui, |ui| {
             draw_sector_shares(ui, &mut map.sectors);
+            draw_clusters(ui, &mut map.clusters);
 
             draw_label(
                 ui,
@@ -181,7 +182,7 @@ impl NewGameMenu<'_> {
             );
             let connections = &mut map.circular_connections;
             ui.add(Slider::new(&mut connections.0.0, 0..=100).suffix(" %"));
-            let gates = average_gates_per_sector(*connections);
+            let gates = self.preview.average_gates_per_sector(*seed, map);
             ui.weak(format!("{gates:.1} gates per sector"));
             ui.end_row();
 
@@ -322,6 +323,35 @@ fn draw_sector_shares(ui: &mut Ui, shares: &mut SectorShares) {
         };
         ui.end_row();
     }
+}
+
+fn draw_clusters(ui: &mut Ui, clusters: &mut ClusterSettings) {
+    let ClusterSettings { size, distance } = clusters;
+    draw_label(
+        ui,
+        "Cluster size",
+        "How many sectors are right next to each other, on average.",
+    );
+    ui.add(Slider::new(size, ClusterSettings::SIZES));
+    ui.weak(match *size {
+        1 => "All sectors are on their own".to_string(),
+        size => format!("1 to {} sectors", 2 * size - 1),
+    });
+    ui.end_row();
+
+    draw_label(
+        ui,
+        "Cluster distance",
+        "How much empty space there is between two clusters, compared to the size of a sector.\n\
+        There's no way to get there, but it makes it easier to recognize where you are.",
+    );
+    ui.add(Slider::new(distance, ClusterSettings::DISTANCES));
+    ui.weak(match *distance {
+        0 => "Some are right next to each other".to_string(),
+        1 => "At least 1 sector wide".to_string(),
+        distance => format!("At least {distance} sectors wide"),
+    });
+    ui.end_row();
 }
 
 fn draw_label(ui: &mut Ui, name: &str, description: &str) -> Response {

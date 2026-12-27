@@ -57,7 +57,8 @@ pub(crate) struct AsteroidField {
 impl MapGenerator<'_> {
     /// Also works for sectors that don't exist yet.
     pub fn kind_of(&self, sector: Hex) -> SectorKind {
-        self.summary_of(sector).kind
+        let kind_at_start = self.starting_area.kind_of(sector);
+        kind_at_start.unwrap_or_else(|| self.choose_kind(&mut self.random_features(sector)))
     }
 
     /// Also works for sectors that don't exist yet.
@@ -125,11 +126,29 @@ impl MapGenerator<'_> {
     }
 
     pub(crate) fn plan(&self, sector: Hex) -> SectorPlan {
-        let mut rng = (self.seed).for_sector(sector, RandomNumbersFor::SectorFeatures);
+        let mut rng = self.random_features(sector);
         if let Some(plan) = self.plan_starting_area(sector, &mut rng) {
             return plan;
         }
 
+        match self.choose_kind(&mut rng) {
+            SectorKind::Empty => SectorPlan::Empty,
+            SectorKind::AsteroidField => {
+                SectorPlan::AsteroidField(self.create_random_field(&mut rng))
+            }
+            SectorKind::StarSystem => {
+                let gases = sorted_ids(self.items, |x| x.is_gas);
+                let gates = self.gates_of(sector);
+                SectorPlan::StarSystem(StarSystem::random(&mut rng, &gases, &gates))
+            }
+        }
+    }
+
+    fn random_features(&self, sector: Hex) -> ChaCha8Rng {
+        (self.seed).for_sector(sector, RandomNumbersFor::SectorFeatures)
+    }
+
+    fn choose_kind(&self, rng: &mut ChaCha8Rng) -> SectorKind {
         let shares = &self.settings.sectors;
         let shares = [
             (SectorKind::Empty, shares.empty),
@@ -137,17 +156,8 @@ impl MapGenerator<'_> {
             (SectorKind::StarSystem, shares.star_systems),
         ];
         // If nobody wants any of them, all sectors are empty
-        let index = choose_index(&mut rng, &shares.map(|(_, share)| share)).unwrap_or(0);
-        match shares[index].0 {
-            SectorKind::Empty => SectorPlan::Empty,
-            SectorKind::AsteroidField => {
-                SectorPlan::AsteroidField(self.create_random_field(&mut rng))
-            }
-            SectorKind::StarSystem => {
-                let gases = sorted_ids(self.items, |x| x.is_gas);
-                SectorPlan::StarSystem(StarSystem::random(&mut rng, &gases))
-            }
-        }
+        let index = choose_index(rng, &shares.map(|(_, share)| share)).unwrap_or(0);
+        shares[index].0
     }
 
     /// Most of the asteroids belong to the first kind.

@@ -3,7 +3,8 @@ Decides what every sector contains, and where its gates lead to. The rules are d
 
 The entire map already depends on the `UniverseSeed` and on what players have chosen for this universe (`MapSettings`), so nothing in here needs to know which sectors exist by now. That's why it doesn't matter in which order gates are opened, and why the UI is able to give a hint about what's behind them, or a preview of the entire map before the game even starts.
 
-- `gates`: Which neighbors are connected, and where their gates are.
+- `clusters`: Where there are sectors at all, and which of them are connected. Clusters have a grid of their own, and every one of them only depends on its neighbors. That's why nobody has to know the entire map.
+- `gates`: Where the gates inside of a sector are.
 - `sectors`: What kind of sector it is, and everything inside except for gates.
 - `star_systems`: Stars, planets, and the orbits all of them share.
 - `free_positions`: Where there's enough space for a station when a new game starts.
@@ -14,7 +15,7 @@ The entire map already depends on the `UniverseSeed` and on what players have ch
 
 ## Changing something
 - Every purpose has its own variant of `RandomNumbersFor`. Changing the planets doesn't affect any gates that way.
-- Whatever changes the result for a seed also changes what's behind the closed gates of existing saves. That isn't a problem: Every gate that already exists still gets a counterpart. In multiplayer, everyone needs the same version anyway.
+- Whatever changes the result for a seed also changes what's behind the closed gates of existing saves. That isn't a problem: Every gate that already exists still gets a counterpart. But if the clusters are somewhere else after that, some of these gates lead to a place where there shouldn't be anything, and that sector won't have any other gates. So increase `SAVE_FILE_VERSION` in that case. In multiplayer, everyone needs the same version anyway.
 - `seeds_always_lead_to_the_same_map` fails whenever that happens. If you did it on purpose, update the map in there. If it was an update of a dependency, players with different versions would end up in different universes.
 - The settings are part of the save file, but there's no need to change anything for a new ore: It just uses the default until somebody wants something else.
 - `tests/lots_of_maps.rs` checks the rules with hundreds of different seeds.

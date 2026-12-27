@@ -4,6 +4,7 @@
 //! now, or which gates were opened first. So every sector can be created on its own, and we know what to expect before
 //! that happens.
 
+mod clusters;
 mod free_positions;
 mod gates;
 mod resources;
@@ -11,14 +12,16 @@ mod sectors;
 mod star_systems;
 mod start;
 
+use crate::clusters::Clusters;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::Res;
 use common::types::map_layout::MapLayout;
 use common::types::map_settings::MapSettings;
-use common::types::universe_seed::UniverseSeed;
+use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
 use game_data::{AsteroidManifest, ItemManifest};
+use hexx::Hex;
 
-pub use gates::{PlannedGate, average_gates_per_sector, goods_to_open_a_gate};
+pub use gates::{PlannedGate, goods_to_open_a_gate};
 pub use sectors::{SectorKind, SectorSummary};
 pub use star_systems::ORBITS;
 pub use start::{StartingArea, StartingMap};
@@ -32,6 +35,7 @@ pub struct MapGenerator<'a> {
     layout: &'a MapLayout,
     asteroids: &'a AsteroidManifest,
     items: &'a ItemManifest,
+    clusters: Clusters,
     starting_area: StartingArea,
 }
 
@@ -63,13 +67,16 @@ impl MapResources<'_> {
         seed: UniverseSeed,
         settings: &'a MapSettings,
     ) -> MapGenerator<'a> {
+        let mut rng = seed.for_sector(Hex::ZERO, RandomNumbersFor::Start);
+        let clusters = Clusters::new(seed, settings, &mut rng);
         MapGenerator {
             seed,
             settings,
             layout: &self.layout,
             asteroids: &self.asteroids,
             items: &self.items,
-            starting_area: StartingArea::of(&seed),
+            starting_area: StartingArea::new(&clusters, &mut rng),
+            clusters,
         }
     }
 }

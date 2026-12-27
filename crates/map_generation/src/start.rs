@@ -1,28 +1,27 @@
 use crate::MapGenerator;
-use crate::sectors::{ASTEROIDS_PER_FIELD, SectorPlan};
+use crate::clusters::{Clusters, choose_new_way};
+use crate::sectors::{ASTEROIDS_PER_FIELD, SectorKind, SectorPlan};
 use crate::star_systems::StarSystem;
 use common::simulation_time::SimulationTimestamp;
 use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId};
-use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
 use game_data::{AsteroidDataId, CRYSTAL_ASTEROID_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, ItemId};
 use hexx::Hex;
 use persistence::data::{GatePairSaveData, SectorSaveData, UnexploredGateSaveData};
-use rand::prelude::IndexedRandom;
 use rand::rngs::ChaCha8Rng;
 
 /// Everything the first stations need to keep on running.
 const STARTING_ASTEROIDS: [AsteroidDataId; 2] = [IRON_ASTEROID_ID, CRYSTAL_ASTEROID_ID];
 const STARTING_GAS: ItemId = HYDROGEN_ITEM_ID;
 
-/// The sectors that already exist in a new universe, each of which has a gate that leads closer to the first one.
-/// These gates are already open, all the others are closed.
+/// The sectors that already exist in a new universe. The gates that are required to get to all of them are already open,
+/// all the others are closed.
 ///
-/// Where they are is random, but they always provide the same resources.
+/// They follow the same rules as the rest of the map, except that they always provide the same resources.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StartingArea {
     /// There's nothing but space for stations in here.
     pub home: Hex,
-    /// Has a gas giant, and is always right next to the first sector.
+    /// Has a gas giant, and one of the gates in the first sector leads there.
     pub star_system: Hex,
     asteroid_fields: [Hex; STARTING_ASTEROIDS.len()],
     open_gates: Vec<(Hex, Hex)>,
@@ -36,18 +35,12 @@ pub struct StartingMap {
 }
 
 impl StartingArea {
-    pub(crate) fn of(seed: &UniverseSeed) -> Self {
-        let mut rng = seed.for_sector(Hex::ZERO, RandomNumbersFor::Start);
+    pub(crate) fn new(clusters: &Clusters, rng: &mut ChaCha8Rng) -> Self {
         let mut sectors = vec![Hex::ZERO];
         let mut open_gates = Vec::new();
         let mut add_sector = || {
-            let mut ways = Vec::new();
-            for from in &sectors {
-                let neighbors = from.all_neighbors().into_iter();
-                let new_neighbors = neighbors.filter(|x| !sectors.contains(x));
-                ways.extend(new_neighbors.map(|to| (*from, to)));
-            }
-            let way = *ways.choose(&mut rng).expect("The map has no end");
+            let way = choose_new_way(&sectors, |x| clusters.connected_sectors(x), rng);
+            let way = way.expect("The map has no end");
             open_gates.push(way);
             sectors.push(way.1);
             way.1
@@ -68,6 +61,19 @@ impl StartingArea {
         result
     }
 
+    /// Returns None for all other sectors.
+    pub(crate) fn kind_of(&self, sector: Hex) -> Option<SectorKind> {
+        if sector == self.home {
+            Some(SectorKind::Empty)
+        } else if sector == self.star_system {
+            Some(SectorKind::StarSystem)
+        } else if self.asteroid_fields.contains(&sector) {
+            Some(SectorKind::AsteroidField)
+        } else {
+            None
+        }
+    }
+
     /// Whether there's an open gate between them, no matter in which direction.
     pub fn is_connected(&self, from: Hex, to: Hex) -> bool {
         self.open_gates.contains(&(from, to)) || self.open_gates.contains(&(to, from))
@@ -86,17 +92,18 @@ impl MapGenerator<'_> {
         rng: &mut ChaCha8Rng,
     ) -> Option<SectorPlan> {
         let area = self.starting_area();
-        if sector == area.home {
-            return Some(SectorPlan::Empty);
-        }
-        if sector == area.star_system {
-            let system = StarSystem::for_start(rng, STARTING_GAS);
-            return Some(SectorPlan::StarSystem(system));
-        }
-        let index = area.asteroid_fields.iter().position(|x| *x == sector)?;
-        let amounts = vec![(STARTING_ASTEROIDS[index], *ASTEROIDS_PER_FIELD.end())];
-        let field = self.create_field(rng, amounts);
-        Some(SectorPlan::AsteroidField(field))
+        Some(match area.kind_of(sector)? {
+            SectorKind::Empty => SectorPlan::Empty,
+            SectorKind::StarSystem => {
+                let gates = self.gates_of(sector);
+                SectorPlan::StarSystem(StarSystem::for_start(rng, STARTING_GAS, &gates))
+            }
+            SectorKind::AsteroidField => {
+                let index = area.asteroid_fields.iter().position(|x| *x == sector)?;
+                let amounts = vec![(STARTING_ASTEROIDS[index], *ASTEROIDS_PER_FIELD.end())];
+                SectorPlan::AsteroidField(self.create_field(rng, amounts))
+            }
+        })
     }
 
     /// Creates the map of a new universe, in which this faction already owns the sectors with space for stations.
