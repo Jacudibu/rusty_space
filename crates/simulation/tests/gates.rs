@@ -21,7 +21,10 @@ use common::types::persistent_entity_id::{
 use common::types::ship_behaviors::AutoTradeBehavior;
 use common::types::ship_tasks::{DockAtEntity, ExchangeWares, MoveToSector};
 use economy::{ExchangeWareData, Inventory};
-use game_data::{IRON_ORE_ITEM_ID as IRON, REFINED_METALS_ITEM_ID as METALS};
+use game_data::{
+    DOCKING_MODULE_ID, IRON_ORE_ITEM_ID as IRON, REFINED_METALS_ITEM_ID as METALS,
+    STORAGE_MODULE_ID,
+};
 use helpers::*;
 use hexx::Hex;
 use persistence::data::{InventorySaveData, ShipBehaviorSaveData};
@@ -48,7 +51,15 @@ impl TestUniverse {
 
     fn new_with(has_detour: bool) -> Self {
         let [us, them] = [PersistentFactionId::next(), PersistentFactionId::next()];
-        let mut universe: TestApp = create_test_app();
+        Self::add_to(create_test_app(), us, them, has_detour)
+    }
+
+    fn add_to(
+        mut universe: TestApp,
+        us: PersistentFactionId,
+        them: PersistentFactionId,
+        has_detour: bool,
+    ) -> Self {
         universe.sectors.add(LEFT_SECTOR);
         universe.sectors.add(RIGHT_SECTOR);
         universe
@@ -317,6 +328,32 @@ fn traders_stop_as_soon_as_nobody_wants_them_to_supply_a_gate() {
     assert!(delivered > 0 && delivered < REQUIRED);
     universe.run(300);
     assert_eq!(delivered, stored(&universe.app, gate, METALS));
+}
+
+/// A nearly empty ship is never as profitable as a full one, but the gate doesn't open without the last goods.
+#[test]
+fn the_last_goods_are_worth_the_way() {
+    let [us, them] = [PersistentFactionId::next(), PersistentFactionId::next()];
+    let mut universe = create_test_app();
+    // There's always something to do for the only trader
+    universe
+        .stations
+        .add(left(0.0, -150.0), "Buyer", us)
+        .with_storage(10, STORAGE_MODULE_ID)
+        .with_docking(1, DOCKING_MODULE_ID)
+        .with_buys(vec![METALS])
+        .inventory = Some(InventorySaveData::default());
+    let mut universe = TestUniverse::add_to(universe, us, them, false);
+    let gate = universe.gate(LEFT_SECTOR);
+    give(&mut universe.app, gate, METALS, REQUIRED - 1);
+    universe.trade("Left Ship");
+    universe.run(300);
+    let buyer = universe.find("Buyer");
+    assert!(stored(&universe.app, buyer, METALS) > 0);
+
+    universe.supply(us, gate, true);
+    universe.run(600);
+    assert_eq!(REQUIRED, stored(&universe.app, gate, METALS));
 }
 
 /// It's possible that somebody else claims the sector after everything has been prepared.

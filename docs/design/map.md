@@ -30,7 +30,7 @@ There's a [generator](sector_claiming.md#generators) in every bubble, left behin
 
 Gates can be closed. Ships don't get through those, and they don't even look for anything on the other side. Whoever wants to change that has to throw enough goods at them:
 
-- **Deliveries:** Players see which goods a gate needs, how many of them are already there, and how many are still on their way. Same as for [generators](sector_claiming.md#generators), they decide with a box on every gate whether their traders deliver those. The box is empty by default. Ships can also be sent there by hand, no matter what the box says. Nobody is able to get the goods out again.
+- **Deliveries:** Players see which goods a gate needs, how many of them are already there, and how many are still on their way. Same as for [generators](sector_claiming.md#generators), they decide with a box on every gate whether their traders deliver those. The box is empty by default. The last goods are worth a lot more to them, otherwise they'd always find something better to do. Ships can also be sent there by hand, no matter what the box says. Nobody is able to get the goods out again.
 - **Opening:** Nothing happens on its own. Once everything is there, players decide when it's time to press the button.
 - **Both sides:** A gate and its counterpart always open together. It's enough to fill one of them. Each side has its own goods, and whatever has been delivered to the other one is lost.
 - **Who can do that:** Everyone in a neutral sector, and only the owner in any other one. If somebody claims the sector in the meantime, they also get everything that has already been delivered.

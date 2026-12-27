@@ -129,7 +129,7 @@ fn create_closed_gate(
 
     let mut buy_orders = BuyOrders::default();
     for (item, amount) in &required_goods {
-        let price = PriceSetting::Fixed(items[item].price.max);
+        let price = PriceSetting::UntilComplete(items[item].price.max);
         let order = BuyOrderData::new(*amount, price);
         buy_orders.orders.insert(*item, order);
     }
