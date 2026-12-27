@@ -8,21 +8,25 @@ So far, all they do is fly in circles around their star.
 ## Resources
 🛠️ **Planned:** Planets share most of their resources with asteroids: iron ore, crystal ore, copper ore and ice. But **lithium** only exists on planets. Batteries and fusion cores need it, so nobody is able to build [T3](../items_and_progression.md#tiers-of-station-modules) without a colony. Everything up to T2 works without planets.
 
-💡 **Idea:** Every solid planet has a bit of everything, except for lithium. What there's the most of depends on how [warm](../artistic_vision.md#planets-and-stars) it is:
+💡 **Idea:** What a planet has depends on how [warm](../artistic_vision.md#planets-and-stars) it is, and so does what's needed for every building on it. All of these materials contain something from asteroids or gas giants, so no planet can make them on its own:
 
-| Climate | What it's good for |
-|---|---|
-| Molten | The richest iron, crystal and copper ores |
-| Hot | Lithium, left behind by oceans that have dried up |
-| Temperate | Oceans and crops that grow on their own, so this is the best place to start |
-| Cold | Endless ice |
+| Climate | What it's good for | What's missing | Every building also needs |
+|---|---|---|---|
+| Molten | The richest iron, crystal and copper ores | Ice, Lithium | Superalloys |
+| Hot | Lithium, left behind by oceans that have dried up | Ice | Coolant |
+| Temperate | Oceans and crops that grow on their own, so this is the best place to start | Lithium | Nothing |
+| Cold | Endless ice | Lithium | Composites, as insulation |
 
 ## Colonies
 🛠️ **Planned** ([#21](https://github.com/Jacudibu/rusty_space/issues/21))
 
-Players can settle on planets. That works just like building a station, but its modules are called buildings here, and there's only a limited number of slots for them. Larger planets have more of them.
+Players can settle on planets. That works just like building a station, but its modules are called buildings here. Resources on planets never run out.
 
-Resources on planets never run out, but every slot with a mine is one less for a factory. So everybody has to expand at some point.
+The first building of every colony is a spaceport. The one on the planet where players [start](#starting-on-a-planet) already exists. All others need the same materials as [T2 modules](../items_and_progression.md#tiers-of-station-modules), including the first one on another planet.
+
+Colonies never have everything they need. Ships have to bring the rest, and what that is depends on the planet.
+
+💡 **Idea:** There's no limit for the number of buildings, but they get more expensive the more of them there are. So it's up to the players how many they want to afford. What makes them more expensive has to be something that doesn't exist on the planet itself, because everything else is endless.
 
 ### Buildings
 | Where | Building | What it does |
@@ -40,7 +44,7 @@ Resources on planets never run out, but every slot with a mine is one less for a
 Lithium only exists on planets, and high-tech goods can only be made in space. So neither of them can replace the other.
 
 ### Power
-Buildings don't need any energy cells. Power plants keep them running instead, and use whatever the planet has to offer: lava, wind or sunlight. They need slots as well, so there have to be enough of them for everything else.
+Buildings don't need any energy cells. Power plants keep them running instead, and use whatever the planet has to offer: lava, wind or sunlight. The more there is on a planet, the more of them it needs.
 
 If there's more power than necessary, the rest gets stored in energy cells, without any additional buildings. Colonies need some of them for the [generator](../sector_claiming.md#generators) of their solar system, because nobody can build solar panels in space before it's running.
 
@@ -70,4 +74,5 @@ That makes up for the endless supply on the ground, and asteroids stay the cheap
 - Later on, [space elevators](asteroids.md#nickel--iron) could get rid of these costs.
 
 ## Open Questions
-- Do buildings have [tiers](../items_and_progression.md#tiers-of-station-modules) as well?
+- Do buildings have [tiers](../items_and_progression.md#tiers-of-station-modules) as well, or do players just build more of the same?
+- If buildings get more expensive, does that count for every planet on its own, or for all buildings of a faction?
