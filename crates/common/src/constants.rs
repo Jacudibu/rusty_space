@@ -20,6 +20,7 @@ pub const ASTEROID_ROTATION_RANDOM_RANGE: Range<f32> = -0.001..0.001;
 pub const TICKS_PER_SECOND: f64 = 10.0;
 
 /// How big should our sectors be? This is the radius of the hexagon's circumcircle (The circle which touches all six corners).
+/// Counts for a [normal one](crate::types::sector_size::SectorSize::NORMAL), and so does everything below that's based on it.
 pub const SECTOR_SIZE: f32 = 600.0;
 /// How much of [SECTOR_SIZE] is actually part of the sector. This is where the borders are drawn and stuff starts despawning.
 pub const SECTOR_AREA_PERCENTAGE: f32 = 0.99;

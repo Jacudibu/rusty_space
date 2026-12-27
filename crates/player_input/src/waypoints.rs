@@ -1,6 +1,6 @@
 use crate::camera::MainCamera;
 use crate::caught_clicks::{CaughtClicks, ClickSystems};
-use crate::entity_selection::mouse_cursor::{MouseSectorPosition, calculate_sector_pos};
+use crate::entity_selection::mouse_cursor::{MouseSectorPosition, SectorsOnMap};
 use crate::{ConstructionMode, MouseCursor, SelectedShips};
 use bevy::app::{App, Plugin, Update};
 use bevy::ecs::entity::EntityHashMap;
@@ -14,9 +14,7 @@ use bevy::prelude::{
 use common::components::task_kind::TaskKind;
 use common::components::{Sector, Ship};
 use common::states::{ApplicationState, MouseCursorOverUiState};
-use common::types::entity_id_map::SectorIdMap;
 use common::types::local_hex_position::LocalHexPosition;
-use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
 use common::types::sector_position::SectorPosition;
 use common::types::task_id::TaskId;
@@ -143,8 +141,7 @@ struct Input<'w, 's> {
     is_over_ui: Res<'w, State<MouseCursorOverUiState>>,
     construction_mode: Res<'w, State<ConstructionMode>>,
     camera: Single<'w, 's, &'static Projection, With<MainCamera>>,
-    map_layout: Res<'w, MapLayout>,
-    sectors: Res<'w, SectorIdMap>,
+    sectors: SectorsOnMap<'w, 's>,
 }
 
 impl Input<'_, '_> {
@@ -162,14 +159,6 @@ impl Input<'_, '_> {
             Projection::Orthographic(x) => x.scale,
             _ => 1.0,
         }
-    }
-
-    /// Returns None if ships can't fly there.
-    fn sector_position(&self, world_position: Vec2) -> Option<MouseSectorPosition> {
-        calculate_sector_pos(world_position, &self.map_layout, &self.sectors).filter(|x| {
-            self.map_layout
-                .is_within_sector(x.sector_position.local_position)
-        })
     }
 }
 
@@ -322,7 +311,7 @@ fn update_waypoint_handles(
         let min_distance = MINIMUM_DRAG_DISTANCE * pixel_size;
         let new_target = cursor
             .filter(|x| dragged.target.is_some() || x.distance(dragged.origin) > min_distance)
-            .and_then(|x| input.sector_position(x + dragged.offset));
+            .and_then(|x| input.sectors.at(x + dragged.offset));
         // It stays at the last position that made sense if the new one doesn't.
         for target in new_target.into_iter().chain(dragged.target) {
             let mut new_routes = routes.clone();

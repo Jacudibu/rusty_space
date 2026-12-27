@@ -7,13 +7,14 @@ use common::components::{Asteroid, InSector};
 use common::constants::SECTOR_SIZE;
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
 use common::types::persistent_entity_id::PersistentAsteroidId;
+use common::types::sector_size::SectorSize;
 use game_data::{IRON_ASTEROID_ID, IRON_ORE_ITEM_ID};
 use helpers::*;
 use persistence::data::AsteroidSaveData;
 use rstest::rstest;
 use universe_builder::sector_builder::SectorAsteroidBuilder;
 
-fn create_universe(position: Vec2, velocity: Vec2) -> App {
+fn create_universe(size: SectorSize, position: Vec2, velocity: Vec2) -> App {
     let mut asteroids = SectorAsteroidBuilder::new();
     asteroids.asteroid_materials.push(IRON_ORE_ITEM_ID);
     asteroids.live_asteroids.push(AsteroidSaveData {
@@ -30,7 +31,11 @@ fn create_universe(position: Vec2, velocity: Vec2) -> App {
     });
 
     let mut universe = create_test_app();
-    universe.sectors.add(LEFT_SECTOR).with_asteroids(asteroids);
+    universe
+        .sectors
+        .add(LEFT_SECTOR)
+        .with_size(size)
+        .with_asteroids(asteroids);
     universe.build()
 }
 
@@ -49,8 +54,12 @@ fn remaining_seconds(app: &mut App) -> Option<u64> {
 #[case::touches_the_top_fast(Vec2::new(0.0, SECTOR_SIZE * 0.9899), Vec2::X * 20.0)]
 #[case::touches_the_bottom(Vec2::new(0.0, SECTOR_SIZE * -0.9899), Vec2::NEG_X)]
 #[case::outside(Vec2::new(SECTOR_SIZE, SECTOR_SIZE), Vec2::new(1.0, -1.0))]
-fn asteroids_which_only_touch_a_sector_come_back(#[case] position: Vec2, #[case] velocity: Vec2) {
-    let mut app = create_universe(position, velocity);
+fn asteroids_which_only_touch_a_sector_come_back(
+    #[case] position: Vec2,
+    #[case] velocity: Vec2,
+    #[values(SectorSize::SMALLEST, SectorSize::NORMAL, SectorSize::LARGEST)] size: SectorSize,
+) {
+    let mut app = create_universe(size, position * size.scale(), velocity);
 
     run_until(&mut app, 10, "the asteroid to leave", |app| {
         remaining_seconds(app).is_none()
@@ -59,7 +68,7 @@ fn asteroids_which_only_touch_a_sector_come_back(#[case] position: Vec2, #[case]
         remaining_seconds(app).is_some()
     });
 
-    let shortest_way = 370.0;
+    let shortest_way = 370.0 * size.scale();
     let expected = shortest_way / velocity.length();
     let remaining = remaining_seconds(&mut app).unwrap();
     assert!(remaining >= expected as u64 - 1, "{remaining} seconds");

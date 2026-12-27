@@ -23,7 +23,7 @@ use hexx::Hex;
 
 pub use gates::{PlannedGate, goods_to_open_a_gate};
 pub use sectors::{SectorKind, SectorSummary};
-pub use star_systems::ORBITS;
+pub use star_systems::{ORBITS, orbits_in};
 pub use start::{StartingArea, StartingMap};
 
 /// Creates new sectors, and everything inside that hasn't been built by anyone.

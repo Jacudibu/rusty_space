@@ -21,7 +21,7 @@ pub struct PossibleOrders<'w, 's> {
     ids: AllEntityIdMaps<'w>,
     stations: Query<'w, 's, &'static Station>,
     permissions: Permissions<'w, 's>,
-    task_resolver: TaskResolver<'w>,
+    task_resolver: TaskResolver<'w, 's>,
     abilities: ShipAbilities<'w, 's>,
 }
 

@@ -1,16 +1,17 @@
 use crate::sectors::SectorPlan;
-use crate::{MapGenerator, ORBITS};
+use crate::{MapGenerator, orbits_in};
 use bevy::prelude::Vec2;
 use common::components::SelectableEntity;
-use common::constants::{MINIMUM_DISTANCE_BETWEEN_STATIONS, SECTOR_INCIRCLE_RADIUS};
+use common::constants::MINIMUM_DISTANCE_BETWEEN_STATIONS;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::polar_coordinates::PolarCoordinates;
 use hexx::Hex;
 
 /// The closest station to the generator, which is in the center of every sector without a star.
 const INNER_CIRCLE: f32 = 200.0;
-/// The space that's left in between the gates and next to them.
-const OUTER_CIRCLE: f32 = 400.0;
+/// The space that's left in between the gates and next to them, which depends on the size of the sector. The last one is
+/// closer to the center than the others, because nothing else fits into small sectors.
+const OUTER_CIRCLES: [f32; 5] = [400.0, 520.0, 700.0, 880.0, 280.0];
 
 impl MapGenerator<'_> {
     /// Where to build the first stations in this sector, starting with the best position. All of them can be used at once.
@@ -22,6 +23,7 @@ impl MapGenerator<'_> {
         let mut obstacles: Vec<_> = gates
             .map(|x| (x.position.local_position, SelectableEntity::Gate))
             .collect();
+        let max_distance = self.size_of(sector).max_orbit_radius();
         let candidates = match self.plan(sector) {
             SectorPlan::Empty | SectorPlan::AsteroidField(_) => {
                 obstacles.push((Vec2::ZERO, SelectableEntity::Generator));
@@ -29,7 +31,7 @@ impl MapGenerator<'_> {
                 let inner_circle = [45, 135, 225, 315, 0, 90, 180, 270];
                 let inner_circle = inner_circle.map(|x| position(INNER_CIRCLE, x as f32));
                 let mut candidates = inner_circle.to_vec();
-                candidates.extend(circle(OUTER_CIRCLE, 0.0));
+                candidates.extend(OUTER_CIRCLES.into_iter().flat_map(|x| circle(x, 0.0)));
                 candidates
             }
             SectorPlan::StarSystem(system) => {
@@ -37,9 +39,11 @@ impl MapGenerator<'_> {
                 let first = system.free_position;
                 let first_angle = PolarCoordinates::from_cartesian(&first).angle;
                 let mut candidates = vec![first];
-                candidates.extend(circle(ORBITS[1], first_angle));
-                candidates.extend(circle(ORBITS[0], first_angle));
-                candidates.extend(circle(ORBITS[2], first_angle));
+                // All gates are on the outermost orbit, so that's not where the best positions are
+                if let Some((outermost, inner)) = orbits_in(self.size_of(sector)).split_last() {
+                    let orbits = inner.iter().rev().chain([outermost]);
+                    candidates.extend(orbits.flat_map(|x| circle(*x, first_angle)));
+                }
                 candidates
             }
         };
@@ -49,9 +53,7 @@ impl MapGenerator<'_> {
             let is_free = obstacles.iter().all(|(obstacle, kind)| {
                 candidate.distance(*obstacle) >= MINIMUM_DISTANCE_BETWEEN_STATIONS + kind.radius()
             });
-            if is_free
-                && candidate.length() + MINIMUM_DISTANCE_BETWEEN_STATIONS <= SECTOR_INCIRCLE_RADIUS
-            {
+            if is_free && candidate.length() <= max_distance {
                 obstacles.push((candidate, SelectableEntity::Station));
                 result.push(LocalHexPosition::new(sector, candidate));
             }

@@ -2,7 +2,7 @@ use crate::asteroids::respawning;
 use bevy::prelude::{Commands, Entity, MessageReader, Query, Res, ResMut, Vec2, With, error};
 use common::components::constant_velocity::ConstantVelocity;
 use common::components::{
-    Asteroid, DespawningAsteroid, InSector, RespawningAsteroidData, SectorWithAsteroids,
+    Asteroid, DespawningAsteroid, InSector, RespawningAsteroidData, Sector, SectorWithAsteroids,
 };
 use common::constants;
 use common::events::AsteroidWasFullyMinedEvent;
@@ -20,7 +20,7 @@ pub fn on_asteroid_was_fully_mined(
     mut events: MessageReader<AsteroidWasFullyMinedEvent>,
     mut commands: Commands,
     asteroids: Query<(&SectorPosition, &Asteroid, &ConstantVelocity), With<InSector<Asteroid>>>,
-    mut sectors_with_asteroids: Query<&mut SectorWithAsteroids>,
+    mut sectors_with_asteroids: Query<(&Sector, &mut SectorWithAsteroids)>,
     map_layout: Res<MapLayout>,
     simulation_time: Res<SimulationTime>,
 ) {
@@ -32,7 +32,8 @@ pub fn on_asteroid_was_fully_mined(
             continue;
         };
 
-        let Ok(mut asteroid_component) = sectors_with_asteroids.get_mut(position.sector.into())
+        let Ok((sector, mut asteroid_component)) =
+            sectors_with_asteroids.get_mut(position.sector.into())
         else {
             error!("{:?} isn't inside an asteroid sector!", event.asteroid);
             continue;
@@ -40,7 +41,7 @@ pub fn on_asteroid_was_fully_mined(
 
         let local_respawn_position =
             respawning::calculate_local_asteroid_respawn_position_asteroid_was_mined(
-                map_layout.hex_edge_vertices,
+                map_layout.edges_of(sector.size),
                 position.local_position,
                 velocity.velocity(),
             );

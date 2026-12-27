@@ -44,6 +44,7 @@ impl SectorPosition {
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::types::sector_size::SectorSize;
     use bevy::ecs::system::RunSystemOnce;
     use bevy::prelude::World;
     use hexx::Hex;
@@ -51,8 +52,12 @@ mod test {
     #[test]
     fn positions_are_converted_between_sectors() {
         let mut world = World::new();
-        let sectors = [Vec2::new(1000.0, 0.0), Vec2::new(500.0, -200.0)]
-            .map(|x| world.spawn(Sector::new(Hex::ZERO, x)).id().into());
+        let sectors = [Vec2::new(1000.0, 0.0), Vec2::new(500.0, -200.0)].map(|x| {
+            world
+                .spawn(Sector::new(Hex::ZERO, x, SectorSize::NORMAL))
+                .id()
+                .into()
+        });
         let missing_sector = world.spawn_empty().id().into();
 
         world

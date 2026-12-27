@@ -1,8 +1,9 @@
 //! A small universe in which players are able to click on everything.
 
-use crate::entity_selection::mouse_cursor::calculate_sector_pos;
+use crate::entity_selection::mouse_cursor::SectorsOnMap;
 use crate::{EntityIsSelected, MouseCursor, PlayerInputPlugin, WaypointHandles};
 use bevy::asset::{AssetApp, AssetPlugin};
+use bevy::ecs::system::RunSystemOnce;
 use bevy::gizmos::GizmoAsset;
 use bevy::input::mouse::MouseButtonInput;
 use bevy::input::{ButtonState, InputPlugin};
@@ -16,11 +17,11 @@ use common::components::task_queue::TaskQueue;
 use common::components::{LocalPlayerFaction, Sector, Ship};
 use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
 use common::states::MouseCursorOverUiState;
-use common::types::entity_id_map::SectorIdMap;
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, PersistentFactionId, PersistentShipId,
 };
+use common::types::sector_size::SectorSize;
 use hexx::Hex;
 use persistence::data::ShipBehaviorSaveData;
 use player_commands::{IssuedPlayerCommand, PlayerCommand, PlayerCommandsPlugin};
@@ -34,6 +35,8 @@ pub const LEFT: MouseButton = MouseButton::Left;
 pub const RIGHT: MouseButton = MouseButton::Right;
 /// There's no way to get there.
 pub const ISOLATED_SECTOR: Hex = Hex::new(0, 5);
+/// Covers all hexagons around it, at least in part.
+pub const LARGE_SECTOR: Hex = Hex::new(-5, 0);
 pub const NOWHERE: Hex = Hex::new(20, 20);
 
 /// Two of our ships and one of somebody else are inside the left sector, which is connected to the right one.
@@ -60,6 +63,7 @@ impl Universe {
         for sector in [LEFT_SECTOR, RIGHT_SECTOR, ISOLATED_SECTOR] {
             universe.sectors.add(sector);
         }
+        (universe.sectors.add(LARGE_SECTOR)).with_size(SectorSize::LARGEST);
         universe
             .gate_pairs
             .add(left(400.0, 0.0), right(-400.0, 0.0));
@@ -136,11 +140,12 @@ impl Universe {
 
     /// Everything is a bit easier to understand if the position on the screen is the same as the one within the sector.
     pub fn point_at(&mut self, sector: Hex, position: Vec2) {
-        let world = self.app.world();
+        let world = self.app.world_mut();
         let layout = world.resource::<MapLayout>();
         let world_space = layout.hex_layout.hex_to_world_pos(sector) + position;
-        let sectors = world.resource::<SectorIdMap>();
-        let sector_space = calculate_sector_pos(world_space, layout, sectors);
+        let sector_space = world
+            .run_system_once(move |sectors: SectorsOnMap| sectors.at(world_space))
+            .unwrap();
         self.app.insert_resource(MouseCursor {
             screen_space: Some(position),
             world_space: Some(world_space),

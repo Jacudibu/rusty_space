@@ -1,5 +1,5 @@
 use crate::MapGenerator;
-use crate::clusters::{Clusters, choose_new_way};
+use crate::clusters::Clusters;
 use crate::sectors::{ASTEROIDS_PER_FIELD, SectorKind, SectorPlan};
 use crate::star_systems::StarSystem;
 use common::simulation_time::SimulationTimestamp;
@@ -7,6 +7,7 @@ use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId
 use game_data::{AsteroidDataId, CRYSTAL_ASTEROID_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, ItemId};
 use hexx::Hex;
 use persistence::data::{GatePairSaveData, SectorSaveData, UnexploredGateSaveData};
+use rand::prelude::IndexedRandom;
 use rand::rngs::ChaCha8Rng;
 
 /// Everything the first stations need to keep on running.
@@ -39,7 +40,7 @@ impl StartingArea {
         let mut sectors = vec![Hex::ZERO];
         let mut open_gates = Vec::new();
         let mut add_sector = || {
-            let way = choose_new_way(&sectors, |x| clusters.connected_sectors(x), rng);
+            let way = choose_new_way(clusters, &sectors, rng);
             let way = way.expect("The map has no end");
             open_gates.push(way);
             sectors.push(way.1);
@@ -80,6 +81,21 @@ impl StartingArea {
     }
 }
 
+/// Chooses one of the gates that lead from these sectors to another one that isn't a part of them yet.
+fn choose_new_way(
+    clusters: &Clusters,
+    sectors: &[Hex],
+    rng: &mut ChaCha8Rng,
+) -> Option<(Hex, Hex)> {
+    let mut ways = Vec::new();
+    for from in sectors {
+        let new_sectors = clusters.connected_sectors(*from).into_iter();
+        let new_sectors = new_sectors.filter(|x| !sectors.contains(x));
+        ways.extend(new_sectors.map(|to| (*from, to)));
+    }
+    ways.choose(rng).copied()
+}
+
 impl MapGenerator<'_> {
     pub fn starting_area(&self) -> &StartingArea {
         &self.starting_area
@@ -96,12 +112,13 @@ impl MapGenerator<'_> {
             SectorKind::Empty => SectorPlan::Empty,
             SectorKind::StarSystem => {
                 let gates = self.gates_of(sector);
-                SectorPlan::StarSystem(StarSystem::for_start(rng, STARTING_GAS, &gates))
+                let size = self.size_of(sector);
+                SectorPlan::StarSystem(StarSystem::for_start(rng, STARTING_GAS, &gates, size))
             }
             SectorKind::AsteroidField => {
                 let index = area.asteroid_fields.iter().position(|x| *x == sector)?;
                 let amounts = vec![(STARTING_ASTEROIDS[index], *ASTEROIDS_PER_FIELD.end())];
-                SectorPlan::AsteroidField(self.create_field(rng, amounts))
+                SectorPlan::AsteroidField(self.create_field(rng, amounts, self.size_of(sector)))
             }
         })
     }

@@ -1,6 +1,6 @@
 ✅ **Implemented**
 
-The game world is spread out across a hexagonal grid. Every single one of those cells either represents a sector, or there's just nothing. That empty space is between [clusters](#random-maps) of sectors, and makes it easier to recognize where you are.
+The game world is spread out across a hexagonal grid. Every single one of those cells either has a [sector](#sector-sizes) in its center, or there's just nothing. Most of that empty space is between [clusters](#random-maps) of sectors, and makes it easier to recognize where you are.
 Boundaries between sectors cannot be directly crossed, units need to pass through gates within the sectors in order to initiate a sector transition through hyperspace. There are fewer gates than sector edges - which means that some sectors might only be reached through certain paths, forming natural hubs and choke points.
 
 Some sectors might be completely empty (except for a single gate leading elsewhere, and their [generator](sector_claiming.md#generators)), others might host busy asteroid fields or solar systems. Either are useful for players: providing either a comparatively safe, empty building space or valuable resources to fuel such a spot.  
@@ -11,10 +11,11 @@ Some sectors might be completely empty (except for a single gate leading elsewhe
 Every new game starts on a different map. It has no end, but only the sectors that somebody is able to reach really exist. All others get created once somebody opens a [gate](#gates) that leads to them, so nobody needs to simulate them before that.
 
 - **Seed:** The entire map depends on a single number and on its [settings](#map-settings), no matter which gates get opened first. `cargo run -- --seed 42` always leads to the same map, and the number of any other one is written into the log. Save files contain it as well.
-- **Clusters:** A couple of sectors that are right next to each other, usually with a gap of one or two sectors around them. There's nothing in there, and no way to get there. Only the lines between two gates lead across it, some of which are a lot longer than others. That doesn't make a difference to ships, they always need the same time to get through a gate.
+- **Clusters:** A couple of sectors that are right next to each other, usually with a gap that would be large enough for one to three others around them. There's nothing in there, and no way to get there. Only the lines between two gates lead across it, some of which are a lot longer than others. That doesn't make a difference to ships, they always need the same time to get through a gate.
+- **Sizes:** Every sector has its own [size](#sector-sizes), and the largest ones are easy to recognize from far away.
 - **Gates:** There's a way to everywhere, but it might be a detour. Within a cluster, there are just enough gates to get from every sector to all the others. The clusters themselves are connected through the two sectors that are closest to each other. On top of that, there are some [circular connections](#map-settings). Some sectors are dead ends because of that, and others are hubs with lots of gates. There's always at least one more gate to open.
-- **Asteroid fields** are the most common sectors. Most of them only have a single kind of [asteroids](raw_resources/asteroids.md), some have a few of another one.
-- **Solar systems** are almost as common. There are one to three [planets](raw_resources/terrestrial_planets.md) or [gas giants](raw_resources/gas_giants.md) around the star, on the [orbits](#orbits) below. All gates are on the outermost one.
+- **Asteroid fields** are the most common sectors. Most of them only have a single kind of [asteroids](raw_resources/asteroids.md), some have a few of another one. The larger the sector, the more of them there are.
+- **Solar systems** are almost as common. There are one to three [planets](raw_resources/terrestrial_planets.md) or [gas giants](raw_resources/gas_giants.md) around the star, and up to seven of them in the largest sectors. All of them are on the [orbits](#orbits) below. All gates are on the outermost one.
 - **Empty sectors** are rare, and offer lots of space for stations.
 
 New asteroids and gases show up as soon as they are part of the [data files](../../assets/data/README.md). That only changes sectors which don't exist yet.
@@ -33,8 +34,8 @@ Players decide what their map is going to be like before they start a new game. 
 - **Presets** change everything below at once: Standard, Rich or Sparse. Every single setting can still be adjusted after that.
 - **Seed:** A random number, or the one of a friend.
 - **Asteroid fields, star systems and empty sectors:** How common they are, compared to each other.
-- **Cluster size:** How many sectors there are in a [cluster](#random-maps), on average. With a size of 4, there's anything between a single sector and 7 of them.
-- **Cluster distance:** How much empty space there has to be between two clusters. Most of them are a bit further away from each other than that. With 0, some of them are right next to each other, so the map is a lot more crowded.
+- **Cluster size:** Roughly how many sectors there are in a [cluster](#random-maps) on average. With a size of 4, there's anything between a single sector and 7 of them.
+- **Cluster distance:** How much empty space there has to be between two clusters, compared to the width of a normal sector. Most of them are a bit further away from each other than that. With 0, some of them might be right next to each other, so the map is a lot more crowded.
 - **Circular connections:** The odds for a gate between two neighbors that would also be connected without it. That counts for sectors within the same cluster, and for clusters that are next to each other. With 0 %, the map only consists of branches, and there's a single way to everywhere. The higher it is, the more loops there are, and the harder it gets to defend something.
 - **Gate cost:** How many goods it takes to open a [gate](#gates).
 - **Ores:** Every single one of them has its own frequency (how likely it is to find a field with it, compared to the other ones), density (how many asteroids there are in a field) and richness (how much ore there is in every asteroid).
@@ -48,10 +49,21 @@ An optional **preview** shows as much of the map as there's space for. It can't 
 ### Orbits
 ✅ **Implemented**
 
-Everything inside of a solar system orbits around the star in its center: planets, gates, stations and the generator. The closer something is, the faster it moves, so things on different orbits are going to pass each other over and over again. That's why orbits need to be far enough away from each other to fit a station on each of them, no matter where everything else is right now. There's only enough space for three orbits, so new stations end up on one of the existing ones if there are that many.
+Everything inside of a solar system orbits around the star in its center: planets, gates, stations and the generator. The closer something is, the faster it moves, so things on different orbits are going to pass each other over and over again. That's why orbits need to be far enough away from each other to fit a station on each of them, no matter where everything else is right now.
+
+In a normal sector, there's only enough space for three orbits, so new stations end up on one of the existing ones if there are that many. The smallest sectors have two of them, and the largest ones have seven.
+
+### Sector Sizes
+✅ **Implemented**
+
+Sectors are hexagons with a radius that's anywhere between 75 % and 200 % of the normal one. Most of them are close to 100 %, and only about one out of 30 is larger than 165 %. With twice the radius, there's four times as much space: more room for stations, more asteroids, and more [orbits](#orbits) around a star. But ships also need longer to get from one gate to the next one.
+
+Sectors with a normal size fit exactly into the hexagonal grid. Larger ones also cover a part of the cells around them, so these stay empty, and their neighbors are a bit further away. Two sectors never overlap, but there might be a small gap between them. It doesn't mean anything, ships need a gate either way. Clusters keep the same distance to each other, no matter how large their sectors are.
+
+The first sector is never smaller than usual, because the first stations need enough space. The others around it might be.
 
 ### Lore
-Space is separated into small bubbles, which people call sectors nowadays. Every single one of them is only stable within a certain range. There's nothing beyond its edge, so that's where every ship comes to a halt. Gates are the only connection between two bubbles. Nobody really knows how the bubbles or the gate network work.
+Space is separated into small bubbles, which people call sectors nowadays. Every single one of them is only stable within a certain range, and some are larger than others. There's nothing beyond its edge, so that's where every ship comes to a halt. Gates are the only connection between two bubbles. Nobody really knows how the bubbles or the gate network work.
 
 Bubbles are 3D, it's just the [user interface](artistic_vision.md#the-user-interface-of-a-colony) that simplifies them into 2D.
 

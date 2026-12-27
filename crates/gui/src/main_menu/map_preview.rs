@@ -8,6 +8,7 @@ use bevy_egui::egui::{self, Color32, Painter, Pos2, Rect, Sense, Shape, Stroke, 
 use common::constants::{SECTOR_AREA_PERCENTAGE, SECTOR_SIZE};
 use common::types::map_layout::MapLayout;
 use common::types::map_settings::MapSettings;
+use common::types::sector_size::SectorSize;
 use common::types::universe_seed::UniverseSeed;
 use game_data::{AsteroidDataId, AsteroidManifest, ItemId, ItemManifest};
 use hexx::Hex;
@@ -95,9 +96,8 @@ impl MapPreviewParams<'_> {
             );
         }
 
-        let hovered = response.hover_pos().map(|x| view.sector_at(x));
-        if let Some(sector) = (self.preview.sectors.iter()).find(|x| Some(x.coordinate) == hovered)
-        {
+        let hovered = (response.hover_pos()).and_then(|x| view.sector_at(x, &self.preview.sectors));
+        if let Some(sector) = hovered {
             response.on_hover_text_at_pointer(self.describe(sector));
         }
     }
@@ -133,9 +133,11 @@ impl MapPreviewParams<'_> {
             center: Pos2::ZERO,
             map_layout: &self.map_layout,
         };
-        // Sectors at the border are only visible in parts, but there shouldn't be any holes
-        let visible_area = Rect::from_center_size(Pos2::ZERO, size + vec2(2.0, 2.0) * HEX_SIZE);
-        let radius = (size.length() / 2.0 / HEX_SIZE) as u32 + 1;
+        // Sectors at the border are only visible in parts, but there shouldn't be any holes. Not even the largest ones
+        // should be missing
+        let border = SectorSize::LARGEST.scale() * HEX_SIZE;
+        let visible_area = Rect::from_center_size(Pos2::ZERO, size).expand(border);
+        let radius = (visible_area.size().length() / 2.0 / HEX_SIZE) as u32;
         let sectors = Hex::ZERO
             .range(radius)
             .filter(|x| visible_area.contains(view.position_of(*x)))
@@ -164,16 +166,20 @@ impl MapPreviewParams<'_> {
         sector: &PreviewSector,
         settings: &MapSettings,
     ) {
-        match sector.summary.kind {
+        let summary = &sector.summary;
+        let scale = summary.size.scale();
+        match summary.kind {
             SectorKind::Empty => {}
             SectorKind::AsteroidField => {
-                self.draw_asteroids(painter, center, &sector.summary.asteroids, settings);
+                // Fits into a hexagon together with the size of the icons
+                let radius = HEX_SIZE * 0.68 * scale;
+                self.draw_asteroids(painter, center, radius, &summary.asteroids, settings);
             }
             SectorKind::StarSystem => {
-                draw_icon(painter, self.icons.star, center, 18.0, STAR_COLOR);
-                for i in 0..sector.summary.gases.len() {
+                draw_icon(painter, self.icons.star, center, 18.0 * scale, STAR_COLOR);
+                for i in 0..summary.gases.len() {
                     let direction = egui::Vec2::angled(0.5 + 1.1 * i as f32);
-                    let position = center + 14.0 * direction;
+                    let position = center + 14.0 * scale * direction;
                     draw_icon(painter, self.icons.planet, position, 8.0, PLANET_COLOR);
                 }
             }
@@ -185,12 +191,11 @@ impl MapPreviewParams<'_> {
         &self,
         painter: &Painter,
         center: Pos2,
+        radius: f32,
         asteroids: &[(AsteroidDataId, u32)],
         settings: &MapSettings,
     ) {
         const ASTEROIDS_PER_ICON: u32 = 40;
-        /// Fits into a hexagon together with the size of the icons.
-        const RADIUS: f32 = HEX_SIZE * 0.68;
         /// Spreads any amount of points evenly, which is also how sunflowers arrange their seeds.
         const GOLDEN_ANGLE: f32 = 2.399_963;
 
@@ -206,7 +211,7 @@ impl MapPreviewParams<'_> {
             })
             .collect();
         for (i, (icon, size, color)) in icons.iter().enumerate() {
-            let distance = RADIUS * ((i as f32 + 0.5) / icons.len() as f32).sqrt();
+            let distance = radius * ((i as f32 + 0.5) / icons.len() as f32).sqrt();
             let direction = egui::Vec2::angled(i as f32 * GOLDEN_ANGLE);
             draw_icon(painter, *icon, center + distance * direction, *size, *color);
         }
@@ -215,6 +220,7 @@ impl MapPreviewParams<'_> {
     fn describe(&self, sector: &PreviewSector) -> String {
         let SectorSummary {
             kind,
+            size,
             asteroids,
             gases,
         } = &sector.summary;
@@ -223,6 +229,9 @@ impl MapPreviewParams<'_> {
             SectorKind::AsteroidField => "Asteroid field".to_string(),
             SectorKind::StarSystem => "Star system".to_string(),
         };
+        if *size != SectorSize::NORMAL {
+            result += &format!("\nSize: {} %", size.percentage());
+        }
         for (id, amount) in asteroids {
             let ore = &self.items[self.asteroids[*id].material].name;
             result += &format!("\n{amount} asteroids with {ore}");
@@ -260,10 +269,17 @@ impl View<'_> {
         self.to_screen(self.map_layout.hex_layout.hex_to_world_pos(sector))
     }
 
-    fn sector_at(&self, position: Pos2) -> Hex {
+    fn sector_at<'a>(
+        &self,
+        position: Pos2,
+        sectors: &'a [PreviewSector],
+    ) -> Option<&'a PreviewSector> {
         let position = (position - self.center) / Self::SCALE;
         let position = Vec2::new(position.x, -position.y);
-        self.map_layout.hex_layout.world_pos_to_hex(position)
+        let find = |coordinate| sectors.iter().find(|x| x.coordinate == coordinate);
+        let size_of = |coordinate| find(coordinate).map(|x| x.summary.size);
+        let (coordinate, _) = self.map_layout.sector_at(position, size_of)?;
+        find(coordinate)
     }
 
     fn draw_border(&self, painter: &Painter, sector: &PreviewSector) {
@@ -275,7 +291,7 @@ impl View<'_> {
         let shrink = 0.94 / SECTOR_AREA_PERCENTAGE;
         let corners = self
             .map_layout
-            .hex_edge_vertices
+            .edges_of(sector.summary.size)
             .map(|[corner, _]| self.to_screen(center + shrink * corner));
         let border_color = if sector.is_start {
             START_BORDER_COLOR

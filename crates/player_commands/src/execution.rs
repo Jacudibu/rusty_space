@@ -624,6 +624,7 @@ mod test {
     use common::types::entity_id_map::{GateIdMap, GeneratorIdMap, ShipIdMap};
     use common::types::local_hex_position::LocalHexPosition;
     use common::types::persistent_entity_id::ComponentWithPersistentId;
+    use common::types::sector_size::SectorSize;
     use common::types::ship_role::ShipRole;
     use game_data::{
         IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID, ORE_MINING_LASER_ID, ProductionModuleId,
@@ -649,6 +650,9 @@ mod test {
 
     /// Its generator is dormant.
     const NEUTRAL_SECTOR: Hex = Hex::new(1, 1);
+    const SMALL_SECTOR: Hex = Hex::new(5, 0);
+    const LARGE_SECTOR: Hex = Hex::new(8, 0);
+    const LARGE_STAR_SECTOR: Hex = Hex::new(0, 5);
 
     /// Within [LEFT_SECTOR].
     const GENERATOR_POSITION: Vec2 = Vec2::new(-300.0, 0.0);
@@ -672,8 +676,10 @@ mod test {
                     app.add_plugins((PlayerCommandsPlugin, SimulationPlugin, ShipAiPlugin));
                 })
                 .with_setup(move |app| use_mock_ship_templates(app, owner));
-            let star = SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
-                .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0)));
+            let star = || {
+                SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
+                    .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0)))
+            };
             universe
                 .sectors
                 .add(LEFT_SECTOR)
@@ -684,8 +690,21 @@ mod test {
                 .sectors
                 .add(STAR_SECTOR)
                 .with_owner(owner)
-                .with_celestial(star);
+                .with_celestial(star());
             universe.sectors.add(NEUTRAL_SECTOR);
+            for (sector, size) in [
+                (SMALL_SECTOR, SectorSize::SMALLEST),
+                (LARGE_SECTOR, SectorSize::LARGEST),
+            ] {
+                let sector = universe.sectors.add(sector);
+                sector.with_owner(owner).with_size(size);
+            }
+            universe
+                .sectors
+                .add(LARGE_STAR_SECTOR)
+                .with_owner(owner)
+                .with_size(SectorSize::LARGEST)
+                .with_celestial(star());
             let closed_gates = universe.gate_pairs.add_closed(
                 left(300.0, 0.0),
                 LocalHexPosition::new(NEUTRAL_SECTOR, Vec2::new(-300.0, 0.0)),
@@ -1200,6 +1219,26 @@ mod test {
         let mut universe = TestUniverse::new();
         universe.execute(universe.owner, place_construction_site(position));
         assert_eq!((1, 0), universe.stations_and_modules());
+    }
+
+    /// Everything in here is close to the border, either on this side of it or on the other one.
+    #[rstest]
+    #[case::small(SMALL_SECTOR, 280.0, 290.0)]
+    #[case::normal(RIGHT_SECTOR, 410.0, 420.0)]
+    #[case::large(LARGE_SECTOR, 925.0, 935.0)]
+    #[case::normal_star(STAR_SECTOR, 410.0, 420.0)]
+    #[case::large_star(LARGE_STAR_SECTOR, 925.0, 935.0)]
+    fn there_is_more_space_for_stations_in_larger_sectors(
+        #[case] sector: Hex,
+        #[case] close_enough: f32,
+        #[case] too_far_away: f32,
+    ) {
+        let mut universe = TestUniverse::new();
+        for (x, expected) in [(too_far_away, 1), (-too_far_away, 1), (close_enough, 2)] {
+            let position = LocalHexPosition::new(sector, Vec2::new(x, 0.0));
+            universe.execute(universe.owner, place_construction_site(position));
+            assert_eq!(expected, universe.stations_and_modules().0, "{x}");
+        }
     }
 
     /// Double-clicks are faster than the simulation.

@@ -11,6 +11,7 @@ use common::types::persistent_entity_id::{
     PersistentShipId, PersistentStationId,
 };
 use common::types::queued_module::QueuedModule;
+use common::types::sector_size::SectorSize;
 use common::types::ship_order::ShipOrder;
 use common::types::task_id::TaskId;
 use common::types::universe_seed::UniverseSeed;
@@ -256,6 +257,7 @@ pub struct SectorFeatureSaveData {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SectorSaveData {
     pub coordinate: Hex,
+    pub size: SectorSize,
     pub features: SectorFeatureSaveData,
     pub owner: Option<PersistentFactionId>,
     pub generator: GeneratorSaveData,
