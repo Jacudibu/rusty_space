@@ -14,7 +14,7 @@ use bevy::app::{
 use bevy::log::{error, info, warn};
 use bevy::prelude::{
     Fixed, IntoScheduleConfigs, MessageReader, MessageWriter, Mut, On, OnEnter, OnExit, Real, Res,
-    ResMut, Resource, State, Time, Virtual, World, in_state, resource_exists,
+    ResMut, Resource, State, SystemSet, Time, Virtual, World, in_state, resource_exists,
 };
 use bevy_renet::netcode::NetcodeServerTransport;
 use bevy_renet::renet::{ClientId, ServerEvent};
@@ -87,6 +87,7 @@ impl Plugin for HostPlugin {
                     update_players,
                 )
                     .chain()
+                    .in_set(HostSystems)
                     .run_if(is_host),
             )
             .add_systems(
@@ -95,6 +96,10 @@ impl Plugin for HostPlugin {
             );
     }
 }
+
+/// Tells everyone else what's new at the end of every frame, but only if we are the host.
+#[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct HostSystems;
 
 /// Exists for as long as others are able to join our universe.
 ///

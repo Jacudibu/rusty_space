@@ -1,0 +1,81 @@
+//! Creates the universe players have asked for.
+
+mod presets;
+mod session;
+mod settings;
+mod starting_base;
+
+pub use presets::MapPreset;
+pub use session::create_session;
+pub use settings::{MAX_STATIONS_PER_KIND, NewGameSettings, StartingBase};
+pub use starting_base::{StartingShip, StartingStation};
+
+use bevy::app::{App, Last, Plugin};
+use bevy::ecs::system::SystemState;
+use bevy::log::info;
+use bevy::prelude::{IntoScheduleConfigs, Message, Messages, World, in_state, on_message};
+use common::states::ApplicationState;
+use common::types::persistent_entity_id::PersistentFactionId;
+use common::types::universe_seed::UniverseSeed;
+use map_generation::MapResources;
+use persistence::data::UniverseSaveData;
+use save_games::load_universe;
+use std::hash::{BuildHasher, RandomState};
+
+/// Leaves the main menu, and starts a new game. Ignored if there already is one.
+#[derive(Message, Clone, Debug, PartialEq)]
+pub struct StartNewGameCommand(pub NewGameSettings);
+
+/// Executes [StartNewGameCommand]s.
+pub struct NewGamePlugin;
+impl Plugin for NewGamePlugin {
+    fn build(&self, app: &mut App) {
+        app.add_message::<StartNewGameCommand>().add_systems(
+            Last,
+            start_new_game
+                .run_if(in_state(ApplicationState::Menu))
+                .run_if(on_message::<StartNewGameCommand>),
+        );
+    }
+}
+
+fn start_new_game(world: &mut World) {
+    let mut commands = world.resource_mut::<Messages<StartNewGameCommand>>();
+    if let Some(StartNewGameCommand(settings)) = commands.drain().last() {
+        let universe = create_random_universe(world, &settings);
+        load_universe(world, universe);
+    }
+}
+
+/// Nobody needs to end up with the same one, but it should be short enough to share it with others.
+pub fn choose_seed() -> u64 {
+    RandomState::new().hash_one(()) >> 32
+}
+
+/// A random map, and a small base that's just big enough to grow on its own. Unless the player wants to have a larger one.
+pub fn create_random_universe(world: &mut World, settings: &NewGameSettings) -> UniverseSaveData {
+    let seed = UniverseSeed::from_seed(settings.seed);
+    info!("The seed of this universe is {seed}");
+    let faction = PersistentFactionId::next();
+
+    let mut state = SystemState::<MapResources>::new(world);
+    let resources = state
+        .get(world)
+        .expect("Everything required to generate a map should be there by now");
+    let map = resources.generator(seed, &settings.map);
+
+    let stations = starting_base::create_stations(&map, &settings.base, faction);
+    let ships = starting_base::create_ships(&map, &settings.base, faction);
+    // The builders have their own ids
+    let mut session = create_session(world, faction, seed, settings.map.clone());
+    let start = map.create_start(faction, &mut session.next_ids);
+
+    UniverseSaveData {
+        session,
+        sectors: start.sectors,
+        gate_pairs: start.gate_pairs,
+        unexplored_gates: start.unexplored_gates,
+        stations,
+        ships,
+    }
+}

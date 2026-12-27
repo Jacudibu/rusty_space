@@ -10,8 +10,8 @@ Some sectors might be completely empty (except for a single gate leading elsewhe
 
 Every new game starts on a different map. It has no end, but only the sectors that somebody is able to reach really exist. All others get created once somebody opens a [gate](#gates) that leads to them, so nobody needs to simulate them before that.
 
-- **Seed:** The entire map depends on a single number, no matter which gates get opened first. `cargo run -- --seed 42` always leads to the same map, and the number of a random one is written into the log. Save files contain it as well.
-- **Gates:** Every sector has a gate that leads closer to the start, so there's a way to everywhere. A few others are shortcuts. Some sectors are dead ends because of that, and others are hubs with lots of gates. There's always at least one more gate to open.
+- **Seed:** The entire map depends on a single number and on its [settings](#map-settings), no matter which gates get opened first. `cargo run -- --seed 42` always leads to the same map, and the number of any other one is written into the log. Save files contain it as well.
+- **Gates:** Every sector has a gate that leads closer to the start, so there's a way to everywhere. A few others are shortcuts, which leads to [circular connections](#map-settings). Some sectors are dead ends because of that, and others are hubs with lots of gates. There's always at least one more gate to open.
 - **Asteroid fields** are the most common sectors. Most of them only have a single kind of [asteroids](raw_resources/asteroids.md), some have a few of another one.
 - **Solar systems** are almost as common. There are one to three [planets](raw_resources/terrestrial_planets.md) or [gas giants](raw_resources/gas_giants.md) around the star, on the [orbits](#orbits) below. All gates are on the outermost one.
 - **Empty sectors** are rare, and offer lots of space for stations.
@@ -20,11 +20,29 @@ New asteroids and gases show up as soon as they are part of the [data files](../
 
 The first sector is empty, and there's always a star with a gas giant right next to it. Fields with iron and crystals are close by. The gates in between are open, all the others are closed. All of that is the [tiny pocket of space](../README.md#start) players start with.
 
-The numbers are first guesses, they are defined in `crates/map_generation`. `cargo run -- --test-universe` still starts in the small test universe, which is always the same.
+The numbers are first guesses, they are defined in `crates/map_generation`, `crates/new_game` and the defaults of `MapSettings`. `cargo run -- --test-universe` still starts in the small test universe, which is always the same.
 
 💡 **Ideas**
 - Sectors further away from the start have more resources, or rarer ones.
 - Bigger visual gaps on the map, in between areas that aren't connected to each other.
+
+### Map Settings
+✅ **Implemented**
+
+Players decide what their map is going to be like before they start a new game. None of it can be changed later on, since it also counts for all the sectors nobody has found yet.
+
+- **Presets** change everything below at once: Standard, Rich or Sparse. Every single setting can still be adjusted after that.
+- **Seed:** A random number, or the one of a friend.
+- **Asteroid fields, star systems and empty sectors:** How common they are, compared to each other.
+- **Circular connections:** The odds for a gate between two neighbors that would also be connected without it. With 0 %, the map only consists of branches, and there's a single way to everywhere. The higher it is, the more loops there are, and the harder it gets to defend something.
+- **Gate cost:** How many goods it takes to open a [gate](#gates).
+- **Ores:** Every single one of them has its own frequency (how likely it is to find a field with it, compared to the other ones), density (how many asteroids there are in a field) and richness (how much ore there is in every asteroid).
+
+The first couple of sectors always offer everything that's needed to get started, but the settings for ores also count for them.
+
+An optional **preview** shows as much of the map as there's space for. It can't be moved around, since it's only there to get an idea of the settings, and shouldn't take away all of the surprises.
+
+💡 **Idea:** Once there are [AI factions](factions.md#ai-factions), choose how much of the map is already open and developed, see [the start](../README.md#start).
 
 ### Orbits
 ✅ **Implemented**
@@ -59,7 +77,7 @@ Gates can be closed. Ships don't get through those, and they don't even look for
 
 Every pair of gates knows on its own whether it's open and what it needs. A [huge universe](../README.md#start) that's already developed just starts with lots of open gates, so small fish don't have to care about any of that until they get to its edge.
 
-Right now, every closed gate needs the same goods: refined metals and wafers. That's just a first guess, defined in `crates/common/src/constants.rs`. With the ships and stations of a new game, it takes about ten minutes to deliver all of them to the first gate. In the test universe, there's a single closed gate to the left of the first sector.
+Right now, every closed gate needs the same goods: refined metals and wafers. How many of them is one of the [settings](#map-settings), and 100 % is just a first guess, defined in `crates/common/src/constants.rs`. With the ships and stations of a new game, it takes about ten minutes to deliver all of them to the first gate. In the test universe, there's a single closed gate to the left of the first sector.
 
 Most closed gates lead to sectors that nobody has ever seen, and which [don't exist](#random-maps) before the gate opens. There's no counterpart on the other side until then, just a line on the map that fades out in the right direction. The details of the gate give a rough hint about what's over there: something bright, lots of rocks, or just darkness.
 

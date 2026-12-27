@@ -8,7 +8,7 @@ Friends build up a colony together. That's what gets built next. How all of them
 
 One player hosts the game, and the others join. That's possible at any time, even if the game has already been running for hours: They download the entire universe from the host, and everything stands still until they are done. Whoever loses their connection gets back in the same way.
 
-- Both can be done in the game menu (Escape), or with `--host` and `--join` when starting the game.
+- Hosting happens in the game menu (Escape), as it's always about the current game. Joining happens in the main menu. `--host` and `--join` do the same thing right away when starting the game.
 - Any game can be hosted, no matter whether it's a new one or comes from a save file.
 - Friends join with the IP address of the host. Over the internet, that only works if the host opens a port in their router (UDP 24550), or if everybody uses a VPN.
 - Everybody needs the same version of the game, and the same files in `assets/data`. If something is different, they are told right away, instead of ending up in another universe later on.
@@ -38,7 +38,7 @@ How it works right now, which might still change:
 - Everybody is able to pause the game.
 - Everybody is able to save the game, since the entire universe is on their own computer anyway. Only the host is able to load another one, and everyone else follows.
 - If somebody's computer is too slow, everyone waits for it.
-- If the host leaves, everyone else keeps the universe as a paused game of their own. They may continue alone, save it, or host it themselves.
+- If the host leaves, no matter whether that's to the main menu or because they've closed the game, everyone else keeps the universe as a paused game of their own. They may continue alone, save it, or host it themselves.
 
 💡 **Idea:** Add a chat, or a way to point at something on the map.
 

@@ -5,6 +5,7 @@ use bevy_egui::egui::{Align2, Ui};
 use bevy_egui::{EguiContexts, EguiPrimaryContextPass, egui};
 use common::components::StationExtensions;
 use common::constants::BevyResult;
+use common::states::ApplicationState;
 use common::stock_planner::StockPlanner;
 use common::types::queued_module::QueuedModule;
 use game_data::{ConstructableModuleId, ConstructableModules, ItemManifest};
@@ -16,7 +17,9 @@ impl Plugin for StationPlannerPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             EguiPrimaryContextPass,
-            draw_station_planner.run_if(in_state(ConstructionMode::On)),
+            draw_station_planner
+                .run_if(in_state(ConstructionMode::On))
+                .run_if(in_state(ApplicationState::InGame)),
         );
     }
 }

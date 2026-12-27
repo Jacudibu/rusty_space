@@ -10,7 +10,7 @@ use std::{fs, io};
 
 /// Needs to be increased whenever something within [crate::data] changes.
 /// There are no migrations yet, so files with any other version are rejected.
-pub const SAVE_FILE_VERSION: u32 = 15;
+pub const SAVE_FILE_VERSION: u32 = 16;
 
 const HEADER: &str = "rusty_space save file, version ";
 
@@ -144,6 +144,7 @@ mod test {
                 simulation_time: Duration::from_millis(tick as u64 * 100),
                 tick,
                 seed: UniverseSeed::from_seed(42),
+                map_settings: Default::default(),
                 next_ids: Default::default(),
                 factions: Vec::new(),
                 players: Vec::new(),

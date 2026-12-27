@@ -6,7 +6,7 @@ mod snapshot;
 mod tasks;
 
 pub use loading::{LoadingBudget, LoadingProgress, LoadingState, MinStepDuration, load_universe};
-pub use save_files::{SaveFileCommand, SaveFileStatus};
+pub use save_files::{SaveFileCommand, SaveFileStatus, SavedUntil, find_latest_save};
 pub use snapshot::create_snapshot;
 
 use bevy::app::{App, Plugin};

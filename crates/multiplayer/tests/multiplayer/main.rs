@@ -12,18 +12,20 @@ use bevy_renet::renet::DefaultChannel;
 use bevy_renet::{RenetClient, RenetServer};
 use common::commands::TaskInsertionMode;
 use common::components::task_queue::TaskQueue;
-use common::components::{ClosedGate, Gate, InSector, LocalPlayerFaction, UnexploredGate};
+use common::components::{ClosedGate, Gate, InSector, LocalPlayerFaction, Ship, UnexploredGate};
 use common::constants;
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
 use common::simulation_time::SimulationTimestamp;
 use common::types::entity_id_map::{GateIdMap, SectorIdMap};
+use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, PersistentAsteroidId, PersistentFactionId, PersistentShipId,
 };
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::ShipRole;
+use common::types::universe_seed::UniverseSeed;
 use economy::ExchangeWareData;
 use game_data::{
     ConstructableModuleId, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemId, REFINED_METALS_ITEM_ID,
@@ -140,6 +142,19 @@ fn create_other_universe() -> App {
     app.insert_resource(LocalPlayerFaction {
         faction_id: PersistentFactionId::next(),
     });
+    app
+}
+
+/// Somebody who has just started the game.
+fn create_main_menu() -> App {
+    let mut app = create_other_universe();
+    leave_universe(&mut app);
+    assert_eq!(0, count::<With<Ship>>(&mut app));
+    // These only exist once there has been a universe
+    let world = app.world_mut();
+    world.remove_resource::<LocalPlayerFaction>();
+    world.remove_resource::<UniverseSeed>();
+    world.remove_resource::<MapSettings>();
     app
 }
 
@@ -579,6 +594,36 @@ fn paused_games_can_be_joined() {
         assert_has_moved_to(network.client(FIRST), name, target);
     }
     assert!(assert_same_universe(&network.host, &network.clients[&FIRST], tick) > 20);
+}
+
+#[rstest]
+fn games_can_be_joined_from_within_the_main_menu(#[values(true, false)] is_paused: bool) {
+    let quality = Quality {
+        latency: 50,
+        jitter: 20,
+        lost_packets: 1,
+    };
+    let mut network = Network::new(create_universe(), quality);
+    network.run(10 * TICK);
+    if is_paused {
+        network.host.send(PlayerCommand::SetPaused(true));
+    }
+    network.join(FIRST, create_main_menu());
+    network.wait_for_clients();
+    let client = network.client(FIRST);
+    assert_eq!(2, client.loaded_universes());
+    assert_eq!(is_paused, client.is_paused());
+
+    let start = network.host.tick();
+    network.client(FIRST).send(PlayerCommand::SetPaused(false));
+    let target = Vec2::new(0.0, 250.0);
+    move_to_position(network.client(FIRST), "Trader 0", target);
+    network.run(200 * TICK);
+    for player in network.clients.values_mut().chain([&mut network.host]) {
+        assert_has_moved_to(player, "Trader 0", target);
+    }
+    let client = &network.clients[&FIRST];
+    assert!(assert_same_universe(&network.host, client, start) > 10);
 }
 
 /// Something like that must never happen, but it's going to happen anyway.

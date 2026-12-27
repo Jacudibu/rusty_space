@@ -33,7 +33,7 @@ use common::types::ship_role::CurrentShipRole;
 use common::types::spectral_class::SpectralClass;
 use economy::{BuyOrders, Inventory, SellOrders};
 use game_data::{ConstructableModules, GameData};
-use map_generation::MapGenerator;
+use map_generation::CurrentMap;
 use player_commands::{ModuleRequirements, PendingCommands, PlayerCommand, PlayerCommandWriter};
 use player_input::EntityIsSelected;
 use ship_ai::AvailableRoles;
@@ -93,7 +93,7 @@ pub struct DetailsContext<'w, 's> {
     pub module_requirements: ModuleRequirements<'w, 's>,
     pub ownership: SectorOwnership<'w, 's>,
     pub sectors: Query<'w, 's, &'static Sector>,
-    pub map: MapGenerator<'w>,
+    pub map: CurrentMap<'w>,
     names: Query<'w, 's, &'static Name>,
 }
 

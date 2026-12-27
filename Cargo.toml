@@ -40,6 +40,7 @@ gui = { path = "crates/gui" }
 map_generation = { path = "crates/map_generation" }
 multiplayer = { path = "crates/multiplayer" }
 navigation = { path = "crates/navigation" }
+new_game = { path = "crates/new_game" }
 persistence = { path = "crates/persistence" }
 player_commands = { path = "crates/player_commands" }
 player_input = { path = "crates/player_input" }
@@ -60,6 +61,7 @@ graphics = { workspace = true }
 gui = { workspace = true }
 map_generation = { workspace = true }
 multiplayer = { workspace = true }
+new_game = { workspace = true }
 persistence = { workspace = true }
 player_commands = { workspace = true }
 player_input = { workspace = true }

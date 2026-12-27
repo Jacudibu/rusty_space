@@ -1,16 +1,19 @@
 use crate::{
-    click, click_at, create_app, is_visible, press_key, send_event, take_sent, toggle_game_menu,
-    visible_text,
+    click, click_at, create_app, is_in_menu, is_visible, press_escape, press_key, send_event,
+    take_sent, visible_text,
 };
 use bevy::input::keyboard::Key;
-use bevy::prelude::{App, KeyCode, State};
+use bevy::prelude::{App, AppExit, KeyCode, State};
 use bevy_egui::egui;
+use common::simulation_time::SimulationTime;
 use common::states::MouseCursorOverUiState;
 use gui::QuicksavePath;
-use multiplayer::{JoinedPlayer, MultiplayerStatus, PlayerState, Players};
+use multiplayer::{JoinedPlayer, MultiplayerCommand, MultiplayerStatus, PlayerState, Players};
 use rstest::rstest;
-use save_games::{SaveFileCommand, SaveFileStatus};
+use save_games::{SaveFileCommand, SaveFileStatus, SavedUntil};
 use std::net::Ipv4Addr;
+use std::path::PathBuf;
+use std::time::Duration;
 use test_utils::helpers::run_ticks;
 
 fn is_open(app: &App) -> bool {
@@ -23,14 +26,14 @@ fn notices(app: &App) -> Vec<&str> {
 }
 
 #[rstest]
-#[case::escape(|x: &mut App| toggle_game_menu(x))]
+#[case::escape(|x: &mut App| press_escape(x))]
 #[case::button(|x: &mut App| click(x, "Continue (Esc)"))]
 #[case::click_somewhere_else(|x: &mut App| click_at(x, egui::pos2(100.0, 1100.0)))]
 fn the_menu_can_be_opened_and_closed(#[case] close: fn(&mut App)) {
     let mut app = create_app();
     for _ in 0..2 {
         assert!(!is_open(&app));
-        toggle_game_menu(&mut app);
+        press_escape(&mut app);
         assert!(is_open(&app));
         close(&mut app);
         assert!(!is_open(&app));
@@ -47,7 +50,7 @@ fn nobody_clicks_on_the_map_behind_the_menu() {
         state.get() == &MouseCursorOverUiState::OverUI
     };
     assert!(!is_mouse_over_ui(&mut app));
-    toggle_game_menu(&mut app);
+    press_escape(&mut app);
     assert!(is_mouse_over_ui(&mut app));
 }
 
@@ -55,11 +58,11 @@ fn nobody_clicks_on_the_map_behind_the_menu() {
 #[test]
 fn the_menu_stays_open_while_typing() {
     let mut app = create_app();
-    toggle_game_menu(&mut app);
-    click(&mut app, "IP address");
-    toggle_game_menu(&mut app);
+    press_escape(&mut app);
+    click(&mut app, "What others call you");
+    press_escape(&mut app);
     assert!(is_open(&app));
-    toggle_game_menu(&mut app);
+    press_escape(&mut app);
     assert!(!is_open(&app));
 }
 
@@ -73,7 +76,7 @@ fn players_are_told_why_they_are_alone() {
     assert!(is_visible(&app, problem));
 
     // They'd just like to leave
-    toggle_game_menu(&mut app);
+    press_escape(&mut app);
     app.insert_resource(MultiplayerStatus::Offline(None));
     run_ticks(&mut app, 5);
     assert!(!is_open(&app));
@@ -145,7 +148,7 @@ fn players_always_know_why_nothing_moves(
     run_ticks(&mut app, 5);
     assert_eq!(expected, notices(&app));
 
-    toggle_game_menu(&mut app);
+    press_escape(&mut app);
     let notices = notices(&app);
     let is_notice = |x: &&str| x.contains("Paused by") || x.contains("Waiting for");
     let notices: Vec<_> = notices.into_iter().filter(is_notice).collect();
@@ -156,9 +159,7 @@ fn players_always_know_why_nothing_moves(
 #[test]
 fn the_result_of_saving_is_visible_for_a_moment() {
     let mut app = create_app();
-    let directory = format!("rusty_space_notices_{}", std::process::id());
-    let directory = std::env::temp_dir().join(directory);
-    app.insert_resource(QuicksavePath(directory.join("quicksave.ron")));
+    let path = set_quicksave_path(&mut app, "notices");
 
     for _ in 0..2 {
         press_key(&mut app, KeyCode::F5, Key::F5);
@@ -173,7 +174,131 @@ fn the_result_of_saving_is_visible_for_a_moment() {
     }
 
     // There's enough space for it in the menu
-    toggle_game_menu(&mut app);
+    press_escape(&mut app);
     assert!(is_visible(&app, "Saved!"));
-    std::fs::remove_dir_all(directory).unwrap();
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+const TO_MAIN_MENU: &str = "Exit to Main Menu";
+const TO_DESKTOP: &str = "Exit Game";
+
+/// Every test has its own file, as they are executed at the same time.
+fn set_quicksave_path(app: &mut App, test: &str) -> PathBuf {
+    let directory = format!("rusty_space_{test}_{}", std::process::id());
+    let path = std::env::temp_dir().join(directory).join("quicksave.ron");
+    app.insert_resource(QuicksavePath(path.clone()));
+    path
+}
+
+fn has_asked(app: &App) -> bool {
+    is_visible(app, "Exit without Saving")
+}
+
+/// Other players mustn't stay in a universe that's about to disappear.
+fn assert_has_left(app: &mut App, button: &str) {
+    assert_eq!(
+        [MultiplayerCommand::Leave],
+        *take_sent::<MultiplayerCommand>(app)
+    );
+    let is_closing = !take_sent::<AppExit>(app).is_empty();
+    assert_eq!(button == TO_DESKTOP, is_closing);
+    assert_eq!(button == TO_MAIN_MENU, is_in_menu(app));
+}
+
+fn assert_has_stayed(app: &mut App) {
+    assert!(take_sent::<MultiplayerCommand>(app).is_empty());
+    assert!(take_sent::<AppExit>(app).is_empty());
+    assert!(!is_in_menu(app));
+}
+
+#[rstest]
+fn nobody_leaves_without_a_question(#[values(TO_MAIN_MENU, TO_DESKTOP)] button: &str) {
+    let mut app = create_app();
+    press_escape(&mut app);
+    for close_question in [
+        |x: &mut App| click(x, "Stay"),
+        |x: &mut App| {
+            press_escape(x);
+            press_escape(x);
+        },
+    ] {
+        click(&mut app, button);
+        assert!(has_asked(&app));
+        assert!(is_visible(&app, "You haven't saved this game yet."));
+        close_question(&mut app);
+        assert!(is_open(&app));
+        assert!(!has_asked(&app));
+        assert_has_stayed(&mut app);
+    }
+
+    click(&mut app, button);
+    click(&mut app, "Exit without Saving");
+    assert_has_left(&mut app, button);
+    assert!(take_sent::<SaveFileCommand>(&mut app).is_empty());
+}
+
+#[rstest]
+fn it_is_possible_to_save_right_before_leaving(
+    #[values(TO_MAIN_MENU, TO_DESKTOP)] button: &str,
+    #[values(true, false)] is_successful: bool,
+) {
+    let mut app = create_app();
+    let test = format!("exit_{}_{is_successful}", button.len());
+    let path = set_quicksave_path(&mut app, &test);
+    if !is_successful {
+        // There can't be a file at the same place
+        std::fs::create_dir_all(path.join("something")).unwrap();
+    }
+    press_escape(&mut app);
+    click(&mut app, button);
+    click(&mut app, "Save and Exit");
+    while app.world().resource::<SaveFileStatus>().is_busy() {
+        app.update();
+    }
+    run_ticks(&mut app, 5);
+
+    if is_successful {
+        assert_has_left(&mut app, button);
+        assert!(path.is_file());
+    } else {
+        assert_has_stayed(&mut app);
+        assert!(is_visible(&app, "Saving failed"));
+        assert!(is_visible(&app, button));
+    }
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+#[rstest]
+#[case::just_now(5, None)]
+#[case::seconds(30, Some("Your last save was 30 seconds ago."))]
+#[case::minute(119, Some("Your last save was 1 minute ago."))]
+#[case::minutes(3600, Some("Your last save was 60 minutes ago."))]
+fn the_question_depends_on_how_much_would_get_lost(
+    #[case] seconds: u64,
+    #[case] expected: Option<&str>,
+) {
+    let mut app = create_app();
+    press_escape(&mut app);
+    let saved_at = Duration::from_secs(1000);
+    app.insert_resource(SavedUntil(Some(saved_at)));
+    let now = saved_at + Duration::from_secs(seconds);
+    app.insert_resource(SimulationTime::restore(now, 0));
+    click(&mut app, TO_MAIN_MENU);
+    match expected {
+        Some(question) => {
+            assert!(is_visible(&app, question), "{:?}", visible_text(&app));
+            assert_has_stayed(&mut app);
+        }
+        None => assert_has_left(&mut app, TO_MAIN_MENU),
+    }
+}
+
+/// The universe still exists on the computer of the host.
+#[test]
+fn clients_do_not_have_to_save() {
+    let mut app = create_app();
+    app.insert_resource(playing(&[("Anna", PlayerState::Plays)], None));
+    press_escape(&mut app);
+    click(&mut app, TO_MAIN_MENU);
+    assert_has_left(&mut app, TO_MAIN_MENU);
 }

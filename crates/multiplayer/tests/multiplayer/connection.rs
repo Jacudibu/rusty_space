@@ -6,7 +6,7 @@ use bevy::prelude::{App, Vec2};
 use multiplayer::{GameVersion, MultiplayerCommand, MultiplayerStatus, PlayerId, RemovedPlayer};
 use rstest::rstest;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
-use test_utils::helpers::run_ticks;
+use test_utils::helpers::{leave_universe, run_ticks};
 
 /// Every update is exactly one tick in here, no matter how long it really takes.
 const UPDATES_PER_SECOND: usize = 10;
@@ -149,6 +149,35 @@ fn players_connect_through_an_address(#[case] ip: impl Into<IpAddr>) {
     assert_eq!(Some("The host has left the game."), problem(&game.client));
     assert!(game.client.is_paused());
     assert_eq!(tick + 20, game.host.tick());
+}
+
+/// Same as clicking on the button to exit to the main menu.
+#[test]
+fn everyone_is_able_to_leave_for_the_main_menu() {
+    let mut game = Game::new(Ipv4Addr::LOCALHOST);
+    let leave = |player: &mut Player| {
+        send(player, MultiplayerCommand::Leave);
+        leave_universe(&mut player.app);
+        assert_eq!(None, problem(player));
+    };
+    game.wait_for_client();
+    leave(&mut game.client);
+    game.update(20);
+    assert_eq!(["Anna"], *names(&game.host));
+    assert!(!game.client.is_in_game());
+
+    // They've changed their mind
+    game.try_to_join();
+    game.wait_for_client();
+    assert!(game.client.is_in_game());
+
+    leave(&mut game.host);
+    game.update(20);
+    assert_eq!(Some("The host has left the game."), problem(&game.client));
+    assert!(game.client.is_in_game());
+    // There's nothing left that could be shared with others
+    send(&mut game.host, MultiplayerCommand::Host { port: 0 });
+    assert_eq!(None, problem(&game.host));
 }
 
 #[rstest]

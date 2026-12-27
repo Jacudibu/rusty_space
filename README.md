@@ -8,16 +8,17 @@ Right now things are still very Work-in-Progressy. I'll be more open to contribu
 [Here's a sorta prioritized todo/task list.](https://github.com/users/Jacudibu/projects/4/views/1)
 
 ## Running
-`cargo run` starts a new game on a random map. `cargo run -- --seed 42` always leads to the same one, and `cargo run -- --help` lists all available settings.
+`cargo run` opens the main menu. Choose New Game to decide what the map is going to be like, and which ships and stations are already there.
+`cargo run -- --seed 42` skips the menu and always starts on the same map, and `cargo run -- --help` lists everything else that's possible.
 `cargo run -- --test-universe` starts in a small test universe instead, where everything is already up and running. Its size can be configured.
 Use `cargo run --release -- --stress-test` to see how well your machine copes with 200.000 trade ships.
 
-Escape opens the game menu. Press F5 to save, and F9 to load. There's only a single save file for now, which is located at `saves/quicksave.ron`.
+Escape opens the game menu. Press F5 to save, and F9 to load. There's only a single save file for now, which is located at `saves/quicksave.ron`. If you want to keep it before you save another game, rename it. The main menu continues whatever is the latest file in there.
 Save files only work with the version of the game that created them.
 
 Right click on the map to choose what the selected ships should do there. Hold the Ctrl key to do that before everything else. The small hexagons along their way can be dragged around, or removed through the same menu.
 
-To play with friends, open the game menu and enter your name. One of you hosts the game, everyone else joins with the IP address of the host. `cargo run -- --host` and `cargo run -- --join <address>` do the same thing right away, and `--name <name>` is what the others call you. Over the internet, the host has to open the UDP port 24550, or all of you use a VPN. Everyone needs the same version of the game.
+To play with friends, one of you hosts their current game in the game menu. Everyone else joins from within the main menu with the IP address of the host. `cargo run -- --host` and `cargo run -- --join <address>` do the same thing right away, and `--name <name>` is what the others call you. Over the internet, the host has to open the UDP port 24550, or all of you use a VPN. Everyone needs the same version of the game.
 
 F1 shows or hides the frame rate and the speed of the simulation.
 
@@ -37,6 +38,8 @@ flowchart BT
     universe_builder --> entity_spawners
     save_games --> entity_spawners
     map_generation --> universe_builder
+    new_game --> map_generation
+    new_game --> save_games
     simulation --> entity_spawners
     simulation --> map_generation
     player_commands --> entity_spawners
@@ -47,10 +50,11 @@ flowchart BT
     multiplayer --> save_games
     gui --> graphics
     gui --> save_games
-    gui --> map_generation
+    gui --> multiplayer
+    gui --> new_game
 
     main --> universe_builder
-    main --> map_generation
+    main --> new_game
     main --> simulation
     main --> ship_ai
     main --> gui

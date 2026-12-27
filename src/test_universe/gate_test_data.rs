@@ -6,10 +6,10 @@ use common::constants::GOODS_TO_OPEN_A_GATE;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::polar_coordinates::PolarCoordinates;
 use map_generation::ORBITS;
-use persistence::data::{GatePairSaveData, SaveDataCollection};
+use persistence::data::GatePairSaveData;
 use universe_builder::gate_builder::GatePairBuilder;
 
-pub fn create_test_data() -> SaveDataCollection<GatePairSaveData> {
+pub fn create_test_data() -> Vec<GatePairSaveData> {
     let mut result = GatePairBuilder::default();
     result.add(
         LocalHexPosition::new(CENTER, Vec2::new(250.0, 0.0)),
@@ -34,5 +34,5 @@ pub fn create_test_data() -> SaveDataCollection<GatePairSaveData> {
         GOODS_TO_OPEN_A_GATE,
     );
 
-    result.build()
+    result.build().data
 }

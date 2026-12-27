@@ -1,0 +1,177 @@
+use bevy::ecs::system::SystemState;
+use bevy::prelude::World;
+use common::components::SelectableEntity;
+use common::constants::MINIMUM_DISTANCE_BETWEEN_STATIONS;
+use common::types::map_layout::MapLayout;
+use common::types::map_settings::{CircularConnections, MapSettings, Percentage};
+use common::types::universe_seed::UniverseSeed;
+use game_data::{AsteroidManifest, GameData};
+use map_generation::MapResources;
+use new_game::{
+    MAX_STATIONS_PER_KIND, MapPreset, NewGameSettings, StartingBase, StartingShip, StartingStation,
+    create_random_universe,
+};
+use persistence::data::UniverseSaveData;
+use rstest::rstest;
+use std::collections::{BTreeMap, HashSet};
+use std::path::Path;
+
+fn create_world() -> World {
+    let mut world = World::new();
+    let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/data");
+    GameData::load(&data, &mut world).unwrap();
+    world.insert_resource(MapLayout::default());
+    world
+}
+
+/// How many there are of everything, without the numbers at the end of their names.
+fn count<'a>(names: impl Iterator<Item = &'a String>) -> BTreeMap<&'a str, u32> {
+    let mut result = BTreeMap::new();
+    for name in names {
+        let name = name.trim_end_matches(|x: char| x.is_ascii_digit() || x == ' ');
+        *result.entry(name).or_default() += 1;
+    }
+    result
+}
+
+fn count_ships(universe: &UniverseSaveData) -> BTreeMap<&str, u32> {
+    count(universe.ships.iter().map(|x| &x.name))
+}
+
+fn count_stations(universe: &UniverseSaveData) -> BTreeMap<&str, u32> {
+    count(universe.stations.iter().map(|x| &x.name))
+}
+
+#[test]
+fn default_base_has_everything_to_build_more_ships() {
+    let universe = create_random_universe(&mut create_world(), &NewGameSettings::default());
+
+    let ships = [
+        ("Builder", 1),
+        ("Crystal Miner", 2),
+        ("Harvester", 2),
+        ("Iron Miner", 3),
+        ("Trader", 4),
+    ];
+    assert_eq!(BTreeMap::from(ships), count_ships(&universe));
+
+    let names: HashSet<_> = universe.stations.iter().map(|x| x.name.as_str()).collect();
+    let expected = [
+        "Crystal Processor",
+        "Forge",
+        "Shipyard",
+        "Solar Farm",
+        "Wafer Fab",
+    ];
+    assert_eq!(HashSet::from(expected), names);
+}
+
+#[test]
+fn players_choose_what_they_start_with() {
+    let base = StartingBase {
+        ships: vec![(StartingShip::Trader, 200), (StartingShip::Builder, 0)],
+        stations: vec![(StartingStation::Forge, 3), (StartingStation::SolarFarm, 2)],
+    };
+    let settings = NewGameSettings {
+        base,
+        ..Default::default()
+    };
+    let universe = create_random_universe(&mut create_world(), &settings);
+    assert_eq!(BTreeMap::from([("Trader", 200)]), count_ships(&universe));
+    let stations = BTreeMap::from([("Forge", 3), ("Solar Farm", 2)]);
+    assert_eq!(stations, count_stations(&universe));
+}
+
+#[test]
+fn it_is_possible_to_start_with_nothing() {
+    let settings = NewGameSettings {
+        base: StartingBase {
+            ships: Vec::new(),
+            stations: Vec::new(),
+        },
+        ..Default::default()
+    };
+    let universe = create_random_universe(&mut create_world(), &settings);
+    assert!(universe.ships.is_empty());
+    assert!(universe.stations.is_empty());
+}
+
+/// Gates are what takes up most of the space, so that's the worst case.
+#[rstest]
+#[case::normal(10)]
+#[case::as_many_gates_as_possible(100)]
+fn there_is_always_enough_space_for_all_stations(#[case] circular_connections: u32) {
+    let mut world = create_world();
+    let mut settings = NewGameSettings::default();
+    settings.map.circular_connections = CircularConnections(Percentage(circular_connections));
+    // Nobody is going to look at them
+    for (_, amount) in &mut settings.base.ships {
+        *amount = 0;
+    }
+    for (_, amount) in &mut settings.base.stations {
+        *amount = MAX_STATIONS_PER_KIND;
+    }
+
+    let mut has_used_all_sectors = false;
+    for seed in 0..100 {
+        settings.seed = seed;
+        let universe = create_random_universe(&mut world, &settings);
+        let expected: u32 = settings.base.stations.iter().map(|(_, x)| x).sum();
+        assert_eq!(expected as usize, universe.stations.len(), "{seed}");
+
+        let mut state = SystemState::<MapResources>::new(&mut world);
+        let resources = state.get(&world).unwrap();
+        let map = resources.generator(UniverseSeed::from_seed(seed), &settings.map);
+        let area = map.starting_area();
+        for (i, station) in universe.stations.iter().enumerate() {
+            let sector = station.position.sector;
+            if station.name.starts_with("Solar Farm") {
+                assert_eq!(area.star_system, sector);
+            } else {
+                has_used_all_sectors |= sector == area.star_system;
+                assert!([area.home, area.star_system].contains(&sector));
+            }
+            for other in &universe.stations[..i] {
+                if other.position.sector == sector {
+                    let distance = station
+                        .position
+                        .local_position
+                        .distance(other.position.local_position);
+                    let radius = SelectableEntity::Station.radius();
+                    assert!(distance >= MINIMUM_DISTANCE_BETWEEN_STATIONS + radius);
+                }
+            }
+        }
+    }
+    // Otherwise, there'd be no need for the second one
+    assert!(has_used_all_sectors);
+}
+
+/// The settings are required for as long as somebody is able to open a gate, so they have to be a part of the save file.
+#[test]
+fn settings_become_a_part_of_the_universe() {
+    let map = MapSettings {
+        gate_cost: Percentage(300),
+        ..Default::default()
+    };
+    let settings = NewGameSettings {
+        seed: 123,
+        map: map.clone(),
+        ..Default::default()
+    };
+    let universe = create_random_universe(&mut create_world(), &settings);
+    assert_eq!(UniverseSeed::from_seed(123), universe.session.seed);
+    assert_eq!(map, universe.session.map_settings);
+}
+
+#[test]
+fn presets_are_different_from_each_other() {
+    let world = create_world();
+    let asteroids = world.resource::<AsteroidManifest>();
+    let presets = MapPreset::ALL.map(|x| x.settings(asteroids));
+    for (i, preset) in presets.iter().enumerate() {
+        assert!(!presets[..i].contains(preset));
+        // Players see a slider for each of them, so none of them should be missing
+        assert_eq!(asteroids.iter().count(), preset.ores.len());
+    }
+}

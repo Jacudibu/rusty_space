@@ -14,7 +14,7 @@ use std::{fs, io};
 /// For everything that stops the game or is about to stop it.
 pub const WARNING_COLOR: Color32 = Color32::from_rgb(255, 200, 0);
 
-/// Lets players host and join a game. This is a part of the game menu.
+/// Lets players host a game from within the game menu, and join one from within the main menu.
 pub struct MultiplayerMenuPlugin;
 impl Plugin for MultiplayerMenuPlugin {
     fn build(&self, app: &mut App) {
@@ -77,9 +77,55 @@ pub struct MultiplayerMenu<'w> {
 impl MultiplayerMenu<'_> {
     pub fn draw(&mut self, ui: &mut Ui) {
         ui.strong("Multiplayer");
+        self.draw_status(ui, |menu, ui| {
+            menu.draw_name(ui);
+            if ui.button("Host this game").clicked() {
+                menu.start(Ok(MultiplayerCommand::Host { port: DEFAULT_PORT }));
+            }
+        });
+    }
+
+    /// For somebody who isn't in any game yet.
+    pub fn draw_join(&mut self, ui: &mut Ui) {
+        self.draw_status(ui, |menu, ui| {
+            menu.draw_name(ui);
+            ui.horizontal(|ui| {
+                let join = ui.button("Join");
+                let text = TextEdit::singleline(&mut menu.address.text).hint_text("IP address");
+                ui.add(text);
+                if join.clicked() {
+                    let address = parse_address(&menu.address.text);
+                    menu.start(address.map(MultiplayerCommand::Join));
+                }
+            });
+        });
+    }
+
+    /// Whether we've joined somebody else, or are about to do so.
+    pub fn is_client(&self) -> bool {
+        self.status.is_client()
+    }
+
+    /// The universe is about to disappear, so nobody else is able to stay in there with us.
+    pub fn leave(&mut self) {
+        self.commands.write(MultiplayerCommand::Leave);
+    }
+
+    /// For somebody who doesn't want to wait for the host any longer.
+    pub fn leave_if_client(&mut self) {
+        if self.is_client() {
+            self.leave();
+        }
+    }
+
+    fn draw_status(&mut self, ui: &mut Ui, draw_offline: impl FnOnce(&mut Self, &mut Ui)) {
         let leave_text = match &*self.status {
-            MultiplayerStatus::Offline(_) => {
-                self.draw_offline(ui);
+            MultiplayerStatus::Offline(problem) => {
+                let problem = problem.clone();
+                draw_offline(self, ui);
+                for problem in [&self.address.problem, &problem].into_iter().flatten() {
+                    ui.colored_label(WARNING_COLOR, problem);
+                }
                 return;
             }
             MultiplayerStatus::Hosting {
@@ -112,11 +158,11 @@ impl MultiplayerMenu<'_> {
             }
         };
         if ui.button(leave_text).clicked() {
-            self.commands.write(MultiplayerCommand::Leave);
+            self.leave();
         }
     }
 
-    fn draw_offline(&mut self, ui: &mut Ui) {
+    fn draw_name(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.label("Name");
             let text = TextEdit::singleline(&mut self.name.0)
@@ -124,24 +170,6 @@ impl MultiplayerMenu<'_> {
                 .char_limit(MAX_NAME_LENGTH);
             ui.add(text);
         });
-        if ui.button("Host this game").clicked() {
-            self.start(Ok(MultiplayerCommand::Host { port: DEFAULT_PORT }));
-        }
-        ui.horizontal(|ui| {
-            let join = ui.button("Join");
-            let text = TextEdit::singleline(&mut self.address.text).hint_text("IP address");
-            ui.add(text);
-            if join.clicked() {
-                let address = parse_address(&self.address.text);
-                self.start(address.map(MultiplayerCommand::Join));
-            }
-        });
-        if let Some(problem) = &self.address.problem {
-            ui.colored_label(WARNING_COLOR, problem);
-        }
-        if let MultiplayerStatus::Offline(Some(problem)) = &*self.status {
-            ui.colored_label(WARNING_COLOR, problem);
-        }
     }
 
     fn start(&mut self, command: Result<MultiplayerCommand, String>) {

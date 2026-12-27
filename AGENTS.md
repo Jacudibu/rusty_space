@@ -6,7 +6,7 @@ An economy-focused 2D space sandbox in Rust and Bevy 0.20. Ships and stations ru
 
 - Rust 1.97.1 or newer: `rustup update stable`
 - Linux packages: `pkg-config libwayland-dev libxkbcommon-dev libasound2-dev libudev-dev`, and `libxkbcommon-x11-0` to run the game on X11
-- `cargo run` starts on a random map, `cargo run -- --seed 42` always on the same one. `cargo run -- --test-universe` starts a small test universe, `cargo run -- --help` lists its settings
+- `cargo run` opens the main menu, `cargo run -- --seed 42` skips it and always starts on the same random map. `cargo run -- --test-universe` starts a small test universe, `cargo run -- --help` lists its settings
 - `cargo run -p graphics --example celestials` shows all kinds of planets and stars
 - `cargo run -- --host --name Anna` and `cargo run -- --join 127.0.0.1 --name Ben` try out multiplayer on the same computer
 - While you are working: `cargo test -p <crate>`. The slow ones are `simulation` (economy.rs), `save_games` and the main crate. `cargo nextest run` takes about half the time, if it's installed.
@@ -36,13 +36,14 @@ Every crate has a README. Read it before you change something in there.
 | `crates/save_games` | Universe to save data and back, files, loading a universe |
 | `crates/universe_builder` | Creates universes in code, used by map generation, the test universe and by tests |
 | `crates/map_generation` | Decides what's inside of every sector, and where its gates lead to |
+| `crates/new_game` | What players may choose before a new game starts: presets for the map, ships and stations. Creates that universe |
 | `crates/player_commands` | `PlayerCommand`: everything a player can do to the universe |
 | `crates/multiplayer` | Host and clients: who calculates which tick with which commands, connecting them, sending the universe, checksums |
 | `crates/player_input` | Camera, selection, who gets to react to a click, waypoints on the map, placing stations |
 | `crates/graphics` | Sprites, SVG files, planets and stars (shaders), colors, gizmos, interpolation. Only reads the simulation |
-| `crates/gui` | All windows, the menu for right clicks, icons, saving and loading with a key |
+| `crates/gui` | All windows, the main menu, the menu for right clicks, icons, saving and loading with a key |
 | `crates/test_utils` | `TestApp` and helpers for tests |
-| `src` | Puts everything together, command line, what a new game starts with, test universe |
+| `src` | Puts everything together, command line, test universe |
 | `assets/sprites` | SVG files, see the README in there |
 
 `docs` describes what the game is going to be, start with `docs/README.md`. The marks in there tell what's implemented, what's planned, and what's just an idea. If they disagree with the code, the code is right. Whoever implements something changes its mark in the same pull request.

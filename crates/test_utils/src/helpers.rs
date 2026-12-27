@@ -1,12 +1,13 @@
 //! Functions to interact with an [App] during tests, usually one that has been created through a [TestApp](crate::test_app::TestApp).
 
 use bevy::ecs::query::QueryFilter;
-use bevy::prelude::{App, Component, Entity, Name, Vec2, With};
+use bevy::prelude::{App, Component, Entity, Name, NextState, Vec2, With};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::components::Sector;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::{QueuedTask, TaskQueue};
 use common::simulation_time::SimulationTimestamp;
+use common::states::ApplicationState;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{NextPersistentIds, PersistentAsteroidId};
 use common::types::sector_position::SectorPosition;
@@ -55,6 +56,13 @@ pub fn run_ticks(app: &mut App, ticks: usize) {
     for _ in 0..ticks {
         app.update();
     }
+}
+
+/// Goes back to the main menu.
+pub fn leave_universe(app: &mut App) {
+    let mut next_state = app.world_mut().resource_mut::<NextState<_>>();
+    next_state.set(ApplicationState::Menu);
+    run_ticks(app, 5);
 }
 
 /// Runs the simulation until the condition is met.

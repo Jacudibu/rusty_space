@@ -1,9 +1,10 @@
 use bevy::prelude::{Resource, Vec2};
 use common::session_data::ship_configs::{ShipDesign, Version};
-use common::session_data::{ShipConfigId, ShipTemplateId};
+use common::session_data::{ShipConfigId, ShipConfigurationManifest, ShipTemplateId};
 use common::simulation_time::SimulationTimestamp;
 use common::types::celestial_mass::CelestialMass;
 use common::types::local_hex_position::LocalHexPosition;
+use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::{
     NextPersistentIds, PersistentAsteroidId, PersistentCelestialId, PersistentConstructionSiteId,
     PersistentEntityId, PersistentFactionId, PersistentGateId, PersistentPlayerId,
@@ -44,6 +45,7 @@ pub struct SessionSaveData {
     pub tick: u32,
     /// Determines what's behind all the gates that haven't been opened yet.
     pub seed: UniverseSeed,
+    pub map_settings: MapSettings,
     pub next_ids: NextPersistentIds,
     pub factions: Vec<FactionSaveData>,
     pub players: Vec<PlayerSaveData>,
@@ -74,6 +76,24 @@ pub struct ShipTemplateSaveData {
     pub is_deleted: bool,
     /// Ships still look like the version with which they've been built.
     pub versions: Vec<(Version, ShipDesign)>,
+}
+
+impl ShipTemplateSaveData {
+    /// The templates of everyone, always in the same order.
+    pub fn from_manifest(manifest: &ShipConfigurationManifest) -> Vec<Self> {
+        let templates = manifest.iter().map(|(id, template)| Self {
+            id: *id,
+            owner: template.owner,
+            is_deleted: template.is_deleted,
+            versions: template
+                .versions()
+                .map(|x| (x.id.version, x.design.clone()))
+                .collect(),
+        });
+        let mut result: Vec<_> = templates.collect();
+        result.sort_by_key(|x| x.id);
+        result
+    }
 }
 
 #[derive(Resource, Serialize, Deserialize, Clone, Debug, PartialEq)]

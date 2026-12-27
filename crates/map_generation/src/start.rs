@@ -1,5 +1,5 @@
 use crate::MapGenerator;
-use crate::sectors::{ASTEROIDS_PER_FIELD, AsteroidField, SectorPlan};
+use crate::sectors::{ASTEROIDS_PER_FIELD, SectorPlan};
 use crate::star_systems::StarSystem;
 use common::simulation_time::SimulationTimestamp;
 use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId};
@@ -61,20 +61,22 @@ impl StartingArea {
         }
     }
 
-    fn sectors(&self) -> Vec<Hex> {
+    /// All of them, starting with [Self::home].
+    pub fn sectors(&self) -> Vec<Hex> {
         let mut result = vec![self.home, self.star_system];
         result.extend(self.asteroid_fields);
         result
     }
 
-    pub(crate) fn is_connected(&self, from: Hex, to: Hex) -> bool {
+    /// Whether there's an open gate between them, no matter in which direction.
+    pub fn is_connected(&self, from: Hex, to: Hex) -> bool {
         self.open_gates.contains(&(from, to)) || self.open_gates.contains(&(to, from))
     }
 }
 
 impl MapGenerator<'_> {
-    pub fn starting_area(&self) -> StartingArea {
-        StartingArea::of(&self.seed)
+    pub fn starting_area(&self) -> &StartingArea {
+        &self.starting_area
     }
 
     /// Returns None for all other sectors.
@@ -93,7 +95,7 @@ impl MapGenerator<'_> {
         }
         let index = area.asteroid_fields.iter().position(|x| *x == sector)?;
         let amounts = vec![(STARTING_ASTEROIDS[index], *ASTEROIDS_PER_FIELD.end())];
-        let field = AsteroidField::with_amounts(rng, amounts);
+        let field = self.create_field(rng, amounts);
         Some(SectorPlan::AsteroidField(field))
     }
 
@@ -122,7 +124,7 @@ impl MapGenerator<'_> {
                 let neighbor = gate.leads_to;
                 if !sectors.contains(&neighbor) {
                     result.unexplored_gates.push(UnexploredGateSaveData {
-                        gate: gate.closed(ids),
+                        gate: gate.closed(ids, self.settings),
                         leads_to: neighbor,
                     });
                 } else if !sectors[..i].contains(&neighbor) {
@@ -130,7 +132,7 @@ impl MapGenerator<'_> {
                         if area.is_connected(*sector, neighbor) {
                             x.open(ids)
                         } else {
-                            x.closed(ids)
+                            x.closed(ids, self.settings)
                         }
                     });
                     result.gate_pairs.push(GatePairSaveData { from, to });

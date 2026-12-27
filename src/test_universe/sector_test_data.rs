@@ -3,12 +3,13 @@ use bevy::math::Vec2;
 use common::simulation_time::SimulationTimestamp;
 use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
 use common::types::map_layout::MapLayout;
+use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::universe_seed::UniverseSeed;
 use game_data::{AsteroidManifest, CRYSTAL_ASTEROID_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID};
 use map_generation::ORBITS;
-use persistence::data::{CelestialKindSaveData, SaveDataCollection, SectorSaveData};
+use persistence::data::{CelestialKindSaveData, SectorSaveData};
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::sector_builder::{RandomAsteroids, SectorAsteroidBuilder, SectorBuilder};
 
@@ -16,8 +17,8 @@ pub fn create_test_data(
     player_faction: PersistentFactionId,
     seed: &UniverseSeed,
     asteroid_manifest: &AsteroidManifest,
-    asteroid_count: usize,
-) -> SaveDataCollection<SectorSaveData> {
+    asteroid_count: u32,
+) -> Vec<SectorSaveData> {
     let map_layout = MapLayout::default();
     let mut sectors = SectorBuilder::default();
     sectors.add(coordinates::CENTER).with_owner(player_faction);
@@ -89,6 +90,7 @@ pub fn create_test_data(
                         amounts: &[(kind, asteroid_count)],
                         now: SimulationTimestamp::MIN,
                         seed,
+                        settings: &MapSettings::default(),
                         map_layout: &map_layout,
                         manifest: asteroid_manifest,
                     },
@@ -116,5 +118,5 @@ pub fn create_test_data(
                 .with_mass(CelestialMass::EarthMass(EarthMass::from_earth_mass(95, 0))),
         )
         .with_generator_at(orbit(1, 60.0));
-    sectors.build()
+    sectors.build().data
 }

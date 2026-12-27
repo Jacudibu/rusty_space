@@ -1,0 +1,44 @@
+use crate::starting_base::{StartingShip, StartingStation};
+use common::types::map_settings::MapSettings;
+
+/// There's always enough space for all of them, no matter what the map looks like.
+pub const MAX_STATIONS_PER_KIND: u32 = 5;
+
+/// Everything players are able to decide before a game starts. Nothing in here can be changed later on.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NewGameSettings {
+    /// The same number always leads to the same map, at least for as long as the settings are the same as well.
+    pub seed: u64,
+    pub map: MapSettings,
+    pub base: StartingBase,
+}
+
+/// What's already there when the game starts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StartingBase {
+    pub ships: Vec<(StartingShip, u32)>,
+    /// Up to [MAX_STATIONS_PER_KIND] of each.
+    pub stations: Vec<(StartingStation, u32)>,
+}
+
+impl Default for StartingBase {
+    /// One of everything we need to build ships, and enough of those to open the first gates.
+    fn default() -> Self {
+        Self {
+            ships: vec![
+                (StartingShip::Trader, 4),
+                (StartingShip::IronMiner, 3),
+                (StartingShip::CrystalMiner, 2),
+                (StartingShip::Harvester, 2),
+                (StartingShip::Builder, 1),
+            ],
+            stations: vec![
+                (StartingStation::Forge, 1),
+                (StartingStation::CrystalProcessor, 1),
+                (StartingStation::WaferFab, 1),
+                (StartingStation::Shipyard, 1),
+                (StartingStation::SolarFarm, 1),
+            ],
+        }
+    }
+}

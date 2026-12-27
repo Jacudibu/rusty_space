@@ -54,7 +54,7 @@ impl Plugin for ClientPlugin {
                     .chain()
                     .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
                     .run_if(is_client)
-                    .run_if(in_state(ApplicationState::InGame)),
+                    .run_if(ApplicationState::is_not_loading),
             )
             .add_systems(
                 FixedUpdate,
@@ -98,7 +98,7 @@ pub struct Client {
 
 #[derive(Default, PartialEq, Copy, Clone)]
 enum Phase {
-    /// We are still in our own universe, which stands still until then.
+    /// We are still in our own universe, which stands still until then, or in the main menu.
     #[default]
     WaitsForUniverse,
     LoadsUniverse,
@@ -232,7 +232,11 @@ fn write_in_background(directory: PathBuf, files: [(&'static str, UniverseSaveDa
 }
 
 fn set_paused(world: &mut World, is_paused: bool) {
-    let faction = world.resource::<LocalPlayerFaction>().faction_id;
+    // There's nothing to pause within the main menu
+    let faction = world.get_resource::<LocalPlayerFaction>();
+    let Some(faction) = faction.map(|x| x.faction_id) else {
+        return;
+    };
     world.write_message(IssuedPlayerCommand {
         faction,
         command: PlayerCommand::SetPaused(is_paused),

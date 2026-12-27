@@ -26,6 +26,7 @@ use common::types::entity_wrappers::{
     AsteroidEntity, GateEntity, SectorEntity, ShipEntity, TypedEntity,
 };
 use common::types::local_hex_position::LocalHexPosition;
+use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, NextPersistentIds, PersistentAsteroidId, PersistentEntityId,
     PersistentShipId,
@@ -147,6 +148,7 @@ impl Positions<'_, '_> {
 struct SessionParams<'w, 's> {
     simulation_time: Res<'w, SimulationTime>,
     seed: Res<'w, UniverseSeed>,
+    map_settings: Res<'w, MapSettings>,
     next_ids: Res<'w, NextPersistentIds>,
     local_player_faction: Option<Res<'w, LocalPlayerFaction>>,
     factions: Query<'w, 's, (&'static Faction, &'static Name)>,
@@ -182,30 +184,13 @@ impl SessionParams<'_, '_> {
             simulation_time: self.simulation_time.total(),
             tick: self.simulation_time.tick(),
             seed: *self.seed,
+            map_settings: self.map_settings.clone(),
             next_ids: self.next_ids.clone(),
             factions,
             players,
             local_player_faction: self.local_player_faction.as_ref().map(|x| x.faction_id),
-            ship_templates: self.collect_ship_templates(),
+            ship_templates: ShipTemplateSaveData::from_manifest(&self.ship_configurations),
         }
-    }
-
-    fn collect_ship_templates(&self) -> Vec<ShipTemplateSaveData> {
-        let mut result: Vec<_> = self
-            .ship_configurations
-            .iter()
-            .map(|(id, template)| ShipTemplateSaveData {
-                id: *id,
-                owner: template.owner,
-                is_deleted: template.is_deleted,
-                versions: template
-                    .versions()
-                    .map(|x| (x.id.version, x.design.clone()))
-                    .collect(),
-            })
-            .collect();
-        result.sort_by_key(|x| x.id);
-        result
     }
 }
 

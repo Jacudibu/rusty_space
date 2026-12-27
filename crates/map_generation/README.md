@@ -1,18 +1,20 @@
 # map_generation
 Decides what every sector contains, and where its gates lead to. The rules are described in the [docs](../../docs/design/map.md#random-maps).
 
-The entire map already depends on the `UniverseSeed`, so nothing in here needs to know which sectors exist by now. That's why it doesn't matter in which order gates are opened, and why the UI is able to give a hint about what's behind them.
+The entire map already depends on the `UniverseSeed` and on what players have chosen for this universe (`MapSettings`), so nothing in here needs to know which sectors exist by now. That's why it doesn't matter in which order gates are opened, and why the UI is able to give a hint about what's behind them, or a preview of the entire map before the game even starts.
 
 - `gates`: Which neighbors are connected, and where their gates are.
 - `sectors`: What kind of sector it is, and everything inside except for gates.
 - `star_systems`: Stars, planets, and the orbits all of them share.
+- `free_positions`: Where there's enough space for a station when a new game starts.
 - `resources`: Chooses between everything that's part of the [data files](../../assets/data/README.md).
 - `start`: The sectors that already exist when a new game starts.
 
-`MapGenerator` is the way to use all of it. The result is save data, just like everything from `universe_builder`. `simulation` spawns a new sector as soon as its gate opens, and `src/random_universe.rs` adds ships and stations to the first ones.
+`MapGenerator` is the way to use all of it. Systems get it from `CurrentMap` for the universe we are in, or from `MapResources` for any other seed and settings. The result is save data, just like everything from `universe_builder`. `simulation` spawns a new sector as soon as its gate opens, `new_game` adds ships and stations to the first ones, and `gui` uses `MapGenerator::summary_of` for the preview.
 
 ## Changing something
 - Every purpose has its own variant of `RandomNumbersFor`. Changing the planets doesn't affect any gates that way.
 - Whatever changes the result for a seed also changes what's behind the closed gates of existing saves. That isn't a problem: Every gate that already exists still gets a counterpart. In multiplayer, everyone needs the same version anyway.
 - `seeds_always_lead_to_the_same_map` fails whenever that happens. If you did it on purpose, update the map in there. If it was an update of a dependency, players with different versions would end up in different universes.
+- The settings are part of the save file, but there's no need to change anything for a new ore: It just uses the default until somebody wants something else.
 - `tests/lots_of_maps.rs` checks the rules with hundreds of different seeds.
