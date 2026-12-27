@@ -1,7 +1,7 @@
 # Co-op
 🛠️ **Planned** ([#25](https://github.com/Jacudibu/rusty_space/issues/25))
 
-Friends build up a colony together. That's what gets built next. How all of them end up with the same universe is explained in [networking](../technical/networking.md).
+Friends build up a colony together. How all of them end up with the same universe is explained in [networking](../technical/networking.md).
 
 ## Joining a Game
 ✅ **Implemented**

@@ -49,18 +49,19 @@ The rules are always the same. What kind of game it's going to be only depends o
 - Playing together with friends, a first version of [co-op](design/co_op.md)
 
 ## What's next?
-🛠️ **Planned.** Co-op comes first, the order of everything else isn't decided yet:
+🛠️ **Planned.** The economy comes first, the order of everything else isn't decided yet:
 
-- [Co-op](design/co_op.md), so that friends are able to play together. They can already join each other
-- [AI factions](design/factions.md#ai-factions) that use the same commands as players
 - A bigger [economy](design/items_and_progression.md) with 42 goods, four tiers of station modules, and a [workforce](design/workforce_and_crew/overview.md) that wants to be entertained
+- [Colonies](design/raw_resources/terrestrial_planets.md#colonies) on planets
+- More for [co-op](design/co_op.md). Friends are already able to join each other
+- [AI factions](design/factions.md#ai-factions) that use the same commands as players
 
 💡 **Idea:** Do it in this order. A building game works without any opponents, and an AI needs everything players are able to do anyway. The very first version could even go without money and combat: open a gate, claim the sector behind it, keep its generator running, and use whatever is in there to open the next one.
 
 ## Open Questions
 Please ask before implementing something that depends on one of these. Most pages have a couple more of them.
 
-- What gets built after random maps?
+- What gets built after the economy?
 - What does a trading partner pay with if there's no [money](design/currency_favor.md)?
 - What can be [automated](design/factions.md#automation), and what's always up to the player?
 - Who is this game for? The page about our [target audience](design/target_audience.md) is still empty.
