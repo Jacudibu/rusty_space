@@ -5,6 +5,7 @@ use bevy::prelude::{App, AppExit, PluginGroup, Window, WindowPlugin, error};
 use game_data::GameData;
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::GuiPlugin;
+use multiplayer::MultiplayerPlugin;
 use save_games::{MinStepDuration, SaveGamesPlugin};
 use settings::Settings;
 use std::error::Error;
@@ -71,6 +72,7 @@ fn create_app<M>(
         common::CommonPlugin,
         GraphicsPlugin,
         GuiPlugin,
+        MultiplayerPlugin,
         SaveGamesPlugin,
         ship_ai::ShipAiPlugin,
         player_commands::PlayerCommandsPlugin,

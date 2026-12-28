@@ -1,0 +1,28 @@
+[package]
+name = "multiplayer"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bevy = { workspace = true }
+bevy_renet = { workspace = true }
+flate2 = { workspace = true }
+hexx = { workspace = true }
+postcard = { workspace = true }
+serde = { workspace = true }
+
+# internal dependencies
+common = { workspace = true }
+economy = { workspace = true }
+persistence = { workspace = true }
+player_commands = { workspace = true }
+save_games = { workspace = true }
+
+[dev-dependencies]
+game_data = { workspace = true }
+rand = { workspace = true }
+rstest = { workspace = true }
+ship_ai = { workspace = true }
+simulation = { workspace = true }
+test_utils = { workspace = true }
+universe_builder = { workspace = true }
