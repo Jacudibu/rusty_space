@@ -73,10 +73,10 @@ pub struct LeaveOrbitParams<'w, 's> {
 
 impl LeaveOrbitParams<'_, '_> {
     /// Makes room for the next ship.
-    fn leave_orbit(&mut self, task: &HarvestGas) -> BevyResult {
+    fn leave_orbit(&mut self, ship: ShipEntity, task: &HarvestGas) -> BevyResult {
         self.interaction_queues
             .get_mut(task.target.into())?
-            .finish_interaction(&mut self.signal_writer);
+            .finish_interaction(ship, &mut self.signal_writer);
         Ok(())
     }
 }
@@ -149,18 +149,18 @@ impl TaskLifecycle for HarvestGas {
         results.into_vec()
     }
 
-    fn on_completed(_ship: ShipEntity, task: &Self, params: &mut LeaveOrbitParams) -> BevyResult {
-        params.leave_orbit(task)
+    fn on_completed(ship: ShipEntity, task: &Self, params: &mut LeaveOrbitParams) -> BevyResult {
+        params.leave_orbit(ship, task)
     }
 
     fn on_cancelled(
-        _ship: ShipEntity,
+        ship: ShipEntity,
         task: &Self,
         state: CancelledTaskState,
         params: &mut LeaveOrbitParams,
     ) -> BevyResult {
         match state {
-            CancelledTaskState::Active => params.leave_orbit(task),
+            CancelledTaskState::Active => params.leave_orbit(ship, task),
             // We don't have access yet
             CancelledTaskState::Queued => Ok(()),
         }

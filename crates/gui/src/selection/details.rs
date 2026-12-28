@@ -1,6 +1,8 @@
 use crate::icons::{Icon, UiIcons};
 use crate::scroll_area::create_scroll_area;
-use crate::selection::entity_list::{SummaryComponents, draw_entity_list, draw_summary};
+use crate::selection::entity_list::{
+    SummaryComponents, draw_entity_list, draw_ordered_entity_list, draw_summary,
+};
 use crate::selection::{gate, generator, role, shipyard, station, tasks, tear_down};
 use crate::ship_stats::draw_ship_stats;
 use crate::ship_templates::{ShipTemplateWindow, ShipTemplates};
@@ -209,7 +211,7 @@ fn draw_details(
         station::draw_power(ui, context, item);
     }
     if let Some(interaction_queue) = item.interaction_queue {
-        draw_interaction_queue(ui, interaction_queue);
+        draw_interaction_queue(ui, context, interaction_queue, selection);
     }
     if let Some(docking_bay) = item.docking_bay {
         station::draw_docking_bay(ui, context, docking_bay, selection);
@@ -278,12 +280,39 @@ fn draw_sector(ui: &mut Ui, context: &DetailsContext, item: &SelectableComponent
     }
 }
 
-fn draw_interaction_queue(ui: &mut Ui, interaction_queue: &InteractionQueue) {
-    ui.label(format!(
-        "Interaction Queue at {}/{}",
-        interaction_queue.currently_interacting(),
-        interaction_queue.maximum_interactions()
-    ));
+/// Everyone moves up by one row whenever a ship is done, so nobody suddenly appears somewhere else.
+fn draw_interaction_queue(
+    ui: &mut Ui,
+    context: &DetailsContext,
+    queue: &InteractionQueue,
+    selection: &mut Selection,
+) {
+    let interacting: Vec<_> = queue.interacting_ships().map(Entity::from).collect();
+    let waiting: Vec<_> = queue.waiting_queue().map(Entity::from).collect();
+    let mut title = format!(
+        "Interaction Queue ({}/{}",
+        interacting.len(),
+        queue.maximum_interactions()
+    );
+    if !waiting.is_empty() {
+        title += &format!(", {} waiting", waiting.len());
+    }
+    title += ")";
+
+    egui::CollapsingHeader::new(title)
+        .id_salt("interaction_queue")
+        .show(ui, |ui| {
+            if interacting.is_empty() && waiting.is_empty() {
+                ui.label("Empty");
+            }
+            draw_ordered_entity_list(ui, context, &interacting, selection);
+            if !waiting.is_empty() {
+                ui.label("Waiting for their turn:");
+                ui.push_id("waiting", |ui| {
+                    draw_ordered_entity_list(ui, context, &waiting, selection)
+                });
+            }
+        });
 }
 
 fn draw_inventory(ui: &mut Ui, context: &DetailsContext, inventory: &Inventory) {

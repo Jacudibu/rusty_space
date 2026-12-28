@@ -1,4 +1,5 @@
 use crate::entity_selection::mouse_interaction::MouseInteraction;
+use crate::entity_selection::selectables::clickable_radius;
 use bevy::math::Rot2;
 use bevy::prelude::{GizmoConfigGroup, Gizmos, GlobalTransform, Isometry2d, Query, Reflect, Res};
 use common::components::{RADIUS_CURSOR, SelectableEntity};
@@ -35,7 +36,7 @@ pub(crate) fn draw_colliders(
     for (transform, selectable) in query.iter() {
         gizmos.circle_2d(
             transform.translation().truncate(),
-            selectable.radius(),
+            clickable_radius(selectable, transform),
             bevy::color::palettes::css::GREEN,
         );
     }

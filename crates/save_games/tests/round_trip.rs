@@ -460,7 +460,7 @@ fn collect_encountered_cases(data: &UniverseSaveData, cases: &mut HashSet<String
             .flat_map(|x| &x.celestials)
         {
             let queue = &celestial.interaction_queue;
-            add(queue.currently_interacting > 0, "harvested gas giant");
+            add(!queue.interacting.is_empty(), "harvested gas giant");
             add(!queue.waiting.is_empty(), "ship waiting at a gas giant");
         }
     }
