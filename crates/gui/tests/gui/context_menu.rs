@@ -40,7 +40,7 @@ const ISOLATED_SECTOR: Hex = Hex::new(0, 5);
 fn create_universe() -> App {
     let expand_our_station = |station: &mut IndividualStationBuilder| {
         if station.name == "Our Station" {
-            let module = ConstructableModuleId::StorageModule(STORAGE_MODULE_ID);
+            let module = ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID);
             station.with_construction_site(vec![module], 0.0);
         }
     };

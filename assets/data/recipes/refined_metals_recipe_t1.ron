@@ -1,0 +1,9 @@
+(
+    name: "5 ORE + 2 EC -> 20 RM",
+    duration: 10000,
+    input: [
+        (item: "iron_ore_item", amount: 5),
+        (item: "energy_cell_item", amount: 2),
+    ],
+    output: [(item: "refined_metals_item", amount: 20)],
+)

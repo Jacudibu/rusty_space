@@ -182,7 +182,7 @@ mod test {
     use economy::ExchangeWareData::{Buy, Sell};
     use game_data::{
         ConstructableModuleId, ENERGY_CELL_ITEM_ID as ENERGY_CELLS, HYDROGEN_ITEM_ID as HYDROGEN,
-        IRON_ORE_ITEM_ID as IRON, SILICA_ITEM_ID as SILICA, STORAGE_MODULE_ID,
+        IRON_ORE_ITEM_ID as IRON, SILICA_ITEM_ID as SILICA, STORAGE_MODULE_T0_ID,
     };
     use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
     use rstest::rstest;
@@ -298,7 +298,7 @@ mod test {
                 command: PlayerCommand::ChangeBuildOrder {
                     station,
                     change: BuildOrderChange::Add(ConstructableModuleId::StorageModule(
-                        STORAGE_MODULE_ID,
+                        STORAGE_MODULE_T0_ID,
                     )),
                 },
             });

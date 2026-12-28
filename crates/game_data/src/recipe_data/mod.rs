@@ -10,8 +10,8 @@ pub type RecipeManifest = Manifest<RecipeData>;
 
 create_id_constants!(
     RecipeId,
-    SILICA_RECIPE,
-    REFINED_METALS_RECIPE,
-    WAFERS_RECIPE,
-    SOLAR_ENERGY_RECIPE
+    SILICA_RECIPE_T0,
+    REFINED_METALS_RECIPE_T0,
+    WAFERS_RECIPE_T0,
+    SOLAR_ENERGY_RECIPE_T0
 );

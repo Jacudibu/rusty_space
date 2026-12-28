@@ -1,0 +1,10 @@
+(
+    name: "5 SIL + 5 POL + 3 EC -> 9 PAN",
+    duration: 15000,
+    input: [
+        (item: "silica_item", amount: 5),
+        (item: "polymer_item", amount: 5),
+        (item: "energy_cell_item", amount: 3),
+    ],
+    output: [(item: "panel_item", amount: 9)],
+)

@@ -1,7 +1,7 @@
 use bevy::prelude::{Color, World};
 use game_data::{
     AsteroidManifest, GameData, GameDataError, IRON_ORE_ITEM_ID, ItemId, ItemManifest,
-    REFINED_METALS_RECIPE_ID, RecipeManifest, SILICA_ITEM_ID,
+    REFINED_METALS_RECIPE_T0_ID, RecipeManifest, SILICA_ITEM_ID,
 };
 use rstest::rstest;
 use std::collections::HashSet;
@@ -62,7 +62,7 @@ fn game_data_is_valid() {
     assert_eq!(20, items[IRON_ORE_ITEM_ID].size);
 
     let recipes = world.resource::<RecipeManifest>();
-    let recipe = recipes.get(&REFINED_METALS_RECIPE_ID).unwrap();
+    let recipe = recipes.get(&REFINED_METALS_RECIPE_T0_ID).unwrap();
     assert_eq!(IRON_ORE_ITEM_ID, recipe.input[0].item_id);
 }
 
@@ -116,18 +116,22 @@ fn file_names_are_ids() {
 
 /// The invalid file needs to be mentioned, since nobody wants to search through all of them.
 #[rstest]
-#[case::unknown_item("recipes/refined_metals_recipe.ron", "iron_ore_item", "irno_ore_item")]
+#[case::unknown_item(
+    "recipes/refined_metals_recipe_t0.ron",
+    "iron_ore_item",
+    "irno_ore_item"
+)]
 #[case::unknown_material_of_module(
-    "production_modules/silica_production_module.ron",
+    "production_modules/silica_production_module_t0.ron",
     "crystal_ore_item",
     "crystal_item"
 )]
 #[case::unknown_material_of_hull("ship_hulls/ship_hull_miner.ron", "wafer_item", "waffle_item")]
 #[case::unknown_material_of_weapon("ship_weapons/gas_collector.ron", "silica_item", "sand_item")]
 #[case::unknown_recipe(
-    "production_modules/silica_production_module.ron",
-    "silica_recipe",
-    "sliica_recipe"
+    "production_modules/silica_production_module_t0.ron",
+    "silica_recipe_t0",
+    "sliica_recipe_t0"
 )]
 #[case::unknown_material_of_asteroid(
     "asteroids/iron_asteroid.ron",
@@ -142,7 +146,17 @@ fn file_names_are_ids() {
 )]
 #[case::invalid_color("items/iron_ore_item.ron", "#e68c5a", "orange")]
 #[case::misspelled_color("items/iron_ore_item.ron", "color:", "colour:")]
-#[case::no_storage_space("storage_modules/storage_module.ron", "capacity: 25000", "capacity: 0")]
+#[case::no_storage_space(
+    "storage_modules/storage_module_t0.ron",
+    "capacity: 25000",
+    "capacity: 0"
+)]
+#[case::unknown_tier("storage_modules/storage_module_t0.ron", "T0", "T9")]
+#[case::no_build_speed(
+    "shipyard_modules/shipyard_module_t0.ron",
+    "build_speed: 100",
+    "build_speed: 0"
+)]
 fn mistakes_are_rejected(#[case] file: &str, #[case] from: &str, #[case] to: &str) {
     let test_name = format!("{file}_{from}").replace(['/', '.', ':', ' '], "_");
     let error = load_modified(&test_name, file, from, to).unwrap_err();

@@ -254,7 +254,7 @@ mod test {
     use common::components::LocalPlayerFaction;
     use common::states::MouseCursorOverUiState;
     use common::types::persistent_entity_id::PersistentFactionId;
-    use game_data::{ConstructableModuleId, SOLAR_PANELS_MODULE_ID};
+    use game_data::{ConstructableModuleId, SOLAR_PANELS_MODULE_T0_ID};
     use hexx::Hex;
     use persistence::data::CelestialKindSaveData;
     use player_commands::{CommandQueuePlugin, IssuedPlayerCommand};
@@ -457,7 +457,7 @@ mod test {
     #[test]
     fn some_modules_need_a_star() {
         let mut app = create_app();
-        let solar_panels = ConstructableModuleId::ProductionModule(SOLAR_PANELS_MODULE_ID);
+        let solar_panels = ConstructableModuleId::ProductionModule(SOLAR_PANELS_MODULE_T0_ID);
         let mut planned_station = app.world_mut().resource_mut::<PlannedStation>();
         planned_station.change(BuildOrderChange::Add(solar_panels));
 

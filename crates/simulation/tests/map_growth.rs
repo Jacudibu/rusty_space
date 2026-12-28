@@ -21,7 +21,8 @@ use common::types::persistent_entity_id::{
 use common::types::ship_tasks::{ExchangeWares, MoveToSector};
 use economy::{BuyOrders, ExchangeWareData, Inventory, TradeOrder};
 use game_data::{
-    CRYSTAL_ORE_ITEM_ID, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID, REFINED_METALS_ITEM_ID as METALS,
+    COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID,
+    REFINED_METALS_ITEM_ID as METALS,
 };
 use helpers::*;
 use hexx::Hex;
@@ -276,7 +277,12 @@ fn new_sectors_follow_the_settings() {
         gate_cost: Percentage(50),
         ..Default::default()
     };
-    for (ore, frequency) in [(IRON_ORE_ITEM_ID, 0), (CRYSTAL_ORE_ITEM_ID, 100)] {
+    let frequencies = [
+        (IRON_ORE_ITEM_ID, 0),
+        (COPPER_ORE_ITEM_ID, 0),
+        (CRYSTAL_ORE_ITEM_ID, 100),
+    ];
+    for (ore, frequency) in frequencies {
         let settings = settings.ores.entry(ore).or_default();
         settings.frequency = Percentage(frequency);
         settings.richness = Percentage(1000);

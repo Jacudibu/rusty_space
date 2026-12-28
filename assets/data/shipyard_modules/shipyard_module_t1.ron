@@ -1,0 +1,13 @@
+(
+    name: "Shipyard",
+    tier: T1,
+    build_speed: 200,
+    construction: (
+        required_build_power: 1000,
+        required_materials: [
+            (item: "steel_beam_item", amount: 120),
+            (item: "panel_item", amount: 40),
+            (item: "machine_part_item", amount: 80),
+        ],
+    ),
+)

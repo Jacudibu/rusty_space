@@ -22,9 +22,9 @@ That leaves empty sectors and solar systems to build something. The ore always h
 
 ## Types
 Scientifically, Asteroids can be classified into 3 overarching Types: C, M and S. Would be fun if we could have all
-three of them to some degree. So far, there's only iron ore and crystal ore.
+three of them to some degree. So far, there's only iron ore, crystal ore and copper ore.
 
-🛠️ **Planned:** Copper ore and ice are just as common as these two. Cobalt ore is uncommon, and rare earths are hard to find. What they are used for is part of the [goods](../items_and_progression.md#goods). Everything below is a collection of further ideas.
+🛠️ **Planned:** Ice is just as common as these three. Cobalt ore is uncommon, and rare earths are hard to find. What they are used for is part of the [goods](../items_and_progression.md#goods). Everything below is a collection of further ideas.
 
 ## C-Type Asteroids (Cabonaceous)
 

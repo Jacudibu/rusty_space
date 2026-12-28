@@ -4,5 +4,5 @@
     color: "#32c88c",
     price: (min: 5, max: 1000),
     size: 20,
-    // Nothing needs it yet. Adding `is_gas: true` is all it takes to find it in gas giants.
+    is_gas: true,
 )

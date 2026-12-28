@@ -89,7 +89,7 @@ mod test {
     use common::types::local_hex_position::LocalHexPosition;
     use common::types::persistent_entity_id::PersistentFactionId;
     use common::types::ship_behaviors::AutoConstructBehavior;
-    use game_data::{ConstructableModuleId, REFINED_METALS_PRODUCTION_MODULE_ID};
+    use game_data::{ConstructableModuleId, REFINED_METALS_PRODUCTION_MODULE_T0_ID};
     use hexx::Hex;
 
     const UNREACHABLE_SECTOR: Hex = Hex::new(5, 5);
@@ -112,7 +112,7 @@ mod test {
                 .add(position.clone(), name, faction)
                 .with_construction_site(
                     vec![ConstructableModuleId::ProductionModule(
-                        REFINED_METALS_PRODUCTION_MODULE_ID,
+                        REFINED_METALS_PRODUCTION_MODULE_T0_ID,
                     )],
                     0.0,
                 );

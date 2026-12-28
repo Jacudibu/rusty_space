@@ -1,5 +1,5 @@
 use crate::manifest::ManifestEntry;
-use crate::{Constructable, ConstructableSiteData};
+use crate::{Constructable, ConstructableSiteData, Tier};
 use serde::Deserialize;
 
 /// Defines the costs and capabilities of a module which allows more ships to dock at a station.
@@ -7,6 +7,7 @@ use serde::Deserialize;
 pub struct DockingModuleData {
     /// User Facing name thingy
     pub name: String,
+    pub tier: Tier,
     /// How many additional ships may be docked at once.
     pub ship_capacity: u32,
     /// How many additional ships may dock or undock at the same time.
@@ -21,6 +22,14 @@ impl ManifestEntry for DockingModuleData {
 }
 
 impl Constructable for DockingModuleData {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn tier(&self) -> Tier {
+        self.tier
+    }
+
     fn get_constructable_data(&self) -> &ConstructableSiteData {
         &self.constructable_data
     }

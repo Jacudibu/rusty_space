@@ -5,10 +5,10 @@ use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::TypedPersistentEntityId;
 use common::types::polar_coordinates::PolarCoordinates;
 use game_data::{
-    ConstructableModuleId, DOCKING_MODULE_ID, MOCK_SHIPYARD_MODULE_ID,
-    REFINED_METALS_PRODUCTION_MODULE_ID, REFINED_METALS_RECIPE_ID, SILICA_PRODUCTION_MODULE_ID,
-    SILICA_RECIPE_ID, SOLAR_ENERGY_RECIPE_ID, SOLAR_PANELS_MODULE_ID, STORAGE_MODULE_ID,
-    WAFERS_PRODUCTION_MODULE_ID, WAFERS_RECIPE_ID,
+    ConstructableModuleId, DOCKING_MODULE_T0_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+    REFINED_METALS_RECIPE_T0_ID, SHIPYARD_MODULE_T0_ID, SILICA_PRODUCTION_MODULE_T0_ID,
+    SILICA_RECIPE_T0_ID, SOLAR_ENERGY_RECIPE_T0_ID, SOLAR_PANELS_MODULE_T0_ID,
+    STORAGE_MODULE_T0_ID, WAFERS_PRODUCTION_MODULE_T0_ID, WAFERS_RECIPE_T0_ID,
 };
 use map_generation::ORBITS;
 use persistence::data::StationSaveData;
@@ -26,17 +26,17 @@ pub fn create_test_data(
             "Forge",
             player_faction,
         )
-        .with_storage(settings.storage_modules, STORAGE_MODULE_ID)
-        .with_docking(2, DOCKING_MODULE_ID)
+        .with_storage(settings.storage_modules, STORAGE_MODULE_T0_ID)
+        .with_docking(2, DOCKING_MODULE_T0_ID)
         .with_production(
             5,
-            REFINED_METALS_PRODUCTION_MODULE_ID,
-            REFINED_METALS_RECIPE_ID,
+            REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+            REFINED_METALS_RECIPE_T0_ID,
         )
         .with_construction_site(
             vec![
-                ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_ID),
-                ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_ID),
+                ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
+                ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
             ],
             0.0,
         );
@@ -47,12 +47,12 @@ pub fn create_test_data(
             "Crystal Processor",
             player_faction,
         )
-        .with_storage(settings.storage_modules, STORAGE_MODULE_ID)
-        .with_docking(2, DOCKING_MODULE_ID)
-        .with_production(1, SILICA_PRODUCTION_MODULE_ID, SILICA_RECIPE_ID)
+        .with_storage(settings.storage_modules, STORAGE_MODULE_T0_ID)
+        .with_docking(2, DOCKING_MODULE_T0_ID)
+        .with_production(1, SILICA_PRODUCTION_MODULE_T0_ID, SILICA_RECIPE_T0_ID)
         .with_construction_site(
             vec![ConstructableModuleId::ProductionModule(
-                SILICA_PRODUCTION_MODULE_ID,
+                SILICA_PRODUCTION_MODULE_T0_ID,
             )],
             0.0,
         );
@@ -63,15 +63,15 @@ pub fn create_test_data(
             "Wafer Fab",
             player_faction,
         )
-        .with_storage(settings.storage_modules, STORAGE_MODULE_ID)
-        .with_docking(2, DOCKING_MODULE_ID)
-        .with_production(3, WAFERS_PRODUCTION_MODULE_ID, WAFERS_RECIPE_ID)
+        .with_storage(settings.storage_modules, STORAGE_MODULE_T0_ID)
+        .with_docking(2, DOCKING_MODULE_T0_ID)
+        .with_production(3, WAFERS_PRODUCTION_MODULE_T0_ID, WAFERS_RECIPE_T0_ID)
         .with_construction_site(
             vec![
-                ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_ID),
-                ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_ID),
-                ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_ID),
-                ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_ID),
+                ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_T0_ID),
+                ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_T0_ID),
+                ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_T0_ID),
+                ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_T0_ID),
             ],
             150.0,
         );
@@ -82,9 +82,9 @@ pub fn create_test_data(
             "Shipyard",
             player_faction,
         )
-        .with_storage(settings.storage_modules, STORAGE_MODULE_ID)
-        .with_docking(2, DOCKING_MODULE_ID)
-        .with_shipyard(2, MOCK_SHIPYARD_MODULE_ID);
+        .with_storage(settings.storage_modules, STORAGE_MODULE_T0_ID)
+        .with_docking(2, DOCKING_MODULE_T0_ID)
+        .with_shipyard(2, SHIPYARD_MODULE_T0_ID);
 
     // More than enough to power all the generators
     result
@@ -93,9 +93,9 @@ pub fn create_test_data(
             "Solar Farm",
             player_faction,
         )
-        .with_storage(settings.storage_modules, STORAGE_MODULE_ID)
-        .with_docking(2, DOCKING_MODULE_ID)
-        .with_production(8, SOLAR_PANELS_MODULE_ID, SOLAR_ENERGY_RECIPE_ID);
+        .with_storage(settings.storage_modules, STORAGE_MODULE_T0_ID)
+        .with_docking(2, DOCKING_MODULE_T0_ID)
+        .with_production(8, SOLAR_PANELS_MODULE_T0_ID, SOLAR_ENERGY_RECIPE_T0_ID);
 
     result.build().data
 }

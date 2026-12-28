@@ -6,7 +6,7 @@ All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 - `ship_templates`: Players design their ships in here. `list` shows everything they are able to order, and `editor` changes one of these templates. `preview` knows what they are going to look like once everything has been executed.
 - `ship_stats`: What a ship is capable of. Used by `selection` and `ship_templates`.
 - `station_planner`: Chooses the modules of new stations. `player_input` takes care of placing them.
-- `build_order`: The list of modules, and what they are good for. Used by the station planner, and to expand existing stations.
+- `build_order`: The list of modules, grouped by their tier, and what they are good for. Used by the station planner, and to expand existing stations.
 - `sector_info`: The position of the mouse, and who owns that sector.
 - `main_menu`: The first thing players see, and everything they are able to do without a universe. Continues the latest save, no matter what its file is called.
   - `new_game`: Lets players change the settings of their next universe, and remembers them until the game is closed. What these are good for is described in the crate `new_game`.

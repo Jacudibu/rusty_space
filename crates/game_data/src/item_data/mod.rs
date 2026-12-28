@@ -15,6 +15,8 @@ create_id_constants!(
     WAFER_ITEM,
     IRON_ORE_ITEM,
     CRYSTAL_ORE_ITEM,
+    COPPER_ORE_ITEM,
     HYDROGEN_ITEM,
+    METHANE_ITEM,
     ENERGY_CELL_ITEM
 );

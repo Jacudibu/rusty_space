@@ -36,10 +36,10 @@ use common::types::ship_role::{DefaultShipRole, ShipRole};
 use common::types::ship_tasks::{DockAtEntity, ExchangeWares, Follow, MoveToEntity, MoveToSector};
 use economy::{ExchangeWareData, Inventory, PriceSetting};
 use game_data::{
-    ConstructableModuleId, DOCKING_MODULE_ID, ENERGY_CELL_ITEM_ID, GAS_COLLECTOR_ID,
-    HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID,
-    ORE_MINING_LASER_ID, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID,
-    REFINED_METALS_RECIPE_ID, SHIP_HULL_MINER_ID, SILICA_ITEM_ID, STORAGE_MODULE_ID, WAFER_ITEM_ID,
+    ConstructableModuleId, DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID, GAS_COLLECTOR_ID,
+    HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ORE_MINING_LASER_ID,
+    REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID,
+    SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, WAFER_ITEM_ID,
 };
 use hexx::Hex;
 use persistence::data::*;
@@ -229,13 +229,13 @@ fn create_busy_universe() -> App {
         .with_basic_modules()
         .with_production(
             5,
-            REFINED_METALS_PRODUCTION_MODULE_ID,
-            REFINED_METALS_RECIPE_ID,
+            REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+            REFINED_METALS_RECIPE_T0_ID,
         )
         .with_construction_site(
             vec![
-                ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_ID),
-                ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_ID),
+                ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
+                ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
             ],
             0.0,
         );
@@ -253,7 +253,7 @@ fn create_busy_universe() -> App {
     universe
         .stations
         .add(left(-150.0, 0.0), "Shipyard", faction)
-        .with_shipyard(2, MOCK_SHIPYARD_MODULE_ID)
+        .with_shipyard(2, SHIPYARD_MODULE_T0_ID)
         .with_ship_order(DELETED_TEMPLATE, 1)
         .with_ship_order(CHANGED_TEMPLATE, 1)
         .with_ship_order(MOCK_TRANSPORT_SHIP_CONFIG_ID.id, 1)
@@ -261,8 +261,8 @@ fn create_busy_universe() -> App {
         .with_ship_order(MOCK_HARVESTING_SHIP_CONFIG_ID.id, 1)
         .with_ship_order(MOCK_CONSTRUCTION_SHIP_CONFIG_ID.id, 1)
         .with_ship_order(MOCK_TRANSPORT_SHIP_CONFIG_ID.id, 2)
-        .with_storage(2, STORAGE_MODULE_ID)
-        .with_docking(3, DOCKING_MODULE_ID);
+        .with_storage(2, STORAGE_MODULE_T0_ID)
+        .with_docking(3, DOCKING_MODULE_T0_ID);
 
     for i in 0..15 {
         let mut add_ship = |config, position, name, behavior| {
@@ -619,8 +619,8 @@ fn create_contested_universe() -> App {
             .with_basic_modules()
             .with_production(
                 2,
-                REFINED_METALS_PRODUCTION_MODULE_ID,
-                REFINED_METALS_RECIPE_ID,
+                REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+                REFINED_METALS_RECIPE_T0_ID,
             );
         for faction in factions {
             universe.ships.add(
@@ -677,7 +677,7 @@ fn create_symmetric_universe() -> App {
             .stations
             .add(position(0.0, -150.0), "Shipyard", faction)
             .with_basic_modules()
-            .with_shipyard(1, MOCK_SHIPYARD_MODULE_ID)
+            .with_shipyard(1, SHIPYARD_MODULE_T0_ID)
             .with_ship_order(MOCK_TRANSPORT_SHIP_CONFIG_ID.id, 1)
             .with_ship_order(MOCK_MINING_SHIP_CONFIG_ID.id, 1)
             .with_ship_order(MOCK_CONSTRUCTION_SHIP_CONFIG_ID.id, 1);
@@ -688,7 +688,7 @@ fn create_symmetric_universe() -> App {
                 .add(position(x, 0.0), "Construction Site", faction)
                 .with_construction_site(
                     vec![ConstructableModuleId::ProductionModule(
-                        REFINED_METALS_PRODUCTION_MODULE_ID,
+                        REFINED_METALS_PRODUCTION_MODULE_T0_ID,
                     )],
                     0.0,
                 );
@@ -1152,8 +1152,8 @@ fn the_economy_keeps_running_after_loading() {
         .with_basic_modules()
         .with_production(
             5,
-            REFINED_METALS_PRODUCTION_MODULE_ID,
-            REFINED_METALS_RECIPE_ID,
+            REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+            REFINED_METALS_RECIPE_T0_ID,
         );
     universe
         .stations

@@ -1,0 +1,12 @@
+(
+    name: "Steel Beam Production",
+    tier: T0,
+    available_recipes: ["steel_beams_recipe_t0"],
+    construction: (
+        required_build_power: 1000,
+        required_materials: [
+            (item: "iron_ore_item", amount: 100),
+            (item: "crystal_ore_item", amount: 50),
+        ],
+    ),
+)

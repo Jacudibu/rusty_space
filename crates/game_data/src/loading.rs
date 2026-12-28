@@ -151,8 +151,10 @@ impl DataFolders {
             )
         })?;
 
-        self.shipyard_modules
-            .validate(|module| self.check_construction(&module.constructable_data))?;
+        self.shipyard_modules.validate(|module| {
+            self.check_construction(&module.constructable_data)?;
+            check(module.build_speed > 0, "It would never finish any ships")
+        })?;
 
         self.storage_modules.validate(|module| {
             self.check_construction(&module.constructable_data)?;

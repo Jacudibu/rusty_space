@@ -17,6 +17,7 @@ mod ship_size;
 mod ship_weapon_data;
 mod shipyard_module_data;
 mod storage_module_data;
+mod tier;
 
 use crate::loading::DataFolders;
 use bevy::ecs::system::SystemParam;
@@ -26,6 +27,7 @@ pub use loading::GameDataError;
 pub use manifest::{Manifest, ManifestEntry};
 pub use price_range::PriceRange;
 pub use ship_size::ShipSize;
+pub use tier::Tier;
 
 /// Required by [create_id_constants].
 #[doc(hidden)]
@@ -40,23 +42,25 @@ use std::path::Path;
 #[allow(unused)]
 pub use {
     asteroid_data::{
-        AsteroidData, AsteroidDataId, AsteroidManifest, CRYSTAL_ASTEROID_ID, IRON_ASTEROID_ID,
+        AsteroidData, AsteroidDataId, AsteroidManifest, COPPER_ASTEROID_ID, CRYSTAL_ASTEROID_ID,
+        IRON_ASTEROID_ID,
     },
     docking_module_data::{
-        DOCKING_MODULE_ID, DockingModuleData, DockingModuleId, DockingModuleManifest,
+        DOCKING_MODULE_T0_ID, DockingModuleData, DockingModuleId, DockingModuleManifest,
     },
     item_data::{
-        CRYSTAL_ORE_ITEM_ID, ENERGY_CELL_ITEM_ID, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, ItemData,
-        ItemId, ItemManifest, REFINED_METALS_ITEM_ID, SILICA_ITEM_ID, WAFER_ITEM_ID,
+        COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ENERGY_CELL_ITEM_ID, HYDROGEN_ITEM_ID,
+        IRON_ORE_ITEM_ID, ItemData, ItemId, ItemManifest, METHANE_ITEM_ID, REFINED_METALS_ITEM_ID,
+        SILICA_ITEM_ID, WAFER_ITEM_ID,
     },
     production_module_data::{
         ProductionModuleData, ProductionModuleId, ProductionModuleManifest,
-        REFINED_METALS_PRODUCTION_MODULE_ID, SILICA_PRODUCTION_MODULE_ID, SOLAR_PANELS_MODULE_ID,
-        WAFERS_PRODUCTION_MODULE_ID,
+        REFINED_METALS_PRODUCTION_MODULE_T0_ID, SILICA_PRODUCTION_MODULE_T0_ID,
+        SOLAR_PANELS_MODULE_T0_ID, WAFERS_PRODUCTION_MODULE_T0_ID,
     },
     recipe_data::{
-        REFINED_METALS_RECIPE_ID, RecipeData, RecipeElement, RecipeId, RecipeManifest,
-        SILICA_RECIPE_ID, SOLAR_ENERGY_RECIPE_ID, WAFERS_RECIPE_ID,
+        REFINED_METALS_RECIPE_T0_ID, RecipeData, RecipeElement, RecipeId, RecipeManifest,
+        SILICA_RECIPE_T0_ID, SOLAR_ENERGY_RECIPE_T0_ID, WAFERS_RECIPE_T0_ID,
     },
     ship_hull_data::{
         SHIP_HULL_MINER_ID, SHIP_HULL_TRANSPORT_ID, ShipHullData, ShipHullId, ShipHullManifest,
@@ -66,10 +70,10 @@ pub use {
         ShipWeaponManifest,
     },
     shipyard_module_data::{
-        MOCK_SHIPYARD_MODULE_ID, ShipyardModuleData, ShipyardModuleId, ShipyardModuleManifest,
+        SHIPYARD_MODULE_T0_ID, ShipyardModuleData, ShipyardModuleId, ShipyardModuleManifest,
     },
     storage_module_data::{
-        STORAGE_MODULE_ID, StorageModuleData, StorageModuleId, StorageModuleManifest,
+        STORAGE_MODULE_T0_ID, StorageModuleData, StorageModuleId, StorageModuleManifest,
     },
 };
 
@@ -118,40 +122,30 @@ pub struct ConstructableModules<'w> {
 }
 
 impl ConstructableModules<'_> {
-    /// Everything that can be built and their names, in alphabetical order.
-    pub fn all(&self) -> Vec<(ConstructableModuleId, &str)> {
+    /// Everything that can be built, in alphabetical order. The names don't include the [Tier].
+    pub fn of_tier(&self, tier: Tier) -> Vec<(ConstructableModuleId, &str)> {
         let production = self.production_modules.iter();
         let shipyards = self.shipyard_modules.iter();
         let storage = self.storage_modules.iter();
         let docking = self.docking_modules.iter();
 
         let mut result: Vec<_> = production
-            .map(|(id, x)| (ConstructableModuleId::ProductionModule(*id), &x.name))
-            .chain(shipyards.map(|(id, x)| (ConstructableModuleId::ShipyardModule(*id), &x.name)))
-            .chain(storage.map(|(id, x)| (ConstructableModuleId::StorageModule(*id), &x.name)))
-            .chain(docking.map(|(id, x)| (ConstructableModuleId::DockingModule(*id), &x.name)))
-            .map(|(id, name)| (id, name.as_str()))
+            .map(|(id, _)| ConstructableModuleId::ProductionModule(*id))
+            .chain(shipyards.map(|(id, _)| ConstructableModuleId::ShipyardModule(*id)))
+            .chain(storage.map(|(id, _)| ConstructableModuleId::StorageModule(*id)))
+            .chain(docking.map(|(id, _)| ConstructableModuleId::DockingModule(*id)))
+            .filter_map(|id| Some((id, self.find(&id)?)))
+            .filter(|(_, module)| module.tier() == tier)
+            .map(|(id, module)| (id, module.name()))
             .collect();
         result.sort_by_key(|(_, name)| *name);
         result
     }
 
-    pub fn name(&self, id: &ConstructableModuleId) -> &str {
-        match id {
-            ConstructableModuleId::ProductionModule(id) => {
-                self.production_modules.get(id).map(|x| &x.name)
-            }
-            ConstructableModuleId::ShipyardModule(id) => {
-                self.shipyard_modules.get(id).map(|x| &x.name)
-            }
-            ConstructableModuleId::StorageModule(id) => {
-                self.storage_modules.get(id).map(|x| &x.name)
-            }
-            ConstructableModuleId::DockingModule(id) => {
-                self.docking_modules.get(id).map(|x| &x.name)
-            }
-        }
-        .map_or("[Unknown]", |x| x.as_str())
+    /// Includes its [Tier], because there's usually the same module in other tiers as well.
+    pub fn name(&self, id: &ConstructableModuleId) -> String {
+        let module = self.find(id);
+        module.map_or("[Unknown]".to_string(), |x| x.name_with_tier())
     }
 
     /// Whether this can only be built in sectors with a star.
@@ -184,29 +178,37 @@ impl ConstructableModules<'_> {
     }
 
     pub fn get(&self, id: &ConstructableModuleId) -> Option<&ConstructableSiteData> {
+        self.find(id).map(|x| x.get_constructable_data())
+    }
+
+    fn find(&self, id: &ConstructableModuleId) -> Option<&dyn Constructable> {
         match id {
-            ConstructableModuleId::ProductionModule(id) => self
-                .production_modules
-                .get(id)
-                .map(Constructable::get_constructable_data),
-            ConstructableModuleId::ShipyardModule(id) => self
-                .shipyard_modules
-                .get(id)
-                .map(Constructable::get_constructable_data),
-            ConstructableModuleId::StorageModule(id) => self
-                .storage_modules
-                .get(id)
-                .map(Constructable::get_constructable_data),
-            ConstructableModuleId::DockingModule(id) => self
-                .docking_modules
-                .get(id)
-                .map(Constructable::get_constructable_data),
+            ConstructableModuleId::ProductionModule(id) => {
+                self.production_modules.get(id).map(|x| x as _)
+            }
+            ConstructableModuleId::ShipyardModule(id) => {
+                self.shipyard_modules.get(id).map(|x| x as _)
+            }
+            ConstructableModuleId::StorageModule(id) => {
+                self.storage_modules.get(id).map(|x| x as _)
+            }
+            ConstructableModuleId::DockingModule(id) => {
+                self.docking_modules.get(id).map(|x| x as _)
+            }
         }
     }
 }
 
+/// What all kinds of modules have in common.
 pub trait Constructable {
+    /// Doesn't say anything about the [Tier].
+    fn name(&self) -> &str;
+    fn tier(&self) -> Tier;
     fn get_constructable_data(&self) -> &ConstructableSiteData;
+
+    fn name_with_tier(&self) -> String {
+        format!("{} ({})", self.name(), self.tier())
+    }
 }
 
 /// Contains common data necessary for everything that can be constructed in space.

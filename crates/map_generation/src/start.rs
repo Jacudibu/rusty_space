@@ -4,15 +4,20 @@ use crate::sectors::{ASTEROIDS_PER_FIELD, SectorKind, SectorPlan};
 use crate::star_systems::StarSystem;
 use common::simulation_time::SimulationTimestamp;
 use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId};
-use game_data::{AsteroidDataId, CRYSTAL_ASTEROID_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, ItemId};
+use game_data::{
+    AsteroidDataId, COPPER_ASTEROID_ID, CRYSTAL_ASTEROID_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID,
+    ItemId, METHANE_ITEM_ID,
+};
 use hexx::Hex;
 use persistence::data::{GatePairSaveData, SectorSaveData, UnexploredGateSaveData};
 use rand::prelude::IndexedRandom;
 use rand::rngs::ChaCha8Rng;
 
-/// Everything the first stations need to keep on running.
-const STARTING_ASTEROIDS: [AsteroidDataId; 2] = [IRON_ASTEROID_ID, CRYSTAL_ASTEROID_ID];
-const STARTING_GAS: ItemId = HYDROGEN_ITEM_ID;
+/// Everything the first stations need to keep on running, and to build all [T1](game_data::Tier) modules.
+const STARTING_ASTEROIDS: [AsteroidDataId; 3] =
+    [IRON_ASTEROID_ID, CRYSTAL_ASTEROID_ID, COPPER_ASTEROID_ID];
+/// All of them are part of the same gas giant.
+const STARTING_GASES: [ItemId; 2] = [HYDROGEN_ITEM_ID, METHANE_ITEM_ID];
 /// The first one, one with a star, and the ones with asteroids.
 pub(crate) const SECTORS_TO_START_WITH: usize = 2 + STARTING_ASTEROIDS.len();
 
@@ -113,7 +118,7 @@ impl MapGenerator<'_> {
             SectorKind::StarSystem => {
                 let gates = self.gates_of(sector);
                 let size = self.size_of(sector);
-                SectorPlan::StarSystem(StarSystem::for_start(rng, STARTING_GAS, &gates, size))
+                SectorPlan::StarSystem(StarSystem::for_start(rng, &STARTING_GASES, &gates, size))
             }
             SectorKind::AsteroidField => {
                 let index = area.asteroid_fields.iter().position(|x| *x == sector)?;

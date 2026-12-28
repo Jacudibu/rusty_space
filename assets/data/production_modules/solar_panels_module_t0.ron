@@ -1,0 +1,13 @@
+(
+    name: "Solar Panels",
+    tier: T0,
+    available_recipes: ["solar_energy_recipe_t0"],
+    requires_star: true,
+    construction: (
+        required_build_power: 1000,
+        required_materials: [
+            (item: "iron_ore_item", amount: 50),
+            (item: "crystal_ore_item", amount: 100),
+        ],
+    ),
+)

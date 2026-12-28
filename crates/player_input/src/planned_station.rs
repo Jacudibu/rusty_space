@@ -3,7 +3,8 @@ use common::commands::BuildOrderChange;
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::queued_module::QueuedModule;
 use game_data::{
-    ConstructableModuleId, DOCKING_MODULE_ID, SILICA_PRODUCTION_MODULE_ID, STORAGE_MODULE_ID,
+    ConstructableModuleId, DOCKING_MODULE_T0_ID, SILICA_PRODUCTION_MODULE_T0_ID,
+    STORAGE_MODULE_T0_ID,
 };
 
 /// The station that's going to be placed next. Persists after placement, so it's easy to build the same thing multiple times.
@@ -24,9 +25,9 @@ impl Default for PlannedStation {
             next_ids: NextPersistentIds::default(),
         };
         for module in [
-            ConstructableModuleId::StorageModule(STORAGE_MODULE_ID),
-            ConstructableModuleId::DockingModule(DOCKING_MODULE_ID),
-            ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_ID),
+            ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID),
+            ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID),
+            ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_T0_ID),
         ] {
             result.change(BuildOrderChange::Add(module));
         }

@@ -1,10 +1,12 @@
 # Items and Progression
 Everything players build consists of goods, and the best ones need the longest production chains. The basis for those are the chains of [X4](market_analysis/x4.md), but slightly more complex, and a bit less fantastic. [Prosperous Universe](market_analysis/prosperous_universe.md) helped with the latter, but its many consumables would be too much for us.
 
-✅ **Implemented:** All goods with this mark in the tables below, T1 ships, and station modules that don't have any tiers yet. The other goods only have their [data files](../../assets/data/items) and icons so far. There's no way to get them before something needs them.
+✅ **Implemented:** T0 and T1 station modules, all goods with this mark in the tables below, and T1 ships. The other goods only have their [data files](../../assets/data/items) and icons so far. There's no way to get them before something needs them.
 
 ## Tiers of Station Modules
-🛠️ **Planned**
+✅ **Implemented:** T0 and T1
+
+🛠️ **Planned:** T2 and T3
 
 Every tier needs more kinds of raw resources than the one before, so there's always a reason to expand:
 
@@ -22,12 +24,25 @@ Every tier needs more kinds of raw resources than the one before, so there's alw
 
 Modules of one tier are able to make everything that's needed to build the next one. Whatever a T0 module makes can also be made by better versions of it. The names of the tiers aren't final.
 
+Better modules get more out of the same ingredients, and they are faster:
+
+| | T0 | T1 |
+|---|---|---|
+| **Production** | | Twice as fast, and 50 % more out of the same ingredients. Needs energy cells |
+| **Storage** | | Twice as much space |
+| **Docking Bays** | | Twice as many ships at once |
+| **Shipyards** | | Twice as fast. Ships still need the same materials |
+
+A station can have modules of several tiers. If there aren't enough ingredients for all of them, the most advanced ones go first. New ships are always built in the fastest module that's idle right now. All modules need the same amount of energy from their [generator](sector_claiming.md#generators), no matter which tier they are.
+
+There's no way to turn a module into a better one, or to get rid of old ones. Players build the new ones next to them.
+
 ## Goods
 🛠️ **Planned**
 
 These are 42 goods, plus sunlight. Names and recipes may still change while we're building them, and the amounts are completely open. Prices and balance come last, once all of this exists.
 
-There's no need for energy cells in T0 modules. Most of the better ones can't work without them. [Colonies on planets](raw_resources/terrestrial_planets.md#power) never do, because they have power plants instead.
+There's no need for energy cells in T0 modules. Most of the better ones can't work without them. That's also the case for better versions of T0 modules, except for solar panels. [Colonies on planets](raw_resources/terrestrial_planets.md#power) never do, because they have power plants instead.
 
 ### Raw Resources
 | Raw resource | Where it comes from | Used for |
@@ -35,13 +50,13 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 | Sunlight ✅ | Stars | Energy Cells |
 | Iron Ore ✅ | Asteroids, Planets | Refined Metals, T0 modules |
 | Crystal Ore ✅ | Asteroids, Planets | Silica, T0 modules |
-| Copper Ore | Asteroids, Planets | Copper Wire |
+| Copper Ore ✅ | Asteroids, Planets | Copper Wire |
 | Ice | Asteroids, Planets | Water |
 | Cobalt Ore | Asteroids (uncommon) | Superalloys, Batteries |
 | Rare Earths | Asteroids (rare) | Superconductors |
 | Lithium | Planets | Batteries, Fusion Cores |
 | Hydrogen ✅ | Gas Giants | Polymers, Wafers, Fusion Cores |
-| Methane | Gas Giants | Graphite, Polymers, Ammunition |
+| Methane ✅ | Gas Giants | Graphite, Polymers, Ammunition |
 | Helium | Gas Giants (uncommon) | Coolant, Carbon Nanotubes |
 
 ✅ **Implemented:** Nobody owns these, every ship with the right tool is able to get them. There's a page for each kind of source: [asteroids](raw_resources/asteroids.md), [gas giants](raw_resources/gas_giants.md), [planets](raw_resources/terrestrial_planets.md).
@@ -54,13 +69,13 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 | Energy Cells ✅ | Sunlight | Generators, launches from planets, and most goods that are made in T1 and T2 modules |
 | Refined Metals ✅ | Iron Ore | Steel Beams, Machine Parts, Superalloys, Smart Plating, Ammunition, T1 ships, Gates |
 | Silica ✅ | Crystal Ore | Panels, Wafers, Lab Supplies |
-| Copper Wire | Copper Ore | Machine Parts, Circuits, Superconductors |
+| Copper Wire ✅ | Copper Ore | Machine Parts, Circuits, Superconductors |
 | Water | Ice | Crops, Meals, Lab Supplies |
-| Graphite | Methane | Steel Beams, Graphene, Batteries |
-| Polymers | Methane, Hydrogen | Panels, Composites, Tools, Gadgets |
-| Steel Beams | Refined Metals, Graphite | Weapon Parts, T1 modules |
-| Panels | Silica, Polymers | T1 modules |
-| Machine Parts | Refined Metals, Copper Wire | Control Units, Engine Parts, Tools, T1 modules, Generator upgrades |
+| Graphite ✅ | Methane | Steel Beams, Graphene, Batteries |
+| Polymers ✅ | Methane, Hydrogen | Panels, Composites, Tools, Gadgets |
+| Steel Beams ✅ | Refined Metals, Graphite | Weapon Parts, T1 modules |
+| Panels ✅ | Silica, Polymers | T1 modules |
+| Machine Parts ✅ | Refined Metals, Copper Wire | Control Units, Engine Parts, Tools, T1 modules, Generator upgrades |
 | Wafers ✅ | Silica, Hydrogen | Circuits, T1 ships, Gates |
 | Crops | Water | Meals |
 | Meals | Crops, Water | Workers |
