@@ -8,9 +8,10 @@ use common::commands::TaskInsertionMode;
 use common::components::celestials::Celestial;
 use common::components::production_facility::ProductionFacility;
 use common::components::{
-    Asteroid, ConstructionSite, DockingBay, Gate, Generator, InSector, LocalPlayerFaction, Sector,
-    Ship, Station,
+    Asteroid, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, InSector,
+    LocalPlayerFaction, Sector, Ship, Station,
 };
+use common::constants;
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
     MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipDesign, Version,
@@ -21,13 +22,13 @@ use common::session_data::{
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
 use common::states::ApplicationState;
 use common::types::celestial_mass::{CelestialMass, SolarMass};
-use common::types::entity_wrappers::TypedEntity;
+use common::types::entity_wrappers::{GateEntity, TypedEntity};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::{DefaultShipRole, ShipRole};
-use common::types::ship_tasks::{DockAtEntity, Follow, MoveToEntity, MoveToSector};
-use economy::{Inventory, PriceSetting};
+use common::types::ship_tasks::{DockAtEntity, ExchangeWares, Follow, MoveToEntity, MoveToSector};
+use economy::{ExchangeWareData, Inventory, PriceSetting};
 use game_data::{
     ConstructableModuleId, DOCKING_MODULE_ID, ENERGY_CELL_ITEM_ID, GAS_COLLECTOR_ID,
     HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID,
@@ -52,6 +53,8 @@ use universe_builder::sector_builder::SectorAsteroidBuilder;
 
 const CHANGED_TEMPLATE: ShipTemplateId = ShipTemplateId::from_name("changed");
 const DELETED_TEMPLATE: ShipTemplateId = ShipTemplateId::from_name("deleted");
+/// Not all of them are able to dock at a closed gate at the same time.
+const COURIERS: u32 = constants::CLOSED_GATE_SHIP_CAPACITY + 5;
 
 /// What the universe looked like before its first tick.
 #[derive(Resource)]
@@ -192,6 +195,12 @@ fn create_busy_universe() -> App {
     universe
         .gate_pairs
         .add(left(250.0, 0.0), right(-250.0, 0.0));
+    let goods = [(IRON_ORE_ITEM_ID, 5000), (REFINED_METALS_ITEM_ID, 100)];
+    let closed_gates = &mut universe.gate_pairs;
+    let closed_gates = closed_gates.add_closed(left(-250.0, 50.0), right(250.0, 50.0), goods);
+    let left_side = &mut closed_gates.closed.as_mut().unwrap().from;
+    left_side.suppliers.push(faction);
+    left_side.delivered_goods.items.push((IRON_ORE_ITEM_ID, 7));
 
     universe
         .stations
@@ -297,12 +306,46 @@ fn create_busy_universe() -> App {
         ShipBehaviorSaveData::HoldPosition,
     );
 
+    for i in 0..COURIERS {
+        universe.ships.add(
+            MOCK_TRANSPORT_SHIP_CONFIG_ID,
+            left(-200.0, 30.0),
+            0.0,
+            format!("Courier {i}"),
+            ShipBehaviorSaveData::HoldPosition,
+            faction,
+        );
+    }
+
     let mut app = universe.build();
     app.insert_resource(LocalPlayerFaction {
         faction_id: faction,
     });
     follow(&mut app, "Escort", "Trader 0");
+    deliver_to_closed_gate(&mut app);
     app
+}
+
+/// All of them arrive at the same time, so they have to queue up.
+fn deliver_to_closed_gate(app: &mut App) {
+    let world = app.world_mut();
+    let mut gates = world.query_filtered::<(Entity, &ClosedGate), With<Gate>>();
+    let mut gates = gates.iter(world);
+    let (gate, _) = gates.find(|(_, x)| !x.suppliers.is_empty()).unwrap();
+    for i in 0..COURIERS {
+        let ship = find_by_name(app, &format!("Courier {i}"));
+        give(app, ship, IRON_ORE_ITEM_ID, 10);
+        let data = ExchangeWareData::Sell(IRON_ORE_ITEM_ID, 10);
+        let task = ExchangeWares::new(GateEntity::from(gate).into(), data);
+        command(app, ship, task, TaskInsertionMode::Append);
+        let sector = find_sector(app, RIGHT_SECTOR).into();
+        command(
+            app,
+            ship,
+            MoveToSector { sector },
+            TaskInsertionMode::Append,
+        );
+    }
 }
 
 fn follow(app: &mut App, ship: &str, target: &str) {
@@ -355,6 +398,16 @@ fn collect_encountered_cases(data: &UniverseSaveData, cases: &mut HashSet<String
         }
         for module in station.shipyard_modules.iter().flat_map(|x| &x.modules) {
             add(!module.active.is_empty(), "ship under construction");
+        }
+    }
+    let gate_pairs = data.gate_pairs.iter();
+    for closed in gate_pairs.filter_map(|x| x.closed.as_ref()) {
+        for gate in [&closed.from, &closed.to] {
+            let docking_bay = &gate.docking_bay;
+            add(!gate.delivered_goods.items.is_empty(), "goods for a gate");
+            add(!gate.suppliers.is_empty(), "supplied gate");
+            add(!docking_bay.dock_queue.is_empty(), "dock queue at a gate");
+            add(!docking_bay.outbound.is_empty(), "ship leaving a gate");
         }
     }
     for sector in &data.sectors {
@@ -443,7 +496,9 @@ fn nothing_changes_by_saving_and_loading() {
         "construction materials",
         "construction progress",
         "dock queue",
+        "dock queue at a gate",
         "docked ship",
+        "goods for a gate",
         "harvested gas giant",
         "inbound ship",
         "mined asteroid",
@@ -453,7 +508,9 @@ fn nothing_changes_by_saving_and_loading() {
         "running recipe",
         "sector with an owner",
         "ship in between two gates",
+        "ship leaving a gate",
         "ship under construction",
+        "supplied gate",
     ];
     let missing: Vec<_> = expected_cases
         .iter()
@@ -827,6 +884,7 @@ fn ships_do_not_miss_their_signals() {
 
 /// The amount of ships which are waiting for a signal, even though it's already their turn.
 fn ships_with_pending_signals(data: &UniverseSaveData) -> usize {
+    let gates = data.gate_pairs.iter().filter_map(|x| x.closed.as_ref());
     let docking_bays = data
         .stations
         .iter()
@@ -835,6 +893,7 @@ fn ships_with_pending_signals(data: &UniverseSaveData) -> usize {
             [Some(&x.docking_bay), site]
         })
         .flatten()
+        .chain(gates.flat_map(|x| [&x.from.docking_bay, &x.to.docking_bay]))
         .flat_map(|x| x.dock_queue.iter().chain(&x.undock_queue));
     let gas_giants = data
         .sectors

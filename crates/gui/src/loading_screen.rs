@@ -16,10 +16,11 @@ use save_games::{LoadingProgress, LoadingState};
 use std::time::SystemTime;
 
 /// One of these is displayed every time. All of it is described in `docs/design/map.md`.
-const LORE: [&str; 7] = [
+const LORE: [&str; 8] = [
     "Space isn't endless. It's made of bubbles, and each one of them is only stable within a certain range.",
     "There's nothing beyond the edge of a bubble. That's where every ship comes to a halt.",
     "Gates are the only connection between two bubbles.",
+    "Some gates only open once somebody has delivered enough goods. Nobody has ever managed to close one again.",
     "Some bubbles can only be reached through certain others, which turns those into natural choke points.",
     "Some bubbles only have a single gate and nothing of value. That makes them a comparatively safe place to build something.",
     "There's an ancient generator in every bubble. Nobody knows who built them, or whether the bubbles would even exist without them.",

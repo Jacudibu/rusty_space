@@ -37,12 +37,15 @@ If something goes wrong along the way, all tasks of the affected ship are cancel
 
 #### How ships pick their targets
 - Traders look for the highest profit per travel time (`Broker` and `Market`). If there's still something on board, they sell that first. Miners and harvesters do the same once they are full. They keep whatever nobody wants, and go back to work with the space that's left.
-- Traders also deliver energy cells to generators, but only if their faction wants that (`Generator::suppliers`). Nobody else would sell anything to those, no matter how much they pay.
+- Traders also deliver energy cells to generators and goods to closed gates, but only if their faction wants that (`suppliers`). Nobody else would sell anything to those, no matter how much they pay.
 - Builders share the work: Every ship that's already on its way makes a construction site less attractive for the others. They ignore sites without power.
 - Miners look for the asteroid that yields the most ore per travel time, without the ore that other miners are about to take. If there's nothing left, they choose another sector in the same way.
 - Harvesters fly to the closest gas giant, unless going somewhere else is faster than waiting in line.
 
 Ships decide one after another, sorted by their persistent id, and take everyone who came before them into account.
+
+#### When a gate opens
+There's nothing to dock at anymore. Ships that are docked at one side of the gate and don't have anything else to do leave (`leave_opened_gates`), otherwise nobody would be able to find them again. Everyone else notices it once it's their turn, and cancels whatever they wanted to do there.
 
 #### Adding new ShipTasks
 1. Add a `NewTask` struct in (common) `ship_tasks`

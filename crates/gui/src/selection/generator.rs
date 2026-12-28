@@ -1,6 +1,7 @@
 use crate::build_order::WARNING_COLOR;
 use crate::selection::details::{DetailsContext, SelectableComponentsItem};
-use bevy_egui::egui::{Checkbox, Ui};
+use crate::selection::supply_box::draw_supply_box;
+use bevy_egui::egui::Ui;
 use common::components::Generator;
 use common::constants::{ENERGY_CELLS_PER_MODULE_AND_MINUTE, ENERGY_CELLS_PER_SECTOR_AND_MINUTE};
 use game_data::ENERGY_CELL_ITEM_ID;
@@ -46,14 +47,13 @@ pub fn draw_generator(
 
     // Nobody helps their competition
     if item.owner.is_none_or(|x| player_commands.owns(x)) {
-        let faction = player_commands.faction();
-        let mut is_enabled = generator.suppliers.contains(&faction);
-        let checkbox = Checkbox::new(&mut is_enabled, "Supplied by our traders");
-        if ui.add(checkbox).changed() {
-            player_commands.send(PlayerCommand::SupplyGenerator {
-                sector: sector.coordinate,
-                is_enabled,
-            });
-        }
+        let sector = sector.coordinate;
+        draw_supply_box(
+            ui,
+            item.entity,
+            &generator.suppliers,
+            player_commands,
+            |is_enabled| PlayerCommand::SupplyGenerator { sector, is_enabled },
+        );
     }
 }

@@ -96,5 +96,24 @@ pub fn create_test_data(
     sectors
         .add(coordinates::BOTTOM_LEFT)
         .with_owner(player_faction);
+
+    // Another source of energy cells and hydrogen, in case somebody opens the gate
+    let orbit = |index: usize, angle| {
+        PolarCoordinates::new(coordinates::ORBITS[index], angle).to_cartesian()
+    };
+    let gas_giant = CelestialKindSaveData::GasGiant {
+        resources: vec![HYDROGEN_ITEM_ID],
+    };
+    sectors
+        .add(coordinates::LEFT)
+        .with_celestial(
+            SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
+                .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(0, 50))),
+        )
+        .with_celestial(
+            SectorCelestialBuilder::new(gas_giant, orbit(0, 200.0))
+                .with_mass(CelestialMass::EarthMass(EarthMass::from_earth_mass(95, 0))),
+        )
+        .with_generator_at(orbit(1, 60.0));
     sectors.build()
 }

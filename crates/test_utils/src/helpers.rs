@@ -13,7 +13,7 @@ use common::types::sector_position::SectorPosition;
 use common::types::ship_role::{CurrentShipRole, ShipRole};
 use common::types::ship_tasks::MoveToPosition;
 use common::types::task_id::TaskId;
-use economy::{Inventory, InventoryElement};
+use economy::{BuyOrders, Inventory, InventoryElement, SellOrders, TradeOrder};
 use game_data::{IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemId, ItemManifest};
 use hexx::Hex;
 use persistence::data::AsteroidSaveData;
@@ -165,10 +165,19 @@ fn sum_across_all_inventories(
 pub fn give(app: &mut App, entity: Entity, item: ItemId, amount: u32) {
     app.world_mut()
         .resource_scope::<ItemManifest, _>(|world, items| {
-            world
-                .get_mut::<Inventory>(entity)
-                .unwrap()
-                .add_item(item, amount, &items);
+            let mut query = world.query::<(
+                &mut Inventory,
+                Option<&mut BuyOrders>,
+                Option<&mut SellOrders>,
+            )>();
+            let (mut inventory, buy_orders, sell_orders) = query.get_mut(world, entity).unwrap();
+            inventory.add_item(item, amount, &items);
+            if let Some(mut orders) = buy_orders {
+                orders.update(&inventory, &items);
+            }
+            if let Some(mut orders) = sell_orders {
+                orders.update(&inventory, &items);
+            }
         });
 }
 

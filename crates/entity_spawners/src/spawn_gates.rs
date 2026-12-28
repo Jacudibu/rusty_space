@@ -1,27 +1,29 @@
 use crate::orbit::create_orbit;
 use bevy::prelude::{Bundle, Commands, Name, Query};
 use common::components::{
-    Gate, GateConnection, InSector, MovingGateConnection, Sector, SectorWithCelestials,
-    SelectableEntity, SimulationScale,
+    ClosedGate, DockingBay, Gate, GateConnection, InSector, MovingGateConnection, Sector,
+    SectorWithCelestials, SelectableEntity, SimulationScale,
 };
+use common::constants;
 use common::simulation_time::SimulationTime;
 use common::types::entity_id_map::GateIdMap;
 use common::types::entity_wrappers::GateEntity;
-use common::types::persistent_entity_id::PersistentGateId;
 use common::types::sector_position::SectorPosition;
-use persistence::data::OrbitSaveData;
+use economy::{BuyOrderData, BuyOrders, Inventory, PriceSetting, TradeOrder};
+use game_data::{ItemId, ItemManifest};
+use persistence::data::{ClosedGateSaveData, GatePairSaveData};
+use std::collections::BTreeMap;
 
+/// Whatever has already been delivered to a closed gate needs to be added to its [Inventory] afterwards.
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_gate_pair(
     commands: &mut Commands,
     gate_id_map: &mut GateIdMap,
     sectors: &Query<(&Sector, Option<&SectorWithCelestials>)>,
-    from_id: PersistentGateId,
+    items: &ItemManifest,
+    data: &GatePairSaveData,
     from_pos: SectorPosition,
-    from_orbit: Option<OrbitSaveData>,
-    to_id: PersistentGateId,
     to_pos: SectorPosition,
-    to_orbit: Option<OrbitSaveData>,
     simulation_time: &SimulationTime,
 ) {
     let [(from_sector, from_celestial), (to_sector, to_celestial)] = sectors
@@ -41,24 +43,24 @@ pub fn spawn_gate_pair(
     let from_gate = GateEntity::from(commands.spawn_empty().id());
     let to_gate = GateEntity::from(commands.spawn_empty().id());
 
-    gate_id_map.insert(from_id, from_gate);
+    gate_id_map.insert(data.from_id, from_gate);
     commands.entity(from_gate.into()).insert(create_gate(
-        Gate::new(from_id, to_gate, from_curve),
+        Gate::new(data.from_id, to_gate, from_curve),
         from_pos,
         from_sector,
         to_sector,
     ));
-    gate_id_map.insert(to_id, to_gate);
+    gate_id_map.insert(data.to_id, to_gate);
     commands.entity(to_gate.into()).insert(create_gate(
-        Gate::new(to_id, from_gate, to_curve),
+        Gate::new(data.to_id, from_gate, to_curve),
         to_pos,
         to_sector,
         from_sector,
     ));
 
     for (gate, position, orbit, celestial) in [
-        (from_gate, from_pos, from_orbit, from_celestial),
-        (to_gate, to_pos, to_orbit, to_celestial),
+        (from_gate, from_pos, data.from_orbit, from_celestial),
+        (to_gate, to_pos, data.to_orbit, to_celestial),
     ] {
         if let Some(celestial) = celestial {
             commands.entity(gate.into()).insert(create_orbit(
@@ -67,6 +69,15 @@ pub fn spawn_gate_pair(
                 &celestial.center_mass,
                 simulation_time,
             ));
+        }
+    }
+
+    if let Some(closed) = &data.closed {
+        for (gate, data) in [(from_gate, &closed.from), (to_gate, &closed.to)] {
+            let required_goods = closed.required_goods.iter().copied().collect();
+            commands
+                .entity(gate.into())
+                .insert(create_closed_gate(required_goods, data, items));
         }
     }
 
@@ -102,5 +113,38 @@ fn create_gate(gate: Gate, position: SectorPosition, from: &Sector, to: &Sector)
         SelectableEntity::Gate,
         position,
         SimulationScale::default(),
+    )
+}
+
+/// Works like a construction site: It pays a good price, and only has enough space for what's required.
+fn create_closed_gate(
+    required_goods: BTreeMap<ItemId, u32>,
+    data: &ClosedGateSaveData,
+    items: &ItemManifest,
+) -> impl Bundle {
+    let capacity = required_goods
+        .iter()
+        .map(|(x, amount)| items[x].size * amount);
+    let inventory = Inventory::new(capacity.sum());
+
+    let mut buy_orders = BuyOrders::default();
+    for (item, amount) in &required_goods {
+        let price = PriceSetting::UntilComplete(items[item].price.max);
+        let order = BuyOrderData::new(*amount, price);
+        buy_orders.orders.insert(*item, order);
+    }
+    buy_orders.update(&inventory, items);
+
+    (
+        ClosedGate {
+            required_goods,
+            suppliers: data.suppliers.iter().copied().collect(),
+        },
+        inventory,
+        buy_orders,
+        DockingBay::new(
+            constants::CLOSED_GATE_SHIP_CAPACITY,
+            constants::SIMULTANEOUS_CLOSED_GATE_INTERACTIONS,
+        ),
     )
 }

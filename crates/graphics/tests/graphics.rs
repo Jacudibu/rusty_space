@@ -20,9 +20,9 @@ use bevy::window::WindowResolution;
 use common::components::celestials::{GasGiant, Planet, Star};
 use common::components::task_kind::TaskKind;
 use common::components::{
-    Asteroid, ConstantOrbit, ConstructionSite, DespawningAsteroid, Faction, Gate, GateConnection,
-    IsDocked, LocalPlayerFaction, Owner, Rotation, Sector, SelectableEntity, Ship, SimulationScale,
-    Station,
+    Asteroid, ClosedGate, ConstantOrbit, ConstructionSite, DespawningAsteroid, Faction, Gate,
+    GateConnection, IsDocked, LocalPlayerFaction, Owner, Rotation, Sector, SelectableEntity, Ship,
+    SimulationScale, Station,
 };
 use common::constants;
 use common::constants::NEUTRAL_COLOR;
@@ -634,6 +634,41 @@ fn gates_are_connected_by_a_line() {
     run_ticks(&mut app, 3);
     assert!(position_on_screen(&app, from).distance(previous_position) > 100.0);
     assert_line_connects_gates(&app);
+}
+
+#[test]
+fn closed_gates_look_different_until_they_are_opened() {
+    let (mut app, _) = create_test_app();
+    app.sectors.add(LEFT_SECTOR);
+    app.sectors.add(RIGHT_SECTOR);
+    let gate_pairs = &mut app.gate_pairs;
+    gate_pairs.add_closed(left(200.0, 0.0), right(-200.0, 0.0), [(SILICA_ITEM_ID, 1)]);
+    let mut app = app.build();
+    run_ticks(&mut app, 3);
+
+    let connection = single::<GateConnection>(&mut app);
+    let connection = get::<GateConnection>(&app, connection);
+    let gates: [Entity; 2] = [connection.from.into(), connection.to.into()];
+    let colors = |app: &App| gates.map(|x| get::<Sprite>(app, x).color);
+    // There are gaps in between
+    let length = |app: &App| -> f32 {
+        let points = drawn_points(app, css::GREY);
+        let dashes = points.as_chunks().0.iter();
+        dashes.map(|[start, end]| start.distance(*end)).sum()
+    };
+    let distance = position_on_screen(&app, gates[0]).distance(position_on_screen(&app, gates[1]));
+    assert!(!colors(&app).contains(&Color::WHITE));
+    assert!(length(&app) < 0.7 * distance);
+    assert!(length(&app) > 0.3 * distance);
+
+    for gate in gates {
+        app.world_mut().entity_mut(gate).remove::<ClosedGate>();
+    }
+    run_ticks(&mut app, 3);
+    assert_eq!([Color::WHITE; 2], colors(&app));
+    let points = drawn_points(&app, css::GREY);
+    let gaps = points.windows(2).map(|x| x[0].distance(x[1]));
+    assert!(gaps.sum::<f32>() > 0.99 * distance);
 }
 
 #[test]

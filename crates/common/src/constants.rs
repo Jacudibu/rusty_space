@@ -5,6 +5,7 @@
 
 use crate::simulation_time::Milliseconds;
 use bevy::prelude::Color;
+use game_data::{ItemId, REFINED_METALS_ITEM_ID, WAFER_ITEM_ID};
 use std::ops::Range;
 
 /// Wrapper for [bevy::prelude::Result] to avoid confusion with rust's built-in [Result] type.
@@ -51,6 +52,13 @@ pub const ENERGY_CELLS_PER_MODULE_AND_MINUTE: u32 = 2;
 pub const GENERATOR_STORAGE_IN_MINUTES: u32 = 10;
 /// How much more an empty generator pays for energy cells, compared to a full one.
 pub const EMPTY_GENERATOR_PRICE_FACTOR: u32 = 10;
+
+/// How many ships may dock at a closed gate at once.
+pub const CLOSED_GATE_SHIP_CAPACITY: u32 = 20;
+pub const SIMULTANEOUS_CLOSED_GATE_INTERACTIONS: u32 = 4;
+/// What it takes to open a gate, unless the universe says something else for that one.
+pub const GOODS_TO_OPEN_A_GATE: [(ItemId, u32); 2] =
+    [(REFINED_METALS_ITEM_ID, 2000), (WAFER_ITEM_ID, 500)];
 
 pub const SIMULTANEOUS_PLANET_INTERACTIONS: u32 = 8;
 pub const DOCKING_DISTANCE_TO_STATION: f32 = 24.0;

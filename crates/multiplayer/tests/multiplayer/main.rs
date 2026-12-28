@@ -7,24 +7,26 @@ use crate::network::{
     MILLISECONDS_PER_FRAME, Network, Player, Quality, TICK, TestDirectory, create_test_app,
     set_name,
 };
-use bevy::prelude::{App, Vec2};
+use bevy::prelude::{App, Entity, Vec2, With};
 use bevy_renet::renet::DefaultChannel;
 use bevy_renet::{RenetClient, RenetServer};
 use common::commands::TaskInsertionMode;
-use common::components::LocalPlayerFaction;
 use common::components::task_queue::TaskQueue;
+use common::components::{ClosedGate, Gate, InSector, LocalPlayerFaction};
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
 use common::simulation_time::SimulationTimestamp;
+use common::types::entity_id_map::{GateIdMap, SectorIdMap};
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, PersistentAsteroidId, PersistentFactionId, PersistentShipId,
 };
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::ShipRole;
+use economy::ExchangeWareData;
 use game_data::{
-    ConstructableModuleId, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID,
-    REFINED_METALS_RECIPE_ID,
+    ConstructableModuleId, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemId, REFINED_METALS_ITEM_ID,
+    REFINED_METALS_PRODUCTION_MODULE_ID, REFINED_METALS_RECIPE_ID,
 };
 use multiplayer::{Host, JoinedPlayer, PlayerState};
 use persistence::data::{
@@ -73,6 +75,11 @@ fn create_universe() -> App {
     universe
         .gate_pairs
         .add(left(250.0, 0.0), right(-250.0, 0.0));
+    universe.gate_pairs.add_closed(
+        left(0.0, 250.0),
+        right(0.0, 250.0),
+        [(REFINED_METALS_ITEM_ID, 20)],
+    );
     universe
         .stations
         .add(right(0.0, 150.0), "Forge", faction)
@@ -247,6 +254,77 @@ fn everyone_ends_up_with_the_same_universe(#[case] quality: Quality) {
         let expected = ((quality.latency + quality.jitter) / TICK) as u32 + reserve;
         assert!(delay <= expected, "{delay} instead of {expected}");
     }
+}
+
+/// Each of them delivers a part of the goods, and both of them want to be the one who opens it.
+#[test]
+fn gates_are_opened_together() {
+    const METALS: ItemId = REFINED_METALS_ITEM_ID;
+    let quality = Quality {
+        latency: 50,
+        jitter: 20,
+        lost_packets: 1,
+    };
+    let mut host = create_universe();
+    for i in 0..2 {
+        let trader = find_by_name(&mut host, &format!("Trader {i}"));
+        give(&mut host, trader, METALS, 10);
+    }
+    let mut network = Network::new(host, quality);
+    network.join(FIRST, create_other_universe());
+    network.wait_for_clients();
+    let start = network.host.tick();
+
+    let gate = |player: &mut Player| {
+        let world = player.app.world_mut();
+        let mut gates = world.query_filtered::<(&Gate, &InSector<Gate>), With<ClosedGate>>();
+        let sector = world.resource::<SectorIdMap>().get_entity(&LEFT_SECTOR);
+        let sector = *sector.unwrap();
+        let mut gates = gates.iter(world);
+        gates.find(|x| x.1.sector() == sector).unwrap().0.id()
+    };
+    let gate = gate(&mut network.host);
+    let gate_entity = |player: &Player| {
+        let gates = player.app.world().resource::<GateIdMap>();
+        Entity::from(*gates.get_entity(&gate).unwrap())
+    };
+    let deliver = |player: &mut Player, trader: &str| {
+        let ship = ship(&mut player.app, trader);
+        player.send(PlayerCommand::GiveTask {
+            ships: vec![ship],
+            task: RequestedTask::ExchangeWares {
+                target: gate.into(),
+                data: ExchangeWareData::Sell(METALS, 10),
+            },
+            insertion_mode: TaskInsertionMode::Append,
+        });
+    };
+    let supply = PlayerCommand::SupplyGate {
+        gate,
+        is_enabled: true,
+    };
+    network.client(FIRST).send(supply);
+    deliver(&mut network.host, "Trader 0");
+    deliver(network.client(FIRST), "Trader 1");
+    network.run(250 * TICK);
+
+    for player in [&network.host, &network.clients[&FIRST]] {
+        let entity = gate_entity(player);
+        assert_eq!(1, get::<ClosedGate>(&player.app, entity).suppliers.len());
+        assert_eq!(20, stored(&player.app, entity, METALS));
+    }
+
+    network.host.send(PlayerCommand::OpenGate { gate });
+    let open = PlayerCommand::OpenGate { gate };
+    network.client(FIRST).send(open);
+    network.run(50 * TICK);
+    for player in [&network.host, &network.clients[&FIRST]] {
+        let entity = gate_entity(player);
+        assert!(player.app.world().get::<ClosedGate>(entity).is_none());
+    }
+    let client = &network.clients[&FIRST];
+    assert!(assert_same_universe(&network.host, client, start) > 20);
+    assert_eq!(2, client.loaded_universes());
 }
 
 /// They have to get to the host and back first, but it shouldn't take any longer than that.

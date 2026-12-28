@@ -1,10 +1,11 @@
 use crate::z_layers;
 use bevy::app::App;
+use bevy::color::Srgba;
 use bevy::prelude::{
     Added, AppGizmoBuilder, Commands, Component, Entity, GizmoConfigGroup, Gizmos,
     IntoScheduleConfigs, Plugin, Query, Reflect, Transform, Update, Vec2, Vec3, With,
 };
-use common::components::{Gate, GateConnection, MovingGateConnection, Sector};
+use common::components::{ClosedGate, Gate, GateConnection, MovingGateConnection, Sector};
 use common::types::entity_wrappers::GateEntity;
 use common::types::sector_position::SectorPosition;
 
@@ -87,10 +88,19 @@ struct GateConnectionGizmos;
 
 fn draw_gate_connections(
     mut gizmos: Gizmos<GateConnectionGizmos>,
-    lines: Query<&GateConnectionLine>,
+    lines: Query<(&GateConnection, &GateConnectionLine)>,
+    closed_gates: Query<(), With<ClosedGate>>,
 ) {
-    for line in &lines {
+    const COLOR: Srgba = bevy::color::palettes::css::GREY;
+    for (connection, line) in &lines {
         // TODO: Only do this if the connection is visible
-        gizmos.linestrip(line.0.iter().copied(), bevy::color::palettes::css::GREY);
+        if closed_gates.contains(connection.from.into()) {
+            // Both of them are always opened at once
+            for [start, end] in line.0.as_chunks().0 {
+                gizmos.line(*start, *end, COLOR);
+            }
+        } else {
+            gizmos.linestrip(line.0.iter().copied(), COLOR);
+        }
     }
 }

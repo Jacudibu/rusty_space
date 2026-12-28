@@ -6,10 +6,11 @@ use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, MessageWriter, Or, Query, Res, With};
 use common::components::ship_task::ShipTask;
-use common::components::{ConstructionSite, Generator, IsDocked, Owner};
+use common::components::{ClosedGate, ConstructionSite, Generator, IsDocked, Owner};
 use common::constants::BevyResult;
 use common::events::task_events::CancelledTaskState;
 use common::events::{GeneratorWasSuppliedEvent, InventoryForProductionChangedEvent};
+use common::sector_ownership::SectorOwnership;
 use common::simulation_time::SimulationTime;
 use common::types::entity_wrappers::{ShipEntity, TypedEntity};
 use common::types::sector_position::SectorPosition;
@@ -20,7 +21,7 @@ use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
 use game_data::{ItemId, ItemManifest};
 
 /// These don't want anything that isn't part of their [BuyOrders].
-type OnlyAcceptsDemand = Or<(With<ConstructionSite>, With<Generator>)>;
+type OnlyAcceptsDemand = Or<(With<ConstructionSite>, With<Generator>, With<ClosedGate>)>;
 
 /// Tells how much could be loaded and unloaded before anyone asks a ship to do it.
 ///
@@ -74,7 +75,7 @@ impl ExchangeLimits<'_, '_> {
 /// See [ExchangeLimits::of_target].
 ///
 /// Construction sites have an infinite amount of space, but whatever they don't need would be lost as soon as they're done.
-/// Generators aren't interested in anything else than energy cells.
+/// Generators aren't interested in anything else than energy cells, and gates only want whatever opens them.
 /// That's why these also have a `demand`, and don't accept anything else.
 fn limit_of_target(
     inventory: &Inventory,
@@ -160,6 +161,8 @@ pub struct UpdateParams<'w, 's> {
         ),
     >,
     generators: Query<'w, 's, &'static Owner, With<Generator>>,
+    closed_gates: Query<'w, 's, (), With<ClosedGate>>,
+    ownership: SectorOwnership<'w, 's>,
     inventories: Query<'w, 's, (), With<Inventory>>,
 }
 
@@ -261,7 +264,11 @@ impl TaskLifecycle for ExchangeWares {
                 let belongs_to_someone_else = params
                     .generators
                     .get(target)
-                    .is_ok_and(|x| owner.is_none_or(|owner| owner.faction_id != x.faction_id));
+                    .is_ok_and(|x| owner.is_none_or(|owner| owner.faction_id != x.faction_id))
+                    || (params.closed_gates.contains(target)
+                        && owner.is_none_or(|owner| {
+                            !params.ownership.may_open(owner.faction_id, target.into())
+                        }));
 
                 if !is_docked_at_target
                     || !params.inventories.contains(target)

@@ -91,6 +91,36 @@ pub struct GatePairSaveData {
     pub to_id: PersistentGateId,
     pub to_position: LocalHexPosition,
     pub to_orbit: Option<OrbitSaveData>,
+    /// None if ships are already able to use them.
+    pub closed: Option<ClosedGatePairSaveData>,
+}
+
+/// Two gates that need to be opened first. That's possible from both sides, and each of them has its own goods.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ClosedGatePairSaveData {
+    /// Everything that has to be delivered to one of them.
+    pub required_goods: Vec<(ItemId, u32)>,
+    pub from: ClosedGateSaveData,
+    pub to: ClosedGateSaveData,
+}
+
+impl ClosedGatePairSaveData {
+    /// Nothing has been delivered yet.
+    pub fn new(required_goods: impl Into<Vec<(ItemId, u32)>>) -> Self {
+        Self {
+            required_goods: required_goods.into(),
+            from: ClosedGateSaveData::default(),
+            to: ClosedGateSaveData::default(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct ClosedGateSaveData {
+    pub delivered_goods: InventorySaveData,
+    /// All factions whose traders deliver goods to it on their own.
+    pub suppliers: Vec<PersistentFactionId>,
+    pub docking_bay: DockingBaySaveData,
 }
 
 /// Everything inside a sector with a star or a planet in its center orbits around it.

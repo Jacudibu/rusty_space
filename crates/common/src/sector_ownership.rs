@@ -1,5 +1,5 @@
-use crate::components::{InSector, Owner, Sector, Station};
-use crate::types::entity_wrappers::{SectorEntity, StationEntity};
+use crate::components::{ClosedGate, Gate, InSector, Owner, Sector, Station};
+use crate::types::entity_wrappers::{GateEntity, SectorEntity, StationEntity};
 use crate::types::persistent_entity_id::PersistentFactionId;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Query, With};
@@ -9,6 +9,7 @@ use bevy::prelude::{Query, With};
 pub struct SectorOwnership<'w, 's> {
     sectors: Query<'w, 's, &'static Owner, With<Sector>>,
     stations: Query<'w, 's, (&'static Owner, &'static InSector<Station>)>,
+    closed_gates: Query<'w, 's, &'static InSector<Gate>, With<ClosedGate>>,
 }
 
 impl SectorOwnership<'_, '_> {
@@ -23,5 +24,14 @@ impl SectorOwnership<'_, '_> {
         self.stations
             .get(station.into())
             .is_ok_and(|(owner, sector)| self.owner_of(sector.sector()) == Some(owner.faction_id))
+    }
+
+    /// Gates don't belong to anybody, but nobody gets to do anything with a closed one inside the sector of someone else.
+    /// Always false for the ones that are already open, as they don't need anything.
+    pub fn may_open(&self, faction: PersistentFactionId, gate: GateEntity) -> bool {
+        self.closed_gates.get(gate.into()).is_ok_and(|x| {
+            let owner = self.owner_of(x.sector());
+            owner.is_none_or(|owner| owner == faction)
+        })
     }
 }

@@ -1,17 +1,18 @@
 use crate::icons::UiIcons;
 use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Entity, Name, Query, Res};
+use bevy::prelude::{Entity, Has, Name, Query, Res};
 use bevy_egui::egui::Ui;
 use bevy_egui::egui::load::SizedTexture;
 use common::components::celestials::{Celestial, GasGiant};
 use common::components::{
-    Asteroid, ConstructionSite, Gate, Generator, InSector, LocalPlayerFaction, Owner, Sector,
-    SelectableEntity, Ship, Station,
+    Asteroid, ClosedGate, ConstructionSite, Gate, Generator, InSector, LocalPlayerFaction, Owner,
+    Sector, SelectableEntity, Ship, Station,
 };
+use common::sector_ownership::SectorOwnership;
 use common::session_data::ShipConfigurationManifest;
 use common::types::entity_id_map::SectorIdMap;
-use common::types::entity_wrappers::{GeneratorEntity, SectorEntity, StationEntity};
+use common::types::entity_wrappers::{GateEntity, GeneratorEntity, SectorEntity, StationEntity};
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentEntityId};
 use common::types::sector_position::SectorPosition;
 use game_data::ItemManifest;
@@ -45,6 +46,7 @@ pub struct TargetComponents {
     celestial: Option<&'static Celestial>,
     gas_giant: Option<&'static GasGiant>,
     gate: Option<&'static Gate>,
+    is_closed: Has<ClosedGate>,
     ship: Option<&'static Ship>,
     station: Option<&'static Station>,
     generator: Option<&'static InSector<Generator>>,
@@ -62,6 +64,7 @@ pub struct Targets<'w, 's> {
     positions: Query<'w, 's, &'static SectorPosition>,
     sectors: Query<'w, 's, (&'static Sector, &'static Name)>,
     sector_ids: Res<'w, SectorIdMap>,
+    ownership: SectorOwnership<'w, 's>,
 }
 
 impl Targets<'_, '_> {
@@ -112,6 +115,13 @@ impl Targets<'_, '_> {
         let belongs_to_someone_else = target.owner.is_some_and(|x| !self.faction.owns(x));
         (target.generator.is_some() && !belongs_to_someone_else)
             .then(|| (target.entity.into(), target.owner.is_none()))
+    }
+
+    /// Returns None if this isn't a closed gate, or if we aren't allowed to open it.
+    pub fn closed_gate(&self, menu: &OpenedContextMenu) -> Option<GateEntity> {
+        let gate = self.get(menu)?.entity.into();
+        let may_open = self.ownership.may_open(self.faction.faction_id, gate);
+        may_open.then_some(gate)
     }
 
     /// The most obvious thing to do. Only missing if it isn't possible for anyone to be there.
@@ -174,6 +184,7 @@ impl Targets<'_, '_> {
             }
         }
         if let Some(gate) = target.gate
+            && !target.is_closed
             && let Ok(exit) = self.positions.get(gate.exit().into())
             && let Some((sector, name)) = self.sector(exit.sector)
         {

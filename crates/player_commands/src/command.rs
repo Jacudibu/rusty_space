@@ -7,7 +7,7 @@ use common::components::{LocalPlayerFaction, Owner};
 use common::session_data::ship_configs::ShipTemplateChange;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
-    PersistentFactionId, PersistentShipId, PersistentStationId,
+    PersistentFactionId, PersistentGateId, PersistentShipId, PersistentStationId,
 };
 use common::types::ship_role::ShipRole;
 use common::types::task_id::TaskId;
@@ -65,6 +65,15 @@ pub enum PlayerCommand {
     SupplyGenerator {
         sector: Hex,
         is_enabled: bool,
+    },
+    /// Whether our traders deliver goods to a closed gate on their own.
+    SupplyGate {
+        gate: PersistentGateId,
+        is_enabled: bool,
+    },
+    /// Only possible once all the goods have been delivered, and there's no way to close it again.
+    OpenGate {
+        gate: PersistentGateId,
     },
     /// Creates a new station that's owned by the player. That's only possible in our own sectors.
     PlaceConstructionSite {

@@ -28,7 +28,9 @@ use entity_spawners::spawn_gates::spawn_gate_pair;
 use entity_spawners::spawn_sector::spawn_sector;
 use entity_spawners::spawn_ship::spawn_ship;
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
-use game_data::{AsteroidManifest, ConstructableModules, ProductionModuleId, ShipyardModuleId};
+use game_data::{
+    AsteroidManifest, ConstructableModules, ItemManifest, ProductionModuleId, ShipyardModuleId,
+};
 use persistence::data::{
     ActiveShipyardOrderSaveData, AutoMineStateSaveData, GatePairSaveData, ProductionModuleSaveData,
     ProductionSaveData, SaveDataCollection, SectorSaveData, ShipBehaviorSaveData, ShipSaveData,
@@ -180,8 +182,11 @@ pub(crate) struct SpawnGatesArgs<'w, 's> {
     sectors: Query<'w, 's, (&'static Sector, Option<&'static SectorWithCelestials>)>,
     simulation_time: Res<'w, SimulationTime>,
 
-    sector_id_map: ResMut<'w, SectorIdMap>,
+    sector_id_map: Res<'w, SectorIdMap>,
+    items: Res<'w, ItemManifest>,
+
     gate_id_map: ResMut<'w, GateIdMap>,
+    pending: ResMut<'w, PendingReferences>,
 }
 
 pub(crate) fn spawn_gates_from_save_data(In(next): In<GatePairSaveData>, mut args: SpawnGatesArgs) {
@@ -189,14 +194,21 @@ pub(crate) fn spawn_gates_from_save_data(In(next): In<GatePairSaveData>, mut arg
         &mut args.commands,
         &mut args.gate_id_map,
         &args.sectors,
-        next.from_id,
+        &args.items,
+        &next,
         next.from_position.to_sector_position(&args.sector_id_map),
-        next.from_orbit,
-        next.to_id,
         next.to_position.to_sector_position(&args.sector_id_map),
-        next.to_orbit,
         &args.simulation_time,
-    )
+    );
+
+    if let Some(closed) = next.closed {
+        for (id, gate) in [(next.from_id, closed.from), (next.to_id, closed.to)] {
+            let id = PersistentEntityId::from(id);
+            let docking_bays = &mut args.pending.docking_bays;
+            docking_bays.push((id.clone(), gate.docking_bay));
+            args.pending.inventories.push((id, gate.delivered_goods));
+        }
+    }
 }
 
 #[derive(SystemParam)]

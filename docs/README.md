@@ -43,15 +43,15 @@ So far, every game starts in the same small test universe. We still need [random
 - Stations with production, storage, docking bays and shipyards. Players can place new ones, expand them, and order ships that they've designed on their own
 - Sectors with asteroids, stars, planets and gas giants, all of them connected by gates
 - Ancient [generators](design/sector_claiming.md#generators) that need energy cells all the time. Whoever delivers them owns the sector, and all the stations inside
+- Closed [gates](design/map.md#gates) that open once somebody has delivered enough goods, and can't be closed again
 - Saving and loading
 - Playing together with friends, a first version of [co-op](design/co_op.md)
 
 ## What's next?
-🛠️ **Planned.** Co-op comes first, the order of everything else isn't decided yet:
+🛠️ **Planned.** Co-op and random maps come first, the order of everything else isn't decided yet:
 
 - [Co-op](design/co_op.md), so that friends are able to play together. They can already join each other
-- [Gates](design/map.md#gates) that need to be opened first, and can't be closed again
-- A proper [start](#start) instead of the test universe
+- [Random maps](https://github.com/Jacudibu/rusty_space/issues/16) that grow whenever somebody opens a [gate](design/map.md#gates), and a proper [start](#start) instead of the test universe
 - [AI factions](design/factions.md#ai-factions) that use the same commands as players
 
 💡 **Idea:** Do it in this order. A building game works without any opponents, and an AI needs everything players are able to do anyway. The very first version could even go without money and combat: open a gate, claim the sector behind it, keep its generator running, and use whatever is in there to open the next one.
@@ -59,7 +59,7 @@ So far, every game starts in the same small test universe. We still need [random
 ## Open Questions
 Please ask before implementing something that depends on one of these. Most pages have a couple more of them.
 
-- What gets built after co-op?
+- What gets built after random maps?
 - What does a trading partner pay with if there's no [money](design/currency_favor.md)?
 - What can be [automated](design/factions.md#automation), and what's always up to the player?
 - Who is this game for? The page about our [target audience](design/target_audience.md) is still empty.

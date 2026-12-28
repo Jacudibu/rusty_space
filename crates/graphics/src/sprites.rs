@@ -6,18 +6,23 @@ use bevy::color::Color;
 use bevy::image::Image;
 use bevy::math::{Vec2, Vec3};
 use bevy::prelude::{
-    Added, Commands, Entity, Name, Or, Query, RemovedComponents, Res, Sprite, Transform,
+    Added, Commands, Entity, Has, Name, Or, Query, RemovedComponents, Res, Sprite, Transform,
     Visibility, With,
 };
 use bevy::sprite::Anchor;
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
-use common::components::{ConstructionSite, IsDocked, Sector, SelectableEntity, Station};
+use common::components::{
+    ClosedGate, ConstructionSite, IsDocked, Sector, SelectableEntity, Station,
+};
 use common::constants;
 use common::session_data::ShipConfigurationManifest;
 use common::stock_planner::StockPlanner;
 use economy::{SellOrders, StockUsage, TradeOrder};
 use game_data::AsteroidManifest;
+
+/// Nobody should fly there by accident, but it still has to be visible.
+const CLOSED_GATE_COLOR: Color = Color::srgb(0.45, 0.45, 0.45);
 
 /// The only things without an entry in here are construction sites, as nobody is able to select them.
 fn z_layer(entity: &SelectableEntity) -> f32 {
@@ -32,15 +37,24 @@ fn z_layer(entity: &SelectableEntity) -> f32 {
 }
 
 /// Takes care of everything apart from [planets and stars](crate::celestials).
+#[allow(clippy::type_complexity)]
 pub fn add_sprites_to_selectable_entities(
     mut commands: Commands,
     sprites: Res<SpriteHandles>,
     asteroids: Res<AsteroidManifest>,
     ship_configurations: Res<ShipConfigurationManifest>,
-    new_entities: Query<(Entity, &SelectableEntity, SimulatedPlacement), Added<SelectableEntity>>,
+    new_entities: Query<
+        (
+            Entity,
+            &SelectableEntity,
+            SimulatedPlacement,
+            Has<ClosedGate>,
+        ),
+        Added<SelectableEntity>,
+    >,
     sectors: Query<&Sector>,
 ) {
-    for (entity, selectable, placement) in &new_entities {
+    for (entity, selectable, placement, is_closed) in &new_entities {
         let Some(sprite) = sprites.get(selectable, &ship_configurations) else {
             continue;
         };
@@ -50,12 +64,24 @@ pub fn add_sprites_to_selectable_entities(
         let color = match selectable {
             SelectableEntity::Asteroid(id) => asteroids[id].sprite_color,
             SelectableEntity::Generator => constants::NEUTRAL_COLOR,
+            SelectableEntity::Gate if is_closed => CLOSED_GATE_COLOR,
             _ => Color::WHITE,
         };
 
         commands
             .entity(entity)
             .insert((sprite.create_sprite(color), transforms));
+    }
+}
+
+pub fn light_up_opened_gates(
+    mut sprites: Query<&mut Sprite>,
+    mut opened_gates: RemovedComponents<ClosedGate>,
+) {
+    for entity in opened_gates.read() {
+        if let Ok(mut sprite) = sprites.get_mut(entity) {
+            sprite.color = Color::WHITE;
+        }
     }
 }
 

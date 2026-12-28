@@ -6,7 +6,7 @@ use crate::tasks::move_to_entity::{MovementTarget, move_ship};
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
 use bevy::math::FloatPow;
-use bevy::prelude::{Commands, Entity, FloatExt, MessageWriter, Query, Res, Time};
+use bevy::prelude::{Commands, Entity, FloatExt, MessageWriter, Query, Res, Time, With};
 use common::commands::SendSignalCommand;
 use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
@@ -32,6 +32,7 @@ pub struct UpdateParams<'w, 's> {
     time: Res<'w, Time>,
     sectors: Query<'w, 's, &'static Sector>,
     all_positions: Query<'w, 's, &'static SectorPosition>,
+    docking_bays: Query<'w, 's, (), With<DockingBay>>,
     ships: Query<
         'w,
         's,
@@ -91,6 +92,8 @@ impl TaskLifecycle for DockAtEntity {
                     .all_positions
                     .get(task.target.into())
                     .ok()
+                    // Gates don't need one anymore once they are open
+                    .filter(|_| params.docking_bays.contains(task.target.into()))
                     .and_then(|x| x.relative_to(position.sector, &params.sectors))
                 else {
                     results.add(entity, TaskResult::Aborted);
