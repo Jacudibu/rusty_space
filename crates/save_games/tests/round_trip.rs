@@ -856,7 +856,7 @@ fn copies_of_a_universe_grow_in_the_same_way() {
         for ticks in [1, 100] {
             let [first, second] =
                 [&mut original, &mut copy].map(|x| create_snapshot(x.world_mut()));
-            assert_eq!(sectors + 1, first.sectors.len());
+            assert!(first.sectors.len() > sectors);
             assert_equal(
                 first,
                 second,

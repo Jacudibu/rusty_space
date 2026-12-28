@@ -110,7 +110,7 @@ impl NewGameMenu<'_> {
             let map_size = size - vec2(0.0, SPACE_FOR_TEXT);
             (self.preview).draw(ui, map_size, settings.seed, &settings.map);
             ui.label(
-                "You start in the green sectors. The others only exist once somebody opens a gate that leads there.",
+                "You start in the green sectors. Green gates are always open, all the others need some goods first.",
             );
         });
     }

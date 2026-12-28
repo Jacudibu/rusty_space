@@ -55,7 +55,7 @@ struct PreviewSector {
     position: Vec2,
     summary: SectorSummary,
     is_start: bool,
-    /// The centers of all sectors they lead to, and whether they are already open when the game starts.
+    /// The centers of all sectors they lead to, and whether they are open without anyone having to do something for it.
     gates: Vec<(Vec2, bool)>,
 }
 
@@ -130,7 +130,6 @@ impl MapPreviewParams<'_> {
 
         let map = (self.resources).generator(UniverseSeed::from_seed(seed), settings);
         let start = map.starting_area();
-        let start_sectors = start.sectors();
         let view = View { center: Pos2::ZERO };
         // Sectors at the border are only visible in parts, but there shouldn't be any holes. Not even the largest ones
         // should be missing
@@ -141,13 +140,18 @@ impl MapPreviewParams<'_> {
 
         let sectors = map.sectors_within(radius).filter_map(|coordinate| {
             let position = position_of(coordinate);
+            let is_start = start.sectors().contains(&coordinate);
+            let cluster = map.cluster_of(coordinate);
             let gates = map.connected_sectors(coordinate).into_iter();
-            let gates = gates.map(|x| (position_of(x), start.is_connected(coordinate, x)));
+            let gates = gates.map(|x| {
+                let is_open = cluster.contains(&x) || (is_start && start.sectors().contains(&x));
+                (position_of(x), is_open)
+            });
             let is_visible = visible_area.contains(view.to_screen(position));
             is_visible.then(|| PreviewSector {
                 position,
                 summary: map.summary_of(coordinate),
-                is_start: start_sectors.contains(&coordinate),
+                is_start,
                 gates: gates.collect(),
             })
         });
