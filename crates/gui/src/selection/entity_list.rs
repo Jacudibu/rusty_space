@@ -2,7 +2,7 @@ use crate::scroll_area::draw_visible_rows;
 use crate::selection::details::DetailsContext;
 use bevy::ecs::query::QueryData;
 use bevy::prelude::{Entity, Name};
-use bevy_egui::egui::{CursorIcon, Id, Sense, Ui};
+use bevy_egui::egui::{CursorIcon, Sense, Ui};
 use common::components::SelectableEntity;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_kind::TaskKind;
@@ -42,6 +42,8 @@ pub fn draw_ordered_entity_list(
     entities: &[Entity],
     selection: &mut Selection,
 ) {
+    // The same ship might also be part of another list, for example if it's docked and waiting to leave
+    let list_id = ui.id();
     draw_visible_rows(ui, entities.len(), |ui, index| {
         let entity = entities[index];
         let Ok(summary) = context.summaries.get(entity) else {
@@ -51,11 +53,7 @@ pub fn draw_ordered_entity_list(
 
         // Rows move while the player is scrolling, or if there's a new one above them.
         // The click should still end up at the entity which was below the mouse when the button was pressed.
-        let row = ui.interact(
-            ui.max_rect(),
-            Id::new(("entity_list", entity)),
-            Sense::click(),
-        );
+        let row = ui.interact(ui.max_rect(), list_id.with(entity), Sense::click());
         if row.hovered() {
             let visuals = &ui.visuals().widgets.hovered;
             ui.painter()

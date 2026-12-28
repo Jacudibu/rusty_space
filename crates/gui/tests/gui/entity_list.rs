@@ -1,4 +1,4 @@
-//! Lists of everything that's selected, and of all ships inside a docking bay or an interaction queue.
+//! Lists of everything that's selected, and of all ships that are docked or waiting somewhere.
 
 use super::*;
 use bevy::prelude::{With, World};
@@ -328,4 +328,37 @@ fn nobody_waits_for_as_long_as_there_is_space() {
     assert_eq!(["Jupiter"], *visible_rows(&app));
     find_text(&app, "Interaction Queue (0/2)");
     find_text(&app, "Empty");
+}
+
+/// Whoever wants to undock is still docked, so they are part of both lists.
+#[test]
+fn ships_waiting_for_a_docking_bay_can_be_selected() {
+    let mut app = create_app_with_ships(5);
+    let ships = [0, 1, 2, 3, 4].map(|x| find_by_name(&mut app, &format!("Ship {x}")).into());
+    let mut bay = DockingBay::new(2, 1);
+    bay.restore_docked_ship(ships[0]);
+    bay.restore_docked_ship(ships[3]);
+    bay.restore_queues([ships[4], ships[1], ships[2]], [ships[3], ships[0]], [], []);
+    let station = find_by_name(&mut app, "Our Station");
+    app.world_mut().entity_mut(station).insert(bay);
+    select(&mut app, "Our Station");
+    assert_eq!(["Our Station", "Ship 0", "Ship 3"], *visible_rows(&app));
+
+    click(&mut app, "Waiting to undock (2)");
+    click(&mut app, "Waiting to dock (3)");
+    let docked = ["Our Station", "Ship 0", "Ship 3"];
+    let waiting = ["Ship 3", "Ship 0", "Ship 4", "Ship 1", "Ship 2"];
+    assert_eq!([&docked[..], &waiting].concat(), visible_rows(&app));
+    assert!(!is_visible(&app, "First use of"));
+
+    let position = find_row(&app, "Ship 1").center();
+    click_at(&mut app, position);
+    assert_eq!(["Ship 1"], *selection(&mut app));
+}
+
+#[test]
+fn queues_of_a_docking_bay_are_hidden_while_they_are_empty() {
+    let app = create_app_with_docked_ships();
+    assert!(is_visible(&app, "0 waiting"));
+    assert!(!is_visible(&app, "Waiting to"));
 }

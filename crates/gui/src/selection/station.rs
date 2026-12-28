@@ -1,6 +1,6 @@
 use crate::build_order::{WARNING_COLOR, draw_build_order_editor, draw_expected_result};
 use crate::selection::details::{DetailsContext, SelectableComponentsItem};
-use crate::selection::entity_list::draw_entity_list;
+use crate::selection::entity_list::{draw_entity_list, draw_ordered_entity_list};
 use bevy::prelude::Entity;
 use bevy_egui::egui::{self, Ui};
 use common::components::production_facility::ProductionFacility;
@@ -32,7 +32,33 @@ pub fn draw_docking_bay(
         ));
         let docked = docking_bay.docked().iter().map(Entity::from).collect();
         draw_entity_list(ui, context, docked, selection);
+
+        // Undocking has a higher priority, so these are the next ones
+        let [undocking, docking] = [
+            docking_bay.undock_queue().map(Entity::from).collect(),
+            docking_bay.dock_queue().map(Entity::from).collect(),
+        ];
+        draw_waiting_ships(ui, context, "Waiting to undock", undocking, selection);
+        draw_waiting_ships(ui, context, "Waiting to dock", docking, selection);
     });
+}
+
+/// There might be a lot of them, and players also want to know what's below, so they have to expand it first.
+fn draw_waiting_ships(
+    ui: &mut Ui,
+    context: &DetailsContext,
+    title: &str,
+    ships: Vec<Entity>,
+    selection: &mut Selection,
+) {
+    if ships.is_empty() {
+        return;
+    }
+    egui::CollapsingHeader::new(format!("{title} ({})", ships.len()))
+        .id_salt(title)
+        .show(ui, |ui| {
+            draw_ordered_entity_list(ui, context, &ships, selection)
+        });
 }
 
 /// Nobody should have to wonder why a station doesn't do anything.
