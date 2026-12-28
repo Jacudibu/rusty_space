@@ -1,7 +1,7 @@
 # player_input
 Everything through which the player interacts with the game world using mouse and keyboard:
 
-- `camera`: Controls the in-game camera.
+- `camera`: Controls the in-game camera. C moves it to whatever is selected.
 - `entity_selection`: Handles selecting entities with the mouse cursor. Selected entities have a component attached to them, `graphics` uses that to highlight them. Whoever wants to change the selection uses `Selection`, just like the lists in `gui` do.
 - `construction_site_placement`: Finds a place for the next station, and builds it there. `graphics` displays a preview of that.
 - `planned_station`: What that station is going to look like. The UI lets the player change it.

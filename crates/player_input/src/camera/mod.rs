@@ -4,6 +4,7 @@ use bevy::prelude::{
 };
 
 mod camera_settings;
+mod focus;
 mod main_camera;
 mod panning;
 mod zooming;
@@ -24,7 +25,10 @@ impl Plugin for CameraPlugin {
             Update,
             (
                 panning::pan_camera,
-                panning::animate_smooth_camera_panning.after(panning::pan_camera),
+                focus::move_camera_to_selection,
+                panning::animate_smooth_camera_panning
+                    .after(panning::pan_camera)
+                    .after(focus::move_camera_to_selection),
                 zooming::zoom_camera_with_buttons,
                 zooming::zoom_camera_with_scroll_wheel
                     .run_if(in_state(MouseCursorOverUiState::NotOverUI)),
