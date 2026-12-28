@@ -44,11 +44,12 @@ So far, every game starts in the same small test universe. We still need [random
 - Sectors with asteroids, stars, planets and gas giants, all of them connected by gates
 - Ancient [generators](design/sector_claiming.md#generators) that need energy cells all the time. Whoever delivers them owns the sector, and all the stations inside
 - Saving and loading
+- Playing together with friends, a first version of [co-op](design/co_op.md)
 
 ## What's next?
 🛠️ **Planned.** Co-op comes first, the order of everything else isn't decided yet:
 
-- [Co-op](design/co_op.md), so that friends are able to play together
+- [Co-op](design/co_op.md), so that friends are able to play together. They can already join each other
 - [Gates](design/map.md#gates) that need to be opened first, and can't be closed again
 - A proper [start](#start) instead of the test universe
 - [AI factions](design/factions.md#ai-factions) that use the same commands as players

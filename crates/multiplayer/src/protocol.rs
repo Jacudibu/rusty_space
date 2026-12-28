@@ -1,5 +1,7 @@
 //! Everything that's sent between the host and the clients.
 
+use crate::status::Players;
+use crate::version::GameVersion;
 use bevy::log::error;
 use bevy_renet::renet::ClientId;
 use bevy_renet::renet::{
@@ -22,11 +24,21 @@ const CHANNEL: DefaultChannel = DefaultChannel::ReliableOrdered;
 /// Even 200,000 ships only need a few megabytes, and there might be a lot of ticks after that.
 const MAX_BYTES_ON_THEIR_WAY: usize = 64 * 1024 * 1024;
 
+/// How much is sent to a single client, each time after waiting for [SEND_INTERVAL].
+/// Together, that's 9 MBit/s. If it were more than their connection is able to handle, most of it would get lost.
+const BYTES_PER_INTERVAL: u64 = 16 * 1024;
+
+/// Usually that's once per frame, but not everyone has the same frame rate.
+pub(crate) const SEND_INTERVAL: Duration = Duration::from_millis(15);
+
 /// Universes are sent in parts, so that clients know how much is left.
 const UNIVERSE_PART_SIZE: usize = 16 * 1024;
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub(crate) enum ToHost {
+    /// Has to be the first message. The host might have a completely different version of the game,
+    /// so this one always has to stay at the top, and should never change.
+    Hello(GameVersion),
     /// The universe has been loaded, so the next tick may start.
     UniverseLoaded,
     /// Something the player wants to do. The host knows on its own to which faction they belong.
@@ -39,12 +51,16 @@ pub(crate) enum ToHost {
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 pub(crate) enum ToClient {
+    /// Tells the client why it isn't able to join. Just like [ToHost::Hello], this should never change.
+    Refused(String),
     /// The next part of a compressed universe. It's complete as soon as nothing remains.
     UniversePart { data: Vec<u8>, remaining_bytes: u32 },
     /// Everything that's necessary to calculate the next tick.
     Tick(TickData),
     /// There aren't any ticks while the game is paused, so it isn't possible to do this with a regular command.
     SetPaused(bool),
+    /// Sent whenever something about them has changed.
+    Players(Players),
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Default)]
@@ -73,9 +89,9 @@ pub(crate) fn connection_config() -> ConnectionConfig {
         channels
     };
     ConnectionConfig {
+        available_bytes_per_tick: BYTES_PER_INTERVAL,
         server_channels_config: channels(MAX_BYTES_ON_THEIR_WAY),
         client_channels_config: channels(1024 * 1024),
-        ..Default::default()
     }
 }
 
@@ -155,4 +171,23 @@ pub(crate) fn decompress_universe(compressed: &[u8]) -> Result<UniverseSaveData,
         .read_to_end(&mut data)
         .map_err(|x| x.to_string())?;
     decode(&data)
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    /// Otherwise, nobody would be able to tell players that they have different versions.
+    #[test]
+    fn first_messages_never_change() {
+        let version = GameVersion {
+            name: "1.0".into(),
+            game_data: 5,
+        };
+        let hello = encode(&ToHost::Hello(version)).unwrap();
+        assert_eq!([0, 3, b'1', b'.', b'0', 5], *hello);
+
+        let refused = encode(&ToClient::Refused("No".into())).unwrap();
+        assert_eq!([0, 2, b'N', b'o'], *refused);
+    }
 }

@@ -22,13 +22,13 @@ After that, everybody has to calculate the same ticks.
 - [x] Compare checksums every now and then. If they are different, the client downloads the universe again, and writes both versions into files so that we can find out why
 
 Next up, we need to get our clients connected with each other. This can happen either in a lobby or directly during gameplay. The latter is probably a little more annoying to set up, but very nice to have in order to support reconnecting to existing games.
-- [ ] Add an option to host a game 
-- [ ] Add an option to join a hosted game
+- [x] Add an option to host a game 
+- [x] Add an option to join a hosted game
    - [x] Clients download map from host
    - [x] Host simulation pauses during download to avoid needing to catch up.
-   - [ ] Compare the version of the game and a checksum of `assets/data` first
+   - [x] Compare the version of the game and a checksum of `assets/data` first
 
-Everything that's already done can be found in [`multiplayer`](../../crates/multiplayer/README.md), its readme explains how it works.
+All of it can be found in [`multiplayer`](../../crates/multiplayer/README.md), its readme explains how it works.
 
 With perfectly deterministic lockstep, this is enough. In the tests, everyone ends up with the same universe, even if it takes 300 milliseconds until there's an answer, or if every fifth packet gets lost. Nobody has tried it with a real network, on Windows or macOS, or for more than a couple of minutes yet.
 
@@ -88,7 +88,7 @@ We only need these if lockstep on its own isn't enough:
 
 We could have used `bevy_replicon` or `lightyear`... technically we don't need any of the automated ECS replication features, just sending events more or less reliably over network is already enough, meaning we'd entirely skip their respective `Replicated` marker components.
 
-That's why we are using [`bevy_renet`](https://github.com/lucaspoffo/renet). It sends messages reliably and in order, and nothing else. It connects players through an IP address or Steam.
+That's why we are using [`bevy_renet`](https://github.com/lucaspoffo/renet). It sends messages reliably and in order, and nothing else. It connects players through an IP address, and would also support Steam.
 
 💡 **Idea:** For invite codes, we'd need something like [`iroh`](https://docs.iroh.computer/about/faq): It connects most players directly without opening any ports, and everyone else through a relay server.
 

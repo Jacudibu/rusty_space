@@ -1,11 +1,15 @@
 use bevy::DefaultPlugins;
 use bevy::app::Plugins;
 use bevy::asset::io::file::FileAssetReader;
-use bevy::prelude::{App, AppExit, PluginGroup, Window, WindowPlugin, error};
+use bevy::prelude::{
+    App, AppExit, IntoScheduleConfigs, OnEnter, PluginGroup, Window, WindowPlugin, World, error,
+    run_once,
+};
+use common::states::ApplicationState;
 use game_data::GameData;
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::GuiPlugin;
-use multiplayer::MultiplayerPlugin;
+use multiplayer::{GameVersion, MultiplayerPlugin};
 use save_games::{MinStepDuration, SaveGamesPlugin};
 use settings::Settings;
 use std::error::Error;
@@ -59,12 +63,24 @@ fn create_app<M>(
 
     app.add_plugins(default_plugins);
 
+    if let Some(command) = settings.multiplayer.clone() {
+        app.add_systems(
+            OnEnter(ApplicationState::InGame),
+            (move |world: &mut World| {
+                world.write_message(command.clone());
+            })
+            .run_if(run_once),
+        );
+    }
+
     if settings.slow_loading {
         app.insert_resource(MinStepDuration(Duration::from_secs(2)));
     }
 
     let asset_directory = FileAssetReader::get_base_path().join("assets");
-    GameData::load(&asset_directory.join("data"), app.world_mut())?;
+    let data_directory = asset_directory.join("data");
+    GameData::load(&data_directory, app.world_mut())?;
+    let version = GameVersion::new(env!("GAME_VERSION"), &data_directory)?;
     SpriteHandles::load(&asset_directory, &mut app)?;
     app.insert_resource(settings);
 
@@ -72,7 +88,7 @@ fn create_app<M>(
         common::CommonPlugin,
         GraphicsPlugin,
         GuiPlugin,
-        MultiplayerPlugin,
+        MultiplayerPlugin { version },
         SaveGamesPlugin,
         ship_ai::ShipAiPlugin,
         player_commands::PlayerCommandsPlugin,
@@ -114,7 +130,7 @@ mod test {
     use bevy_egui::{EguiContext, EguiInput, EguiPreUpdateSet, EguiPrimaryContextPass, egui};
     use common::components::task_queue::TaskQueue;
     use common::components::{Gate, GateConnection, Sector, SelectableEntity, Ship, Station};
-    use common::states::{ApplicationState, MouseCursorOverUiState};
+    use common::states::MouseCursorOverUiState;
     use gui::QuicksavePath;
     use player_input::{ConstructionMode, EntityIsSelected};
     use save_games::SaveFileStatus;

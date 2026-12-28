@@ -2,25 +2,37 @@
 
 mod checksum;
 mod client;
+mod connection;
 mod host;
 mod protocol;
+mod status;
 mod tick_limit;
+mod version;
 
 pub use client::{Client, OutOfSyncDirectory};
+pub use connection::{DEFAULT_PORT, MultiplayerCommand, parse_address};
 pub use host::Host;
+pub use status::{MultiplayerStatus, Players};
+pub use version::GameVersion;
 
 use bevy::app::{App, Plugin};
 use bevy_renet::{RenetClientPlugin, RenetServerPlugin};
 
-/// Does nothing until there's a [Host] or a [Client].
-pub struct MultiplayerPlugin;
+/// Does nothing until there's a [MultiplayerCommand].
+pub struct MultiplayerPlugin {
+    /// Everybody else needs to have the same one.
+    pub version: GameVersion,
+}
+
 impl Plugin for MultiplayerPlugin {
     fn build(&self, app: &mut App) {
-        app.add_plugins((
+        app.insert_resource(self.version.clone()).add_plugins((
             RenetServerPlugin,
             RenetClientPlugin,
+            connection::ConnectionPlugin,
             host::HostPlugin,
             client::ClientPlugin,
+            status::StatusPlugin,
         ));
     }
 }

@@ -8,7 +8,7 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input::{ButtonState, InputPlugin};
 use bevy::mesh::Mesh;
 use bevy::prelude::{
-    App, Color, Entity, IntoScheduleConfigs, KeyCode, Last, MessageReader, Name, NextState,
+    App, Color, Entity, IntoScheduleConfigs, KeyCode, Message, MessageReader, Name, NextState,
     PostUpdate, Query, ResMut, Resource, State, Time, Vec2, Virtual, Window,
 };
 use bevy::shader::Shader;
@@ -42,6 +42,7 @@ use game_data::{
 };
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::GuiPlugin;
+use multiplayer::{MultiplayerCommand, MultiplayerStatus};
 use navigation::DistancesPlugin;
 use persistence::data::{CelestialKindSaveData, InventorySaveData, ShipBehaviorSaveData};
 use player_commands::{IssuedPlayerCommand, PlayerCommand};
@@ -50,7 +51,9 @@ use player_input::{
     PlannedStation, PlayerInputPlugin,
 };
 use rstest::rstest;
-use save_games::{LoadingBudget, LoadingState, MinStepDuration, create_snapshot, load_universe};
+use save_games::{
+    LoadingBudget, LoadingState, MinStepDuration, SaveFileCommand, create_snapshot, load_universe,
+};
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -60,6 +63,7 @@ use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::station_builder::IndividualStationBuilder;
 
 mod context_menu;
+mod multiplayer_menu;
 mod ship_templates;
 
 /// Every update takes 100 milliseconds in here.
@@ -108,14 +112,17 @@ fn read_visible_shapes(
     }
 }
 
-#[derive(Resource, Default)]
-struct SentCommands(Vec<PlayerCommand>);
+/// Everything of that kind the player has asked for.
+#[derive(Resource)]
+struct Sent<T>(Vec<T>);
 
-fn remember_commands(
-    mut commands: MessageReader<IssuedPlayerCommand>,
-    mut result: ResMut<SentCommands>,
-) {
-    result.0.extend(commands.read().map(|x| x.command.clone()));
+fn remember_sent<T: Message + Clone>(mut messages: MessageReader<T>, mut result: ResMut<Sent<T>>) {
+    result.0.extend(messages.read().cloned());
+}
+
+/// Returns everything since the last time this was called.
+fn take_sent<T: Message>(app: &mut App) -> Vec<T> {
+    std::mem::take(&mut app.world_mut().resource_mut::<Sent<T>>().0)
 }
 
 /// There's a station and a ship called "Our ...", and the same thing for somebody else.
@@ -158,6 +165,9 @@ fn create_app_with(
             app.add_plugins(DistancesPlugin);
             app.insert_resource(Time::<Fixed>::from_hz(constants::TICKS_PER_SECOND));
             app.add_message::<IssuedPlayerCommand>();
+            // Nobody executes these in here
+            app.add_message::<MultiplayerCommand>();
+            app.insert_resource(MultiplayerStatus::Offline(None));
             app.insert_resource(LocalPlayerFaction { faction_id: player });
             use_mock_ship_templates(app, player);
             for faction_id in [player, someone_else] {
@@ -174,8 +184,18 @@ fn create_app_with(
                     .resource_mut::<FactionIdMap>()
                     .insert(faction_id, faction);
             }
-            app.init_resource::<SentCommands>();
-            app.add_systems(Last, remember_commands);
+            app.insert_resource(Sent::<IssuedPlayerCommand>(Vec::new()));
+            app.insert_resource(Sent::<MultiplayerCommand>(Vec::new()));
+            app.insert_resource(Sent::<SaveFileCommand>(Vec::new()));
+            app.add_systems(
+                PostUpdate,
+                (
+                    remember_sent::<IssuedPlayerCommand>,
+                    remember_sent::<MultiplayerCommand>,
+                    remember_sent::<SaveFileCommand>,
+                )
+                    .after(EguiPostUpdateSet::EndPass),
+            );
             app.init_resource::<VisibleText>();
             app.init_resource::<VisibleBubbles>();
             app.add_systems(
@@ -333,15 +353,16 @@ fn change_key(app: &mut App, key_code: KeyCode, logical_key: Key, state: ButtonS
 
 /// Returns everything the player wanted to do since the last time this was called.
 fn take_commands(app: &mut App) -> Vec<PlayerCommand> {
-    std::mem::take(&mut app.world_mut().resource_mut::<SentCommands>().0)
+    let commands = take_sent::<IssuedPlayerCommand>(app).into_iter();
+    commands.map(|x| x.command).collect()
 }
 
 #[test]
 fn nothing_is_displayed_without_a_reason() {
     let mut app = create_app();
     run_ticks(&mut app, 5);
-    let performance = [FRAME_RATE, "Sim: ..."];
-    let save_menu = ["Save (F5)", "Load (F9)"];
+    let performance = [FRAME_RATE, "Sim: ..."].as_slice();
+    let save_menu = &["Save (F5)", "Load (F9)", "Multiplayer"];
     assert_eq!([performance, save_menu].concat(), visible_text(&app));
 }
 

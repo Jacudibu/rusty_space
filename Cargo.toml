@@ -16,7 +16,7 @@ bevy_egui = { version = "0.43", default-features = false, features = [
     "open_url",
     "render",
 ] }
-bevy_renet = { version = "6.0", default-features = false }
+bevy_renet = { version = "6.0", default-features = false, features = ["netcode"] }
 flate2 = "1.1"
 hexx = { version = "0.26", features = ["serde"] }
 # Checks our shaders during tests. This should be the same version that Bevy is using.
@@ -28,6 +28,7 @@ ron = "0.12"
 rstest = "0.29"
 serde = { version = "1.0.228", features = ["derive"] }
 #serde_json = "1.0.145"
+socket2 = "0.6"
 
 # Internal depedencies
 common = { path = "crates/common" }
