@@ -281,6 +281,7 @@ fn new_sectors_follow_the_settings() {
         (IRON_ORE_ITEM_ID, 0),
         (COPPER_ORE_ITEM_ID, 0),
         (ItemId::from_name("cobalt_ore_item"), 0),
+        (ItemId::from_name("ice_item"), 0),
         (CRYSTAL_ORE_ITEM_ID, 100),
     ];
     for (ore, frequency) in frequencies {

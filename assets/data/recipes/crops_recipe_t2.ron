@@ -1,0 +1,9 @@
+(
+    name: "5 WAT + 2 EC -> 20 CROP",
+    duration: 5000,
+    input: [
+        (item: "water_item", amount: 5),
+        (item: "energy_cell_item", amount: 2),
+    ],
+    output: [(item: "crop_item", amount: 20)],
+)
