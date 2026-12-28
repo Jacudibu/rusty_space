@@ -32,7 +32,16 @@ pub fn draw_entity_list(
     // Queries and hash sets may change their order at any time, for example because a ship has docked somewhere.
     // Nobody would be able to click on anything if the rows did the same.
     entities.sort_by_cached_key(|x| (sort_key(context, *x), *x));
+    draw_ordered_entity_list(ui, context, &entities, selection);
+}
 
+/// Same as [draw_entity_list], for everything that already has an order, such as a queue.
+pub fn draw_ordered_entity_list(
+    ui: &mut Ui,
+    context: &DetailsContext,
+    entities: &[Entity],
+    selection: &mut Selection,
+) {
     draw_visible_rows(ui, entities.len(), |ui, index| {
         let entity = entities[index];
         let Ok(summary) = context.summaries.get(entity) else {
