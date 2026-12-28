@@ -16,7 +16,7 @@ use common::components::{
     Asteroid, AutomaticTradeOrders, ClosedGate, ConstantOrbit, ConstructionSite, DockingBay,
     Faction, Gate, GateConnection, Generator, IsDocked, LocalPlayerFaction, Owner, Player,
     RespawningAsteroidData, Rotation, Sector, SectorContents, SectorWithAsteroids,
-    SectorWithCelestials, Ship, SimulationScale, Station, StationExtensions,
+    SectorWithCelestials, Ship, SimulationScale, Station, StationExtensions, UnexploredGate,
 };
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
@@ -28,13 +28,14 @@ use common::types::entity_wrappers::{
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, NextPersistentIds, PersistentAsteroidId, PersistentEntityId,
-    PersistentGateId, PersistentShipId,
+    PersistentShipId,
 };
 use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::{
     AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior, AutoTradeBehavior,
     HoldPositionBehavior,
 };
+use common::types::universe_seed::UniverseSeed;
 use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
 use game_data::ENERGY_CELL_ITEM_ID;
 use hexx::Hex;
@@ -66,6 +67,7 @@ fn collect(
         session: session.collect(),
         sectors: sector_data,
         gate_pairs: sectors.collect_gate_pairs(&positions, &ids),
+        unexplored_gates: sectors.collect_unexplored_gates(&positions, &ids),
         stations: stations.collect(&positions, &ids),
         ships: ships.collect(&positions, &targets),
     }
@@ -144,6 +146,7 @@ impl Positions<'_, '_> {
 #[derive(SystemParam)]
 struct SessionParams<'w, 's> {
     simulation_time: Res<'w, SimulationTime>,
+    seed: Res<'w, UniverseSeed>,
     next_ids: Res<'w, NextPersistentIds>,
     local_player_faction: Option<Res<'w, LocalPlayerFaction>>,
     factions: Query<'w, 's, (&'static Faction, &'static Name)>,
@@ -178,6 +181,7 @@ impl SessionParams<'_, '_> {
         SessionSaveData {
             simulation_time: self.simulation_time.total(),
             tick: self.simulation_time.tick(),
+            seed: *self.seed,
             next_ids: self.next_ids.clone(),
             factions,
             players,
@@ -248,9 +252,16 @@ struct SectorParams<'w, 's> {
         ),
     >,
     generators: Query<'w, 's, (&'static Generator, &'static Inventory, &'static DockingBay)>,
-    gates: Query<'w, 's, &'static Gate>,
+    gates: Query<
+        'w,
+        's,
+        (
+            &'static Gate,
+            Option<(&'static ClosedGate, &'static Inventory, &'static DockingBay)>,
+        ),
+    >,
     gate_connections: Query<'w, 's, &'static GateConnection>,
-    closed_gates: Query<'w, 's, (&'static ClosedGate, &'static Inventory, &'static DockingBay)>,
+    unexplored_gates: Query<'w, 's, (Entity, &'static UnexploredGate)>,
 }
 
 impl SectorParams<'_, '_> {
@@ -400,45 +411,53 @@ impl SectorParams<'_, '_> {
             .gate_connections
             .iter()
             .map(|connection| GatePairSaveData {
-                from_id: self.gate_id(connection.from),
-                from_position: positions.get(connection.from),
-                from_orbit: positions.orbit(connection.from),
-                to_id: self.gate_id(connection.to),
-                to_position: positions.get(connection.to),
-                to_orbit: positions.orbit(connection.to),
-                closed: self.collect_closed_gates(connection, ids),
+                from: self.collect_gate(connection.from, positions, ids),
+                to: self.collect_gate(connection.to, positions, ids),
             })
             .collect();
-        result.sort_by_key(|x| x.from_id);
+        result.sort_by_key(|x| x.from.id);
         result
     }
 
-    /// Returns None if they are open.
-    fn collect_closed_gates(
+    fn collect_unexplored_gates(
         &self,
-        connection: &GateConnection,
+        positions: &Positions,
         ids: &AllEntityIdMaps,
-    ) -> Option<ClosedGatePairSaveData> {
-        let gates = [connection.from.into(), connection.to.into()];
-        let [from, to] = self.closed_gates.get_many(gates).ok()?;
-        let required_goods = from.0.required_goods.iter();
-        let collect = |(gate, inventory, docking_bay): (&ClosedGate, _, _)| ClosedGateSaveData {
-            delivered_goods: collect_inventory(inventory),
-            suppliers: gate.suppliers.iter().copied().collect(),
-            docking_bay: collect_docking_bay(docking_bay, ids),
-        };
-        Some(ClosedGatePairSaveData {
-            required_goods: required_goods.map(|(x, amount)| (*x, *amount)).collect(),
-            from: collect(from),
-            to: collect(to),
-        })
+    ) -> Vec<UnexploredGateSaveData> {
+        let mut result: Vec<_> = self
+            .unexplored_gates
+            .iter()
+            .map(|(entity, gate)| UnexploredGateSaveData {
+                gate: self.collect_gate(entity.into(), positions, ids),
+                leads_to: gate.leads_to,
+            })
+            .collect();
+        result.sort_by_key(|x| x.gate.id);
+        result
     }
 
-    fn gate_id(&self, gate: GateEntity) -> PersistentGateId {
-        self.gates
-            .get(gate.into())
-            .expect("Gates should never disappear")
-            .id()
+    fn collect_gate(
+        &self,
+        entity: GateEntity,
+        positions: &Positions,
+        ids: &AllEntityIdMaps,
+    ) -> GateSaveData {
+        let (gate, closed) = self
+            .gates
+            .get(entity.into())
+            .expect("Gates should never disappear");
+
+        GateSaveData {
+            id: gate.id(),
+            position: positions.get(entity),
+            orbit: positions.orbit(entity),
+            closed: closed.map(|(gate, inventory, docking_bay)| ClosedGateSaveData {
+                required_goods: gate.required_goods.iter().map(|(x, n)| (*x, *n)).collect(),
+                delivered_goods: collect_inventory(inventory),
+                suppliers: gate.suppliers.iter().copied().collect(),
+                docking_bay: collect_docking_bay(docking_bay, ids),
+            }),
+        }
     }
 }
 

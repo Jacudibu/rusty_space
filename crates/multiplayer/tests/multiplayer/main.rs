@@ -12,7 +12,8 @@ use bevy_renet::renet::DefaultChannel;
 use bevy_renet::{RenetClient, RenetServer};
 use common::commands::TaskInsertionMode;
 use common::components::task_queue::TaskQueue;
-use common::components::{ClosedGate, Gate, InSector, LocalPlayerFaction};
+use common::components::{ClosedGate, Gate, InSector, LocalPlayerFaction, UnexploredGate};
+use common::constants;
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
@@ -325,6 +326,60 @@ fn gates_are_opened_together() {
     let client = &network.clients[&FIRST];
     assert!(assert_same_universe(&network.host, client, start) > 20);
     assert_eq!(2, client.loaded_universes());
+}
+
+/// The host doesn't tell anyone what's in there, all of them already know.
+#[test]
+fn new_sectors_are_the_same_for_everyone() {
+    let quality = Quality {
+        latency: 50,
+        jitter: 20,
+        lost_packets: 1,
+    };
+    let faction = PersistentFactionId::next();
+    let mut host = create_test_app().with_random_map(42, faction).build();
+    host.insert_resource(LocalPlayerFaction {
+        faction_id: faction,
+    });
+    let mut gates = host.world_mut().query::<(&Gate, Entity, &UnexploredGate)>();
+    let gates = gates.iter(host.world());
+    let gates: Vec<_> = gates.map(|(gate, entity, _)| (gate.id(), entity)).collect();
+    for (_, entity) in &gates {
+        for (item, amount) in constants::GOODS_TO_OPEN_A_GATE {
+            give(&mut host, *entity, item, amount);
+        }
+    }
+
+    let mut network = Network::new(host, quality);
+    network.join(FIRST, create_other_universe());
+    network.wait_for_clients();
+    let start = network.host.tick();
+    // The second one joins as soon as there's already something new
+    for (i, (gate, _)) in gates.iter().enumerate() {
+        let gate = PlayerCommand::OpenGate { gate: *gate };
+        match i % 2 {
+            0 => network.host.send(gate),
+            _ => network.client(FIRST).send(gate),
+        };
+        network.run(10 * TICK);
+    }
+    network.join(SECOND, create_other_universe());
+    network.wait_for_clients();
+    network.run(50 * TICK);
+
+    let sectors = |player: &Player| {
+        player
+            .app
+            .world()
+            .resource::<SectorIdMap>()
+            .id_to_entity()
+            .len()
+    };
+    for client in network.clients.values() {
+        assert!(sectors(client) > 4 + gates.len() / 2);
+        assert_eq!(sectors(&network.host), sectors(client));
+        assert!(assert_same_universe(&network.host, client, start) > 3);
+    }
 }
 
 /// They have to get to the host and back first, but it shouldn't take any longer than that.

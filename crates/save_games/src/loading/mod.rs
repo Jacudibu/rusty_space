@@ -1,7 +1,7 @@
 use self::references::PendingReferences;
 use self::spawning::{
     CurrentStep, spawn_all, spawn_gates_from_save_data, spawn_sector_from_save_data,
-    spawn_ship_from_save_data, spawn_station_from_save_data,
+    spawn_ship_from_save_data, spawn_station_from_save_data, spawn_unexplored_gate_from_save_data,
 };
 use bevy::app::{App, Plugin, Update};
 use bevy::prelude::{
@@ -17,6 +17,7 @@ use common::types::entity_id_map::{
 };
 use persistence::data::{
     GatePairSaveData, SaveDataCollection, SectorSaveData, ShipSaveData, StationSaveData,
+    UnexploredGateSaveData,
 };
 
 mod references;
@@ -33,6 +34,7 @@ pub enum LoadingState {
     Initialize,
     Sectors,
     Gates,
+    UnexploredGates,
     Stations,
     Ships,
     References,
@@ -45,7 +47,8 @@ impl LoadingState {
         match self {
             LoadingState::Initialize => LoadingState::Sectors,
             LoadingState::Sectors => LoadingState::Gates,
-            LoadingState::Gates => LoadingState::Stations,
+            LoadingState::Gates => LoadingState::UnexploredGates,
+            LoadingState::UnexploredGates => LoadingState::Stations,
             LoadingState::Stations => LoadingState::Ships,
             LoadingState::Ships => LoadingState::References,
             LoadingState::References => LoadingState::Done,
@@ -76,6 +79,8 @@ impl Plugin for LoadingPlugin {
                     .run_if(CurrentStep::has_taken_long_enough),
                 spawn_all(spawn_sector_from_save_data).run_if(in_state(LoadingState::Sectors)),
                 spawn_all(spawn_gates_from_save_data).run_if(in_state(LoadingState::Gates)),
+                spawn_all(spawn_unexplored_gate_from_save_data)
+                    .run_if(in_state(LoadingState::UnexploredGates)),
                 spawn_all(spawn_station_from_save_data).run_if(in_state(LoadingState::Stations)),
                 spawn_all(spawn_ship_from_save_data).run_if(in_state(LoadingState::Ships)),
                 references::restore_references
@@ -114,12 +119,14 @@ impl LoadingProgress {
 }
 
 /// The first step during loading. This is where we initialize our resources.
+#[allow(clippy::too_many_arguments)]
 fn init(
     mut commands: Commands,
     state: Res<State<LoadingState>>,
     mut next_state: ResMut<NextState<LoadingState>>,
     sectors: Res<SaveDataCollection<SectorSaveData>>,
     gates: Res<SaveDataCollection<GatePairSaveData>>,
+    unexplored_gates: Res<SaveDataCollection<UnexploredGateSaveData>>,
     stations: Res<SaveDataCollection<StationSaveData>>,
     ships: Res<SaveDataCollection<ShipSaveData>>,
 ) {
@@ -136,7 +143,11 @@ fn init(
 
     commands.insert_resource(LoadingProgress {
         spawned: 0,
-        total: sectors.data.len() + gates.data.len() + stations.data.len() + ships.data.len(),
+        total: sectors.data.len()
+            + gates.data.len()
+            + unexplored_gates.data.len()
+            + stations.data.len()
+            + ships.data.len(),
     });
 
     next_state.set(state.next());
@@ -149,6 +160,7 @@ fn done(mut commands: Commands, mut next_state: ResMut<NextState<ApplicationStat
 
     commands.remove_resource::<SaveDataCollection<SectorSaveData>>();
     commands.remove_resource::<SaveDataCollection<GatePairSaveData>>();
+    commands.remove_resource::<SaveDataCollection<UnexploredGateSaveData>>();
     commands.remove_resource::<SaveDataCollection<StationSaveData>>();
     commands.remove_resource::<SaveDataCollection<ShipSaveData>>();
 

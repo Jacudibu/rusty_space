@@ -1,19 +1,20 @@
 use crate::test_universe::coordinates;
 use bevy::math::Vec2;
+use common::simulation_time::SimulationTimestamp;
 use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
 use common::types::map_layout::MapLayout;
-use common::types::persistent_entity_id::PersistentFactionId;
+use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::universe_seed::UniverseSeed;
 use game_data::{AsteroidManifest, CRYSTAL_ASTEROID_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID};
+use map_generation::ORBITS;
 use persistence::data::{CelestialKindSaveData, SaveDataCollection, SectorSaveData};
 use universe_builder::celestial_builder::SectorCelestialBuilder;
-use universe_builder::sector_builder::{SectorAsteroidBuilder, SectorBuilder};
-
-const UNIVERSE_SEED: UniverseSeed = UniverseSeed::from_seed(42);
+use universe_builder::sector_builder::{RandomAsteroids, SectorAsteroidBuilder, SectorBuilder};
 
 pub fn create_test_data(
     player_faction: PersistentFactionId,
+    seed: &UniverseSeed,
     asteroid_manifest: &AsteroidManifest,
     asteroid_count: usize,
 ) -> SaveDataCollection<SectorSaveData> {
@@ -37,7 +38,7 @@ pub fn create_test_data(
         .with_celestial(SectorCelestialBuilder::new(
             CelestialKindSaveData::Terrestrial,
             PolarCoordinates {
-                radial_distance: coordinates::ORBITS[0],
+                radial_distance: ORBITS[0],
                 angle: 100.0,
             }
             .to_cartesian(),
@@ -45,7 +46,7 @@ pub fn create_test_data(
         .with_celestial(SectorCelestialBuilder::new(
             CelestialKindSaveData::Terrestrial,
             PolarCoordinates {
-                radial_distance: coordinates::ORBITS[1],
+                radial_distance: ORBITS[1],
                 angle: 210.0,
             }
             .to_cartesian(),
@@ -56,7 +57,7 @@ pub fn create_test_data(
                     resources: vec![HYDROGEN_ITEM_ID],
                 },
                 PolarCoordinates {
-                    radial_distance: coordinates::ORBITS[2],
+                    radial_distance: ORBITS[2],
                     angle: 0.0,
                 }
                 .to_cartesian(),
@@ -64,43 +65,43 @@ pub fn create_test_data(
             // Just like Jupiter
             .with_mass(CelestialMass::EarthMass(EarthMass::from_earth_mass(318, 0))),
         )
-        .with_generator_at(PolarCoordinates::new(coordinates::ORBITS[1], 280.0).to_cartesian())
+        .with_generator_at(PolarCoordinates::new(ORBITS[1], 280.0).to_cartesian())
         .with_owner(player_faction);
 
-    sectors.add(coordinates::TOP_RIGHT).with_asteroids(
-        SectorAsteroidBuilder::new()
-            .with_average_velocity(Vec2::splat(1.5))
-            .add_random_live_asteroids(
-                coordinates::TOP_RIGHT,
-                asteroid_count,
-                &UNIVERSE_SEED,
-                &map_layout,
-                asteroid_manifest,
-                IRON_ASTEROID_ID,
-            ),
-    );
-    sectors
-        .add(coordinates::TOP_RIGHT_TOP_RIGHT)
-        .with_asteroids(
+    for (sector, kind, average_velocity) in [
+        (
+            coordinates::TOP_RIGHT,
+            IRON_ASTEROID_ID,
+            Vec2::new(1.5, 1.5),
+        ),
+        (
+            coordinates::TOP_RIGHT_TOP_RIGHT,
+            CRYSTAL_ASTEROID_ID,
+            Vec2::new(-0.5, -1.3),
+        ),
+    ] {
+        sectors.add(sector).with_asteroids(
             SectorAsteroidBuilder::new()
-                .with_average_velocity(Vec2::new(-0.5, -1.3))
+                .with_average_velocity(average_velocity)
                 .add_random_live_asteroids(
-                    coordinates::TOP_RIGHT_TOP_RIGHT,
-                    asteroid_count,
-                    &UNIVERSE_SEED,
-                    &map_layout,
-                    asteroid_manifest,
-                    CRYSTAL_ASTEROID_ID,
+                    &RandomAsteroids {
+                        sector,
+                        amounts: &[(kind, asteroid_count)],
+                        now: SimulationTimestamp::MIN,
+                        seed,
+                        map_layout: &map_layout,
+                        manifest: asteroid_manifest,
+                    },
+                    PersistentAsteroidId::next,
                 ),
         );
+    }
     sectors
         .add(coordinates::BOTTOM_LEFT)
         .with_owner(player_faction);
 
     // Another source of energy cells and hydrogen, in case somebody opens the gate
-    let orbit = |index: usize, angle| {
-        PolarCoordinates::new(coordinates::ORBITS[index], angle).to_cartesian()
-    };
+    let orbit = |index: usize, angle| PolarCoordinates::new(ORBITS[index], angle).to_cartesian();
     let gas_giant = CelestialKindSaveData::GasGiant {
         resources: vec![HYDROGEN_ITEM_ID],
     };

@@ -4,7 +4,7 @@
 Players will progress in tiers as the stuff they manufacture becomes more and more complex.
 Should probably turn these into some diagrams to make them easier to read.
 
-Players start in a random sector. The sectors near to these starting positions have both Ore and Silicon Asteroids and a sun orbited by a gas giant and another (random) planet. That would be one of the [tiny pockets of space](../README.md#start). The sun is a must, because nobody is able to make any energy cells without one.
+✅ **Implemented:** Players start in a random sector. The sectors near to these starting positions have both Ore and Silicon Asteroids and a sun orbited by a gas giant and another (random) planet. That would be one of the [tiny pockets of space](../README.md#start). The sun is a must, because nobody is able to make any energy cells without one.
 
 ## T0: Natural Resources
 These can be harvested from Asteroids, Gas Giants, and Planets with varying difficulties. See [raw_resources](raw_resources) for a collection of options.

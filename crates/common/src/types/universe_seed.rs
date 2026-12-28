@@ -2,11 +2,13 @@ use bevy::prelude::Resource;
 use hexx::Hex;
 use rand::SeedableRng;
 use rand::rngs::ChaCha8Rng;
+use serde::{Deserialize, Serialize};
+use std::fmt::{Display, Formatter};
 
 /// The seed used for all random generation.
 ///
 /// The same seed always leads to the same numbers, no matter which machine or which version of our dependencies we are using.
-#[derive(Resource)]
+#[derive(Resource, Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
 pub struct UniverseSeed {
     seed: u64,
 }
@@ -18,6 +20,14 @@ pub struct UniverseSeed {
 pub enum RandomNumbersFor {
     AsteroidPositions = 0,
     AsteroidProperties = 1,
+    /// Which sectors are connected with each other.
+    Gates = 2,
+    /// Where these gates are.
+    GatePositions = 3,
+    /// What kind of sector it is, and everything inside except for the asteroids themselves.
+    SectorFeatures = 4,
+    /// The surroundings of the first sector.
+    Start = 5,
 }
 
 impl UniverseSeed {
@@ -35,6 +45,12 @@ impl UniverseSeed {
         let mut rng = ChaCha8Rng::from_seed(seed);
         rng.set_stream(purpose as u64);
         rng
+    }
+}
+
+impl Display for UniverseSeed {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.seed)
     }
 }
 

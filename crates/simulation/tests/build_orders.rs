@@ -25,7 +25,7 @@ use game_data::{
     REFINED_METALS_RECIPE_ID, SILICA_ITEM_ID, SILICA_PRODUCTION_MODULE_ID, STORAGE_MODULE_ID,
 };
 use helpers::*;
-use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
+use persistence::data::{CelestialKindSaveData, InventorySaveData, ShipBehaviorSaveData};
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::sector_builder::IndividualSectorBuilder;
 
@@ -516,4 +516,51 @@ fn essential_modules_only_require_raw_materials() {
     let mut expected = vec![IRON_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID];
     expected.sort();
     assert_eq!(expected, items);
+}
+
+/// A nearly empty ship is never as profitable as a full one, but nothing gets finished without the last materials.
+#[test]
+fn the_last_materials_are_worth_the_way() {
+    let mut universe = create_test_app();
+    let faction = PersistentFactionId::next();
+    universe.sectors.add(LEFT_SECTOR).with_owner(faction);
+    universe
+        .stations
+        .add(left(0.0, 150.0), "Station", faction)
+        .with_basic_modules()
+        .with_construction_site(vec![SHIPYARD], 0.0);
+    universe
+        .stations
+        .add(left(-150.0, 0.0), "Seller", faction)
+        .with_basic_modules()
+        .with_sells(vec![REFINED_METALS_ITEM_ID])
+        .inventory = Some(InventorySaveData {
+        items: vec![(REFINED_METALS_ITEM_ID, 1000)],
+    });
+    // There's always something to do for the only trader
+    universe
+        .stations
+        .add(left(0.0, -150.0), "Buyer", faction)
+        .with_storage(10, STORAGE_MODULE_ID)
+        .with_docking(1, DOCKING_MODULE_ID)
+        .with_buys(vec![REFINED_METALS_ITEM_ID])
+        .inventory = Some(InventorySaveData::default());
+    universe.ships.add(
+        MOCK_TRANSPORT_SHIP_CONFIG_ID,
+        left(0.0, 0.0),
+        0.0,
+        "Trader",
+        ShipBehaviorSaveData::AutoTrade,
+        faction,
+    );
+
+    let mut app = universe.build();
+    let station = find_by_name(&mut app, "Station");
+    let site = site(&app, station).unwrap();
+    let required = get::<BuyOrders>(&app, site).orders()[&REFINED_METALS_ITEM_ID].buy_up_to;
+    // The first delivery is already on its way
+    let missing = requested(&app, station, REFINED_METALS_ITEM_ID);
+    give(&mut app, site, REFINED_METALS_ITEM_ID, missing - 1);
+    run_ticks(&mut app, 600);
+    assert_eq!(required, stored(&app, site, REFINED_METALS_ITEM_ID));
 }

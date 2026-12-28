@@ -11,6 +11,9 @@ Updates Asteroids: Movement and (re-/de-)spawning them.
 ### gates
 Opens [gates](../../docs/design/map.md#gates) as soon as somebody wants that, and removes everything that isn't needed anymore. Ships which are still on their way or waiting in line notice that on their own.
 
+### map_growth
+Creates the sector behind a gate as soon as it opens, together with all gates in there. `map_generation` decides what it looks like.
+
 ### generators
 Uses up energy cells, and decides who owns which [sector](../../docs/design/sector_claiming.md#generators). As soon as a generator runs dry, its sector becomes neutral. The first delivery after that claims the sector, together with all of its stations.
 

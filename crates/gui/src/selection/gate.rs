@@ -5,6 +5,7 @@ use bevy_egui::egui::{Button, Id, Ui};
 use common::components::{ClosedGate, Gate};
 use common::types::persistent_entity_id::ComponentWithPersistentId;
 use economy::Inventory;
+use map_generation::SectorKind;
 use player_commands::{PlayerCommand, PlayerCommandWriter, SentCommand};
 
 /// Tells whether ships are able to use it. Otherwise, it's up to the player to change that.
@@ -20,6 +21,9 @@ pub fn draw_gate(
         return;
     };
     ui.colored_label(WARNING_COLOR, "Closed, so nobody gets through");
+    if let Some(gate) = item.unexplored_gate {
+        ui.label(describe_unexplored(context.map.kind_of(gate.leads_to)));
+    }
 
     ui.heading("Required Goods");
     draw_required_goods(ui, context, closed_gate, inventory);
@@ -53,6 +57,19 @@ pub fn draw_gate(
     if button.clicked() {
         let command = player_commands.send(PlayerCommand::OpenGate { gate });
         ui.data_mut(|x| x.insert_temp(id, command));
+    }
+}
+
+/// Players shouldn't have to open a gate just to find out that it isn't worth it, but it still needs to be a surprise.
+fn describe_unexplored(kind: SectorKind) -> &'static str {
+    match kind {
+        SectorKind::Empty => "Nobody has ever been on the other side. It's dark and quiet.",
+        SectorKind::AsteroidField => {
+            "Nobody has ever been on the other side. There seem to be lots of rocks."
+        }
+        SectorKind::StarSystem => {
+            "Nobody has ever been on the other side. There seems to be something bright."
+        }
     }
 }
 

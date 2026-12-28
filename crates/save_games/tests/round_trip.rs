@@ -4,7 +4,7 @@ use bevy::app::AppExit;
 use bevy::prelude::{
     App, Component, Entity, Mut, Name, OnEnter, Resource, State, Vec2, With, World,
 };
-use common::commands::TaskInsertionMode;
+use common::commands::{OpenGateCommand, TaskInsertionMode};
 use common::components::celestials::Celestial;
 use common::components::production_facility::ProductionFacility;
 use common::components::{
@@ -22,9 +22,12 @@ use common::session_data::{
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
 use common::states::ApplicationState;
 use common::types::celestial_mass::{CelestialMass, SolarMass};
+use common::types::entity_id_map::GateIdMap;
 use common::types::entity_wrappers::{GateEntity, TypedEntity};
 use common::types::local_hex_position::LocalHexPosition;
-use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
+use common::types::persistent_entity_id::{
+    PersistentAsteroidId, PersistentFactionId, PersistentGateId,
+};
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::{DefaultShipRole, ShipRole};
 use common::types::ship_tasks::{DockAtEntity, ExchangeWares, Follow, MoveToEntity, MoveToSector};
@@ -49,6 +52,7 @@ use std::time::{Duration, Instant};
 use test_utils::helpers::*;
 use test_utils::test_app::TestApp;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
+use universe_builder::gate_builder::closed_gate;
 use universe_builder::sector_builder::SectorAsteroidBuilder;
 
 const CHANGED_TEMPLATE: ShipTemplateId = ShipTemplateId::from_name("changed");
@@ -198,9 +202,19 @@ fn create_busy_universe() -> App {
     let goods = [(IRON_ORE_ITEM_ID, 5000), (REFINED_METALS_ITEM_ID, 100)];
     let closed_gates = &mut universe.gate_pairs;
     let closed_gates = closed_gates.add_closed(left(-250.0, 50.0), right(250.0, 50.0), goods);
-    let left_side = &mut closed_gates.closed.as_mut().unwrap().from;
+    let left_side = closed_gates.from.closed.as_mut().unwrap();
     left_side.suppliers.push(faction);
     left_side.delivered_goods.items.push((IRON_ORE_ITEM_ID, 7));
+    // This one is orbiting around the star, and there's nothing on the other side yet
+    let goods = [(HYDROGEN_ITEM_ID, 100)];
+    let mut gate = closed_gate(PersistentGateId::next(), right(0.0, 300.0), goods);
+    let closed = gate.closed.as_mut().unwrap();
+    closed.delivered_goods.items.push((HYDROGEN_ITEM_ID, 3));
+    closed.suppliers.push(faction);
+    universe.unexplored_gates.push(UnexploredGateSaveData {
+        gate,
+        leads_to: Hex::new(1, 1),
+    });
 
     universe
         .stations
@@ -359,6 +373,14 @@ fn task_name(task: &TaskSaveData) -> String {
     text.split([' ', '{']).next().unwrap().to_string()
 }
 
+/// Both those with a sector on the other side, and those without one.
+fn closed_gates(data: &UniverseSaveData) -> impl Iterator<Item = &ClosedGateSaveData> {
+    let gates = data.gate_pairs.iter().flat_map(|x| [&x.from, &x.to]);
+    gates
+        .chain(data.unexplored_gates.iter().map(|x| &x.gate))
+        .filter_map(|x| x.closed.as_ref())
+}
+
 /// Remembers which special cases have been part of a snapshot, otherwise this test wouldn't be worth much.
 fn collect_encountered_cases(data: &UniverseSaveData, cases: &mut HashSet<String>) {
     let mut add = |condition: bool, name: &str| {
@@ -400,15 +422,12 @@ fn collect_encountered_cases(data: &UniverseSaveData, cases: &mut HashSet<String
             add(!module.active.is_empty(), "ship under construction");
         }
     }
-    let gate_pairs = data.gate_pairs.iter();
-    for closed in gate_pairs.filter_map(|x| x.closed.as_ref()) {
-        for gate in [&closed.from, &closed.to] {
-            let docking_bay = &gate.docking_bay;
-            add(!gate.delivered_goods.items.is_empty(), "goods for a gate");
-            add(!gate.suppliers.is_empty(), "supplied gate");
-            add(!docking_bay.dock_queue.is_empty(), "dock queue at a gate");
-            add(!docking_bay.outbound.is_empty(), "ship leaving a gate");
-        }
+    for gate in closed_gates(data) {
+        let docking_bay = &gate.docking_bay;
+        add(!gate.delivered_goods.items.is_empty(), "goods for a gate");
+        add(!gate.suppliers.is_empty(), "supplied gate");
+        add(!docking_bay.dock_queue.is_empty(), "dock queue at a gate");
+        add(!docking_bay.outbound.is_empty(), "ship leaving a gate");
     }
     for sector in &data.sectors {
         add(sector.owner.is_none(), "neutral sector");
@@ -758,6 +777,75 @@ fn copies_of_a_universe_stay_the_same(#[case] create_universe: fn() -> App) {
     }
 }
 
+/// A random map without any stations. Some miners are already on their way to the closest asteroids.
+fn create_growing_universe() -> App {
+    let faction = PersistentFactionId::next();
+    let mut universe = create_test_app().with_random_map(42, faction);
+    for i in 0..5 {
+        universe.ships.add(
+            MOCK_MINING_SHIP_CONFIG_ID,
+            left(i as f32 * 10.0, 100.0),
+            0.0,
+            format!("Miner {i}"),
+            ShipBehaviorSaveData::AutoMine {
+                mined_ore: IRON_ORE_ITEM_ID,
+                state: AutoMineStateSaveData::Mining,
+            },
+            faction,
+        );
+    }
+    let mut app = universe.build();
+    app.insert_resource(LocalPlayerFaction {
+        faction_id: faction,
+    });
+    app
+}
+
+fn open_unexplored_gate(app: &mut App) {
+    let snapshot = create_snapshot(app.world_mut());
+    let id = snapshot.unexplored_gates[0].gate.id;
+    let gate = *app.world().resource::<GateIdMap>().get_entity(&id).unwrap();
+    let faction = snapshot.session.local_player_faction.unwrap();
+    app.world_mut()
+        .write_message(OpenGateCommand { gate, faction });
+}
+
+/// New sectors don't have any save data yet, so everyone has to come up with the same ones on their own.
+#[test]
+fn copies_of_a_universe_grow_in_the_same_way() {
+    let mut original = create_growing_universe();
+    run_ticks(&mut original, 100);
+    let mut copy = create_busy_universe();
+
+    for i in 0..5 {
+        shuffle_unused_entities(copy.world_mut());
+        let snapshot = create_snapshot(original.world_mut());
+        let sectors = snapshot.sectors.len();
+        let restored = load(&mut copy, snapshot.clone());
+        assert_equal(snapshot, restored, &format!("{i} new sectors"));
+        shuffle_query_order(copy.world_mut());
+        // The first tick happens right after loading
+        run_ticks(&mut original, 1);
+
+        for app in [&mut original, &mut copy] {
+            open_unexplored_gate(app);
+            run_ticks(app, 1);
+        }
+        for ticks in [1, 100] {
+            let [first, second] =
+                [&mut original, &mut copy].map(|x| create_snapshot(x.world_mut()));
+            assert_eq!(sectors + 1, first.sectors.len());
+            assert_equal(
+                first,
+                second,
+                &format!("{ticks} ticks after opening gate {i}"),
+            );
+            run_ticks(&mut original, ticks);
+            run_ticks(&mut copy, ticks);
+        }
+    }
+}
+
 #[test]
 fn contested_sectors_are_claimed_by_a_single_faction() {
     let mut app = create_contested_universe();
@@ -884,7 +972,6 @@ fn ships_do_not_miss_their_signals() {
 
 /// The amount of ships which are waiting for a signal, even though it's already their turn.
 fn ships_with_pending_signals(data: &UniverseSaveData) -> usize {
-    let gates = data.gate_pairs.iter().filter_map(|x| x.closed.as_ref());
     let docking_bays = data
         .stations
         .iter()
@@ -893,7 +980,7 @@ fn ships_with_pending_signals(data: &UniverseSaveData) -> usize {
             [Some(&x.docking_bay), site]
         })
         .flatten()
-        .chain(gates.flat_map(|x| [&x.from.docking_bay, &x.to.docking_bay]))
+        .chain(closed_gates(data).map(|x| &x.docking_bay))
         .flat_map(|x| x.dock_queue.iter().chain(&x.undock_queue));
     let gas_giants = data
         .sectors

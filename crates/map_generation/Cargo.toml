@@ -1,0 +1,18 @@
+[package]
+name = "map_generation"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bevy = { workspace = true }
+hexx = { workspace = true }
+rand = { workspace = true }
+
+# internal dependencies
+common = { workspace = true }
+game_data = { workspace = true }
+persistence = { workspace = true }
+universe_builder = { workspace = true }
+
+[dev-dependencies]
+rstest = { workspace = true }

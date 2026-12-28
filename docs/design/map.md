@@ -1,9 +1,30 @@
-✅ **Implemented**, but only as a small test universe so far. Bigger ones are going to be [generated randomly](https://github.com/Jacudibu/rusty_space/issues/16).
+✅ **Implemented**
 
 The game world is spread out across a hexagonal grid. Every single one of those cells represents a sector.
-Boundaries between sectors cannot be directly crossed, units need to pass through gates within the sectors in order to initiate a sector transition through hyperspace. There are fewer gates than sector edges - which means that some sectors might only be reached through certain paths, forming natural hubs and choke points. There might be bigger, visual gaps on the map in order to separate sectors which aren't easily reached from one another through a direct gate path. 
+Boundaries between sectors cannot be directly crossed, units need to pass through gates within the sectors in order to initiate a sector transition through hyperspace. There are fewer gates than sector edges - which means that some sectors might only be reached through certain paths, forming natural hubs and choke points.
 
 Some sectors might be completely empty (except for a single gate leading elsewhere, and their [generator](sector_claiming.md#generators)), others might host busy asteroid fields or solar systems. Either are useful for players: providing either a comparatively safe, empty building space or valuable resources to fuel such a spot.  
+
+### Random Maps
+✅ **Implemented**
+
+Every new game starts on a different map. It has no end, but only the sectors that somebody is able to reach really exist. All others get created once somebody opens a [gate](#gates) that leads to them, so nobody needs to simulate them before that.
+
+- **Seed:** The entire map depends on a single number, no matter which gates get opened first. `cargo run -- --seed 42` always leads to the same map, and the number of a random one is written into the log. Save files contain it as well.
+- **Gates:** Every sector has a gate that leads closer to the start, so there's a way to everywhere. A few others are shortcuts. Some sectors are dead ends because of that, and others are hubs with lots of gates. There's always at least one more gate to open.
+- **Asteroid fields** are the most common sectors. Most of them only have a single kind of [asteroids](raw_resources/asteroids.md), some have a few of another one.
+- **Solar systems** are almost as common. There are one to three [planets](raw_resources/terrestrial_planets.md) or [gas giants](raw_resources/gas_giants.md) around the star, on the [orbits](#orbits) below. All gates are on the outermost one.
+- **Empty sectors** are rare, and offer lots of space for stations.
+
+New asteroids and gases show up as soon as they are part of the [data files](../../assets/data/README.md). That only changes sectors which don't exist yet.
+
+The first sector is empty, and there's always a star with a gas giant right next to it. Fields with iron and crystals are close by. The gates in between are open, all the others are closed. All of that is the [tiny pocket of space](../README.md#start) players start with.
+
+The numbers are first guesses, they are defined in `crates/map_generation`. `cargo run -- --test-universe` still starts in the small test universe, which is always the same.
+
+💡 **Ideas**
+- Sectors further away from the start have more resources, or rarer ones.
+- Bigger visual gaps on the map, in between areas that aren't connected to each other.
 
 ### Orbits
 ✅ **Implemented**
@@ -38,9 +59,9 @@ Gates can be closed. Ships don't get through those, and they don't even look for
 
 Every pair of gates knows on its own whether it's open and what it needs. A [huge universe](../README.md#start) that's already developed just starts with lots of open gates, so small fish don't have to care about any of that until they get to its edge.
 
-Right now, every closed gate needs the same goods: refined metals and wafers. That's just a first guess, defined in `crates/common/src/constants.rs`. In the test universe, there's a single closed gate to the left of the first sector.
+Right now, every closed gate needs the same goods: refined metals and wafers. That's just a first guess, defined in `crates/common/src/constants.rs`. With the ships and stations of a new game, it takes about ten minutes to deliver all of them to the first gate. In the test universe, there's a single closed gate to the left of the first sector.
 
-🛠️ **Planned:** The sectors behind a gate are only [generated](https://github.com/Jacudibu/rusty_space/issues/16) and simulated once it's open, so the map can keep on growing.
+Most closed gates lead to sectors that nobody has ever seen, and which [don't exist](#random-maps) before the gate opens. There's no counterpart on the other side until then, just a line on the map that fades out in the right direction. The details of the gate give a rough hint about what's over there: something bright, lots of rocks, or just darkness.
 
 💡 **Ideas**
 - Gates further away from the start need more goods, or more advanced ones.

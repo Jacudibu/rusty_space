@@ -14,7 +14,6 @@ use common::session_data::{
 use common::simulation_time::SimulationTime;
 use common::states::ApplicationState;
 use common::types::entity_id_map::{FactionIdMap, PlayerIdMap};
-use common::types::persistent_entity_id::NextPersistentIds;
 use game_data::{ShipHullManifest, ShipWeaponManifest};
 use persistence::data::{
     SaveDataCollection, SessionSaveData, ShipTemplateSaveData, UniverseSaveData,
@@ -34,6 +33,7 @@ pub fn load_universe(world: &mut World, data: UniverseSaveData) {
     world.insert_resource(data.session);
     insert_collection(world, data.sectors);
     insert_collection(world, data.gate_pairs);
+    insert_collection(world, data.unexplored_gates);
     insert_collection(world, data.stations);
     insert_collection(world, data.ships);
 
@@ -72,7 +72,7 @@ pub(crate) fn unload_universe(
     time.unpause();
 }
 
-/// There's no session data when starting a new universe, in which case almost all of this has already been set up.
+/// There's no session data when starting a new universe, in which case all of this has already been set up.
 pub(crate) fn restore_session(
     mut commands: Commands,
     session: Option<Res<SessionSaveData>>,
@@ -80,11 +80,11 @@ pub(crate) fn restore_session(
     ship_weapons: Res<ShipWeaponManifest>,
 ) {
     let Some(session) = session else {
-        commands.insert_resource(NextPersistentIds::after_building_universe());
         return;
     };
 
     commands.insert_resource(session.next_ids.clone());
+    commands.insert_resource(session.seed);
     commands.insert_resource(SimulationTime::restore(
         session.simulation_time,
         session.tick,

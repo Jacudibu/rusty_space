@@ -17,7 +17,7 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
     Asteroid, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, Owner, PlanetSurface,
-    Sector, SelectableEntity, Ship, Station, StationExtensions,
+    Sector, SelectableEntity, Ship, Station, StationExtensions, UnexploredGate,
 };
 use common::constants::BevyResult;
 use common::energy_demand::EnergyDemand;
@@ -33,6 +33,7 @@ use common::types::ship_role::CurrentShipRole;
 use common::types::spectral_class::SpectralClass;
 use economy::{BuyOrders, Inventory, SellOrders};
 use game_data::{ConstructableModules, GameData};
+use map_generation::MapGenerator;
 use player_commands::{ModuleRequirements, PendingCommands, PlayerCommand, PlayerCommandWriter};
 use player_input::EntityIsSelected;
 use ship_ai::AvailableRoles;
@@ -64,6 +65,7 @@ pub struct SelectableComponents {
     pub generator: Option<&'static Generator>,
     pub gate: Option<&'static Gate>,
     pub closed_gate: Option<&'static ClosedGate>,
+    pub unexplored_gate: Option<&'static UnexploredGate>,
 }
 
 /// Everything that's required to describe an entity, no matter what it is.
@@ -91,6 +93,7 @@ pub struct DetailsContext<'w, 's> {
     pub module_requirements: ModuleRequirements<'w, 's>,
     pub ownership: SectorOwnership<'w, 's>,
     pub sectors: Query<'w, 's, &'static Sector>,
+    pub map: MapGenerator<'w>,
     names: Query<'w, 's, &'static Name>,
 }
 

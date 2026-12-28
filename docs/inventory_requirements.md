@@ -28,4 +28,4 @@ Dynamic Buy + Sell based on inventory capacities, Prices depend on inventory.
 
 Allowed Items dictated by materials
 Storage space basically infinite (up to however many goods are required)
-Static Buy + Sell: Only buy goods we need in exact quantities, sell everything we don't. Prices default to Max/Min.
+Static Buy + Sell: Only buy goods we need in exact quantities, sell everything we don't. Prices default to Max/Min, and the last goods are worth even more. Otherwise, traders would always find something better to do than to deliver them.

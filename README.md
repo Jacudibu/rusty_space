@@ -8,7 +8,8 @@ Right now things are still very Work-in-Progressy. I'll be more open to contribu
 [Here's a sorta prioritized todo/task list.](https://github.com/users/Jacudibu/projects/4/views/1)
 
 ## Running
-`cargo run` starts a small test universe. Its size can be configured, `cargo run -- --help` lists all available settings.
+`cargo run` starts a new game on a random map. `cargo run -- --seed 42` always leads to the same one, and `cargo run -- --help` lists all available settings.
+`cargo run -- --test-universe` starts in a small test universe instead, where everything is already up and running. Its size can be configured.
 Use `cargo run --release -- --stress-test` to see how well your machine copes with 200.000 trade ships.
 
 Escape opens the game menu. Press F5 to save, and F9 to load. There's only a single save file for now, which is located at `saves/quicksave.ron`.
@@ -35,7 +36,9 @@ flowchart BT
     ship_ai --> navigation
     universe_builder --> entity_spawners
     save_games --> entity_spawners
+    map_generation --> universe_builder
     simulation --> entity_spawners
+    simulation --> map_generation
     player_commands --> entity_spawners
     player_commands --> ship_ai
     player_input --> player_commands
@@ -44,8 +47,10 @@ flowchart BT
     multiplayer --> save_games
     gui --> graphics
     gui --> save_games
+    gui --> map_generation
 
     main --> universe_builder
+    main --> map_generation
     main --> simulation
     main --> ship_ai
     main --> gui
@@ -54,7 +59,7 @@ flowchart BT
 
 There is also `test_utils` which uses `universe_builder` to help build a `TestApp` which may be used by any crates' test dependencies.
 
-`main` only constructs the bevy App through plugins, and fills it with a test universe.
+`main` only constructs the bevy App through plugins, and decides what a new game starts with.
 `gui` is still a big, unfinished, work in progress nightmare right now. :)
 
 Have a look at the readme files in the individual crate subfolders for more details.

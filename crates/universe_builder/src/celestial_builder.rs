@@ -10,8 +10,15 @@ pub struct SectorCelestialBuilder {
 
 impl SectorCelestialBuilder {
     pub fn new(kind: CelestialKindSaveData, local_position: Vec2) -> Self {
-        let id = PersistentCelestialId::next();
+        Self::with_id(PersistentCelestialId::next(), kind, local_position)
+    }
 
+    /// Only required if the simulation is already running, because that one has [its own ids](common::types::persistent_entity_id::NextPersistentIds).
+    pub fn with_id(
+        id: PersistentCelestialId,
+        kind: CelestialKindSaveData,
+        local_position: Vec2,
+    ) -> Self {
         Self {
             data: IndividualSectorCelestialSaveData {
                 id,

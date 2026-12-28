@@ -2,7 +2,7 @@ use bevy::app::{App, Plugin};
 use bevy::ecs::entity::EntityHashSet;
 use bevy::gizmos::GizmoAsset;
 use bevy::prelude::{
-    Assets, Changed, ChildOf, Color, Commands, Component, Entity, Gizmo, Handle,
+    Added, Assets, Changed, ChildOf, Color, Commands, Component, Entity, Gizmo, Handle,
     IntoScheduleConfigs, Name, OnEnter, Query, RemovedComponents, Res, ResMut, Resource, Transform,
     Update, With, in_state,
 };
@@ -17,13 +17,12 @@ use std::collections::HashMap;
 pub struct SectorGizmoPlugin;
 impl Plugin for SectorGizmoPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(
-            OnEnter(ApplicationState::InGame),
-            (initialize_cache, spawn_retained_sector_outlines).chain(),
-        );
+        app.add_systems(OnEnter(ApplicationState::InGame), initialize_cache);
         app.add_systems(
             Update,
-            update_sector_outlines.run_if(in_state(ApplicationState::InGame)),
+            (spawn_retained_sector_outlines, update_sector_outlines)
+                .chain()
+                .run_if(in_state(ApplicationState::InGame)),
         );
     }
 }
@@ -88,8 +87,9 @@ fn generate_sector_outline_gizmo_asset(layout: &MapLayout, color: Color) -> Gizm
     gizmo
 }
 
+/// There might be new sectors at any time.
 fn spawn_retained_sector_outlines(
-    sectors: Query<(Entity, &Sector, Option<&Owner>)>,
+    sectors: Query<(Entity, &Sector, Option<&Owner>), Added<Sector>>,
     mut commands: Commands,
     gizmos: Res<SectorFactionColorSectorAssetGizmoCache>,
 ) -> BevyResult {

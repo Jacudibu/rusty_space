@@ -190,14 +190,14 @@ pub fn create_buy_orders_for_remaining_materials(
         orders: remaining_materials
             .into_iter()
             .map(|(id, amount)| {
-                let price = item_manifest[id].price.max;
+                let price_setting = PriceSetting::UntilComplete(item_manifest[id].price.max);
                 (
                     id,
                     BuyOrderData {
                         amount,
-                        price,
+                        price: price_setting.calculate_price(0, amount),
                         buy_up_to: amount,
-                        price_setting: PriceSetting::Fixed(price),
+                        price_setting,
                     },
                 )
             })

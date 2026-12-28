@@ -691,7 +691,7 @@ mod test {
                 LocalHexPosition::new(NEUTRAL_SECTOR, Vec2::new(-300.0, 0.0)),
                 [(IRON_ORE_ITEM_ID, 10)],
             );
-            let closed_gates = [closed_gates.from_id, closed_gates.to_id];
+            let closed_gates = [closed_gates.from.id, closed_gates.to.id];
 
             universe
                 .stations

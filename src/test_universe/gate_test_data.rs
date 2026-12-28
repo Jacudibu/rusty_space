@@ -1,10 +1,11 @@
 use crate::test_universe::coordinates::{
-    BOTTOM_LEFT, CENTER, LEFT, ORBITS, RIGHT, TOP_RIGHT, TOP_RIGHT_TOP_RIGHT,
+    BOTTOM_LEFT, CENTER, LEFT, RIGHT, TOP_RIGHT, TOP_RIGHT_TOP_RIGHT,
 };
 use bevy::prelude::Vec2;
 use common::constants::GOODS_TO_OPEN_A_GATE;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::polar_coordinates::PolarCoordinates;
+use map_generation::ORBITS;
 use persistence::data::{GatePairSaveData, SaveDataCollection};
 use universe_builder::gate_builder::GatePairBuilder;
 

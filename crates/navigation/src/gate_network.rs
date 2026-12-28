@@ -1,6 +1,6 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Has, Query, Vec2};
-use common::components::{ClosedGate, Gate, Sector, SectorContents};
+use common::components::{ClosedGate, Gate, GateExit, Sector, SectorContents};
 use common::types::entity_wrappers::{GateEntity, SectorEntity};
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentGateId};
 use common::types::sector_position::SectorPosition;
@@ -26,7 +26,17 @@ pub(crate) struct Connection {
 #[derive(SystemParam)]
 pub struct GateNetwork<'w, 's> {
     sectors: Query<'w, 's, (&'static Sector, Option<&'static SectorContents<Gate>>)>,
-    gates: Query<'w, 's, (&'static Gate, &'static SectorPosition, Has<ClosedGate>)>,
+    #[allow(clippy::type_complexity)]
+    gates: Query<
+        'w,
+        's,
+        (
+            &'static Gate,
+            &'static GateExit,
+            &'static SectorPosition,
+            Has<ClosedGate>,
+        ),
+    >,
 }
 
 impl GateNetwork<'_, '_> {
@@ -36,7 +46,7 @@ impl GateNetwork<'_, '_> {
 
     /// The local position of the gate within its sector.
     pub(crate) fn position(&self, gate: GateEntity) -> Option<Vec2> {
-        let (_, position, _) = self.gates.get(gate.into()).ok()?;
+        let (_, _, position, _) = self.gates.get(gate.into()).ok()?;
         Some(position.local_position)
     }
 
@@ -51,16 +61,16 @@ impl GateNetwork<'_, '_> {
             .into_iter()
             .flat_map(|x| x.iter())
             .filter_map(|entity| {
-                let (gate, _, is_closed) = self.gates.get(entity.into()).ok()?;
+                let (gate, exit, _, is_closed) = self.gates.get(entity.into()).ok()?;
                 if is_closed {
                     return None;
                 }
-                let (_, exit_position, _) = self.gates.get(gate.exit().into()).ok()?;
+                let (_, _, exit_position, _) = self.gates.get(exit.gate().into()).ok()?;
                 Some(Connection {
                     id: gate.id(),
                     gate_pair: GatePair {
                         from: entity,
-                        to: gate.exit(),
+                        to: exit.gate(),
                     },
                     exit_sector: exit_position.sector,
                 })

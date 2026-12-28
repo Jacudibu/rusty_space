@@ -11,6 +11,7 @@ hexx = { workspace = true }
 common = { workspace = true }
 economy = { workspace = true }
 game_data = { workspace = true }
+map_generation = { workspace = true }
 persistence = { workspace = true }
 save_games = { workspace = true }
 universe_builder = { workspace = true }

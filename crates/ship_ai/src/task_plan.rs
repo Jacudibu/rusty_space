@@ -4,7 +4,7 @@ use bevy::math::Vec2;
 use bevy::prelude::{BevyError, Entity, Query, Without};
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::QueuedTask;
-use common::components::{DespawningAsteroid, Gate, IsDocked};
+use common::components::{DespawningAsteroid, GateExit, IsDocked};
 use common::constants;
 use common::constants::BevyResult;
 use common::types::entity_wrappers::{SectorEntity, ShipEntity, TypedEntity};
@@ -36,7 +36,7 @@ impl ShipState {
 #[derive(SystemParam)]
 pub(crate) struct TaskPlanner<'w, 's> {
     is_docked: Query<'w, 's, &'static IsDocked>,
-    gates: Query<'w, 's, &'static Gate>,
+    gate_exits: Query<'w, 's, &'static GateExit>,
     gate_network: GateNetwork<'w, 's>,
     /// Asteroids which are fading out are still there, but nobody should fly to them anymore.
     positions: Query<'w, 's, &'static SectorPosition, Without<DespawningAsteroid>>,
@@ -107,8 +107,8 @@ impl TaskPlanner<'_, '_> {
     }
 
     fn gate_exit_position(&self, data: &UseGate) -> Option<SectorPosition> {
-        let enter_gate = self.gates.get(data.enter_gate.into()).ok()?;
-        self.position(enter_gate.exit())
+        let exit = self.gate_exits.get(data.enter_gate.into()).ok()?;
+        self.position(exit.gate())
     }
 }
 

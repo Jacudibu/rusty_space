@@ -2,6 +2,7 @@
 
 use bevy::asset::{AssetApp, AssetPlugin};
 use bevy::diagnostic::FrameCountPlugin;
+use bevy::ecs::system::SystemState;
 use bevy::gizmos::GizmoAsset;
 use bevy::image::Image;
 use bevy::input::keyboard::{Key, KeyboardInput};
@@ -20,7 +21,7 @@ use common::components::shipyard::Shipyard;
 use common::components::task_queue::TaskQueue;
 use common::components::{
     AsteroidMiner, ClosedGate, ConstructionSite, Faction, Gate, Generator, LocalPlayerFaction,
-    Owner, Sector, SectorWithAsteroids, Ship, Station,
+    Owner, Sector, SectorWithAsteroids, Ship, Station, UnexploredGate,
 };
 use common::constants;
 use common::session_data::ShipTemplateId;
@@ -31,7 +32,7 @@ use common::states::{MouseCursorOverUiState, SimulationState};
 use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
 use common::types::entity_id_map::FactionIdMap;
 use common::types::persistent_entity_id::{
-    ComponentWithPersistentId, NextPersistentIds, PersistentFactionId,
+    ComponentWithPersistentId, NextPersistentIds, PersistentFactionId, PersistentGateId,
 };
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::ShipRole;
@@ -44,9 +45,13 @@ use game_data::{
 };
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::{GuiPlugin, PlayerNamePath};
+use hexx::Hex;
+use map_generation::{MapGenerator, SectorKind};
 use multiplayer::{MultiplayerCommand, MultiplayerStatus};
 use navigation::DistancesPlugin;
-use persistence::data::{CelestialKindSaveData, InventorySaveData, ShipBehaviorSaveData};
+use persistence::data::{
+    CelestialKindSaveData, InventorySaveData, ShipBehaviorSaveData, UnexploredGateSaveData,
+};
 use player_commands::{
     CommandOutbox, CommandQueuePlugin, IssuedPlayerCommand, PendingCommands, PlayerCommand,
 };
@@ -64,6 +69,7 @@ use std::time::Duration;
 use test_utils::helpers::*;
 use test_utils::test_app::{TestApp, use_mock_ship_templates};
 use universe_builder::celestial_builder::SectorCelestialBuilder;
+use universe_builder::gate_builder::closed_gate;
 use universe_builder::station_builder::IndividualStationBuilder;
 
 mod context_menu;
@@ -1278,6 +1284,43 @@ fn players_decide_whether_their_traders_supply_a_gate() {
     assert!(is_visible(&app, "0/20 Silica"));
     assert!(is_visible(&app, "Only the owner of this sector"));
     assert!(!is_visible(&app, SUPPLY_BOX) && !is_visible(&app, "Open Gate"));
+}
+
+/// Players get an idea of what's worth opening, without knowing everything in advance.
+#[test]
+fn unexplored_gates_give_a_hint() {
+    let mut app = create_app_with(
+        |_| {},
+        |universe, _| {
+            let goods = [(SILICA_ITEM_ID, 20)];
+            universe.unexplored_gates.push(UnexploredGateSaveData {
+                gate: closed_gate(PersistentGateId::next(), left(300.0, 0.0), goods),
+                leads_to: RIGHT_SECTOR,
+            });
+        },
+    );
+    let gate = select(&mut app, LEFT_GATE);
+
+    let hints = [
+        (SectorKind::Empty, "dark and quiet"),
+        (SectorKind::AsteroidField, "lots of rocks"),
+        (SectorKind::StarSystem, "something bright"),
+    ];
+    for (kind, expected) in hints {
+        let mut map = SystemState::<MapGenerator>::new(app.world_mut());
+        let map = map.get(app.world()).unwrap();
+        let mut sectors = Hex::ZERO.range(5);
+        let leads_to = sectors.find(|x| map.kind_of(*x) == kind).unwrap();
+        let mut entity = app.world_mut().entity_mut(gate);
+        entity.insert(UnexploredGate { leads_to });
+        run_ticks(&mut app, 2);
+
+        assert!(is_visible(&app, "Closed"));
+        assert!(is_visible(&app, "0/20 Silica"));
+        for (_, hint) in hints {
+            assert_eq!(hint == expected, is_visible(&app, hint), "{kind:?}: {hint}");
+        }
+    }
 }
 
 #[test]

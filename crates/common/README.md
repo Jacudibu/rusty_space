@@ -33,10 +33,12 @@ Every sector has exactly one `Generator`, which is identified by the coordinate 
 - The rules are described in the [docs](../../docs/design/sector_claiming.md#generators), and the numbers are part of the `constants`.
 
 ## Which gates are closed
-Two gates always belong together. As long as they are closed, both of them have a `ClosedGate` component, which knows what's required and who supplies it. They also have an `Inventory`, `BuyOrders` and a `DockingBay`, so ships deliver goods to them just like they would to a construction site. All of that is gone once they are open.
+Two gates always belong together, and `GateExit` leads from one to the other. If the sector on the other side doesn't exist yet, there's only one of them, with an `UnexploredGate` instead of a `GateExit`.
+
+As long as they are closed, all of them have a `ClosedGate` component, which knows what's required and who supplies it. They also have an `Inventory`, `BuyOrders` and a `DockingBay`, so ships deliver goods to them just like they would to a construction site. All of that is gone once they are open.
 
 - `SectorOwnership::may_open` knows who is allowed to supply and open a gate.
-- To react to it, wait for the `GateWasOpenedEvent`. There's only one for both sides.
+- To react to it, wait for the `GateWasOpenedEvent`. There's only one for both sides. If it was an unexplored gate, the new sector gets created within the same tick.
 - The rules are described in the [docs](../../docs/design/map.md#gates), and the default goods are part of the `constants`.
 
 ## Finding things inside a sector

@@ -1,24 +1,24 @@
 use bevy::prelude::{Query, With, warn_once};
-use common::components::{Gate, GateConnection, MovingGateConnection, Sector};
+use common::components::{GateConnection, GateExit, MovingGateConnection, Sector};
 use common::types::sector_position::SectorPosition;
 
 /// Ships travel along these curves, so they need to be updated whenever the gates move.
 pub fn update_transit_curves(
     connections: Query<&GateConnection, With<MovingGateConnection>>,
-    mut gates: Query<(&mut Gate, &SectorPosition)>,
+    mut gates: Query<(&mut GateExit, &SectorPosition)>,
     sectors: Query<&Sector>,
 ) {
     for connection in connections.iter() {
-        let Ok([(mut from_gate, from), (mut to_gate, to)]) =
+        let Ok([(mut from_exit, from), (mut to_exit, to)]) =
             gates.get_many_mut([connection.from.into(), connection.to.into()])
         else {
             warn_once!("There's a gate connection without gates!");
             continue;
         };
 
-        for (gate, enter, exit) in [(&mut from_gate, from, to), (&mut to_gate, to, from)] {
+        for (gate_exit, enter, exit) in [(&mut from_exit, from, to), (&mut to_exit, to, from)] {
             if let Some(enter_position) = enter.relative_to(exit.sector, &sectors) {
-                gate.transit_curve =
+                gate_exit.transit_curve =
                     GateConnection::calculate_curve(enter_position, exit.local_position);
             }
         }
@@ -59,7 +59,7 @@ mod test {
             get::<Sector>(&app, right_sector).offset_from(get::<Sector>(&app, left_sector));
         run_ticks(&mut app, 100);
 
-        let mut gates = app.world_mut().query::<(&Gate, &SectorPosition)>();
+        let mut gates = app.world_mut().query::<(&GateExit, &SectorPosition)>();
         let (moving, stationary): (Vec<_>, Vec<_>) = gates
             .iter(app.world())
             .partition(|(_, position)| left_sector == position.sector);

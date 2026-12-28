@@ -245,7 +245,7 @@ mod test {
             let isolated = LocalHexPosition::new(ISOLATED_SECTOR, Vec2::ZERO);
             let gate_pairs = &mut universe.gate_pairs;
             let closed_gates = gate_pairs.add_closed(left(-300.0, 0.0), isolated, [(IRON, 10)]);
-            let closed_gates = [closed_gates.from_id, closed_gates.to_id];
+            let closed_gates = [closed_gates.from.id, closed_gates.to.id];
 
             for (name, x, owner) in [
                 ("Station", 0.0, owner),
