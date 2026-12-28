@@ -210,7 +210,8 @@ pub struct IndividualSectorCelestialSaveData {
 /// Who's using or waiting for something that can only be used by a limited amount of ships at once.
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct InteractionQueueSaveData {
-    pub currently_interacting: u32,
+    /// Whose turn it is right now, starting with whoever has been there for the longest time.
+    pub interacting: Vec<PersistentShipId>,
     pub waiting: Vec<PersistentShipId>,
 }
 

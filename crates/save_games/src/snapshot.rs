@@ -375,7 +375,7 @@ impl SectorParams<'_, '_> {
                     orbit: positions.orbit(entity),
                     interaction_queue: queue.map_or(Default::default(), |x| {
                         InteractionQueueSaveData {
-                            currently_interacting: x.currently_interacting(),
+                            interacting: collect_ship_ids(x.interacting_ships(), ids),
                             waiting: collect_ship_ids(x.waiting_queue(), ids),
                         }
                     }),

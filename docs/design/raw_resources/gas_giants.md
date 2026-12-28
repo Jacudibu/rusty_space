@@ -1,7 +1,7 @@
 # Gas Giants
 💡 **Idea**
 
-✅ **Implemented:** Ships with a gas collector can harvest hydrogen and methane. Some gas giants have both of them. Only eight of them can do that at the same planet simultaneously, everyone else has to wait. There aren't any layers yet.
+✅ **Implemented:** Ships with a gas collector can harvest hydrogen and methane. Some gas giants have both of them. Only eight of them can do that at the same planet simultaneously, everyone else has to wait. The window of the planet lists all of them, and who's next. There aren't any layers yet.
 
 🛠️ **Planned:** Helium, which is less common. What they are used for is part of the [goods](../items_and_progression.md#goods).
 

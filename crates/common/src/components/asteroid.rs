@@ -58,13 +58,43 @@ impl Asteroid {
         self.manifest_id
     }
 
+    /// Rich asteroids may be a lot larger than [LARGE], there's no limit.
     pub fn scale_depending_on_current_ore_volume(&self) -> f32 {
-        const MIN: f32 = 0.3;
-        const MAX: f32 = 1.5;
-        // Asteroids don't get any bigger than usual, no matter how rich they are
-        let full = self.ore_max.max(constants::ASTEROID_ORE_RANGE.end);
-        let t = self.ore_remaining as f32 / full as f32;
+        const EMPTY: f32 = 0.3;
+        /// The largest ones, unless somebody has changed how rich they are.
+        const LARGE: f32 = 1.5;
+        let t = self.ore_remaining as f32 / constants::ASTEROID_ORE_RANGE.end as f32;
 
-        MIN.lerp(MAX, t)
+        EMPTY.lerp(LARGE, t)
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use game_data::{IRON_ASTEROID_ID, IRON_ORE_ITEM_ID};
+    use rstest::rstest;
+
+    #[rstest]
+    #[case::empty(0, 500, 0.3)]
+    #[case::small(250, 250, 0.9)]
+    #[case::large(500, 500, 1.5)]
+    #[case::rich(2_000, 2_000, 5.1)]
+    #[case::rich_and_partially_mined(500, 2_000, 1.5)]
+    fn size_only_depends_on_the_remaining_ore(
+        #[case] ore: u32,
+        #[case] ore_max: u32,
+        #[case] expected: f32,
+    ) {
+        let asteroid = Asteroid::new(
+            PersistentAsteroidId::next(),
+            IRON_ASTEROID_ID,
+            IRON_ORE_ITEM_ID,
+            ore,
+            ore_max,
+            SimulationTimestamp::MAX,
+        );
+        let scale = asteroid.scale_depending_on_current_ore_volume();
+        assert!((expected - scale).abs() < 0.001, "{scale}");
     }
 }

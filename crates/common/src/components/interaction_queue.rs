@@ -8,7 +8,8 @@ use std::collections::VecDeque;
 #[derive(Component)]
 pub struct InteractionQueue {
     maximum_simultaneous_interactions: u32,
-    currently_interacting: u32,
+    /// Everyone whose turn it is right now, starting with whoever has been here for the longest time.
+    interacting_ships: Vec<ShipEntity>,
     waiting_queue: VecDeque<ShipEntity>,
 }
 
@@ -22,7 +23,7 @@ impl InteractionQueue {
     pub fn new(maximum_simultaneous_interactions: u32) -> Self {
         Self {
             maximum_simultaneous_interactions,
-            currently_interacting: 0,
+            interacting_ships: Default::default(),
             waiting_queue: Default::default(),
         }
     }
@@ -32,7 +33,12 @@ impl InteractionQueue {
     }
 
     pub fn currently_interacting(&self) -> u32 {
-        self.currently_interacting
+        self.interacting_ships.len() as u32
+    }
+
+    /// The ships whose turn it is right now, starting with whoever has been here for the longest time.
+    pub fn interacting_ships(&self) -> impl Iterator<Item = &ShipEntity> {
+        self.interacting_ships.iter()
     }
 
     /// The ships which are waiting for their turn, starting with the next one.
@@ -43,10 +49,10 @@ impl InteractionQueue {
     /// Only meant to be used when loading a saved universe.
     pub fn restore(
         &mut self,
-        currently_interacting: u32,
+        interacting_ships: impl IntoIterator<Item = ShipEntity>,
         waiting_queue: impl IntoIterator<Item = ShipEntity>,
     ) {
-        self.currently_interacting = currently_interacting;
+        self.interacting_ships = interacting_ships.into_iter().collect();
         self.waiting_queue = waiting_queue.into_iter().collect();
     }
 
@@ -56,8 +62,8 @@ impl InteractionQueue {
     /// - **Ok** - The entity may interact immediately.
     /// - **Err** - We are currently at capacity, the entity has been added to the queue and will receive a signal once it may proceed.
     pub fn try_start_interaction(&mut self, requester: ShipEntity) -> InteractionQueueResult {
-        if self.currently_interacting < self.maximum_simultaneous_interactions {
-            self.currently_interacting += 1;
+        if self.has_capacity_for_more_ships() {
+            self.interacting_ships.push(requester);
             InteractionQueueResult::ProceedImmediately
         } else {
             self.waiting_queue.push_back(requester);
@@ -65,20 +71,27 @@ impl InteractionQueue {
         }
     }
 
-    /// Notifies the next waiting entity within the queue, if there are any.
+    /// Frees up the spot of this ship, then notifies the next waiting entity within the queue, if there are any.
     ///
     /// Needs to be called whenever something stops interacting with the respective object!
-    pub fn finish_interaction(&mut self, event_writer: &mut MessageWriter<SendSignalCommand>) {
+    pub fn finish_interaction(
+        &mut self,
+        ship: ShipEntity,
+        event_writer: &mut MessageWriter<SendSignalCommand>,
+    ) {
+        let position = self.interacting_ships.iter().position(|x| x == &ship);
         debug_assert!(
-            self.currently_interacting > 0,
+            position.is_some(),
             "Finished an interaction which was never started!"
         );
-        self.currently_interacting = self.currently_interacting.saturating_sub(1);
+        if let Some(position) = position {
+            self.interacting_ships.remove(position);
+        }
 
-        if self.currently_interacting < self.maximum_simultaneous_interactions
+        if self.has_capacity_for_more_ships()
             && let Some(next) = self.waiting_queue.pop_front()
         {
-            self.currently_interacting += 1;
+            self.interacting_ships.push(next);
             event_writer.write(SendSignalCommand { entity: next });
         }
     }
@@ -94,15 +107,22 @@ impl InteractionQueue {
         if let Some(position) = self.waiting_queue.iter().position(|x| x == &entity) {
             self.waiting_queue.remove(position);
         } else {
-            self.finish_interaction(event_writer);
+            self.finish_interaction(entity, event_writer);
         }
+    }
+
+    fn has_capacity_for_more_ships(&self) -> bool {
+        self.currently_interacting() < self.maximum_simultaneous_interactions
     }
 }
 
 #[cfg(test)]
 mod test {
+    use crate::commands::SendSignalCommand;
     use crate::components::interaction_queue::{InteractionQueue, InteractionQueueResult};
-    use bevy::prelude::{Component, Entity};
+    use bevy::app::App;
+    use bevy::ecs::system::RunSystemOnce;
+    use bevy::prelude::{Component, Entity, MessageWriter, Messages};
 
     use crate::types::entity_wrappers::TypedEntityWrapper;
 
@@ -120,7 +140,7 @@ mod test {
             queue.try_start_interaction(mock_entity_id(1))
         );
 
-        assert_eq!(1, queue.currently_interacting)
+        assert_eq!(1, queue.currently_interacting())
     }
 
     #[test]
@@ -138,7 +158,7 @@ mod test {
             queue.try_start_interaction(mock_entity_id(4))
         );
 
-        assert_eq!(2, queue.currently_interacting);
+        assert_eq!(2, queue.currently_interacting());
         assert_eq!(2, queue.waiting_queue.len());
         assert_eq!(mock_entity_id(3), queue.waiting_queue[0]);
         assert_eq!(mock_entity_id(4), queue.waiting_queue[1]);
@@ -167,11 +187,48 @@ mod test {
             queue.try_start_interaction(third)
         );
 
-        assert_eq!(2, queue.currently_interacting);
+        assert_eq!(2, queue.currently_interacting());
         assert_eq!(3, queue.waiting_queue.len());
 
         assert_eq!(first, queue.waiting_queue[0]);
         assert_eq!(second, queue.waiting_queue[1]);
         assert_eq!(third, queue.waiting_queue[2]);
+    }
+
+    #[test]
+    fn everyone_moves_up_once_a_ship_is_done() {
+        let ships = [1, 2, 3, 4, 5].map(mock_entity_id);
+        let mut queue = InteractionQueue::new(2);
+        for ship in ships {
+            queue.try_start_interaction(ship);
+        }
+
+        let mut app = App::new();
+        app.add_message::<SendSignalCommand>();
+        app.world_mut()
+            .run_system_once(move |mut writer: MessageWriter<SendSignalCommand>| {
+                queue.finish_interaction(ships[0], &mut writer);
+                assert_eq!(ships[1..3], queue.interacting_ships);
+                assert_eq!(ships[3..], *queue.waiting_queue.make_contiguous());
+
+                // It's still waiting, so there's no spot for anyone else
+                queue.cancel_access(ships[3], &mut writer);
+                assert_eq!(ships[1..3], queue.interacting_ships);
+                assert_eq!(ships[4..], *queue.waiting_queue.make_contiguous());
+
+                // It has already received its signal, but doesn't know about it yet
+                queue.cancel_access(ships[2], &mut writer);
+                assert_eq!([ships[1], ships[4]], *queue.interacting_ships);
+                assert!(queue.waiting_queue.is_empty());
+            })
+            .unwrap();
+
+        let signals: Vec<_> = app
+            .world_mut()
+            .resource_mut::<Messages<SendSignalCommand>>()
+            .drain()
+            .map(|x| x.entity)
+            .collect();
+        assert_eq!(vec![ships[2], ships[4]], signals);
     }
 }

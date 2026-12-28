@@ -1,8 +1,9 @@
-//! Lists of everything that's selected, and of all ships inside a docking bay.
+//! Lists of everything that's selected, and of all ships that are docked or waiting somewhere.
 
 use super::*;
 use bevy::prelude::{With, World};
 use common::components::DockingBay;
+use common::components::interaction_queue::InteractionQueue;
 use common::components::ship_velocity::ShipVelocity;
 
 /// More than what fits on the screen. It's 10,000 pixels high, because there is no window.
@@ -248,4 +249,116 @@ fn clicks_belong_to_the_ship_and_not_to_the_row() {
     press_mouse_button(&mut app, position, false);
     run_ticks(&mut app, 5);
     assert_eq!(["Ship 0"], *selection(&mut app));
+}
+
+/// There are additional ships called "Ship 0", "Ship 1" and so on. The numbers tell who's in the queue of a planet called "Jupiter".
+fn create_app_with_interaction_queue(interacting: &[usize], waiting: &[usize]) -> App {
+    let mut app = create_app_with(
+        |_| {},
+        |universe, player| {
+            let kind = CelestialKindSaveData::GasGiant {
+                resources: Vec::new(),
+            };
+            let mut planet = SectorCelestialBuilder::new(kind, Vec2::ZERO);
+            planet.name = "Jupiter".to_string();
+            universe.sectors.add(RIGHT_SECTOR).with_celestial(planet);
+            for index in 0..interacting.len() + waiting.len() {
+                universe.ships.add(
+                    MOCK_HARVESTING_SHIP_CONFIG_ID,
+                    right(100.0, 200.0),
+                    0.0,
+                    format!("Ship {index}"),
+                    ShipBehaviorSaveData::HoldPosition,
+                    player,
+                );
+            }
+        },
+    );
+
+    let [interacting, waiting] = [interacting, waiting].map(|ships| {
+        let ships = ships.iter().map(|x| format!("Ship {x}"));
+        let ships = ships.map(|x| find_by_name(&mut app, &x).into());
+        ships.collect::<Vec<_>>()
+    });
+    let mut queue = InteractionQueue::new(2);
+    queue.restore(interacting, waiting);
+    let planet = find_by_name(&mut app, "Jupiter");
+    app.world_mut().entity_mut(planet).insert(queue);
+    select(&mut app, "Jupiter");
+    app
+}
+
+#[test]
+fn ships_in_an_interaction_queue_can_be_selected() {
+    let mut app = create_app_with_interaction_queue(&[3, 1], &[4, 0, 2]);
+    let title = "Interaction Queue (2/2, 3 waiting)";
+    assert_eq!(["Jupiter"], *visible_rows(&app));
+
+    // Nobody would know who's next if they were sorted by anything else
+    click(&mut app, title);
+    let expected = ["Jupiter", "Ship 3", "Ship 1", "Ship 4", "Ship 0", "Ship 2"];
+    assert_eq!(expected, *visible_rows(&app));
+    let line = find_text(&app, "Waiting for their turn:").center().y;
+    assert!(find_row(&app, "Ship 1").bottom() < line);
+    assert!(find_row(&app, "Ship 4").top() > line);
+    // That's how egui complains in debug builds
+    assert!(!is_visible(&app, "First use of"));
+
+    click(&mut app, title);
+    assert_eq!(["Jupiter"], *visible_rows(&app));
+    click(&mut app, title);
+
+    let position = find_row(&app, "Ship 0").center();
+    click_at(&mut app, position);
+    assert_eq!(["Ship 0"], *selection(&mut app));
+    assert!(take_commands(&mut app).is_empty());
+}
+
+#[test]
+fn nobody_waits_for_as_long_as_there_is_space() {
+    let mut app = create_app_with_interaction_queue(&[0], &[]);
+    click(&mut app, "Interaction Queue (1/2)");
+    assert_eq!(["Jupiter", "Ship 0"], *visible_rows(&app));
+    assert!(!is_visible(&app, "Waiting"));
+
+    let planet = find_by_name(&mut app, "Jupiter");
+    let queue = InteractionQueue::new(2);
+    app.world_mut().entity_mut(planet).insert(queue);
+    run_ticks(&mut app, 5);
+    assert_eq!(["Jupiter"], *visible_rows(&app));
+    find_text(&app, "Interaction Queue (0/2)");
+    find_text(&app, "Empty");
+}
+
+/// Whoever wants to undock is still docked, so they are part of both lists.
+#[test]
+fn ships_waiting_for_a_docking_bay_can_be_selected() {
+    let mut app = create_app_with_ships(5);
+    let ships = [0, 1, 2, 3, 4].map(|x| find_by_name(&mut app, &format!("Ship {x}")).into());
+    let mut bay = DockingBay::new(2, 1);
+    bay.restore_docked_ship(ships[0]);
+    bay.restore_docked_ship(ships[3]);
+    bay.restore_queues([ships[4], ships[1], ships[2]], [ships[3], ships[0]], [], []);
+    let station = find_by_name(&mut app, "Our Station");
+    app.world_mut().entity_mut(station).insert(bay);
+    select(&mut app, "Our Station");
+    assert_eq!(["Our Station", "Ship 0", "Ship 3"], *visible_rows(&app));
+
+    click(&mut app, "Waiting to undock (2)");
+    click(&mut app, "Waiting to dock (3)");
+    let docked = ["Our Station", "Ship 0", "Ship 3"];
+    let waiting = ["Ship 3", "Ship 0", "Ship 4", "Ship 1", "Ship 2"];
+    assert_eq!([&docked[..], &waiting].concat(), visible_rows(&app));
+    assert!(!is_visible(&app, "First use of"));
+
+    let position = find_row(&app, "Ship 1").center();
+    click_at(&mut app, position);
+    assert_eq!(["Ship 1"], *selection(&mut app));
+}
+
+#[test]
+fn queues_of_a_docking_bay_are_hidden_while_they_are_empty() {
+    let app = create_app_with_docked_ships();
+    assert!(is_visible(&app, "0 waiting"));
+    assert!(!is_visible(&app, "Waiting to"));
 }

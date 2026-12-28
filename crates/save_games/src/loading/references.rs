@@ -143,11 +143,12 @@ impl RestoreReferencesArgs<'_, '_> {
         id: &PersistentCelestialId,
         data: &InteractionQueueSaveData,
     ) {
+        let interacting = self.find_ships(&data.interacting);
         let waiting = self.find_ships(&data.waiting);
         if let Some(entity) = self.find(&id.into())
             && let Ok(mut queue) = self.interaction_queues.get_mut(entity)
         {
-            queue.restore(data.currently_interacting, waiting);
+            queue.restore(interacting, waiting);
         }
     }
 
