@@ -28,9 +28,6 @@ const REFINERY: ConstructableModuleId =
 
 const ONE_MINUTE: usize = 60 * 10;
 
-/// Long enough to become completely happy, or unhappy.
-const TEN_MINUTES: usize = 10 * ONE_MINUTE;
-
 /// A single run of a refinery, as long as its workers aren't any faster than usual.
 const TICKS_PER_RUN: usize = 200;
 const ORE_PER_RUN: u32 = 5;
@@ -95,9 +92,14 @@ fn amount_to_buy(app: &App, station: Entity, item: ItemId) -> Option<u32> {
 #[case::something_for_others(&[LAB_SUPPLIES], 0)]
 fn workers_want_to_have_everything(#[case] goods: &[ItemId], #[case] expected: u32) {
     let goods: Vec<_> = goods.iter().map(|x| (*x, 50)).collect();
-    let (mut app, station) = create_station(&goods, |x| with_refineries(x, 1));
-    run_ticks(&mut app, TEN_MINUTES);
-    assert_eq!(expected, happiness(&app, station));
+    for before in [expected.saturating_sub(100), expected.min(900) + 100] {
+        let (mut app, station) = create_station(&goods, |x| {
+            with_refineries(x, 1);
+            x.workforce.happiness = before;
+        });
+        run_ticks(&mut app, ONE_MINUTE);
+        assert_eq!(expected, happiness(&app, station), "It was {before} before");
+    }
 }
 
 #[test]
@@ -166,8 +168,8 @@ fn happy_workers_build_ships_faster() {
 #[case::three_modules(3)]
 fn every_module_needs_its_own_supplies(#[case] modules: u32) {
     let (mut app, station) = create_station(&[(MEALS, 50)], |x| with_refineries(x, modules));
-    run_ticks(&mut app, TEN_MINUTES);
-    assert_eq!(50 - 10 * modules, stored(&app, station, MEALS));
+    run_ticks(&mut app, 3 * ONE_MINUTE);
+    assert_eq!(50 - 3 * modules, stored(&app, station, MEALS));
 }
 
 #[test]
@@ -176,10 +178,11 @@ fn workers_only_want_their_own_utilities() {
     let (mut app, station) = create_station(&goods, |x| {
         with_refineries(x, 3);
         x.with_production(1, WAFERS_PRODUCTION_MODULE_T0_ID, WAFERS_RECIPE_T0_ID);
+        x.workforce.happiness = 300;
     });
-    run_ticks(&mut app, TEN_MINUTES);
+    run_ticks(&mut app, 2 * ONE_MINUTE);
     assert_eq!(
-        [20, 40],
+        [44, 48],
         [TOOLS, LAB_SUPPLIES].map(|x| stored(&app, station, x))
     );
     assert_eq!(333, happiness(&app, station));
@@ -197,27 +200,31 @@ fn stations_without_workers_do_not_need_anything() {
 #[test]
 fn owners_decide_what_their_workers_get() {
     let goods = [(MEALS, 50), (TOOLS, 50)];
-    let (mut app, station) = create_station(&goods, |x| with_refineries(x, 1));
+    let (mut app, station) = create_station(&goods, |x| {
+        with_refineries(x, 1);
+        x.workforce.happiness = 666;
+    });
     let wants = |app: &App| {
         [MEALS, TOOLS, GADGETS].map(|x| amount_to_buy(app, station, x).is_some_and(|x| x > 0))
     };
-    run_ticks(&mut app, 2 * ONE_MINUTE);
+    run_ticks(&mut app, ONE_MINUTE);
     assert_eq!([true, true, true], wants(&app));
+    assert_eq!(666, happiness(&app, station));
 
     for item in [MEALS, GADGETS] {
         supply(&mut app, station, item, false);
     }
     assert_eq!([false, true, false], wants(&app));
-    let meals = stored(&app, station, MEALS);
-    run_ticks(&mut app, TEN_MINUTES);
-    assert_eq!(meals, stored(&app, station, MEALS));
-    assert!(stored(&app, station, TOOLS) < 40);
+    let before = [MEALS, TOOLS].map(|x| stored(&app, station, x));
+    run_ticks(&mut app, 3 * ONE_MINUTE);
+    let after = [MEALS, TOOLS].map(|x| stored(&app, station, x));
+    assert_eq!([before[0], before[1] - 3], after);
     assert_eq!(333, happiness(&app, station));
 
     supply(&mut app, station, MEALS, true);
-    run_ticks(&mut app, 5 * ONE_MINUTE);
+    run_ticks(&mut app, 3 * ONE_MINUTE);
     assert_eq!([true, true, false], wants(&app));
-    assert!(stored(&app, station, MEALS) < meals);
+    assert!(stored(&app, station, MEALS) < before[0]);
     assert_eq!(666, happiness(&app, station));
 }
 
@@ -282,7 +289,7 @@ fn traders_deliver_supplies() {
 
     let mut app = universe.build();
     let refinery = find_by_name(&mut app, "Refinery");
-    run_until(&mut app, TEN_MINUTES, "the workers to eat", |app| {
+    run_until(&mut app, 10 * ONE_MINUTE, "the workers to eat", |app| {
         happiness(app, refinery) > 0
     });
     assert!(stored(&app, refinery, MEALS) > 0);
