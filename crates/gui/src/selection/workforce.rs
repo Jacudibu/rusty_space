@@ -1,7 +1,7 @@
 use crate::build_order::WARNING_COLOR;
 use crate::selection::details::{DetailsContext, SelectableComponentsItem};
 use crate::selection::supply_box::draw_command_box;
-use bevy_egui::egui::Ui;
+use bevy_egui::egui::{Response, Ui};
 use common::components::Workforce;
 use common::constants::MILLISECONDS_PER_MINUTE;
 use common::simulation_time::Milliseconds;
@@ -53,14 +53,12 @@ pub fn draw_workforce(
                 is_enabled
             };
             if is_enabled {
-                draw_supply(ui, context, item, workforce, supply);
+                draw_supply(ui, context, item, workforce, supply).on_hover_text(format!(
+                    "They need {} per minute",
+                    supply.units_per_minute()
+                ));
             }
-        })
-        .response
-        .on_hover_text(format!(
-            "{} per minute, one for each module",
-            supply.units_per_minute()
-        ));
+        });
     }
 }
 
@@ -80,16 +78,16 @@ fn draw_happiness(ui: &mut Ui, workers: &Workers, workforce: &Workforce) {
     }
 }
 
+/// Tells how long it lasts, or that there isn't any.
 fn draw_supply(
     ui: &mut Ui,
     context: &DetailsContext,
     item: &SelectableComponentsItem,
     workforce: &Workforce,
     supply: Supply,
-) {
+) -> Response {
     let Some(supplied_until) = workforce.supplied_until.get(&supply.item) else {
-        ui.colored_label(WARNING_COLOR, "missing");
-        return;
+        return ui.colored_label(WARNING_COLOR, "missing");
     };
     let now = context.simulation_time.now();
     let in_use = now.remaining_time(*supplied_until).as_millis() as Milliseconds;
@@ -100,7 +98,7 @@ fn draw_supply(
         0 => "less than a minute left".to_string(),
         1 => "1 minute left".to_string(),
         minutes => format!("{minutes} minutes left"),
-    });
+    })
 }
 
 fn to_percent(happiness: u32) -> u32 {

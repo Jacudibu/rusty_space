@@ -112,7 +112,8 @@ pub fn draw_expected_result(
 
     // Almost every station needs these, they shouldn't distract from what's special about this one
     let supplies = plan.items().filter(|(item, _)| plan.is_supply(item));
-    let supplies: Vec<_> = supplies.map(|(item, _)| name(item)).collect();
+    let mut supplies: Vec<_> = supplies.map(|(item, _)| name(item)).collect();
+    supplies.sort();
     if !supplies.is_empty() {
         ui.label(format!("Buys for its workers: {}", supplies.join(", ")));
     }

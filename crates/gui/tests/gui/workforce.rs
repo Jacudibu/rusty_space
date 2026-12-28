@@ -43,6 +43,13 @@ fn stations_tell_what_their_workers_are_missing() {
         deselect(&mut app, station);
     }
 
+    // Explanations only show up once the mouse has been there for a moment
+    select(&mut app, "Our Station");
+    let missing = find_text(&app, "missing").center();
+    move_mouse(&mut app, missing);
+    run_ticks(&mut app, 10);
+    assert!(is_visible(&app, "They need 3 per minute"));
+
     let mut app = create_app();
     select(&mut app, "Our Station");
     assert!(!is_visible(&app, "Workforce"), "Nobody works there");
@@ -85,9 +92,15 @@ fn planned_stations_buy_supplies() {
         .resource_mut::<NextState<ConstructionMode>>()
         .set(ConstructionMode::On);
     run_ticks(&mut app, 5);
-    assert!(!is_visible(&app, "Buys for its workers"));
+    let assert_supplies = |app: &App, expected: &str| {
+        let text = visible_text(app).into_iter();
+        let mut supplies = text.filter_map(|x| x.strip_prefix("Buys for its workers: "));
+        assert_eq!(Some(expected), supplies.next());
+        assert!(!is_visible(app, "Buys Meals"));
+    };
 
-    click(&mut app, "+ Shipyard");
-    assert!(is_visible(&app, "Buys for its workers: "));
-    assert!(!is_visible(&app, "Buys Meals"));
+    // There's already a module that needs workers
+    assert_supplies(&app, "Gadgets, Meals, Tools");
+    click(&mut app, "+ Wafer Production");
+    assert_supplies(&app, "Gadgets, Lab Supplies, Meals, Tools");
 }
