@@ -4,6 +4,7 @@
 use crate::celestials::PIXEL_SIZE;
 use crate::celestials::colors::{self, Palette};
 use crate::celestials::materials::StarUniform;
+use bevy::color::Color;
 use bevy::math::Vec3;
 use common::components::SelectableEntity;
 use common::types::spectral_class::SpectralClass;
@@ -38,6 +39,13 @@ impl StarProperties {
             flames: rng.random_range(flames(self.class)),
         }
     }
+}
+
+/// What most of its surface looks like, for whoever only needs a single color. The actual ones are slightly different for
+/// every star.
+pub fn color_of_star(class: SpectralClass) -> Color {
+    let [_, _, color, _, _] = choose_palette(class);
+    colors::srgb(color).into()
 }
 
 /// From the coldest to the hottest parts of the surface.
@@ -88,6 +96,8 @@ fn granules(class: SpectralClass) -> RangeInclusive<f32> {
 #[cfg(test)]
 mod test {
     use super::*;
+    use bevy::color::ColorToComponents;
+    use bevy::math::Vec4;
     use rstest::rstest;
 
     fn star(seed: u32, class: SpectralClass) -> StarUniform {
@@ -99,6 +109,27 @@ mod test {
         assert_eq!(star(1, SpectralClass::G), star(1, SpectralClass::G));
         assert_ne!(star(1, SpectralClass::G), star(2, SpectralClass::G));
         assert_ne!(star(1, SpectralClass::G), star(1, SpectralClass::K));
+    }
+
+    /// Players should recognize the star they've seen on the preview of the map.
+    #[test]
+    fn single_colors_are_close_to_the_actual_ones() {
+        let classes = [SpectralClass::O, SpectralClass::A, SpectralClass::M];
+        for class in classes {
+            let expected = color_of_star(class).to_linear().to_vec4();
+            for seed in 0..50 {
+                let distance_to = |x: SpectralClass| {
+                    let colors = star(seed, x).colors;
+                    let average = colors[1..].iter().sum::<Vec4>() / 4.0;
+                    average.distance(expected)
+                };
+                assert!(
+                    classes
+                        .iter()
+                        .all(|x| distance_to(*x) >= distance_to(class))
+                );
+            }
+        }
     }
 
     #[rstest]

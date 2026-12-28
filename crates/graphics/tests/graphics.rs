@@ -44,8 +44,8 @@ use common::types::sector_position::SectorPosition;
 use common::types::sector_size::SectorSize;
 use common::types::ship_tasks::MoveToEntity;
 use game_data::{
-    ConstructableModuleId, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID,
-    REFINED_METALS_PRODUCTION_MODULE_ID, SILICA_ITEM_ID,
+    ConstructableModuleId, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemManifest,
+    MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_PRODUCTION_MODULE_ID, SILICA_ITEM_ID,
 };
 use graphics::{GraphicsPlugin, PlanetMaterial, SpriteHandles, StarMaterial, z_layers};
 use hexx::Hex;
@@ -187,7 +187,7 @@ fn everything_has_a_sprite() {
             SelectableEntity::Asteroid(_) => (
                 "sprites/asteroids/iron_asteroid.svg",
                 z_layers::ASTEROID,
-                Color::linear_rgb(1.0, 1.0, 1.0),
+                app.world().resource::<ItemManifest>()[IRON_ORE_ITEM_ID].color,
             ),
             SelectableEntity::Gate => ("sprites/gate.svg", z_layers::GATE, Color::WHITE),
             SelectableEntity::Generator => {

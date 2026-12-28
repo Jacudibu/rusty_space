@@ -1,9 +1,10 @@
-use bevy::prelude::World;
+use bevy::prelude::{Color, World};
 use game_data::{
-    GameData, GameDataError, IRON_ORE_ITEM_ID, ItemId, ItemManifest, REFINED_METALS_RECIPE_ID,
-    RecipeManifest, SILICA_ITEM_ID,
+    AsteroidManifest, GameData, GameDataError, IRON_ORE_ITEM_ID, ItemId, ItemManifest,
+    REFINED_METALS_RECIPE_ID, RecipeManifest, SILICA_ITEM_ID,
 };
 use rstest::rstest;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 const DATA_DIRECTORY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/data");
@@ -65,6 +66,22 @@ fn game_data_is_valid() {
     assert_eq!(IRON_ORE_ITEM_ID, recipe.input[0].item_id);
 }
 
+/// Players need to be able to recognize them from far away, and all of their images are white.
+#[test]
+fn every_ore_has_its_own_color() {
+    let world = load(Path::new(DATA_DIRECTORY)).unwrap();
+    let items = world.resource::<ItemManifest>();
+    let asteroids = world.resource::<AsteroidManifest>();
+    let ores: HashSet<_> = asteroids.iter().map(|(_, x)| x.material).collect();
+    let colors = ores.iter().map(|x| items[x].color.to_srgba().to_hex());
+    let mut colors: HashSet<_> = colors.collect();
+    assert_eq!(ores.len(), colors.len());
+    assert!(colors.insert(Color::WHITE.to_srgba().to_hex()));
+
+    let iron = items[IRON_ORE_ITEM_ID].color;
+    assert_eq!(Color::srgb_u8(230, 140, 90), iron);
+}
+
 #[test]
 fn file_names_are_ids() {
     let directory = copy_game_data("file_names_are_ids");
@@ -105,6 +122,8 @@ fn file_names_are_ids() {
     "asteroid_mining_strength",
     "asteroid_minning_strength"
 )]
+#[case::invalid_color("items/iron_ore_item.ron", "#e68c5a", "orange")]
+#[case::misspelled_color("items/iron_ore_item.ron", "color:", "colour:")]
 #[case::no_storage_space("storage_modules/storage_module.ron", "capacity: 25000", "capacity: 0")]
 fn mistakes_are_rejected(#[case] file: &str, #[case] from: &str, #[case] to: &str) {
     let test_name = format!("{file}_{from}").replace(['/', '.', ':', ' '], "_");

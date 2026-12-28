@@ -19,7 +19,7 @@ pub fn draw_tasks(
     ui.heading("Tasks");
 
     if task_queue.active_task().is_none() {
-        ui.image(context.icons.idle);
+        ui.add(context.icons.idle);
         ui.label("Idle");
     }
 
@@ -43,7 +43,7 @@ pub fn draw_tasks(
 fn draw_task(ui: &mut Ui, context: &DetailsContext, task: &TaskKind) {
     let items = &context.game_data.items;
 
-    ui.image(context.icons.get_task_icon(task));
+    ui.add(context.icon_of(task));
     ui.label(match task {
         TaskKind::UseGate { data } => {
             format!("Using gate to {}", context.name_of(data.exit_sector))

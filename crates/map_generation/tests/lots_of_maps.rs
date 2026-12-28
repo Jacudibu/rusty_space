@@ -13,6 +13,7 @@ use common::types::map_settings::{
 };
 use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId};
 use common::types::sector_size::SectorSize;
+use common::types::spectral_class::SpectralClass;
 use common::types::universe_seed::UniverseSeed;
 use game_data::{
     AsteroidData, AsteroidDataId, AsteroidManifest, CRYSTAL_ORE_ITEM_ID, GameData,
@@ -699,6 +700,10 @@ fn summaries_are_right() {
             let sector = create_sector(map, coordinate);
             let summary = map.summary_of(coordinate);
             assert_eq!(kind_of(&sector), summary.kind);
+            let celestials = sector.features.celestials.iter();
+            let mut celestials = celestials.flat_map(|x| &x.celestials);
+            let star = celestials.find(|x| x.kind == CelestialKindSaveData::Star);
+            assert_eq!(star.map(|x| SpectralClass::new(x.mass)), summary.star);
 
             let ores = summary
                 .asteroids
@@ -752,12 +757,12 @@ fn new_resources_can_be_found() {
         material: NEW_ORE,
         amount: 0..1,
         sprite: PathBuf::new(),
-        sprite_color: Default::default(),
     };
     world.insert_resource(AsteroidManifest::from_iter([(NEW_ASTEROID, new_asteroid)]));
     let new_gas = ItemData {
         name: "New Gas".to_string(),
         icon: PathBuf::new(),
+        color: Default::default(),
         price: PriceRange::new(1, 10),
         size: 1,
         is_gas: true,

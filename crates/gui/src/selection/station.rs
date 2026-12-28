@@ -105,7 +105,7 @@ pub fn draw_construction_site(ui: &mut Ui, context: &DetailsContext, station: &S
     let current_build = construction_site.current_build_progress;
 
     ui.horizontal(|ui| {
-        ui.image(context.icons.construct);
+        ui.add(context.icons.construct);
         egui::CollapsingHeader::new(format!(
             "Construction Site ({current_build:.0} / {required_build_power})"
         ))

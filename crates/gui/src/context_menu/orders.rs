@@ -1,9 +1,8 @@
-use crate::icons::UiIcons;
+use crate::icons::{Icon, UiIcons};
 use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Has, Name, Query, Res};
 use bevy_egui::egui::Ui;
-use bevy_egui::egui::load::SizedTexture;
 use common::components::celestials::{Celestial, GasGiant};
 use common::components::{
     Asteroid, ClosedGate, ConstructionSite, Gate, GateExit, Generator, InSector,
@@ -21,13 +20,13 @@ use player_input::OpenedContextMenu;
 
 /// Something ships could do with whatever the player has clicked on.
 pub struct Order {
-    pub icon: SizedTexture,
+    pub icon: Icon,
     pub name: String,
     pub task: RequestedTask,
 }
 
 impl Order {
-    fn new(icon: SizedTexture, name: impl Into<String>, task: RequestedTask) -> Self {
+    fn new(icon: Icon, name: impl Into<String>, task: RequestedTask) -> Self {
         Self {
             icon,
             name: name.into(),
@@ -74,7 +73,7 @@ impl Targets<'_, '_> {
         self.targets.get(menu.target?).ok()
     }
 
-    fn icon(&self, target: &TargetComponentsItem) -> SizedTexture {
+    fn icon(&self, target: &TargetComponentsItem) -> Icon {
         let configurations = &self.ship_configurations;
         self.icons.get_selectable(target.selectable, configurations)
     }
@@ -87,7 +86,7 @@ impl Targets<'_, '_> {
     pub fn draw_name(&self, ui: &mut Ui, menu: &OpenedContextMenu) {
         if let Some(target) = self.get(menu) {
             ui.horizontal(|ui| {
-                ui.image(self.icon(&target));
+                ui.add(self.icon(&target));
                 ui.strong(target.name.as_str());
             });
             return;

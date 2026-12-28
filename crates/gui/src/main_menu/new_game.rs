@@ -1,11 +1,9 @@
 use crate::icons::UiIcons;
-use crate::main_menu::map_preview::{MapPreviewParams, color_of_ore};
+use crate::main_menu::map_preview::MapPreviewParams;
 use crate::multiplayer_menu::WARNING_COLOR;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{FromWorld, MessageWriter, Res, ResMut, Resource, World};
-use bevy_egui::egui::{
-    Button, Grid, Image, Response, ScrollArea, Slider, TextEdit, Ui, Vec2, vec2,
-};
+use bevy_egui::egui::{Button, Grid, Response, ScrollArea, Slider, TextEdit, Ui, Vec2, vec2};
 use common::types::map_settings::{ClusterSettings, MapSettings, Percentage, SectorShares};
 use game_data::{AsteroidManifest, ItemId, ItemManifest};
 use map_generation::goods_to_open_a_gate;
@@ -231,8 +229,7 @@ impl NewGameMenu<'_> {
             for ore in sorted_ores(&self.draft.settings.map, &self.items) {
                 ui.horizontal(|ui| {
                     if let Some((id, _)) = self.asteroids.iter().find(|(_, x)| x.material == ore) {
-                        let color = color_of_ore(&self.asteroids, ore);
-                        ui.add(Image::new(self.icons.asteroids[id]).tint(color));
+                        ui.add(self.icons.asteroids[id]);
                     }
                     ui.label(&self.items[ore].name);
                 });

@@ -19,7 +19,7 @@ use common::constants;
 use common::session_data::ShipConfigurationManifest;
 use common::stock_planner::StockPlanner;
 use economy::{SellOrders, StockUsage, TradeOrder};
-use game_data::AsteroidManifest;
+use game_data::{AsteroidManifest, ItemManifest};
 
 /// Nobody should fly there by accident, but it still has to be visible.
 const CLOSED_GATE_COLOR: Color = Color::srgb(0.45, 0.45, 0.45);
@@ -42,6 +42,7 @@ pub fn add_sprites_to_selectable_entities(
     mut commands: Commands,
     sprites: Res<SpriteHandles>,
     asteroids: Res<AsteroidManifest>,
+    items: Res<ItemManifest>,
     ship_configurations: Res<ShipConfigurationManifest>,
     new_entities: Query<
         (
@@ -62,7 +63,7 @@ pub fn add_sprites_to_selectable_entities(
             continue;
         };
         let color = match selectable {
-            SelectableEntity::Asteroid(id) => asteroids[id].sprite_color,
+            SelectableEntity::Asteroid(id) => items[asteroids[id].material].color,
             SelectableEntity::Generator => constants::NEUTRAL_COLOR,
             SelectableEntity::Gate if is_closed => CLOSED_GATE_COLOR,
             _ => Color::WHITE,
@@ -85,9 +86,10 @@ pub fn light_up_opened_gates(
     }
 }
 
-fn create_icon(image: &Handle<Image>) -> Sprite {
+fn create_icon(image: &Handle<Image>, color: Color) -> Sprite {
     Sprite {
         image: image.clone(),
+        color,
         custom_size: Some(ICON_SIZE),
         ..Default::default()
     }
@@ -104,7 +106,7 @@ pub fn add_sprites_to_construction_sites(
             continue;
         };
         commands.entity(entity).insert((
-            create_icon(&sprites.construction_site),
+            create_icon(&sprites.construction_site, Color::WHITE),
             // The station itself should still be visible
             Anchor(Vec2::splat(-0.7)),
             transforms,
@@ -148,16 +150,16 @@ pub fn add_icons_to_stations(
                     .map(|(item, _)| item)
             });
 
-        let icon = match sold_item {
-            Some(item) => &sprites.items[&item],
-            None if shipyard.is_some() => &sprites.icon_ship,
-            None => &sprites.icon_unknown,
+        let (icon, color) = match sold_item {
+            Some(item) => (&sprites.items[&item], stock_planner.items[item].color),
+            None if shipyard.is_some() => (&sprites.icon_ship, Color::WHITE),
+            None => (&sprites.icon_unknown, Color::WHITE),
         };
 
         // TODO: Players should be able to change this icon, so it needs to become a part of the simulation and its save files
         commands.entity(entity).with_child((
             Name::new(format!("{name} (Icon)")),
-            create_icon(icon),
+            create_icon(icon, color),
             Transform::from_translation(Vec3::new(0.0, 0.0, z_layers::STATION_ICON)),
         ));
     }

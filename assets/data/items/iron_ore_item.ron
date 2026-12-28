@@ -1,6 +1,7 @@
 (
     name: "Iron Ore",
     icon: "sprites/items/iron_ore.svg",
+    color: "#e68c5a",
     price: (min: 5, max: 1000),
     size: 20,
 )

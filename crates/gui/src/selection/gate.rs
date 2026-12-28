@@ -86,7 +86,7 @@ fn draw_required_goods(
             .get(item)
             .map_or((0, 0), |x| (x.current, x.planned_incoming));
         ui.horizontal(|ui| {
-            ui.image(context.icons.items[item]);
+            ui.add(context.icons.items[item]);
             let name = &context.game_data.items[item].name;
             ui.label(format!("{delivered}/{required} {name}"));
             if incoming > 0 {

@@ -1,16 +1,49 @@
 use bevy::app::{App, Plugin, Startup};
+use bevy::color::{Color, ColorToPacked};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{Commands, Handle, Image, Res, Resource};
 use bevy_egui::egui::load::SizedTexture;
+use bevy_egui::egui::{self, Color32, Response, Ui, Widget};
 use bevy_egui::{EguiContexts, EguiTextureHandle};
 use common::components::SelectableEntity;
 use common::components::task_kind::TaskKind;
 use common::session_data::ShipConfigurationManifest;
 use economy::ExchangeWareData;
-use game_data::{AsteroidDataId, IRON_ASTEROID_ID, ItemId, ShipHullId};
+use game_data::{
+    AsteroidDataId, AsteroidManifest, IRON_ASTEROID_ID, ItemId, ItemManifest, ShipHullId,
+};
 use graphics::SpriteHandles;
 
 const ICON_SIZE: [f32; 2] = [16.0, 16.0];
+
+/// Most images are white, so they need a color if they are supposed to look like whatever they stand for.
+#[derive(Copy, Clone)]
+pub struct Icon {
+    pub texture: SizedTexture,
+    pub color: Color32,
+}
+
+impl Icon {
+    pub fn with_color(self, color: Color) -> Self {
+        let [red, green, blue, _] = color.to_srgba().to_u8_array();
+        Self {
+            color: Color32::from_rgb(red, green, blue),
+            ..self
+        }
+    }
+}
+
+impl From<Icon> for egui::Image<'_> {
+    fn from(icon: Icon) -> Self {
+        egui::Image::new(icon.texture).tint(icon.color)
+    }
+}
+
+impl Widget for Icon {
+    fn ui(self, ui: &mut Ui) -> Response {
+        ui.add(egui::Image::from(self))
+    }
+}
 
 /// Provides all [UiIcons].
 pub struct IconPlugin;
@@ -22,27 +55,29 @@ impl Plugin for IconPlugin {
 
 #[derive(Resource)]
 pub struct UiIcons {
-    pub asteroids: HashMap<AsteroidDataId, SizedTexture>,
-    pub gate: SizedTexture,
-    pub generator: SizedTexture,
-    pub planet: SizedTexture,
-    pub ship_hulls: HashMap<ShipHullId, SizedTexture>,
-    pub star: SizedTexture,
-    pub station: SizedTexture,
+    pub asteroids: HashMap<AsteroidDataId, Icon>,
+    pub gate: Icon,
+    pub generator: Icon,
+    pub planet: Icon,
+    pub ship_hulls: HashMap<ShipHullId, Icon>,
+    pub star: Icon,
+    pub station: Icon,
 
-    pub items: HashMap<ItemId, SizedTexture>,
+    pub items: HashMap<ItemId, Icon>,
 
-    pub awaiting_signal: SizedTexture,
-    pub cancel: SizedTexture,
-    pub construct: SizedTexture,
-    pub exchange: SizedTexture,
-    pub follow: SizedTexture,
-    pub idle: SizedTexture,
-    pub move_to: SizedTexture,
-    pub buy: SizedTexture,
-    pub sell: SizedTexture,
-    pub dock_at: SizedTexture,
-    pub undock: SizedTexture,
+    pub awaiting_signal: Icon,
+    pub cancel: Icon,
+    pub construct: Icon,
+    pub exchange: Icon,
+    pub follow: Icon,
+    pub idle: Icon,
+    pub move_to: Icon,
+    pub buy: Icon,
+    pub sell: Icon,
+    pub dock_at: Icon,
+    pub undock: Icon,
+    /// For asteroids that are already gone. All the others have an icon of their own.
+    pub mine: Icon,
 }
 
 impl UiIcons {
@@ -50,7 +85,7 @@ impl UiIcons {
         &self,
         selectable: &SelectableEntity,
         ship_configurations: &ShipConfigurationManifest,
-    ) -> SizedTexture {
+    ) -> Icon {
         match selectable {
             SelectableEntity::Asteroid(id) => self.asteroids[id],
             SelectableEntity::Gate => self.gate,
@@ -65,7 +100,7 @@ impl UiIcons {
         }
     }
 
-    pub fn get_task_icon(&self, task: &TaskKind) -> SizedTexture {
+    pub fn get_task_icon(&self, task: &TaskKind) -> Icon {
         match task {
             TaskKind::UseGate { .. } => self.move_to,
             TaskKind::MoveToEntity { .. } => self.move_to,
@@ -75,7 +110,7 @@ impl UiIcons {
                 ExchangeWareData::Buy(_, _) => self.buy,
                 ExchangeWareData::Sell(_, _) => self.sell,
             },
-            TaskKind::MineAsteroid { .. } => *self.asteroids.get(&IRON_ASTEROID_ID).unwrap(),
+            TaskKind::MineAsteroid { .. } => self.mine,
             TaskKind::HarvestGas { .. } => self.planet,
             TaskKind::AwaitingSignal { .. } => self.awaiting_signal,
             TaskKind::RequestAccess { .. } => self.awaiting_signal,
@@ -87,14 +122,23 @@ impl UiIcons {
     }
 }
 
-fn load_icons(mut contexts: EguiContexts, mut commands: Commands, sprites: Res<SpriteHandles>) {
+fn load_icons(
+    mut contexts: EguiContexts,
+    mut commands: Commands,
+    sprites: Res<SpriteHandles>,
+    asteroids: Res<AsteroidManifest>,
+    items: Res<ItemManifest>,
+) {
     let mut icon = |image: &Handle<Image>| create_icon(&mut contexts, image);
 
     commands.insert_resource(UiIcons {
         asteroids: sprites
             .asteroids
             .iter()
-            .map(|(id, sprite)| (*id, icon(&sprite.default)))
+            .map(|(id, sprite)| {
+                let color = items[asteroids[id].material].color;
+                (*id, icon(&sprite.default).with_color(color))
+            })
             .collect(),
         ship_hulls: sprites
             .ship_hulls
@@ -109,7 +153,7 @@ fn load_icons(mut contexts: EguiContexts, mut commands: Commands, sprites: Res<S
         items: sprites
             .items
             .iter()
-            .map(|(id, image)| (*id, icon(image)))
+            .map(|(id, image)| (*id, icon(image).with_color(items[id].color)))
             .collect(),
         awaiting_signal: icon(&sprites.tasks.awaiting_signal),
         cancel: icon(&sprites.tasks.cancel),
@@ -122,13 +166,15 @@ fn load_icons(mut contexts: EguiContexts, mut commands: Commands, sprites: Res<S
         buy: icon(&sprites.tasks.buy),
         sell: icon(&sprites.tasks.sell),
         construct: icon(&sprites.construction_site),
+        mine: icon(&sprites.asteroids[&IRON_ASTEROID_ID].default),
     });
 }
 
 /// [SpriteHandles] takes care of keeping the images around.
-fn create_icon(contexts: &mut EguiContexts, image: &Handle<Image>) -> SizedTexture {
-    SizedTexture::new(
-        contexts.add_image(EguiTextureHandle::Weak(image.id())),
-        ICON_SIZE,
-    )
+fn create_icon(contexts: &mut EguiContexts, image: &Handle<Image>) -> Icon {
+    let texture = contexts.add_image(EguiTextureHandle::Weak(image.id()));
+    Icon {
+        texture: SizedTexture::new(texture, ICON_SIZE),
+        color: Color32::WHITE,
+    }
 }

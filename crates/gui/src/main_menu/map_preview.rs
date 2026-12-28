@@ -1,18 +1,18 @@
 use crate::background::{BUBBLE_BORDER_COLOR, BUBBLE_COLOR};
-use crate::icons::UiIcons;
+use crate::icons::{Icon, UiIcons};
+use bevy::color::Color;
 use bevy::ecs::system::SystemParam;
 use bevy::math::ops;
 use bevy::prelude::{Res, ResMut, Resource, Vec2};
-use bevy_egui::egui::load::SizedTexture;
 use bevy_egui::egui::{self, Color32, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
 use common::constants::{SECTOR_AREA_PERCENTAGE, SECTOR_SIZE};
 use common::types::map_layout::MapLayout;
 use common::types::map_settings::MapSettings;
 use common::types::sector_size::SectorSize;
 use common::types::universe_seed::UniverseSeed;
-use game_data::{AsteroidDataId, AsteroidManifest, ItemId, ItemManifest};
+use game_data::{AsteroidDataId, AsteroidManifest, ItemManifest};
+use graphics::color_of_star;
 use map_generation::{MapResources, SectorKind, SectorSummary};
-use std::collections::BTreeSet;
 
 /// How far the corners of a sector are away from its center.
 const HEX_SIZE: f32 = 24.0;
@@ -21,26 +21,7 @@ const START_BORDER_COLOR: Color32 = Color32::from_rgb(0, 200, 0);
 const OPEN_GATE_COLOR: Color32 = Color32::from_rgb(0, 200, 0);
 const CLOSED_GATE_COLOR: Color32 = Color32::from_rgb(90, 100, 150);
 
-/// All images of asteroids are white, and too small to recognize their shape in here.
-/// Starts all over again if there are more ores than that.
-const ORE_COLORS: [Color32; 6] = [
-    Color32::from_rgb(110, 200, 255),
-    Color32::from_rgb(230, 140, 90),
-    Color32::from_rgb(190, 130, 255),
-    Color32::from_rgb(140, 230, 120),
-    Color32::from_rgb(255, 215, 90),
-    Color32::from_rgb(255, 130, 180),
-];
-
-const STAR_COLOR: Color32 = Color32::from_rgb(255, 225, 150);
-const PLANET_COLOR: Color32 = Color32::from_rgb(200, 160, 120);
-
-/// Every ore has a color of its own, based on the order of their ids.
-pub fn color_of_ore(asteroids: &AsteroidManifest, ore: ItemId) -> Color32 {
-    let ores: BTreeSet<_> = asteroids.iter().map(|(_, x)| x.material).collect();
-    let index = ores.iter().position(|x| *x == ore).unwrap_or(0);
-    ORE_COLORS[index % ORE_COLORS.len()]
-}
+const PLANET_COLOR: Color = Color::srgb_u8(200, 160, 120);
 
 /// Everything that fits onto the screen. Calculating it takes a few milliseconds, so that only happens if something changes.
 #[derive(Resource, Default)]
@@ -176,11 +157,15 @@ impl MapPreviewParams<'_> {
                 self.draw_asteroids(painter, center, radius, &summary.asteroids, settings);
             }
             SectorKind::StarSystem => {
-                draw_icon(painter, self.icons.star, center, 18.0 * scale, STAR_COLOR);
+                if let Some(class) = summary.star {
+                    let star = self.icons.star.with_color(color_of_star(class));
+                    draw_icon(painter, star, center, 18.0 * scale);
+                }
+                let planet = self.icons.planet.with_color(PLANET_COLOR);
                 for i in 0..summary.gases.len() {
                     let direction = egui::Vec2::angled(0.5 + 1.1 * i as f32);
                     let position = center + 14.0 * scale * direction;
-                    draw_icon(painter, self.icons.planet, position, 8.0, PLANET_COLOR);
+                    draw_icon(painter, planet, position, 8.0);
                 }
             }
         }
@@ -205,15 +190,14 @@ impl MapPreviewParams<'_> {
                 let ore = self.asteroids[*id].material;
                 let richness = settings.ore(ore).richness.0 as f32 / 100.0;
                 let size = 7.0 * ops::powf(richness, 0.35);
-                let color = color_of_ore(&self.asteroids, ore);
                 let amount = amount.div_ceil(ASTEROIDS_PER_ICON) as usize;
-                std::iter::repeat_n((self.icons.asteroids[id], size, color), amount)
+                std::iter::repeat_n((self.icons.asteroids[id], size), amount)
             })
             .collect();
-        for (i, (icon, size, color)) in icons.iter().enumerate() {
+        for (i, (icon, size)) in icons.iter().enumerate() {
             let distance = radius * ((i as f32 + 0.5) / icons.len() as f32).sqrt();
             let direction = egui::Vec2::angled(i as f32 * GOLDEN_ANGLE);
-            draw_icon(painter, *icon, center + distance * direction, *size, *color);
+            draw_icon(painter, *icon, center + distance * direction, *size);
         }
     }
 
@@ -223,6 +207,7 @@ impl MapPreviewParams<'_> {
             size,
             asteroids,
             gases,
+            ..
         } = &sector.summary;
         let mut result = match kind {
             SectorKind::Empty => "Empty sector".to_string(),
@@ -246,10 +231,10 @@ impl MapPreviewParams<'_> {
     }
 }
 
-fn draw_icon(painter: &Painter, icon: SizedTexture, center: Pos2, size: f32, color: Color32) {
+fn draw_icon(painter: &Painter, icon: Icon, center: Pos2, size: f32) {
     let entire_image = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
     let rect = Rect::from_center_size(center, vec2(size, size));
-    painter.image(icon.id, rect, entire_image, color);
+    painter.image(icon.texture.id, rect, entire_image, icon.color);
 }
 
 /// Where everything is on the screen. Just like on the actual map, the start is in the center, and Y goes up.

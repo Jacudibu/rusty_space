@@ -64,7 +64,7 @@ pub fn draw_exchanges(
 
             for exchange in exchanges {
                 ui.horizontal(|ui| {
-                    ui.image(icons.items[&exchange.item]);
+                    ui.add(icons.items[&exchange.item]);
                     ui.label(&items[exchange.item].name);
                 });
                 let id = menu_id.with((category, exchange.item));
