@@ -1,12 +1,12 @@
 //! Exchanges packets with other computers.
 
 use crate::client::Client;
-use crate::host::{Host, update_players};
+use crate::host::{Host, HostSystems};
 use crate::protocol::SEND_INTERVAL;
 use crate::status::{MultiplayerStatus, PlayerId};
 use bevy::app::{App, Last, Plugin, PostUpdate};
 use bevy::log::info;
-use bevy::prelude::{IntoScheduleConfigs, Message, Messages, World, in_state};
+use bevy::prelude::{IntoScheduleConfigs, Message, Messages, State, World};
 use bevy::time::common_conditions::on_real_timer;
 use bevy_renet::netcode::{
     ClientAuthentication, ConnectToken, NETCODE_KEY_BYTES, NetcodeClientPlugin,
@@ -45,8 +45,9 @@ impl Plugin for ConnectionPlugin {
             .add_systems(
                 Last,
                 execute_commands
-                    .before(update_players)
-                    .run_if(in_state(ApplicationState::InGame)),
+                    // They might not be the host anymore after that
+                    .before(HostSystems)
+                    .run_if(ApplicationState::is_not_loading),
             );
     }
 }
@@ -54,9 +55,9 @@ impl Plugin for ConnectionPlugin {
 /// The result ends up in [MultiplayerStatus].
 #[derive(Message, Clone, Debug, PartialEq)]
 pub enum MultiplayerCommand {
-    /// Lets others join the current universe. The system chooses a port if it's zero.
+    /// Lets others join the current universe, so there has to be one. The system chooses a port if it's zero.
     Host { port: u16 },
-    /// Replaces the current universe with the one of somebody else.
+    /// Replaces the current universe with the one of somebody else. Also works from within the main menu.
     Join(SocketAddr),
     /// Stops hosting, or leaves the universe of somebody else.
     Leave,
@@ -106,6 +107,10 @@ fn execute_commands(world: &mut World) {
                 info!("Ignoring {command:?}, there's already another game.");
                 continue;
             }
+            MultiplayerCommand::Host { .. } if !is_in_game(world) => {
+                info!("Ignoring {command:?}, there's nothing to join.");
+                continue;
+            }
             MultiplayerCommand::Host { port } => {
                 host(world, port).map_err(|x| format!("Unable to use port {port}: {x}"))
             }
@@ -117,6 +122,11 @@ fn execute_commands(world: &mut World) {
         info!("{status:?}");
         world.insert_resource(status);
     }
+}
+
+fn is_in_game(world: &World) -> bool {
+    let state = world.resource::<State<ApplicationState>>();
+    state.get() == &ApplicationState::InGame
 }
 
 fn host(world: &mut World, port: u16) -> io::Result<MultiplayerStatus> {
@@ -219,14 +229,14 @@ fn join(world: &mut World, address: SocketAddr) -> Result<MultiplayerStatus, Box
 
 fn leave(world: &mut World) {
     Client::stop(world);
-    if world.remove_resource::<Host>().is_some() {
-        if let Some(mut server) = world.remove_resource::<RenetServer>()
-            && let Some(mut transport) = world.remove_resource::<NetcodeServerTransport>()
-        {
-            transport.disconnect_all(&mut server);
-        }
-        world.insert_resource(MultiplayerStatus::Offline(None));
+    if world.remove_resource::<Host>().is_some()
+        && let Some(mut server) = world.remove_resource::<RenetServer>()
+        && let Some(mut transport) = world.remove_resource::<NetcodeServerTransport>()
+    {
+        transport.disconnect_all(&mut server);
     }
+    // If the connection was already lost, there's no need to remember the reason any longer
+    world.insert_resource(MultiplayerStatus::Offline(None));
 }
 
 /// Says goodbye to the host.

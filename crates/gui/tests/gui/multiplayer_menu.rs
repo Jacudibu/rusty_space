@@ -1,5 +1,5 @@
 use crate::{
-    click, create_app, is_visible, press_key, send_event, take_sent, toggle_game_menu, visible_text,
+    click, create_app, is_visible, press_escape, press_key, send_event, take_sent, visible_text,
 };
 use bevy::input::keyboard::Key;
 use bevy::prelude::{App, KeyCode};
@@ -13,23 +13,24 @@ use rstest::rstest;
 use save_games::SaveFileCommand;
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
-use test_utils::helpers::run_ticks;
+use test_utils::helpers::{leave_universe, run_ticks};
 
 /// Opens the menu if it's still closed.
 fn set_status(app: &mut App, status: MultiplayerStatus) {
     app.insert_resource(status);
     run_ticks(app, 5);
     if !is_visible(app, "Multiplayer") {
-        toggle_game_menu(app);
+        press_escape(app);
     }
 }
 
-/// The lower part of the menu, without the notices above it.
+/// The part of the game menu that's about multiplayer.
 fn menu(app: &App) -> Vec<&str> {
     let text = visible_text(app);
     let start = text.iter().position(|x| *x == "Multiplayer").unwrap();
     let is_notice = |x: &str| x.starts_with("Waiting for");
-    let menu = text[start + 1..].iter().copied();
+    let end = text.iter().position(|x| *x == "Exit to Main Menu").unwrap();
+    let menu = text[start + 1..end].iter().copied();
     menu.filter(|x| !is_notice(x)).collect()
 }
 
@@ -87,25 +88,30 @@ fn set_name_path(app: &mut App, test: &str) -> PathBuf {
 }
 
 #[test]
-fn games_can_be_hosted_and_joined() {
+fn games_can_be_hosted_from_within_the_game_menu() {
     let mut app = create_app();
-    let path = set_name_path(&mut app, "host_and_join");
-    toggle_game_menu(&mut app);
+    let path = set_name_path(&mut app, "host");
+    press_escape(&mut app);
+    assert!(!is_visible(&app, "Join"));
 
-    for button in ["Host this game", "Join"] {
-        click_and_expect(&mut app, button, &[]);
-        assert!(is_visible(&app, "Everyone else needs to know your name."));
-    }
-    click(&mut app, "What others call you");
-    send_event(&mut app, egui::Event::Text(" Anna".into()));
-    click_and_expect(
-        &mut app,
-        "Host this game",
-        &[MultiplayerCommand::Host { port: DEFAULT_PORT }],
-    );
-    assert!(!is_visible(&app, "Everyone else needs to know your name."));
+    let button = "Host this game";
+    enter_name_after_clicking(&mut app, button);
+    let expected = MultiplayerCommand::Host { port: DEFAULT_PORT };
+    click_and_expect(&mut app, button, &[expected]);
+    assert!(!is_visible(&app, NAME_IS_REQUIRED));
     assert_eq!("Anna", std::fs::read_to_string(&path).unwrap());
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
 
+#[test]
+fn games_can_be_joined_from_within_the_main_menu() {
+    let mut app = create_app();
+    let path = set_name_path(&mut app, "join");
+    leave_universe(&mut app);
+    click(&mut app, "Join Multiplayer Game");
+    assert!(!is_visible(&app, "Host this game"));
+
+    enter_name_after_clicking(&mut app, "Join");
     click_and_expect(&mut app, "Join", &[]);
     assert!(is_visible(&app, "'' is not an IP address."));
 
@@ -114,7 +120,59 @@ fn games_can_be_hosted_and_joined() {
     let address = (Ipv4Addr::LOCALHOST, 1234).into();
     click_and_expect(&mut app, "Join", &[MultiplayerCommand::Join(address)]);
     assert!(!is_visible(&app, "is not an IP address."));
+    assert_eq!("Anna", std::fs::read_to_string(&path).unwrap());
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+const NAME_IS_REQUIRED: &str = "Everyone else needs to know your name.";
+
+fn enter_name_after_clicking(app: &mut App, button: &str) {
+    click_and_expect(app, button, &[]);
+    assert!(is_visible(app, NAME_IS_REQUIRED));
+    click(app, "What others call you");
+    send_event(app, egui::Event::Text(" Anna".into()));
+}
+
+fn connecting() -> MultiplayerStatus {
+    MultiplayerStatus::Connecting((Ipv4Addr::LOCALHOST, 1234).into())
+}
+
+/// It's also possible to join with a command line argument, so nobody has clicked on anything before that.
+#[rstest]
+#[case::button("Cancel", false)]
+#[case::back_button("Back (Esc)", true)]
+#[case::key("", true)]
+fn joining_can_be_cancelled(#[case] button: &str, #[case] goes_back: bool) {
+    let mut app = create_app();
+    leave_universe(&mut app);
+    app.insert_resource(connecting());
+    run_ticks(&mut app, 5);
+    assert!(is_visible(&app, "Connecting to 127.0.0.1:1234..."));
+
+    if button.is_empty() {
+        press_escape(&mut app);
+    } else {
+        click(&mut app, button);
+    }
+    let commands = take_sent::<MultiplayerCommand>(&mut app);
+    assert_eq!([MultiplayerCommand::Leave], *commands);
+    app.insert_resource(MultiplayerStatus::Offline(None));
+    run_ticks(&mut app, 5);
+    assert_eq!(goes_back, is_visible(&app, "New Game"));
+    assert_eq!(goes_back, !is_visible(&app, "IP address"));
+}
+
+#[test]
+fn players_are_told_why_they_can_not_join() {
+    let mut app = create_app();
+    leave_universe(&mut app);
+    app.insert_resource(connecting());
+    run_ticks(&mut app, 5);
+    let problem = "There's nobody at this address.";
+    app.insert_resource(MultiplayerStatus::Offline(Some(problem.into())));
+    run_ticks(&mut app, 5);
+    assert!(is_visible(&app, problem));
+    assert!(is_visible(&app, "IP address"));
 }
 
 /// Nobody wants to type it in every time.
@@ -131,7 +189,7 @@ fn the_name_is_remembered(#[case] name: &str, #[case] expected: &str) {
     std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
 
     assert_eq!(&PlayerName(expected.into()), app.world().resource());
-    toggle_game_menu(&mut app);
+    press_escape(&mut app);
     assert!(is_visible(&app, expected));
 }
 

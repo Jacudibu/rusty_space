@@ -2,8 +2,11 @@
 
 use crate::settings::Settings;
 use bevy::prelude::World;
+use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::PersistentFactionId;
-use persistence::data::{SaveDataCollection, UnexploredGateSaveData};
+use common::types::universe_seed::UniverseSeed;
+use new_game::create_session;
+use persistence::data::UniverseSaveData;
 
 mod coordinates;
 mod gate_test_data;
@@ -11,21 +14,28 @@ mod sector_test_data;
 mod ship_test_data;
 mod station_test_data;
 
-pub fn create(world: &mut World, player_faction: PersistentFactionId, settings: &Settings) {
-    world.insert_resource(sector_test_data::create_test_data(
-        player_faction,
-        world.resource(),
+pub fn create(world: &World, settings: &Settings) -> UniverseSaveData {
+    let faction = PersistentFactionId::next();
+    let seed = UniverseSeed::from_seed(42);
+    let sectors = sector_test_data::create_test_data(
+        faction,
+        &seed,
         world.resource(),
         settings.asteroids_per_sector,
-    ));
-    world.insert_resource(gate_test_data::create_test_data());
-    // Nobody ever leaves this one, so there's no need to generate anything
-    world.insert_resource(SaveDataCollection::<UnexploredGateSaveData>::default());
-    world.insert_resource(station_test_data::create_test_data(
-        player_faction,
-        settings,
-    ));
-    world.insert_resource(ship_test_data::create_test_data(player_faction, settings));
+    );
+    let gate_pairs = gate_test_data::create_test_data();
+    let stations = station_test_data::create_test_data(faction, settings);
+    let ships = ship_test_data::create_test_data(faction, settings);
+
+    UniverseSaveData {
+        session: create_session(world, faction, seed, MapSettings::default()),
+        sectors,
+        gate_pairs,
+        // Nobody ever leaves this one, so there's no need to generate anything
+        unexplored_gates: Vec::new(),
+        stations,
+        ships,
+    }
 }
 
 #[cfg(test)]
@@ -34,23 +44,15 @@ mod test {
     use bevy::math::Vec2;
     use common::components::SelectableEntity;
     use common::constants;
-    use common::types::universe_seed::UniverseSeed;
     use game_data::GameData;
     use hexx::Hex;
-    use persistence::data::{
-        CelestialKindSaveData, GatePairSaveData, SaveDataCollection, SectorSaveData,
-        StationSaveData,
-    };
+    use persistence::data::CelestialKindSaveData;
     use std::path::Path;
 
     /// Everything that's big enough to be in the way of new stations, except for the edges of its sector.
-    fn find_obstacles(world: &World) -> Vec<(Hex, Vec2, SelectableEntity)> {
-        let sectors = world.resource::<SaveDataCollection<SectorSaveData>>();
-        let gates = world.resource::<SaveDataCollection<GatePairSaveData>>();
-        let stations = world.resource::<SaveDataCollection<StationSaveData>>();
-
+    fn find_obstacles(universe: &UniverseSaveData) -> Vec<(Hex, Vec2, SelectableEntity)> {
         let mut result = Vec::new();
-        for sector in &sectors.data {
+        for sector in &universe.sectors {
             let generator = sector.generator.local_position;
             result.push((sector.coordinate, generator, SelectableEntity::Generator));
             for celestial in sector
@@ -66,14 +68,16 @@ mod test {
                 result.push((sector.coordinate, celestial.local_position, kind));
             }
         }
-        for position in (gates.data.iter()).flat_map(|x| [&x.from.position, &x.to.position]) {
+        for position in
+            (universe.gate_pairs.iter()).flat_map(|x| [&x.from.position, &x.to.position])
+        {
             result.push((
                 position.sector,
                 position.local_position,
                 SelectableEntity::Gate,
             ));
         }
-        for position in stations.data.iter().map(|x| &x.position) {
+        for position in universe.stations.iter().map(|x| &x.position) {
             result.push((
                 position.sector,
                 position.local_position,
@@ -89,17 +93,10 @@ mod test {
         let mut world = World::new();
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/data");
         GameData::load(&data, &mut world).unwrap();
-        world.insert_resource(UniverseSeed::from_seed(0));
-        create(
-            &mut world,
-            PersistentFactionId::next(),
-            &Settings::default(),
-        );
-
-        let obstacles = find_obstacles(&world);
-        let sectors = world.resource::<SaveDataCollection<SectorSaveData>>();
+        let universe = create(&world, &Settings::default());
+        let obstacles = find_obstacles(&universe);
         let mut found = 0;
-        for sector in (sectors.data.iter()).filter(|x| x.features.celestials.is_some()) {
+        for sector in (universe.sectors.iter()).filter(|x| x.features.celestials.is_some()) {
             let orbits: Vec<_> = obstacles
                 .iter()
                 .filter(|(coordinate, _, _)| *coordinate == sector.coordinate)

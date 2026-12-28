@@ -26,6 +26,8 @@ Only `connection` knows how packets get to another computer, and uses UDP for th
 Pausing works in the same way, but it happens in between two ticks. That's why it has its own message.
 
 #### Joining
+It doesn't matter whether the client is in a universe of its own or in the main menu, which is where the UI offers to join.
+
 1. The client tells the host which version of the game it is using: the current commit, and a checksum of `assets/data`. If it's a different one, it gets an explanation and leaves. That's why these two messages must never change. Its name follows in a separate message, and the host only looks at that if the versions are the same.
 2. The host doesn't start any more ticks, and sends a copy of its universe. That's the same data as in a save file, but a lot smaller.
 3. The client loads it, just like a save file, and tells the host once that's done.

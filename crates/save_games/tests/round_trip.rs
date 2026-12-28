@@ -25,6 +25,7 @@ use common::types::celestial_mass::{CelestialMass, SolarMass};
 use common::types::entity_id_map::GateIdMap;
 use common::types::entity_wrappers::{GateEntity, TypedEntity};
 use common::types::local_hex_position::LocalHexPosition;
+use common::types::map_settings::{CircularConnections, MapSettings, OreSettings, Percentage};
 use common::types::persistent_entity_id::{
     PersistentAsteroidId, PersistentFactionId, PersistentGateId,
 };
@@ -42,7 +43,8 @@ use hexx::Hex;
 use persistence::data::*;
 use rstest::rstest;
 use save_games::{
-    LoadingBudget, MinStepDuration, SaveFileCommand, SaveFileStatus, create_snapshot, load_universe,
+    LoadingBudget, MinStepDuration, SaveFileCommand, SaveFileStatus, SavedUntil, create_snapshot,
+    load_universe,
 };
 use ship_ai::{ChangeRoleCommand, ShipAiPlugin};
 use simulation::plugin::SimulationPlugin;
@@ -781,6 +783,20 @@ fn copies_of_a_universe_stay_the_same(#[case] create_universe: fn() -> App) {
 fn create_growing_universe() -> App {
     let faction = PersistentFactionId::next();
     let mut universe = create_test_app().with_random_map(42, faction);
+    // New sectors would be different if these got lost
+    let mut settings = MapSettings {
+        circular_connections: CircularConnections(Percentage(70)),
+        gate_cost: Percentage(37),
+        ..Default::default()
+    };
+    settings.sectors.empty = 5;
+    let ore = OreSettings {
+        frequency: Percentage(300),
+        density: Percentage(120),
+        richness: Percentage(80),
+    };
+    settings.ores.insert(IRON_ORE_ITEM_ID, ore);
+    universe.insert_resource(settings);
     for i in 0..5 {
         universe.ships.add(
             MOCK_MINING_SHIP_CONFIG_ID,
@@ -1241,6 +1257,62 @@ fn universes_are_saved_and_loaded_in_the_background() {
 
     let actual = wait_for_loaded_universe(&mut app);
     assert_equal(expected, actual, "save file");
+}
+
+#[test]
+fn there_is_nothing_left_within_the_main_menu() {
+    let file = TestFile::new("main_menu");
+    let mut app = create_busy_universe();
+    run_ticks(&mut app, 500);
+    let expected = create_snapshot(app.world_mut());
+    leave_universe(&mut app);
+
+    // This would be an empty universe
+    let command = SaveFileCommand::Save(file.0.clone());
+    app.world_mut().write_message(command);
+    app.update();
+    assert!(matches!(status(&app), SaveFileStatus::Idle));
+    assert_eq!(0, count::<With<Ship>>(&mut app));
+    assert_eq!(0, count::<With<Sector>>(&mut app));
+
+    persistence::save_file::write(&file.0, &expected).unwrap();
+    app.world_mut().remove_resource::<SnapshotAfterLoading>();
+    let command = SaveFileCommand::Load(file.0.clone());
+    app.world_mut().write_message(command);
+    app.update();
+    wait_until_idle(&mut app);
+    let actual = wait_for_loaded_universe(&mut app);
+    assert_equal(expected, actual, "from within the main menu");
+}
+
+/// Players who leave get to know how much of their progress would be lost.
+#[test]
+fn the_time_of_the_last_save_is_remembered() {
+    let file = TestFile::new("saved_until");
+    let mut app = create_busy_universe();
+    let saved_until = |app: &App| app.world().resource::<SavedUntil>().0;
+    let now = |app: &App| app.world().resource::<SimulationTime>().total();
+    assert_eq!(None, saved_until(&app));
+
+    run_ticks(&mut app, 10);
+    let command = SaveFileCommand::Save(file.0.clone());
+    app.world_mut().write_message(command);
+    app.update();
+    let saved_at = now(&app);
+    wait_until_idle(&mut app);
+    run_ticks(&mut app, 50);
+    assert_eq!(Some(saved_at), saved_until(&app));
+
+    // Nobody has ever saved this one
+    let other = create_snapshot(app.world_mut());
+    load(&mut app, other);
+    assert_eq!(None, saved_until(&app));
+
+    let command = SaveFileCommand::Load(file.0.clone());
+    app.world_mut().write_message(command);
+    app.update();
+    wait_until_idle(&mut app);
+    assert_eq!(Some(saved_at), saved_until(&app));
 }
 
 #[test]

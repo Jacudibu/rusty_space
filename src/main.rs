@@ -9,14 +9,14 @@ use common::states::ApplicationState;
 use game_data::GameData;
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::GuiPlugin;
-use multiplayer::{GameVersion, MultiplayerPlugin, PlayerName};
+use multiplayer::{GameVersion, MultiplayerCommand, MultiplayerPlugin, PlayerName};
+use new_game::NewGamePlugin;
 use save_games::{MinStepDuration, SaveGamesPlugin};
 use settings::{Settings, UniverseKind};
 use std::error::Error;
 use std::time::Duration;
 
-mod new_universe;
-mod random_universe;
+mod first_universe;
 mod settings;
 mod test_universe;
 
@@ -66,8 +66,12 @@ fn create_app<M>(
     app.add_plugins(default_plugins);
 
     if let Some(command) = settings.multiplayer.clone() {
+        let state = match command {
+            MultiplayerCommand::Join(_) => ApplicationState::Menu,
+            _ => ApplicationState::InGame,
+        };
         app.add_systems(
-            OnEnter(ApplicationState::InGame),
+            OnEnter(state),
             (move |world: &mut World| {
                 world.write_message(command.clone());
             })
@@ -100,7 +104,8 @@ fn create_app<M>(
         player_commands::PlayerCommandsPlugin,
         player_input::PlayerInputPlugin,
         simulation::plugin::SimulationPlugin,
-        new_universe::NewUniversePlugin,
+        NewGamePlugin,
+        first_universe::FirstUniversePlugin,
     ));
 
     Ok(app)
@@ -113,9 +118,9 @@ fn get_window_title(settings: &Settings) -> String {
         "RELEASE"
     };
 
-    match settings.universe {
-        UniverseKind::Random { .. } => format!("Rusty Space [{config}]"),
-        UniverseKind::Test => format!("{} ships [{config}]", settings.total_ships()),
+    match settings.first_universe {
+        Some(UniverseKind::Test) => format!("{} ships [{config}]", settings.total_ships()),
+        _ => format!("Rusty Space [{config}]"),
     }
 }
 
@@ -140,7 +145,11 @@ mod test {
     use common::components::task_queue::TaskQueue;
     use common::components::{Gate, GateConnection, Sector, SelectableEntity, Ship, Station};
     use common::states::MouseCursorOverUiState;
+    use common::types::map_settings::{MapSettings, Percentage};
+    use common::types::universe_seed::UniverseSeed;
     use gui::QuicksavePath;
+    use multiplayer::MultiplayerStatus;
+    use new_game::{NewGameSettings, StartNewGameCommand};
     use player_input::{ConstructionMode, EntityIsSelected};
     use rstest::rstest;
     use save_games::SaveFileStatus;
@@ -158,9 +167,9 @@ mod test {
     }
 
     /// The entire game, but without a window or a graphics card.
-    fn create_headless_app(universe: UniverseKind) -> App {
+    fn create_headless_app(first_universe: Option<UniverseKind>) -> App {
         let settings = Settings {
-            universe,
+            first_universe,
             ..Default::default()
         };
         let mut app = create_app(
@@ -197,7 +206,7 @@ mod test {
     #[case::random_universe(UniverseKind::Random { seed: Some(42) })]
     #[case::test_universe(UniverseKind::Test)]
     fn the_game_runs(#[case] universe: UniverseKind) {
-        let mut app = create_headless_app(universe);
+        let mut app = create_headless_app(Some(universe));
         app.init_resource::<DrawnUiFrames>();
         app.add_systems(
             EguiPrimaryContextPass,
@@ -219,10 +228,7 @@ mod test {
         for _ in 0..100 {
             app.update();
         }
-        assert_eq!(
-            &ApplicationState::InGame,
-            app.world().resource::<State<ApplicationState>>().get()
-        );
+        assert_eq!(&ApplicationState::InGame, application_state(&app));
 
         // Every kind of entity should be able to be displayed by the UI and gizmos
         let selectables: Vec<Entity> = app
@@ -286,6 +292,74 @@ mod test {
             UniverseKind::Test => "test",
         };
         save_and_load(&mut app, test_name);
+    }
+
+    /// That's what most players do, everyone else has started the game with some arguments.
+    #[test]
+    fn games_start_and_end_in_the_main_menu() {
+        let mut app = create_headless_app(None);
+        app.finish();
+        app.cleanup();
+        for seed in 1..=2 {
+            for _ in 0..20 {
+                app.update();
+            }
+            assert_eq!(&ApplicationState::Menu, application_state(&app));
+            assert_eq!([0; 5], count_everything(&mut app));
+
+            let mut settings = NewGameSettings {
+                seed,
+                ..Default::default()
+            };
+            // One more than usual
+            settings.base.ships[0].1 += 1;
+            settings.base.stations[0].1 += 1;
+            settings.map.gate_cost = Percentage(42);
+            let expected_map = settings.map.clone();
+            app.world_mut().write_message(StartNewGameCommand(settings));
+            app.update();
+            wait_until_in_game(&mut app);
+            for _ in 0..100 {
+                app.update();
+            }
+
+            assert_eq!(&expected_map, app.world().resource::<MapSettings>());
+            assert_eq!(
+                &UniverseSeed::from_seed(seed),
+                app.world().resource::<UniverseSeed>()
+            );
+            let [ships, stations, sectors, _, _] = count_everything(&mut app);
+            assert_eq!([12 + 1, 5 + 1, 4], [ships, stations, sectors]);
+
+            // Something the player hasn't finished before they've left
+            let mut mode = app
+                .world_mut()
+                .resource_mut::<NextState<ConstructionMode>>();
+            mode.set(ConstructionMode::On);
+            let ship = app
+                .world_mut()
+                .query_filtered::<Entity, With<Ship>>()
+                .iter(app.world())
+                .next();
+            let mut ship = app.world_mut().entity_mut(ship.unwrap());
+            ship.insert(EntityIsSelected {});
+            let host = MultiplayerCommand::Host { port: 0 };
+            app.world_mut().write_message(host);
+            for _ in 0..5 {
+                app.update();
+            }
+            let status = app.world().resource::<MultiplayerStatus>();
+            assert!(matches!(status, MultiplayerStatus::Hosting { .. }));
+
+            // Same as clicking on the button for that
+            app.world_mut().write_message(MultiplayerCommand::Leave);
+            let mut state = app.world_mut().resource_mut::<NextState<_>>();
+            state.set(ApplicationState::Menu);
+        }
+    }
+
+    fn application_state(app: &App) -> &ApplicationState {
+        app.world().resource::<State<ApplicationState>>().get()
     }
 
     /// Everything is still selected and the construction mode is active, so there's a lot that could go wrong here.
@@ -355,11 +429,7 @@ mod test {
 
     fn wait_until_in_game(app: &mut App) {
         let start = std::time::Instant::now();
-        let is_in_game = |app: &App| {
-            let state = app.world().resource::<State<ApplicationState>>();
-            state.get() == &ApplicationState::InGame
-        };
-        while !is_in_game(app) {
+        while application_state(app) != &ApplicationState::InGame {
             assert!(start.elapsed().as_secs() < 60);
             app.update();
         }

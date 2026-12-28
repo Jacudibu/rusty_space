@@ -8,12 +8,16 @@ All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 - `station_planner`: Chooses the modules of new stations. `player_input` takes care of placing them.
 - `build_order`: The list of modules, and what they are good for. Used by the station planner, and to expand existing stations.
 - `sector_info`: The position of the mouse, and who owns that sector.
-- `game_menu`: Everything that isn't about the universe itself. Escape opens and closes it, unless there's an open `context_menu`. Also opens on its own if we've lost the connection to somebody else's game, as it's the place to find out why.
+- `main_menu`: The first thing players see, and everything they are able to do without a universe. Continues the latest save, no matter what its file is called.
+  - `new_game`: Lets players change the settings of their next universe, and remembers them until the game is closed. What these are good for is described in the crate `new_game`.
+  - `map_preview`: What the map is going to look like with these settings. Shows as many sectors as there's space for, and can't be moved.
+- `game_menu`: Everything that isn't about the universe itself. Escape opens and closes it, unless there's an open `context_menu`. Whoever wants to leave gets asked first if they'd lose more than a couple of seconds. Also opens on its own if we've lost the connection to somebody else's game, as it's the place to find out why.
 - `save_menu`: The part of it for saving and loading. Only the host is able to load something in multiplayer.
-- `multiplayer_menu`: The part of it for playing with friends. Hosts, joins and leaves a game, and shows a list of all players. The host is able to remove them in there. The name of the player is stored in `saves/player_name.txt`.
+- `multiplayer_menu`: The part of both menus for playing with friends. The game menu hosts the current game, the main menu joins somebody else's. Shows a list of all players, and the host is able to remove them in there. The name of the player is stored in `saves/player_name.txt`.
 - `notices`: What players have to know about even if the menu is closed. That's mostly why the game stands still, for example because of somebody who's still joining, and whether their game has been saved.
 - `performance`: How many frames are drawn and how many ticks are simulated per second, and how long they take. F1 shows or hides it.
-- `loading_screen`: Fills the entire window until the universe has been loaded. Shows our progress and some lore, new texts can be added at the top of that file. Its background moves with the mouse. Use `cargo run -- --slow-loading` to have enough time to look at it.
+- `loading_screen`: Fills the entire window until the universe has been loaded. Shows our progress and some lore, new texts can be added at the top of that file. Use `cargo run -- --slow-loading` to have enough time to look at it.
+- `background`: What's behind the main menu and the loading screen. Moves with the mouse.
 - `icons`: Turns the images from `graphics` into something egui understands.
 - `input`: Tells everyone else when the mouse is above a window, and ignores shortcuts while the player is typing.
 

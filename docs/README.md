@@ -34,7 +34,7 @@ The rules are always the same. What kind of game it's going to be only depends o
 
 💡 **Idea:** In solo play, players start with a [colony on a planet](design/raw_resources/terrestrial_planets.md#colonies). In order to expand, they have to wake up the generator of their solar system.
 
-✅ **Implemented:** Every game starts on a [random map](design/map.md#random-maps), in a tiny pocket of space with a couple of ships and stations. They are just enough to open the first gates and to build more ships. Nobody else is around yet.
+✅ **Implemented:** Every game starts on a [random map](design/map.md#random-maps), in a tiny pocket of space with a couple of ships and stations. By default, they are just enough to open the first gates and to build more ships. Players may choose how many of each kind there are, and what their map is [going to be like](design/map.md#map-settings). Nobody else is around yet.
 
 ## What's already there?
 ✅ **Implemented**
@@ -44,6 +44,7 @@ The rules are always the same. What kind of game it's going to be only depends o
 - [Random maps](design/map.md#random-maps) with asteroids, stars, planets and gas giants, all of them connected by gates
 - Ancient [generators](design/sector_claiming.md#generators) that need energy cells all the time. Whoever delivers them owns the sector, and all the stations inside
 - Closed [gates](design/map.md#gates) that open once somebody has delivered enough goods, and can't be closed again. The map grows whenever that happens
+- A main menu to start a new game, to continue the latest one, or to join somebody else
 - Saving and loading
 - Playing together with friends, a first version of [co-op](design/co_op.md)
 

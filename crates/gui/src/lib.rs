@@ -1,11 +1,13 @@
 //! All windows of the game.
 
+mod background;
 mod build_order;
 mod context_menu;
 mod game_menu;
 mod icons;
 mod input;
 mod loading_screen;
+mod main_menu;
 mod multiplayer_menu;
 mod notices;
 mod performance;
@@ -32,6 +34,7 @@ pub struct GuiPlugin;
 impl Plugin for GuiPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(EguiPlugin::default());
+        app.init_resource::<background::BackgroundView>();
         app.add_systems(Startup, (spawn_egui_camera, set_style).chain());
         app.add_plugins((
             context_menu::ContextMenuPlugin,
@@ -39,6 +42,7 @@ impl Plugin for GuiPlugin {
             icons::IconPlugin,
             input::InputPlugin,
             loading_screen::LoadingScreenPlugin,
+            main_menu::MainMenuPlugin,
             multiplayer_menu::MultiplayerMenuPlugin,
             notices::NoticePlugin,
             performance::PerformancePlugin,

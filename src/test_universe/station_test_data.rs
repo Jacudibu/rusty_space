@@ -11,13 +11,13 @@ use game_data::{
     WAFERS_PRODUCTION_MODULE_ID, WAFERS_RECIPE_ID,
 };
 use map_generation::ORBITS;
-use persistence::data::{SaveDataCollection, StationSaveData};
+use persistence::data::StationSaveData;
 use universe_builder::station_builder::StationBuilder;
 
 pub fn create_test_data(
     player_faction: TypedPersistentEntityId<Faction>,
     settings: &Settings,
-) -> SaveDataCollection<StationSaveData> {
+) -> Vec<StationSaveData> {
     let mut result = StationBuilder::default();
 
     result
@@ -97,5 +97,5 @@ pub fn create_test_data(
         .with_docking(2, DOCKING_MODULE_ID)
         .with_production(8, SOLAR_PANELS_MODULE_ID, SOLAR_ENERGY_RECIPE_ID);
 
-    result.build()
+    result.build().data
 }

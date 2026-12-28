@@ -55,12 +55,24 @@ pub struct SaveMenu<'w> {
 }
 
 impl SaveMenu<'_> {
+    pub fn status(&self) -> &SaveFileStatus {
+        &self.status
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.status.is_busy()
+    }
+
+    pub fn save(&mut self) {
+        self.commands
+            .write(SaveFileCommand::Save(self.path.0.clone()));
+    }
+
     pub fn draw(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             let enabled = !self.status.is_busy();
             if ui.add_enabled(enabled, Button::new("Save (F5)")).clicked() {
-                self.commands
-                    .write(SaveFileCommand::Save(self.path.0.clone()));
+                self.save();
             }
             // Everyone else would still be in the previous universe
             let enabled = enabled && !self.multiplayer.is_client();

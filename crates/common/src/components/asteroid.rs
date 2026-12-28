@@ -61,7 +61,9 @@ impl Asteroid {
     pub fn scale_depending_on_current_ore_volume(&self) -> f32 {
         const MIN: f32 = 0.3;
         const MAX: f32 = 1.5;
-        let t = self.ore_remaining as f32 / constants::ASTEROID_ORE_RANGE.end as f32;
+        // Asteroids don't get any bigger than usual, no matter how rich they are
+        let full = self.ore_max.max(constants::ASTEROID_ORE_RANGE.end);
+        let t = self.ore_remaining as f32 / full as f32;
 
         MIN.lerp(MAX, t)
     }

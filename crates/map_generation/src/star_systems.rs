@@ -1,5 +1,6 @@
 use crate::resources::choose_resources;
 use bevy::prelude::Vec2;
+use common::components::SelectableEntity;
 use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::polar_coordinates::PolarCoordinates;
@@ -69,7 +70,7 @@ impl StarSystem {
             .map(|position| {
                 let is_gas_giant = rng.random_bool(GAS_GIANT_CHANCE);
                 if is_gas_giant && !gases.is_empty() {
-                    let gases = choose_resources(rng, gases);
+                    let gases = choose_resources(rng, gases.to_vec(), |_| 1);
                     Planet::random_gas_giant(rng, position, gases)
                 } else {
                     Planet::random_terrestrial(rng, position)
@@ -83,6 +84,21 @@ impl StarSystem {
             generator,
             free_position,
         }
+    }
+
+    pub fn gases(&self) -> impl Iterator<Item = ItemId> {
+        self.planets.iter().flat_map(|x| x.gases.iter().copied())
+    }
+
+    /// Everything that's big enough to be in the way of a station.
+    pub fn obstacles(&self) -> impl Iterator<Item = (Vec2, SelectableEntity)> {
+        let planets = self.planets.iter();
+        [
+            (Vec2::ZERO, SelectableEntity::Star),
+            (self.generator, SelectableEntity::Generator),
+        ]
+        .into_iter()
+        .chain(planets.map(|x| (x.position, SelectableEntity::Celestial)))
     }
 
     pub fn add_to(self, builder: &mut IndividualSectorBuilder, ids: &mut NextPersistentIds) {

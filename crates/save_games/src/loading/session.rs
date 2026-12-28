@@ -1,3 +1,4 @@
+use crate::save_files::SavedUntil;
 use bevy::color::{ColorToComponents, Srgba};
 use bevy::log::error;
 use bevy::prelude::{
@@ -22,7 +23,7 @@ use persistence::data::{
 /// Leaves the current universe and starts to load another one, which is going to take a couple of frames.
 /// Once that's done, we'll be back in [ApplicationState::InGame].
 ///
-/// Only call this whilst being in-game.
+/// Works from within another universe as well as from the main menu, but not while there's already something loading.
 pub fn load_universe(world: &mut World, data: UniverseSaveData) {
     fn insert_collection<T: Send + Sync + 'static>(world: &mut World, mut data: Vec<T>) {
         // Loading always starts with the last element
@@ -30,6 +31,8 @@ pub fn load_universe(world: &mut World, data: UniverseSaveData) {
         world.insert_resource(SaveDataCollection { data });
     }
 
+    // Whoever has read it from a file is going to change that
+    world.insert_resource(SavedUntil(None));
     world.insert_resource(data.session);
     insert_collection(world, data.sectors);
     insert_collection(world, data.gate_pairs);
@@ -85,6 +88,7 @@ pub(crate) fn restore_session(
 
     commands.insert_resource(session.next_ids.clone());
     commands.insert_resource(session.seed);
+    commands.insert_resource(session.map_settings.clone());
     commands.insert_resource(SimulationTime::restore(
         session.simulation_time,
         session.tick,

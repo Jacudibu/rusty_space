@@ -15,6 +15,7 @@ game_data = { workspace = true }
 graphics = { workspace = true }
 map_generation = { workspace = true }
 multiplayer = { workspace = true }
+new_game = { workspace = true }
 player_commands = { workspace = true }
 player_input = { workspace = true }
 save_games = { workspace = true }

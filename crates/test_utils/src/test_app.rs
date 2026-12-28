@@ -9,11 +9,12 @@ use common::session_data::{ShipConfigId, ShipConfigurationManifest};
 use common::states::ApplicationState;
 use common::types::entity_id_map::{FactionIdMap, PlayerIdMap};
 use common::types::local_hex_position::LocalHexPosition;
+use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId};
 use common::types::precomputed_orbit_directions::PrecomputedOrbitDirections;
 use common::types::universe_seed::UniverseSeed;
 use game_data::GameData;
-use map_generation::MapGenerator;
+use map_generation::CurrentMap;
 use persistence::data::{SaveDataCollection, ShipBehaviorSaveData, UnexploredGateSaveData};
 use save_games::SaveGamesPlugin;
 use std::path::Path;
@@ -94,9 +95,9 @@ impl TestApp {
         self.with_setup(move |app| {
             let world = app.world_mut();
             let mut next_ids = NextPersistentIds::after_building_universe();
-            let mut state = SystemState::<MapGenerator>::new(world);
+            let mut state = SystemState::<CurrentMap>::new(world);
             let map = state.get(world).unwrap();
-            let start = map.create_start(owner, &mut next_ids);
+            let start = map.generator().create_start(owner, &mut next_ids);
             world.insert_resource(next_ids);
             world.insert_resource(SaveDataCollection {
                 data: start.sectors,
@@ -130,6 +131,7 @@ impl TestApp {
     /// Transforms the TestApp into a Bevy app, including the minimal set of resources and plugins necessary to run logic.
     pub fn build(mut self) -> App {
         self.app.init_resource::<PrecomputedOrbitDirections>();
+        self.app.init_resource::<MapSettings>();
 
         self.app.add_plugins(TaskPoolPlugin::default());
         self.app.add_plugins(StatesPlugin);

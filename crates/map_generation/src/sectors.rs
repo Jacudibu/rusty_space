@@ -1,13 +1,12 @@
 use crate::MapGenerator;
-use crate::resources::{choose_resources, sorted_ids};
+use crate::resources::{choose_index, choose_resources, sorted_ids};
 use crate::star_systems::StarSystem;
 use bevy::prelude::Vec2;
 use common::simulation_time::SimulationTimestamp;
-use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::universe_seed::RandomNumbersFor;
-use game_data::AsteroidDataId;
+use game_data::{AsteroidDataId, ItemId};
 use hexx::Hex;
 use persistence::data::SectorSaveData;
 use rand::RngExt;
@@ -17,11 +16,8 @@ use universe_builder::sector_builder::{
     IndividualSectorBuilder, RandomAsteroids, SectorAsteroidBuilder,
 };
 
-/// Out of 100 sectors. All others are empty.
-const ASTEROID_FIELDS: u32 = 45;
-const STAR_SYSTEMS: u32 = 40;
-
-pub(crate) const ASTEROIDS_PER_FIELD: RangeInclusive<usize> = 100..=400;
+/// Before the [density](common::types::map_settings::OreSettings::density) is taken into account.
+pub(crate) const ASTEROIDS_PER_FIELD: RangeInclusive<u32> = 100..=400;
 const ASTEROID_SPEED: RangeInclusive<f32> = 1.0..=2.0;
 
 /// What players find once they get there.
@@ -34,6 +30,16 @@ pub enum SectorKind {
     StarSystem,
 }
 
+/// The interesting parts of a sector, for those who don't need all of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SectorSummary {
+    pub kind: SectorKind,
+    /// How many there are of every kind.
+    pub asteroids: Vec<(AsteroidDataId, u32)>,
+    /// What the gas giants are made of. Might contain the same one more than once.
+    pub gases: Vec<ItemId>,
+}
+
 /// Everything that makes a sector different from all the other ones, except for its gates.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum SectorPlan {
@@ -44,18 +50,35 @@ pub(crate) enum SectorPlan {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct AsteroidField {
-    pub amounts: Vec<(AsteroidDataId, usize)>,
+    pub amounts: Vec<(AsteroidDataId, u32)>,
     pub average_velocity: Vec2,
 }
 
 impl MapGenerator<'_> {
     /// Also works for sectors that don't exist yet.
     pub fn kind_of(&self, sector: Hex) -> SectorKind {
+        self.summary_of(sector).kind
+    }
+
+    /// Also works for sectors that don't exist yet.
+    pub fn summary_of(&self, sector: Hex) -> SectorSummary {
+        let mut result = SectorSummary {
+            kind: SectorKind::Empty,
+            asteroids: Vec::new(),
+            gases: Vec::new(),
+        };
         match self.plan(sector) {
-            SectorPlan::Empty => SectorKind::Empty,
-            SectorPlan::AsteroidField(_) => SectorKind::AsteroidField,
-            SectorPlan::StarSystem(_) => SectorKind::StarSystem,
+            SectorPlan::Empty => {}
+            SectorPlan::AsteroidField(field) => {
+                result.kind = SectorKind::AsteroidField;
+                result.asteroids = field.amounts;
+            }
+            SectorPlan::StarSystem(system) => {
+                result.kind = SectorKind::StarSystem;
+                result.gases = system.gases().collect();
+            }
         }
+        result
     }
 
     /// Creates everything inside of a sector, except for its [gates](Self::gates_of).
@@ -68,15 +91,6 @@ impl MapGenerator<'_> {
         ids: &mut NextPersistentIds,
     ) -> SectorSaveData {
         self.create_builder(sector, now, ids).build()
-    }
-
-    /// Where a station would fit into this star system without getting in the way of anything else.
-    /// Returns None if there isn't any star.
-    pub fn free_position_in_star_system(&self, sector: Hex) -> Option<LocalHexPosition> {
-        match self.plan(sector) {
-            SectorPlan::StarSystem(x) => Some(LocalHexPosition::new(sector, x.free_position)),
-            _ => None,
-        }
     }
 
     pub(crate) fn create_builder(
@@ -97,8 +111,9 @@ impl MapGenerator<'_> {
                             amounts: &field.amounts,
                             now,
                             seed: &self.seed,
-                            map_layout: &self.layout,
-                            manifest: &self.asteroids,
+                            settings: self.settings,
+                            map_layout: self.layout,
+                            manifest: self.asteroids,
                         },
                         || ids.asteroid(),
                     );
@@ -109,45 +124,66 @@ impl MapGenerator<'_> {
         builder
     }
 
-    fn plan(&self, sector: Hex) -> SectorPlan {
+    pub(crate) fn plan(&self, sector: Hex) -> SectorPlan {
         let mut rng = (self.seed).for_sector(sector, RandomNumbersFor::SectorFeatures);
         if let Some(plan) = self.plan_starting_area(sector, &mut rng) {
             return plan;
         }
 
-        const FIRST_STAR_SYSTEM: u32 = ASTEROID_FIELDS;
-        const FIRST_EMPTY_SECTOR: u32 = ASTEROID_FIELDS + STAR_SYSTEMS;
-        match rng.random_range(0..100) {
-            0..FIRST_STAR_SYSTEM => {
-                let kinds = choose_resources(&mut rng, &sorted_ids(&self.asteroids, |_| true));
-                SectorPlan::AsteroidField(AsteroidField::random(&mut rng, &kinds))
+        let shares = &self.settings.sectors;
+        let shares = [
+            (SectorKind::Empty, shares.empty),
+            (SectorKind::AsteroidField, shares.asteroid_fields),
+            (SectorKind::StarSystem, shares.star_systems),
+        ];
+        // If nobody wants any of them, all sectors are empty
+        let index = choose_index(&mut rng, &shares.map(|(_, share)| share)).unwrap_or(0);
+        match shares[index].0 {
+            SectorKind::Empty => SectorPlan::Empty,
+            SectorKind::AsteroidField => {
+                SectorPlan::AsteroidField(self.create_random_field(&mut rng))
             }
-            FIRST_STAR_SYSTEM..FIRST_EMPTY_SECTOR => {
-                let gases = sorted_ids(&self.items, |x| x.is_gas);
+            SectorKind::StarSystem => {
+                let gases = sorted_ids(self.items, |x| x.is_gas);
                 SectorPlan::StarSystem(StarSystem::random(&mut rng, &gases))
             }
-            _ => SectorPlan::Empty,
         }
     }
-}
 
-impl AsteroidField {
     /// Most of the asteroids belong to the first kind.
-    pub fn random(rng: &mut ChaCha8Rng, kinds: &[AsteroidDataId]) -> Self {
+    fn create_random_field(&self, rng: &mut ChaCha8Rng) -> AsteroidField {
+        let all = sorted_ids(self.asteroids, |_| true);
+        let kinds = choose_resources(rng, all, |id| {
+            self.settings.ore(self.ore_of(*id)).frequency.0
+        });
+
         let total = rng.random_range(ASTEROIDS_PER_FIELD);
         let others = kinds.iter().skip(1).map(|x| (*x, total / 4));
         let mut amounts: Vec<_> = others.collect();
-        let remaining = total - amounts.iter().map(|(_, amount)| amount).sum::<usize>();
+        let remaining = total - amounts.iter().map(|(_, amount)| amount).sum::<u32>();
         amounts.extend(kinds.first().map(|x| (*x, remaining)));
-        Self::with_amounts(rng, amounts)
+        self.create_field(rng, amounts)
     }
 
-    pub fn with_amounts(rng: &mut ChaCha8Rng, amounts: Vec<(AsteroidDataId, usize)>) -> Self {
+    /// The amounts are what there would be with a normal density.
+    pub(crate) fn create_field(
+        &self,
+        rng: &mut ChaCha8Rng,
+        mut amounts: Vec<(AsteroidDataId, u32)>,
+    ) -> AsteroidField {
+        for (id, amount) in &mut amounts {
+            let density = self.settings.ore(self.ore_of(*id)).density;
+            *amount = density.of(*amount);
+        }
         let speed = rng.random_range(ASTEROID_SPEED);
         let direction = rng.random_range(0.0..360.0);
-        Self {
+        AsteroidField {
             amounts,
             average_velocity: PolarCoordinates::new(speed, direction).to_cartesian(),
         }
+    }
+
+    fn ore_of(&self, asteroid: AsteroidDataId) -> ItemId {
+        self.asteroids[asteroid].material
     }
 }

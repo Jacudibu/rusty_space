@@ -10,10 +10,11 @@ use bevy::prelude::{
 };
 use bevy::prelude::{SubStates, in_state};
 use common::commands::SendSignalCommand;
+use common::session_data::ShipConfigurationManifest;
 use common::states::ApplicationState;
 use common::types::entity_id_map::{
-    AsteroidIdMap, CelestialIdMap, ConstructionSiteIdMap, GateIdMap, GeneratorIdMap, SectorIdMap,
-    ShipIdMap, StationIdMap,
+    AsteroidIdMap, CelestialIdMap, ConstructionSiteIdMap, FactionIdMap, GateIdMap, GeneratorIdMap,
+    PlayerIdMap, SectorIdMap, ShipIdMap, StationIdMap,
 };
 use persistence::data::{
     GatePairSaveData, SaveDataCollection, SectorSaveData, ShipSaveData, StationSaveData,
@@ -66,6 +67,10 @@ impl Plugin for LoadingPlugin {
         app.init_resource::<MinStepDuration>();
         app.init_resource::<CurrentStep>();
         app.init_resource::<LoadingProgress>();
+        // Some systems don't care about whether there's a universe, so they need to have these in the main menu as well
+        app.init_resource::<FactionIdMap>();
+        app.init_resource::<PlayerIdMap>();
+        app.init_resource::<ShipConfigurationManifest>();
         app.add_systems(
             Update,
             CurrentStep::restart.run_if(state_changed::<LoadingState>),

@@ -15,6 +15,7 @@ use common::types::entity_id_map::{
 };
 use common::types::entity_wrappers::GateEntity;
 use common::types::map_layout::MapLayout;
+use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, NextPersistentIds};
 use common::types::sector_position::SectorPosition;
 use economy::{BuyOrders, Inventory};
@@ -22,7 +23,7 @@ use entity_spawners::spawn_gates::{UnconnectedGate, connect_gates, spawn_gate};
 use entity_spawners::spawn_sector::spawn_sector;
 use game_data::{AsteroidManifest, ItemManifest};
 use hexx::Hex;
-use map_generation::MapGenerator;
+use map_generation::CurrentMap;
 use persistence::data::GateSaveData;
 
 type OpenedGates = QueryState<&'static UnexploredGate, Without<ClosedGate>>;
@@ -51,7 +52,7 @@ pub fn create_sectors_behind_opened_gates(
 fn create_sector(
     In(coordinate): In<Hex>,
     mut commands: Commands,
-    map: MapGenerator,
+    map: CurrentMap,
     map_layout: Res<MapLayout>,
     asteroid_manifest: Res<AsteroidManifest>,
     simulation_time: Res<SimulationTime>,
@@ -62,7 +63,9 @@ fn create_sector(
     mut celestial_id_map: ResMut<CelestialIdMap>,
 ) {
     let now = simulation_time.now().into();
-    let data = map.create_sector(coordinate, now, &mut next_ids);
+    let data = map
+        .generator()
+        .create_sector(coordinate, now, &mut next_ids);
     let sector = spawn_sector(
         &mut commands,
         &map_layout.hex_layout,
@@ -139,7 +142,8 @@ impl GateSpawner<'_, '_> {
 #[allow(clippy::type_complexity)]
 fn create_gates(
     In(coordinate): In<Hex>,
-    map: MapGenerator,
+    map: CurrentMap,
+    settings: Res<MapSettings>,
     mut next_ids: ResMut<NextPersistentIds>,
     unexplored_gates: Query<(
         Entity,
@@ -150,6 +154,7 @@ fn create_gates(
     )>,
     mut gates: GateSpawner,
 ) {
+    let map = map.generator();
     let mut waiting_gates: Vec<_> = unexplored_gates
         .iter()
         .filter(|(_, _, gate, _, _)| gate.leads_to == coordinate)
@@ -162,7 +167,7 @@ fn create_gates(
         };
         let other_side = map.gate(coordinate, neighbor);
         let other_side = if is_closed {
-            other_side.closed(&mut next_ids)
+            other_side.closed(&mut next_ids, &settings)
         } else {
             other_side.open(&mut next_ids)
         };
@@ -177,7 +182,7 @@ fn create_gates(
         let leads_to = gate.leads_to;
         // Older universes might be missing a gate on the other side, there's no way to connect those
         if gates.sector_id_map.get_entity(&leads_to).is_none()
-            && let Some(gate) = gates.spawn(&gate.closed(&mut next_ids), leads_to)
+            && let Some(gate) = gates.spawn(&gate.closed(&mut next_ids, &settings), leads_to)
         {
             let mut commands = gates.commands.entity(gate.entity.into());
             commands.insert(UnexploredGate { leads_to });

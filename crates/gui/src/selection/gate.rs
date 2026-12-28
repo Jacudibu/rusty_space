@@ -22,7 +22,9 @@ pub fn draw_gate(
     };
     ui.colored_label(WARNING_COLOR, "Closed, so nobody gets through");
     if let Some(gate) = item.unexplored_gate {
-        ui.label(describe_unexplored(context.map.kind_of(gate.leads_to)));
+        ui.label(describe_unexplored(
+            context.map.generator().kind_of(gate.leads_to),
+        ));
     }
 
     ui.heading("Required Goods");

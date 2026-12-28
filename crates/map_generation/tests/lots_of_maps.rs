@@ -6,16 +6,24 @@ use common::components::SelectableEntity;
 use common::constants::{MINIMUM_DISTANCE_BETWEEN_STATIONS, SECTOR_INCIRCLE_RADIUS};
 use common::simulation_time::SimulationTimestamp;
 use common::types::map_layout::MapLayout;
+use common::types::map_settings::{
+    CircularConnections, MapSettings, OreSettings, Percentage, SectorShares,
+};
 use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId};
 use common::types::universe_seed::UniverseSeed;
 use game_data::{
     AsteroidData, AsteroidDataId, AsteroidManifest, CRYSTAL_ORE_ITEM_ID, GameData,
-    HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, ItemData, ItemId, ItemManifest, PriceRange,
+    HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemData, ItemId, ItemManifest,
+    PriceRange,
 };
 use hexx::Hex;
-use map_generation::{MapGenerator, ORBITS, SectorKind, StartingMap};
+use map_generation::{
+    CurrentMap, MapGenerator, MapResources, ORBITS, SectorKind, SectorSummary, StartingMap,
+    average_gates_per_sector, goods_to_open_a_gate,
+};
 use persistence::data::{CelestialKindSaveData, SectorSaveData};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use rstest::rstest;
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
 const NEW_ASTEROID: AsteroidDataId = AsteroidDataId::from_name("new_asteroid");
@@ -28,16 +36,38 @@ fn create_world(seed: u64) -> World {
     GameData::load(&data, &mut world).unwrap();
     world.insert_resource(MapLayout::default());
     world.insert_resource(UniverseSeed::from_seed(seed));
+    world.insert_resource(MapSettings::default());
     world
 }
 
 /// Calls the given function for lots of different seeds.
-fn for_every_map(mut check: impl FnMut(&MapGenerator, u64)) {
+fn for_every_map(check: impl FnMut(&MapGenerator, u64)) {
+    for_every_map_with(&MapSettings::default(), check);
+}
+
+fn for_every_map_with(settings: &MapSettings, mut check: impl FnMut(&MapGenerator, u64)) {
     let mut world = create_world(0);
-    let mut state = SystemState::<MapGenerator>::new(&mut world);
+    let mut state = SystemState::<MapResources>::new(&mut world);
+    let resources = state.get(&world).unwrap();
     for seed in 0..200 {
-        world.insert_resource(UniverseSeed::from_seed(seed));
-        check(&state.get(&world).unwrap(), seed);
+        check(
+            &resources.generator(UniverseSeed::from_seed(seed), settings),
+            seed,
+        );
+    }
+}
+
+fn with_circular_connections(percentage: u32) -> MapSettings {
+    MapSettings {
+        circular_connections: CircularConnections(Percentage(percentage)),
+        ..Default::default()
+    }
+}
+
+fn with_ore(ore: ItemId, settings: OreSettings) -> MapSettings {
+    MapSettings {
+        ores: [(ore, settings)].into(),
+        ..Default::default()
     }
 }
 
@@ -119,10 +149,14 @@ fn ships_can_reach_the_entire_start_but_nothing_else() {
     });
 }
 
-/// Gates, planets and the generator either stay where they are, or all of them move along their orbits.
-#[test]
-fn everything_fits_into_its_sector() {
-    for_every_map(|map, seed| {
+/// Gates, planets, stations and the generator either stay where they are, or all of them move along their orbits.
+#[rstest]
+#[case::as_few_gates_as_possible(0)]
+#[case::normal(10)]
+#[case::as_many_gates_as_possible(100)]
+fn everything_fits_into_its_sector(#[case] circular_connections: u32) {
+    let settings = with_circular_connections(circular_connections);
+    for_every_map_with(&settings, |map, seed| {
         for coordinate in Hex::ZERO.range(3) {
             let sector = create_sector(map, coordinate);
             let gates = map.gates_of(coordinate).into_iter();
@@ -131,9 +165,8 @@ fn everything_fits_into_its_sector() {
                 .collect();
             let generator = sector.generator.local_position;
             things.push((generator, SelectableEntity::Generator));
-            if let Some(position) = map.free_position_in_star_system(coordinate) {
-                things.push((position.local_position, SelectableEntity::Station));
-            }
+            let free_positions = map.free_positions(coordinate).into_iter();
+            things.extend(free_positions.map(|x| (x.local_position, SelectableEntity::Station)));
             let is_moving = sector.features.celestials.is_some();
             if let Some(celestials) = &sector.features.celestials {
                 things.extend(celestials.celestials.iter().map(|x| {
@@ -168,6 +201,249 @@ fn everything_fits_into_its_sector() {
                     );
                 }
             }
+        }
+    });
+}
+
+fn gates_of(sector: Hex, map: &MapGenerator) -> Vec<Hex> {
+    map.connected_neighbors(sector).collect()
+}
+
+#[test]
+fn both_sides_agree_on_gates() {
+    for_every_map(|map, seed| {
+        for sector in Hex::ZERO.range(6) {
+            for neighbor in gates_of(sector, map) {
+                assert!(
+                    gates_of(neighbor, map).contains(&sector),
+                    "{seed} {sector:?}"
+                );
+            }
+        }
+    });
+}
+
+/// The way there never leads further away from the start than the sector itself, so looking at a part of the map is enough.
+#[rstest]
+#[case::only_branches(0)]
+#[case::normal(10)]
+#[case::everything_is_connected(100)]
+fn there_is_a_way_to_every_sector(#[case] circular_connections: u32) {
+    const RADIUS: u32 = 8;
+    let settings = with_circular_connections(circular_connections);
+    for_every_map_with(&settings, |map, seed| {
+        let mut found = HashSet::from([Hex::ZERO]);
+        let mut open = VecDeque::from([Hex::ZERO]);
+        while let Some(sector) = open.pop_front() {
+            for neighbor in gates_of(sector, map) {
+                if neighbor.ulength() <= RADIUS && found.insert(neighbor) {
+                    open.push_back(neighbor);
+                }
+            }
+        }
+        assert_eq!(Hex::ZERO.range(RADIUS).count(), found.len(), "{seed}");
+    });
+}
+
+/// How many sectors have which amount of gates, going up to 1.0.
+///
+/// They are far away from the start: All ways lead there, so there are a few more gates around it.
+fn shares_of_gates(settings: &MapSettings) -> [f64; 7] {
+    let mut sectors_with_gates = [0; 7];
+    for_every_map_with(settings, |map, _| {
+        for sector in Hex::ZERO.ring(20) {
+            sectors_with_gates[gates_of(sector, map).len()] += 1;
+        }
+    });
+    let total: i32 = sectors_with_gates.iter().sum();
+    sectors_with_gates.map(|x| f64::from(x) / f64::from(total))
+}
+
+/// There need to be choke points, dead ends, and sectors with lots of ways to choose from.
+#[test]
+fn amount_of_gates_varies() {
+    let shares = shares_of_gates(&MapSettings::default());
+    assert_eq!(0.0, shares[0]);
+    assert!((0.1..0.3).contains(&shares[1]), "{shares:?}");
+    assert!((0.2..0.4).contains(&shares[2]), "{shares:?}");
+    assert!((0.2..0.4).contains(&shares[3]), "{shares:?}");
+    assert!(shares[5] + shares[6] > 0.01, "{shares:?}");
+}
+
+#[rstest]
+#[case::only_branches(0, 2.0)]
+#[case::normal(10, 2.4)]
+#[case::half_of_them(50, 4.0)]
+#[case::everything_is_connected(100, 6.0)]
+fn circular_connections_add_more_gates(#[case] percentage: u32, #[case] expected: f64) {
+    let settings = with_circular_connections(percentage);
+    let promised = average_gates_per_sector(settings.circular_connections);
+    assert_eq!(expected, promised);
+
+    let shares = shares_of_gates(&settings).into_iter().enumerate();
+    let average: f64 = shares.map(|(gates, share)| gates as f64 * share).sum();
+    assert!((average - promised).abs() < 0.1, "{average}");
+}
+
+/// Without any circular connections, going around in a circle has to be impossible.
+#[test]
+fn maps_with_nothing_but_branches_do_not_have_any_loops() {
+    const RADIUS: u32 = 6;
+    for_every_map_with(&with_circular_connections(0), |map, seed| {
+        let start = map.starting_area().sectors();
+        let gates: usize = Hex::ZERO
+            .range(RADIUS)
+            .map(|x| {
+                let gates = gates_of(x, map).into_iter();
+                gates.filter(|x| x.ulength() <= RADIUS).count()
+            })
+            .sum();
+        let sectors = Hex::ZERO.range(RADIUS).count();
+        // The start has its own connections, some of which might be on top of the regular ones
+        let loops = gates / 2 + 1 - sectors;
+        assert!(loops < start.len(), "{seed}: {loops}");
+    });
+}
+
+#[test]
+fn players_decide_what_a_gate_costs() {
+    let normal = goods_to_open_a_gate(&MapSettings::default());
+    for (percentage, factor) in [(100, 1), (200, 2), (1000, 10)] {
+        let settings = MapSettings {
+            gate_cost: Percentage(percentage),
+            ..Default::default()
+        };
+        let expected = normal
+            .map(|(item, amount)| (item, amount * factor))
+            .to_vec();
+        assert_eq!(expected, goods_to_open_a_gate(&settings));
+
+        for_every_map_with(&settings, |map, _| {
+            let start = create_start(map);
+            for gate in start.unexplored_gates {
+                assert_eq!(expected, gate.gate.closed.unwrap().required_goods);
+            }
+        });
+    }
+}
+
+/// Everything around the start, but not the start itself.
+fn summaries(settings: &MapSettings) -> Vec<SectorSummary> {
+    let mut result = Vec::new();
+    for_every_map_with(settings, |map, _| {
+        result.extend(Hex::ZERO.ring(5).map(|x| map.summary_of(x)));
+    });
+    result
+}
+
+#[test]
+fn players_decide_which_sectors_there_are() {
+    let share_of = |asteroid_fields, star_systems, empty, kind| {
+        let settings = MapSettings {
+            sectors: SectorShares {
+                asteroid_fields,
+                star_systems,
+                empty,
+            },
+            ..Default::default()
+        };
+        let sectors = summaries(&settings);
+        let matching = sectors.iter().filter(|x| x.kind == kind).count();
+        matching as f32 / sectors.len() as f32
+    };
+
+    assert_eq!(1.0, share_of(1, 0, 0, SectorKind::AsteroidField));
+    assert_eq!(1.0, share_of(0, 1, 0, SectorKind::StarSystem));
+    assert_eq!(1.0, share_of(0, 0, 0, SectorKind::Empty));
+    // They don't have to add up to 100
+    let share = share_of(100, 0, 300, SectorKind::Empty);
+    assert!((0.72..0.78).contains(&share), "{share}");
+}
+
+#[test]
+fn players_decide_how_common_an_ore_is() {
+    let fields_with = |frequency| {
+        let ore = OreSettings {
+            frequency: Percentage(frequency),
+            ..Default::default()
+        };
+        let sectors = summaries(&with_ore(IRON_ORE_ITEM_ID, ore));
+        let fields = sectors.iter().filter(|x| !x.asteroids.is_empty());
+        let (iron, other): (Vec<_>, Vec<_>) =
+            fields.partition(|x| x.asteroids.last().unwrap().0 == IRON_ASTEROID_ID);
+        iron.len() as f32 / other.len() as f32
+    };
+    // Compared to crystals, as that's the only other one
+    assert_eq!(0.0, fields_with(0));
+    assert!((0.2..0.3).contains(&fields_with(25)));
+    assert!((0.9..1.1).contains(&fields_with(100)));
+    assert!((3.5..4.5).contains(&fields_with(400)));
+}
+
+/// The other ore stays the same, and so does everything else about the map.
+#[test]
+fn players_decide_how_dense_and_rich_asteroid_fields_are() {
+    let normal = MapSettings::default();
+    let changed = OreSettings {
+        density: Percentage(200),
+        richness: Percentage(300),
+        ..Default::default()
+    };
+    let changed = with_ore(IRON_ORE_ITEM_ID, changed);
+
+    let mut fields = 0;
+    let mut world = create_world(0);
+    let mut state = SystemState::<MapResources>::new(&mut world);
+    let resources = state.get(&world).unwrap();
+    for seed in (0..5).map(UniverseSeed::from_seed) {
+        let [normal, changed] = [&normal, &changed].map(|x| resources.generator(seed, x));
+        for sector in Hex::ZERO.range(3) {
+            assert_eq!(normal.gates_of(sector), changed.gates_of(sector));
+            let [normal, changed] = [&normal, &changed].map(|x| create_sector(x, sector));
+            assert_eq!(kind_of(&normal), kind_of(&changed));
+
+            let ores_in = |sector: &SectorSaveData, ore| {
+                let asteroids = sector.features.asteroids.iter();
+                let asteroids = asteroids.flat_map(|x| &x.live_asteroids);
+                let asteroids = asteroids.filter(|x| x.ore_item_id == ore);
+                asteroids.map(|x| x.ore_max).collect::<Vec<_>>()
+            };
+            let [normal_iron, iron] = [&normal, &changed].map(|x| ores_in(x, IRON_ORE_ITEM_ID));
+            assert_eq!(normal_iron.len() * 2, iron.len());
+            assert!(iron.iter().all(|x| (600..1500).contains(x)));
+            assert!(normal_iron.iter().all(|x| (200..500).contains(x)));
+            let [normal_crystals, crystals] =
+                [&normal, &changed].map(|x| ores_in(x, CRYSTAL_ORE_ITEM_ID).len());
+            assert_eq!(normal_crystals, crystals);
+            fields += usize::from(!iron.is_empty());
+        }
+    }
+    assert!(fields > 10);
+}
+
+/// That's what the preview shows, so players would be disappointed otherwise.
+#[test]
+fn summaries_are_right() {
+    let world = create_world(0);
+    let asteroids = world.resource::<AsteroidManifest>();
+    for_every_map(|map, _| {
+        for coordinate in Hex::ZERO.range(2) {
+            let sector = create_sector(map, coordinate);
+            let summary = map.summary_of(coordinate);
+            assert_eq!(kind_of(&sector), summary.kind);
+
+            let ores = summary
+                .asteroids
+                .iter()
+                .map(|(id, _)| asteroids[id].material);
+            let resources: BTreeSet<_> = ores.chain(summary.gases).collect();
+            assert_eq!(resources_in(&sector), resources);
+            let expected: u32 = summary.asteroids.iter().map(|(_, amount)| amount).sum();
+            let actual = sector
+                .features
+                .asteroids
+                .map_or(0, |x| x.live_asteroids.len());
+            assert_eq!(expected as usize, actual);
         }
     });
 }
@@ -220,8 +496,9 @@ fn new_resources_can_be_found() {
     };
     world.insert_resource(ItemManifest::from_iter([(NEW_GAS, new_gas)]));
 
-    let mut state = SystemState::<MapGenerator>::new(&mut world);
+    let mut state = SystemState::<CurrentMap>::new(&mut world);
     let map = state.get(&world).unwrap();
+    let map = map.generator();
     let sectors = Hex::ZERO.ring(5).map(|x| create_sector(&map, x));
     let resources: BTreeSet<_> = sectors.flat_map(|x| resources_in(&x)).collect();
     assert_eq!(BTreeSet::from([NEW_ORE, NEW_GAS]), resources);
@@ -257,8 +534,9 @@ fn the_order_does_not_matter() {
 #[test]
 fn seeds_always_lead_to_the_same_map() {
     let mut world = create_world(42);
-    let mut state = SystemState::<MapGenerator>::new(&mut world);
+    let mut state = SystemState::<CurrentMap>::new(&mut world);
     let map = state.get(&world).unwrap();
+    let map = map.generator();
     let describe = |sector: Hex| {
         let kind = match map.kind_of(sector) {
             SectorKind::Empty => '-',
@@ -268,7 +546,7 @@ fn seeds_always_lead_to_the_same_map() {
         format!("{kind}{}", map.gates_of(sector).len())
     };
     let sectors: Vec<_> = Hex::ZERO.range(2).map(describe).collect();
-    let expected = "o2 -2 o4 o3 o3 *3 o1 *2 o3 -6 o3 *3 o4 *4 o4 o3 o4 o1 *3";
+    let expected = "*2 o2 o4 *3 *3 *3 -1 *2 o3 -6 o3 o3 -4 *4 *4 *3 -4 -1 o3";
     assert_eq!(expected, sectors.join(" "));
 
     let gate = map.gates_of(Hex::ZERO).swap_remove(0);

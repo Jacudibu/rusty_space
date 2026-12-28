@@ -4,6 +4,7 @@ use common::constants;
 use common::shared_logic::calculate_milliseconds_until_asteroid_leaves_hexagon;
 use common::simulation_time::SimulationTimestamp;
 use common::types::map_layout::MapLayout;
+use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
 use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
 use game_data::{AsteroidDataId, AsteroidManifest};
@@ -155,6 +156,7 @@ impl SectorAsteroidBuilder {
             if !self.asteroid_materials.contains(&material) {
                 self.asteroid_materials.push(material);
             }
+            let richness = asteroids.settings.ore(material).richness;
 
             for _ in 0..*amount {
                 let position = shape.sample_interior(&mut position_rng);
@@ -173,6 +175,7 @@ impl SectorAsteroidBuilder {
 
                 let rotation = inner_rng.random_range(constants::ASTEROID_ROTATION_RANDOM_RANGE);
                 let ore = inner_rng.random_range(constants::ASTEROID_ORE_RANGE);
+                let ore = richness.of(ore).max(1);
                 self.live_asteroids.push(AsteroidSaveData {
                     id: next_id(),
                     manifest_id: *kind,
@@ -195,9 +198,10 @@ impl SectorAsteroidBuilder {
 /// Everything that determines what the asteroids in a sector look like, and where they are.
 pub struct RandomAsteroids<'a> {
     pub sector: Hex,
-    pub amounts: &'a [(AsteroidDataId, usize)],
+    pub amounts: &'a [(AsteroidDataId, u32)],
     pub now: SimulationTimestamp,
     pub seed: &'a UniverseSeed,
+    pub settings: &'a MapSettings,
     pub map_layout: &'a MapLayout,
     pub manifest: &'a AsteroidManifest,
 }
@@ -230,6 +234,7 @@ mod test {
                 amounts: &[(IRON_ASTEROID_ID, 1000)],
                 now: SimulationTimestamp::from(0),
                 seed: &UniverseSeed::from_seed(42),
+                settings: &MapSettings::default(),
                 map_layout: &MapLayout::default(),
                 manifest: &manifest,
             },

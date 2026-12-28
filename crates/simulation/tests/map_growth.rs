@@ -12,15 +12,18 @@ use common::components::{
 use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
 use common::types::entity_id_map::{GateIdMap, GeneratorIdMap, SectorIdMap};
 use common::types::entity_wrappers::GateEntity;
+use common::types::map_settings::{MapSettings, Percentage, SectorShares};
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, PersistentAsteroidId, PersistentFactionId, PersistentGateId,
 };
 use common::types::ship_tasks::{ExchangeWares, MoveToSector};
 use economy::{BuyOrders, ExchangeWareData, Inventory, TradeOrder};
-use game_data::{ENERGY_CELL_ITEM_ID, REFINED_METALS_ITEM_ID as METALS};
+use game_data::{
+    CRYSTAL_ORE_ITEM_ID, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID, REFINED_METALS_ITEM_ID as METALS,
+};
 use helpers::*;
 use hexx::Hex;
-use map_generation::{MapGenerator, SectorKind};
+use map_generation::{CurrentMap, SectorKind, goods_to_open_a_gate};
 use persistence::data::{ShipBehaviorSaveData, UnexploredGateSaveData};
 use rstest::rstest;
 use std::collections::{BTreeMap, HashSet};
@@ -203,13 +206,60 @@ fn asteroids_stay_in_new_sectors() {
     assert!(asteroids_in(&app) > asteroids * 9 / 10);
 }
 
+/// Nobody remembers what was there at the start, so all of it has to be used again for every new sector.
+#[test]
+fn new_sectors_follow_the_settings() {
+    let mut universe = create_test_app().with_random_map(42, PersistentFactionId::next());
+    let mut settings = MapSettings {
+        sectors: SectorShares {
+            asteroid_fields: 1,
+            star_systems: 0,
+            empty: 0,
+        },
+        gate_cost: Percentage(50),
+        ..Default::default()
+    };
+    for (ore, frequency) in [(IRON_ORE_ITEM_ID, 0), (CRYSTAL_ORE_ITEM_ID, 100)] {
+        let settings = settings.ores.entry(ore).or_default();
+        settings.frequency = Percentage(frequency);
+        settings.richness = Percentage(1000);
+    }
+    let expected_goods = goods_to_open_a_gate(&settings);
+    universe.insert_resource(settings);
+    let mut app = universe.build();
+
+    for _ in 0..5 {
+        let (_, (gate, coordinate)) = all_unexplored_gates(&mut app).pop_last().unwrap();
+        open(&mut app, &[gate]);
+        let sector = find_sector(&mut app, coordinate);
+        let asteroids = get::<SectorContents<Asteroid>>(&app, sector);
+        assert!(asteroids.iter().count() >= 100);
+        for asteroid in asteroids.iter() {
+            let asteroid = get::<Asteroid>(&app, asteroid.into());
+            assert_eq!(CRYSTAL_ORE_ITEM_ID, asteroid.ore_item_id);
+            assert!(asteroid.ore_max >= 300);
+        }
+
+        for gate in gates_in(&app, sector) {
+            if let Some(gate) = app.world().get::<ClosedGate>(gate) {
+                for (item, amount) in expected_goods {
+                    assert_eq!(Some(&amount), gate.required_goods.get(&item));
+                }
+            }
+        }
+    }
+}
+
 /// Opens gates until there's a sector of this kind behind one of them.
 fn open_gate_to(app: &mut App, kind: SectorKind) -> Entity {
     for _ in 0..20 {
         let (_, (gate, coordinate)) = all_unexplored_gates(app).pop_first().unwrap();
         let world = app.world_mut();
-        let mut map = SystemState::<MapGenerator>::new(world);
-        let is_right_kind = map.get(world).unwrap().kind_of(coordinate) == kind;
+        let mut map = SystemState::<CurrentMap>::new(world);
+        let is_right_kind = {
+            let map = map.get(world).unwrap();
+            map.generator().kind_of(coordinate) == kind
+        };
         open(app, &[gate]);
         if is_right_kind {
             return find_sector(app, coordinate);
@@ -233,7 +283,7 @@ fn the_map_never_ends(#[values(1, 2, 3, 4, 5)] seed: u64) {
         find_sector(&mut app, coordinate);
     }
 
-    let mut map = SystemState::<MapGenerator>::new(app.world_mut());
+    let mut map = SystemState::<CurrentMap>::new(app.world_mut());
     let sectors = app.world().resource::<SectorIdMap>().id_to_entity().clone();
     assert_eq!(4 + 30, sectors.len());
     for (coordinate, sector) in &sectors {
@@ -252,7 +302,8 @@ fn the_map_never_ends(#[values(1, 2, 3, 4, 5)] seed: u64) {
             }
         };
         let actual: Vec<_> = gates.iter().map(leads_to).collect();
-        let planned = map.get(app.world()).unwrap().gates_of(*coordinate);
+        let map = map.get(app.world()).unwrap();
+        let planned = map.generator().gates_of(*coordinate);
         assert_eq!(planned.len(), actual.len());
         assert!(planned.iter().all(|x| actual.contains(&x.leads_to)));
     }

@@ -28,6 +28,7 @@ impl Plugin for ConstructionSitePlacementPlugin {
         app.init_resource::<PlannedStation>();
         app.add_systems(OnEnter(ConstructionMode::On), insert_target);
         app.add_systems(OnExit(ConstructionMode::On), remove_target);
+        app.add_systems(OnEnter(ApplicationState::Menu), stop_building);
         app.add_systems(
             Update,
             (
@@ -75,6 +76,15 @@ fn toggle_construction_mode(
             next_state.set(ConstructionMode::Off);
         }
     }
+}
+
+/// Whatever the player was up to, it doesn't make any sense in their next game.
+fn stop_building(
+    mut planned_station: ResMut<PlannedStation>,
+    mut next_state: ResMut<NextState<ConstructionMode>>,
+) {
+    *planned_station = PlannedStation::default();
+    next_state.set(ConstructionMode::Off);
 }
 
 /// Where the next construction site would be placed right now. Only exists while the [ConstructionMode] is on.

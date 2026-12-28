@@ -5,15 +5,13 @@ use common::session_data::StartingTemplates;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::PersistentFactionId;
 use game_data::{CRYSTAL_ORE_ITEM_ID, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID};
-use persistence::data::{
-    AutoMineStateSaveData, SaveDataCollection, ShipBehaviorSaveData, ShipSaveData,
-};
+use persistence::data::{AutoMineStateSaveData, ShipBehaviorSaveData, ShipSaveData};
 use universe_builder::ship_builder::ShipBuilder;
 
 pub fn create_test_data(
     player_faction: PersistentFactionId,
     settings: &Settings,
-) -> SaveDataCollection<ShipSaveData> {
+) -> Vec<ShipSaveData> {
     let templates = StartingTemplates::of(player_faction);
     let mut builder = ShipBuilder::default();
 
@@ -82,5 +80,5 @@ pub fn create_test_data(
         );
     }
 
-    builder.build()
+    builder.build().data
 }

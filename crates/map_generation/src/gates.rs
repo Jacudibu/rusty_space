@@ -1,23 +1,20 @@
 use crate::MapGenerator;
 use crate::sectors::SectorKind;
 use crate::star_systems::ORBITS;
-use crate::start::StartingArea;
 use bevy::prelude::Vec2;
 use common::constants::GOODS_TO_OPEN_A_GATE;
 use common::types::local_hex_position::LocalHexPosition;
+use common::types::map_settings::{CircularConnections, MapSettings};
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
+use game_data::ItemId;
 use hexx::Hex;
 use persistence::data::GateSaveData;
 use rand::prelude::IndexedRandom;
 use rand::{Rng, RngExt};
 use std::ops::Range;
 use universe_builder::gate_builder::{closed_gate, open_gate};
-
-/// The chance for a gate between two neighbors that would also be connected without it.
-/// These are what turns dead ends into loops.
-const SHORTCUT_CHANCE: f64 = 0.1;
 
 /// How far gates are away from the center if they don't orbit around it.
 const DISTANCE_TO_CENTER: Range<f32> = 340.0..400.0;
@@ -36,17 +33,40 @@ impl PlannedGate {
         open_gate(ids.gate(), self.position.clone())
     }
 
-    pub fn closed(&self, ids: &mut NextPersistentIds) -> GateSaveData {
-        closed_gate(ids.gate(), self.position.clone(), GOODS_TO_OPEN_A_GATE)
+    pub fn closed(&self, ids: &mut NextPersistentIds, settings: &MapSettings) -> GateSaveData {
+        let goods = goods_to_open_a_gate(settings);
+        closed_gate(ids.gate(), self.position.clone(), goods)
     }
+}
+
+/// There's always at least one of each, no matter how cheap they are.
+pub fn goods_to_open_a_gate(settings: &MapSettings) -> [(ItemId, u32); GOODS_TO_OPEN_A_GATE.len()] {
+    GOODS_TO_OPEN_A_GATE.map(|(item, amount)| (item, settings.gate_cost.of(amount).max(1)))
+}
+
+/// Everyone has three neighbors on average for which nobody else has to decide whether there's a gate. One of them is
+/// always connected, as that's the way back to the start. Every gate has a counterpart, so all of that counts twice.
+pub fn average_gates_per_sector(connections: CircularConnections) -> f64 {
+    2.0 + 4.0 * connections.chance()
 }
 
 impl MapGenerator<'_> {
     /// All gates inside this sector, always in the same order.
     pub fn gates_of(&self, sector: Hex) -> Vec<PlannedGate> {
-        connected_neighbors(&self.seed, sector)
+        self.connected_neighbors(sector)
             .map(|neighbor| self.gate(sector, neighbor))
             .collect()
+    }
+
+    /// All neighbors for which there is a gate. There's always at least one.
+    pub fn connected_neighbors(&self, sector: Hex) -> impl Iterator<Item = Hex> {
+        let circular_connections = self.settings.circular_connections;
+        let connections = Connections::of(&self.seed, circular_connections, sector);
+        sector.all_neighbors().into_iter().filter(move |neighbor| {
+            connections.contain(*neighbor)
+                || Connections::of(&self.seed, circular_connections, *neighbor).contain(sector)
+                || self.starting_area.is_connected(sector, *neighbor)
+        })
     }
 
     /// The gate that leads from one sector to one of its neighbors.
@@ -84,27 +104,17 @@ impl MapGenerator<'_> {
     }
 }
 
-/// All neighbors for which there is a gate. There's always at least one.
-fn connected_neighbors(seed: &UniverseSeed, sector: Hex) -> impl Iterator<Item = Hex> {
-    let starting_area = StartingArea::of(seed);
-    let connections = Connections::of(seed, sector);
-    sector.all_neighbors().into_iter().filter(move |neighbor| {
-        connections.contain(*neighbor)
-            || Connections::of(seed, *neighbor).contain(sector)
-            || starting_area.is_connected(sector, *neighbor)
-    })
-}
-
 /// Every sector decides about some of the gates to its neighbors, so both sides always agree on it.
 struct Connections {
     /// The way back to the start. If every sector has one of these, there's a path between all of them.
     /// There's also always another gate to open, as the map would be endless otherwise.
     to_start: Option<Hex>,
-    shortcuts: [Option<Hex>; 3],
+    /// All of these turn branches into loops.
+    circular: [Option<Hex>; 3],
 }
 
 impl Connections {
-    fn of(seed: &UniverseSeed, sector: Hex) -> Self {
+    fn of(seed: &UniverseSeed, circular_connections: CircularConnections, sector: Hex) -> Self {
         let mut rng = seed.for_sector(sector, RandomNumbersFor::Gates);
 
         let neighbors = sector.all_neighbors();
@@ -119,75 +129,13 @@ impl Connections {
         }
 
         // The other three are up to our neighbors
-        let shortcuts = std::array::from_fn(|i| {
-            let has_shortcut = rng.random_bool(SHORTCUT_CHANCE);
-            has_shortcut.then_some(neighbors[i])
-        });
+        let chance = circular_connections.chance();
+        let circular = std::array::from_fn(|i| rng.random_bool(chance).then_some(neighbors[i]));
 
-        Self {
-            to_start,
-            shortcuts,
-        }
+        Self { to_start, circular }
     }
 
     fn contain(&self, sector: Hex) -> bool {
-        self.to_start == Some(sector) || self.shortcuts.contains(&Some(sector))
-    }
-}
-
-#[cfg(test)]
-mod test {
-    use super::*;
-    use std::collections::{HashSet, VecDeque};
-
-    const SEEDS: Range<u64> = 0..50;
-
-    #[test]
-    fn both_sides_agree_on_gates() {
-        for seed in SEEDS.map(UniverseSeed::from_seed) {
-            for sector in Hex::ZERO.range(6) {
-                for neighbor in connected_neighbors(&seed, sector) {
-                    let mut other_side = connected_neighbors(&seed, neighbor);
-                    assert!(other_side.any(|x| x == sector), "{seed} {sector:?}");
-                }
-            }
-        }
-    }
-
-    /// The way there never leads further away from the start than the sector itself, so looking at a part of the map is enough.
-    #[test]
-    fn there_is_a_way_to_every_sector() {
-        const RADIUS: u32 = 10;
-        for seed in SEEDS.map(UniverseSeed::from_seed) {
-            let mut found = HashSet::from([Hex::ZERO]);
-            let mut open = VecDeque::from([Hex::ZERO]);
-            while let Some(sector) = open.pop_front() {
-                for neighbor in connected_neighbors(&seed, sector) {
-                    if neighbor.ulength() <= RADIUS && found.insert(neighbor) {
-                        open.push_back(neighbor);
-                    }
-                }
-            }
-            assert_eq!(Hex::ZERO.range(RADIUS).count(), found.len(), "{seed}");
-        }
-    }
-
-    /// There need to be choke points, dead ends, and sectors with lots of ways to choose from.
-    #[test]
-    fn amount_of_gates_varies() {
-        let mut sectors_with_gates = [0; 7];
-        for seed in SEEDS.map(UniverseSeed::from_seed) {
-            for sector in Hex::ZERO.range(6) {
-                sectors_with_gates[connected_neighbors(&seed, sector).count()] += 1;
-            }
-        }
-
-        let total: usize = sectors_with_gates.iter().sum();
-        let share = |amount: usize| sectors_with_gates[amount] as f32 / total as f32;
-        assert_eq!(0.0, share(0));
-        assert!((0.1..0.3).contains(&share(1)), "{sectors_with_gates:?}");
-        assert!((0.2..0.4).contains(&share(2)), "{sectors_with_gates:?}");
-        assert!((0.2..0.4).contains(&share(3)), "{sectors_with_gates:?}");
-        assert!(share(5) + share(6) > 0.01, "{sectors_with_gates:?}");
+        self.to_start == Some(sector) || self.circular.contains(&Some(sector))
     }
 }

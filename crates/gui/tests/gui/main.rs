@@ -9,8 +9,8 @@ use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input::{ButtonState, InputPlugin};
 use bevy::mesh::Mesh;
 use bevy::prelude::{
-    App, Color, Entity, IntoScheduleConfigs, KeyCode, Message, MessageReader, Mut, Name, NextState,
-    PostUpdate, Query, ResMut, Resource, State, Time, Vec2, Virtual, Window,
+    App, AppExit, Color, Entity, IntoScheduleConfigs, KeyCode, Message, MessageReader, Mut, Name,
+    NextState, PostUpdate, Query, ResMut, Resource, State, Time, Vec2, Virtual, Window,
 };
 use bevy::shader::Shader;
 use bevy::time::{Fixed, TimeUpdateStrategy};
@@ -28,7 +28,7 @@ use common::session_data::ShipTemplateId;
 use common::session_data::ship_configs::{
     MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
-use common::states::{MouseCursorOverUiState, SimulationState};
+use common::states::{ApplicationState, MouseCursorOverUiState, SimulationState};
 use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
 use common::types::entity_id_map::FactionIdMap;
 use common::types::persistent_entity_id::{
@@ -44,11 +44,12 @@ use game_data::{
     STORAGE_MODULE_ID, WAFER_ITEM_ID,
 };
 use graphics::{GraphicsPlugin, SpriteHandles};
-use gui::{GuiPlugin, PlayerNamePath};
+use gui::{GuiPlugin, PlayerNamePath, QuicksavePath};
 use hexx::Hex;
-use map_generation::{MapGenerator, SectorKind};
+use map_generation::{CurrentMap, SectorKind};
 use multiplayer::{MultiplayerCommand, MultiplayerStatus};
 use navigation::DistancesPlugin;
+use new_game::StartNewGameCommand;
 use persistence::data::{
     CelestialKindSaveData, InventorySaveData, ShipBehaviorSaveData, UnexploredGateSaveData,
 };
@@ -74,7 +75,9 @@ use universe_builder::station_builder::IndividualStationBuilder;
 
 mod context_menu;
 mod game_menu;
+mod main_menu;
 mod multiplayer_menu;
+mod new_game_menu;
 mod ship_templates;
 
 /// Every update takes 100 milliseconds in here.
@@ -179,8 +182,10 @@ fn create_app_with(
             app.add_plugins(CommandQueuePlugin);
             // Nobody executes these in here
             app.add_message::<MultiplayerCommand>();
+            app.add_message::<StartNewGameCommand>();
             app.insert_resource(MultiplayerStatus::Offline(None));
             let nowhere = std::env::temp_dir().join("rusty_space_does_not_exist/player_name.txt");
+            app.insert_resource(QuicksavePath(nowhere.with_file_name("quicksave.ron")));
             app.insert_resource(PlayerNamePath(nowhere));
             app.insert_resource(LocalPlayerFaction { faction_id: player });
             use_mock_ship_templates(app, player);
@@ -201,12 +206,16 @@ fn create_app_with(
             app.insert_resource(Sent::<IssuedPlayerCommand>(Vec::new()));
             app.insert_resource(Sent::<MultiplayerCommand>(Vec::new()));
             app.insert_resource(Sent::<SaveFileCommand>(Vec::new()));
+            app.insert_resource(Sent::<StartNewGameCommand>(Vec::new()));
+            app.insert_resource(Sent::<AppExit>(Vec::new()));
             app.add_systems(
                 PostUpdate,
                 (
                     remember_sent::<IssuedPlayerCommand>,
                     remember_sent::<MultiplayerCommand>,
                     remember_sent::<SaveFileCommand>,
+                    remember_sent::<StartNewGameCommand>,
+                    remember_sent::<AppExit>,
                 )
                     .after(EguiPostUpdateSet::EndPass),
             );
@@ -365,9 +374,14 @@ fn change_key(app: &mut App, key_code: KeyCode, logical_key: Key, state: ButtonS
     run_ticks(app, 2);
 }
 
-fn toggle_game_menu(app: &mut App) {
+fn press_escape(app: &mut App) {
     press_key(app, KeyCode::Escape, Key::Escape);
     run_ticks(app, 3);
+}
+
+fn is_in_menu(app: &App) -> bool {
+    let state = app.world().resource::<State<ApplicationState>>();
+    state.get() == &ApplicationState::Menu
 }
 
 /// Returns everything the player wanted to do since the last time this was called.
@@ -448,7 +462,7 @@ fn performance_can_be_hidden() {
 fn loading_screen_is_visible_until_everything_is_loaded() {
     let mut app = create_app();
     let data = create_snapshot(app.world_mut());
-    toggle_game_menu(&mut app);
+    press_escape(&mut app);
     // Loads a single thing per frame
     app.insert_resource(LoadingBudget(Duration::ZERO));
     load_universe(app.world_mut(), data);
@@ -1307,8 +1321,9 @@ fn unexplored_gates_give_a_hint() {
         (SectorKind::StarSystem, "something bright"),
     ];
     for (kind, expected) in hints {
-        let mut map = SystemState::<MapGenerator>::new(app.world_mut());
+        let mut map = SystemState::<CurrentMap>::new(app.world_mut());
         let map = map.get(app.world()).unwrap();
+        let map = map.generator();
         let mut sectors = Hex::ZERO.range(5);
         let leads_to = sectors.find(|x| map.kind_of(*x) == kind).unwrap();
         let mut entity = app.world_mut().entity_mut(gate);

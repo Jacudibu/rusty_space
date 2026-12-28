@@ -3363,6 +3363,7 @@ dependencies = [
  "map_generation",
  "multiplayer",
  "navigation",
+ "new_game",
  "persistence",
  "player_commands",
  "player_input",
@@ -4330,6 +4331,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee6cda3051665f1fb8d9e08fc35c96d5a244fb1be711a03b71118828afc9a873"
 dependencies = [
  "jni-sys",
+]
+
+[[package]]
+name = "new_game"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "common",
+ "game_data",
+ "hexx",
+ "map_generation",
+ "persistence",
+ "rstest",
+ "save_games",
+ "universe_builder",
 ]
 
 [[package]]
@@ -5598,6 +5614,7 @@ dependencies = [
  "hexx",
  "map_generation",
  "multiplayer",
+ "new_game",
  "persistence",
  "player_commands",
  "player_input",
