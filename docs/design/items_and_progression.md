@@ -48,7 +48,7 @@ That happens right away, and nobody has to be there for it. It also works withou
 - Docked ships aren't affected, and may leave whenever they want.
 - The last storage module and the last docking bay have to stay. Otherwise, nobody would get to the goods and ships inside.
 
-💡 **Idea:** Tear down entire stations, or get some of the materials back.
+💡 **Idea:** Tear down entire stations.
 
 ## Goods
 🛠️ **Planned**
