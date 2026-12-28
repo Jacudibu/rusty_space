@@ -29,6 +29,15 @@ impl GlobalProductionState {
     pub fn insert(&mut self, value: SingleProductionState) {
         self.elements.push(value);
     }
+
+    /// Forgets a production run that was cancelled.
+    /// If there's more than one that looks exactly the same, the others are still going to be finished.
+    pub fn remove(&mut self, value: &SingleProductionState) {
+        let mut is_removed = false;
+        self.elements
+            .retain(|x| x != value || std::mem::replace(&mut is_removed, true));
+    }
+
     /// Removes the next production run that's already finished. The order of runs which finished at the same time is random.
     pub fn pop_finished(
         &mut self,
@@ -99,5 +108,41 @@ impl Ord for SingleProductionState {
 impl PartialOrd for SingleProductionState {
     fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
         Some(self.cmp(other))
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use game_data::SHIPYARD_MODULE_T0_ID;
+    use rstest::rstest;
+
+    fn run(finished_at: u64) -> SingleProductionState {
+        SingleProductionState {
+            entity: Entity::PLACEHOLDER,
+            kind: ProductionKind::Shipyard(SHIPYARD_MODULE_T0_ID),
+            finished_at: SimulationTimestamp::from(finished_at),
+        }
+    }
+
+    #[rstest]
+    #[case::only_one_of_them(2, vec![1, 2, 3])]
+    #[case::first(1, vec![2, 2, 3])]
+    #[case::already_gone(5, vec![1, 2, 2, 3])]
+    fn remove(#[case] removed: u64, #[case] expected: Vec<u64>) {
+        let mut state = GlobalProductionState::default();
+        for finished_at in [2, 1, 3, 2] {
+            state.insert(run(finished_at));
+        }
+        state.remove(&run(removed));
+
+        let mut remaining = state.elements.into_vec();
+        remaining.sort_by_key(|x| x.finished_at);
+        let remaining: Vec<_> = remaining.into_iter().map(|x| x.finished_at).collect();
+        let expected: Vec<_> = expected
+            .into_iter()
+            .map(SimulationTimestamp::from)
+            .collect();
+        assert_eq!(expected, remaining);
     }
 }

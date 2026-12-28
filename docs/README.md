@@ -40,7 +40,7 @@ The rules are always the same. What kind of game it's going to be only depends o
 ✅ **Implemented**
 
 - Ships that trade, mine, harvest gas and construct stations on their own, or do whatever players tell them to. Every ship has a role, and its owner gets to choose
-- Stations with production, storage, docking bays and shipyards. Players can place new ones, expand them, and order ships that they've designed on their own
+- Stations with production, storage, docking bays and shipyards. Players can place new ones, expand them, tear down old modules, and order ships that they've designed on their own
 - [Production chains](design/items_and_progression.md) that start with raw resources, and lead to better station modules. There are three tiers of these so far
 - [Random maps](design/map.md#random-maps) with asteroids, stars, planets and gas giants. They consist of small clusters, all of them connected by gates
 - Ancient [generators](design/sector_claiming.md#generators) that need energy cells all the time. Whoever delivers them owns the sector, and all the stations inside

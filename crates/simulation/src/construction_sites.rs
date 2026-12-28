@@ -1,12 +1,12 @@
 use crate::build_orders::change_build_orders;
+use crate::tear_down::tear_down_modules;
 use bevy::ecs::query::QueryData;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::{
     App, Commands, Entity, FixedUpdate, Has, IntoScheduleConfigs, Message, MessageReader,
     MessageWriter, Plugin, Query, Res, ResMut, Time, Without, error,
 };
-use common::commands::ChangeBuildOrderCommand;
-use common::commands::SendSignalCommand;
+use common::commands::{ChangeBuildOrderCommand, SendSignalCommand, TearDownModuleCommand};
 use common::components::production_facility::{ProductionFacility, ProductionModule};
 use common::components::shipyard::{Shipyard, ShipyardModule};
 use common::components::{
@@ -33,10 +33,12 @@ impl Plugin for ConstructionSiteUpdaterPlugin {
             .add_message::<SendSignalCommand>()
             .add_message::<StationModulesChangedEvent>()
             .add_message::<ChangeBuildOrderCommand>()
+            .add_message::<TearDownModuleCommand>()
             .add_systems(
                 FixedUpdate,
                 (
                     change_build_orders,
+                    tear_down_modules,
                     construction_site_updater,
                     construction_site_finisher,
                     update_trade_orders,
@@ -172,14 +174,14 @@ fn progress_construction(
 /// Everything about a station that may be changed by its modules.
 #[derive(QueryData)]
 #[query_data(mutable)]
-struct StationComponents {
-    entity: Entity,
+pub(crate) struct StationComponents {
+    pub entity: Entity,
     station: &'static mut Station,
-    extensions: &'static mut StationExtensions,
-    inventory: &'static mut Inventory,
-    docking_bay: Option<&'static mut DockingBay>,
-    production: Option<&'static mut ProductionFacility>,
-    shipyard: Option<&'static mut Shipyard>,
+    pub extensions: &'static mut StationExtensions,
+    pub inventory: &'static mut Inventory,
+    pub docking_bay: Option<&'static mut DockingBay>,
+    pub production: Option<&'static mut ProductionFacility>,
+    pub shipyard: Option<&'static mut Shipyard>,
 }
 
 #[allow(clippy::too_many_arguments)]

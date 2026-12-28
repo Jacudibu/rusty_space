@@ -12,12 +12,14 @@ use bevy::prelude::{
 use common::commands::{
     BuildOrderChange, ChangeBuildOrderCommand, ChangeShipOrdersCommand, DestroyShipCommand,
     InsertTaskIntoQueueCommand, OpenGateCommand, ShipOrderChange, SupplyGateCommand,
-    SupplyGeneratorCommand,
+    SupplyGeneratorCommand, TearDownModuleCommand,
 };
+use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::{
     ClosedGate, ConstructionSite, InSector, Owner, SectorWithCelestials, SelectableEntity, Station,
+    StationExtensions,
 };
 use common::sector_ownership::SectorOwnership;
 use common::session_data::ship_configs::{ShipDesignError, ShipTemplateChange, ShipTemplateError};
@@ -34,6 +36,7 @@ use common::types::entity_wrappers::{
     GateEntity, GeneratorEntity, ShipEntity, StationEntity, TypedEntity,
 };
 use common::types::local_hex_position::LocalHexPosition;
+use common::types::module_counts::{ModuleCounts, TearDownError};
 use common::types::persistent_entity_id::{
     NextPersistentIds, PersistentEntityId, PersistentFactionId, PersistentGateId, PersistentShipId,
     PersistentStationId,
@@ -68,6 +71,7 @@ pub(crate) enum PlayerCommandError {
     NothingToBuild,
     InvalidPosition(ConstructionSitePositionError),
     NoStar,
+    ModuleHasToStay(TearDownError),
     GeneratorsKeepTheirEnergyCells,
     GateIsAlreadyOpen,
     GateNeedsMoreGoods,
@@ -91,6 +95,7 @@ impl Display for PlayerCommandError {
             Self::NothingToBuild => write!(f, "The build order is empty"),
             Self::InvalidPosition(error) => write!(f, "{error}"),
             Self::NoStar => write!(f, "The module only works in sectors with a star"),
+            Self::ModuleHasToStay(error) => write!(f, "{error}"),
             Self::GeneratorsKeepTheirEnergyCells => {
                 write!(f, "Nobody is able to get energy cells out of a generator")
             }
@@ -128,6 +133,16 @@ pub(crate) struct Permissions<'w, 's> {
     construction_sites: Query<'w, 's, &'static ConstructionSite>,
     shipyards: Query<'w, 's, (), With<Shipyard>>,
     stations: Query<'w, 's, &'static InSector<Station>>,
+    #[allow(clippy::type_complexity)]
+    modules: Query<
+        'w,
+        's,
+        (
+            &'static StationExtensions,
+            Option<&'static ProductionFacility>,
+            Option<&'static Shipyard>,
+        ),
+    >,
     module_requirements: ModuleRequirements<'w, 's>,
     closed_gates: Query<'w, 's, (&'static ClosedGate, &'static Inventory)>,
     ownership: SectorOwnership<'w, 's>,
@@ -216,6 +231,22 @@ impl Permissions<'_, '_> {
             true => Ok(()),
             false => Err(PlayerCommandError::NoStar),
         }
+    }
+
+    fn check_tear_down(
+        &self,
+        module: &ConstructableModuleId,
+        station: StationEntity,
+    ) -> Result<(), PlayerCommandError> {
+        let modules = self.modules.get(station.into());
+        let modules = modules.map_or_else(
+            |_| ModuleCounts::default(),
+            |(extensions, production, shipyard)| {
+                ModuleCounts::new(extensions, production, shipyard)
+            },
+        );
+        let result = modules.check_tear_down(module);
+        result.map_err(PlayerCommandError::ModuleHasToStay)
     }
 
     /// Everyone may fly wherever they want, but nobody gets to take goods from the stations of somebody else.
@@ -328,6 +359,7 @@ pub(crate) struct InternalMessageWriters<'w> {
     change_waypoint: MessageWriter<'w, ChangeWaypointCommand>,
     change_role: MessageWriter<'w, ChangeRoleCommand>,
     change_build_order: MessageWriter<'w, ChangeBuildOrderCommand>,
+    tear_down_module: MessageWriter<'w, TearDownModuleCommand>,
     change_ship_orders: MessageWriter<'w, ChangeShipOrdersCommand>,
     destroy_ship: MessageWriter<'w, DestroyShipCommand>,
     supply_generator: MessageWriter<'w, SupplyGeneratorCommand>,
@@ -408,6 +440,16 @@ pub(crate) fn execute_commands(
                     writers.change_build_order.write(ChangeBuildOrderCommand {
                         station,
                         change: *change,
+                    });
+                    Ok(())
+                })
+            }
+            PlayerCommand::TearDownModule { station, module } => {
+                permissions.station(faction, *station).and_then(|station| {
+                    permissions.check_tear_down(module, station)?;
+                    writers.tear_down_module.write(TearDownModuleCommand {
+                        station,
+                        module: *module,
                     });
                     Ok(())
                 })
@@ -627,9 +669,9 @@ mod test {
     use common::types::sector_size::SectorSize;
     use common::types::ship_role::ShipRole;
     use game_data::{
-        IRON_ORE_ITEM_ID, ORE_MINING_LASER_ID, ProductionModuleId, SHIP_HULL_MINER_ID,
-        SHIPYARD_MODULE_T0_ID, SILICA_PRODUCTION_MODULE_T0_ID, SOLAR_PANELS_MODULE_T0_ID,
-        ShipHullId,
+        DOCKING_MODULE_T0_ID, IRON_ORE_ITEM_ID, ORE_MINING_LASER_ID, ProductionModuleId,
+        SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_PRODUCTION_MODULE_T0_ID,
+        SOLAR_PANELS_MODULE_T0_ID, STORAGE_MODULE_T0_ID, ShipHullId,
     };
     use hexx::Hex;
     use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
@@ -644,6 +686,10 @@ mod test {
 
     const MODULE: ConstructableModuleId =
         ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_T0_ID);
+
+    /// There's one of these inside the station.
+    const SHIPYARD: ConstructableModuleId =
+        ConstructableModuleId::ShipyardModule(SHIPYARD_MODULE_T0_ID);
 
     const MINER: ShipTemplateId = MOCK_MINING_SHIP_CONFIG_ID.id;
 
@@ -845,9 +891,10 @@ mod test {
 
         /// How many ships were ordered, but aren't under construction yet.
         fn queued_ships(&mut self) -> u32 {
-            let shipyard = single::<Shipyard>(&mut self.app);
-            let queue = &get::<Shipyard>(&self.app, shipyard).queue;
-            queue.iter().map(|x| x.amount.get()).sum()
+            let world = self.app.world_mut();
+            let mut shipyards = world.query::<&Shipyard>();
+            let orders = shipyards.iter(world).flat_map(|x| &x.queue);
+            orders.map(|x| x.amount.get()).sum()
         }
 
         fn stations_and_modules(&mut self) -> (usize, usize) {
@@ -858,6 +905,25 @@ mod test {
                 .map(|x| x.build_order.len())
                 .sum();
             (count::<With<Station>>(&mut self.app), modules)
+        }
+
+        /// All the modules of [Self::station].
+        fn modules(&self) -> ModuleCounts {
+            let stations = self.app.world().resource::<StationIdMap>();
+            let station = Entity::from(*stations.get_entity(&self.station).unwrap());
+            let station = self.app.world().entity(station);
+            ModuleCounts::new(
+                station.get().unwrap(),
+                station.get::<ProductionFacility>(),
+                station.get::<Shipyard>(),
+            )
+        }
+
+        fn tear_down(&self, module: ConstructableModuleId) -> PlayerCommand {
+            PlayerCommand::TearDownModule {
+                station: self.station,
+                module,
+            }
         }
 
         fn is_paused(&self) -> bool {
@@ -927,6 +993,7 @@ mod test {
         station: x.station,
         change: BuildOrderChange::Add(MODULE),
     })]
+    #[case::tear_down_module(|x: &TestUniverse| x.tear_down(SHIPYARD))]
     #[case::order_ships(|x: &TestUniverse| x.order_ships(MINER))]
     #[case::update_ship_template(|_: &TestUniverse| update_template(MINER, digger(ShipRole::Trade)))]
     #[case::delete_ship_template(|_: &TestUniverse| delete_template(MINER))]
@@ -943,6 +1010,7 @@ mod test {
                 universe.waypoint_positions(),
                 universe.role(),
                 universe.stations_and_modules(),
+                universe.modules(),
                 universe.queued_ships(),
                 universe.templates_of(universe.owner),
             )
@@ -1185,6 +1253,19 @@ mod test {
             universe.execute(universe.owner, add(station));
             assert_eq!((2, 3), universe.stations_and_modules());
         }
+    }
+
+    #[rstest]
+    #[case::shipyard(SHIPYARD, 0)]
+    #[case::missing(MODULE, 0)]
+    #[case::storage(ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID), 1)]
+    #[case::docking_bay(ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID), 1)]
+    fn some_modules_have_to_stay(#[case] module: ConstructableModuleId, #[case] expected: u32) {
+        let mut universe = TestUniverse::new();
+        for _ in 0..5 {
+            universe.execute(universe.owner, universe.tear_down(module));
+        }
+        assert_eq!(expected, universe.modules().get(&module));
     }
 
     #[test]

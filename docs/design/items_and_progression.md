@@ -35,7 +35,20 @@ Better modules get more out of the same ingredients, and they are faster:
 
 A station can have modules of several tiers. If there aren't enough ingredients for all of them, the most advanced ones go first. New ships are always built in the fastest module that's idle right now. All modules need the same amount of energy from their [generator](sector_claiming.md#generators), no matter which tier they are.
 
-There's no way to turn a module into a better one, or to get rid of old ones. Players build the new ones next to them.
+There's no way to turn a module into a better one. Players build the new one next to it, and tear down the old one.
+
+### Tearing Down Modules
+✅ **Implemented**
+
+That happens right away, and nobody has to be there for it. It also works without any power.
+
+- Everything the module was made of is lost.
+- Idle modules go first. If all of them are busy, whatever was started last is cancelled, and turns back into its ingredients. Unfinished ships go back to the front of the queue. Once the last shipyard module is gone, so are all of its orders.
+- Goods are never lost, not even if there isn't enough space for them anymore. They stay until another module needs them, or until players tell their ships to take them somewhere else.
+- Docked ships aren't affected, and may leave whenever they want.
+- The last storage module and the last docking bay have to stay. Otherwise, nobody would get to the goods and ships inside.
+
+💡 **Idea:** Tear down entire stations.
 
 ## Goods
 🛠️ **Planned**

@@ -53,6 +53,11 @@ pub enum PlayerCommand {
         station: PersistentStationId,
         change: BuildOrderChange,
     },
+    /// Whatever the module was made of is lost. Stations have to keep at least one storage and one docking module.
+    TearDownModule {
+        station: PersistentStationId,
+        module: ConstructableModuleId,
+    },
     /// Decides which ships are going to be built. The station needs to have a shipyard.
     ChangeShipOrders {
         station: PersistentStationId,

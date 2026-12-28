@@ -7,3 +7,4 @@ mod map_growth;
 mod physics;
 pub mod plugin;
 mod production;
+mod tear_down;

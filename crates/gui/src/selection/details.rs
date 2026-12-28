@@ -1,6 +1,6 @@
 use crate::icons::{Icon, UiIcons};
 use crate::scroll_area::create_scroll_area;
-use crate::selection::{gate, generator, role, shipyard, station, tasks};
+use crate::selection::{gate, generator, role, shipyard, station, tasks, tear_down};
 use crate::ship_stats::draw_ship_stats;
 use crate::ship_templates::{ShipTemplateWindow, ShipTemplates};
 use bevy::ecs::query::QueryData;
@@ -233,6 +233,7 @@ fn draw_details(
         station::draw_construction_site(ui, context, station);
         if is_ours {
             station::draw_station_expansion(ui, context, item, station, player_commands);
+            tear_down::draw_tear_down(ui, context, item, station.id, player_commands);
         }
     }
 
