@@ -1,9 +1,9 @@
-Multiplayer will be a big headache to get working.
+Multiplayer will be a big headache to get working. What it's going to be like for players is described in [co-op](../design/co_op.md), this page is about everything behind it.
 
 ### Non-Functional stuff.
 🛠️ **Planned**
 
-If networking ends up getting implemented, **Co-Op should be the main priority.** 
+**Co-Op is the main priority.**
 Thus, it's perfectly fine if combat feels a bit wonky for clients. Similarly, I'm not too worried about cheating or hiding data from specific clients. Players should be able to share the same faction, or to play as separate factions. 
 
 Code Adjustments necessary for networking should only have a minimal impact on single-player performance.
@@ -14,14 +14,21 @@ Code Adjustments necessary for networking should only have a minimal impact on s
 First, we got to define a way on how to initially sync the game
 - [x] Saving and Loading Game
    - This includes assigning unique IDs to every relevant entity which are valid across sessions
+- [x] The same save always turns into the same universe (see [determinism](#determinism))
+
+After that, everybody has to calculate the same ticks.
+- [ ] Clients only calculate a tick once they've received all of its commands from the host
+- [ ] The host makes sure that commands come from somebody who belongs to that faction
+- [ ] Compare checksums every now and then. If they are different, the client downloads the universe again, and both write theirs into a file so that we can find out why
 
 Next up, we need to get our clients connected with each other. This can happen either in a lobby or directly during gameplay. The latter is probably a little more annoying to set up, but very nice to have in order to support reconnecting to existing games.
 - [ ] Add an option to host a game 
 - [ ] Add an option to join a hosted game
    - Clients download map from host
    - Host simulation pauses during download to avoid needing to catch up.
+   - Compare the version of the game and a checksum of `assets/data` first
 
-With perfectly deterministic lockstep, this would be enough. Asteroids and Stations will probably run fine forever without much intervention. However, ships probably are going to struggle due to floating point headaches.
+With perfectly deterministic lockstep, this would be enough. A first experiment looks promising: Two processes on the same computer calculated a universe with 705 ships, and both of them sent commands to each other. After five minutes of game time, they were still identical to the last bit, and the host had only sent 130 KB. Nobody has tried it with a real network, on Windows or macOS, or for a longer time yet.
 
 ### Player Commands
 ✅ **Implemented**
@@ -58,6 +65,8 @@ It returns a `ChaCha8Rng`, which always leads to the same numbers for the same s
 ### Experiment
 💡 **Idea**
 
+We only need these if lockstep on its own isn't enough:
+
 - Change Simulation Logic to only use fixed floating points. Either via the [`fixed` crate](https://crates.io/crates/fixed) or by just scaling local coordinates by factor 100000 and storing them as i32 or so.
   - Avoids all the terrible things about floating point imprecision
   - Might be a lot of work to get right
@@ -70,7 +79,9 @@ It returns a `ChaCha8Rng`, which always leads to the same numbers for the same s
 ### External Crates
 💡 **Idea**
 
-We could use `bevy_replicon`, `lightyear`, or just `bevy_simplenet`... technically we don't need any of the automated ECS replication features, just sending events more or less reliably over network would already be enough, meaning we'd entirely skip their respective `Replicated` marker components.
+We could use `bevy_replicon` or `lightyear`... technically we don't need any of the automated ECS replication features, just sending events more or less reliably over network would already be enough, meaning we'd entirely skip their respective `Replicated` marker components.
+
+That's why [`bevy_renet`](https://github.com/lucaspoffo/renet) looks like the best fit. It sends messages reliably and in order, and nothing else. It supports Bevy 0.20, and connects players through an IP address or Steam. The experiment used it as well. For invite codes, we'd need something like [`iroh`](https://docs.iroh.computer/about/faq): It connects most players directly without opening any ports, and everyone else through a relay server.
 
 
 

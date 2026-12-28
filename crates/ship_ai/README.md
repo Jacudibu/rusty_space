@@ -3,7 +3,7 @@ Every ship has a role (`ShipRole`), such as trading or mining. It decides which 
 Tasks are then filled into the `TaskQueue`, and the active task will be attached to the entity as `ShipTask<T>`.
 Every one of them has a unique `TaskId`, which stays the same until it's done, no matter what else is going on in the queue. That's how a player tells the ship what to cancel.
 
-In multiplayer sessions, behaviors are only run on the session owner's machine, and the task lists get synchronized across clients... which hopefully is enough to have some sort of pseudo-lockstep with minimal automated desync correction.
+In multiplayer sessions, behaviors are going to run on every machine. They all come to the same decisions, as long as we stick to the rules for [determinism](../../docs/technical/networking.md#determinism).
 
 #### How tasks are executed
 All of this happens within the `SimulationSystems` sets (common), in this order:

@@ -46,19 +46,19 @@ So far, every game starts in the same small test universe. We still need [random
 - Saving and loading
 
 ## What's next?
-🛠️ **Planned.** The order isn't decided yet:
+🛠️ **Planned.** Co-op comes first, the order of everything else isn't decided yet:
 
+- [Co-op](design/co_op.md), so that friends are able to play together
 - [Gates](design/map.md#gates) that need to be opened first, and can't be closed again
 - A proper [start](#start) instead of the test universe
-- [Co-op](technical/networking.md)
 - [AI factions](design/factions.md#ai-factions) that use the same commands as players
 
-💡 **Idea:** Do it in this order. A building game works without any opponents, co-op makes it more fun, and an AI needs everything players are able to do anyway. The very first version could even go without money and combat: open a gate, claim the sector behind it, keep its generator running, and use whatever is in there to open the next one.
+💡 **Idea:** Do it in this order. A building game works without any opponents, and an AI needs everything players are able to do anyway. The very first version could even go without money and combat: open a gate, claim the sector behind it, keep its generator running, and use whatever is in there to open the next one.
 
 ## Open Questions
 Please ask before implementing something that depends on one of these. Most pages have a couple more of them.
 
-- What gets built next?
+- What gets built after co-op?
 - What does a trading partner pay with if there's no [money](design/currency_favor.md)?
 - What can be [automated](design/factions.md#automation), and what's always up to the player?
 - Who is this game for? The page about our [target audience](design/target_audience.md) is still empty.
@@ -67,6 +67,7 @@ Please ask before implementing something that depends on one of these. Most page
 
 ### The Game
 - [Factions](design/factions.md): What players and AI factions can do, automation, and what happens if they meet
+- [Co-op](design/co_op.md): Playing together with friends
 - [Map](design/map.md): Sectors, gates, and the lore behind them
 - [Claiming Sectors](design/sector_claiming.md)
 - [Running Costs](design/running_costs.md)
