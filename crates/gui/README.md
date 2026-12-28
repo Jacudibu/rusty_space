@@ -1,7 +1,7 @@
 # gui
 All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 
-- `selection`: Everything that's selected. `counts` is the bar at the bottom. `details` is the window on the left, and uses `gate`, `generator`, `role`, `shipyard`, `station`, `tasks` and `tear_down` for its larger sections.
+- `selection`: Everything that's selected. `counts` is the bar at the bottom. `details` is the window on the left, and uses `gate`, `generator`, `role`, `shipyard`, `station`, `tasks` and `tear_down` for its larger sections. `entity_list` lists everything that's selected or docked somewhere, and a click on one of its rows selects it.
 - `context_menu`: Everything the selected ships are able to do with whatever the player has right-clicked on. `orders` knows what makes sense for each kind of target, and `exchange` lists the goods that could be loaded or unloaded. `player_input` takes care of opening and closing it.
 - `ship_templates`: Players design their ships in here. `list` shows everything they are able to order, and `editor` changes one of these templates. `preview` knows what they are going to look like once everything has been executed.
 - `ship_stats`: What a ship is capable of. Used by `selection` and `ship_templates`.
@@ -18,6 +18,7 @@ All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 - `performance`: How many frames are drawn and how many ticks are simulated per second, and how long they take. F1 shows or hides it.
 - `loading_screen`: Fills the entire window until the universe has been loaded. Shows our progress and some lore, new texts can be added at the top of that file. Use `cargo run -- --slow-loading` to have enough time to look at it.
 - `background`: What's behind the main menu and the loading screen. Moves with the mouse.
+- `scroll_area`: Windows scroll as soon as they are higher than the screen. Use `draw_visible_rows` for everything that might get long. It only draws the rows that are visible right now, so there's no need for pages.
 - `icons`: Turns the images from `graphics` into something egui understands, and gives them the color of whatever they stand for.
 - `input`: Tells everyone else when the mouse is above a window, and ignores shortcuts while the player is typing.
 

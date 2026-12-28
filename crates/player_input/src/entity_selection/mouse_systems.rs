@@ -5,6 +5,7 @@ use crate::entity_selection::components::EntityIsSelected;
 use crate::entity_selection::mouse_cursor::MouseCursor;
 use crate::entity_selection::mouse_interaction::{LastMouseInteraction, MouseInteraction};
 use crate::entity_selection::selectables::Selectables;
+use crate::entity_selection::selection::Selection;
 use bevy::input::ButtonState;
 use bevy::input::mouse::MouseButtonInput;
 use bevy::prelude::{
@@ -26,7 +27,7 @@ pub(crate) fn process_mouse_clicks(
     mut mouse_button_messages: MessageReader<MouseButtonInput>,
     selectables: Selectables,
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
-    selected_entities: Query<Entity, With<EntityIsSelected>>,
+    mut selection: Selection,
     caught_clicks: Res<CaughtClicks>,
 ) -> BevyResult {
     for event in mouse_button_messages.read() {
@@ -47,22 +48,20 @@ pub(crate) fn process_mouse_clicks(
 
                 commands.insert_resource(MouseInteraction::new(cursor_world_pos, time.elapsed()));
 
-                for entity in selected_entities.iter() {
-                    deselect_entity(&mut commands, entity);
-                }
+                selection.clear();
 
                 if let Some((entity, entity_selectable)) =
                     selectables.below(cursor_world_pos).first().copied()
                 {
                     if is_double_click(&time, &last_mouse_interaction) {
                         process_double_click(
-                            &mut commands,
+                            &mut selection,
                             &selectables,
                             &camera,
                             entity_selectable,
                         )?;
                     } else {
-                        select_entity(&mut commands, entity);
+                        selection.add(entity);
                     }
                 }
             }
@@ -83,7 +82,7 @@ pub(crate) fn process_mouse_clicks(
 }
 
 fn process_double_click(
-    commands: &mut Commands,
+    selection: &mut Selection,
     selectables: &Selectables,
     camera: &Single<(&Camera, &GlobalTransform), With<MainCamera>>,
     entity_selectable: &SelectableEntity,
@@ -118,7 +117,7 @@ fn process_double_click(
             )
         })
         .for_each(|(entity, _, _)| {
-            select_entity(commands, entity);
+            selection.add(entity);
         });
 
     Ok(())
@@ -138,7 +137,7 @@ fn is_double_click(
 
 #[allow(clippy::type_complexity)]
 pub(crate) fn update_active_mouse_interaction(
-    mut commands: Commands,
+    mut selection: Selection,
     mouse_interaction: Option<ResMut<MouseInteraction>>,
     mouse_cursor: Option<Res<MouseCursor>>,
     unselected_entities: Query<
@@ -187,7 +186,7 @@ pub(crate) fn update_active_mouse_interaction(
                 )
             })
             .for_each(|(entity, _, _, _)| {
-                select_entity(&mut commands, entity);
+                selection.add(entity);
             });
 
         selected_entities
@@ -203,17 +202,9 @@ pub(crate) fn update_active_mouse_interaction(
                 )
             })
             .for_each(|(entity, _, _)| {
-                deselect_entity(&mut commands, entity);
+                selection.remove(entity);
             });
     }
-}
-
-fn select_entity(commands: &mut Commands, entity: Entity) {
-    commands.entity(entity).insert(EntityIsSelected {});
-}
-
-fn deselect_entity(commands: &mut Commands, entity: Entity) {
-    commands.entity(entity).remove::<EntityIsSelected>();
 }
 
 #[cfg(test)]

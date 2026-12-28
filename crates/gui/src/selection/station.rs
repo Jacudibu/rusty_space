@@ -1,13 +1,21 @@
 use crate::build_order::{WARNING_COLOR, draw_build_order_editor, draw_expected_result};
 use crate::selection::details::{DetailsContext, SelectableComponentsItem};
+use crate::selection::entity_list::draw_entity_list;
+use bevy::prelude::Entity;
 use bevy_egui::egui::{self, Ui};
 use common::components::production_facility::ProductionFacility;
 use common::components::{ConstructionSiteStatus, DockingBay, Station, StationExtensions};
 use economy::{BuyOrders, SellOrders, TradeOrder};
 use game_data::Constructable;
 use player_commands::{PlayerCommand, PlayerCommandWriter};
+use player_input::Selection;
 
-pub fn draw_docking_bay(ui: &mut Ui, context: &DetailsContext, docking_bay: &DockingBay) {
+pub fn draw_docking_bay(
+    ui: &mut Ui,
+    context: &DetailsContext,
+    docking_bay: &DockingBay,
+    selection: &mut Selection,
+) {
     egui::CollapsingHeader::new(format!(
         "Docking Bay ({}/{})",
         docking_bay.docked().len(),
@@ -22,9 +30,8 @@ pub fn draw_docking_bay(ui: &mut Ui, context: &DetailsContext, docking_bay: &Doc
             docking_bay.simultaneous_inbound_and_outbound_capacity,
             docking_bay.dock_queue().count() + docking_bay.undock_queue().count(),
         ));
-        for x in docking_bay.docked().iter() {
-            ui.label(context.name_of(x));
-        }
+        let docked = docking_bay.docked().iter().map(Entity::from).collect();
+        draw_entity_list(ui, context, docked, selection);
     });
 }
 
