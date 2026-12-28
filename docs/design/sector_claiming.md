@@ -5,7 +5,7 @@ Sectors are neutral by default. But that's boring! So how do we claim them and w
 
 Every sector has a generator. Nobody has to build them: They're remnants of an ancient civilization that nobody understands, and they stay dormant until somebody supplies them with energy cells.
 
-- **Claiming:** Whoever powers a dormant generator owns the sector. Factions have to do that before they can build in there, and nobody else is able to run stations in it.
+- **Claiming:** Whoever powers a dormant generator owns the sector. Factions have to do that before they can build in there, and nobody else is able to run stations in it. Sectors with [asteroids](raw_resources/asteroids.md#stations) can be claimed as well, but nobody is able to build anything in there.
 - **Running costs:** Generators need energy cells all the time, and even more of them for every module that's built in their sector (see [running costs](running_costs.md#sectors)). Nobody is able to get them out again.
 - **Supplies:** Every generator has its own storage, which lasts for about ten minutes when it's full. Traders keep it filled, for now with regular buy orders, just like those of a station. The emptier a generator is, the more it pays, so that traders don't only care about the closest one. Players can turn that on and off with a box on every generator, which is ticked for all sectors they own. Neutral sectors start with an empty box, and ticking it makes their traders claim that sector. Ships can also be sent there by hand, no matter what the box says.
 - **Losing a sector:** As soon as the storage is empty, the sector becomes neutral, so it's clearly visible why all of its stations stop working. Nothing gets produced or built in there anymore, but ships are still able to dock, undock, and exchange goods with these stations.
@@ -14,6 +14,8 @@ Every sector has a generator. Nobody has to build them: They're remnants of an a
 - **First sector:** It works just like any other, so it's possible to lose everything. It's a good idea to always keep some energy cells in stock: Ships are still able to take them out of a station that has stopped working, and bring them to the generator by hand.
 
 To take a sector away from somebody else, just keep blowing up its supplies for long enough. With a large fleet, even a small fish is able to do that. Sectors without a star are the easiest targets: They can't make any [energy cells](items_and_progression.md#t1-pure-scrap) on their own, so they always depend on deliveries.
+
+🛠️ **Planned**, but only for later: The generators in sectors with [asteroids](raw_resources/asteroids.md#stations) can be upgraded, so that there are more asteroids in there. Ships are able to mine in every sector, no matter who owns it, and nobody is able to build next to asteroids, so that's going to be the reason to own it. Until then, all it does is to decide who opens its [gates](map.md#gates). What these upgrades cost and how much they change is still open.
 
 💡 **Ideas**
 - Later on, generators become more resource hungry. Some of them could need more than others, or other goods on top of their energy cells. They could also have to be repaired first, or want something a lot stranger. Bigger modules could make them need more as well. A single kind is enough for a start.
@@ -59,5 +61,5 @@ Reward: Depending on the built station, the sector will have different buffs. Mi
 ## Potential Rewards
 💡 **Idea**
 - ✅ **Implemented:** Other factions cannot claim a sector while it is already claimed. It must first be forced into a neutral state.
-- Increase the amount of ore found in asteroids
+- Increase the amount of ore found in asteroids. 🛠️ **Planned:** [Upgrades](#generators) for more asteroids
 - Buff friendly ships

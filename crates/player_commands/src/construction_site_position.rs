@@ -3,7 +3,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Or, Query, Res, Vec2, With};
 use common::components::celestials::Celestial;
 use common::components::{
-    Gate, Generator, Sector, SectorWithCelestials, SelectableEntity, Station,
+    Gate, Generator, Sector, SectorWithAsteroids, SectorWithCelestials, SelectableEntity, Station,
 };
 use common::sector_ownership::SectorOwnership;
 use common::types::entity_id_map::SectorIdMap;
@@ -27,6 +27,7 @@ pub struct ConstructionSitePositions<'w, 's> {
     sectors: Query<'w, 's, &'static Sector>,
     ownership: SectorOwnership<'w, 's>,
     module_requirements: ModuleRequirements<'w, 's>,
+    sectors_with_asteroids: Query<'w, 's, (), With<SectorWithAsteroids>>,
     sectors_with_celestials: Query<'w, 's, (), With<SectorWithCelestials>>,
     obstacles:
         Query<'w, 's, (&'static SectorPosition, &'static SelectableEntity), IsBlockingConstruction>,
@@ -59,6 +60,9 @@ pub enum ConstructionSitePositionError {
     /// The position isn't within any sector.
     NotWithinSector,
 
+    /// There are asteroids in this sector, and nothing we build would survive that.
+    Asteroids,
+
     /// Someone else owns the sector, or its generator is dormant.
     SectorIsNotOurs,
 
@@ -76,6 +80,7 @@ impl Display for ConstructionSitePositionError {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotWithinSector => write!(f, "The position isn't within any sector"),
+            Self::Asteroids => write!(f, "The asteroids in this sector would destroy it"),
             Self::SectorIsNotOurs => write!(
                 f,
                 "You need to own the sector, so its generator has to be powered first"
@@ -105,6 +110,13 @@ impl ConstructionSitePositions<'_, '_> {
             })
             .ok_or(ConstructionSitePositionError::NotWithinSector)?;
 
+        // That comes first because nobody should claim the sector just to find out about this
+        if self
+            .sectors_with_asteroids
+            .contains((*sector_entity).into())
+        {
+            return Err(ConstructionSitePositionError::Asteroids);
+        }
         if self.ownership.owner_of(*sector_entity) != Some(faction) {
             return Err(ConstructionSitePositionError::SectorIsNotOurs);
         }

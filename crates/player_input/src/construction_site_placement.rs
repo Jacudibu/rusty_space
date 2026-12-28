@@ -262,6 +262,7 @@ mod test {
     use test_utils::helpers::*;
     use test_utils::test_app::TestApp;
     use universe_builder::celestial_builder::SectorCelestialBuilder;
+    use universe_builder::sector_builder::SectorAsteroidBuilder;
 
     /// There's a star in its center, and a planet on both of the [ORBITS].
     const STAR_SECTOR: Hex = RIGHT_SECTOR;
@@ -269,6 +270,8 @@ mod test {
     /// Whatever is going on in here shouldn't have an effect on anything else.
     const OTHER_STAR_SECTOR: Hex = Hex::new(0, 1);
     const NEUTRAL_SECTOR: Hex = Hex::new(-1, 0);
+    const ASTEROID_SECTOR: Hex = Hex::new(-1, 1);
+    const NEUTRAL_ASTEROID_SECTOR: Hex = Hex::new(-2, 1);
 
     /// There's a station in the center of [LEFT_SECTOR], and the player is about to place another one.
     fn create_app() -> App {
@@ -287,6 +290,13 @@ mod test {
             .with_owner(faction_id)
             .with_generator_at(Vec2::new(0.0, -300.0));
         app.sectors.add(NEUTRAL_SECTOR);
+        app.sectors
+            .add(ASTEROID_SECTOR)
+            .with_owner(faction_id)
+            .with_asteroids(SectorAsteroidBuilder::new());
+        app.sectors
+            .add(NEUTRAL_ASTEROID_SECTOR)
+            .with_asteroids(SectorAsteroidBuilder::new());
         app.stations.add(left(0.0, 0.0), "Station", faction_id);
 
         for (coordinates, orbits) in [(STAR_SECTOR, &ORBITS[..]), (OTHER_STAR_SECTOR, &[60.0])] {
@@ -428,6 +438,20 @@ mod test {
             target(&app).problem()
         );
         assert!(target(&app).conflicts().is_empty());
+    }
+
+    /// Players need to know that before they claim the sector.
+    #[rstest]
+    #[case::ours(ASTEROID_SECTOR)]
+    #[case::neutral(NEUTRAL_ASTEROID_SECTOR)]
+    fn nothing_is_placed_next_to_asteroids(#[case] sector: Hex) {
+        let mut app = create_app();
+        point_at(&mut app, sector, Vec2::new(200.0, 50.0));
+        assert!(click(&mut app).is_empty());
+        assert_eq!(
+            Some(&ConstructionSitePositionError::Asteroids),
+            target(&app).problem()
+        );
     }
 
     #[test]

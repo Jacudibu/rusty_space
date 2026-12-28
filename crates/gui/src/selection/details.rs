@@ -17,7 +17,8 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
     Asteroid, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, Owner, PlanetSurface,
-    Sector, SelectableEntity, Ship, Station, StationExtensions, UnexploredGate,
+    Sector, SectorWithAsteroids, SelectableEntity, Ship, Station, StationExtensions,
+    UnexploredGate,
 };
 use common::constants::BevyResult;
 use common::energy_demand::EnergyDemand;
@@ -93,6 +94,7 @@ pub struct DetailsContext<'w, 's> {
     pub module_requirements: ModuleRequirements<'w, 's>,
     pub ownership: SectorOwnership<'w, 's>,
     pub sectors: Query<'w, 's, &'static Sector>,
+    pub sectors_with_asteroids: Query<'w, 's, (), With<SectorWithAsteroids>>,
     pub map: CurrentMap<'w>,
     names: Query<'w, 's, &'static Name>,
     selectable_entities: Query<'w, 's, &'static SelectableEntity>,

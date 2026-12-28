@@ -28,6 +28,10 @@ pub fn draw_generator(
         .and_then(|x| x.get(&ENERGY_CELL_ITEM_ID))
         .map_or(0, |x| x.current);
 
+    let has_asteroids = context
+        .sectors_with_asteroids
+        .contains(sector_entity.into());
+
     if item.owner.is_some() {
         ui.label(match energy_cells / cells_per_minute {
             0 => "Runs dry in less than a minute".to_string(),
@@ -36,7 +40,15 @@ pub fn draw_generator(
         });
     } else {
         ui.colored_label(WARNING_COLOR, "Dormant, so the sector is neutral");
-        ui.label("Whoever delivers energy cells claims it, including all the stations.");
+        ui.label(if has_asteroids {
+            "Whoever delivers energy cells claims it."
+        } else {
+            "Whoever delivers energy cells claims it, including all the stations."
+        });
+    }
+
+    if has_asteroids {
+        ui.label("The asteroids in this sector would destroy any station.");
     }
 
     ui.label(format!("Needs {cells_per_minute} energy cells per minute"))

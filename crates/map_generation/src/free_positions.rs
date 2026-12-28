@@ -17,7 +17,7 @@ impl MapGenerator<'_> {
     /// Where to build the first stations in this sector, starting with the best position. All of them can be used at once.
     ///
     /// They keep the same distance to everything else that's required for the stations of players. In a star system, they
-    /// are on the same orbits as everything else, so it stays like that.
+    /// are on the same orbits as everything else, so it stays like that. There aren't any next to asteroids.
     pub fn free_positions(&self, sector: Hex) -> Vec<LocalHexPosition> {
         let gates = self.gates_of(sector).into_iter();
         let mut obstacles: Vec<_> = gates
@@ -25,7 +25,8 @@ impl MapGenerator<'_> {
             .collect();
         let max_distance = self.size_of(sector).max_orbit_radius();
         let candidates = match self.plan(sector) {
-            SectorPlan::Empty | SectorPlan::AsteroidField(_) => {
+            SectorPlan::AsteroidField(_) => Vec::new(),
+            SectorPlan::Empty => {
                 obstacles.push((Vec2::ZERO, SelectableEntity::Generator));
                 // There's a bit of space in between as long as there are just a few of them
                 let inner_circle = [45, 135, 225, 315, 0, 90, 180, 270];
