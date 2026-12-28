@@ -49,9 +49,10 @@ pub use {
         DOCKING_MODULE_T0_ID, DockingModuleData, DockingModuleId, DockingModuleManifest,
     },
     item_data::{
-        COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ENERGY_CELL_ITEM_ID, HYDROGEN_ITEM_ID,
-        IRON_ORE_ITEM_ID, ItemData, ItemId, ItemManifest, METHANE_ITEM_ID, REFINED_METALS_ITEM_ID,
-        SILICA_ITEM_ID, WAFER_ITEM_ID,
+        COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ENERGY_CELL_ITEM_ID, GADGET_ITEM_ID,
+        HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, ItemData, ItemId, ItemManifest, LAB_SUPPLIES_ITEM_ID,
+        MEAL_ITEM_ID, METHANE_ITEM_ID, REFINED_METALS_ITEM_ID, SILICA_ITEM_ID, TOOL_ITEM_ID,
+        WAFER_ITEM_ID,
     },
     production_module_data::{
         ProductionModuleData, ProductionModuleId, ProductionModuleManifest,

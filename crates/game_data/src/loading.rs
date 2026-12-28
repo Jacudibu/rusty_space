@@ -1,7 +1,8 @@
 use crate::manifest::{Manifest, ManifestEntry};
 use crate::{
-    AsteroidData, ConstructableSiteData, DockingModuleData, Id, ItemData, ProductionModuleData,
-    RecipeData, RecipeElement, ShipHullData, ShipWeaponData, ShipyardModuleData, StorageModuleData,
+    AsteroidData, ConstructableSiteData, DockingModuleData, Id, ItemData, ItemId,
+    ProductionModuleData, RecipeData, RecipeElement, ShipHullData, ShipWeaponData,
+    ShipyardModuleData, StorageModuleData,
 };
 use bevy::prelude::World;
 use std::ffi::OsStr;
@@ -142,6 +143,7 @@ impl DataFolders {
 
         self.production_modules.validate(|module| {
             self.check_construction(&module.constructable_data)?;
+            self.check_utilities(&module.utilities)?;
             check(
                 module
                     .available_recipes
@@ -153,6 +155,7 @@ impl DataFolders {
 
         self.shipyard_modules.validate(|module| {
             self.check_construction(&module.constructable_data)?;
+            self.check_utilities(&module.utilities)?;
             check(module.build_speed > 0, "It would never finish any ships")
         })?;
 
@@ -189,6 +192,13 @@ impl DataFolders {
             "Building it needs to require some build power",
         )?;
         self.check_items(&data.required_materials)
+    }
+
+    fn check_utilities(&self, item: &ItemId) -> Result<(), &'static str> {
+        check(
+            self.items.contains(item),
+            "Its workers want an item that doesn't exist",
+        )
     }
 
     fn check_items(&self, items: &[RecipeElement]) -> Result<(), &'static str> {

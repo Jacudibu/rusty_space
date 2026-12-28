@@ -3,6 +3,7 @@ use crate::production::state::GlobalProductionState;
 use crate::production::{
     inventory_update_event, production_runner, production_started_event, ship_orders, state,
 };
+use crate::workforce;
 use bevy::app::{App, Plugin};
 use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, OnEnter, on_message};
 use common::commands::ChangeShipOrdersCommand;
@@ -30,6 +31,7 @@ impl Plugin for ProductionPlugin {
                     ship_orders::change_ship_orders,
                     ship_orders::check_orders_of_changed_templates
                         .run_if(on_message::<ShipConfigurationAddedEvent>),
+                    workforce::update_workforce.run_if(workforce::is_time_to_update),
                     production_runner::check_if_production_is_finished_and_start_new_one,
                     inventory_update_event::start_production_in_new_facilities,
                     inventory_update_event::handle_inventory_updates,

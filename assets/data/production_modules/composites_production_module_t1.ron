@@ -1,6 +1,7 @@
 (
     name: "Composite Production",
     tier: T1,
+    utilities: "tool_item",
     available_recipes: ["composites_recipe_t1"],
     construction: (
         required_build_power: 1000,

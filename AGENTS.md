@@ -79,7 +79,7 @@ Every crate has a README. Read it before you change something in there.
 - After changing the inventory of a station, send `InventoryForProductionChangedEvent`, or its production may never start again.
 - After changing the modules of a station, send `StationModulesChangedEvent`.
 - Ships compare targets by profit per travel time (`Income`), and take into account who is already on the way (`Assignments`).
-- Stations with `AutomaticTradeOrders` derive their orders from their modules. Orders that were set by hand must not be overwritten.
+- Stations with `AutomaticTradeOrders` derive their orders from their modules, and from what their workers want. Orders that were set by hand must not be overwritten.
 
 ## Adding a ship task
 

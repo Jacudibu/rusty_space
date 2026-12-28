@@ -31,3 +31,6 @@ If somebody changes the template of a ship, everything that isn't under construc
 
 ### tear_down
 Removes [modules](../../docs/design/items_and_progression.md#tearing-down-modules) of stations, and cancels whatever they were working on. `ModuleCounts` (common) decides which ones have to stay, and everyone who wants to know that in advance should ask it as well.
+
+### workforce
+Uses up what the [workers](../../docs/design/workforce_and_crew/overview.md) of a station want once per second, and changes their happiness. `production` asks them how long something is going to take.

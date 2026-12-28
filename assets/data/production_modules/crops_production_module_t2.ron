@@ -1,6 +1,7 @@
 (
     name: "Crop Production",
     tier: T2,
+    utilities: "lab_supplies_item",
     available_recipes: ["crops_recipe_t2"],
     construction: (
         required_build_power: 1000,

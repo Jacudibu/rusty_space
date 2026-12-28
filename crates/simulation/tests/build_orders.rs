@@ -317,7 +317,10 @@ fn storage_modules_make_room_for_more_items() {
         capacity(&app),
         "There were already two of them"
     );
-    assert_eq!(ore_before * 2, ore(&app));
+    assert!(
+        ore(&app) >= ore_before * 2,
+        "The workers don't need any more supplies than before, so there's even a bit more space"
+    );
 }
 
 /// Players know best how much they want to buy, but they'd still expect to have more space afterwards.

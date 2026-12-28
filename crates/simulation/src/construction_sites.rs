@@ -1,17 +1,20 @@
 use crate::build_orders::change_build_orders;
 use crate::tear_down::tear_down_modules;
+use crate::workforce::change_supplies;
 use bevy::ecs::query::QueryData;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::{
     App, Commands, Entity, FixedUpdate, Has, IntoScheduleConfigs, Message, MessageReader,
     MessageWriter, Plugin, Query, Res, ResMut, Time, Without, error,
 };
-use common::commands::{ChangeBuildOrderCommand, SendSignalCommand, TearDownModuleCommand};
+use common::commands::{
+    ChangeBuildOrderCommand, SendSignalCommand, SupplyWorkforceCommand, TearDownModuleCommand,
+};
 use common::components::production_facility::{ProductionFacility, ProductionModule};
 use common::components::shipyard::{Shipyard, ShipyardModule};
 use common::components::{
     AutomaticTradeOrders, ConstructionSite, ConstructionSiteStatus, DockingBay, Station,
-    StationExtensions,
+    StationExtensions, Workforce,
 };
 use common::events::{InventoryForProductionChangedEvent, StationModulesChangedEvent};
 use common::sector_ownership::SectorOwnership;
@@ -34,11 +37,13 @@ impl Plugin for ConstructionSiteUpdaterPlugin {
             .add_message::<StationModulesChangedEvent>()
             .add_message::<ChangeBuildOrderCommand>()
             .add_message::<TearDownModuleCommand>()
+            .add_message::<SupplyWorkforceCommand>()
             .add_systems(
                 FixedUpdate,
                 (
                     change_build_orders,
                     tear_down_modules,
+                    change_supplies,
                     construction_site_updater,
                     construction_site_finisher,
                     update_trade_orders,
@@ -341,13 +346,15 @@ fn add_module_to_station(
     }
 }
 
-/// Stations start to buy and sell whatever is required to keep their current set of modules running.
+/// Stations start to buy and sell whatever is required to keep their current set of modules running, and everyone inside happy.
 #[allow(clippy::type_complexity)]
 fn update_trade_orders(
-    mut changed_stations: MessageReader<StationModulesChangedEvent>,
+    mut changed_modules: MessageReader<StationModulesChangedEvent>,
+    mut changed_supplies: MessageReader<SupplyWorkforceCommand>,
     mut stations: Query<(
         Option<&ProductionFacility>,
         Option<&Shipyard>,
+        &Workforce,
         &mut Inventory,
         &mut BuyOrders,
         &mut SellOrders,
@@ -356,16 +363,25 @@ fn update_trade_orders(
     stock_planner: StockPlanner,
     mut inventory_update_writer: MessageWriter<InventoryForProductionChangedEvent>,
 ) {
-    for message in changed_stations.read() {
-        let station = Entity::from(message.station);
+    let changed_modules = changed_modules.read().map(|x| x.station);
+    let changed_supplies = changed_supplies.read().map(|x| x.station);
+    for station in changed_modules.chain(changed_supplies) {
+        let station = Entity::from(station);
 
-        if let Ok((production, shipyard, mut inventory, mut buys, mut sells, is_automatic)) =
-            stations.get_mut(station)
+        if let Ok((
+            production,
+            shipyard,
+            workforce,
+            mut inventory,
+            mut buys,
+            mut sells,
+            is_automatic,
+        )) = stations.get_mut(station)
         {
             let items = &stock_planner.items;
             if is_automatic {
                 (*buys, *sells) = stock_planner
-                    .create_plan(production, shipyard, [])
+                    .create_plan(production, shipyard, Some(workforce), [])
                     .apply(&mut inventory, items);
             } else {
                 // Someone decided what should be traded, so this may only change how much space there is for it.

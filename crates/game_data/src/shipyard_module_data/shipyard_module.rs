@@ -1,5 +1,6 @@
 use crate::manifest::ManifestEntry;
-use crate::{Constructable, ConstructableSiteData, Tier};
+use crate::serde_ids::id_from_name;
+use crate::{Constructable, ConstructableSiteData, ItemId, Tier};
 use serde::Deserialize;
 
 /// Defines the costs and capabilities of a single ship production line
@@ -8,6 +9,9 @@ pub struct ShipyardModuleData {
     /// User Facing name thingy
     pub name: String,
     pub tier: Tier,
+    /// What the workers in here need to do their job, on top of what every worker wants.
+    #[serde(deserialize_with = "id_from_name")]
+    pub utilities: ItemId,
     /// How fast it builds ships, in percent. With 200, they only need half of their usual time.
     pub build_speed: u32,
     /// Stuff required to construct this module.

@@ -1,6 +1,7 @@
 (
     name: "Machine Part Production",
     tier: T1,
+    utilities: "tool_item",
     available_recipes: ["machine_parts_recipe_t1"],
     construction: (
         required_build_power: 1000,

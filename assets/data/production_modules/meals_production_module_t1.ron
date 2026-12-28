@@ -1,6 +1,7 @@
 (
     name: "Meal Production",
     tier: T1,
+    utilities: "lab_supplies_item",
     available_recipes: ["meals_recipe_t1"],
     construction: (
         required_build_power: 1000,

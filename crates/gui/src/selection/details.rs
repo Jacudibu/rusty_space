@@ -3,7 +3,7 @@ use crate::scroll_area::create_scroll_area;
 use crate::selection::entity_list::{
     SummaryComponents, draw_entity_list, draw_ordered_entity_list, draw_summary,
 };
-use crate::selection::{gate, generator, role, shipyard, station, tasks, tear_down};
+use crate::selection::{gate, generator, role, shipyard, station, tasks, tear_down, workforce};
 use crate::ship_stats::draw_ship_stats;
 use crate::ship_templates::{ShipTemplateWindow, ShipTemplates};
 use bevy::ecs::query::QueryData;
@@ -20,7 +20,7 @@ use common::components::task_queue::TaskQueue;
 use common::components::{
     Asteroid, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, Owner, PlanetSurface,
     Sector, SectorWithAsteroids, SelectableEntity, Ship, Station, StationExtensions,
-    UnexploredGate,
+    UnexploredGate, Workforce,
 };
 use common::constants::BevyResult;
 use common::energy_demand::EnergyDemand;
@@ -34,6 +34,7 @@ use common::types::persistent_entity_id::{
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::CurrentShipRole;
 use common::types::spectral_class::SpectralClass;
+use common::workforce_demand::WorkforceDemand;
 use economy::{BuyOrders, Inventory, SellOrders};
 use game_data::{ConstructableModules, GameData};
 use map_generation::CurrentMap;
@@ -59,6 +60,7 @@ pub struct SelectableComponents {
     pub owner: Option<&'static Owner>,
     pub production: Option<&'static ProductionFacility>,
     pub shipyard: Option<&'static Shipyard>,
+    pub workforce: Option<&'static Workforce>,
     pub position: Option<&'static SectorPosition>,
     pub interaction_queue: Option<&'static InteractionQueue>,
     pub docking_bay: Option<&'static DockingBay>,
@@ -90,6 +92,7 @@ pub struct DetailsContext<'w, 's> {
         ),
     >,
     pub energy_demand: EnergyDemand<'w, 's>,
+    pub workforce_demand: WorkforceDemand<'w>,
     pub module_requirements: ModuleRequirements<'w, 's>,
     pub ownership: SectorOwnership<'w, 's>,
     pub sectors: Query<'w, 's, &'static Sector>,
@@ -230,6 +233,9 @@ fn draw_details(
     }
     if let Some(production) = item.production {
         station::draw_production(ui, context, production);
+    }
+    if let Some(workforce) = item.workforce {
+        workforce::draw_workforce(ui, context, item, workforce, our_station, player_commands);
     }
     if item.gate.is_none() {
         station::draw_orders(ui, context, item.buy_orders, item.sell_orders);

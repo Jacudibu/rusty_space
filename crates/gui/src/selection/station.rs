@@ -203,12 +203,17 @@ pub fn draw_station_expansion(
             if !build_order.is_empty()
                 && let Some(extensions) = item.extensions
             {
-                draw_expected_result(
-                    ui,
-                    &context.stock_planner,
-                    modules,
+                let plan = context.stock_planner.create_plan(
                     item.production,
                     item.shipyard,
+                    item.workforce,
+                    build_order.iter().map(|x| x.module),
+                );
+                draw_expected_result(
+                    ui,
+                    &context.game_data.items,
+                    modules,
+                    &plan,
                     extensions,
                     build_order,
                 );

@@ -133,6 +133,7 @@ fn file_names_are_ids() {
     "silica_recipe_t0",
     "sliica_recipe_t0"
 )]
+#[case::unknown_utilities("shipyard_modules/shipyard_module_t0.ron", "tool_item", "toll_item")]
 #[case::unknown_material_of_asteroid(
     "asteroids/iron_asteroid.ron",
     "iron_ore_item",

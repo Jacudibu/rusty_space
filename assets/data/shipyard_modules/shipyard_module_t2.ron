@@ -1,6 +1,7 @@
 (
     name: "Shipyard",
     tier: T2,
+    utilities: "tool_item",
     build_speed: 400,
     construction: (
         required_build_power: 1000,

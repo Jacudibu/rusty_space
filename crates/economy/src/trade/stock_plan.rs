@@ -20,10 +20,12 @@ pub enum StockUsage {
 }
 
 /// Describes which items should be stored, and which of those should be traded.
-/// The available storage space is evenly split between all of them.
+/// The available storage space is evenly split between all of them, except for what's only bought for the workers.
 #[derive(Default, Debug)]
 pub struct StockPlan {
     items: BTreeMap<ItemId, StockUsage>,
+    /// Everything that nobody but the workers needs in here, and how much of it should be in stock.
+    supplies: BTreeMap<ItemId, u32>,
 }
 
 impl StockPlan {
@@ -36,6 +38,7 @@ impl StockPlan {
         let sells = sells.into_iter().map(|x| (x, StockUsage::Sell));
         Self {
             items: buys.chain(sells).collect(),
+            supplies: BTreeMap::new(),
         }
     }
 
@@ -47,19 +50,39 @@ impl StockPlan {
         self.items.iter().map(|(id, usage)| (*id, *usage))
     }
 
-    /// The amount of items which may be stored for each of the items within this plan.
-    pub fn storage_share(&self, item_id: &ItemId, capacity: u32, items: &ItemManifest) -> u32 {
-        capacity / self.items.len().max(1) as u32 / items[item_id].size
+    /// Whether this is only bought for the workers.
+    pub fn is_supply(&self, item_id: &ItemId) -> bool {
+        self.get(item_id) == Some(StockUsage::Buy) && self.supplies.contains_key(item_id)
     }
 
-    /// Creates some initial stock for new entities: Lots of products, but only a few materials.
+    /// The amount of items which may be stored for each of the items within this plan.
+    pub fn storage_share(&self, item_id: &ItemId, capacity: u32, items: &ItemManifest) -> u32 {
+        // Supplies never get more space than they would if everything was treated the same
+        let even_share = capacity / self.items.len().max(1) as u32;
+        let supply_share = |id: &ItemId| self.supplies[id].min(even_share / items[*id].size);
+        if self.is_supply(item_id) {
+            return supply_share(item_id);
+        }
+
+        let supplies = self.supplies.keys().filter(|x| self.is_supply(x));
+        let space_for_supplies: u32 = supplies
+            .clone()
+            .map(|x| supply_share(x) * items[*x].size)
+            .sum();
+        let other_items = self.items.len() - supplies.count();
+        let space = capacity.saturating_sub(space_for_supplies);
+        space / other_items.max(1) as u32 / items[item_id].size
+    }
+
+    /// Creates some initial stock for new entities: Lots of products, but only a few materials, and no supplies.
     /// If everything was filled equally, buyers and sellers would ask for the same price, and nobody would be interested in trading.
     pub fn mock_stock(
         &self,
         capacity: u32,
         items: &ItemManifest,
     ) -> impl Iterator<Item = (ItemId, u32)> {
-        self.items().map(move |(item_id, usage)| {
+        let items_to_trade = self.items().filter(|(id, _)| !self.is_supply(id));
+        items_to_trade.map(move |(item_id, usage)| {
             let quarter = self.storage_share(&item_id, capacity, items) / 4;
             let amount = match usage {
                 StockUsage::Buy | StockUsage::BuyMissing => quarter,
@@ -94,11 +117,14 @@ impl StockPlan {
             let price_setting = PriceSetting::Dynamic(items[item_id].price);
 
             // Items which are both produced and consumed leave some space for our own production, and keep a buffer for our own demand.
+            // Workers don't need a lot, so whoever makes something for them is able to sell it early on.
+            let supply = self.supplies.get(&item_id).copied();
+            let buffer = supply.unwrap_or(u32::MAX).min(share / 2);
             let (buy_up_to, keep_at_least) = match usage {
                 StockUsage::Buy => (Some(share), None),
                 StockUsage::Sell => (None, Some(0)),
-                StockUsage::BuyMissing => (Some(share / 2), None),
-                StockUsage::SellSurplus => (None, Some(share / 2)),
+                StockUsage::BuyMissing => (Some(buffer), None),
+                StockUsage::SellSurplus => (None, Some(buffer)),
                 StockUsage::Internal => (None, None),
             };
 
@@ -131,11 +157,16 @@ pub struct ItemFlows {
 struct ItemFlow {
     produced: u64,
     consumed: u64,
+    /// How much of what's consumed is only for the workers.
+    consumed_by_workers: u64,
+    /// How much of it the workers want to have in stock.
+    supply: u32,
 }
 
 impl ItemFlows {
     /// Items per this many milliseconds. High enough to not lose anything relevant to rounding.
     const RATE_PRECISION: u64 = 1_000_000_000;
+    const MILLISECONDS_PER_MINUTE: u64 = 60_000;
 
     /// Adds production lines which are working on all the provided recipes, one after another.
     pub fn add_production(&mut self, recipes: &[&RecipeData], production_lines: u32) {
@@ -161,6 +192,17 @@ impl ItemFlows {
             self.flows.entry(material.item_id).or_default().consumed += 1;
         }
     }
+
+    /// Adds something that's used up by workers. Unless there's any other use for it, there's no need to store more than
+    /// the given amount.
+    pub fn add_supply(&mut self, item_id: ItemId, amount_per_minute: u32, amount_in_stock: u32) {
+        let rate =
+            u64::from(amount_per_minute) * Self::RATE_PRECISION / Self::MILLISECONDS_PER_MINUTE;
+        let flow = self.flows.entry(item_id).or_default();
+        flow.consumed += rate;
+        flow.consumed_by_workers += rate;
+        flow.supply += amount_in_stock;
+    }
 }
 
 impl From<ItemFlows> for StockPlan {
@@ -172,8 +214,12 @@ impl From<ItemFlows> for StockPlan {
             (produced, consumed) if produced > consumed => StockUsage::SellSurplus,
             _ => StockUsage::Internal,
         };
+        let is_supply =
+            |flow: &ItemFlow| flow.supply > 0 && flow.consumed == flow.consumed_by_workers;
 
+        let supplies = value.flows.iter().filter(|(_, flow)| is_supply(flow));
         Self {
+            supplies: supplies.map(|(id, flow)| (*id, flow.supply)).collect(),
             items: value
                 .flows
                 .iter()
@@ -290,6 +336,90 @@ mod test {
         );
     }
 
+    /// A station with two products, and workers who want something else.
+    fn plan_with_supplies(amount_in_stock: u32) -> StockPlan {
+        let mut flows = ItemFlows::default();
+        let output = [(ITEM_WITH_SIZE_2_ID, 1), (ITEM_WITH_SIZE_25_ID, 1)];
+        flows.add_production(&[&recipe(1000, &[], &output)], 1);
+        flows.add_supply(ITEM_WITH_SIZE_1_ID, 1, amount_in_stock);
+        flows.into()
+    }
+
+    #[rstest]
+    #[case::just_a_few(20, 20, 140)]
+    #[case::too_many(1000, 100, 100)]
+    fn supplies_do_not_need_a_lot_of_space(
+        item_manifest: &ItemManifest,
+        #[case] amount_in_stock: u32,
+        #[case] expected_supplies: u32,
+        #[case] expected_space_for_others: u32,
+    ) {
+        let plan = plan_with_supplies(amount_in_stock);
+        assert_eq!(Some(StockUsage::Buy), plan.get(&ITEM_WITH_SIZE_1_ID));
+        assert!(plan.is_supply(&ITEM_WITH_SIZE_1_ID));
+        let share = |item| plan.storage_share(&item, 300, item_manifest);
+        assert_eq!(expected_supplies, share(ITEM_WITH_SIZE_1_ID));
+        assert_eq!(expected_space_for_others / 2, share(ITEM_WITH_SIZE_2_ID));
+        assert_eq!(expected_space_for_others / 25, share(ITEM_WITH_SIZE_25_ID));
+
+        // Nobody gets them for free
+        let mut stock = plan.mock_stock(300, item_manifest);
+        assert!(stock.all(|(item, _)| item != ITEM_WITH_SIZE_1_ID));
+    }
+
+    /// Whoever makes supplies shouldn't hoard half of a storage before the first one gets sold.
+    #[rstest]
+    #[case::sells_everything_else(1, None, Some(100 - 20))]
+    #[case::buys_what_is_missing(100, Some(20), None)]
+    fn own_supplies_are_kept_for_the_workers(
+        item_manifest: &ItemManifest,
+        #[case] consumed_per_minute: u32,
+        #[case] expected_to_buy_if_empty: Option<u32>,
+        #[case] expected_to_sell: Option<u32>,
+    ) {
+        let mut flows = ItemFlows::default();
+        flows.add_production(&[&recipe(1000, &[], &[(ITEM_WITH_SIZE_1_ID, 1)])], 1);
+        flows.add_supply(ITEM_WITH_SIZE_1_ID, consumed_per_minute, 20);
+        let plan = StockPlan::from(flows);
+
+        let mut inventory = Inventory::new(300);
+        let (buys, _) = plan.apply(&mut inventory, item_manifest);
+        let bought = buys.orders().get(&ITEM_WITH_SIZE_1_ID).map(|x| x.amount);
+        assert_eq!(expected_to_buy_if_empty, bought);
+
+        inventory.add_item(ITEM_WITH_SIZE_1_ID, 100, item_manifest);
+        let (_, sells) = plan.apply(&mut inventory, item_manifest);
+        let sold = sells.orders().get(&ITEM_WITH_SIZE_1_ID).map(|x| x.amount);
+        assert_eq!(expected_to_sell, sold);
+    }
+
+    /// Whatever is needed for production as well gets a regular share of the storage.
+    #[rstest]
+    #[case::ingredient(&[(ITEM_WITH_SIZE_1_ID, 1)], &[], StockUsage::Buy)]
+    #[case::product(&[], &[(ITEM_WITH_SIZE_1_ID, 1)], StockUsage::SellSurplus)]
+    #[case::too_few_products(&[], &[(ITEM_WITH_SIZE_2_ID, 1)], StockUsage::BuyMissing)]
+    fn some_supplies_have_other_uses(
+        item_manifest: &ItemManifest,
+        #[case] input: &[(ItemId, u32)],
+        #[case] output: &[(ItemId, u32)],
+        #[case] expected: StockUsage,
+    ) {
+        let mut flows = ItemFlows::default();
+        flows.add_production(&[&recipe(1000, input, output)], 1);
+        let item = input.iter().chain(output).next().unwrap().0;
+        let per_minute = if expected == StockUsage::BuyMissing {
+            100
+        } else {
+            1
+        };
+        flows.add_supply(item, per_minute, 20);
+        let plan = StockPlan::from(flows);
+        assert_eq!(Some(expected), plan.get(&item));
+        assert!(!plan.is_supply(&item));
+        let size = item_manifest[item].size;
+        assert_eq!(300 / size, plan.storage_share(&item, 300, item_manifest));
+    }
+
     #[rstest]
     fn storage_is_evenly_split_between_all_items(item_manifest: &ItemManifest) {
         let plan = StockPlan::from_trades([ITEM_WITH_SIZE_1_ID], [ITEM_WITH_SIZE_2_ID]);
@@ -327,6 +457,7 @@ mod test {
     ) {
         let plan = StockPlan {
             items: [(ITEM_WITH_SIZE_2_ID, usage)].into(),
+            supplies: BTreeMap::new(),
         };
 
         let mut inventory = Inventory::new(100);

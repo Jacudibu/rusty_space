@@ -15,9 +15,9 @@ It needs 10 of them per minute, and 2 more for every module that's built in the 
 🛠️ **Planned**, but only for later: Owners can also [upgrade](sector_claiming.md#upgrades) their generators. That's optional, and needs better goods all the time.
 
 ## Workforce
-🛠️ **Planned**
+✅ **Implemented**
 
-Everyone who works in a production module wants [consumables](workforce_and_crew/overview.md#consumables). They work without them, but a lot slower.
+Everyone who works in a production or shipyard module wants [consumables](workforce_and_crew/overview.md#consumables): food, tools or lab supplies, and gadgets. They work without them, but with all three of them, they are twice as fast. Every module needs one of each per minute.
 
 ## War
 🛠️ **Planned**, once there's [combat](https://github.com/Jacudibu/rusty_space/issues/29)
@@ -37,4 +37,7 @@ Structures don't break down over time. Having to repair something everywhere is 
 
 🛠️ **Planned:** Sunlight doesn't cost anything, so miners and refineries run out of work once everything has been built. [Upgrades](sector_claiming.md#upgrades) for generators are going to change that, because they need other goods for as long as they run.
 
-🛠️ **Planned:** Everything else needs different goods, so each of them keeps another part of the economy busy: food, tools and gadgets for the workforce, and ammunition for war.
+Everything else needs different goods, so each of them keeps another part of the economy busy:
+
+- ✅ **Implemented:** Food, tools, lab supplies and gadgets for the workforce.
+- 🛠️ **Planned:** Ammunition for war.

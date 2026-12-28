@@ -1,5 +1,7 @@
+use crate::components::Workforce;
 use crate::components::production_facility::ProductionFacility;
 use crate::components::shipyard::Shipyard;
+use crate::workforce_demand::WorkforceDemand;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::Res;
 use economy::{ItemFlows, StockPlan};
@@ -8,7 +10,7 @@ use game_data::{
     ShipHullManifest, ShipWeaponManifest,
 };
 
-/// Figures out what stations need to store and trade in order to keep all their modules running.
+/// Figures out what stations need to store and trade in order to keep all their modules running, and everyone inside happy.
 #[derive(SystemParam)]
 pub struct StockPlanner<'w> {
     pub items: Res<'w, ItemManifest>,
@@ -16,21 +18,25 @@ pub struct StockPlanner<'w> {
     production_modules: Res<'w, ProductionModuleManifest>,
     ship_hulls: Res<'w, ShipHullManifest>,
     ship_weapons: Res<'w, ShipWeaponManifest>,
+    workforce_demand: WorkforceDemand<'w>,
 }
 
 impl StockPlanner<'_> {
-    /// Creates a plan for a station with the provided modules.
+    /// Creates a plan for a station with the provided modules. Without a workforce, new workers get everything they want.
     /// Use `planned_modules` to figure out what's going to happen once they have been built.
     pub fn create_plan(
         &self,
         production: Option<&ProductionFacility>,
         shipyard: Option<&Shipyard>,
+        workforce: Option<&Workforce>,
         planned_modules: impl IntoIterator<Item = ConstructableModuleId>,
     ) -> StockPlan {
         let mut flows = ItemFlows::default();
         let mut has_shipyard = shipyard.is_some_and(|x| !x.modules.is_empty());
+        let mut workers = self.workforce_demand.workers_of(production, shipyard);
 
         for module in planned_modules {
+            self.workforce_demand.add_module(&mut workers, module, 1);
             match module {
                 ConstructableModuleId::ProductionModule(id) => {
                     let recipes: Vec<_> = self
@@ -66,6 +72,16 @@ impl StockPlanner<'_> {
             }
             for (_, weapon) in self.ship_weapons.iter() {
                 flows.add_occasional_demand(&weapon.required_materials);
+            }
+        }
+
+        for supply in workers.supplies() {
+            if workforce.is_none_or(|x| !x.declined_supplies.contains(&supply.item)) {
+                flows.add_supply(
+                    supply.item,
+                    supply.units_per_minute(),
+                    supply.units_in_stock(),
+                );
             }
         }
 

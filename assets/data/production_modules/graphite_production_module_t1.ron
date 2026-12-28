@@ -1,6 +1,7 @@
 (
     name: "Graphite Production",
     tier: T1,
+    utilities: "tool_item",
     available_recipes: ["graphite_recipe_t1"],
     construction: (
         required_build_power: 1000,

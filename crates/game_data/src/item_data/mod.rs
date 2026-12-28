@@ -18,5 +18,9 @@ create_id_constants!(
     COPPER_ORE_ITEM,
     HYDROGEN_ITEM,
     METHANE_ITEM,
-    ENERGY_CELL_ITEM
+    ENERGY_CELL_ITEM,
+    MEAL_ITEM,
+    TOOL_ITEM,
+    LAB_SUPPLIES_ITEM,
+    GADGET_ITEM
 );

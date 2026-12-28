@@ -144,7 +144,7 @@ pub fn add_icons_to_stations(
                     .iter()
                     .map(|x| x.module);
                 stock_planner
-                    .create_plan(production, shipyard, planned_modules)
+                    .create_plan(production, shipyard, None, planned_modules)
                     .items()
                     .find(|(_, usage)| matches!(usage, StockUsage::Sell | StockUsage::SellSurplus))
                     .map(|(item, _)| item)

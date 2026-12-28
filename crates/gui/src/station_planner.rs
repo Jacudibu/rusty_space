@@ -64,12 +64,12 @@ fn draw_station_planner(
                     &stock_planner.items,
                     planned_station.build_order(),
                 );
+                let planned_modules = planned_station.build_order().iter().map(|x| x.module);
                 draw_expected_result(
                     ui,
-                    &stock_planner,
+                    &stock_planner.items,
                     &modules,
-                    None,
-                    None,
+                    &stock_planner.create_plan(None, None, None, planned_modules),
                     &StationExtensions::default(),
                     planned_station.build_order(),
                 );

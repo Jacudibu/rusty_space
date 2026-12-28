@@ -80,6 +80,7 @@ mod main_menu;
 mod multiplayer_menu;
 mod new_game_menu;
 mod ship_templates;
+mod workforce;
 
 /// Every update takes 100 milliseconds in here.
 const FRAME_RATE: &str = "FPS: 10 (~100.0ms, 100ms max)";

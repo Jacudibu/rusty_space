@@ -64,6 +64,7 @@ impl IndividualStationBuilder {
                 sell_orders: None,
                 production_modules: None,
                 shipyard_modules: None,
+                workforce: Default::default(),
                 storage_modules: Vec::new(),
                 docking_modules: Vec::new(),
                 inventory: None,
