@@ -100,6 +100,8 @@ enum ClientState {
     LoadsUniverse,
     Plays {
         last_completed_tick: u32,
+        /// How many of its commands we've received since the start of the last tick.
+        new_commands: u32,
     },
 }
 
@@ -118,6 +120,7 @@ impl Host {
                 ClientState::NeedsUniverse | ClientState::LoadsUniverse => false,
                 ClientState::Plays {
                     last_completed_tick,
+                    ..
                 } => current_tick.saturating_sub(*last_completed_tick) <= MAX_DELAY_IN_TICKS,
             };
             result.total += 1;
@@ -173,12 +176,14 @@ fn receive_messages(
                     if *state == ClientState::LoadsUniverse {
                         *state = ClientState::Plays {
                             last_completed_tick: time.tick(),
+                            new_commands: 0,
                         };
                     }
                 }
                 Ok(ToHost::TickCompleted(tick)) => {
                     if let ClientState::Plays {
                         last_completed_tick,
+                        ..
                     } = state
                     {
                         *last_completed_tick = tick;
@@ -186,7 +191,8 @@ fn receive_messages(
                 }
                 Ok(ToHost::Command(command)) => {
                     // Everything else was meant for a universe that has just been replaced
-                    if matches!(state, ClientState::Plays { .. }) {
+                    if let ClientState::Plays { new_commands, .. } = state {
+                        *new_commands += 1;
                         // Everyone shares the same faction for now
                         commands.write(IssuedPlayerCommand {
                             faction: faction.faction_id,
@@ -248,11 +254,20 @@ fn wait_for_clients(
 /// Tells everyone what happens during the tick that's about to start.
 fn broadcast_tick(
     mut commands: MessageReader<IssuedPlayerCommand>,
-    host: Res<Host>,
+    mut host: ResMut<Host>,
     mut server: ResMut<RenetServer>,
     time: Res<SimulationTime>,
     checksum: UniverseChecksum,
 ) {
+    for (id, state) in &mut host.clients {
+        if let ClientState::Plays { new_commands, .. } = state
+            && *new_commands > 0
+        {
+            let message = ToClient::OwnCommands(std::mem::take(new_commands));
+            send_to_clients(&mut server, [*id], &message);
+        }
+    }
+
     let is_checksum_due =
         !host.clients.is_empty() && time.tick().is_multiple_of(TICKS_BETWEEN_CHECKSUMS);
     let tick = TickData {

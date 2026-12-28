@@ -55,6 +55,8 @@ pub(crate) enum ToClient {
     Refused(String),
     /// The next part of a compressed universe. It's complete as soon as nothing remains.
     UniversePart { data: Vec<u8>, remaining_bytes: u32 },
+    /// How many commands of this client are a part of the next tick. Only sent if there are any.
+    OwnCommands(u32),
     /// Everything that's necessary to calculate the next tick.
     Tick(TickData),
     /// There aren't any ticks while the game is paused, so it isn't possible to do this with a regular command.

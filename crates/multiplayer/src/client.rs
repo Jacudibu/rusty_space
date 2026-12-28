@@ -25,7 +25,7 @@ use common::states::{ApplicationState, SimulationState};
 use common::system_sets::SimulationSystems;
 use persistence::data::UniverseSaveData;
 use persistence::save_file;
-use player_commands::{CommandOutbox, IssuedPlayerCommand, PlayerCommand};
+use player_commands::{CommandOutbox, IssuedPlayerCommand, PendingCommands, PlayerCommand};
 use save_games::{create_snapshot, load_universe};
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -87,6 +87,8 @@ pub struct Client {
     next_steps: VecDeque<Step>,
     /// We've noticed that something is different, and are waiting for a new copy of the universe.
     is_out_of_sync: bool,
+    /// How many of our own commands are going to be executed in the next tick we receive.
+    own_commands: u32,
     /// What the host has told us about them.
     players: Option<Players>,
     /// Something the player should know about once we've left.
@@ -105,7 +107,11 @@ enum Phase {
 enum Step {
     LoadUniverse(Box<UniverseSaveData>),
     SetPaused(bool),
-    Tick(TickData),
+    Tick {
+        data: TickData,
+        /// How many of its commands are our own ones.
+        own_commands: u32,
+    },
 }
 
 /// Whenever our universe is different from the one of the host, both of them end up in here, so we can find out why.
@@ -148,6 +154,8 @@ impl Client {
         let reason = connection::close(world);
         world.insert_resource(MultiplayerStatus::Offline(client.problem.or(reason)));
         world.remove_resource::<CommandOutbox>();
+        // The host is the only one who'd have executed these
+        world.resource_mut::<PendingCommands>().clear();
         let mut time = world.resource_mut::<Time<Virtual>>();
         time.set_relative_speed(1.0);
         if client.phase != Phase::WaitsForUniverse {
@@ -178,7 +186,11 @@ impl Client {
                     self.next_steps.push_back(Step::LoadUniverse(universe));
                 }
             }
-            ToClient::Tick(tick) => self.next_steps.push_back(Step::Tick(tick)),
+            ToClient::OwnCommands(amount) => self.own_commands = amount,
+            ToClient::Tick(data) => self.next_steps.push_back(Step::Tick {
+                data,
+                own_commands: std::mem::take(&mut self.own_commands),
+            }),
             ToClient::SetPaused(is_paused) => {
                 self.next_steps.push_back(Step::SetPaused(is_paused));
             }
@@ -189,7 +201,7 @@ impl Client {
     /// The amount of ticks until something else has to happen.
     fn available_ticks(&self) -> usize {
         let steps = self.next_steps.iter();
-        steps.take_while(|x| matches!(x, Step::Tick(_))).count()
+        steps.take_while(|x| matches!(x, Step::Tick { .. })).count()
     }
 
     fn load_universe(&mut self, world: &mut World, universe: UniverseSaveData) {
@@ -262,7 +274,7 @@ fn follow_host(world: &mut World) {
             match client.next_steps.pop_front() {
                 Some(Step::LoadUniverse(universe)) => client.load_universe(world, *universe),
                 Some(Step::SetPaused(is_paused)) => set_paused(world, is_paused),
-                Some(Step::Tick(_)) | None => {}
+                Some(Step::Tick { .. }) | None => {}
             }
         }
         ticks
@@ -289,14 +301,15 @@ fn start_tick(
     mut client: ResMut<Client>,
     mut connection: ResMut<RenetClient>,
     mut commands: MessageWriter<IssuedPlayerCommand>,
+    mut pending_commands: ResMut<PendingCommands>,
     checksum: UniverseChecksum,
     time: Res<SimulationTime>,
 ) -> BevyResult {
-    let Some(Step::Tick(tick)) = client.next_steps.pop_front() else {
+    let Some(Step::Tick { data, own_commands }) = client.next_steps.pop_front() else {
         return Err("There shouldn't be any ticks without the permission of the host".into());
     };
 
-    let expected = tick.checksum.filter(|_| !client.is_out_of_sync);
+    let expected = data.checksum.filter(|_| !client.is_out_of_sync);
     if expected.is_some_and(|x| x != checksum.calculate()) {
         error!(
             "Our universe is different from the one of the host in tick {}!",
@@ -306,7 +319,8 @@ fn start_tick(
         send_to_host(&mut connection, &ToHost::OutOfSync);
     }
 
-    commands.write_batch(tick.commands);
+    commands.write_batch(data.commands);
+    pending_commands.mark_as_executed(own_commands.into());
     Ok(())
 }
 

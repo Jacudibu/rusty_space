@@ -9,7 +9,7 @@ use common::types::persistent_entity_id::{PersistentFactionId, PersistentStation
 use common::types::ship_order::ShipOrder;
 use economy::Inventory;
 use game_data::ItemId;
-use player_commands::{PlayerCommand, PlayerCommandWriter};
+use player_commands::{PlayerCommand, PlayerCommandWriter, SentCommand};
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
@@ -32,35 +32,36 @@ impl Default for PlannedOrder {
     }
 }
 
-/// Everything that was sent, but hasn't been executed yet. That happens during the next tick, which won't be anytime
-/// soon if the game is paused. Until then, it should look as if it has already happened.
-#[derive(Clone)]
-struct SentChanges {
-    /// The tick in which these were sent.
-    tick: u32,
-    /// Shipyards share their ids, so this includes the changes for all of them.
-    changes: Vec<(PersistentStationId, ShipOrderChange)>,
-}
+/// Everything that was sent, but hasn't been executed yet. Until then, it should look as if it has already happened.
+///
+/// Shipyards share their ids, so this includes the changes for all of them.
+#[derive(Clone, Default)]
+struct SentChanges(Vec<(SentCommand, PersistentStationId, ShipOrderChange)>);
 
 impl SentChanges {
     const ID: &'static str = "sent ship orders";
 
     fn load(ui: &Ui, context: &DetailsContext) -> Self {
-        let tick = context.simulation_time.tick();
-        ui.data(|x| x.get_temp::<Self>(Id::new(Self::ID)))
-            .filter(|x| x.tick == tick)
-            .unwrap_or(Self {
-                tick,
-                changes: Vec::new(),
-            })
+        let mut result = ui
+            .data(|x| x.get_temp::<Self>(Id::new(Self::ID)))
+            .unwrap_or_default();
+        let pending = &context.pending_commands;
+        result.0.retain(|(command, ..)| pending.contains(*command));
+        result
     }
 
-    fn add(mut self, ui: &Ui, station: PersistentStationId, change: ShipOrderChange) {
-        self.changes.push((station, change));
+    fn add(
+        mut self,
+        ui: &Ui,
+        command: SentCommand,
+        station: PersistentStationId,
+        change: ShipOrderChange,
+    ) {
+        self.0.push((command, station, change));
         ui.data_mut(|x| x.insert_temp(Id::new(Self::ID), self));
     }
 
-    /// What the queue is going to look like after the next tick.
+    /// What the queue is going to look like once all of them have been executed.
     fn apply_to(
         &self,
         context: &DetailsContext,
@@ -70,7 +71,7 @@ impl SentChanges {
         let mut next_ids = context.next_ids.clone();
         let mut queue = shipyard.queue.clone();
         let mut queue_of_others = Vec::new();
-        for (id, change) in &self.changes {
+        for (_, id, change) in &self.0 {
             let queue = if *id == station {
                 &mut queue
             } else {
@@ -111,8 +112,8 @@ pub fn draw_shipyard(
     let faction = player_commands.faction();
     let new_order = draw_new_order(ui, context, faction, station, &required, inventory);
     if let Some(change) = changed_order.or(new_order) {
-        player_commands.send(PlayerCommand::ChangeShipOrders { station, change });
-        sent_changes.add(ui, station, change);
+        let command = player_commands.send(PlayerCommand::ChangeShipOrders { station, change });
+        sent_changes.add(ui, command, station, change);
     }
     if ui.button("Design Ships (T)").clicked() {
         template_window.is_open = true;

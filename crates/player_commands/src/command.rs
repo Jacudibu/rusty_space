@@ -14,6 +14,7 @@ use common::types::task_id::TaskId;
 use game_data::ConstructableModuleId;
 use hexx::Hex;
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Everything a player can do to the universe.
 /// Only uses persistent ids, so it means the same thing on every machine.
@@ -102,24 +103,66 @@ pub struct IssuedPlayerCommand {
 #[derive(Resource, Default)]
 pub struct CommandOutbox(pub Vec<PlayerCommand>);
 
+/// Knows which commands of the local player haven't been executed yet.
+///
+/// That happens during the next tick, which won't be anytime soon if the game is paused. In multiplayer, they also have
+/// to get to the host and back. Until then, the UI is supposed to look as if it has already happened.
+#[derive(Resource, Default)]
+pub struct PendingCommands {
+    /// Sending something only needs shared access, so systems are able to look at the pending ones at the same time.
+    sent: AtomicU64,
+    executed: u64,
+}
+
+/// Identifies one of the commands of the local player.
+#[derive(Copy, Clone, Debug, PartialEq, PartialOrd)]
+pub struct SentCommand(u64);
+
+impl PendingCommands {
+    fn add(&self) -> SentCommand {
+        SentCommand(self.sent.fetch_add(1, Ordering::Relaxed) + 1)
+    }
+
+    pub fn contains(&self, command: SentCommand) -> bool {
+        command.0 > self.executed
+    }
+
+    /// The oldest ones are always executed first.
+    pub fn mark_as_executed(&mut self, amount: u64) {
+        self.executed = (self.executed + amount).min(*self.sent.get_mut());
+    }
+
+    /// There's nothing left to wait for, either because all of them have been executed, or because that won't happen anymore.
+    pub fn clear(&mut self) {
+        self.executed = *self.sent.get_mut();
+    }
+}
+
 /// Sends commands in the name of the local player.
 #[derive(SystemParam)]
 pub struct PlayerCommandWriter<'w> {
     faction: Res<'w, LocalPlayerFaction>,
     writer: MessageWriter<'w, IssuedPlayerCommand>,
     outbox: Option<ResMut<'w, CommandOutbox>>,
+    pending: Res<'w, PendingCommands>,
 }
 
 impl PlayerCommandWriter<'_> {
-    pub fn send(&mut self, command: PlayerCommand) {
+    pub fn send(&mut self, command: PlayerCommand) -> SentCommand {
         if let Some(outbox) = &mut self.outbox {
             outbox.0.push(command);
-            return;
+        } else {
+            self.writer.write(IssuedPlayerCommand {
+                faction: self.faction.faction_id,
+                command,
+            });
         }
-        self.writer.write(IssuedPlayerCommand {
-            faction: self.faction.faction_id,
-            command,
-        });
+        self.pending.add()
+    }
+
+    /// Whether the command still has to be executed, see [PendingCommands].
+    pub fn is_pending(&self, command: SentCommand) -> bool {
+        self.pending.contains(command)
     }
 
     /// Whoever these commands belong to.
@@ -131,5 +174,28 @@ impl PlayerCommandWriter<'_> {
     /// Everything else would be ignored anyway, so there's no need to display any buttons for it.
     pub fn owns(&self, owner: &Owner) -> bool {
         self.faction.owns(owner)
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn commands_are_pending_until_they_are_executed() {
+        let mut pending = PendingCommands::default();
+        let first = pending.add();
+        let second = pending.add();
+        assert!(pending.contains(first) && pending.contains(second));
+
+        pending.mark_as_executed(1);
+        assert!(!pending.contains(first) && pending.contains(second));
+
+        pending.clear();
+        assert!(!pending.contains(second));
+
+        // Somebody else has counted more of them than we did, for example because we've just loaded another universe
+        pending.mark_as_executed(5);
+        assert!(pending.contains(pending.add()));
     }
 }

@@ -3,15 +3,14 @@ use bevy_egui::egui::{ComboBox, Id, Ui};
 use common::types::persistent_entity_id::PersistentShipId;
 use common::types::ship_role::{DefaultShipRole, ShipRole};
 use game_data::ItemManifest;
-use player_commands::{PlayerCommand, PlayerCommandWriter};
+use player_commands::{PlayerCommand, PlayerCommandWriter, SentCommand};
 use ship_ai::has_tasks_to_finish;
 
 /// What the player has picked, but the ship doesn't know about yet.
 #[derive(Copy, Clone, Default)]
 struct PickedRole {
-    /// The new role, and the tick in which the command was sent. It's executed during the next one, which won't be
-    /// anytime soon if the game is paused. Until then, it should look as if this has already happened.
-    sent: Option<(ShipRole, u32)>,
+    /// The new role. Until the command has been executed, it should look as if this has already happened.
+    sent: Option<(ShipRole, SentCommand)>,
     /// The new role, and when it was drawn. The player still has to decide what happens to the open tasks of the ship.
     undecided: Option<(ShipRole, u64)>,
 }
@@ -38,12 +37,14 @@ pub fn draw_role(
     };
 
     let id = Id::new(("picked role", ship));
-    let tick = context.simulation_time.tick();
     let current_pass = ui.ctx().cumulative_pass_nr();
     let mut picked = ui
         .data(|x| x.get_temp::<PickedRole>(id))
         .unwrap_or_default();
-    picked.sent = picked.sent.filter(|(_, sent_at)| *sent_at == tick);
+    let pending = &context.pending_commands;
+    picked.sent = picked
+        .sent
+        .filter(|(_, command)| pending.contains(*command));
     let current_role = picked
         .sent
         .map_or_else(|| item.role.get(), |(role, _)| role);
@@ -66,12 +67,12 @@ pub fn draw_role(
             None => picked.undecided = Some((role, current_pass)),
             Some(Decision::NeverMind) => {}
             Some(decision) => {
-                picked.sent = Some((role, tick));
-                player_commands.send(PlayerCommand::ChangeRole {
+                let command = player_commands.send(PlayerCommand::ChangeRole {
                     ship,
                     role,
                     cancel_tasks: matches!(decision, Decision::Drop),
                 });
+                picked.sent = Some((role, command));
             }
         }
     }
