@@ -1,5 +1,7 @@
 use bevy::app::{App, Plugin};
+use bevy::prelude::{IntoScheduleConfigs, in_state};
 use bevy_egui::EguiPrimaryContextPass;
+use common::states::ApplicationState;
 
 mod counts;
 mod details;
@@ -18,7 +20,8 @@ impl Plugin for SelectionPlugin {
             (
                 counts::draw_selection_counts,
                 details::draw_selection_details,
-            ),
+            )
+                .run_if(in_state(ApplicationState::InGame)),
         );
     }
 }

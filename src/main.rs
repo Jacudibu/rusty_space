@@ -192,9 +192,13 @@ mod test {
         app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
             100,
         )));
+        // Otherwise, there might not be a single frame before some of these steps are done
+        app.insert_resource(MinStepDuration(Duration::from_millis(100)));
         app.finish();
         app.cleanup();
 
+        wait_until_in_game(&mut app);
+        app.insert_resource(MinStepDuration::default());
         for _ in 0..100 {
             app.update();
         }
@@ -268,7 +272,9 @@ mod test {
         let directory =
             std::env::temp_dir().join(format!("rusty_space_game_{}", std::process::id()));
         app.insert_resource(QuicksavePath(directory.join("quicksave.ron")));
-        assert!(find_ui_window(app, "Save Menu").is_some());
+        press_key(app, KeyCode::Escape);
+        assert!(find_ui_window(app, "Game Menu").is_some());
+        press_key(app, KeyCode::Escape);
 
         // Hovering over a sector which is going to be despawned
         app.world_mut()
@@ -293,16 +299,8 @@ mod test {
             let status = app.world().resource::<SaveFileStatus>();
             assert!(matches!(status, SaveFileStatus::Loaded));
 
-            let mut updates = 0;
-            loop {
-                app.update();
-                updates += 1;
-                let state = app.world().resource::<State<ApplicationState>>();
-                if updates > 1 && state.get() == &ApplicationState::InGame {
-                    break;
-                }
-                assert!(updates < 1000);
-            }
+            app.update();
+            wait_until_in_game(app);
             assert_eq!(expected, count_everything(app));
 
             for _ in 0..100 {
@@ -328,6 +326,18 @@ mod test {
                 repeat: false,
                 window,
             });
+            app.update();
+        }
+    }
+
+    fn wait_until_in_game(app: &mut App) {
+        let start = std::time::Instant::now();
+        let is_in_game = |app: &App| {
+            let state = app.world().resource::<State<ApplicationState>>();
+            state.get() == &ApplicationState::InGame
+        };
+        while !is_in_game(app) {
+            assert!(start.elapsed().as_secs() < 60);
             app.update();
         }
     }

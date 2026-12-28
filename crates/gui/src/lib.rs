@@ -2,10 +2,12 @@
 
 mod build_order;
 mod context_menu;
+mod game_menu;
 mod icons;
 mod input;
 mod loading_screen;
 mod multiplayer_menu;
+mod notices;
 mod performance;
 mod save_menu;
 mod scroll_area;
@@ -33,10 +35,12 @@ impl Plugin for GuiPlugin {
         app.add_systems(Startup, (spawn_egui_camera, set_style).chain());
         app.add_plugins((
             context_menu::ContextMenuPlugin,
+            game_menu::GameMenuPlugin,
             icons::IconPlugin,
             input::InputPlugin,
             loading_screen::LoadingScreenPlugin,
             multiplayer_menu::MultiplayerMenuPlugin,
+            notices::NoticePlugin,
             performance::PerformancePlugin,
             save_menu::SaveMenuPlugin,
             sector_info::SectorInfoPlugin,

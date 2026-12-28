@@ -2,7 +2,7 @@ use crate::icons::UiIcons;
 use bevy::app::{App, Plugin};
 use bevy::ecs::system::SystemParam;
 use bevy::platform::collections::HashSet;
-use bevy::prelude::{Local, Res, ResMut, Vec2};
+use bevy::prelude::{IntoScheduleConfigs, Local, Res, ResMut, Vec2, in_state};
 use bevy_egui::egui::containers::menu::{
     MenuConfig, MenuState, SubMenu, SubMenuButton, menu_style,
 };
@@ -14,6 +14,7 @@ use bevy_egui::{EguiContexts, EguiPrimaryContextPass};
 use common::commands::TaskInsertionMode;
 use common::components::task_queue::TaskQueue;
 use common::constants::BevyResult;
+use common::states::ApplicationState;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentShipId};
 use exchange::draw_exchanges;
 use game_data::ItemManifest;
@@ -30,7 +31,10 @@ mod orders;
 pub struct ContextMenuPlugin;
 impl Plugin for ContextMenuPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(EguiPrimaryContextPass, draw_context_menu);
+        app.add_systems(
+            EguiPrimaryContextPass,
+            draw_context_menu.run_if(in_state(ApplicationState::InGame)),
+        );
     }
 }
 

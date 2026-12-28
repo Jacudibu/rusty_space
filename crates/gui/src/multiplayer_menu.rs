@@ -12,9 +12,9 @@ use std::path::{Path, PathBuf};
 use std::{fs, io};
 
 /// For everything that stops the game or is about to stop it.
-const WARNING_COLOR: Color32 = Color32::from_rgb(255, 200, 0);
+pub const WARNING_COLOR: Color32 = Color32::from_rgb(255, 200, 0);
 
-/// Lets players host and join a game. This is a part of the save menu, as both of them replace the entire universe.
+/// Lets players host and join a game. This is a part of the game menu.
 pub struct MultiplayerMenuPlugin;
 impl Plugin for MultiplayerMenuPlugin {
     fn build(&self, app: &mut App) {
@@ -75,11 +75,8 @@ pub struct MultiplayerMenu<'w> {
 }
 
 impl MultiplayerMenu<'_> {
-    pub fn is_client(&self) -> bool {
-        self.status.is_client()
-    }
-
     pub fn draw(&mut self, ui: &mut Ui) {
+        ui.strong("Multiplayer");
         let leave_text = match &*self.status {
             MultiplayerStatus::Offline(_) => {
                 self.draw_offline(ui);
@@ -120,30 +117,28 @@ impl MultiplayerMenu<'_> {
     }
 
     fn draw_offline(&mut self, ui: &mut Ui) {
-        ui.collapsing("Multiplayer", |ui| {
-            ui.horizontal(|ui| {
-                ui.label("Name");
-                let text = TextEdit::singleline(&mut self.name.0)
-                    .hint_text("What others call you")
-                    .char_limit(MAX_NAME_LENGTH);
-                ui.add(text);
-            });
-            if ui.button("Host this game").clicked() {
-                self.start(Ok(MultiplayerCommand::Host { port: DEFAULT_PORT }));
-            }
-            ui.horizontal(|ui| {
-                let join = ui.button("Join");
-                let text = TextEdit::singleline(&mut self.address.text).hint_text("IP address");
-                ui.add(text);
-                if join.clicked() {
-                    let address = parse_address(&self.address.text);
-                    self.start(address.map(MultiplayerCommand::Join));
-                }
-            });
-            if let Some(problem) = &self.address.problem {
-                ui.colored_label(WARNING_COLOR, problem);
+        ui.horizontal(|ui| {
+            ui.label("Name");
+            let text = TextEdit::singleline(&mut self.name.0)
+                .hint_text("What others call you")
+                .char_limit(MAX_NAME_LENGTH);
+            ui.add(text);
+        });
+        if ui.button("Host this game").clicked() {
+            self.start(Ok(MultiplayerCommand::Host { port: DEFAULT_PORT }));
+        }
+        ui.horizontal(|ui| {
+            let join = ui.button("Join");
+            let text = TextEdit::singleline(&mut self.address.text).hint_text("IP address");
+            ui.add(text);
+            if join.clicked() {
+                let address = parse_address(&self.address.text);
+                self.start(address.map(MultiplayerCommand::Join));
             }
         });
+        if let Some(problem) = &self.address.problem {
+            ui.colored_label(WARNING_COLOR, problem);
+        }
         if let MultiplayerStatus::Offline(Some(problem)) = &*self.status {
             ui.colored_label(WARNING_COLOR, problem);
         }
@@ -191,15 +186,6 @@ fn draw_players(ui: &mut Ui, players: &Players, commands: &mut MessageWriter<Mul
             ui.end_row();
         }
     });
-
-    let names: Vec<_> = players.waiting_for().map(|x| x.name.as_str()).collect();
-    if !names.is_empty() {
-        let text = format!("Waiting for {}...", names.join(", "));
-        ui.colored_label(WARNING_COLOR, text);
-    }
-    if let Some(name) = &players.paused_by {
-        ui.colored_label(WARNING_COLOR, format!("Paused by {name}"));
-    }
 }
 
 fn add_you(name: &str, is_you: bool) -> String {
