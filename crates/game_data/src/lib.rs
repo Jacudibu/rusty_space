@@ -78,7 +78,7 @@ pub use {
 };
 
 /// An enum which differentiates between the various module kinds which make up a station.
-#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ConstructableModuleId {
     ProductionModule(ProductionModuleId),
     ShipyardModule(ShipyardModuleId),

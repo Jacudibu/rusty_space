@@ -782,6 +782,63 @@ fn our_own_stations_can_be_expanded() {
     assert!(!is_visible(&app, "Expand Station"));
 }
 
+/// The game is paused, so it should look as if everything has already happened.
+#[test]
+fn our_own_modules_can_be_torn_down() {
+    let add_modules = |station: &mut IndividualStationBuilder| {
+        station.with_shipyard(1, SHIPYARD_MODULE_T0_ID);
+    };
+    let mut app = create_app_with(add_modules, |_, _| {});
+    let station = select(&mut app, "Our Station");
+    set_paused(&mut app, true);
+    click(&mut app, "Tear Down Modules");
+    let button = "Tear Down";
+    let expected = [
+        [button, "2x Docking Bay (T0)"],
+        [button, "1x Shipyard (T0)"],
+        [button, "2x Storage (T0)"],
+    ];
+    assert_text_below(&app, "Tear Down Modules", &expected.concat());
+
+    // Nobody does this by accident
+    let nth = |app: &App, n: usize| find_all(app, button)[n].center();
+    let tear_down = |app: &mut App, n: usize| {
+        let button = nth(app, n);
+        click_at(app, button);
+        assert!(take_commands(app).is_empty());
+        click(app, "Tear down one of these");
+    };
+    let expected = |app: &App, module: ConstructableModuleId| {
+        vec![PlayerCommand::TearDownModule {
+            station: get::<Station>(app, station).id,
+            module,
+        }]
+    };
+    tear_down(&mut app, 1);
+    let shipyard = ConstructableModuleId::ShipyardModule(SHIPYARD_MODULE_T0_ID);
+    assert_eq!(expected(&app, shipyard), take_commands(&mut app));
+    let remaining = [[button, "2x Docking Bay (T0)"], [button, "2x Storage (T0)"]];
+    assert_text_below(&app, "Tear Down Modules", &remaining.concat());
+
+    tear_down(&mut app, 1);
+    let storage = ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID);
+    assert_eq!(expected(&app, storage), take_commands(&mut app));
+    assert!(is_visible(&app, "1x Storage (T0)"));
+
+    // That's the last one, so it has to stay
+    let last_button = nth(&app, 1);
+    click_at(&mut app, last_button);
+    assert!(!is_visible(&app, "Tear down one of these"));
+    // Explanations only show up once the mouse has been there for a moment
+    move_mouse(&mut app, last_button + egui::vec2(1.0, 0.0));
+    run_ticks(&mut app, 10);
+    assert!(is_visible(&app, "Stations need to keep some storage"));
+    deselect(&mut app, station);
+
+    select(&mut app, "Their Station");
+    assert!(!is_visible(&app, "Tear Down Modules"));
+}
+
 #[test]
 fn build_orders_can_be_changed() {
     let module = ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID);

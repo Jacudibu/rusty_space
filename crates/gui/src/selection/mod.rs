@@ -12,6 +12,7 @@ mod shipyard;
 mod station;
 mod supply_box;
 mod tasks;
+mod tear_down;
 
 /// Displays everything that's currently selected.
 pub struct SelectionPlugin;

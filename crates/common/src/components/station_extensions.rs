@@ -5,6 +5,7 @@ use game_data::{
     StorageModuleData, StorageModuleId,
 };
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 
 /// Keeps track of all modules which only improve the station itself, unlike those which are working on something.
 ///
@@ -58,6 +59,16 @@ impl StationExtensions {
         *self.docking_modules.entry(id).or_default() += 1;
     }
 
+    /// Removes a single module, if there is one.
+    pub fn remove_storage_module(&mut self, id: StorageModuleId) {
+        remove_one(&mut self.storage_modules, id);
+    }
+
+    /// Removes a single module, if there is one.
+    pub fn remove_docking_module(&mut self, id: DockingModuleId) {
+        remove_one(&mut self.docking_modules, id);
+    }
+
     pub fn amount_of_modules(&self) -> u32 {
         let storage: u32 = self.storage_modules.values().sum();
         let docking: u32 = self.docking_modules.values().sum();
@@ -103,5 +114,14 @@ impl StationExtensions {
         self.docking_modules
             .iter()
             .filter_map(|(id, amount)| Some((*amount, modules.docking_modules.get(id)?)))
+    }
+}
+
+fn remove_one<T: Ord>(modules: &mut BTreeMap<T, u32>, id: T) {
+    if let Entry::Occupied(mut amount) = modules.entry(id) {
+        *amount.get_mut() -= 1;
+        if *amount.get() == 0 {
+            amount.remove();
+        }
     }
 }

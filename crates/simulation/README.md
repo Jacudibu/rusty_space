@@ -28,3 +28,6 @@ If a station has modules of several [tiers](../../docs/design/items_and_progress
 Shipyards work through their orders from first to last. If there aren't enough materials for the next ship, everything it needs is kept until the rest arrives. Orders behind it don't have to wait for that, but they may only use what's left. Otherwise, cheap ships would always overtake expensive ones.
 
 If somebody changes the template of a ship, everything that isn't under construction yet will be built with the [new design](../common/README.md#what-ships-look-like).
+
+### tear_down
+Removes [modules](../../docs/design/items_and_progression.md#tearing-down-modules) of stations, and cancels whatever they were working on. `ModuleCounts` (common) decides which ones have to stay, and everyone who wants to know that in advance should ask it as well.

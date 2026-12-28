@@ -9,6 +9,7 @@ pub mod local_hex_position;
 pub mod map_layout;
 pub mod map_position;
 pub mod map_settings;
+pub mod module_counts;
 pub mod persistent_entity_id;
 pub mod polar_coordinates;
 pub mod precomputed_orbit_directions;

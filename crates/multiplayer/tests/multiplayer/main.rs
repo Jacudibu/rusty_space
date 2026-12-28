@@ -11,8 +11,11 @@ use bevy::prelude::{App, Entity, Vec2, With};
 use bevy_renet::renet::DefaultChannel;
 use bevy_renet::{RenetClient, RenetServer};
 use common::commands::TaskInsertionMode;
+use common::components::production_facility::ProductionFacility;
 use common::components::task_queue::TaskQueue;
-use common::components::{ClosedGate, Gate, InSector, LocalPlayerFaction, Ship, UnexploredGate};
+use common::components::{
+    ClosedGate, Gate, InSector, LocalPlayerFaction, Ship, Station, UnexploredGate,
+};
 use common::constants;
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
@@ -242,6 +245,12 @@ fn everyone_ends_up_with_the_same_universe(#[case] quality: Quality) {
         role: ShipRole::Trade,
         cancel_tasks: false,
     });
+    let forge = find_by_name(&mut network.client(SECOND).app, "Forge");
+    let forge = get::<Station>(&network.client(SECOND).app, forge).id;
+    network.client(SECOND).send(PlayerCommand::TearDownModule {
+        station: forge,
+        module: ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
+    });
     network.run(400 * TICK);
 
     let ids: Vec<_> = network.clients.keys().copied().collect();
@@ -254,6 +263,10 @@ fn everyone_ends_up_with_the_same_universe(#[case] quality: Quality) {
             let trader = find_by_name(&mut client.app, "Trader 2");
             role_of(&client.app, trader)
         });
+        let forge = find_by_name(&mut client.app, "Forge");
+        let production = get::<ProductionFacility>(&client.app, forge);
+        let modules = &production.modules[&REFINED_METALS_PRODUCTION_MODULE_T0_ID];
+        assert_eq!(4, modules.amount);
     }
 
     let [first, second] = [&network.clients[&FIRST], &network.clients[&SECOND]];
