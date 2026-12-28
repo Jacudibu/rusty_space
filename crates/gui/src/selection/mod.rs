@@ -5,6 +5,7 @@ use common::states::ApplicationState;
 
 mod counts;
 mod details;
+mod entity_list;
 mod gate;
 mod generator;
 pub mod role;

@@ -1,17 +1,17 @@
 use crate::icons::{Icon, UiIcons};
 use crate::scroll_area::create_scroll_area;
+use crate::selection::entity_list::{SummaryComponents, draw_entity_list, draw_summary};
 use crate::selection::{gate, generator, role, shipyard, station, tasks, tear_down};
 use crate::ship_stats::draw_ship_stats;
 use crate::ship_templates::{ShipTemplateWindow, ShipTemplates};
 use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Entity, Has, Name, Query, Res, ResMut, With};
+use bevy::prelude::{Entity, Has, Local, Name, Query, Res, ResMut, With};
 use bevy_egui::egui::{Align2, Ui};
 use bevy_egui::{EguiContexts, egui};
 use common::components::celestials::{Celestial, Star};
 use common::components::interaction_queue::InteractionQueue;
 use common::components::production_facility::ProductionFacility;
-use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
@@ -36,14 +36,12 @@ use economy::{BuyOrders, Inventory, SellOrders};
 use game_data::{ConstructableModules, GameData};
 use map_generation::CurrentMap;
 use player_commands::{ModuleRequirements, PendingCommands, PlayerCommand, PlayerCommandWriter};
-use player_input::EntityIsSelected;
+use player_input::{EntityIsSelected, Selection};
 use ship_ai::AvailableRoles;
 
 #[derive(QueryData)]
 pub struct SelectableComponents {
     pub entity: Entity,
-    pub selectable: &'static SelectableEntity,
-    pub name: &'static Name,
     pub ship: Option<&'static Ship>,
     pub role: CurrentShipRole,
     pub inventory: Option<&'static Inventory>,
@@ -51,7 +49,6 @@ pub struct SelectableComponents {
     pub celestial: Option<&'static Celestial>,
     pub is_star: Has<Star>,
     pub planet_surface: Option<&'static PlanetSurface>,
-    pub ship_velocity: Option<&'static ShipVelocity>,
     pub task_queue: Option<&'static TaskQueue>,
     pub buy_orders: Option<&'static BuyOrders>,
     pub sell_orders: Option<&'static SellOrders>,
@@ -96,6 +93,8 @@ pub struct DetailsContext<'w, 's> {
     pub sectors: Query<'w, 's, &'static Sector>,
     pub sectors_with_asteroids: Query<'w, 's, (), With<SectorWithAsteroids>>,
     pub map: CurrentMap<'w>,
+    pub summaries: Query<'w, 's, SummaryComponents>,
+    pub list_order: Query<'w, 's, (&'static SelectableEntity, Option<&'static Ship>)>,
     names: Query<'w, 's, &'static Name>,
     selectable_entities: Query<'w, 's, &'static SelectableEntity>,
 }
@@ -119,43 +118,61 @@ impl DetailsContext<'_, '_> {
     }
 }
 
+/// What the window is showing right now.
+#[derive(Copy, Clone, PartialEq)]
+pub enum Content {
+    Details(Entity),
+    List,
+}
+
 /// Displays everything there is to know about a single entity, or a list if there's more than one.
 pub fn draw_selection_details(
     mut egui: EguiContexts,
     context: DetailsContext,
     selected: Query<SelectableComponents, With<EntityIsSelected>>,
+    mut last_content: Local<Option<Content>>,
+    mut selection: Selection,
     mut player_commands: PlayerCommandWriter,
     mut ship_template_window: ResMut<ShipTemplateWindow>,
 ) -> BevyResult {
     if selected.is_empty() {
+        *last_content = None;
         return Ok(());
     }
 
-    let window = egui::Window::new("Selection Details")
+    let details = selected.single().ok();
+    let content = (details.as_ref()).map_or(Content::List, |x| Content::Details(x.entity));
+    let is_new = last_content.replace(content) != Some(content);
+
+    egui::Window::new("Selection Details")
         .anchor(Align2::LEFT_CENTER, egui::Vec2::ZERO)
         .title_bar(false)
         .collapsible(false)
-        .resizable(false);
-
-    if let Ok(item) = selected.single() {
-        window.show(egui.ctx_mut()?, |ui| {
-            create_scroll_area(ui).show(ui, |ui| {
-                draw_details(
-                    ui,
-                    &context,
-                    &item,
-                    &mut player_commands,
-                    &mut ship_template_window,
-                );
+        .resizable(false)
+        .show(egui.ctx_mut()?, |ui| {
+            let mut scroll_area = create_scroll_area(ui);
+            if is_new {
+                // Otherwise, it would continue wherever the player has scrolled to before
+                scroll_area = scroll_area.vertical_scroll_offset(0.0);
+            }
+            scroll_area.show(ui, |ui| {
+                // Nobody wants to click on something inside a window that keeps on changing its width
+                ui.set_min_width(ui.available_width());
+                if let Some(item) = &details {
+                    draw_details(
+                        ui,
+                        &context,
+                        item,
+                        &mut selection,
+                        &mut player_commands,
+                        &mut ship_template_window,
+                    );
+                } else {
+                    let entities = selection.iter().collect();
+                    draw_entity_list(ui, &context, entities, &mut selection);
+                }
             });
         });
-    } else {
-        window.vscroll(true).show(egui.ctx_mut()?, |ui| {
-            for item in &selected {
-                draw_summary_row(ui, &context, &item);
-            }
-        });
-    }
 
     Ok(())
 }
@@ -164,6 +181,7 @@ fn draw_details(
     ui: &mut Ui,
     context: &DetailsContext,
     item: &SelectableComponentsItem,
+    selection: &mut Selection,
     player_commands: &mut PlayerCommandWriter,
     ship_template_window: &mut ShipTemplateWindow,
 ) {
@@ -171,7 +189,9 @@ fn draw_details(
     let our_ship = item.ship.filter(|_| is_ours).map(|x| x.id());
     let our_station = item.station.filter(|_| is_ours).map(|x| x.id);
 
-    draw_summary_row(ui, context, item);
+    if let Ok(summary) = context.summaries.get(item.entity) {
+        ui.horizontal(|ui| draw_summary(ui, context, &summary));
+    }
     draw_sector(ui, context, item);
     if let Some(celestial) = item.celestial {
         draw_celestial(ui, celestial, item.is_star, item.planet_surface);
@@ -192,7 +212,7 @@ fn draw_details(
         draw_interaction_queue(ui, interaction_queue);
     }
     if let Some(docking_bay) = item.docking_bay {
-        station::draw_docking_bay(ui, context, docking_bay);
+        station::draw_docking_bay(ui, context, docking_bay, selection);
     } else if item.station.is_some() {
         ui.label("No Docking Bay");
     }
@@ -317,33 +337,6 @@ fn draw_celestial(
     if let Some(surface) = planet_surface {
         ui.label(format!("Surface: {surface}"));
     }
-}
-
-fn draw_summary_row(ui: &mut Ui, context: &DetailsContext, item: &SelectableComponentsItem) {
-    let icons = &context.icons;
-    ui.horizontal(|ui| {
-        ui.add(icons.get_selectable(item.selectable, context.ship_templates.get()));
-        ui.label(format!("{} ({})", item.name, item.entity));
-
-        if let Some(task_queue) = item.task_queue
-            && let Some(task) = task_queue.active_task()
-        {
-            ui.add(context.icon_of(&task.kind));
-            if let TaskKind::MoveToEntity { .. } = task.kind
-                && let Some(next_task) = task_queue.queue.front()
-            {
-                ui.add(context.icon_of(&next_task.kind));
-            }
-        }
-
-        if let Some(inventory) = item.inventory {
-            ui.label(format!("{:.0}%", inventory.ratio() * 100.0));
-        }
-
-        if let Some(velocity) = item.ship_velocity {
-            ui.label(format!("{:.0}u/s", velocity.forward));
-        }
-    });
 }
 
 fn draw_stats(ui: &mut Ui, configuration: &ShipConfiguration) {
