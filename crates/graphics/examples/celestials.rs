@@ -19,6 +19,7 @@ use common::components::{
 };
 use common::states::{ApplicationState, MouseCursorOverUiState};
 use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
+use common::types::map_position::MapPosition;
 use common::types::persistent_entity_id::PersistentCelestialId;
 use common::types::sector_position::SectorPosition;
 use common::types::sector_size::SectorSize;
@@ -214,6 +215,8 @@ fn spawn_sector(commands: &mut Commands, world_pos: Vec2) -> Entity {
             Exhibit,
             Sector {
                 coordinate,
+                // There's no map in here
+                position: MapPosition::default(),
                 world_pos,
                 size: SectorSize::NORMAL,
             },

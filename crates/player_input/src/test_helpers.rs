@@ -142,7 +142,7 @@ impl Universe {
     pub fn point_at(&mut self, sector: Hex, position: Vec2) {
         let world = self.app.world_mut();
         let layout = world.resource::<MapLayout>();
-        let world_space = layout.hex_layout.hex_to_world_pos(sector) + position;
+        let world_space = layout.to_global_position(sector.into()) + position;
         let sector_space = world
             .run_system_once(move |sectors: SectorsOnMap| sectors.at(world_space))
             .unwrap();

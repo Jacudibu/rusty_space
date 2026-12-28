@@ -1,4 +1,5 @@
 use crate::types::entity_wrappers::GateEntity;
+use crate::types::map_position::MapPosition;
 use crate::types::persistent_entity_id::{
     ComponentWithPersistentId, PersistentGateId, TypedPersistentEntityId,
 };
@@ -59,4 +60,6 @@ impl GateExit {
 #[component(immutable)]
 pub struct UnexploredGate {
     pub leads_to: Hex,
+    /// Where the center of that sector is going to be.
+    pub leads_to_position: MapPosition,
 }

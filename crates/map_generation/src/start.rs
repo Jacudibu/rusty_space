@@ -89,7 +89,7 @@ fn choose_new_way(
 ) -> Option<(Hex, Hex)> {
     let mut ways = Vec::new();
     for from in sectors {
-        let new_sectors = clusters.connected_sectors(*from).into_iter();
+        let new_sectors = clusters.required_connections(*from).into_iter();
         let new_sectors = new_sectors.filter(|x| !sectors.contains(x));
         ways.extend(new_sectors.map(|to| (*from, to)));
     }
@@ -150,6 +150,7 @@ impl MapGenerator<'_> {
                     result.unexplored_gates.push(UnexploredGateSaveData {
                         gate: gate.closed(ids, self.settings),
                         leads_to: neighbor,
+                        leads_to_position: self.position_of(neighbor),
                     });
                 } else if !sectors[..i].contains(&neighbor) {
                     let [from, to] = [gate, self.gate(neighbor, *sector)].map(|x| {

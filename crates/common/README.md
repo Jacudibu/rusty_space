@@ -15,6 +15,7 @@ That's the only kind of position the simulation knows. Numbers stay small that w
 - Two positions within the same sector can be compared directly. For everything else, there's `SectorPosition::relative_to`.
 - The direction in which a ship is facing is a separate component, `Rotation`.
 - Global positions are only needed to draw things, the [graphics crate](../graphics) takes care of that.
+- The coordinate of a sector is only its name. Two neighbors might have coordinates that are further away from each other, or the other way around. Where it really is on the map is part of its `MapPosition`, and `MapLayout::to_global_position` turns that into a global one.
 
 ## What ships look like
 - `ShipDesign` is everything players decide about: name, hull, equipment and default role.

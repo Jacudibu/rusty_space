@@ -1,11 +1,10 @@
 use crate::camera::MainCamera;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{
-    Camera, GlobalTransform, Query, Res, ResMut, Resource, Single, Vec2, Window, With,
+    Camera, Entity, GlobalTransform, Query, Res, ResMut, Resource, Single, Vec2, Window, With,
 };
 use common::components::Sector;
 use common::constants::BevyResult;
-use common::types::entity_id_map::SectorIdMap;
 use common::types::map_layout::MapLayout;
 use common::types::sector_position::SectorPosition;
 use hexx::Hex;
@@ -67,19 +66,19 @@ pub(crate) fn update_mouse_cursor_position(
 #[derive(SystemParam)]
 pub(crate) struct SectorsOnMap<'w, 's> {
     layout: Res<'w, MapLayout>,
-    ids: Res<'w, SectorIdMap>,
-    sectors: Query<'w, 's, &'static Sector>,
+    sectors: Query<'w, 's, (Entity, &'static Sector)>,
 }
 
 impl SectorsOnMap<'_, '_> {
     /// Converts a position in world space to a sector position. None if there is no sector at the position.
     pub fn at(&self, world_position: Vec2) -> Option<MouseSectorPosition> {
-        let entity_of = |x| self.ids.get_entity(&x).copied();
-        let size_of = |x| Some(self.sectors.get(entity_of(x)?.into()).ok()?.size);
-        let (coordinates, local_position) = self.layout.sector_at(world_position, size_of)?;
-        Some(MouseSectorPosition {
-            sector_position: SectorPosition::new(entity_of(coordinates)?, local_position),
-            coordinates,
+        self.sectors.iter().find_map(|(entity, sector)| {
+            let local_position = world_position - sector.world_pos;
+            let is_inside = self.layout.is_within_sector(sector.size, local_position);
+            is_inside.then(|| MouseSectorPosition {
+                sector_position: SectorPosition::new(entity.into(), local_position),
+                coordinates: sector.coordinate,
+            })
         })
     }
 }

@@ -257,6 +257,7 @@ impl SectorParams<'_, '_> {
             .map(
                 |(entity, sector, owner, asteroids, celestials)| SectorSaveData {
                     coordinate: sector.coordinate,
+                    position: sector.position,
                     size: sector.size,
                     owner: owner.map(|x| x.faction_id),
                     features: SectorFeatureSaveData {
@@ -416,6 +417,7 @@ impl SectorParams<'_, '_> {
             .map(|(entity, gate)| UnexploredGateSaveData {
                 gate: self.collect_gate(entity.into(), positions, ids),
                 leads_to: gate.leads_to,
+                leads_to_position: gate.leads_to_position,
             })
             .collect();
         result.sort_by_key(|x| x.gate.id);

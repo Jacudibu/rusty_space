@@ -7,6 +7,7 @@ pub mod gate_traversal_state;
 pub mod key_value_resource;
 pub mod local_hex_position;
 pub mod map_layout;
+pub mod map_position;
 pub mod map_settings;
 pub mod persistent_entity_id;
 pub mod polar_coordinates;

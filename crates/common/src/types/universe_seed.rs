@@ -20,7 +20,7 @@ pub struct UniverseSeed {
 pub enum RandomNumbersFor {
     AsteroidPositions = 0,
     AsteroidProperties = 1,
-    /// Which sectors are connected with the ones right next to them, even though that isn't required.
+    /// Which sectors of a cluster are connected with the ones right next to them, even though that isn't required.
     Gates = 2,
     /// Where these gates are.
     GatePositions = 3,

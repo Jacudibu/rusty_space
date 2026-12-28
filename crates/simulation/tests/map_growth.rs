@@ -46,6 +46,7 @@ fn create_universe() -> (App, [Entity; 2]) {
         universe.unexplored_gates.push(UnexploredGateSaveData {
             gate: closed_gate(id, position, [(METALS, REQUIRED)]),
             leads_to: TOP_SECTOR,
+            leads_to_position: TOP_SECTOR.into(),
         });
         id
     });

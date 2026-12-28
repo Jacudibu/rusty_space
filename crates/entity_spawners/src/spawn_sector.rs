@@ -8,15 +8,15 @@ use common::components::{
 use common::simulation_time::SimulationTime;
 use common::types::entity_id_map::{AsteroidIdMap, CelestialIdMap, GeneratorIdMap};
 use common::types::entity_wrappers::SectorEntity;
+use common::types::map_layout::MapLayout;
 use common::types::sector_position::SectorPosition;
 use game_data::AsteroidManifest;
-use hexx::HexLayout;
 use persistence::data::SectorSaveData;
 
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_sector(
     commands: &mut Commands,
-    layout: &HexLayout,
+    map_layout: &MapLayout,
     data: &SectorSaveData,
     generator_id_map: &mut GeneratorIdMap,
     asteroid_id_map: &mut AsteroidIdMap,
@@ -28,7 +28,7 @@ pub fn spawn_sector(
     let features = &data.features;
     let entity_commands = commands.spawn((
         Name::new(format!("[{},{}]", coordinate.x, coordinate.y)),
-        Sector::new(coordinate, layout.hex_to_world_pos(coordinate), data.size),
+        Sector::new(coordinate, data.position, data.size, map_layout),
     ));
 
     let sector_entity = entity_commands.id();

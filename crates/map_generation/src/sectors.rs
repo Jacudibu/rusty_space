@@ -105,6 +105,7 @@ impl MapGenerator<'_> {
     ) -> IndividualSectorBuilder {
         let size = self.size_of(sector);
         let mut builder = IndividualSectorBuilder::new(sector);
+        builder.with_position(self.position_of(sector));
         builder.with_size(size);
         match self.plan(sector) {
             SectorPlan::Empty => {}

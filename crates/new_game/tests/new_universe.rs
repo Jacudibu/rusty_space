@@ -3,7 +3,7 @@ use bevy::prelude::World;
 use common::components::SelectableEntity;
 use common::constants::MINIMUM_DISTANCE_BETWEEN_STATIONS;
 use common::types::map_layout::MapLayout;
-use common::types::map_settings::{CircularConnections, MapSettings, Percentage};
+use common::types::map_settings::{GateFrequency, MapSettings, Percentage};
 use common::types::universe_seed::UniverseSeed;
 use game_data::{AsteroidManifest, GameData};
 use map_generation::MapResources;
@@ -100,10 +100,10 @@ fn it_is_possible_to_start_with_nothing() {
 #[rstest]
 #[case::normal(10)]
 #[case::as_many_gates_as_possible(100)]
-fn there_is_always_enough_space_for_all_stations(#[case] circular_connections: u32) {
+fn there_is_always_enough_space_for_all_stations(#[case] gate_frequency: u32) {
     let mut world = create_world();
     let mut settings = NewGameSettings::default();
-    settings.map.circular_connections = CircularConnections(Percentage(circular_connections));
+    settings.map.gate_frequency = GateFrequency(Percentage(gate_frequency));
     // Nobody is going to look at them
     for (_, amount) in &mut settings.base.ships {
         *amount = 0;
@@ -144,7 +144,7 @@ fn there_is_always_enough_space_for_all_stations(#[case] circular_connections: u
         }
     }
     // Otherwise, there'd be no need for the second one
-    assert!(has_used_all_sectors || circular_connections < 100);
+    assert!(has_used_all_sectors || gate_frequency < 100);
 }
 
 /// The settings are required for as long as somebody is able to open a gate, so they have to be a part of the save file.

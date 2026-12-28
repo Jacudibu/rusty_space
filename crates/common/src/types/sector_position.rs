@@ -44,6 +44,7 @@ impl SectorPosition {
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::types::map_layout::MapLayout;
     use crate::types::sector_size::SectorSize;
     use bevy::ecs::system::RunSystemOnce;
     use bevy::prelude::World;
@@ -52,9 +53,12 @@ mod test {
     #[test]
     fn positions_are_converted_between_sectors() {
         let mut world = World::new();
-        let sectors = [Vec2::new(1000.0, 0.0), Vec2::new(500.0, -200.0)].map(|x| {
+        let map_layout = MapLayout::default();
+        let neighbor = Hex::new(1, 0);
+        let distance = map_layout.to_global_position(neighbor.into());
+        let sectors = [Hex::ZERO, neighbor].map(|x| {
             world
-                .spawn(Sector::new(Hex::ZERO, x, SectorSize::NORMAL))
+                .spawn(Sector::new(x, x.into(), SectorSize::NORMAL, &map_layout))
                 .id()
                 .into()
         });
@@ -63,13 +67,11 @@ mod test {
         world
             .run_system_once(move |query: Query<&Sector>| {
                 let [first, second] = sectors;
-                let position = SectorPosition::new(first, Vec2::new(0.1, 20.0));
+                let local_position = Vec2::new(0.1, 20.0);
+                let position = SectorPosition::new(first, local_position);
+                assert_eq!(Some(local_position), position.relative_to(first, &query));
                 assert_eq!(
-                    Some(Vec2::new(0.1, 20.0)),
-                    position.relative_to(first, &query)
-                );
-                assert_eq!(
-                    Some(Vec2::new(500.1, 220.0)),
+                    Some(local_position - distance),
                     position.relative_to(second, &query)
                 );
                 assert_eq!(None, position.relative_to(missing_sector, &query));

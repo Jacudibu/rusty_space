@@ -12,9 +12,7 @@ use std::ops::RangeInclusive;
 pub struct MapSettings {
     pub sectors: SectorShares,
     pub clusters: ClusterSettings,
-    /// The chance for a gate between two neighbors that would also be connected without it.
-    /// Without any of these, the map only has branches. The more there are, the more loops it has.
-    pub circular_connections: CircularConnections,
+    pub gate_frequency: GateFrequency,
     /// How many goods it takes to open a gate.
     pub gate_cost: Percentage,
     /// Whatever is missing in here uses the default, so nobody has to know which ores there are.
@@ -27,7 +25,10 @@ impl MapSettings {
     }
 }
 
-/// How often every kind of sector shows up, compared to the other ones. They don't have to add up to anything.
+/// How often every kind of sector shows up, in percent.
+///
+/// The menu makes sure that they always add up to 100. It also works if they don't, because all that matters is how they
+/// compare to each other.
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
 pub struct SectorShares {
     pub asteroid_fields: u32,
@@ -50,35 +51,52 @@ impl Default for SectorShares {
 pub struct ClusterSettings {
     /// How many sectors there are in every cluster. That's the average, some are smaller and others are larger.
     pub size: u32,
-    /// How much space there is between two clusters, compared to the size of a sector. Most of them are a bit further
-    /// away from each other than that, but none of them get any closer.
-    pub distance: u32,
+    /// None of the clusters have fewer sectors than that. It's never larger than [Self::size].
+    pub min_size: u32,
 }
 
 impl Default for ClusterSettings {
     fn default() -> Self {
         Self {
             size: 4,
-            distance: 1,
+            min_size: 1,
         }
     }
 }
 
 impl ClusterSettings {
     pub const SIZES: RangeInclusive<u32> = 1..=10;
-    pub const DISTANCES: RangeInclusive<u32> = 0..=5;
+
+    /// As far away from the average as [Self::min_size], just in the other direction.
+    pub fn max_size(&self) -> u32 {
+        2 * self.size - self.min_size
+    }
+
+    /// These settings might come from a file or from somebody else, so there could be anything in them.
+    pub fn clamped(self) -> Self {
+        let clamp = |x: u32, range: RangeInclusive<u32>| x.clamp(*range.start(), *range.end());
+        let size = clamp(self.size, Self::SIZES);
+        Self {
+            size,
+            min_size: clamp(self.min_size, *Self::SIZES.start()..=size),
+        }
+    }
 }
 
+/// The chance for a gate between two neighbors that would also be connected without it, in percent.
+///
+/// Without any of these additional gates, there's only a single way to everywhere, and lots of dead ends. The more there
+/// are, the more ways there are to choose from.
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
-pub struct CircularConnections(pub Percentage);
+pub struct GateFrequency(pub Percentage);
 
-impl Default for CircularConnections {
+impl Default for GateFrequency {
     fn default() -> Self {
         Self(Percentage(10))
     }
 }
 
-impl CircularConnections {
+impl GateFrequency {
     /// Goes from 0.0 to 1.0.
     pub fn chance(&self) -> f64 {
         f64::from(self.0.0.min(100)) / 100.0

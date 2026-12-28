@@ -68,7 +68,7 @@ fn create_sector(
         .create_sector(coordinate, now, &mut next_ids);
     let sector = spawn_sector(
         &mut commands,
-        &map_layout.hex_layout,
+        &map_layout,
         &data,
         &mut generator_id_map,
         &mut asteroid_id_map,
@@ -185,7 +185,10 @@ fn create_gates(
             && let Some(gate) = gates.spawn(&gate.closed(&mut next_ids, &settings), leads_to)
         {
             let mut commands = gates.commands.entity(gate.entity.into());
-            commands.insert(UnexploredGate { leads_to });
+            commands.insert(UnexploredGate {
+                leads_to,
+                leads_to_position: map.position_of(leads_to),
+            });
         }
     }
 }

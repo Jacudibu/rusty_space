@@ -177,8 +177,8 @@ fn stations(settings: &NewGameSettings, kind: StartingStation) -> u32 {
 
 #[rstest]
 #[case("Cluster size", 0, |x: &NewGameSettings| x.map.clusters.size, [1, 10])]
-#[case("Cluster distance", 0, |x: &NewGameSettings| x.map.clusters.distance, [0, 5])]
-#[case("Circular connections", 0, |x: &NewGameSettings| x.map.circular_connections.0.0, [0, 100])]
+#[case("Minimum cluster size", 0, |x: &NewGameSettings| x.map.clusters.min_size, [1, 4])]
+#[case("Gate frequency", 0, |x: &NewGameSettings| x.map.gate_frequency.0.0, [0, 100])]
 #[case("Gate cost", 0, |x: &NewGameSettings| x.map.gate_cost.0, [10, 1000])]
 #[case("Iron Ore", 0, |x: &NewGameSettings| x.map.ore(IRON_ORE_ITEM_ID).frequency.0, [25, 400])]
 #[case("Iron Ore", 1, |x: &NewGameSettings| x.map.ore(IRON_ORE_ITEM_ID).density.0, [25, 400])]
@@ -210,34 +210,54 @@ fn every_slider_changes_a_single_setting(
             assert_eq!(x.len(), y.len());
             x.into_iter().zip(y).filter(|(x, y)| x != y).count()
         };
-        assert_eq!(1, count(&map, &map_before));
+        // Some of them already are at one end of the slider
+        let changes = usize::from(expected != read(&before));
+        assert_eq!(changes, count(&map, &map_before));
     }
 }
 
-/// They are compared to each other, so there's no other way to see what they are going to do.
+#[test]
+fn clusters_never_get_smaller_than_their_minimum() {
+    let mut app = open_menu();
+    assert!(is_visible(&app, "1 to 7 sectors"));
+    assert!(is_visible(&app, "Some sectors are on their own"));
+
+    click_slider(&mut app, "Minimum cluster size", 0, 1.0);
+    assert!(is_visible(&app, "Always 4 sectors"));
+    assert!(!is_visible(&app, "Some sectors are on their own"));
+
+    // The other one follows if there's no other way
+    click_slider(&mut app, "Cluster size", 0, 1.0);
+    assert!(is_visible(&app, "4 to 16 sectors"));
+    click_slider(&mut app, "Cluster size", 0, 0.0);
+    assert!(is_visible(&app, "All sectors are on their own"));
+    assert_eq!(1, start(&mut app).map.clusters.min_size);
+}
+
+/// Asteroid fields, star systems and empty sectors.
+fn sector_shares(app: &mut App) -> [u32; 3] {
+    let sectors = start(app).map.sectors;
+    [sectors.asteroid_fields, sectors.star_systems, sectors.empty]
+}
+
 #[test]
 fn kinds_of_sectors_always_add_up() {
     let mut app = open_menu();
-    let all = ["Asteroid fields", "Star systems", "Empty sectors"];
-    for text in ["45 % of all sectors", "40 % of", "15 % of"] {
-        assert!(is_visible(&app, text));
-    }
-    for row in all {
-        click_share(&mut app, row, 0.0);
-    }
-    assert!(is_visible(&app, "Everything is empty"));
-    for row in all {
-        click_share(&mut app, row, 1.0);
-        assert!(is_visible(&app, "100 % of all sectors"));
-        click_share(&mut app, row, 0.0);
-    }
-}
+    assert_eq!([45, 40, 15], sector_shares(&mut app));
+    click_slider(&mut app, "Star systems", 0, 0.0);
+    assert_eq!([65, 0, 35], sector_shares(&mut app));
+    click_slider(&mut app, "Empty sectors", 0, 1.0);
+    assert_eq!([0, 0, 100], sector_shares(&mut app));
 
-/// These don't have any value next to them, but they are above another slider that does.
-fn click_share(app: &mut App, row: &str, position: f32) {
-    let y = find_text(app, row).center().y;
-    let slider = find_slider(app, "Gate cost", 0);
-    click_at(app, egui::pos2(egui::lerp(slider, position), y));
+    // As long as it's still the same slider, nobody forgets that there used to be a lot more asteroid fields
+    click_slider(&mut app, "Empty sectors", 0, 0.0);
+    assert_eq!([82, 18, 0], sector_shares(&mut app));
+
+    // Another preset doesn't have anything to do with what somebody changed before
+    click(&mut app, "Rich");
+    assert_eq!([50, 45, 5], sector_shares(&mut app));
+    click_slider(&mut app, "Empty sectors", 0, 0.0);
+    assert_eq!([52, 48, 0], sector_shares(&mut app));
 }
 
 /// All sectors that are a part of the preview, but not those in the background.
@@ -299,9 +319,6 @@ fn the_preview_follows_the_settings() {
     type_seed(&mut app, "42");
     click(&mut app, "Show Preview");
     let all = ["Asteroid fields", "Star systems", "Empty sectors"];
-    for row in all {
-        click_share(&mut app, row, 0.0);
-    }
     // As close as possible to the corner of the preview, because that's far away from the start
     let corner = find_preview_text(&app).unwrap().left_top() + egui::vec2(40.0, -40.0);
     let sectors = sectors_in_preview(&app).into_iter();
@@ -311,7 +328,7 @@ fn the_preview_follows_the_settings() {
         .iter()
         .zip(["Asteroid field", "Star system", "Empty sector"])
     {
-        click_share(&mut app, row, 1.0);
+        click_slider(&mut app, row, 0, 1.0);
         move_mouse(&mut app, position);
         // Tooltips only appear if the mouse doesn't move
         run_ticks(&mut app, 20);
@@ -322,7 +339,6 @@ fn the_preview_follows_the_settings() {
         let tooltip = tooltips.next().unwrap();
         assert!(tooltip.starts_with(expected), "{tooltip}");
         assert_eq!(row == &all[0], tooltip.contains("asteroids with"));
-        click_share(&mut app, row, 0.0);
     }
 }
 

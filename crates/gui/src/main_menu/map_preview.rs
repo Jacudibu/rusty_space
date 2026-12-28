@@ -11,7 +11,6 @@ use common::types::map_settings::MapSettings;
 use common::types::sector_size::SectorSize;
 use common::types::universe_seed::UniverseSeed;
 use game_data::{AsteroidDataId, AsteroidManifest, ItemId, ItemManifest};
-use hexx::Hex;
 use map_generation::{MapResources, SectorKind, SectorSummary};
 use std::collections::BTreeSet;
 
@@ -52,11 +51,12 @@ pub struct MapPreview {
 }
 
 struct PreviewSector {
-    coordinate: Hex,
+    /// Its center in global space.
+    position: Vec2,
     summary: SectorSummary,
     is_start: bool,
-    /// Which sectors they lead to, and whether they are already open when the game starts.
-    gates: Vec<(Hex, bool)>,
+    /// The centers of all sectors they lead to, and whether they are already open when the game starts.
+    gates: Vec<(Vec2, bool)>,
 }
 
 /// The map as it would be if somebody opened every single gate. It doesn't matter in which order that happens.
@@ -77,43 +77,45 @@ impl MapPreviewParams<'_> {
         self.update(size, seed, settings);
         let view = View {
             center: rect.center(),
-            map_layout: &self.map_layout,
         };
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 4.0, Color32::BLACK);
         for sector in &self.preview.sectors {
-            view.draw_border(&painter, sector);
+            view.draw_border(&painter, sector, &self.map_layout);
         }
         for sector in &self.preview.sectors {
             view.draw_gates(&painter, sector);
         }
         for sector in &self.preview.sectors {
-            self.draw_content(
-                &painter,
-                view.position_of(sector.coordinate),
-                sector,
-                settings,
-            );
+            let center = view.to_screen(sector.position);
+            self.draw_content(&painter, center, sector, settings);
         }
 
-        let hovered = (response.hover_pos()).and_then(|x| view.sector_at(x, &self.preview.sectors));
+        let hovered = response.hover_pos().and_then(|x| {
+            let position = view.to_global(x);
+            let mut sectors = self.preview.sectors.iter();
+            sectors.find(|x| {
+                let local_position = position - x.position;
+                (self.map_layout).is_within_sector(x.summary.size, local_position)
+            })
+        });
         if let Some(sector) = hovered {
             response.on_hover_text_at_pointer(self.describe(sector));
         }
     }
 
-    /// Works no matter whether the preview is visible.
-    pub fn average_gates_per_sector(&mut self, seed: u64, settings: &MapSettings) -> f32 {
-        if let Some((known_seed, known_settings, gates)) = &self.preview.average_gates
+    /// How many of them every sector has. Works no matter whether the preview is visible.
+    pub fn average_gates(&mut self, seed: u64, settings: &MapSettings) -> f32 {
+        if let Some((known_seed, known_settings, average)) = &self.preview.average_gates
             && *known_seed == seed
             && known_settings == settings
         {
-            return *gates;
+            return *average;
         }
         let map = (self.resources).generator(UniverseSeed::from_seed(seed), settings);
-        let gates = map.average_gates_per_sector();
-        self.preview.average_gates = Some((seed, settings.clone(), gates));
-        gates
+        let average = map.average_gates_per_sector();
+        self.preview.average_gates = Some((seed, settings.clone(), average));
+        average
     }
 
     fn update(&mut self, size: egui::Vec2, seed: u64, settings: &MapSettings) {
@@ -129,33 +131,27 @@ impl MapPreviewParams<'_> {
         let map = (self.resources).generator(UniverseSeed::from_seed(seed), settings);
         let start = map.starting_area();
         let start_sectors = start.sectors();
-        let view = View {
-            center: Pos2::ZERO,
-            map_layout: &self.map_layout,
-        };
+        let view = View { center: Pos2::ZERO };
         // Sectors at the border are only visible in parts, but there shouldn't be any holes. Not even the largest ones
         // should be missing
         let border = SectorSize::LARGEST.scale() * HEX_SIZE;
         let visible_area = Rect::from_center_size(Pos2::ZERO, size).expand(border);
-        let radius = (visible_area.size().length() / 2.0 / HEX_SIZE) as u32;
-        let sectors = Hex::ZERO
-            .range(radius)
-            .filter(|x| visible_area.contains(view.position_of(*x)))
-            .filter(|x| map.has_sector(*x));
+        let radius = visible_area.size().length() / 2.0 / View::SCALE;
+        let position_of = |x| (self.map_layout).to_global_position(map.position_of(x));
 
-        let sectors = sectors
-            .map(|coordinate| PreviewSector {
-                coordinate,
+        let sectors = map.sectors_within(radius).filter_map(|coordinate| {
+            let position = position_of(coordinate);
+            let gates = map.connected_sectors(coordinate).into_iter();
+            let gates = gates.map(|x| (position_of(x), start.is_connected(coordinate, x)));
+            let is_visible = visible_area.contains(view.to_screen(position));
+            is_visible.then(|| PreviewSector {
+                position,
                 summary: map.summary_of(coordinate),
                 is_start: start_sectors.contains(&coordinate),
-                gates: map
-                    .connected_sectors(coordinate)
-                    .into_iter()
-                    .map(|x| (x, start.is_connected(coordinate, x)))
-                    .collect(),
+                gates: gates.collect(),
             })
-            .collect();
-        self.preview.sectors = sectors;
+        });
+        self.preview.sectors = sectors.collect();
         self.preview.calculated_for = Some((seed, settings.clone(), size));
     }
 
@@ -253,46 +249,28 @@ fn draw_icon(painter: &Painter, icon: SizedTexture, center: Pos2, size: f32, col
 }
 
 /// Where everything is on the screen. Just like on the actual map, the start is in the center, and Y goes up.
-struct View<'a> {
+struct View {
     center: Pos2,
-    map_layout: &'a MapLayout,
 }
 
-impl View<'_> {
+impl View {
     const SCALE: f32 = HEX_SIZE / SECTOR_SIZE;
 
     fn to_screen(&self, position: Vec2) -> Pos2 {
         self.center + Self::SCALE * vec2(position.x, -position.y)
     }
 
-    fn position_of(&self, sector: Hex) -> Pos2 {
-        self.to_screen(self.map_layout.hex_layout.hex_to_world_pos(sector))
-    }
-
-    fn sector_at<'a>(
-        &self,
-        position: Pos2,
-        sectors: &'a [PreviewSector],
-    ) -> Option<&'a PreviewSector> {
+    fn to_global(&self, position: Pos2) -> Vec2 {
         let position = (position - self.center) / Self::SCALE;
-        let position = Vec2::new(position.x, -position.y);
-        let find = |coordinate| sectors.iter().find(|x| x.coordinate == coordinate);
-        let size_of = |coordinate| find(coordinate).map(|x| x.summary.size);
-        let (coordinate, _) = self.map_layout.sector_at(position, size_of)?;
-        find(coordinate)
+        Vec2::new(position.x, -position.y)
     }
 
-    fn draw_border(&self, painter: &Painter, sector: &PreviewSector) {
-        let center = self
-            .map_layout
-            .hex_layout
-            .hex_to_world_pos(sector.coordinate);
+    fn draw_border(&self, painter: &Painter, sector: &PreviewSector, map_layout: &MapLayout) {
         // There has to be some space between two borders, even though everything is that small
         let shrink = 0.94 / SECTOR_AREA_PERCENTAGE;
-        let corners = self
-            .map_layout
+        let corners = map_layout
             .edges_of(sector.summary.size)
-            .map(|[corner, _]| self.to_screen(center + shrink * corner));
+            .map(|[corner, _]| self.to_screen(sector.position + shrink * corner));
         let border_color = if sector.is_start {
             START_BORDER_COLOR
         } else {
@@ -307,7 +285,7 @@ impl View<'_> {
 
     /// Both sides draw the same line, because the other one might be too far away to be a part of the preview.
     fn draw_gates(&self, painter: &Painter, sector: &PreviewSector) {
-        let center = self.position_of(sector.coordinate);
+        let center = self.to_screen(sector.position);
         for (leads_to, is_open) in &sector.gates {
             let (width, color) = if *is_open {
                 (2.0, OPEN_GATE_COLOR)
@@ -315,7 +293,7 @@ impl View<'_> {
                 (1.5, CLOSED_GATE_COLOR)
             };
             painter.line_segment(
-                [center, self.position_of(*leads_to)],
+                [center, self.to_screen(*leads_to)],
                 Stroke::new(width, color),
             );
         }
