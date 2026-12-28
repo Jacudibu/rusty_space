@@ -41,7 +41,7 @@ use game_data::{
     MOCK_SHIPYARD_MODULE_ID, REFINED_METALS_ITEM_ID, STORAGE_MODULE_ID, WAFER_ITEM_ID,
 };
 use graphics::{GraphicsPlugin, SpriteHandles};
-use gui::GuiPlugin;
+use gui::{GuiPlugin, PlayerNamePath};
 use multiplayer::{MultiplayerCommand, MultiplayerStatus};
 use navigation::DistancesPlugin;
 use persistence::data::{CelestialKindSaveData, InventorySaveData, ShipBehaviorSaveData};
@@ -170,6 +170,8 @@ fn create_app_with(
             // Nobody executes these in here
             app.add_message::<MultiplayerCommand>();
             app.insert_resource(MultiplayerStatus::Offline(None));
+            let nowhere = std::env::temp_dir().join("rusty_space_does_not_exist/player_name.txt");
+            app.insert_resource(PlayerNamePath(nowhere));
             app.insert_resource(LocalPlayerFaction { faction_id: player });
             use_mock_ship_templates(app, player);
             for faction_id in [player, someone_else] {

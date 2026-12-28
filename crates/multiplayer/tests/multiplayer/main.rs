@@ -5,6 +5,7 @@ mod network;
 
 use crate::network::{
     MILLISECONDS_PER_FRAME, Network, Player, Quality, TICK, TestDirectory, create_test_app,
+    set_name,
 };
 use bevy::prelude::{App, Vec2};
 use bevy_renet::renet::DefaultChannel;
@@ -25,7 +26,7 @@ use game_data::{
     ConstructableModuleId, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_ID,
     REFINED_METALS_RECIPE_ID,
 };
-use multiplayer::{MultiplayerStatus, Players};
+use multiplayer::{Host, JoinedPlayer, PlayerState};
 use persistence::data::{
     AsteroidSaveData, AutoMineStateSaveData, ShipBehaviorSaveData, UniverseSaveData,
 };
@@ -328,13 +329,16 @@ fn everything_stands_still_while_somebody_joins() {
     network.run(1800);
     assert_eq!(tick, network.host.tick());
     assert_eq!(tick, network.client(FIRST).tick());
-    let status = MultiplayerStatus::Playing {
-        players: Players {
-            total: 3,
-            waiting_for: 1,
-        },
-    };
-    assert_eq!(&status, network.client(FIRST).status());
+    for player in [&network.host, &network.clients[&FIRST]] {
+        let players = player.players();
+        let states: Vec<_> = players.joined.iter().map(|x| (x.id, x.state)).collect();
+        assert_eq!(
+            [(FIRST, PlayerState::Plays), (SECOND, PlayerState::Joins)],
+            *states
+        );
+        let waiting_for: Vec<_> = players.waiting_for().map(|x| x.id).collect();
+        assert_eq!([SECOND], *waiting_for);
+    }
 
     // Everyone is told that it continues
     network.wait_for_clients();
@@ -358,9 +362,11 @@ fn everybody_pauses_at_the_same_time(#[case] client: Option<u64>) {
         };
         player.send(PlayerCommand::SetPaused(is_paused));
         network.run(10 * TICK);
-        assert_eq!(is_paused, network.host.is_paused());
-        for client in network.clients.values() {
-            assert_eq!(is_paused, client.is_paused());
+        let name = client.map_or("Host", |_| "Friend");
+        for player in network.clients.values().chain([&network.host]) {
+            assert_eq!(is_paused, player.is_paused());
+            let paused_by = player.players().paused_by.as_deref();
+            assert_eq!(is_paused.then_some(name), paused_by);
         }
     };
 
@@ -429,6 +435,8 @@ fn paused_games_can_be_joined() {
     network.join(FIRST, create_other_universe());
     network.run(20 * TICK);
     assert!(network.client(FIRST).is_paused());
+    let players = network.client(FIRST).players();
+    assert_eq!(Some("Host"), players.paused_by.as_deref());
     assert_eq!(tick, network.client(FIRST).tick());
 
     network.client(FIRST).send(PlayerCommand::SetPaused(false));
@@ -537,11 +545,99 @@ fn everyone_waits_for_slow_computers() {
     let delay = network.host.tick() - network.client(FIRST).tick();
     assert!(delay < 60, "{delay}");
 
+    // Players would like to know who that is, but nobody could read it if it changed all the time
+    for _ in 0..100 {
+        network.run(TICK);
+        for player in [&network.host, &network.clients[&SECOND]] {
+            let waiting_for: Vec<_> = player.players().waiting_for().collect();
+            assert!(
+                matches!(*waiting_for, [x] if x.id == FIRST && x.state == PlayerState::FallsBehind),
+                "{waiting_for:?}"
+            );
+        }
+    }
+
     let client = network.client(FIRST);
     client.set_frame_time(MILLISECONDS_PER_FRAME);
     network.run(100 * TICK);
     let delay = network.host.tick() - network.client(FIRST).tick();
     assert!(delay <= 4, "{delay}");
+    assert_eq!(0, network.host.players().waiting_for().count());
+}
+
+#[test]
+fn everyone_knows_about_each_other() {
+    let quality = Quality {
+        latency: 100,
+        ..Quality::PERFECT
+    };
+    let mut network = Network::new(create_universe(), quality);
+    // They are sorted by when they join
+    for id in [SECOND, FIRST] {
+        network.join(id, create_other_universe());
+        network.wait_for_clients();
+    }
+    let mut other_app = create_other_universe();
+    set_name(&mut other_app, " Cleo\n");
+    network.join(3, other_app);
+    network.wait_for_clients();
+    network.run(20 * TICK);
+
+    let own_ids = [(None, &network.host)].into_iter();
+    let clients = network.clients.iter().map(|(id, x)| (Some(*id), x));
+    for (own_id, player) in own_ids.chain(clients) {
+        let players = player.players();
+        assert_eq!(own_id, players.own_id);
+        assert_eq!("Host", players.host);
+        assert_eq!(None, players.paused_by);
+        let joined: Vec<_> = players
+            .joined
+            .iter()
+            .map(|x| (x.id, x.name.as_str(), x.state))
+            .collect();
+        assert_eq!(
+            [
+                (SECOND, "Friend", PlayerState::Plays),
+                (FIRST, "Friend (2)", PlayerState::Plays),
+                (3, "Cleo", PlayerState::Plays),
+            ],
+            *joined
+        );
+        // There and back again, and both of them only answer once per frame
+        for JoinedPlayer { latency, .. } in &players.joined {
+            let latency = latency.unwrap() as u64;
+            let expected = 200..=200 + 3 * MILLISECONDS_PER_FRAME;
+            assert!(expected.contains(&latency), "{latency}");
+        }
+    }
+}
+
+/// That's what the list of players is for.
+#[test]
+fn nobody_waits_for_somebody_who_has_been_removed() {
+    let mut network = create_network(Quality::PERFECT, &[FIRST, SECOND]);
+    // Doesn't even notice that it isn't a part of this anymore
+    network.client(FIRST).set_frame_time(1_000_000);
+    network.run(100 * TICK);
+    let tick = network.host.tick();
+    network.run(50 * TICK);
+    assert_eq!(tick, network.host.tick());
+
+    let connected = |network: &Network| {
+        let server = network.host.app.world().resource::<RenetServer>();
+        server.connected_clients()
+    };
+    Host::remove_player(network.host.app.world_mut(), FIRST);
+    network.run(50 * TICK);
+    assert!(network.host.tick() > tick + 45);
+    let joined = &network.clients[&SECOND].players().joined;
+    assert!(matches!(**joined, [JoinedPlayer { id: SECOND, .. }]));
+    assert_eq!(2, connected(&network));
+
+    // Somebody else might need the space
+    network.run(100 * TICK);
+    assert_eq!(1, connected(&network));
+    assert!(assert_same_universe(&network.host, &network.clients[&SECOND], tick) > 5);
 }
 
 #[test]

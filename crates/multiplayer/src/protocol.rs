@@ -39,6 +39,8 @@ pub(crate) enum ToHost {
     /// Has to be the first message. The host might have a completely different version of the game,
     /// so this one always has to stay at the top, and should never change.
     Hello(GameVersion),
+    /// Right after that. The host only listens to this if both of them use the same version.
+    Join { name: String },
     /// The universe has been loaded, so the next tick may start.
     UniverseLoaded,
     /// Something the player wants to do. The host knows on its own to which faction they belong.

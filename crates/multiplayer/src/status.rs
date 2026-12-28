@@ -1,10 +1,10 @@
 use crate::client::Client;
-use crate::host::Host;
+use crate::host::{Host, update_players};
 use bevy::app::{App, Last, Plugin};
 use bevy::prelude::{
     DetectChangesMut, IntoScheduleConfigs, Res, ResMut, Resource, SystemCondition, resource_exists,
 };
-use common::simulation_time::SimulationTime;
+use bevy_renet::renet::ClientId;
 use serde::{Deserialize, Serialize};
 use std::net::{IpAddr, SocketAddr};
 
@@ -14,7 +14,9 @@ impl Plugin for StatusPlugin {
         app.insert_resource(MultiplayerStatus::Offline(None))
             .add_systems(
                 Last,
-                update_status.run_if(resource_exists::<Host>.or_else(resource_exists::<Client>)),
+                update_status
+                    .after(update_players)
+                    .run_if(resource_exists::<Host>.or_else(resource_exists::<Client>)),
             );
     }
 }
@@ -30,6 +32,7 @@ pub enum MultiplayerStatus {
         /// Where others can find us if they are in the same network.
         local_ip: Option<IpAddr>,
         players: Players,
+        removed: Vec<RemovedPlayer>,
     },
     /// Waits for an answer of the host.
     Connecting(SocketAddr),
@@ -49,31 +52,59 @@ impl MultiplayerStatus {
     }
 }
 
-#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]
+/// Different every time somebody joins, even if it's still the same person.
+pub type PlayerId = ClientId;
+
+/// Everyone who's playing, and what the others should know about them.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Players {
-    /// How many there are, including the host and ourselves.
-    pub total: u32,
-    /// Everything stands still because of that many of them. They are either joining, or their computer is too slow.
-    pub waiting_for: u32,
+    /// The name of the host.
+    pub host: String,
+    /// Everybody else, in the order in which they've joined.
+    pub joined: Vec<JoinedPlayer>,
+    /// Which one of them we are. If we are the host, that's nobody.
+    pub own_id: Option<PlayerId>,
+    /// The name of whoever has paused the game, for as long as it is. They might have left since then.
+    pub paused_by: Option<String>,
 }
 
 impl Players {
-    pub const ONLY_HOST: Self = Self {
-        total: 1,
-        waiting_for: 0,
-    };
+    /// Everything stands still because of them.
+    pub fn waiting_for(&self) -> impl Iterator<Item = &JoinedPlayer> {
+        let players = self.joined.iter();
+        players.filter(|x| x.state != PlayerState::Plays)
+    }
 }
 
-impl Default for Players {
-    fn default() -> Self {
-        Self::ONLY_HOST
-    }
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct JoinedPlayer {
+    pub id: PlayerId,
+    pub name: String,
+    /// How many milliseconds it takes until there's an answer from the other side.
+    /// Unknown until the first one has arrived.
+    pub latency: Option<u32>,
+    pub state: PlayerState,
+}
+
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]
+pub enum PlayerState {
+    /// Doesn't have the universe yet.
+    Joins,
+    Plays,
+    /// Their computer or their connection is too slow.
+    FallsBehind,
+}
+
+/// Isn't able to join again until the host changes their mind.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RemovedPlayer {
+    pub id: PlayerId,
+    pub name: String,
 }
 
 fn update_status(
     host: Option<Res<Host>>,
     client: Option<Res<Client>>,
-    time: Res<SimulationTime>,
     mut status: ResMut<MultiplayerStatus>,
 ) {
     if let Some(client) = client {
@@ -86,7 +117,8 @@ fn update_status(
         status.set_if_neq(MultiplayerStatus::Hosting {
             port,
             local_ip,
-            players: host.players(time.tick()),
+            players: host.players().clone(),
+            removed: host.removed_players(),
         });
     }
 }

@@ -8,7 +8,7 @@ An economy-focused 2D space sandbox in Rust and Bevy 0.20. Ships and stations ru
 - Linux packages: `pkg-config libwayland-dev libxkbcommon-dev libasound2-dev libudev-dev`, and `libxkbcommon-x11-0` to run the game on X11
 - `cargo run` starts a small test universe, `cargo run -- --help` lists its settings
 - `cargo run -p graphics --example celestials` shows all kinds of planets and stars
-- `cargo run -- --host` and `cargo run -- --join 127.0.0.1` try out multiplayer on the same computer
+- `cargo run -- --host --name Anna` and `cargo run -- --join 127.0.0.1 --name Ben` try out multiplayer on the same computer
 - While you are working: `cargo test -p <crate>`. The slow ones are `simulation` (economy.rs), `save_games` and the main crate. `cargo nextest run` takes about half the time, if it's installed.
 - Before you are done, all of these have to pass, just like in CI:
 

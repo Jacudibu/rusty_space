@@ -1,9 +1,9 @@
 //! Uses real sockets, but only within the same computer.
 
-use crate::network::{Player, TICK};
+use crate::network::{Player, TICK, set_name};
 use crate::{assert_same_universe, create_other_universe, create_universe, move_to_position};
 use bevy::prelude::{App, Vec2};
-use multiplayer::{GameVersion, MultiplayerCommand, MultiplayerStatus, Players};
+use multiplayer::{GameVersion, MultiplayerCommand, MultiplayerStatus, PlayerId, RemovedPlayer};
 use rstest::rstest;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use test_utils::helpers::run_ticks;
@@ -21,14 +21,16 @@ impl Game {
     /// Somebody is about to join.
     fn new(ip: impl Into<IpAddr>) -> Self {
         let mut host = create_player(create_universe());
+        set_name(&mut host.app, "Anna");
         send(&mut host, MultiplayerCommand::Host { port: 0 });
-        let MultiplayerStatus::Hosting { port, players, .. } = *host.status() else {
+        let MultiplayerStatus::Hosting { port, .. } = *host.status() else {
             panic!("{:?}", host.status());
         };
-        assert_eq!(Players::ONLY_HOST, players);
+        assert_eq!(["Anna"], *names(&host));
 
         let address = SocketAddr::new(ip.into(), port);
         let mut client = create_player(create_other_universe());
+        set_name(&mut client.app, "Ben");
         send(&mut client, MultiplayerCommand::Join(address));
         assert_eq!(&MultiplayerStatus::Connecting(address), client.status());
         Self {
@@ -57,19 +59,42 @@ impl Game {
     }
 
     fn wait_for_client(&mut self) {
-        let status = MultiplayerStatus::Playing {
-            players: players(2),
-        };
-        self.update_until("the client to join", |x| *x.client.status() == status);
-        assert_eq!(players(2), self.players_of_host());
+        self.update_until("the client to join", |x| match x.client.status() {
+            MultiplayerStatus::Playing { players } => players.waiting_for().next().is_none(),
+            _ => false,
+        });
+        for player in [&self.host, &self.client] {
+            assert_eq!(["Anna", "Ben"], *names(player));
+        }
     }
 
-    fn players_of_host(&self) -> Players {
+    fn try_to_join(&mut self) {
+        let address = self.address;
+        send(&mut self.client, MultiplayerCommand::Join(address));
+    }
+
+    /// The only one who isn't the host.
+    fn client_id(&self) -> PlayerId {
+        self.client.players().own_id.unwrap()
+    }
+
+    fn removed_players(&self) -> &[RemovedPlayer] {
         match self.host.status() {
-            MultiplayerStatus::Hosting { players, .. } => *players,
+            MultiplayerStatus::Hosting { removed, .. } => removed,
             other => panic!("{other:?}"),
         }
     }
+}
+
+/// Everyone who's playing, according to that player.
+fn names(player: &Player) -> Vec<&str> {
+    let players = match player.status() {
+        MultiplayerStatus::Hosting { players, .. } => players,
+        MultiplayerStatus::Playing { players } => players,
+        other => panic!("{other:?}"),
+    };
+    let joined = players.joined.iter().map(|x| x.name.as_str());
+    [players.host.as_str()].into_iter().chain(joined).collect()
 }
 
 fn create_player(app: App) -> Player {
@@ -81,13 +106,6 @@ fn create_player(app: App) -> Player {
 fn send(player: &mut Player, command: MultiplayerCommand) {
     player.app.world_mut().write_message(command);
     player.app.update();
-}
-
-fn players(total: u32) -> Players {
-    Players {
-        total,
-        waiting_for: 0,
-    }
 }
 
 fn problem(player: &Player) -> Option<&str> {
@@ -118,12 +136,11 @@ fn players_connect_through_an_address(#[case] ip: impl Into<IpAddr>) {
     assert_eq!(None, problem(&game.client));
     let tick = game.host.tick();
     game.update(20);
-    assert_eq!(players(1), game.players_of_host());
+    assert_eq!(["Anna"], *names(&game.host));
     assert!(game.host.tick() > tick + 15);
     assert!(game.client.is_paused());
 
-    let address = game.address;
-    send(&mut game.client, MultiplayerCommand::Join(address));
+    game.try_to_join();
     game.wait_for_client();
     send(&mut game.host, MultiplayerCommand::Leave);
     assert_eq!(None, problem(&game.host));
@@ -156,17 +173,55 @@ fn everybody_needs_the_same_version(
         name: name.into(),
         game_data,
     });
-    let address = game.address;
-    send(&mut game.client, MultiplayerCommand::Join(address));
+    game.try_to_join();
 
     let tick = game.host.tick();
     game.update_until("the client to leave", |x| !x.client.is_client());
     assert_eq!(Some(expected), problem(&game.client));
     game.update(10);
     assert!(game.host.tick() >= tick + 10);
-    assert_eq!(players(1), game.players_of_host());
+    assert_eq!(["Anna"], *names(&game.host));
     // It's still the universe from before, so there's no reason to stop
     assert!(!game.client.is_paused());
+}
+
+#[test]
+fn removed_players_only_return_if_the_host_lets_them() {
+    const REASON: Option<&str> = Some("The host has removed you from the game.");
+    let mut game = Game::new(Ipv4Addr::LOCALHOST);
+    game.wait_for_client();
+    let id = game.client_id();
+    // That's up to the host
+    send(&mut game.client, MultiplayerCommand::Remove(id));
+    game.update(10);
+    assert_eq!(["Anna", "Ben"], *names(&game.host));
+
+    send(&mut game.host, MultiplayerCommand::Remove(id));
+    assert_eq!(["Anna"], *names(&game.host));
+    let tick = game.host.tick();
+    game.update(10);
+    assert_eq!(REASON, problem(&game.client));
+    assert!(game.client.is_paused());
+    let expected = RemovedPlayer {
+        id,
+        name: "Ben".into(),
+    };
+    assert_eq!([expected], game.removed_players());
+
+    // A different name doesn't help
+    set_name(&mut game.client.app, "Somebody Else");
+    game.try_to_join();
+    game.update_until("the client to leave", |x| !x.client.is_client());
+    assert_eq!(REASON, problem(&game.client));
+    assert_eq!(["Anna"], *names(&game.host));
+    // Nobody has to wait for any of this
+    assert!(game.host.tick() >= tick + 10);
+
+    send(&mut game.host, MultiplayerCommand::LetBackIn(id));
+    assert!(game.removed_players().is_empty());
+    set_name(&mut game.client.app, "Ben");
+    game.try_to_join();
+    game.wait_for_client();
 }
 
 #[test]

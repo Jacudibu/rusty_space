@@ -12,7 +12,18 @@ One player hosts the game, and the others join. That's possible at any time, eve
 - Any game can be hosted, no matter whether it's a new one or comes from a save file.
 - Friends join with the IP address of the host. Over the internet, that only works if the host opens a port in their router (UDP 24550), or if everybody uses a VPN.
 - Everybody needs the same version of the game, and the same files in `assets/data`. If something is different, they are told right away, instead of ending up in another universe later on.
-- There's no password. Everyone who knows the address and has the same version is able to join.
+- There's no password. Everyone who knows the address and has the same version is able to join, and the host is able to [remove](#players) them again.
+
+## Players
+✅ **Implemented**
+
+Everybody sees a list of all players in the same place where they've joined the game:
+- Their **names**. Everyone types in what they'd like to be called before they host or join a game, and doesn't have to do that again the next time. If two of them have the same name, one of them gets a number.
+- Their **latency**, which is how long it takes until there's an answer from the host. That includes the time both computers need for their current frame.
+- Whether they are still joining, or too slow. That's who everyone else is **waiting** for.
+- Who has **paused** the game.
+
+The host is able to **remove** somebody from the game, for example if nobody wants to wait for them anymore. They keep the universe as a paused game of their own, and aren't able to join again until the host lets them back in, or hosts a new game. Without accounts, they are recognized by their IP address. Friends who live together and share the same one can't join either during that time, but whoever is already playing isn't affected.
 
 ## Factions
 Friends are able to share a faction, or to have one each.
@@ -25,13 +36,11 @@ Right now, everybody belongs to the faction of the host. All of them are able to
 How it works right now, which might still change:
 - Everybody is able to pause the game.
 - Everybody is able to save the game, since the entire universe is on their own computer anyway. Only the host is able to load another one, and everyone else follows.
-- If somebody's computer is too slow, everyone waits for it. The others see how many of them they are waiting for.
+- If somebody's computer is too slow, everyone waits for it.
 - If the host leaves, everyone else keeps the universe as a paused game of their own. They may continue alone, save it, or host it themselves.
 
-💡 **Ideas**
-- There's a list with the names of everyone who's playing, and everybody sees who has paused the game. A chat, or a way to point at something on the map, could follow later.
+💡 **Idea:** Add a chat, or a way to point at something on the map.
 
 ## Open Questions
 - How do friends find the host over the internet, without having to open a port? An invite code or Steam would be more convenient than an IP address.
-- What happens if everyone has to wait for the same person all the time? The host could be able to remove them from the game.
 - Can players from different factions [fight each other](factions.md#open-questions)?

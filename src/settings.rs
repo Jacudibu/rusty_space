@@ -2,11 +2,12 @@ use bevy::prelude::Resource;
 use multiplayer::{DEFAULT_PORT, MultiplayerCommand, parse_address};
 
 pub const USAGE: &str = "Usage: rusty_space [--host [port]] [--join <address>]
-                   [--slow-loading] [--stress-test] [--<setting> <value>]...
+                   [--name <name>] [--slow-loading] [--stress-test] [--<setting> <value>]...
 
 Multiplayer:
     --host [port]                       Lets others join right away. Uses port 24550 by default.
     --join <address>                    The IP address of the host, with or without a port.
+    --name <name>                       What everyone else calls you. Uses the last one by default.
 
 Settings:
     --trade-ships <amount>
@@ -36,6 +37,8 @@ pub struct Settings {
     pub slow_loading: bool,
     /// Executed as soon as the test universe has been loaded.
     pub multiplayer: Option<MultiplayerCommand>,
+    /// What everyone else calls us. If it's missing, we use the last one that was entered in the menu.
+    pub player_name: Option<String>,
 }
 
 impl Default for Settings {
@@ -49,6 +52,7 @@ impl Default for Settings {
             storage_modules: 2,
             slow_loading: false,
             multiplayer: None,
+            player_name: None,
         }
     }
 }
@@ -85,6 +89,7 @@ impl Settings {
                     result = Self {
                         slow_loading: result.slow_loading,
                         multiplayer: result.multiplayer,
+                        player_name: result.player_name,
                         ..Self::stress_test()
                     }
                 }
@@ -101,6 +106,9 @@ impl Settings {
                 "--join" => {
                     let address = arguments.next().ok_or("--join requires an address")?;
                     result.multiplayer = Some(MultiplayerCommand::Join(parse_address(&address)?));
+                }
+                "--name" => {
+                    result.player_name = Some(arguments.next().ok_or("--name requires a value")?);
                 }
                 "--trade-ships" => result.trade_ships = parse_value()?,
                 "--mining-ships" => result.mining_ships = parse_value()?,
@@ -175,6 +183,19 @@ mod test {
         assert_eq!(Some(MultiplayerCommand::Join(address)), command);
 
         assert!(USAGE.contains(&DEFAULT_PORT.to_string()));
+    }
+
+    #[test]
+    fn players_have_a_name() {
+        for arguments in [
+            ["--name", "Anna", "--host"],
+            ["--host", "--name", "Anna"],
+            ["--name", "Anna", "--stress-test"],
+        ] {
+            let settings = parse(&arguments).unwrap();
+            assert_eq!(Some("Anna"), settings.player_name.as_deref());
+        }
+        assert!(parse(&["--name"]).is_err());
     }
 
     #[test]

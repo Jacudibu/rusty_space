@@ -9,7 +9,7 @@ use common::states::ApplicationState;
 use game_data::GameData;
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::GuiPlugin;
-use multiplayer::{GameVersion, MultiplayerPlugin};
+use multiplayer::{GameVersion, MultiplayerPlugin, PlayerName};
 use save_games::{MinStepDuration, SaveGamesPlugin};
 use settings::Settings;
 use std::error::Error;
@@ -71,6 +71,10 @@ fn create_app<M>(
             })
             .run_if(run_once),
         );
+    }
+
+    if let Some(name) = settings.player_name.clone() {
+        app.insert_resource(PlayerName(name));
     }
 
     if settings.slow_loading {
