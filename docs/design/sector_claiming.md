@@ -13,16 +13,34 @@ Every sector has a generator. Nobody has to build them: They're remnants of an a
 - **Taking over:** If somebody else is faster and powers the generator first, they also get all the stations in its sector. Ships that are still in the queue of a shipyard are cancelled, because their designs belong to the previous owner.
 - **First sector:** It works just like any other, so it's possible to lose everything. It's a good idea to always keep some energy cells in stock: Ships are still able to take them out of a station that has stopped working, and bring them to the generator by hand.
 
-To take a sector away from somebody else, just keep blowing up its supplies for long enough. With a large fleet, even a small fish is able to do that. Sectors without a star are the easiest targets: They can't make any [energy cells](items_and_progression.md#t1-pure-scrap) on their own, so they always depend on deliveries.
-
-🛠️ **Planned**, but only for later: The generators in sectors with [asteroids](raw_resources/asteroids.md#stations) can be upgraded, so that there are more asteroids in there. Ships are able to mine in every sector, no matter who owns it, and nobody is able to build next to asteroids, so that's going to be the reason to own it. Until then, all it does is to decide who opens its [gates](map.md#gates). What these upgrades cost and how much they change is still open.
+To take a sector away from somebody else, just keep blowing up its supplies for long enough. With a large fleet, even a small fish is able to do that. Sectors without a star are the easiest targets: They can't make any [energy cells](items_and_progression.md#made-in-t0-modules) on their own, so they always depend on deliveries.
 
 💡 **Ideas**
-- Later on, generators become more resource hungry. Some of them could need more than others, or other goods on top of their energy cells. They could also have to be repaired first, or want something a lot stranger. Bigger modules could make them need more as well. A single kind is enough for a start.
-- [Planets](raw_resources/terrestrial_planets.md#colonies) could be an exception, so that players can build something on them without a generator.
+- Some generators could have to be repaired first.
+- [Planets](raw_resources/terrestrial_planets.md#owners) could be an exception, so that players can build something on them without a generator.
 - Once there's combat, stations could blow up if nobody powers their generator for too long. That turns every siege into a race.
 - Factions can build things around their generators, such as storage for a longer siege, or something that makes them need less.
 - In a universe that's already developed, a couple of sectors stay neutral, so that newcomers have a place to settle down.
+
+## Upgrades
+🛠️ **Planned**, but only for later
+
+Owners can upgrade every generator, in order to get more out of whatever is in its sector:
+
+- **Costs:** Upgrades need goods for as long as they run, on top of the energy cells. The first one needs machine parts, the second one also needs coolant, and the third one also needs superconductors.
+- **Always optional:** If these goods run out, only the upgrade stops working. Energy cells alone are still enough to own a sector, no matter which one it is.
+- **Next to asteroids:** There are more of them. Ships are able to mine in every sector, no matter who owns it, and nobody is able to build next to [asteroids](raw_resources/asteroids.md#stations), so that's going to be the reason to own it. Until then, all it does is to decide who opens its [gates](map.md#gates).
+
+💡 **Ideas** for all the other sectors, the precise bonuses are still open:
+
+| Sector | What an upgrade does |
+|---|---|
+| Solar system | Solar panels make more energy cells, and more ships can harvest a gas giant at the same time |
+| Empty | Modules need fewer energy cells |
+
+Two other ways didn't work out:
+- If generators needed better goods because of better modules, nobody could switch to the next [tier](items_and_progression.md#tiers-of-station-modules). They'd need goods right away that they aren't able to make yet.
+- If more valuable sectors were more expensive to own, nobody would stay there. Players would just take the resources and leave. What makes a sector valuable also depends a lot on the situation.
 
 # Other Effects
 💡 **Idea:** Sector ownership in general is useful for AI navigation, as ships can easily avoid hostile sectors without needing to check what's inside ([#34](https://github.com/Jacudibu/rusty_space/issues/34)).
@@ -56,10 +74,12 @@ Reward: Depending on the built station, the sector will have different buffs. Mi
 # Claiming Sectors should not be free.
 ✅ **Implemented:** I like the idea that laying claims to a sector comes with a reoccurring cost, as that keeps the economy busy. It increases with every module that's built in there, to give people yet another reason to expand.
 
-💡 **Idea:** Optionally paying more for a greater reward is a very juicy idea as well. Could also somewhat exponentially increase the cost, instead of adding the same amount for every module.
+🛠️ **Planned:** Optionally paying more for a greater reward is a very juicy idea as well, that's what [upgrades](#upgrades) are for.
+
+💡 **Idea:** Could also somewhat exponentially increase the cost, instead of adding the same amount for every module.
 
 ## Potential Rewards
 💡 **Idea**
 - ✅ **Implemented:** Other factions cannot claim a sector while it is already claimed. It must first be forced into a neutral state.
-- Increase the amount of ore found in asteroids. 🛠️ **Planned:** [Upgrades](#generators) for more asteroids
+- Increase the amount of ore found in asteroids. 🛠️ **Planned:** [Upgrades](#upgrades) for more asteroids
 - Buff friendly ships
