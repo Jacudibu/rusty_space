@@ -17,9 +17,10 @@ use common::types::persistent_entity_id::PersistentFactionId;
 use economy::{BuyOrders, Inventory, PriceSetting, SellOrders, TradeOrder};
 use game_data::{
     CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID,
-    IRON_ORE_ITEM_ID, ItemId, ItemManifest, ProductionModuleId, REFINED_METALS_ITEM_ID,
-    REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID, RecipeId,
-    SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, WAFER_ITEM_ID,
+    GADGET_ITEM_ID, IRON_ORE_ITEM_ID, ItemId, ItemManifest, MEAL_ITEM_ID, ProductionModuleId,
+    REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID,
+    RecipeId, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, TOOL_ITEM_ID,
+    WAFER_ITEM_ID,
 };
 use helpers::*;
 use persistence::data::{InventorySaveData, ShipBehaviorSaveData};
@@ -442,6 +443,13 @@ fn create_construction_economy(additional_modules: Vec<ConstructableModuleId>) -
     universe.build()
 }
 
+/// Everything that's bought, except for what's only there for the workers.
+fn ingredients(orders: &BuyOrders) -> Vec<ItemId> {
+    let supplies = [MEAL_ITEM_ID, TOOL_ITEM_ID, GADGET_ITEM_ID];
+    let items = orders.orders().keys().copied();
+    items.filter(|x| !supplies.contains(x)).collect()
+}
+
 #[test]
 fn newly_built_stations_run_their_own_business() {
     let mut app = create_construction_economy(vec![ConstructableModuleId::ProductionModule(
@@ -464,9 +472,9 @@ fn newly_built_stations_run_their_own_business() {
         app.world().get::<ProductionFacility>(station).is_some()
     });
     run_ticks(&mut app, 1);
-    let buys = get::<BuyOrders>(&app, station).orders();
-    assert_eq!(1, buys.len());
-    assert!(buys[&IRON_ORE_ITEM_ID].amount > 0);
+    let buys = get::<BuyOrders>(&app, station);
+    assert_eq!([IRON_ORE_ITEM_ID], *ingredients(buys));
+    assert!(buys.orders()[&IRON_ORE_ITEM_ID].amount > 0);
     let sells = get::<SellOrders>(&app, station).orders();
     assert_eq!(1, sells.len());
     assert!(sells.contains_key(&REFINED_METALS_ITEM_ID));
@@ -503,14 +511,18 @@ fn additional_modules_update_the_orders() {
         app.world().get::<Shipyard>(station).is_some()
     });
 
-    let buys = get::<BuyOrders>(&app, station).orders();
-    assert_eq!(3, buys.len());
-    assert!(buys.contains_key(&WAFER_ITEM_ID));
-    assert!(buys.contains_key(&SILICA_ITEM_ID));
-    assert_eq!(
-        ore_before * 2 / 4,
-        buys[&IRON_ORE_ITEM_ID].buy_up_to,
-        "The storage is now shared by four instead of two items"
+    let buys = get::<BuyOrders>(&app, station);
+    let ingredients = ingredients(buys);
+    assert_eq!(3, ingredients.len());
+    for item in [IRON_ORE_ITEM_ID, WAFER_ITEM_ID, SILICA_ITEM_ID] {
+        assert!(ingredients.contains(&item));
+    }
+    // The workers need more supplies as well, but these don't take up a lot of space
+    let half = ore_before * 2 / 4;
+    let ore = buys.orders()[&IRON_ORE_ITEM_ID].buy_up_to;
+    assert!(
+        (half * 9 / 10..=half).contains(&ore),
+        "The storage is now shared by four instead of two items: {ore} instead of {ore_before}"
     );
     let metals = &get::<SellOrders>(&app, station).orders()[&REFINED_METALS_ITEM_ID];
     assert!(

@@ -1,6 +1,7 @@
 (
     name: "Graphene Production",
     tier: T1,
+    utilities: "tool_item",
     available_recipes: ["graphene_recipe_t1"],
     construction: (
         required_build_power: 1000,

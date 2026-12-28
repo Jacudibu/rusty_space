@@ -17,6 +17,7 @@ use common::components::{
     Faction, Gate, GateConnection, Generator, IsDocked, LocalPlayerFaction, Owner, Player,
     RespawningAsteroidData, Rotation, Sector, SectorContents, SectorWithAsteroids,
     SectorWithCelestials, Ship, SimulationScale, Station, StationExtensions, UnexploredGate,
+    Workforce,
 };
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
@@ -474,6 +475,7 @@ struct StationParams<'w, 's> {
             &'static Owner,
             &'static Inventory,
             (Option<&'static DockingBay>, &'static StationExtensions),
+            &'static Workforce,
             (
                 Option<&'static ProductionFacility>,
                 Option<&'static Shipyard>,
@@ -506,6 +508,7 @@ impl StationParams<'_, '_> {
                     owner,
                     inventory,
                     (docking_bay, extensions),
+                    workforce,
                     (production, shipyard),
                     (buy_orders, sell_orders),
                     has_automatic_orders,
@@ -521,6 +524,7 @@ impl StationParams<'_, '_> {
                         .unwrap_or_default(),
                     production_modules: production.map(collect_production),
                     shipyard_modules: shipyard.map(collect_shipyard),
+                    workforce: collect_workforce(workforce),
                     storage_modules: extensions
                         .storage_modules
                         .iter()
@@ -549,6 +553,15 @@ impl StationParams<'_, '_> {
             .collect();
         result.sort_by_key(|x| x.id);
         result
+    }
+}
+
+fn collect_workforce(workforce: &Workforce) -> WorkforceSaveData {
+    let supplied_until = workforce.supplied_until.iter();
+    WorkforceSaveData {
+        happiness: workforce.happiness,
+        supplied_until: supplied_until.map(|(item, x)| (*item, *x)).collect(),
+        declined_supplies: workforce.declined_supplies.iter().copied().collect(),
     }
 }
 

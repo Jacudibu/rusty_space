@@ -366,6 +366,13 @@ pub struct ShipyardSaveData {
     pub modules: Vec<ShipyardModuleSaveData>,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct WorkforceSaveData {
+    pub happiness: u32,
+    pub supplied_until: Vec<(ItemId, SimulationTimestamp)>,
+    pub declined_supplies: Vec<ItemId>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ConstructionSiteSaveData {
     pub id: PersistentConstructionSiteId,
@@ -390,6 +397,7 @@ pub struct StationSaveData {
     pub docking_bay: DockingBaySaveData,
     pub production_modules: Option<ProductionSaveData>,
     pub shipyard_modules: Option<ShipyardSaveData>,
+    pub workforce: WorkforceSaveData,
     /// The amount of modules for each kind.
     pub storage_modules: Vec<(StorageModuleId, u32)>,
     /// The amount of modules for each kind.

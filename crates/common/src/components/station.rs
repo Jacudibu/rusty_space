@@ -1,3 +1,4 @@
+use crate::components::Workforce;
 use crate::types::entity_wrappers::ConstructionSiteEntity;
 use crate::types::persistent_entity_id::{
     ComponentWithPersistentId, PersistentStationId, TypedPersistentEntityId,
@@ -7,6 +8,7 @@ use bevy::prelude::Component;
 /// Marker Component for immovable, player-constructed objects in space.
 /// Depending on the modules built inside them, they are usually used for ship construction or resource processing.
 #[derive(Component)]
+#[require(Workforce)]
 pub struct Station {
     /// The PersistentEntityId assigned to this Station.
     pub id: PersistentStationId,

@@ -11,7 +11,7 @@ use common::components::production_facility::{
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard, ShipyardModule};
 use common::components::{
-    Sector, SectorWithCelestials, SimulationScale, StationExtensions, UnexploredGate,
+    Sector, SectorWithCelestials, SimulationScale, StationExtensions, UnexploredGate, Workforce,
 };
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::SimulationTime;
@@ -314,6 +314,11 @@ pub(crate) fn spawn_station_from_save_data(
         inventory: next.inventory.map(|x| x.items),
         shipyard,
         production,
+        workforce: Workforce {
+            happiness: next.workforce.happiness.min(Workforce::MAX_HAPPINESS),
+            supplied_until: next.workforce.supplied_until.into_iter().collect(),
+            declined_supplies: next.workforce.declined_supplies.into_iter().collect(),
+        },
         manual_trades,
         construction_site: next.construction_site.map(|x| {
             let modules = &args.constructable_modules;

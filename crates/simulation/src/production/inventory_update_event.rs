@@ -5,6 +5,7 @@ use bevy::ecs::entity::EntityHashSet;
 use bevy::log::error;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{Added, Entity, MessageReader, MessageWriter, Or, Query, Res, With};
+use common::components::Workforce;
 use common::components::production_facility::{ProductionFacility, RunningProductionQueueElement};
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard};
 use common::events::InventoryForProductionChangedEvent;
@@ -44,6 +45,7 @@ pub fn handle_inventory_updates(
             &mut Inventory,
             Option<&mut BuyOrders>,
             Option<&mut SellOrders>,
+            &Workforce,
         ),
         Or<(With<ProductionFacility>, With<Shipyard>)>,
     >,
@@ -61,7 +63,7 @@ pub fn handle_inventory_updates(
         }
 
         let has_power = ownership.has_power(event.entity.into());
-        let Ok((production, shipyard, mut inventory, buy_orders, sell_orders)) =
+        let Ok((production, shipyard, mut inventory, buy_orders, sell_orders, workforce)) =
             query.get_mut(event.entity)
         else {
             continue;
@@ -85,6 +87,7 @@ pub fn handle_inventory_updates(
                         &recipes,
                         &item_manifest,
                         &production_modules,
+                        workforce,
                         now,
                         &mut production_start_event_writer,
                     );
@@ -103,6 +106,7 @@ pub fn handle_inventory_updates(
                 &ship_configs,
                 &item_manifest,
                 &shipyard_modules,
+                workforce,
                 now,
                 &mut production_start_event_writer,
             );
@@ -145,6 +149,8 @@ fn store_finished_yields(
 /// Starts as many production runs as there are idle modules and materials. If there isn't enough for everyone, the most
 /// advanced modules go first, since they get more out of it.
 ///
+/// How happy the workers are only makes a difference at the start, nobody gets faster or slower later on.
+///
 /// # Returns
 /// Whether anything has been started.
 #[allow(clippy::too_many_arguments)]
@@ -155,6 +161,7 @@ fn start_item_production(
     recipes: &RecipeManifest,
     item_manifest: &ItemManifest,
     definitions: &ProductionModuleManifest,
+    workforce: &Workforce,
     now: CurrentSimulationTimestamp,
     production_start_event_writer: &mut MessageWriter<ProductionStartedEvent>,
 ) -> bool {
@@ -179,7 +186,7 @@ fn start_item_production(
 
             remove_materials(inventory, &recipe.input, item_manifest);
 
-            let finished_at = now.add_milliseconds(recipe.duration);
+            let finished_at = now.add_milliseconds(workforce.speed_up(recipe.duration));
             module.running_recipes.push(RunningProductionQueueElement {
                 recipe: next_queue_element.recipe,
                 finished_at,
@@ -213,6 +220,7 @@ fn start_ship_production(
     ship_configs: &ShipConfigurationManifest,
     item_manifest: &ItemManifest,
     definitions: &ShipyardModuleManifest,
+    workforce: &Workforce,
     now: CurrentSimulationTimestamp,
     production_start_event_writer: &mut MessageWriter<ProductionStartedEvent>,
 ) {
@@ -252,7 +260,7 @@ fn start_ship_production(
 
         let build_time = configuration.computed_stats.build_time * 100;
         let build_time = build_time / Milliseconds::from(build_speed(module_id));
-        let finished_at = now.add_milliseconds(build_time);
+        let finished_at = now.add_milliseconds(workforce.speed_up(build_time));
         module.active.push(OngoingShipConstructionOrder {
             ship_config: configuration.id,
             finished_at,

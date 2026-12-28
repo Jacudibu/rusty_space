@@ -1,6 +1,7 @@
 (
     name: "Solar Panels",
     tier: T0,
+    utilities: "lab_supplies_item",
     available_recipes: ["solar_energy_recipe_t0"],
     requires_star: true,
     construction: (

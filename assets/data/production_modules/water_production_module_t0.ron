@@ -1,6 +1,7 @@
 (
     name: "Water Production",
     tier: T0,
+    utilities: "tool_item",
     available_recipes: ["water_recipe_t0"],
     construction: (
         required_build_power: 1000,

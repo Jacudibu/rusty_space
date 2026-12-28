@@ -11,7 +11,7 @@ use common::types::persistent_entity_id::{
 };
 use common::types::ship_role::ShipRole;
 use common::types::task_id::TaskId;
-use game_data::ConstructableModuleId;
+use game_data::{ConstructableModuleId, ItemId};
 use hexx::Hex;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -65,6 +65,13 @@ pub enum PlayerCommand {
     },
     /// Decides what our ships look like. New ones can be ordered right away.
     ChangeShipTemplate(ShipTemplateChange),
+    /// Whether the workers of a station get something they want: food, utilities, or entertainment.
+    /// If not, the station doesn't buy it for them, and they don't use up what's already there.
+    SupplyWorkforce {
+        station: PersistentStationId,
+        item: ItemId,
+        is_enabled: bool,
+    },
     /// Whether our traders deliver energy cells to the generator of this sector on their own.
     /// If it's dormant, they claim the sector that way.
     SupplyGenerator {

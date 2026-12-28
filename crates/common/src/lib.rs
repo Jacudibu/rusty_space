@@ -20,6 +20,7 @@ pub mod states;
 pub mod stock_planner;
 pub mod system_sets;
 pub mod types;
+pub mod workforce_demand;
 
 /// Registers all the things inside the common crate.
 pub struct CommonPlugin;

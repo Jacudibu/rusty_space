@@ -1,6 +1,7 @@
 (
     name: "Metal Refinery",
     tier: T1,
+    utilities: "tool_item",
     available_recipes: ["refined_metals_recipe_t1"],
     construction: (
         required_build_power: 1000,

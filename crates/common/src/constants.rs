@@ -54,6 +54,14 @@ pub const GENERATOR_STORAGE_IN_MINUTES: u32 = 10;
 /// How much more an empty generator pays for energy cells, compared to a full one.
 pub const EMPTY_GENERATOR_PRICE_FACTOR: u32 = 10;
 
+/// How much of each supply the workers of a single module use up, even if there's nothing to do.
+pub const SUPPLIES_PER_MODULE_AND_MINUTE: u32 = 1;
+/// Stations order new supplies for their workers until there's enough for this long.
+pub const SUPPLY_STORAGE_IN_MINUTES: u32 = 60;
+/// How fast the workers of a station get used to having more or less than before, in tenths of a percent.
+/// It takes a bit more than 8 minutes until unhappy workers are completely happy.
+pub const HAPPINESS_CHANGE_PER_SECOND: u32 = 2;
+
 /// How many ships may dock at a closed gate at once.
 pub const CLOSED_GATE_SHIP_CAPACITY: u32 = 20;
 pub const SIMULTANEOUS_CLOSED_GATE_INTERACTIONS: u32 = 4;

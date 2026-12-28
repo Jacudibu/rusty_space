@@ -1,6 +1,7 @@
 (
     name: "Silica Production",
     tier: T2,
+    utilities: "tool_item",
     available_recipes: ["silica_recipe_t2"],
     construction: (
         required_build_power: 1000,

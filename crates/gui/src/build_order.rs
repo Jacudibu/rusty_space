@@ -1,12 +1,9 @@
 use bevy_egui::egui::{self, CollapsingHeader, Color32, Ui};
 use common::commands::BuildOrderChange;
 use common::components::StationExtensions;
-use common::components::production_facility::ProductionFacility;
-use common::components::shipyard::Shipyard;
-use common::stock_planner::StockPlanner;
 use common::types::queued_module::QueuedModule;
-use economy::StockUsage;
-use game_data::{ConstructableModuleId, ConstructableModules, Tier};
+use economy::{StockPlan, StockUsage};
+use game_data::{ConstructableModuleId, ConstructableModules, ItemId, ItemManifest, Tier};
 use std::ops::Not;
 
 pub const WARNING_COLOR: Color32 = Color32::ORANGE;
@@ -72,19 +69,19 @@ pub fn draw_build_order_editor(
 }
 
 /// Describes what the station is going to be capable of once all planned modules have been built.
+/// The plan should already contain them as well.
 pub fn draw_expected_result(
     ui: &mut Ui,
-    stock_planner: &StockPlanner,
+    items: &ItemManifest,
     modules: &ConstructableModules,
-    production: Option<&ProductionFacility>,
-    shipyard: Option<&Shipyard>,
+    plan: &StockPlan,
     extensions: &StationExtensions,
     build_order: &[QueuedModule],
 ) {
     ui.strong("Once everything is built");
 
     let planned_modules = build_order.iter().map(|x| x.module);
-    let extensions = extensions.clone().with_modules(planned_modules.clone());
+    let extensions = extensions.clone().with_modules(planned_modules);
     match extensions.storage_capacity(modules) {
         0 => ui.colored_label(
             WARNING_COLOR,
@@ -100,8 +97,9 @@ pub fn draw_expected_result(
         )),
     };
 
-    let plan = stock_planner.create_plan(production, shipyard, planned_modules);
-    for (item, usage) in plan.items() {
+    let name = |item: ItemId| items[item].name.as_str();
+    let traded = plan.items().filter(|(item, _)| !plan.is_supply(item));
+    for (item, usage) in traded {
         let description = match usage {
             StockUsage::Buy => "Buys",
             StockUsage::BuyMissing => "Buys additional",
@@ -109,6 +107,13 @@ pub fn draw_expected_result(
             StockUsage::SellSurplus => "Sells surplus",
             StockUsage::Internal => "Produces its own",
         };
-        ui.label(format!("{description} {}", stock_planner.items[item].name));
+        ui.label(format!("{description} {}", name(item)));
+    }
+
+    // Almost every station needs these, they shouldn't distract from what's special about this one
+    let supplies = plan.items().filter(|(item, _)| plan.is_supply(item));
+    let supplies: Vec<_> = supplies.map(|(item, _)| name(item)).collect();
+    if !supplies.is_empty() {
+        ui.label(format!("Buys for its workers: {}", supplies.join(", ")));
     }
 }

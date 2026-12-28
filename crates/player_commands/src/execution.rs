@@ -12,7 +12,7 @@ use bevy::prelude::{
 use common::commands::{
     BuildOrderChange, ChangeBuildOrderCommand, ChangeShipOrdersCommand, DestroyShipCommand,
     InsertTaskIntoQueueCommand, OpenGateCommand, ShipOrderChange, SupplyGateCommand,
-    SupplyGeneratorCommand, TearDownModuleCommand,
+    SupplyGeneratorCommand, SupplyWorkforceCommand, TearDownModuleCommand,
 };
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
@@ -42,6 +42,7 @@ use common::types::persistent_entity_id::{
     PersistentStationId,
 };
 use common::types::ship_role::DefaultShipRole;
+use common::workforce_demand::WorkforceDemand;
 use economy::{Inventory, TradeIntent};
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
 use game_data::{
@@ -68,6 +69,7 @@ pub(crate) enum PlayerCommandError {
     UnknownShip(ShipTemplateId),
     InvalidShipTemplate(ShipTemplateError),
     NotEquippedFor(DefaultShipRole),
+    NobodyWants(ItemId),
     NothingToBuild,
     InvalidPosition(ConstructionSitePositionError),
     NoStar,
@@ -92,6 +94,7 @@ impl Display for PlayerCommandError {
             Self::UnknownShip(id) => write!(f, "There's no ship like {id:?}"),
             Self::InvalidShipTemplate(error) => write!(f, "{error}"),
             Self::NotEquippedFor(role) => write!(f, "The ship isn't equipped for {role:?}"),
+            Self::NobodyWants(id) => write!(f, "No worker would ever want {id:?}"),
             Self::NothingToBuild => write!(f, "The build order is empty"),
             Self::InvalidPosition(error) => write!(f, "{error}"),
             Self::NoStar => write!(f, "The module only works in sectors with a star"),
@@ -362,6 +365,7 @@ pub(crate) struct InternalMessageWriters<'w> {
     tear_down_module: MessageWriter<'w, TearDownModuleCommand>,
     change_ship_orders: MessageWriter<'w, ChangeShipOrdersCommand>,
     destroy_ship: MessageWriter<'w, DestroyShipCommand>,
+    supply_workforce: MessageWriter<'w, SupplyWorkforceCommand>,
     supply_generator: MessageWriter<'w, SupplyGeneratorCommand>,
     supply_gate: MessageWriter<'w, SupplyGateCommand>,
     open_gate: MessageWriter<'w, OpenGateCommand>,
@@ -373,6 +377,7 @@ pub(crate) fn execute_commands(
     permissions: Permissions,
     task_resolver: TaskResolver,
     modules: ConstructableModules,
+    workforce_demand: WorkforceDemand,
     mut ship_templates: ShipTemplates,
     mut writers: InternalMessageWriters,
 ) {
@@ -467,6 +472,21 @@ pub(crate) fn execute_commands(
                 })
             }
             PlayerCommand::ChangeShipTemplate(change) => ship_templates.change(faction, change),
+            PlayerCommand::SupplyWorkforce {
+                station,
+                item,
+                is_enabled,
+            } => permissions.station(faction, *station).and_then(|station| {
+                if !workforce_demand.is_supply(item) {
+                    return Err(PlayerCommandError::NobodyWants(*item));
+                }
+                writers.supply_workforce.write(SupplyWorkforceCommand {
+                    station,
+                    item: *item,
+                    is_enabled: *is_enabled,
+                });
+                Ok(())
+            }),
             PlayerCommand::SupplyGenerator { sector, is_enabled } => {
                 permissions.generator(faction, *sector).map(|generator| {
                     writers.supply_generator.write(SupplyGeneratorCommand {
@@ -657,7 +677,7 @@ mod test {
     use common::commands::TaskInsertionMode;
     use common::components::task_kind::TaskKind;
     use common::components::task_queue::TaskQueue;
-    use common::components::{ConstructionSite, Generator, Ship, Station};
+    use common::components::{ConstructionSite, Generator, Ship, Station, Workforce};
     use common::constants;
     use common::session_data::ship_configs::{
         MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipDesign,
@@ -669,15 +689,17 @@ mod test {
     use common::types::sector_size::SectorSize;
     use common::types::ship_role::ShipRole;
     use game_data::{
-        DOCKING_MODULE_T0_ID, IRON_ORE_ITEM_ID, ORE_MINING_LASER_ID, ProductionModuleId,
-        SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_PRODUCTION_MODULE_T0_ID,
-        SOLAR_PANELS_MODULE_T0_ID, STORAGE_MODULE_T0_ID, ShipHullId,
+        DOCKING_MODULE_T0_ID, IRON_ORE_ITEM_ID, MEAL_ITEM_ID, ORE_MINING_LASER_ID,
+        ProductionModuleId, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID,
+        SILICA_PRODUCTION_MODULE_T0_ID, SOLAR_PANELS_MODULE_T0_ID, STORAGE_MODULE_T0_ID,
+        ShipHullId, TOOL_ITEM_ID,
     };
     use hexx::Hex;
     use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
     use rstest::rstest;
     use ship_ai::ShipAiPlugin;
     use simulation::plugin::SimulationPlugin;
+    use std::collections::BTreeSet;
     use std::num::NonZeroU32;
     use test_utils::helpers::*;
     use test_utils::test_app::{TestApp, use_mock_ship_templates};
@@ -834,6 +856,22 @@ mod test {
         fn planned_tasks(&self) -> Option<Vec<&'static str>> {
             let queue = self.app.world().get::<TaskQueue>(self.ship_entity()?)?;
             Some(queue.kinds().map(|x| x.name()).collect())
+        }
+
+        fn supply_workforce(&self, item: ItemId, is_enabled: bool) -> PlayerCommand {
+            PlayerCommand::SupplyWorkforce {
+                station: self.station,
+                item,
+                is_enabled,
+            }
+        }
+
+        fn declined_supplies(&self) -> BTreeSet<ItemId> {
+            let stations = self.app.world().resource::<StationIdMap>();
+            let station = (*stations.get_entity(&self.station).unwrap()).into();
+            get::<Workforce>(&self.app, station)
+                .declined_supplies
+                .clone()
         }
 
         fn suppliers(&self, sector: Hex) -> Vec<PersistentFactionId> {
@@ -995,6 +1033,7 @@ mod test {
     })]
     #[case::tear_down_module(|x: &TestUniverse| x.tear_down(SHIPYARD))]
     #[case::order_ships(|x: &TestUniverse| x.order_ships(MINER))]
+    #[case::supply_workforce(|x: &TestUniverse| x.supply_workforce(MEAL_ITEM_ID, false))]
     #[case::update_ship_template(|_: &TestUniverse| update_template(MINER, digger(ShipRole::Trade)))]
     #[case::delete_ship_template(|_: &TestUniverse| delete_template(MINER))]
     #[case::destroy_ship(|x: &TestUniverse| PlayerCommand::DestroyShip { ship: x.ship })]
@@ -1012,6 +1051,7 @@ mod test {
                 universe.stations_and_modules(),
                 universe.modules(),
                 universe.queued_ships(),
+                universe.declined_supplies(),
                 universe.templates_of(universe.owner),
             )
         };
@@ -1115,6 +1155,31 @@ mod test {
         let owner = get::<Owner>(&universe.app, station);
         assert_eq!(universe.owner, owner.faction_id);
         assert_eq!((2, 1), universe.stations_and_modules());
+    }
+
+    #[test]
+    fn owners_decide_what_their_workers_get() {
+        let mut universe = TestUniverse::new();
+        let owner = universe.owner;
+        assert!(universe.declined_supplies().is_empty());
+
+        universe.execute(owner, universe.supply_workforce(MEAL_ITEM_ID, false));
+        universe.execute(owner, universe.supply_workforce(TOOL_ITEM_ID, false));
+        assert_eq!(
+            BTreeSet::from([MEAL_ITEM_ID, TOOL_ITEM_ID]),
+            universe.declined_supplies()
+        );
+        universe.execute(owner, universe.supply_workforce(TOOL_ITEM_ID, true));
+        assert_eq!(BTreeSet::from([MEAL_ITEM_ID]), universe.declined_supplies());
+    }
+
+    #[rstest]
+    #[case::ore(IRON_ORE_ITEM_ID)]
+    #[case::missing(ItemId::from_name("missing"))]
+    fn workers_do_not_want_everything(#[case] item: ItemId) {
+        let mut universe = TestUniverse::new();
+        universe.execute(universe.owner, universe.supply_workforce(item, false));
+        assert!(universe.declined_supplies().is_empty());
     }
 
     /// Everyone may decide on their own whether they want to claim a neutral sector.

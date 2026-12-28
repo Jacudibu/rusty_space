@@ -33,6 +33,14 @@ Every sector has exactly one `Generator`, which is identified by the coordinate 
 - `EnergyDemand` knows how many energy cells a generator needs and stores, which depends on all the modules in its sector.
 - The rules are described in the [docs](../../docs/design/sector_claiming.md#generators), and the numbers are part of the `constants`.
 
+## Who works on a station
+Every station has a `Workforce`, which knows how happy they are, what they have right now, and what their owner doesn't want to give them. If there aren't any production or shipyard modules, nobody works there, and it's empty.
+
+- `WorkforceDemand` knows how many modules have workers, what these want, and how happy they are going to be with it.
+- `Workforce::speed_up` turns the usual duration of something into how long it takes right now.
+- `StockPlanner` takes care of buying supplies, together with everything else a station needs.
+- The rules are described in the [docs](../../docs/design/workforce_and_crew/overview.md), and the numbers are part of the `constants`.
+
 ## Which gates are closed
 Two gates always belong together, and `GateExit` leads from one to the other. If the sector on the other side doesn't exist yet, there's only one of them, with an `UnexploredGate` instead of a `GateExit`.
 

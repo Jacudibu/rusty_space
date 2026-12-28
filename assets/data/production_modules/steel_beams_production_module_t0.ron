@@ -1,6 +1,7 @@
 (
     name: "Steel Beam Production",
     tier: T0,
+    utilities: "tool_item",
     available_recipes: ["steel_beams_recipe_t0"],
     construction: (
         required_build_power: 1000,

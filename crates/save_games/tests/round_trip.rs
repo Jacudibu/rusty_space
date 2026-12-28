@@ -36,10 +36,11 @@ use common::types::ship_role::{DefaultShipRole, ShipRole};
 use common::types::ship_tasks::{DockAtEntity, ExchangeWares, Follow, MoveToEntity, MoveToSector};
 use economy::{ExchangeWareData, Inventory, PriceSetting};
 use game_data::{
-    ConstructableModuleId, DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID, GAS_COLLECTOR_ID,
-    HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ORE_MINING_LASER_ID,
-    REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID,
-    SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, WAFER_ITEM_ID,
+    ConstructableModuleId, DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID, GADGET_ITEM_ID,
+    GAS_COLLECTOR_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, MEAL_ITEM_ID,
+    ORE_MINING_LASER_ID, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+    REFINED_METALS_RECIPE_T0_ID, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID,
+    STORAGE_MODULE_T0_ID, TOOL_ITEM_ID, WAFER_ITEM_ID,
 };
 use hexx::Hex;
 use persistence::data::*;
@@ -238,7 +239,12 @@ fn create_busy_universe() -> App {
                 ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
             ],
             0.0,
-        );
+        )
+        .workforce = WorkforceSaveData {
+        happiness: 123,
+        declined_supplies: vec![GADGET_ITEM_ID, TOOL_ITEM_ID],
+        ..Default::default()
+    };
     universe
         .stations
         .add(right(0.0, 180.0), "Trader", faction)
@@ -342,6 +348,8 @@ fn create_busy_universe() -> App {
     app.insert_resource(LocalPlayerFaction {
         faction_id: faction,
     });
+    let forge = find_by_name(&mut app, "Forge");
+    give(&mut app, forge, MEAL_ITEM_ID, 50);
     follow(&mut app, "Escort", "Trader 0");
     deliver_to_closed_gate(&mut app);
     app
@@ -422,6 +430,10 @@ fn collect_encountered_cases(data: &UniverseSaveData, cases: &mut HashSet<String
             add(site.current_progress > 0.0, "construction progress");
             add(!site.inventory.items.is_empty(), "construction materials");
         }
+        let workforce = &station.workforce;
+        add(workforce.happiness > 200, "happy workers");
+        add(!workforce.supplied_until.is_empty(), "supplied workers");
+        add(!workforce.declined_supplies.is_empty(), "declined supplies");
         for module in station.production_modules.iter().flat_map(|x| &x.modules) {
             add(!module.running_recipes.is_empty(), "running recipe");
         }
@@ -522,10 +534,12 @@ fn nothing_changes_by_saving_and_loading() {
         "cargo",
         "construction materials",
         "construction progress",
+        "declined supplies",
         "dock queue",
         "dock queue at a gate",
         "docked ship",
         "goods for a gate",
+        "happy workers",
         "harvested gas giant",
         "inbound ship",
         "mined asteroid",
@@ -538,6 +552,7 @@ fn nothing_changes_by_saving_and_loading() {
         "ship leaving a gate",
         "ship under construction",
         "supplied gate",
+        "supplied workers",
     ];
     let missing: Vec<_> = expected_cases
         .iter()

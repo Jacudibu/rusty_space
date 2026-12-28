@@ -7,7 +7,7 @@ use common::components::shipyard::Shipyard;
 use common::components::{
     AutomaticTradeOrders, ConstantOrbit, ConstructionSite, ConstructionSiteStatus, DockingBay,
     InSector, Owner, SectorWithCelestials, SelectableEntity, SimulationScale, Station,
-    StationExtensions,
+    StationExtensions, Workforce,
 };
 use common::constants;
 use common::simulation_time::SimulationTime;
@@ -47,6 +47,8 @@ pub struct StationSpawnData {
     pub production: Option<ProductionFacility>,
     /// The shipyard component for this station.
     pub shipyard: Option<Shipyard>,
+    /// Everyone who works on this station.
+    pub workforce: Workforce,
     /// The owner of the entity.
     pub owner: PersistentFactionId,
 }
@@ -72,6 +74,7 @@ impl StationSpawnData {
             manual_trades: Default::default(),
             production: Default::default(),
             shipyard: Default::default(),
+            workforce: Default::default(),
         }
     }
 }
@@ -234,7 +237,12 @@ pub fn spawn_station(
 
     let has_manual_trades = data.manual_trades.is_some();
     let stock_plan = data.manual_trades.unwrap_or_else(|| {
-        stock_planner.create_plan(data.production.as_ref(), data.shipyard.as_ref(), [])
+        stock_planner.create_plan(
+            data.production.as_ref(),
+            data.shipyard.as_ref(),
+            Some(&data.workforce),
+            [],
+        )
     });
 
     let entity = commands
@@ -300,7 +308,7 @@ pub fn spawn_station(
         entity_commands.insert(orbit);
     }
 
-    entity_commands.insert((inventory, data.extensions));
+    entity_commands.insert((inventory, data.extensions, data.workforce));
     station_id_map.insert(data.id, entity.into());
     entity.into()
 }
