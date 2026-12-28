@@ -1,0 +1,7 @@
+(
+    name: "Lithium",
+    icon: "sprites/items/lithium.svg",
+    color: "#a0d72d",
+    price: (min: 5, max: 1000),
+    size: 20,
+)

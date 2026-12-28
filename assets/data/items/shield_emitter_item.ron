@@ -1,0 +1,6 @@
+(
+    name: "Shield Emitters",
+    icon: "sprites/items/shield_emitter.svg",
+    price: (min: 5, max: 1000),
+    size: 10,
+)

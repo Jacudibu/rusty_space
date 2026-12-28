@@ -1,0 +1,6 @@
+(
+    name: "Engine Parts",
+    icon: "sprites/items/engine_part.svg",
+    price: (min: 5, max: 1000),
+    size: 10,
+)

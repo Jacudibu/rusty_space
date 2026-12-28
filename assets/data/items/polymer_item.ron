@@ -1,0 +1,6 @@
+(
+    name: "Polymers",
+    icon: "sprites/items/polymer.svg",
+    price: (min: 5, max: 1000),
+    size: 5,
+)

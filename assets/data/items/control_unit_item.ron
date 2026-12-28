@@ -1,0 +1,6 @@
+(
+    name: "Control Units",
+    icon: "sprites/items/control_unit.svg",
+    price: (min: 5, max: 1000),
+    size: 5,
+)

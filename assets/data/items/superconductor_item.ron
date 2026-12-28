@@ -1,0 +1,6 @@
+(
+    name: "Superconductors",
+    icon: "sprites/items/superconductor.svg",
+    price: (min: 5, max: 1000),
+    size: 5,
+)

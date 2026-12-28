@@ -1,0 +1,8 @@
+(
+    name: "Helium",
+    icon: "sprites/items/helium.svg",
+    color: "#ff78b4",
+    price: (min: 5, max: 1000),
+    size: 20,
+    // Nothing needs it yet. Adding `is_gas: true` is all it takes to find it in gas giants.
+)

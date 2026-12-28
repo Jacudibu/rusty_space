@@ -1,0 +1,6 @@
+(
+    name: "Water",
+    icon: "sprites/items/water.svg",
+    price: (min: 5, max: 1000),
+    size: 10,
+)

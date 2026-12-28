@@ -1,0 +1,6 @@
+(
+    name: "Smart Plating",
+    icon: "sprites/items/smart_plating.svg",
+    price: (min: 5, max: 1000),
+    size: 10,
+)

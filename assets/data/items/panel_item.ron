@@ -1,0 +1,6 @@
+(
+    name: "Panels",
+    icon: "sprites/items/panel.svg",
+    price: (min: 5, max: 1000),
+    size: 10,
+)

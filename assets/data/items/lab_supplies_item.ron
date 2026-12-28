@@ -1,0 +1,6 @@
+(
+    name: "Lab Supplies",
+    icon: "sprites/items/lab_supplies.svg",
+    price: (min: 5, max: 1000),
+    size: 5,
+)

@@ -1,0 +1,6 @@
+(
+    name: "Superalloys",
+    icon: "sprites/items/superalloy.svg",
+    price: (min: 5, max: 1000),
+    size: 10,
+)

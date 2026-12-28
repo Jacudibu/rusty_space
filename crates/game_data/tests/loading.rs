@@ -71,15 +71,33 @@ fn game_data_is_valid() {
 fn every_ore_has_its_own_color() {
     let world = load(Path::new(DATA_DIRECTORY)).unwrap();
     let items = world.resource::<ItemManifest>();
-    let asteroids = world.resource::<AsteroidManifest>();
-    let ores: HashSet<_> = asteroids.iter().map(|(_, x)| x.material).collect();
-    let colors = ores.iter().map(|x| items[x].color.to_srgba().to_hex());
-    let mut colors: HashSet<_> = colors.collect();
-    assert_eq!(ores.len(), colors.len());
-    assert!(colors.insert(Color::WHITE.to_srgba().to_hex()));
+    let mut colors = HashSet::new();
+    for (_, item) in items.iter().filter(|(_, x)| x.color != Color::WHITE) {
+        assert!(
+            colors.insert(item.color.to_srgba().to_hex()),
+            "{}",
+            item.name
+        );
+    }
+    for (_, asteroid) in world.resource::<AsteroidManifest>().iter() {
+        let ore = &items[asteroid.material];
+        assert_ne!(Color::WHITE, ore.color, "{}", ore.name);
+    }
 
     let iron = items[IRON_ORE_ITEM_ID].color;
     assert_eq!(Color::srgb_u8(230, 140, 90), iron);
+}
+
+/// Otherwise nobody would be able to tell them apart.
+#[test]
+fn every_item_has_its_own_name_and_icon() {
+    let world = load(Path::new(DATA_DIRECTORY)).unwrap();
+    let mut names = HashSet::new();
+    let mut icons = HashSet::new();
+    for (_, item) in world.resource::<ItemManifest>().iter() {
+        assert!(names.insert(&item.name), "{}", item.name);
+        assert!(icons.insert(&item.icon), "{}", item.name);
+    }
 }
 
 #[test]

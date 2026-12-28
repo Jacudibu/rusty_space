@@ -1,0 +1,6 @@
+(
+    name: "Composites",
+    icon: "sprites/items/composite.svg",
+    price: (min: 5, max: 1000),
+    size: 10,
+)

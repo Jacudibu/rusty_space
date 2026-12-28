@@ -1,0 +1,6 @@
+(
+    name: "Fusion Cores",
+    icon: "sprites/items/fusion_core.svg",
+    price: (min: 5, max: 1000),
+    size: 10,
+)

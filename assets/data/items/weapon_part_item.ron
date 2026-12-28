@@ -1,0 +1,6 @@
+(
+    name: "Weapon Parts",
+    icon: "sprites/items/weapon_part.svg",
+    price: (min: 5, max: 1000),
+    size: 10,
+)

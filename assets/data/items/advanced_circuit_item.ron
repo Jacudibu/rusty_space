@@ -1,0 +1,6 @@
+(
+    name: "Advanced Circuits",
+    icon: "sprites/items/advanced_circuit.svg",
+    price: (min: 5, max: 1000),
+    size: 2,
+)

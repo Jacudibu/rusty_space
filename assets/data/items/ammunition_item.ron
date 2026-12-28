@@ -1,0 +1,6 @@
+(
+    name: "Ammunition",
+    icon: "sprites/items/ammunition.svg",
+    price: (min: 5, max: 1000),
+    size: 5,
+)
