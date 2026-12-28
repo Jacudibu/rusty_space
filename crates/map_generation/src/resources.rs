@@ -1,6 +1,7 @@
 use game_data::{Id, Manifest};
 use rand::RngExt;
 use rand::rngs::ChaCha8Rng;
+use std::ops::RangeInclusive;
 
 /// The chance to find a second resource next to the first one.
 const SECOND_RESOURCE_CHANCE: f64 = 0.25;
@@ -30,6 +31,16 @@ pub(crate) fn choose_index(rng: &mut ChaCha8Rng, weights: &[u32]) -> Option<usiz
         number = number.saturating_sub(weight);
         is_chosen
     })
+}
+
+/// Chooses one of these ranges by its [weight](choose_index), and then a number inside of it.
+pub(crate) fn choose_from_ranges<const N: usize>(
+    rng: &mut ChaCha8Rng,
+    ranges: &[(u32, RangeInclusive<u32>); N],
+) -> u32 {
+    let weights = ranges.each_ref().map(|(weight, _)| *weight);
+    let index = choose_index(rng, &weights).expect("There should be something to choose from");
+    rng.random_range(ranges[index].1.clone())
 }
 
 /// Most places only have a single resource, so there's always a reason to look for other ones.

@@ -21,6 +21,7 @@ use common::states::{ApplicationState, MouseCursorOverUiState};
 use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
 use common::types::persistent_entity_id::PersistentCelestialId;
 use common::types::sector_position::SectorPosition;
+use common::types::sector_size::SectorSize;
 use common::types::spectral_class::SpectralClass;
 use graphics::CelestialPlugin;
 use hexx::Hex;
@@ -214,6 +215,7 @@ fn spawn_sector(commands: &mut Commands, world_pos: Vec2) -> Entity {
             Sector {
                 coordinate,
                 world_pos,
+                size: SectorSize::NORMAL,
             },
         ))
         .id()

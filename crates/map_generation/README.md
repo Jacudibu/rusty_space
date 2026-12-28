@@ -3,7 +3,7 @@ Decides what every sector contains, and where its gates lead to. The rules are d
 
 The entire map already depends on the `UniverseSeed` and on what players have chosen for this universe (`MapSettings`), so nothing in here needs to know which sectors exist by now. That's why it doesn't matter in which order gates are opened, and why the UI is able to give a hint about what's behind them, or a preview of the entire map before the game even starts.
 
-- `clusters`: Where there are sectors at all, and which of them are connected. Clusters have a grid of their own, and every one of them only depends on its neighbors. That's why nobody has to know the entire map.
+- `clusters`: Where there are sectors at all, how large they are, and which of them are connected. Clusters have a grid of their own, and every one of them only depends on its neighbors. That's why nobody has to know the entire map.
 - `gates`: Where the gates inside of a sector are.
 - `sectors`: What kind of sector it is, and everything inside except for gates.
 - `star_systems`: Stars, planets, and the orbits all of them share.

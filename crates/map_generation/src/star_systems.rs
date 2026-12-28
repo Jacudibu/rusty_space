@@ -1,10 +1,11 @@
 use crate::gates::{MIN_ANGLE_BETWEEN_GATES, PlannedGate};
-use crate::resources::choose_resources;
+use crate::resources::{choose_from_ranges, choose_resources};
 use bevy::prelude::Vec2;
 use common::components::SelectableEntity;
 use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::polar_coordinates::PolarCoordinates;
+use common::types::sector_size::SectorSize;
 use game_data::ItemId;
 use persistence::data::CelestialKindSaveData;
 use rand::RngExt;
@@ -14,10 +15,17 @@ use std::ops::RangeInclusive;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::sector_builder::IndividualSectorBuilder;
 
-/// Everything in a star system is moving along one of these, starting with the one that's closest to the star.
+/// Everything in a star system is moving along one of these, starting with the one that's closest to the star. Only the
+/// first ones [fit into most sectors](orbits_in).
 ///
 /// There's enough space in between for stations on all of them, no matter where everything else is right now.
-pub const ORBITS: [f32; 3] = [130.0, 260.0, 390.0];
+pub const ORBITS: [f32; 7] = [130.0, 260.0, 390.0, 520.0, 650.0, 780.0, 910.0];
+
+/// All [ORBITS] in a sector with this size. There are three of them in a normal one, and at least two in any other one.
+pub fn orbits_in(size: SectorSize) -> &'static [f32] {
+    let amount = ORBITS.partition_point(|x| *x <= size.max_orbit_radius());
+    &ORBITS[..amount]
+}
 
 const GAS_GIANT_CHANCE: f64 = 0.4;
 
@@ -48,14 +56,27 @@ struct Planet {
 }
 
 impl StarSystem {
-    pub fn random(rng: &mut ChaCha8Rng, gases: &[ItemId], gates: &[PlannedGate]) -> Self {
-        let amount = rng.random_range(1..=3);
-        Self::with_planets(rng, gases, gates, amount)
+    /// The more orbits there are, the more planets are on them.
+    pub fn random(
+        rng: &mut ChaCha8Rng,
+        gases: &[ItemId],
+        gates: &[PlannedGate],
+        size: SectorSize,
+    ) -> Self {
+        let max_amount = orbits_in(size).len();
+        let min_amount = max_amount.saturating_sub(2).max(1);
+        let amount = rng.random_range(min_amount as u32..=max_amount as u32);
+        Self::with_planets(rng, gases, gates, size, amount as usize)
     }
 
     /// There's always a gas giant, and another planet.
-    pub fn for_start(rng: &mut ChaCha8Rng, gas: ItemId, gates: &[PlannedGate]) -> Self {
-        let mut result = Self::with_planets(rng, &[gas], gates, 2);
+    pub fn for_start(
+        rng: &mut ChaCha8Rng,
+        gas: ItemId,
+        gates: &[PlannedGate],
+        size: SectorSize,
+    ) -> Self {
+        let mut result = Self::with_planets(rng, &[gas], gates, size, 2);
         if let Some(planet) = result.planets.first_mut() {
             *planet = Planet::random_gas_giant(rng, planet.position, vec![gas]);
         }
@@ -66,12 +87,14 @@ impl StarSystem {
         rng: &mut ChaCha8Rng,
         gases: &[ItemId],
         gates: &[PlannedGate],
+        size: SectorSize,
         amount: usize,
     ) -> Self {
         let mass = random_star_mass(rng);
-        let (free_position, [generator, planets @ ..]) = choose_positions(rng, gates);
-        let planets = planets
-            .into_iter()
+        let (free_position, positions) = choose_positions(rng, gates, orbits_in(size));
+        let mut positions = positions.into_iter();
+        let generator = positions.next().expect("Every star has an orbit");
+        let planets = positions
             .take(amount)
             .map(|position| {
                 let is_gas_giant = rng.random_bool(GAS_GIANT_CHANCE);
@@ -153,34 +176,32 @@ impl Planet {
 }
 
 fn random_star_mass(rng: &mut ChaCha8Rng) -> SolarMass {
-    let mut number = rng.random_range(0..100);
-    let masses = STELLAR_MASSES.iter().find(|(share, _)| {
-        let is_chosen = number < *share;
-        number = number.saturating_sub(*share);
-        is_chosen
-    });
-    let (_, masses) = masses.expect("There should be masses for 100 % of all stars");
-    let mass = rng.random_range(masses.clone());
+    let mass = choose_from_ranges(rng, &STELLAR_MASSES);
     SolarMass::from_solar_mass(mass / 100, (mass % 100) as u8)
 }
 
 /// Returns one that has to stay free, and the ones for everything else in random order.
 ///
 /// All of these either stay as far away from each other as they are now, or they are on different orbits.
-fn choose_positions(rng: &mut ChaCha8Rng, gates: &[PlannedGate]) -> (Vec2, [Vec2; 4]) {
-    let first_angle = rng.random_range(0.0..360.0);
-    let second_angle = rng.random_range(0.0..360.0);
-
-    let mut positions = [
-        PolarCoordinates::new(ORBITS[0], first_angle),
-        PolarCoordinates::new(ORBITS[1], second_angle),
-        PolarCoordinates::new(ORBITS[1], second_angle + 180.0),
-        PolarCoordinates::new(ORBITS[2], choose_angle_between(gates, rng)),
-    ]
-    .map(|x| x.to_cartesian());
+fn choose_positions(
+    rng: &mut ChaCha8Rng,
+    gates: &[PlannedGate],
+    orbits: &'static [f32],
+) -> (Vec2, Vec<Vec2>) {
+    let mut free_position = Vec2::ZERO;
+    let mut positions = Vec::new();
+    for (i, orbit) in orbits.iter().enumerate() {
+        let position_at = |angle| PolarCoordinates::new(*orbit, angle).to_cartesian();
+        if i + 1 == orbits.len() {
+            positions.push(position_at(choose_angle_between(gates, rng)));
+        } else {
+            let angle = rng.random_range(0.0..360.0);
+            positions.extend([angle, angle + 180.0].map(position_at));
+            free_position = position_at(angle + 90.0);
+        }
+    }
     positions.shuffle(rng);
-    let free_position = PolarCoordinates::new(ORBITS[1], second_angle + 90.0);
-    (free_position.to_cartesian(), positions)
+    (free_position, positions)
 }
 
 /// Gates are using the last orbit as well. This is somewhere in between two of them, with enough space on both sides.

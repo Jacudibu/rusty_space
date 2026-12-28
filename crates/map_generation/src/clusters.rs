@@ -1,18 +1,31 @@
 //! Sectors come in small groups, with nothing but empty space in between. That makes it easier to recognize where you are.
 
+use crate::resources::choose_from_ranges;
 use bevy::platform::collections::HashMap;
 use common::types::map_settings::{ClusterSettings, MapSettings};
+use common::types::sector_size::SectorSize;
 use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
 use hexx::Hex;
-use rand::prelude::IndexedRandom;
+use rand::prelude::{IndexedRandom, IteratorRandom};
 use rand::rngs::ChaCha8Rng;
 use rand::{Rng, RngExt};
 use std::cell::RefCell;
+use std::ops::RangeInclusive;
 use std::rc::Rc;
 
 /// Clusters have a hexagonal grid of their own, with cells that are a lot larger than a sector. Two neighbors in there
 /// aren't right next to each other, there's always some space in between.
 type ClusterCoordinate = Hex;
+
+/// How common every range of sizes is, both in percent. That's before the space around a sector is taken into account:
+/// If there isn't enough of it, that's going to be a smaller one.
+const SECTOR_SIZES: [(u32, RangeInclusive<u32>); 5] = [
+    (25, 75..=95),
+    (25, 100..=100),
+    (25, 105..=130),
+    (13, 130..=165),
+    (12, 165..=200),
+];
 
 /// The first sector is somewhere in here.
 const FIRST_CLUSTER: ClusterCoordinate = Hex::ZERO;
@@ -57,9 +70,35 @@ impl<T> Default for Cache<T> {
 /// A couple of sectors that are right next to each other.
 struct Cluster {
     coordinate: ClusterCoordinate,
-    sectors: Vec<Hex>,
+    sectors: Vec<PlacedSector>,
     /// Just enough of them to get from every sector to all the other ones.
     connections: Vec<(Hex, Hex)>,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq)]
+struct PlacedSector {
+    coordinate: Hex,
+    size: SectorSize,
+}
+
+impl PlacedSector {
+    /// How much space there is between their borders. Negative if they overlap, see [distance].
+    fn space_between(&self, other: &Self) -> i32 {
+        distance(self.coordinate, other.coordinate) - radius(self.size) - radius(other.size)
+    }
+
+    /// They don't always touch each other, because different sizes don't fit together that well. But there's never enough
+    /// space for something else in between.
+    fn is_next_to(&self, other: &Self) -> bool {
+        (0..radius(SectorSize::NORMAL)).contains(&self.space_between(other))
+    }
+}
+
+/// A hexagon in which there might be another sector.
+struct FreePosition {
+    coordinate: Hex,
+    /// The largest size that doesn't get too close to anything else, in percent.
+    max_size: i32,
 }
 
 /// Everything about a cluster that doesn't depend on any others.
@@ -78,8 +117,9 @@ impl Clusters {
         let size = size.clamp(*sizes.start(), *sizes.end());
         let distance = distance.clamp(*distances.start(), *distances.end());
 
-        // That's what it would be if all of them were hexagons
-        let average_diameter = ((4 * size - 1) as f32 / 3.0).sqrt().round() as i32;
+        // That's what it would be if all of them were hexagons. Different sizes don't fit together that well, so there has
+        // to be enough space for twice as many sectors
+        let average_diameter = ((8 * size - 1) as f32 / 3.0).sqrt().round() as i32;
         let result = Self {
             seed,
             settings: ClusterSettings { size, distance },
@@ -91,8 +131,11 @@ impl Clusters {
             connections: Default::default(),
         };
 
-        // Any of them could be the first one. The center usually has more neighbors than the others
-        let first_sector = result.cluster(FIRST_CLUSTER).sectors.choose(rng).copied();
+        // Any of them could be the first one, as long as there's enough space in there. The center always has enough, and it
+        // usually has more neighbors than the others
+        let candidates = &result.cluster(FIRST_CLUSTER).sectors;
+        let candidates = candidates.iter().filter(|x| x.size >= SectorSize::NORMAL);
+        let first_sector = candidates.choose(rng).map(|x| x.coordinate);
         // Nothing we know so far is still in the right place after that
         Self {
             offset: -first_sector.unwrap_or_default(),
@@ -103,14 +146,17 @@ impl Clusters {
         }
     }
 
-    /// Returns false if there's only empty space.
-    pub fn has_sector(&self, coordinate: Hex) -> bool {
-        self.cluster_around(coordinate).is_some()
+    /// Returns None if there's only empty space.
+    pub fn size_of(&self, coordinate: Hex) -> Option<SectorSize> {
+        let cluster = self.cluster_around(coordinate)?;
+        let mut sectors = cluster.sectors.iter();
+        let sector = sectors.find(|x| x.coordinate == coordinate)?;
+        Some(sector.size)
     }
 
     /// Everything the gates of this sector lead to, always in the same order. There's always at least one.
     ///
-    /// That's either right next to it, or somewhere in the next cluster.
+    /// These are either right next to it, or somewhere in the next cluster.
     pub fn connected_sectors(&self, sector: Hex) -> Vec<Hex> {
         let Some(cluster) = self.cluster_around(sector) else {
             return Vec::new();
@@ -132,15 +178,14 @@ impl Clusters {
         gates as f32 / sectors as f32
     }
 
-    /// The cluster that has a sector at this position.
+    /// The only cluster that might have a sector at this position.
     fn cluster_around(&self, sector: Hex) -> Option<Rc<Cluster>> {
         let position = sector - self.offset;
         let [x, y] = [position.x, position.y].map(|x| x.div_euclid(self.spacing));
         // The centers aren't exactly in the middle of their cell, so it might also be somewhere around it
         let candidates = ClusterCoordinate::new(x, y).range(2);
-        let closest = candidates.min_by_key(|x| self.origin(*x).center.distance_to(sector))?;
-        let cluster = self.cluster(closest);
-        cluster.sectors.contains(&sector).then_some(cluster)
+        let closest = candidates.min_by_key(|x| distance(self.origin(*x).center, sector))?;
+        Some(self.cluster(closest))
     }
 
     fn cluster(&self, coordinate: ClusterCoordinate) -> Rc<Cluster> {
@@ -154,28 +199,45 @@ impl Clusters {
             .filter(|x| *x != coordinate)
             .map(|x| self.origin(x).center)
             .collect();
-        // All clusters follow this rule, that's what keeps them away from each other. If there's enough space for a
-        // sector, that's also the case for everything on the way there, so nothing is unreachable.
-        let has_space = |sector: Hex| {
-            let min_distance = sector.distance_to(center) + self.settings.distance as i32 + 1;
-            let mut others = other_centers.iter();
-            others.all(|x| sector.distance_to(*x) >= min_distance)
+        // All clusters follow this rule, that's what keeps them away from each other: Everything inside of a sector is
+        // closer to its own center than to any other one, and there has to be enough space on top of that
+        let min_space = 2 * radius(SectorSize::NORMAL) * self.settings.distance as i32;
+        let max_size = |sector: Hex| {
+            let others = other_centers.iter().map(|x| distance(sector, *x));
+            let to_closest_other = others.min().unwrap_or(i32::MAX);
+            (to_closest_other - distance(sector, center) - min_space) / 2
         };
 
-        let size = rng.random_range(1..=2 * self.settings.size as usize - 1);
-        let mut sectors = vec![center];
+        let amount = rng.random_range(1..=2 * self.settings.size as usize - 1);
+        let mut growing = GrowingCluster::default();
+        let mut size = random_size(&mut rng);
+        if coordinate == FIRST_CLUSTER {
+            // The first stations need enough space
+            size = size.max(SectorSize::NORMAL);
+        }
+        // Clusters are always far enough away from each other for a normal one
+        let max_percentage = max_size(center) as u32;
+        let center = PlacedSector {
+            coordinate: center,
+            size: size.min(SectorSize::from_percentage(max_percentage)),
+        };
+        growing.add(center, max_size);
         let mut connections = Vec::new();
-        while sectors.len() < size {
-            let neighbors = |x: Hex| x.all_neighbors().into_iter().filter(|x| has_space(*x));
-            let Some(way) = choose_new_way(&sectors, neighbors, &mut rng) else {
+        while growing.sectors.len() < amount {
+            let size = random_size(&mut rng);
+            let sizes = [size, size.min(SectorSize::NORMAL), SectorSize::SMALLEST];
+            let mut ways = sizes
+                .iter()
+                .filter_map(|x| growing.choose_way(*x, &mut rng));
+            let Some((from, to)) = ways.next() else {
                 break;
             };
-            connections.push(way);
-            sectors.push(way.1);
+            connections.push((from, to.coordinate));
+            growing.add(to, max_size);
         }
         Cluster {
             coordinate,
-            sectors,
+            sectors: growing.sectors,
             connections,
         }
     }
@@ -217,14 +279,15 @@ impl Clusters {
     fn create_connections(&self, cluster: &Cluster) -> Vec<(Hex, Hex)> {
         let mut result = Vec::new();
         for from in &cluster.sectors {
-            let neighbors = from.all_neighbors().into_iter();
-            let neighbors = neighbors.filter(|to| {
-                cluster.sectors.contains(to)
-                    && (cluster.connections.contains(&(*from, *to))
-                        || cluster.connections.contains(&(*to, *from))
-                        || self.is_circular(*from, *to, RandomNumbersFor::Gates))
-            });
-            result.extend(neighbors.map(|to| (*from, to)));
+            for to in cluster.sectors.iter().filter(|to| from.is_next_to(to)) {
+                let way = (from.coordinate, to.coordinate);
+                if cluster.connections.contains(&way)
+                    || cluster.connections.contains(&(way.1, way.0))
+                    || self.is_circular(way.0, way.1, RandomNumbersFor::Gates)
+                {
+                    result.push(way);
+                }
+            }
         }
         for neighbor in cluster.coordinate.all_neighbors() {
             if self.is_connected(cluster.coordinate, neighbor) {
@@ -258,42 +321,106 @@ impl Clusters {
     /// Whether there's a gate between two neighbors, even if they don't need it to get anywhere. These turn branches into
     /// loops. It doesn't matter which one of them comes first.
     fn is_circular(&self, from: Hex, to: Hex, numbers: RandomNumbersFor) -> bool {
-        // Everyone decides about three of their neighbors, and the others decide about them
-        let decision = |from: Hex, to: Hex| {
-            let mut neighbors = from.all_neighbors().into_iter().take(3);
-            let index = neighbors.position(|x| x == to)?;
-            let mut rng = self.seed.for_sector(from, numbers);
-            let decisions: [_; 3] =
-                std::array::from_fn(|_| rng.random_bool(self.chance_for_circular_connections));
-            Some(decisions[index])
+        let [first, second] = if (from.x, from.y) < (to.x, to.y) {
+            [from, to]
+        } else {
+            [to, from]
         };
-        decision(from, to).or_else(|| decision(to, from)) == Some(true)
+        // The first one decides about everything around it, and always in the same order
+        let Some(index) = first.range(2).position(|x| x == second) else {
+            return false;
+        };
+        let mut rng = self.seed.for_sector(first, numbers);
+        let mut decide = || rng.random_bool(self.chance_for_circular_connections);
+        for _ in 0..index {
+            decide();
+        }
+        decide()
     }
 }
 
-/// Chooses a way from one of these sectors to another one that isn't a part of them yet.
-pub(crate) fn choose_new_way<T: IntoIterator<Item = Hex>>(
-    sectors: &[Hex],
-    neighbors: impl Fn(Hex) -> T,
-    rng: &mut ChaCha8Rng,
-) -> Option<(Hex, Hex)> {
-    let mut ways = Vec::new();
-    for from in sectors {
-        let new_neighbors = neighbors(*from).into_iter();
-        let new_neighbors = new_neighbors.filter(|x| !sectors.contains(x));
-        ways.extend(new_neighbors.map(|to| (*from, to)));
+/// Remembers how much space is left around its sectors.
+#[derive(Default)]
+struct GrowingCluster {
+    sectors: Vec<PlacedSector>,
+    free_positions: Vec<FreePosition>,
+}
+
+impl GrowingCluster {
+    /// The size that's possible at a position doesn't have to take the other sectors into account.
+    fn add(&mut self, sector: PlacedSector, max_size: impl Fn(Hex) -> i32) {
+        let space_next_to = |coordinate: Hex, sector: &PlacedSector| {
+            distance(coordinate, sector.coordinate) - radius(sector.size)
+        };
+        for x in &mut self.free_positions {
+            x.max_size = x.max_size.min(space_next_to(x.coordinate, &sector));
+        }
+        self.sectors.push(sector);
+
+        // Neighbors are never further away from each other than that, not even the largest ones
+        for coordinate in sector.coordinate.range(2) {
+            if self
+                .free_positions
+                .iter()
+                .any(|x| x.coordinate == coordinate)
+            {
+                continue;
+            }
+            let others = self.sectors.iter().map(|x| space_next_to(coordinate, x));
+            let max_size = others.fold(max_size(coordinate), i32::min);
+            self.free_positions.push(FreePosition {
+                coordinate,
+                max_size,
+            });
+        }
+        self.free_positions
+            .retain(|x| x.max_size >= radius(SectorSize::SMALLEST));
     }
-    ways.choose(rng).copied()
+
+    /// Chooses a way from one of the sectors to a new one with this size. None if there's no space for it.
+    fn choose_way(&self, size: SectorSize, rng: &mut ChaCha8Rng) -> Option<(Hex, PlacedSector)> {
+        let large_enough = self.free_positions.iter();
+        let large_enough = large_enough.filter(|x| x.max_size >= radius(size));
+        let ways = large_enough.flat_map(|x| {
+            let coordinate = x.coordinate;
+            let to = PlacedSector { coordinate, size };
+            let from = self.sectors.iter().filter(move |from| from.is_next_to(&to));
+            from.map(move |from| (from.coordinate, to))
+        });
+        ways.collect::<Vec<_>>().choose(rng).copied()
+    }
+}
+
+fn random_size(rng: &mut ChaCha8Rng) -> SectorSize {
+    SectorSize::from_percentage(choose_from_ranges(rng, &SECTOR_SIZES))
+}
+
+/// How far the edges of a sector are away from its center, see [distance].
+fn radius(size: SectorSize) -> i32 {
+    size.percentage() as i32
+}
+
+/// Two sectors touch each other if this is the same as both of their [radii](radius) combined.
+///
+/// All sectors are hexagons that face into the same direction. So there are only three directions in which their edges
+/// could touch each other, and it's enough to know the distance in the one where they are the furthest away.
+fn distance(from: Hex, to: Hex) -> i32 {
+    let Hex { x, y } = to - from;
+    let z = -x - y;
+    let in_all_directions = [x - y, y - z, z - x].map(i32::abs);
+    radius(SectorSize::NORMAL) * in_all_directions.into_iter().fold(0, i32::max)
 }
 
 /// The shortest way between two clusters. It's the same one in both directions.
 fn closest_sectors(from: &Cluster, to: &Cluster) -> Option<(Hex, Hex)> {
-    let ways = (from.sectors.iter()).flat_map(|from| to.sectors.iter().map(|to| (*from, *to)));
-    ways.min_by_key(|(from, to)| {
-        let mut both = [from, to].map(|x| (x.x, x.y));
+    let ways = (from.sectors.iter()).flat_map(|from| to.sectors.iter().map(move |to| (from, to)));
+    let shortest = ways.min_by_key(|(from, to)| {
+        let mut both = [from, to].map(|x| (x.coordinate.x, x.coordinate.y));
         both.sort_unstable();
-        (squared_distance(*from, *to), both)
-    })
+        let distance = squared_distance(from.coordinate, to.coordinate);
+        (from.space_between(to), distance, both)
+    });
+    shortest.map(|(from, to)| (from.coordinate, to.coordinate))
 }
 
 /// How far they'd be away from each other on a screen. That's not the same as the amount of sectors in between.

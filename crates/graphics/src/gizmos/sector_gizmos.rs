@@ -4,7 +4,7 @@ use bevy::gizmos::GizmoAsset;
 use bevy::prelude::{
     Added, Assets, Changed, ChildOf, Color, Commands, Component, Entity, Gizmo, Handle,
     IntoScheduleConfigs, Name, OnEnter, Query, RemovedComponents, Res, ResMut, Resource, Transform,
-    Update, With, in_state,
+    Update, Vec3, With, in_state,
 };
 use common::components::{Faction, Owner, Sector};
 use common::constants;
@@ -12,6 +12,7 @@ use common::constants::BevyResult;
 use common::states::ApplicationState;
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::PersistentFactionId;
+use common::types::sector_size::SectorSize;
 use std::collections::HashMap;
 
 pub struct SectorGizmoPlugin;
@@ -79,9 +80,10 @@ fn initialize_cache(
     })
 }
 
+/// All sectors share the same few assets, they are scaled to the right size.
 fn generate_sector_outline_gizmo_asset(layout: &MapLayout, color: Color) -> GizmoAsset {
     let mut gizmo = GizmoAsset::default();
-    for edge in layout.hex_edge_vertices {
+    for edge in layout.edges_of(SectorSize::NORMAL) {
         gizmo.line_2d(edge[0], edge[1], color);
     }
     gizmo
@@ -108,6 +110,7 @@ fn spawn_retained_sector_outlines(
                     handle: gizmos.get(owner),
                     ..Default::default()
                 },
+                Transform::from_scale(Vec3::splat(sector.size.scale())),
             ))
             .insert(ChildOf(entity));
     }

@@ -220,6 +220,7 @@ mod test {
     use common::types::entity_wrappers::TypedEntity;
     use common::types::local_hex_position::LocalHexPosition;
     use common::types::map_layout::MapLayout;
+    use common::types::sector_size::SectorSize;
     use common::types::ship_tasks::UseGate;
     use hexx::Hex;
     use rstest::rstest;
@@ -395,7 +396,7 @@ mod test {
             run_until(&mut self.app, 3000, "the ships to arrive", |app| {
                 let position = position_of(app, self.ship).local_position;
                 let is_using_gate = is_executing::<UseGate>(app, self.ship);
-                assert!(is_using_gate || map_layout.is_within_sector(position));
+                assert!(is_using_gate || map_layout.is_within_sector(SectorSize::NORMAL, position));
                 is_idle(app, self.ship) && is_idle(app, self.target)
             });
         }

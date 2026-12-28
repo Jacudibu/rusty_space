@@ -6,6 +6,7 @@ use common::types::map_layout::MapLayout;
 use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
 use common::types::polar_coordinates::PolarCoordinates;
+use common::types::sector_size::SectorSize;
 use common::types::universe_seed::UniverseSeed;
 use game_data::{AsteroidManifest, CRYSTAL_ASTEROID_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID};
 use map_generation::ORBITS;
@@ -87,6 +88,7 @@ pub fn create_test_data(
                 .add_random_live_asteroids(
                     &RandomAsteroids {
                         sector,
+                        size: SectorSize::NORMAL,
                         amounts: &[(kind, asteroid_count)],
                         now: SimulationTimestamp::MIN,
                         seed,

@@ -40,6 +40,7 @@ use common::types::persistent_entity_id::{
     PersistentAsteroidId, PersistentFactionId, PersistentGateId,
 };
 use common::types::sector_position::SectorPosition;
+use common::types::sector_size::SectorSize;
 use common::types::ship_tasks::MoveToEntity;
 use game_data::{
     ConstructableModuleId, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, MOCK_SHIPYARD_MODULE_ID,
@@ -549,19 +550,33 @@ fn sectors_and_their_generators_have_the_color_of_their_owner() {
 }
 
 /// They are created as soon as somebody opens a gate that leads to them.
-#[test]
-fn new_sectors_have_a_border_as_well() {
+#[rstest]
+#[case::small(SectorSize::SMALLEST)]
+#[case::normal(SectorSize::NORMAL)]
+#[case::large(SectorSize::LARGEST)]
+fn new_sectors_have_a_border_as_well(#[case] size: SectorSize) {
     let mut app = create_app_with_everything();
     let coordinate = Hex::new(0, 1);
     let layout = &app.world().resource::<MapLayout>().hex_layout;
     let center = layout.hex_to_world_pos(coordinate);
-    app.world_mut().spawn(Sector::new(coordinate, center));
+    app.world_mut().spawn(Sector::new(coordinate, center, size));
     app.update();
 
     let outline = outline_of(&mut app, coordinate);
     assert_eq!(vec![NEUTRAL_COLOR.to_linear(); 12], outline.list_colors);
     let sector = find_sector(&mut app, coordinate);
     assert_eq!(center, position_on_screen(&app, sector));
+
+    // It moves along with the sector, so all of this is relative to its center
+    let (outline, transform) = outline_and_transform_of(&mut app, coordinate);
+    let corners = outline.list_positions.iter();
+    let corners: Vec<_> = corners.map(|x| transform.transform_point(*x)).collect();
+    let layout = app.world().resource::<MapLayout>();
+    let expected = layout.edges_of(size).into_iter().flatten();
+    assert_eq!(12, corners.len());
+    for (actual, expected) in corners.into_iter().zip(expected) {
+        assert!(actual.truncate().distance(expected) < 0.01);
+    }
 }
 
 fn change_owner(app: &mut App, sector: Hex, owner: Option<PersistentFactionId>) {
@@ -594,16 +609,24 @@ fn assert_sector_colors(app: &mut App, [left, right]: [Color; 2]) {
     }
 }
 
-fn outline_of(app: &mut App, sector: Hex) -> &GizmoBuffer<ErasedGizmoConfigGroup, ()> {
+type Outline = GizmoBuffer<ErasedGizmoConfigGroup, ()>;
+
+fn outline_of(app: &mut App, sector: Hex) -> &Outline {
+    outline_and_transform_of(app, sector).0
+}
+
+fn outline_and_transform_of(app: &mut App, sector: Hex) -> (&Outline, Transform) {
     let sector = find_sector(app, sector);
     let outlines: Vec<_> = get::<Children>(app, sector)
         .iter()
-        .filter_map(|x| app.world().get::<Gizmo>(*x))
+        .filter(|x| app.world().get::<Gizmo>(**x).is_some())
         .collect();
     assert_eq!(1, outlines.len());
 
     let assets = app.world().resource::<Assets<GizmoAsset>>();
-    assets.get(&outlines[0].handle).unwrap().buffer()
+    let gizmo = get::<Gizmo>(app, *outlines[0]);
+    let transform = *get::<Transform>(app, *outlines[0]);
+    (assets.get(&gizmo.handle).unwrap().buffer(), transform)
 }
 
 /// Returns the corners of all lines of the given color, in global space. Doesn't contain the outlines of sectors.

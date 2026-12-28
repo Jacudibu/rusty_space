@@ -6,6 +6,7 @@ use common::simulation_time::SimulationTimestamp;
 use common::types::map_layout::MapLayout;
 use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
+use common::types::sector_size::SectorSize;
 use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
 use game_data::{AsteroidDataId, AsteroidManifest};
 use hexx::Hex;
@@ -30,7 +31,7 @@ pub struct SectorAsteroidBuilder {
 }
 
 /// Where generators are if there's something else in the center of their sector.
-/// That's further away than everything we usually put in there.
+/// That's further away than everything we usually put in there. Counts for sectors with a normal size.
 const DEFAULT_GENERATOR_ORBIT: Vec2 = Vec2::new(0.0, -450.0);
 
 impl SectorBuilder {
@@ -48,11 +49,12 @@ impl SectorBuilder {
 }
 
 impl IndividualSectorBuilder {
-    /// Same as [SectorBuilder::add], in case there's only one of them.
+    /// Same as [SectorBuilder::add], in case there's only one of them. Has a normal size.
     pub fn new(hex: Hex) -> Self {
         Self {
             data: SectorSaveData {
                 coordinate: hex,
+                size: SectorSize::NORMAL,
                 features: SectorFeatureSaveData::default(),
                 owner: None,
                 generator: GeneratorSaveData {
@@ -65,6 +67,12 @@ impl IndividualSectorBuilder {
                 },
             },
         }
+    }
+
+    /// Nothing that's already inside of the sector is moved by this.
+    pub fn with_size(&mut self, size: SectorSize) -> &mut Self {
+        self.size = size;
+        self
     }
 
     /// Adds a celestial to this sector. Everything inside the sector orbits around the heaviest one.
@@ -110,7 +118,7 @@ impl IndividualSectorBuilder {
 
     pub fn build(mut self) -> SectorSaveData {
         if self.features.celestials.is_some() && self.generator.local_position == Vec2::ZERO {
-            self.generator.local_position = DEFAULT_GENERATOR_ORBIT;
+            self.generator.local_position = DEFAULT_GENERATOR_ORBIT * self.size.scale();
         }
         self.data
     }
@@ -146,7 +154,8 @@ impl SectorAsteroidBuilder {
         mut next_id: impl FnMut() -> PersistentAsteroidId,
     ) -> Self {
         let RandomAsteroids { seed, sector, .. } = asteroids;
-        let shape = Circle::new(constants::ASTEROID_AREA_RADIUS);
+        let shape = Circle::new(asteroids.size.asteroid_area_radius());
+        let edges = asteroids.map_layout.edges_of(asteroids.size);
         let mut position_rng = seed.for_sector(*sector, RandomNumbersFor::AsteroidPositions);
         let mut inner_rng = seed.for_sector(*sector, RandomNumbersFor::AsteroidProperties);
         let average_velocity = self.average_velocity;
@@ -167,11 +176,8 @@ impl SectorAsteroidBuilder {
                         * inner_rng.random_range(constants::ASTEROID_VELOCITY_RANDOM_RANGE),
                 );
 
-                let despawn_after = calculate_milliseconds_until_asteroid_leaves_hexagon(
-                    asteroids.map_layout.hex_edge_vertices,
-                    position,
-                    velocity,
-                );
+                let despawn_after =
+                    calculate_milliseconds_until_asteroid_leaves_hexagon(edges, position, velocity);
 
                 let rotation = inner_rng.random_range(constants::ASTEROID_ROTATION_RANDOM_RANGE);
                 let ore = inner_rng.random_range(constants::ASTEROID_ORE_RANGE);
@@ -198,6 +204,7 @@ impl SectorAsteroidBuilder {
 /// Everything that determines what the asteroids in a sector look like, and where they are.
 pub struct RandomAsteroids<'a> {
     pub sector: Hex,
+    pub size: SectorSize,
     pub amounts: &'a [(AsteroidDataId, u32)],
     pub now: SimulationTimestamp,
     pub seed: &'a UniverseSeed,
@@ -231,6 +238,7 @@ mod test {
         let asteroids = SectorAsteroidBuilder::new().add_random_live_asteroids(
             &RandomAsteroids {
                 sector: Hex::new(1, -2),
+                size: SectorSize::NORMAL,
                 amounts: &[(IRON_ASTEROID_ID, 1000)],
                 now: SimulationTimestamp::from(0),
                 seed: &UniverseSeed::from_seed(42),

@@ -28,7 +28,7 @@ pub fn spawn_sector(
     let features = &data.features;
     let entity_commands = commands.spawn((
         Name::new(format!("[{},{}]", coordinate.x, coordinate.y)),
-        Sector::new(coordinate, layout.hex_to_world_pos(coordinate)),
+        Sector::new(coordinate, layout.hex_to_world_pos(coordinate), data.size),
     ));
 
     let sector_entity = entity_commands.id();

@@ -8,7 +8,7 @@ use common::components::constant_velocity::ConstantVelocity;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
-use common::components::{InSector, IsDocked, Rotation, Ship};
+use common::components::{InSector, IsDocked, Rotation, Sector, Ship};
 use common::states::SimulationState;
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
@@ -39,6 +39,7 @@ impl Plugin for PhysicsPlugin {
 fn move_ships(
     time: Res<Time>,
     map_layout: Res<MapLayout>,
+    sectors: Query<&Sector>,
     mut ships: Query<
         (
             &Ship,
@@ -55,13 +56,16 @@ fn move_ships(
             rotation.rotate(velocity.angular * time.delta_secs());
             position.local_position += rotation.forward() * velocity.forward * time.delta_secs();
 
-            if !map_layout.is_within_sector(position.local_position) {
+            let Ok(sector) = sectors.get(position.sector.into()) else {
+                return;
+            };
+            if !map_layout.is_within_sector(sector.size, position.local_position) {
                 if cfg!(debug_assertions) && is_flying_to_target(task_queue) {
                     // Ships might get here if they've been too fast to turn around, but not every time.
                     warn!("{:?} had to be stopped at the border", ship.id());
                 }
                 position.local_position =
-                    map_layout.closest_position_within_sector(position.local_position);
+                    map_layout.closest_position_within_sector(sector.size, position.local_position);
                 velocity.forward = 0.0;
             }
         },

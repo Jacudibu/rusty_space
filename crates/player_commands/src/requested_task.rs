@@ -1,6 +1,7 @@
 use crate::execution::PlayerCommandError;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::Res;
+use bevy::prelude::{Query, Res};
+use common::components::Sector;
 use common::components::task_kind::TaskKind;
 use common::constants;
 use common::types::entity_id_map::AllEntityIdMaps;
@@ -63,13 +64,14 @@ pub enum RequestedTask {
 
 /// Turns [RequestedTask]s into something ships are able to work with.
 #[derive(SystemParam)]
-pub(crate) struct TaskResolver<'w> {
+pub(crate) struct TaskResolver<'w, 's> {
     ids: AllEntityIdMaps<'w>,
     items: Res<'w, ItemManifest>,
     map_layout: Res<'w, MapLayout>,
+    sectors: Query<'w, 's, &'static Sector>,
 }
 
-impl TaskResolver<'_> {
+impl TaskResolver<'_, '_> {
     /// Makes sure that everything that's mentioned by the task really exists.
     ///
     /// Whether a specific ship is able to do this gets checked once it starts planning, see `TaskLifecycle::create_tasks`.
@@ -121,7 +123,11 @@ impl TaskResolver<'_> {
         position: &LocalHexPosition,
     ) -> Result<SectorPosition, PlayerCommandError> {
         let sector = self.sector(position.sector)?;
-        if !self.map_layout.is_within_sector(position.local_position) {
+        let is_inside = self.sectors.get(sector.into()).is_ok_and(|x| {
+            self.map_layout
+                .is_within_sector(x.size, position.local_position)
+        });
+        if !is_inside {
             return Err(PlayerCommandError::NotWithinSector);
         }
         Ok(SectorPosition::new(sector, position.local_position))

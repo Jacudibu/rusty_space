@@ -6,6 +6,7 @@ use bevy_egui::egui::{
 };
 use common::constants::{SECTOR_AREA_PERCENTAGE, SECTOR_SIZE};
 use common::types::map_layout::MapLayout;
+use common::types::sector_size::SectorSize;
 use hexx::Hex;
 
 pub const BUBBLE_COLOR: Color32 = Color32::from_rgb(9, 11, 24);
@@ -75,7 +76,7 @@ fn draw_background(painter: &Painter, window: Rect, map_layout: &MapLayout, view
     for hex in Hex::ZERO.range(3) {
         let center = map_layout.hex_layout.hex_to_world_pos(hex) + bubble_shift;
         let corners = map_layout
-            .hex_edge_vertices
+            .edges_of(SectorSize::NORMAL)
             .map(|[corner, _]| to_window(center + corner));
         painter.add(Shape::convex_polygon(
             corners.into(),
@@ -111,7 +112,10 @@ fn draw_background(painter: &Painter, window: Rect, map_layout: &MapLayout, view
 fn is_within_any_bubble(position: Vec2, map_layout: &MapLayout) -> bool {
     let layout = &map_layout.hex_layout;
     let center = layout.hex_to_world_pos(layout.world_pos_to_hex(position));
-    map_layout.is_within_sector((position - center) / SECTOR_AREA_PERCENTAGE)
+    map_layout.is_within_sector(
+        SectorSize::NORMAL,
+        (position - center) / SECTOR_AREA_PERCENTAGE,
+    )
 }
 
 #[cfg(test)]

@@ -1,15 +1,17 @@
 //! Whatever the random numbers come up with, players need to be able to start there, and everything has to fit.
 
 use bevy::ecs::system::SystemState;
+use bevy::math::FloatPow;
 use bevy::prelude::{Vec2, World};
 use common::components::SelectableEntity;
-use common::constants::{MINIMUM_DISTANCE_BETWEEN_STATIONS, SECTOR_INCIRCLE_RADIUS};
+use common::constants::MINIMUM_DISTANCE_BETWEEN_STATIONS;
 use common::simulation_time::SimulationTimestamp;
 use common::types::map_layout::MapLayout;
 use common::types::map_settings::{
     CircularConnections, ClusterSettings, MapSettings, OreSettings, Percentage, SectorShares,
 };
 use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId};
+use common::types::sector_size::SectorSize;
 use common::types::universe_seed::UniverseSeed;
 use game_data::{
     AsteroidData, AsteroidDataId, AsteroidManifest, CRYSTAL_ORE_ITEM_ID, GameData,
@@ -18,12 +20,13 @@ use game_data::{
 };
 use hexx::Hex;
 use map_generation::{
-    CurrentMap, MapGenerator, MapResources, ORBITS, SectorKind, SectorSummary, StartingMap,
-    goods_to_open_a_gate,
+    CurrentMap, MapGenerator, MapResources, SectorKind, SectorSummary, StartingMap,
+    goods_to_open_a_gate, orbits_in,
 };
 use persistence::data::{CelestialKindSaveData, SectorSaveData};
 use rstest::rstest;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
 const NEW_ASTEROID: AsteroidDataId = AsteroidDataId::from_name("new_asteroid");
@@ -130,6 +133,8 @@ fn every_start_has_all_we_need() {
         assert_eq!(SectorKind::StarSystem, kind_of(sector(area.star_system)));
         assert!(gates_of(area.home, map).contains(&area.star_system));
         assert!(start.sectors.iter().all(|x| map.has_sector(x.coordinate)));
+        // There has to be enough space for the first stations
+        assert!(sector(area.home).size >= SectorSize::NORMAL);
     });
 }
 
@@ -172,6 +177,8 @@ fn everything_fits_into_its_sector(#[case] circular_connections: u32) {
     for_every_map_with(&settings, |map, seed| {
         for coordinate in sectors_around(map, Hex::ZERO, 5) {
             let sector = create_sector(map, coordinate);
+            assert_eq!(map.size_of(coordinate), sector.size);
+            let radius = sector.size.incircle_radius();
             let gates = map.gates_of(coordinate).into_iter();
             let mut things: Vec<_> = gates
                 .map(|x| (x.position.local_position, SelectableEntity::Gate))
@@ -193,9 +200,9 @@ fn everything_fits_into_its_sector(#[case] circular_connections: u32) {
 
             for (i, (position, _)) in things.iter().enumerate() {
                 let distance = position.length();
-                assert!(distance + MINIMUM_DISTANCE_BETWEEN_STATIONS <= SECTOR_INCIRCLE_RADIUS);
+                assert!(distance + MINIMUM_DISTANCE_BETWEEN_STATIONS <= radius);
                 if is_moving {
-                    let mut orbits = [0.0].into_iter().chain(ORBITS);
+                    let mut orbits = [0.0].iter().chain(orbits_in(sector.size));
                     assert!(orbits.any(|x| (x - distance).abs() < 0.01), "{distance}");
                 }
 
@@ -317,8 +324,8 @@ fn amount_of_gates_varies() {
 #[rstest]
 #[case::only_branches(0, 2.0)]
 #[case::normal(10, 2.2)]
-#[case::half_of_them(50, 3.0)]
-#[case::everything_is_connected(100, 4.0)]
+#[case::half_of_them(50, 2.85)]
+#[case::everything_is_connected(100, 3.7)]
 fn circular_connections_add_more_gates(#[case] percentage: u32, #[case] expected: f32) {
     let settings = with_circular_connections(percentage);
     let actual = average(&shares_of_gates(&settings));
@@ -342,7 +349,7 @@ fn the_start_is_not_a_hub() {
         other_gates += map.average_gates_per_sector() / 200.0;
     });
     let average = gates.iter().sum::<usize>() as f32 / gates.len() as f32;
-    assert!((average - other_gates).abs() < 0.2, "{average}");
+    assert!((average - other_gates).abs() < 0.3, "{average}");
     for amount in 1..=4 {
         assert!(gates.contains(&amount));
     }
@@ -361,20 +368,36 @@ fn maps_with_nothing_but_branches_do_not_have_any_loops() {
     });
 }
 
+/// How much space there is between the borders of two sectors, compared to the width of a normal one.
+/// Negative if they overlap.
+fn space_between(sizes: &HashMap<Hex, f32>, from: Hex, to: Hex) -> f32 {
+    let Hex { x, y } = to - from;
+    let z = -x - y;
+    // The edges of hexagons always face into one of three directions
+    let distance = [x - y, y - z, z - x].map(i32::abs).into_iter().max();
+    distance.unwrap() as f32 / 2.0 - (sizes[&from] + sizes[&to]) / 2.0
+}
+
 /// Returns all clusters which are completely inside of this radius.
-fn find_clusters(map: &MapGenerator, radius: u32) -> Vec<Vec<Hex>> {
-    let mut remaining: HashSet<_> = sectors_around(map, Hex::ZERO, radius).into_iter().collect();
+fn find_clusters(sizes: &HashMap<Hex, f32>, radius: u32) -> Vec<Vec<Hex>> {
+    let sectors = sizes.keys().filter(|x| x.ulength() <= radius);
+    let mut remaining: HashSet<_> = sectors.copied().collect();
     let mut result = Vec::new();
     while let Some(first) = remaining.iter().next().copied() {
         remaining.remove(&first);
         let mut cluster = vec![first];
         let mut i = 0;
         while i < cluster.len() {
-            let neighbors = cluster[i].all_neighbors().into_iter();
-            cluster.extend(neighbors.filter(|x| remaining.remove(x)));
+            let from = cluster[i];
+            let neighbors = remaining.extract_if(|to| {
+                let space = space_between(sizes, from, *to);
+                assert!(space > -0.001, "{from:?} and {to:?} overlap");
+                space < 0.499
+            });
+            cluster.extend(neighbors);
             i += 1;
         }
-        if cluster.iter().all(|x| x.ulength() < radius) {
+        if cluster.iter().all(|x| x.ulength() < radius - 1) {
             result.push(cluster);
         }
     }
@@ -390,35 +413,108 @@ fn find_clusters(map: &MapGenerator, radius: u32) -> Vec<Vec<Hex>> {
 #[case::large_and_far_away(10, 5)]
 fn clusters_have_space_in_between(#[case] size: u32, #[case] distance: u32) {
     let mut sizes = Vec::new();
-    let mut distances = Vec::new();
+    let mut spaces = Vec::new();
     for_every_map_with(&with_clusters(size, distance), |map, seed| {
-        let clusters = find_clusters(map, 16);
+        let sectors = sectors_around(map, Hex::ZERO, 16);
+        // Some gates lead a bit further away
+        let neighbors = sectors.iter().flat_map(|x| gates_of(*x, map));
+        let sizes_of_sectors = (neighbors.chain(sectors.iter().copied()))
+            .map(|x| (x, map.size_of(x).scale()))
+            .collect();
+        let space_between = |from, to| space_between(&sizes_of_sectors, from, to);
+        let clusters = find_clusters(&sizes_of_sectors, 16);
         for (i, cluster) in clusters.iter().enumerate() {
             sizes.push(cluster.len() as u32);
             for other in &clusters[..i] {
                 let ways = cluster.iter();
-                let ways = ways.flat_map(|x| other.iter().map(|y| x.unsigned_distance_to(*y)));
-                let empty_space = ways.min().unwrap() - 1;
-                assert!(empty_space >= distance, "{seed} {empty_space}");
+                let ways = ways.flat_map(|x| other.iter().map(|y| space_between(*x, *y)));
+                let space = ways.reduce(f32::min).unwrap();
+                assert!(space > distance as f32 - 0.001, "{seed} {space}");
             }
             for sector in cluster {
                 let gates = gates_of(*sector, map).into_iter();
                 let to_other_clusters = gates.filter(|x| !cluster.contains(x));
-                distances.extend(to_other_clusters.map(|x| sector.unsigned_distance_to(x) - 1));
+                spaces.extend(to_other_clusters.map(|x| space_between(*sector, x)));
             }
         }
     });
 
-    let average = |x: &[u32]| x.iter().sum::<u32>() as f32 / x.len() as f32;
-    let average_size = average(&sizes);
+    let average_size = sizes.iter().sum::<u32>() as f32 / sizes.len() as f32;
     assert!(
-        (average_size / size as f32 - 1.0).abs() < 0.15,
+        (average_size / size as f32 - 1.0).abs() < 0.2,
         "{average_size}"
     );
     assert_eq!(Some(&1), sizes.iter().min());
     assert!(sizes.iter().all(|x| *x < 2 * size));
-    let average_distance = average(&distances) - distance as f32;
-    assert!((0.5..2.0).contains(&average_distance), "{average_distance}");
+    let average_space = spaces.iter().sum::<f32>() / spaces.len() as f32;
+    let expected = distance as f32..distance as f32 + 1.8;
+    assert!(expected.contains(&average_space), "{average_space}");
+}
+
+/// Large sectors are something special, everything else is close to what's normal.
+#[test]
+fn sizes_of_sectors_vary() {
+    let mut sizes = Vec::new();
+    for_every_map(|map, _| {
+        let sectors = sectors_around(map, Hex::new(50, -20), 8).into_iter();
+        sizes.extend(sectors.map(|x| map.size_of(x).percentage()));
+    });
+    let average = sizes.iter().sum::<u32>() as f32 / sizes.len() as f32;
+    assert!((95.0..110.0).contains(&average), "{average}");
+    assert_eq!(Some(&75), sizes.iter().min());
+    assert_eq!(Some(&200), sizes.iter().max());
+
+    let share = |range: RangeInclusive<u32>| {
+        let matching = sizes.iter().filter(|x| range.contains(x)).count();
+        matching as f32 / sizes.len() as f32
+    };
+    assert!((0.2..0.35).contains(&share(75..=99)));
+    assert!((0.35..0.5).contains(&share(100..=100)));
+    assert!((0.02..0.06).contains(&share(166..=200)));
+}
+
+/// Otherwise, there wouldn't be a reason to look for large sectors.
+#[test]
+fn there_is_more_in_larger_sectors() {
+    let mut asteroids: HashMap<_, Vec<f32>> = HashMap::new();
+    let mut planets: HashMap<_, Vec<f32>> = HashMap::new();
+    for_every_map(|map, _| {
+        for coordinate in sectors_around(map, Hex::new(50, -20), 8) {
+            let size = map.size_of(coordinate);
+            let summary = map.summary_of(coordinate);
+            let amount: u32 = summary.asteroids.iter().map(|(_, amount)| amount).sum();
+            match summary.kind {
+                SectorKind::Empty => {}
+                SectorKind::AsteroidField => {
+                    let density = amount as f32 / size.scale().squared();
+                    asteroids.entry(size).or_default().push(density);
+                }
+                SectorKind::StarSystem => {
+                    let sector = create_sector(map, coordinate);
+                    let celestials = sector.features.celestials.unwrap().celestials;
+                    let amount = celestials.len() as f32 - 1.0;
+                    let orbits = orbits_in(size).len();
+                    planets.entry(orbits).or_default().push(amount);
+                }
+            }
+        }
+    });
+
+    let average = |x: &[f32]| x.iter().sum::<f32>() / x.len() as f32;
+    let (small, large): (Vec<_>, Vec<_>) = asteroids
+        .into_iter()
+        .filter(|(size, _)| *size != SectorSize::NORMAL)
+        .partition(|(size, _)| *size < SectorSize::NORMAL);
+    for densities in [small, large] {
+        let densities: Vec<_> = densities.into_iter().flat_map(|(_, x)| x).collect();
+        let density = average(&densities);
+        assert!((230.0..270.0).contains(&density), "{density}");
+    }
+
+    let average_planets: Vec<_> = (2..=7).map(|x| average(&planets[&x])).collect();
+    assert!(average_planets.is_sorted(), "{average_planets:?}");
+    assert!((1.8..2.2).contains(&average_planets[1]));
+    assert!((5.5..6.5).contains(&average_planets[5]));
 }
 
 /// These settings might come from someone else, so nobody knows what's in there.
@@ -670,36 +766,39 @@ fn seeds_always_lead_to_the_same_map() {
     let map = map.generator();
     let describe = |sector: Hex| {
         if !map.has_sector(sector) {
-            return "..".to_string();
+            return "......".to_string();
         }
         let kind = match map.kind_of(sector) {
             SectorKind::Empty => '-',
             SectorKind::AsteroidField => 'o',
             SectorKind::StarSystem => '*',
         };
-        format!("{kind}{}", map.gates_of(sector).len())
+        let size = map.size_of(sector).percentage();
+        format!("{kind}{}:{size:03}", map.gates_of(sector).len())
     };
-    let rows: Vec<_> = (-4..=4)
+    let rows: Vec<_> = (-5..=5)
         .rev()
         .map(|y| {
-            let sectors = (-4..=4).map(|x| Hex::new(x - y / 2, y));
+            let sectors = (-5..=5).map(|x| Hex::new(x - y / 2, y));
             sectors.map(describe).collect::<Vec<_>>().join(" ")
         })
         .collect();
     let expected = [
-        "o3 o2 .. .. .. .. .. .. ..",
-        "*2 .. .. .. .. .. .. .. ..",
-        ".. .. .. o1 o3 .. *1 .. ..",
-        ".. .. .. *3 .. .. -3 *2 ..",
-        ".. .. .. *2 -1 .. .. .. ..",
-        ".. .. .. .. .. .. .. .. ..",
-        "-2 .. .. *4 -2 .. .. .. ..",
-        "o3 .. .. .. o2 *1 .. .. ..",
-        ".. .. .. .. *3 .. .. .. *2",
+        "...... ...... ...... ...... ...... ...... ...... ...... ...... *3:148 ......",
+        "...... o4:145 ...... ...... ...... ...... ...... ...... ...... ...... ......",
+        "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
+        "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
+        "...... ...... ...... *2:139 ...... ...... ...... ...... *2:085 ...... ......",
+        "*2:100 ...... ...... ...... ...... -2:100 ...... ...... o3:081 o2:100 ......",
+        "o2:100 ...... ...... ...... o1:100 o3:090 ...... ...... ...... ...... ......",
+        "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
+        "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
+        "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
+        "...... *3:075 *2:100 ...... ...... *4:100 *2:100 ...... ...... ...... ......",
     ];
     assert_eq!(expected.as_slice(), rows);
 
     let gate = map.gates_of(Hex::ZERO).swap_remove(0);
-    let expected = Vec2::new(-144.9448, 337.60623);
+    let expected = Vec2::new(-287.0107, 214.4355);
     assert_eq!(expected, gate.position.local_position);
 }

@@ -30,6 +30,7 @@ use common::types::persistent_entity_id::{
     PersistentAsteroidId, PersistentFactionId, PersistentGateId,
 };
 use common::types::sector_position::SectorPosition;
+use common::types::sector_size::SectorSize;
 use common::types::ship_role::{DefaultShipRole, ShipRole};
 use common::types::ship_tasks::{DockAtEntity, ExchangeWares, Follow, MoveToEntity, MoveToSector};
 use economy::{ExchangeWareData, Inventory, PriceSetting};
@@ -181,6 +182,7 @@ fn create_busy_universe() -> App {
     universe
         .sectors
         .add(RIGHT_SECTOR)
+        .with_size(SectorSize::LARGEST)
         .with_celestial(
             SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
                 .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0))),
@@ -432,6 +434,7 @@ fn collect_encountered_cases(data: &UniverseSaveData, cases: &mut HashSet<String
         add(!docking_bay.outbound.is_empty(), "ship leaving a gate");
     }
     for sector in &data.sectors {
+        add(sector.size != SectorSize::NORMAL, "large sector");
         add(sector.owner.is_none(), "neutral sector");
         add(sector.owner.is_some(), "sector with an owner");
         if let Some(asteroids) = &sector.features.asteroids {

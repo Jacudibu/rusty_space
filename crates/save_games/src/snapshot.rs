@@ -257,6 +257,7 @@ impl SectorParams<'_, '_> {
             .map(
                 |(entity, sector, owner, asteroids, celestials)| SectorSaveData {
                     coordinate: sector.coordinate,
+                    size: sector.size,
                     owner: owner.map(|x| x.faction_id),
                     features: SectorFeatureSaveData {
                         asteroids: asteroids.map(|x| self.collect_asteroids(entity, x)),

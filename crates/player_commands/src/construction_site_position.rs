@@ -2,13 +2,16 @@ use crate::ModuleRequirements;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Or, Query, Res, Vec2, With};
 use common::components::celestials::Celestial;
-use common::components::{Gate, Generator, SectorWithCelestials, SelectableEntity, Station};
+use common::components::{
+    Gate, Generator, Sector, SectorWithCelestials, SelectableEntity, Station,
+};
 use common::sector_ownership::SectorOwnership;
 use common::types::entity_id_map::SectorIdMap;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::sector_position::SectorPosition;
+use common::types::sector_size::SectorSize;
 use common::{constants, geometry};
 use game_data::ConstructableModuleId;
 use std::fmt::{Display, Formatter};
@@ -21,6 +24,7 @@ type IsBlockingConstruction = Or<(With<Station>, With<Celestial>, With<Gate>, Wi
 pub struct ConstructionSitePositions<'w, 's> {
     map_layout: Res<'w, MapLayout>,
     sector_ids: Res<'w, SectorIdMap>,
+    sectors: Query<'w, 's, &'static Sector>,
     ownership: SectorOwnership<'w, 's>,
     module_requirements: ModuleRequirements<'w, 's>,
     sectors_with_celestials: Query<'w, 's, (), With<SectorWithCelestials>>,
@@ -96,10 +100,14 @@ impl ConstructionSitePositions<'_, '_> {
         position: &LocalHexPosition,
         modules: impl IntoIterator<Item = ConstructableModuleId>,
     ) -> Result<(), ConstructionSitePositionError> {
-        let sector_entity = self
+        let (sector_entity, size) = self
             .sector_ids
             .get_entity(&position.sector)
-            .filter(|_| self.map_layout.is_within_sector(position.local_position))
+            .and_then(|x| Some((x, self.sectors.get((*x).into()).ok()?.size)))
+            .filter(|(_, size)| {
+                self.map_layout
+                    .is_within_sector(*size, position.local_position)
+            })
             .ok_or(ConstructionSitePositionError::NotWithinSector)?;
 
         if self.ownership.owner_of(*sector_entity) != Some(faction) {
@@ -114,7 +122,7 @@ impl ConstructionSitePositions<'_, '_> {
         let has_orbit_mechanics = self
             .sectors_with_celestials
             .contains((*sector_entity).into());
-        if self.is_too_close_to_edge(position, has_orbit_mechanics) {
+        if self.is_too_close_to_edge(size, position, has_orbit_mechanics) {
             return Err(ConstructionSitePositionError::TooCloseToSectorEdge);
         }
 
@@ -132,14 +140,18 @@ impl ConstructionSitePositions<'_, '_> {
         }
     }
 
-    fn is_too_close_to_edge(&self, position: &LocalHexPosition, has_orbit_mechanics: bool) -> bool {
+    fn is_too_close_to_edge(
+        &self,
+        size: SectorSize,
+        position: &LocalHexPosition,
+        has_orbit_mechanics: bool,
+    ) -> bool {
         if has_orbit_mechanics {
             // It's going to move along with everything else, so there needs to be enough space all around the center
-            return position.local_position.length()
-                > constants::SECTOR_INCIRCLE_RADIUS - constants::MINIMUM_DISTANCE_BETWEEN_STATIONS;
+            return position.local_position.length() > size.max_orbit_radius();
         }
 
-        self.map_layout.hex_edge_vertices.iter().any(|edge| {
+        self.map_layout.edges_of(size).iter().any(|edge| {
             geometry::intersect_line_with_circle(
                 edge[0],
                 edge[1],

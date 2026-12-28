@@ -56,13 +56,14 @@ mod test {
     use super::*;
     use crate::constants::{SECTOR_AREA_PERCENTAGE, SECTOR_SIZE};
     use crate::types::map_layout::MapLayout;
+    use crate::types::sector_size::SectorSize;
 
     /// The distance between the center and an edge, a bit more precise than the one in [constants](crate::constants).
     const RADIUS: f32 = SECTOR_SIZE * SECTOR_AREA_PERCENTAGE * 0.8660254;
 
     fn lifetime(x: f32, velocity: f32) -> Milliseconds {
         calculate_milliseconds_until_asteroid_leaves_hexagon(
-            MapLayout::default().hex_edge_vertices,
+            MapLayout::default().edges_of(SectorSize::NORMAL),
             Vec2::new(x, 0.0),
             Vec2::new(velocity, 0.0),
         )

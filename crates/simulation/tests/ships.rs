@@ -12,8 +12,8 @@ use common::components::ship_velocity::ShipVelocity;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    Asteroid, ConstructionSite, DockingBay, InSector, IsDocked, Rotation, SectorContents, Ship,
-    SimulationScale, Station,
+    Asteroid, ConstructionSite, DockingBay, InSector, IsDocked, Rotation, Sector, SectorContents,
+    Ship, SimulationScale, Station,
 };
 use common::constants;
 use common::session_data::ShipConfigId;
@@ -26,6 +26,7 @@ use common::types::entity_wrappers::TypedEntity;
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::sector_position::SectorPosition;
+use common::types::sector_size::SectorSize;
 use common::types::ship_tasks::{
     Construct, DockAtEntity, ExchangeWares, HarvestGas, MineAsteroid, MoveToSector,
 };
@@ -37,6 +38,7 @@ use game_data::{
 };
 use helpers::*;
 use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
+use rstest::rstest;
 use ship_ai::CancelTaskCommand;
 use test_utils::test_app::TestApp;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
@@ -573,9 +575,10 @@ fn destroyed_ships_do_not_leave_anything_behind() {
 fn distance_to_border(app: &App, ship: Entity) -> f32 {
     let map_layout = MapLayout::default();
     let position = position_of(app, ship).local_position;
-    assert!(map_layout.is_within_sector(position), "{position}");
+    let size = get::<Sector>(app, sector_of(app, ship)).size;
+    assert!(map_layout.is_within_sector(size, position), "{position}");
     map_layout
-        .closest_position_within_sector(position)
+        .closest_position_within_sector(size, position)
         .distance(position)
 }
 
@@ -584,24 +587,32 @@ fn set_velocity(app: &mut App, ship: Entity, velocity: f32) {
     ship.get_mut::<ShipVelocity>().unwrap().forward = velocity;
 }
 
-#[test]
-fn ships_stop_at_the_border_of_their_sector() {
-    let mut app = create_universe(MOCK_TRANSPORT_SHIP_CONFIG_ID, 36).build();
+#[rstest]
+#[case::smallest(SectorSize::SMALLEST)]
+#[case::normal(SectorSize::NORMAL)]
+#[case::largest(SectorSize::LARGEST)]
+fn ships_stop_at_the_border_of_their_sector(#[case] size: SectorSize) {
+    let mut universe = create_universe(MOCK_TRANSPORT_SHIP_CONFIG_ID, 36);
+    for sector in universe.sectors.iter_mut() {
+        sector.with_size(size);
+    }
+    let mut app = universe.build();
     let ships: Vec<_> = (0..36)
         .map(|i| find_by_name(&mut app, &format!("Ship {i}")))
         .collect();
     let sector = sector_of(&app, ships[0]);
+    let start = size.incircle_radius() - 45.0;
     for (i, ship) in ships.iter().enumerate() {
         let mut ship = app.world_mut().entity_mut(*ship);
         let mut rotation = ship.get_mut::<Rotation>().unwrap();
         rotation.rotate((i as f32 * 10.0).to_radians());
         let direction = rotation.forward();
-        ship.get_mut::<SectorPosition>().unwrap().local_position = direction * 470.0;
+        ship.get_mut::<SectorPosition>().unwrap().local_position = direction * start;
     }
 
     // That's fast enough to end up far outside before their engines are able to stop them
     for ship in &ships {
-        set_velocity(&mut app, *ship, 100.0);
+        set_velocity(&mut app, *ship, 150.0);
     }
     for _ in 0..100 {
         app.update();
@@ -623,7 +634,7 @@ fn ships_stop_at_the_border_of_their_sector() {
         command(&mut app, *ship, task, TaskInsertionMode::Append);
     }
     app.update();
-    run_until(&mut app, 1000, "everyone to come back", |app| {
+    run_until(&mut app, 2000, "everyone to come back", |app| {
         ships.iter().all(|x| is_idle(app, *x))
     });
     for ship in &ships {
@@ -680,7 +691,8 @@ fn ships_are_able_to_reach_the_border() {
     for angle in [0, 30, 75, 90, 180, 200, 270, 310] {
         let direction = Vec2::from_angle((angle as f32).to_radians());
         let far_away = direction * constants::SECTOR_SIZE * 2.0;
-        let target = MapLayout::default().closest_position_within_sector(far_away);
+        let target =
+            MapLayout::default().closest_position_within_sector(SectorSize::NORMAL, far_away);
 
         let task = move_to(sector, target);
         command(&mut app, ship, task, TaskInsertionMode::Append);

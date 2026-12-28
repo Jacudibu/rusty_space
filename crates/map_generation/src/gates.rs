@@ -1,11 +1,12 @@
 use crate::MapGenerator;
 use crate::sectors::SectorKind;
-use crate::star_systems::ORBITS;
+use crate::star_systems::orbits_in;
 use common::constants::GOODS_TO_OPEN_A_GATE;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::polar_coordinates::PolarCoordinates;
+use common::types::sector_size::SectorSize;
 use common::types::universe_seed::RandomNumbersFor;
 use game_data::ItemId;
 use hexx::Hex;
@@ -14,8 +15,8 @@ use rand::RngExt;
 use std::ops::Range;
 use universe_builder::gate_builder::{closed_gate, open_gate};
 
-/// How far gates are away from the center if they don't orbit around it.
-const DISTANCE_TO_CENTER: Range<f32> = 340.0..400.0;
+/// How far gates are away from the center of a sector with a normal size if they don't orbit around it.
+const DISTANCE_TO_CENTER: Range<f32> = 340.0..380.0;
 /// They are usually where the next sector is, give or take some degrees.
 const ANGLE_VARIATION: Range<f32> = -15.0..15.0;
 /// Together with their [distance to the center](DISTANCE_TO_CENTER), this leaves enough space to build something in between.
@@ -47,7 +48,12 @@ pub fn goods_to_open_a_gate(settings: &MapSettings) -> [(ItemId, u32); GOODS_TO_
 impl MapGenerator<'_> {
     /// Returns false if there's nothing but empty space in between the [clusters](common::types::map_settings::ClusterSettings).
     pub fn has_sector(&self, coordinate: Hex) -> bool {
-        self.clusters.has_sector(coordinate)
+        self.clusters.size_of(coordinate).is_some()
+    }
+
+    /// Also works if there isn't any sector, as there might be a gate that leads there in the universe of an older version.
+    pub fn size_of(&self, sector: Hex) -> SectorSize {
+        self.clusters.size_of(sector).unwrap_or_default()
     }
 
     /// Everything the gates of this sector lead to, no matter whether they are open. There's always at least one.
@@ -80,13 +86,14 @@ impl MapGenerator<'_> {
 
     fn plan_gates(&self, sector: Hex, connected_sectors: &[Hex]) -> Vec<PlannedGate> {
         let mut rng = (self.seed).for_sector(sector, RandomNumbersFor::GatePositions);
+        let size = self.size_of(sector);
         let center = self.layout.hex_layout.hex_to_world_pos(sector);
         let mut gates: Vec<_> = (connected_sectors.iter())
             .map(|leads_to| {
                 let direction = self.layout.hex_layout.hex_to_world_pos(*leads_to) - center;
                 let mut position = PolarCoordinates::from_cartesian(&direction);
                 position.angle += rng.random_range(ANGLE_VARIATION);
-                position.radial_distance = rng.random_range(DISTANCE_TO_CENTER);
+                position.radial_distance = rng.random_range(DISTANCE_TO_CENTER) * size.scale();
                 (*leads_to, position)
             })
             .collect();
@@ -94,9 +101,10 @@ impl MapGenerator<'_> {
         push_apart(gates.iter_mut().map(|(_, x)| &mut x.angle).collect());
 
         let is_orbiting = self.kind_of(sector) == SectorKind::StarSystem;
+        let outermost_orbit = orbits_in(size).last().filter(|_| is_orbiting);
         let gates = gates.into_iter().map(|(leads_to, mut position)| {
-            if is_orbiting {
-                position.radial_distance = ORBITS[2];
+            if let Some(orbit) = outermost_orbit {
+                position.radial_distance = *orbit;
             }
             PlannedGate {
                 position: LocalHexPosition::from_polar(sector, position),
