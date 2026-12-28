@@ -41,7 +41,7 @@ The rules are always the same. What kind of game it's going to be only depends o
 
 - Ships that trade, mine, harvest gas and construct stations on their own, or do whatever players tell them to. Every ship has a role, and its owner gets to choose
 - Stations with production, storage, docking bays and shipyards. Players can place new ones, expand them, and order ships that they've designed on their own
-- [Random maps](design/map.md#random-maps) with asteroids, stars, planets and gas giants, all of them connected by gates
+- [Random maps](design/map.md#random-maps) with asteroids, stars, planets and gas giants. They consist of small clusters, all of them connected by gates
 - Ancient [generators](design/sector_claiming.md#generators) that need energy cells all the time. Whoever delivers them owns the sector, and all the stations inside
 - Closed [gates](design/map.md#gates) that open once somebody has delivered enough goods, and can't be closed again. The map grows whenever that happens
 - A main menu to start a new game, to continue the latest one, or to join somebody else

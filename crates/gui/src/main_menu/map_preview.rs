@@ -47,13 +47,14 @@ pub fn color_of_ore(asteroids: &AsteroidManifest, ore: ItemId) -> Color32 {
 pub struct MapPreview {
     calculated_for: Option<(u64, MapSettings, egui::Vec2)>,
     sectors: Vec<PreviewSector>,
+    average_gates: Option<(u64, MapSettings, f32)>,
 }
 
 struct PreviewSector {
     coordinate: Hex,
     summary: SectorSummary,
     is_start: bool,
-    /// The connections to our neighbors, and whether they are already open when the game starts.
+    /// Which sectors they lead to, and whether they are already open when the game starts.
     gates: Vec<(Hex, bool)>,
 }
 
@@ -101,6 +102,20 @@ impl MapPreviewParams<'_> {
         }
     }
 
+    /// Works no matter whether the preview is visible.
+    pub fn average_gates_per_sector(&mut self, seed: u64, settings: &MapSettings) -> f32 {
+        if let Some((known_seed, known_settings, gates)) = &self.preview.average_gates
+            && *known_seed == seed
+            && known_settings == settings
+        {
+            return *gates;
+        }
+        let map = (self.resources).generator(UniverseSeed::from_seed(seed), settings);
+        let gates = map.average_gates_per_sector();
+        self.preview.average_gates = Some((seed, settings.clone(), gates));
+        gates
+    }
+
     fn update(&mut self, size: egui::Vec2, seed: u64, settings: &MapSettings) {
         let is_up_to_date = self.preview.calculated_for.as_ref().is_some_and(
             |(known_seed, known_settings, known_size)| {
@@ -123,7 +138,8 @@ impl MapPreviewParams<'_> {
         let radius = (size.length() / 2.0 / HEX_SIZE) as u32 + 1;
         let sectors = Hex::ZERO
             .range(radius)
-            .filter(|x| visible_area.contains(view.position_of(*x)));
+            .filter(|x| visible_area.contains(view.position_of(*x)))
+            .filter(|x| map.has_sector(*x));
 
         let sectors = sectors
             .map(|coordinate| PreviewSector {
@@ -131,15 +147,14 @@ impl MapPreviewParams<'_> {
                 summary: map.summary_of(coordinate),
                 is_start: start_sectors.contains(&coordinate),
                 gates: map
-                    .connected_neighbors(coordinate)
+                    .connected_sectors(coordinate)
+                    .into_iter()
                     .map(|x| (x, start.is_connected(coordinate, x)))
                     .collect(),
             })
             .collect();
-        *self.preview = MapPreview {
-            calculated_for: Some((seed, settings.clone(), size)),
-            sectors,
-        };
+        self.preview.sectors = sectors;
+        self.preview.calculated_for = Some((seed, settings.clone(), size));
     }
 
     fn draw_content(
@@ -274,17 +289,19 @@ impl View<'_> {
         ));
     }
 
-    /// Everybody draws their own half, because we don't know all of our neighbors.
+    /// Both sides draw the same line, because the other one might be too far away to be a part of the preview.
     fn draw_gates(&self, painter: &Painter, sector: &PreviewSector) {
         let center = self.position_of(sector.coordinate);
-        for (neighbor, is_open) in &sector.gates {
-            let border = center.lerp(self.position_of(*neighbor), 0.5);
+        for (leads_to, is_open) in &sector.gates {
             let (width, color) = if *is_open {
                 (2.0, OPEN_GATE_COLOR)
             } else {
                 (1.5, CLOSED_GATE_COLOR)
             };
-            painter.line_segment([center, border], Stroke::new(width, color));
+            painter.line_segment(
+                [center, self.position_of(*leads_to)],
+                Stroke::new(width, color),
+            );
         }
     }
 }

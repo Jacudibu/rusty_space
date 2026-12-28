@@ -20,14 +20,18 @@ pub struct UniverseSeed {
 pub enum RandomNumbersFor {
     AsteroidPositions = 0,
     AsteroidProperties = 1,
-    /// Which sectors are connected with each other.
+    /// Which sectors are connected with the ones right next to them, even though that isn't required.
     Gates = 2,
     /// Where these gates are.
     GatePositions = 3,
     /// What kind of sector it is, and everything inside except for the asteroids themselves.
     SectorFeatures = 4,
-    /// The surroundings of the first sector.
+    /// Where players start, and the surroundings of that sector.
     Start = 5,
+    /// Where a cluster is, and which sectors belong to it. All clusters have coordinates of their own.
+    Clusters = 6,
+    /// The same as [Self::Gates], but for the ways from one cluster to another.
+    GatesBetweenClusters = 7,
 }
 
 impl UniverseSeed {

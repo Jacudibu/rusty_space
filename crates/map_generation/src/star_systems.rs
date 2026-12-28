@@ -1,3 +1,4 @@
+use crate::gates::{MIN_ANGLE_BETWEEN_GATES, PlannedGate};
 use crate::resources::choose_resources;
 use bevy::prelude::Vec2;
 use common::components::SelectableEntity;
@@ -47,23 +48,28 @@ struct Planet {
 }
 
 impl StarSystem {
-    pub fn random(rng: &mut ChaCha8Rng, gases: &[ItemId]) -> Self {
+    pub fn random(rng: &mut ChaCha8Rng, gases: &[ItemId], gates: &[PlannedGate]) -> Self {
         let amount = rng.random_range(1..=3);
-        Self::with_planets(rng, gases, amount)
+        Self::with_planets(rng, gases, gates, amount)
     }
 
     /// There's always a gas giant, and another planet.
-    pub fn for_start(rng: &mut ChaCha8Rng, gas: ItemId) -> Self {
-        let mut result = Self::with_planets(rng, &[gas], 2);
+    pub fn for_start(rng: &mut ChaCha8Rng, gas: ItemId, gates: &[PlannedGate]) -> Self {
+        let mut result = Self::with_planets(rng, &[gas], gates, 2);
         if let Some(planet) = result.planets.first_mut() {
             *planet = Planet::random_gas_giant(rng, planet.position, vec![gas]);
         }
         result
     }
 
-    fn with_planets(rng: &mut ChaCha8Rng, gases: &[ItemId], amount: usize) -> Self {
+    fn with_planets(
+        rng: &mut ChaCha8Rng,
+        gases: &[ItemId],
+        gates: &[PlannedGate],
+        amount: usize,
+    ) -> Self {
         let mass = random_star_mass(rng);
-        let (free_position, [generator, planets @ ..]) = choose_positions(rng);
+        let (free_position, [generator, planets @ ..]) = choose_positions(rng, gates);
         let planets = planets
             .into_iter()
             .take(amount)
@@ -161,20 +167,41 @@ fn random_star_mass(rng: &mut ChaCha8Rng) -> SolarMass {
 /// Returns one that has to stay free, and the ones for everything else in random order.
 ///
 /// All of these either stay as far away from each other as they are now, or they are on different orbits.
-fn choose_positions(rng: &mut ChaCha8Rng) -> (Vec2, [Vec2; 4]) {
+fn choose_positions(rng: &mut ChaCha8Rng, gates: &[PlannedGate]) -> (Vec2, [Vec2; 4]) {
     let first_angle = rng.random_range(0.0..360.0);
     let second_angle = rng.random_range(0.0..360.0);
-    // Gates are using the last orbit as well, and there might be one every 60 degrees, starting with 0
-    let between_gates = 30.0 + 60.0 * rng.random_range(0..6) as f32;
 
     let mut positions = [
         PolarCoordinates::new(ORBITS[0], first_angle),
         PolarCoordinates::new(ORBITS[1], second_angle),
         PolarCoordinates::new(ORBITS[1], second_angle + 180.0),
-        PolarCoordinates::new(ORBITS[2], between_gates),
+        PolarCoordinates::new(ORBITS[2], choose_angle_between(gates, rng)),
     ]
     .map(|x| x.to_cartesian());
     positions.shuffle(rng);
     let free_position = PolarCoordinates::new(ORBITS[1], second_angle + 90.0);
     (free_position.to_cartesian(), positions)
+}
+
+/// Gates are using the last orbit as well. This is somewhere in between two of them, with enough space on both sides.
+fn choose_angle_between(gates: &[PlannedGate], rng: &mut ChaCha8Rng) -> f32 {
+    let mut angles: Vec<_> = (gates.iter())
+        .map(|x| PolarCoordinates::from_cartesian(&x.position.local_position).angle)
+        .collect();
+    angles.sort_by(f32::total_cmp);
+    let Some(first) = angles.first() else {
+        return rng.random_range(0.0..360.0);
+    };
+    angles.push(first + 360.0);
+
+    let gaps = angles.array_windows().map(|[from, to]| (*from, to - from));
+    let mut gaps: Vec<_> = gaps.collect();
+    gaps.sort_by(|(_, a), (_, b)| b.total_cmp(a));
+    let is_large_enough = |(_, size): &&(f32, f32)| *size >= 2.0 * MIN_ANGLE_BETWEEN_GATES;
+    let large_gaps = gaps.iter().take_while(is_large_enough).count();
+    // There might be so many gates that none of them are, but the largest one still has more space than required
+    let (start, size) = gaps[rng.random_range(0..large_gaps.max(1))];
+    let remaining_space = (size - 2.0 * MIN_ANGLE_BETWEEN_GATES).max(0.0);
+    let from_center = (rng.random_range(0.0..=1.0) - 0.5) * remaining_space;
+    start + size / 2.0 + from_center
 }

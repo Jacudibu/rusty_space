@@ -36,13 +36,23 @@ struct GateConnectionLine(Vec<Vec3>);
 impl GateConnectionLine {
     /// Both positions need to be in global space.
     fn new(from: Vec2, to: Vec2) -> Self {
+        let points = points_between(from, to).into_iter();
         Self(
-            GateConnection::calculate_curve(from, to)
-                .iter_positions(20)
+            points
                 .map(|x| x.extend(z_layers::GATE_CONNECTION))
                 .collect(),
         )
     }
+}
+
+/// The distance between them is always about the same, so that every dashed line looks the same as well.
+fn points_between(from: Vec2, to: Vec2) -> Vec<Vec2> {
+    const DISTANCE: f32 = 35.0;
+    // The next sector might be right behind the border, but there still needs to be a curve
+    let segments = (from.distance(to) / DISTANCE).max(20.0) as usize;
+    GateConnection::calculate_curve(from, to)
+        .iter_positions(segments)
+        .collect()
 }
 
 fn add_lines_to_gate_connections(
@@ -121,9 +131,7 @@ fn draw_unexplored_ways(
     for (gate, transform) in &gates {
         let start = transform.translation.truncate();
         let end = map_layout.hex_layout.hex_to_world_pos(gate.leads_to);
-        let points: Vec<_> = GateConnection::calculate_curve(start, end)
-            .iter_positions(20)
-            .collect();
+        let points = points_between(start, end);
         let dashes = points.as_chunks().0.iter().take(VISIBLE_DASHES);
         for (i, [start, end]) in dashes.enumerate() {
             let alpha = 1.0 - i as f32 / VISIBLE_DASHES as f32;

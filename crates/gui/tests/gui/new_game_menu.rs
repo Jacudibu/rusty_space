@@ -96,10 +96,7 @@ fn seeds_are_numbers() {
     let second = start(&mut app).seed;
     assert_ne!(first, second);
 
-    click(&mut app, &second.to_string());
-    press_key_with(&mut app, egui::Key::A, egui::Modifiers::COMMAND);
-    send_event(&mut app, egui::Event::Text("12 apples and 34 pears".into()));
-    run_ticks(&mut app, 5);
+    type_seed(&mut app, "12 apples and 34 pears");
     assert_eq!(1234, start(&mut app).seed);
 
     click(&mut app, "1234");
@@ -108,6 +105,14 @@ fn seeds_are_numbers() {
     assert!(is_visible(&app, "Any number is fine"));
     click(&mut app, "Start");
     assert!(take_sent::<StartNewGameCommand>(&mut app).is_empty());
+}
+
+fn type_seed(app: &mut App, text: &str) {
+    let seed = start(app).seed;
+    click(app, &seed.to_string());
+    press_key_with(app, egui::Key::A, egui::Modifiers::COMMAND);
+    send_event(app, egui::Event::Text(text.into()));
+    run_ticks(app, 5);
 }
 
 fn press_key_with(app: &mut App, key: egui::Key, modifiers: egui::Modifiers) {
@@ -171,6 +176,8 @@ fn stations(settings: &NewGameSettings, kind: StartingStation) -> u32 {
 }
 
 #[rstest]
+#[case("Cluster size", 0, |x: &NewGameSettings| x.map.clusters.size, [1, 10])]
+#[case("Cluster distance", 0, |x: &NewGameSettings| x.map.clusters.distance, [0, 5])]
 #[case("Circular connections", 0, |x: &NewGameSettings| x.map.circular_connections.0.0, [0, 100])]
 #[case("Gate cost", 0, |x: &NewGameSettings| x.map.gate_cost.0, [10, 1000])]
 #[case("Iron Ore", 0, |x: &NewGameSettings| x.map.ore(IRON_ORE_ITEM_ID).frequency.0, [25, 400])]
@@ -266,7 +273,7 @@ fn the_preview_is_folded_in_until_somebody_wants_to_see_it() {
         assert!(find_preview_text(&app).is_none());
         click(&mut app, "Show Preview");
         assert!(find_preview_text(&app).is_some());
-        assert!(sectors_in_preview(&app).len() > 100);
+        assert!(sectors_in_preview(&app).len() > 20);
         click(&mut app, "Hide Preview");
     }
 }
@@ -289,13 +296,17 @@ fn the_preview_can_not_be_moved() {
 #[test]
 fn the_preview_follows_the_settings() {
     let mut app = open_menu();
+    type_seed(&mut app, "42");
     click(&mut app, "Show Preview");
     let all = ["Asteroid fields", "Star systems", "Empty sectors"];
     for row in all {
         click_share(&mut app, row, 0.0);
     }
-    // That's in the corner of the preview, and far away from the start
-    let position = find_preview_text(&app).unwrap().left_top() + egui::vec2(40.0, -40.0);
+    // As close as possible to the corner of the preview, because that's far away from the start
+    let corner = find_preview_text(&app).unwrap().left_top() + egui::vec2(40.0, -40.0);
+    let sectors = sectors_in_preview(&app).into_iter();
+    let position = sectors.min_by(|a, b| a.distance(corner).total_cmp(&b.distance(corner)));
+    let position = position.unwrap();
     for (row, expected) in all
         .iter()
         .zip(["Asteroid field", "Star system", "Empty sector"])
@@ -329,7 +340,7 @@ fn everything_important_fits_into_the_window(#[case] width: f32, #[case] height:
         assert!(window.contains_rect(find_text(&app, button)));
         if let Some(text) = find_preview_text(&app) {
             assert!(window.contains_rect(text));
-            assert!(sectors_in_preview(&app).len() > 50);
+            assert!(sectors_in_preview(&app).len() > 5);
         }
         click(&mut app, button);
     }

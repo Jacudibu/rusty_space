@@ -2,6 +2,7 @@ use bevy::prelude::Resource;
 use game_data::ItemId;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::ops::RangeInclusive;
 
 /// What players have decided about their map. Together with the [UniverseSeed](super::universe_seed::UniverseSeed),
 /// this determines everything that's behind the gates nobody has opened yet.
@@ -10,6 +11,7 @@ use std::collections::BTreeMap;
 #[derive(Resource, Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct MapSettings {
     pub sectors: SectorShares,
+    pub clusters: ClusterSettings,
     /// The chance for a gate between two neighbors that would also be connected without it.
     /// Without any of these, the map only has branches. The more there are, the more loops it has.
     pub circular_connections: CircularConnections,
@@ -41,6 +43,30 @@ impl Default for SectorShares {
             empty: 15,
         }
     }
+}
+
+/// Sectors come in small groups, with nothing but empty space in between.
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
+pub struct ClusterSettings {
+    /// How many sectors there are in every cluster. That's the average, some are smaller and others are larger.
+    pub size: u32,
+    /// How much space there is between two clusters, compared to the size of a sector. Most of them are a bit further
+    /// away from each other than that, but none of them get any closer.
+    pub distance: u32,
+}
+
+impl Default for ClusterSettings {
+    fn default() -> Self {
+        Self {
+            size: 4,
+            distance: 1,
+        }
+    }
+}
+
+impl ClusterSettings {
+    pub const SIZES: RangeInclusive<u32> = 1..=10;
+    pub const DISTANCES: RangeInclusive<u32> = 0..=5;
 }
 
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]

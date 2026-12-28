@@ -1,6 +1,6 @@
 ✅ **Implemented**
 
-The game world is spread out across a hexagonal grid. Every single one of those cells represents a sector.
+The game world is spread out across a hexagonal grid. Every single one of those cells either represents a sector, or there's just nothing. That empty space is between [clusters](#random-maps) of sectors, and makes it easier to recognize where you are.
 Boundaries between sectors cannot be directly crossed, units need to pass through gates within the sectors in order to initiate a sector transition through hyperspace. There are fewer gates than sector edges - which means that some sectors might only be reached through certain paths, forming natural hubs and choke points.
 
 Some sectors might be completely empty (except for a single gate leading elsewhere, and their [generator](sector_claiming.md#generators)), others might host busy asteroid fields or solar systems. Either are useful for players: providing either a comparatively safe, empty building space or valuable resources to fuel such a spot.  
@@ -11,20 +11,19 @@ Some sectors might be completely empty (except for a single gate leading elsewhe
 Every new game starts on a different map. It has no end, but only the sectors that somebody is able to reach really exist. All others get created once somebody opens a [gate](#gates) that leads to them, so nobody needs to simulate them before that.
 
 - **Seed:** The entire map depends on a single number and on its [settings](#map-settings), no matter which gates get opened first. `cargo run -- --seed 42` always leads to the same map, and the number of any other one is written into the log. Save files contain it as well.
-- **Gates:** Every sector has a gate that leads closer to the start, so there's a way to everywhere. A few others are shortcuts, which leads to [circular connections](#map-settings). Some sectors are dead ends because of that, and others are hubs with lots of gates. There's always at least one more gate to open.
+- **Clusters:** A couple of sectors that are right next to each other, usually with a gap of one or two sectors around them. There's nothing in there, and no way to get there. Only the lines between two gates lead across it, some of which are a lot longer than others. That doesn't make a difference to ships, they always need the same time to get through a gate.
+- **Gates:** There's a way to everywhere, but it might be a detour. Within a cluster, there are just enough gates to get from every sector to all the others. The clusters themselves are connected through the two sectors that are closest to each other. On top of that, there are some [circular connections](#map-settings). Some sectors are dead ends because of that, and others are hubs with lots of gates. There's always at least one more gate to open.
 - **Asteroid fields** are the most common sectors. Most of them only have a single kind of [asteroids](raw_resources/asteroids.md), some have a few of another one.
 - **Solar systems** are almost as common. There are one to three [planets](raw_resources/terrestrial_planets.md) or [gas giants](raw_resources/gas_giants.md) around the star, on the [orbits](#orbits) below. All gates are on the outermost one.
 - **Empty sectors** are rare, and offer lots of space for stations.
 
 New asteroids and gases show up as soon as they are part of the [data files](../../assets/data/README.md). That only changes sectors which don't exist yet.
 
-The first sector is empty, and there's always a star with a gas giant right next to it. Fields with iron and crystals are close by. The gates in between are open, all the others are closed. All of that is the [tiny pocket of space](../README.md#start) players start with.
+The first sector is empty, and one of its gates always leads to a star with a gas giant. Fields with iron and crystals are close by. The gates in between are open, all the others are closed. All of that is the [tiny pocket of space](../README.md#start) players start with. Apart from that, it's a place like any other: It might be in the middle of a cluster or on its own, with lots of closed gates around it or just a single one.
 
 The numbers are first guesses, they are defined in `crates/map_generation`, `crates/new_game` and the defaults of `MapSettings`. `cargo run -- --test-universe` still starts in the small test universe, which is always the same.
 
-💡 **Ideas**
-- Sectors further away from the start have more resources, or rarer ones.
-- Bigger visual gaps on the map, in between areas that aren't connected to each other.
+💡 **Idea:** Sectors further away from the start have more resources, or rarer ones.
 
 ### Map Settings
 ✅ **Implemented**
@@ -34,7 +33,9 @@ Players decide what their map is going to be like before they start a new game. 
 - **Presets** change everything below at once: Standard, Rich or Sparse. Every single setting can still be adjusted after that.
 - **Seed:** A random number, or the one of a friend.
 - **Asteroid fields, star systems and empty sectors:** How common they are, compared to each other.
-- **Circular connections:** The odds for a gate between two neighbors that would also be connected without it. With 0 %, the map only consists of branches, and there's a single way to everywhere. The higher it is, the more loops there are, and the harder it gets to defend something.
+- **Cluster size:** How many sectors there are in a [cluster](#random-maps), on average. With a size of 4, there's anything between a single sector and 7 of them.
+- **Cluster distance:** How much empty space there has to be between two clusters. Most of them are a bit further away from each other than that. With 0, some of them are right next to each other, so the map is a lot more crowded.
+- **Circular connections:** The odds for a gate between two neighbors that would also be connected without it. That counts for sectors within the same cluster, and for clusters that are next to each other. With 0 %, the map only consists of branches, and there's a single way to everywhere. The higher it is, the more loops there are, and the harder it gets to defend something.
 - **Gate cost:** How many goods it takes to open a [gate](#gates).
 - **Ores:** Every single one of them has its own frequency (how likely it is to find a field with it, compared to the other ones), density (how many asteroids there are in a field) and richness (how much ore there is in every asteroid).
 
