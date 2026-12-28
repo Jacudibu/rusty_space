@@ -53,11 +53,14 @@ fn create_universe(tier: Tier, next_module: ProductionModuleId) -> App {
         .with_owner(faction)
         .with_energy_cells(1_000_000);
 
-    universe
-        .stations
-        .add(left(0.0, 100.0), "Mine", faction)
-        .with_basic_modules()
-        .with_sells(raw_resources);
+    // Nobody is going to refill them, so there has to be enough for everyone
+    for i in 0..3 {
+        universe
+            .stations
+            .add(left(i as f32 * 50.0, 100.0), format!("Mine {i}"), faction)
+            .with_basic_modules()
+            .with_sells(raw_resources.clone());
+    }
     let step = TAU / modules.len() as f32;
     for (i, (module, recipe)) in modules.into_iter().enumerate() {
         let position = Vec2::from_angle(i as f32 * step) * 250.0;
@@ -82,7 +85,7 @@ fn create_universe(tier: Tier, next_module: ProductionModuleId) -> App {
         "Builder",
         ShipBehaviorSaveData::AutoConstruct,
     );
-    for i in 0..12 {
+    for i in 0..20 {
         universe.add_ship(
             MOCK_TRANSPORT_SHIP_CONFIG_ID,
             left(i as f32 * 10.0, 50.0),

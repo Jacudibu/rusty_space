@@ -1,0 +1,9 @@
+(
+    name: "5 SIL + 5 WAT -> 6 LAB",
+    duration: 15000,
+    input: [
+        (item: "silica_item", amount: 5),
+        (item: "water_item", amount: 5),
+    ],
+    output: [(item: "lab_supplies_item", amount: 6)],
+)

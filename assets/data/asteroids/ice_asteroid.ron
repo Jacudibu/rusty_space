@@ -1,0 +1,6 @@
+(
+    name: "Ice Asteroid",
+    material: "ice_item",
+    amount: (start: 200, end: 500),
+    sprite: "sprites/asteroids/ice_asteroid.svg",
+)

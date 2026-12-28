@@ -168,15 +168,19 @@ fn assert_gets_better(mut values: Vec<(Tier, u32)>) {
     assert!(values.is_sorted_by(|a, b| a.1 < b.1), "{values:?}");
 }
 
-/// T0 only needs miners, everything above it also needs a steady supply of energy cells.
+/// T0 only needs miners, everything above it also needs a steady supply of energy cells. A few goods that nobody can make in
+/// T0 modules are the only exception.
 #[test]
 fn only_better_modules_need_energy_cells() {
+    let exceptions = ["tool_item", "lab_supplies_item"].map(ItemId::from_name);
     with_data(|data| {
         for (_, module) in data.production_modules.iter() {
             for recipe in recipes_of(module, data).filter(|x| !x.input.is_empty()) {
                 let mut ingredients = recipe.input.iter().map(|x| x.item_id);
                 let needs_energy = ingredients.any(|x| x == ENERGY_CELL_ITEM_ID);
-                assert_eq!(module.tier > Tier::T0, needs_energy, "{}", recipe.name);
+                let is_exception = exceptions.contains(&output_of(recipe).0);
+                let expected = module.tier > Tier::T0 && !is_exception;
+                assert_eq!(expected, needs_energy, "{}", recipe.name);
             }
         }
     });
