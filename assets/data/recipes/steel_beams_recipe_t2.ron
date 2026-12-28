@@ -1,0 +1,10 @@
+(
+    name: "10 RM + 5 GRA + 3 EC -> 12 BEAM",
+    duration: 7500,
+    input: [
+        (item: "refined_metals_item", amount: 10),
+        (item: "graphite_item", amount: 5),
+        (item: "energy_cell_item", amount: 3),
+    ],
+    output: [(item: "steel_beam_item", amount: 12)],
+)

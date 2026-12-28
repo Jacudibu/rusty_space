@@ -216,7 +216,8 @@ impl NewGameMenu<'_> {
             draw_label(
                 ui,
                 "Frequency",
-                "How likely it is to find a field with this ore, compared to all the other ores.",
+                "How likely it is to find a field with this ore.\n\
+                Some ores are harder to find than others, even with 100 %.",
             );
             draw_label(
                 ui,

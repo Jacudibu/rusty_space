@@ -201,7 +201,9 @@ impl MapGenerator<'_> {
     fn create_random_field(&self, rng: &mut ChaCha8Rng, size: SectorSize) -> AsteroidField {
         let all = sorted_ids(self.asteroids, |_| true);
         let kinds = choose_resources(rng, all, |id| {
-            self.settings.ore(self.ore_of(*id)).frequency.0
+            let asteroid = &self.asteroids[id];
+            let frequency = self.settings.ore(asteroid.material).frequency.0;
+            u64::from(frequency) * u64::from(asteroid.frequency)
         });
 
         let total = rng.random_range(ASTEROIDS_PER_FIELD);

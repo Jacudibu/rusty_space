@@ -139,6 +139,7 @@ fn file_names_are_ids() {
     "irno_ore_item"
 )]
 #[case::missing_field("asteroids/iron_asteroid.ron", "amount:", "amuont:")]
+#[case::misspelled_frequency("asteroids/cobalt_asteroid.ron", "frequency", "frequenzy")]
 #[case::misspelled_optional_field(
     "ship_weapons/ore_mining_laser.ron",
     "asteroid_mining_strength",

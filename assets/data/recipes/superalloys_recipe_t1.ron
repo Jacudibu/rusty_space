@@ -1,0 +1,10 @@
+(
+    name: "10 RM + 5 COB + 3 EC -> 6 ALLOY",
+    duration: 15000,
+    input: [
+        (item: "refined_metals_item", amount: 10),
+        (item: "cobalt_ore_item", amount: 5),
+        (item: "energy_cell_item", amount: 3),
+    ],
+    output: [(item: "superalloy_item", amount: 6)],
+)

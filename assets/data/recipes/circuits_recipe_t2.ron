@@ -1,0 +1,10 @@
+(
+    name: "5 WAF + 5 WIRE + 3 EC -> 8 CIRC",
+    duration: 7500,
+    input: [
+        (item: "wafer_item", amount: 5),
+        (item: "copper_wire_item", amount: 5),
+        (item: "energy_cell_item", amount: 3),
+    ],
+    output: [(item: "circuit_item", amount: 8)],
+)
