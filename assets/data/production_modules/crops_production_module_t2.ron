@@ -1,0 +1,13 @@
+(
+    name: "Crop Production",
+    tier: T2,
+    available_recipes: ["crops_recipe_t2"],
+    construction: (
+        required_build_power: 1000,
+        required_materials: [
+            (item: "superalloy_item", amount: 40),
+            (item: "composite_item", amount: 20),
+            (item: "control_unit_item", amount: 20),
+        ],
+    ),
+)

@@ -26,6 +26,8 @@ fn open_menu() -> App {
     );
     leave_universe(&mut app);
     click(&mut app, "New Game");
+    // The window moves to the center once it knows how large it is
+    run_ticks(&mut app, 2);
     app
 }
 

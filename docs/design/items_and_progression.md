@@ -64,7 +64,7 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 | Iron Ore ✅ | Asteroids, Planets | Refined Metals, T0 modules |
 | Crystal Ore ✅ | Asteroids, Planets | Silica, T0 modules |
 | Copper Ore ✅ | Asteroids, Planets | Copper Wire |
-| Ice | Asteroids, Planets | Water |
+| Ice ✅ | Asteroids, Planets | Water |
 | Cobalt Ore ✅ | Asteroids (uncommon) | Superalloys, Batteries |
 | Rare Earths | Asteroids (rare) | Superconductors |
 | Lithium | Planets | Batteries, Fusion Cores |
@@ -83,15 +83,15 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 | Refined Metals ✅ | Iron Ore | Steel Beams, Machine Parts, Superalloys, Smart Plating, Ammunition, T1 ships, Gates |
 | Silica ✅ | Crystal Ore | Panels, Wafers, Lab Supplies |
 | Copper Wire ✅ | Copper Ore | Machine Parts, Circuits, Superconductors |
-| Water | Ice | Crops, Meals, Lab Supplies |
+| Water ✅ | Ice | Crops, Meals, Lab Supplies |
 | Graphite ✅ | Methane | Steel Beams, Graphene, Batteries |
 | Polymers ✅ | Methane, Hydrogen | Panels, Composites, Tools, Gadgets |
 | Steel Beams ✅ | Refined Metals, Graphite | Weapon Parts, T1 modules |
 | Panels ✅ | Silica, Polymers | T1 modules |
 | Machine Parts ✅ | Refined Metals, Copper Wire | Control Units, Engine Parts, Tools, T1 modules, Generator upgrades |
 | Wafers ✅ | Silica, Hydrogen | Circuits, T1 ships, Gates |
-| Crops | Water | Meals |
-| Meals | Crops, Water | Workers |
+| Crops ✅ | Water | Meals |
+| Meals ✅ | Crops, Water | Workers |
 
 ✅ **Implemented:** Energy cells come from solar panels, a station module that doesn't need any goods, but can only be built in sectors with a star. All [generators](sector_claiming.md#generators) need them.
 
@@ -112,9 +112,9 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 | Shield Emitters | Circuits, Coolant, Energy Cells | T2 ships, T3 ships |
 | Weapon Parts | Steel Beams, Circuits, Energy Cells | T2 ships, T3 ships |
 | Ammunition | Refined Metals, Methane | Combat |
-| Tools | Machine Parts, Polymers | Workers |
-| Lab Supplies | Silica, Water | Workers |
-| Gadgets | Circuits, Polymers, Energy Cells | Workers |
+| Tools ✅ | Machine Parts, Polymers | Workers |
+| Lab Supplies ✅ | Silica, Water | Workers |
+| Gadgets ✅ | Circuits, Polymers, Energy Cells | Workers |
 
 ### Made in T2 Modules
 These need weightlessness, so nobody can make them [on a planet](raw_resources/terrestrial_planets.md#buildings).

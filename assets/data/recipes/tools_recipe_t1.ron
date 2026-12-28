@@ -1,0 +1,9 @@
+(
+    name: "5 PART + 5 POL -> 6 TOOL",
+    duration: 15000,
+    input: [
+        (item: "machine_part_item", amount: 5),
+        (item: "polymer_item", amount: 5),
+    ],
+    output: [(item: "tool_item", amount: 6)],
+)
