@@ -19,16 +19,15 @@ pub(crate) fn sorted_ids<T>(manifest: &Manifest<T>, filter: impl Fn(&T) -> bool)
 
 /// Something with twice the weight of something else is chosen twice as often.
 /// Returns its index, or None if none of them has any weight.
-pub(crate) fn choose_index(rng: &mut ChaCha8Rng, weights: &[u32]) -> Option<usize> {
-    let total: u64 = weights.iter().map(|x| u64::from(*x)).sum();
+pub(crate) fn choose_index(rng: &mut ChaCha8Rng, weights: &[u64]) -> Option<usize> {
+    let total: u64 = weights.iter().sum();
     if total == 0 {
         return None;
     }
     let mut number = rng.random_range(0..total);
     weights.iter().position(|weight| {
-        let weight = u64::from(*weight);
-        let is_chosen = number < weight;
-        number = number.saturating_sub(weight);
+        let is_chosen = number < *weight;
+        number = number.saturating_sub(*weight);
         is_chosen
     })
 }
@@ -38,7 +37,7 @@ pub(crate) fn choose_from_ranges<const N: usize>(
     rng: &mut ChaCha8Rng,
     ranges: &[(u32, RangeInclusive<u32>); N],
 ) -> u32 {
-    let weights = ranges.each_ref().map(|(weight, _)| *weight);
+    let weights = ranges.each_ref().map(|(weight, _)| u64::from(*weight));
     let index = choose_index(rng, &weights).expect("There should be something to choose from");
     rng.random_range(ranges[index].1.clone())
 }
@@ -59,7 +58,7 @@ pub(crate) fn choose_resources<T: Copy>(
     };
     let mut result = Vec::with_capacity(amount);
     for _ in 0..amount {
-        let weights: Vec<_> = all.iter().map(&weight).collect();
+        let weights: Vec<_> = all.iter().map(|x| u64::from(weight(x))).collect();
         if let Some(index) = choose_index(rng, &weights) {
             result.push(all.remove(index));
         }

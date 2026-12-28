@@ -605,28 +605,102 @@ fn summaries(settings: &MapSettings) -> Vec<SectorSummary> {
     result
 }
 
-#[test]
-fn players_decide_which_sectors_there_are() {
-    let share_of = |asteroid_fields, star_systems, empty, kind| {
-        let settings = MapSettings {
-            sectors: SectorShares {
-                asteroid_fields,
-                star_systems,
-                empty,
-            },
-            ..Default::default()
-        };
-        let sectors = summaries(&settings);
-        let matching = sectors.iter().filter(|x| x.kind == kind).count();
-        matching as f32 / sectors.len() as f32
-    };
+fn with_shares(asteroid_fields: u32, star_systems: u32, empty: u32) -> MapSettings {
+    MapSettings {
+        sectors: SectorShares {
+            asteroid_fields,
+            star_systems,
+            empty,
+        },
+        ..Default::default()
+    }
+}
 
-    assert_eq!(1.0, share_of(1, 0, 0, SectorKind::AsteroidField));
-    assert_eq!(1.0, share_of(0, 1, 0, SectorKind::StarSystem));
-    assert_eq!(1.0, share_of(0, 0, 0, SectorKind::Empty));
-    // They don't have to add up to 100
-    let share = share_of(100, 0, 300, SectorKind::Empty);
-    assert!((0.72..0.78).contains(&share), "{share}");
+/// How common it is, going up to 1.0.
+fn share_of<'a>(kind: SectorKind, sectors: impl IntoIterator<Item = &'a SectorSummary>) -> f32 {
+    let (mut matching, mut total) = (0, 0);
+    for sector in sectors {
+        matching += usize::from(sector.kind == kind);
+        total += 1;
+    }
+    matching as f32 / total as f32
+}
+
+#[rstest]
+#[case::only_asteroids([1, 0, 0], SectorKind::AsteroidField)]
+#[case::only_stars([0, 1, 0], SectorKind::StarSystem)]
+#[case::nothing([0, 0, 0], SectorKind::Empty)]
+fn there_does_not_have_to_be_everything(#[case] shares: [u32; 3], #[case] kind: SectorKind) {
+    let [asteroid_fields, star_systems, empty] = shares;
+    let settings = with_shares(asteroid_fields, star_systems, empty);
+    assert_eq!(1.0, share_of(kind, &summaries(&settings)));
+}
+
+/// The size of a sector makes a difference for what's in there, and the settings for clusters make a difference for how
+/// many large ones there are. But on the entire map, there still has to be as much of everything as players have asked for.
+#[rstest]
+#[case::normal(with_shares(45, 40, 15))]
+#[case::lots_of_stars(with_shares(10, 80, 10))]
+#[case::lots_of_empty_space(with_shares(30, 25, 45))]
+#[case::does_not_add_up(with_shares(200, 100, 100))]
+#[case::way_too_much(with_shares(u32::MAX, u32::MAX, u32::MAX))]
+fn players_decide_which_sectors_there_are(
+    #[case] settings: MapSettings,
+    #[values(1, 2)] cluster_size: u32,
+) {
+    let settings = MapSettings {
+        clusters: with_clusters(cluster_size).clusters,
+        ..settings
+    };
+    let sectors = summaries(&settings);
+    let shares = settings.sectors;
+    let expected = [
+        (SectorKind::AsteroidField, shares.asteroid_fields),
+        (SectorKind::StarSystem, shares.star_systems),
+        (SectorKind::Empty, shares.empty),
+    ];
+    let total: f32 = expected.iter().map(|(_, share)| *share as f32).sum();
+    for (kind, expected) in expected {
+        let expected = expected as f32 / total;
+        let actual = share_of(kind, &sectors);
+        assert!((expected - actual).abs() < 0.03, "{kind:?} {actual}");
+    }
+}
+
+/// There's more space for planets in large sectors, and small ones still have more than enough of it for asteroids.
+#[test]
+fn larger_sectors_have_more_stars_and_less_asteroids() {
+    let sectors = summaries(&MapSettings::default());
+    let shares = |sizes: RangeInclusive<u32>| {
+        let is_matching = |x: &&SectorSummary| sizes.contains(&x.size.percentage());
+        [
+            SectorKind::AsteroidField,
+            SectorKind::StarSystem,
+            SectorKind::Empty,
+        ]
+        .map(|kind| share_of(kind, sectors.iter().filter(is_matching)))
+    };
+    let sizes = [75..=95, 100..=100, 105..=130, 131..=200].map(shares);
+    assert!(
+        sizes.is_sorted_by(|[asteroids, stars, _], [next_asteroids, next_stars, _]| {
+            asteroids > next_asteroids && stars < next_stars
+        })
+    );
+
+    // It's still possible to find everything everywhere
+    let [
+        [small_field, small_system, _],
+        ..,
+        [large_field, large_system, _],
+    ] = sizes;
+    assert!((0.6..0.8).contains(&small_field), "{small_field}");
+    assert!((0.1..0.25).contains(&small_system), "{small_system}");
+    assert!((0.1..0.3).contains(&large_field), "{large_field}");
+    assert!((0.6..0.8).contains(&large_system), "{large_system}");
+    // They're just empty space, no matter how much of it there is
+    for [_, _, empty] in sizes {
+        assert!((0.1..0.2).contains(&empty), "{empty}");
+    }
 }
 
 #[test]
@@ -832,12 +906,12 @@ fn seeds_always_lead_to_the_same_map() {
         .collect();
     let expected = [
         "...... *3:180 ...... ...... ...... o3:100 ...... ...... ...... ...... ......",
-        "...... ...... o3:100 *1:075 ...... ...... ...... ...... ...... ...... ......",
+        "...... ...... o3:100 o1:075 ...... ...... ...... ...... ...... ...... ......",
         "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
         "-2:075 ...... ...... ...... o1:139 ...... ...... ...... ...... ...... ......",
         "o2:100 ...... ...... ...... ...... o2:100 ...... ...... ...... ...... ......",
         "...... ...... ...... ...... *2:090 -4:100 ...... ...... ...... o1:081 o2:100",
-        "...... *3:100 ...... ...... *1:075 o2:100 ...... ...... ...... ...... *3:100",
+        "...... *3:100 ...... ...... o1:075 o2:100 ...... ...... ...... ...... *3:100",
         "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
         "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
         "...... ...... ...... ...... ...... ...... ...... ...... o2:146 ...... ......",
