@@ -12,7 +12,7 @@ There are four kinds of planets, depending on how [warm](../artistic_vision.md#p
 
 | Climate | Surface | Always there | Every building also needs |
 |---|---|---|---|
-| Molten | Lava | Endless heat, and richer ores than anywhere else | Superalloys |
+| Molten | Lava | Endless heat, and richer ores than anywhere else | Superalloys, because they stay strong when it's extremely hot |
 | Hot | Desert | Oil, left behind by whatever lived in the oceans that have dried up | Coolant |
 | Temperate | Oceans | Endless water, and crops that grow on their own. This is the best place to start | Nothing |
 | Cold | Ice | Endless ice | Composites, as insulation |
@@ -54,12 +54,12 @@ Planets do their own thing. They don't have the same modules as stations, but bu
 |---|---|---|
 | Everywhere | **Spaceport** | Ships land here instead of at a docking bay. [Launching](#gravity) them costs energy cells |
 | | **Power plant** | Makes [energy cells](#power) out of wind or sunlight |
-| | **Oil power plant** | Burns oil, and makes a lot more energy cells than a regular power plant. Planets without oil have to buy it |
 | | **Storage** | Same as on stations |
 | | **Mine** | Digs up one of the ores of the planet forever, without any ships. That's faster on molten planets |
 | Molten | **Forge** | Refined metals, silica or copper wire. It gets more out of the same ore than any station, and hardly needs any energy cells, because the lava does the melting |
 | | **Geothermal plant** | Makes energy cells out of lava, a lot more than a regular power plant |
 | Hot | **Oil well** | Endless oil |
+| | **Oil power plant** | Burns oil, and makes a lot more energy cells than a regular power plant |
 | | **Oil refinery** | Turns oil into polymers, without any methane or hydrogen |
 | Temperate | **Pump** | Endless water |
 | | **Farm** | Crops, without any water |
@@ -76,7 +76,7 @@ Buildings run on energy cells, just like better station modules. Colonies make t
 
 - Spaceports make a few energy cells on their own. They always keep some of them for [launches](#gravity), and buildings can't use those up. That way, ships are able to leave a brand-new colony again.
 - If there aren't enough energy cells, buildings have to wait for them. Power plants don't need any, so everything starts again sooner or later.
-- Oil can only be burned on planets, not on stations. So all energy still comes from solar systems.
+- Oil can only be burned on the planet it comes from. Everyone else buys the energy cells instead, so all energy still comes from solar systems.
 
 Colonies need some energy cells for the [generator](../sector_claiming.md#generators) of their solar system, because nobody can build solar panels in space before it's running.
 
