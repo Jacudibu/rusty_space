@@ -1,21 +1,26 @@
 use crate::celestial_builder::SectorCelestialBuilder;
 use bevy::prelude::{Circle, Deref, DerefMut, ShapeSample, Vec2};
+use common::components::SelectableEntity;
 use common::constants;
 use common::shared_logic::calculate_milliseconds_until_asteroid_leaves_hexagon;
 use common::simulation_time::SimulationTimestamp;
+use common::types::belt_area::BeltArea;
 use common::types::map_layout::MapLayout;
 use common::types::map_position::MapPosition;
 use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactionId};
+use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_size::SectorSize;
 use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
 use game_data::{AsteroidDataId, AsteroidManifest};
 use hexx::Hex;
 use persistence::data::{
-    AsteroidSaveData, DockingBaySaveData, GeneratorSaveData, SaveDataCollection,
-    SectorAsteroidSaveData, SectorCelestialsSaveData, SectorFeatureSaveData, SectorSaveData,
+    AsteroidBeltSaveData, AsteroidSaveData, BeltAsteroidSaveData, DockingBaySaveData,
+    GeneratorSaveData, SaveDataCollection, SectorAsteroidSaveData, SectorCelestialsSaveData,
+    SectorFeatureSaveData, SectorSaveData,
 };
 use rand::RngExt;
+use rand::seq::SliceRandom;
 
 #[derive(Deref, DerefMut, Default)]
 pub struct SectorBuilder {
@@ -96,6 +101,7 @@ impl IndividualSectorBuilder {
             self.features.celestials = Some(SectorCelestialsSaveData {
                 center_mass: celestial.mass,
                 celestials: vec![celestial],
+                asteroid_belt: None,
             });
         }
         self
@@ -122,6 +128,15 @@ impl IndividualSectorBuilder {
 
     pub fn with_asteroids(&mut self, asteroid_builder: SectorAsteroidBuilder) -> &mut Self {
         self.features.asteroids = Some(asteroid_builder.data);
+        self
+    }
+
+    /// There has to be a [star](Self::with_celestial) already, because that's what it orbits around.
+    pub fn with_asteroid_belt(&mut self, belt: AsteroidBeltSaveData) -> &mut Self {
+        let celestials = self.features.celestials.as_mut();
+        celestials
+            .expect("Asteroid belts need something to orbit around")
+            .asteroid_belt = Some(belt);
         self
     }
 
@@ -207,6 +222,51 @@ impl SectorAsteroidBuilder {
         }
 
         self
+    }
+}
+
+/// Creates a full ring around the star. Every asteroid receives the next id.
+pub fn create_random_asteroid_belt(
+    area: BeltArea,
+    asteroids: &RandomAsteroids,
+    mut next_id: impl FnMut() -> PersistentAsteroidId,
+) -> AsteroidBeltSaveData {
+    let RandomAsteroids { seed, sector, .. } = asteroids;
+    let mut position_rng = seed.for_sector(*sector, RandomNumbersFor::AsteroidPositions);
+    let mut inner_rng = seed.for_sector(*sector, RandomNumbersFor::AsteroidProperties);
+
+    let kinds = asteroids.amounts.iter();
+    let mut kinds: Vec<_> = kinds
+        .flat_map(|(kind, amount)| std::iter::repeat_n(*kind, *amount as usize))
+        .collect();
+    kinds.shuffle(&mut position_rng);
+
+    // The entire asteroid has to be inside of the belt, not just its center
+    let max_offset = area.width / 2.0 - SelectableEntity::ASTEROID_RADIUS;
+    let angle_between_asteroids = 360.0 / kinds.len() as f32;
+    let asteroids = kinds.into_iter().enumerate().map(|(i, kind)| {
+        let angle = angle_between_asteroids * (i as f32 + position_rng.random_range(0.0..1.0));
+        let radius = area.orbit_radius + position_rng.random_range(-max_offset..=max_offset);
+        let material = asteroids.manifest[kind].material;
+        let richness = asteroids.settings.ore(material).richness;
+        let rotation = inner_rng.random_range(constants::ASTEROID_ROTATION_RANDOM_RANGE);
+        let ore = inner_rng.random_range(constants::ASTEROID_ORE_RANGE);
+        let ore = richness.of(ore).max(1);
+        BeltAsteroidSaveData {
+            id: next_id(),
+            manifest_id: kind,
+            ore_current: ore,
+            ore_max: ore,
+            local_position: PolarCoordinates::new(radius, angle).to_cartesian(),
+            orbit: None,
+            rotation: rotation * std::f32::consts::PI * 1000.0,
+            angular_velocity: rotation,
+        }
+    });
+
+    AsteroidBeltSaveData {
+        area,
+        asteroids: asteroids.collect(),
     }
 }
 

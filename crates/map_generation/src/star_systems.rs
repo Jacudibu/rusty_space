@@ -2,12 +2,14 @@ use crate::gates::{MIN_ANGLE_BETWEEN_GATES, PlannedGate};
 use crate::resources::{choose_from_ranges, choose_resources};
 use bevy::prelude::Vec2;
 use common::components::SelectableEntity;
+use common::constants::{ASTEROID_BELT_WIDTHS, MINIMUM_DISTANCE_BETWEEN_STATIONS};
+use common::types::belt_area::BeltArea;
 use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_size::SectorSize;
 use common::types::spectral_class::SpectralClass;
-use game_data::ItemId;
+use game_data::{AsteroidDataId, ItemId};
 use persistence::data::CelestialKindSaveData;
 use rand::RngExt;
 use rand::prelude::SliceRandom;
@@ -28,6 +30,58 @@ pub fn orbits_in(size: SectorSize) -> &'static [f32] {
     &ORBITS[..amount]
 }
 
+/// How far everything else has to be away from the edges of an asteroid belt. That's enough space for stations, and a tiny
+/// bit more, so that it doesn't depend on rounding.
+const DISTANCE_TO_BELT: f32 = MINIMUM_DISTANCE_BETWEEN_STATIONS + 2.0;
+
+/// All orbits in a sector with this size and an asteroid belt. The outermost one stays where it is, because that's where the
+/// gates are. All the others are as close to it or to the star as possible, wherever the belt leaves enough space.
+fn orbits_around(belt: BeltArea, size: SectorSize) -> Vec<f32> {
+    let [inner_border, outer_border] = belt.borders();
+    let is_inside = |x: &f32| *x <= inner_border - DISTANCE_TO_BELT;
+    let is_outside = |x: &f32| *x >= outer_border + DISTANCE_TO_BELT;
+    let orbits = orbits_in(size).iter().copied();
+    orbits.filter(|x| is_inside(x) || is_outside(x)).collect()
+}
+
+/// Somewhere in between the innermost and the outermost orbit, with enough space on both sides. The width is a share of the
+/// distance to the star, but there might not be enough space for that. Returns None if there isn't any space at all.
+pub(crate) fn choose_belt_area(
+    rng: &mut ChaCha8Rng,
+    relative_width: RangeInclusive<f32>,
+    size: SectorSize,
+) -> Option<BeltArea> {
+    let orbits = orbits_in(size);
+    let (innermost, outermost) = (*orbits.first()?, *orbits.last()?);
+    let max_width = outermost - innermost - 2.0 * DISTANCE_TO_BELT;
+    let max_width = max_width.min(*ASTEROID_BELT_WIDTHS.end());
+    let min_width = *ASTEROID_BELT_WIDTHS.start();
+    if max_width < min_width {
+        return None;
+    }
+
+    let desired_radius = rng.random_range(innermost..=outermost);
+    let width = desired_radius * rng.random_range(relative_width);
+    let width = width.max(min_width).min(max_width);
+
+    // It replaces as few orbits as possible, so it has to be right in between two of the remaining ones
+    let gaps = orbits.iter().flat_map(|inner| {
+        let outer = orbits.iter().find(|outer| {
+            let space = *outer - inner - 2.0 * DISTANCE_TO_BELT;
+            space >= width
+        });
+        outer.map(|outer| (*inner, *outer))
+    });
+    let distance_to = |(inner, outer): &(f32, f32)| ((inner + outer) / 2.0 - desired_radius).abs();
+    let (inner, outer) = gaps.min_by(|a, b| distance_to(a).total_cmp(&distance_to(b)))?;
+    let remaining_space = outer - inner - 2.0 * DISTANCE_TO_BELT - width;
+    let offset = rng.random_range(-0.5..=0.5) * remaining_space;
+    Some(BeltArea {
+        orbit_radius: (inner + outer) / 2.0 + offset,
+        width,
+    })
+}
+
 const GAS_GIANT_CHANCE: f64 = 0.4;
 
 /// The sun has 100 of these. The lighter a star is, the more of them there are.
@@ -46,6 +100,17 @@ pub(crate) struct StarSystem {
     generator: Vec2,
     /// There's nothing next to it on the same orbit, so that's a good place for a station.
     pub free_position: Vec2,
+    pub asteroid_belt: Option<PlannedAsteroidBelt>,
+    /// Everything except for the belt is on one of these, starting with the one that's closest to the star.
+    pub orbits: Vec<f32>,
+}
+
+/// A ring with [enough space](choose_belt_area) on both sides.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PlannedAsteroidBelt {
+    pub area: BeltArea,
+    /// How many asteroids there are of every kind.
+    pub amounts: Vec<(AsteroidDataId, u32)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -63,21 +128,26 @@ impl StarSystem {
         gases: &[ItemId],
         gates: &[PlannedGate],
         size: SectorSize,
+        asteroid_belt: Option<PlannedAsteroidBelt>,
     ) -> Self {
-        let max_amount = orbits_in(size).len();
+        let orbits = match &asteroid_belt {
+            Some(belt) => orbits_around(belt.area, size),
+            None => orbits_in(size).to_vec(),
+        };
+        let max_amount = orbits.len();
         let min_amount = max_amount.saturating_sub(2).max(1);
         let amount = rng.random_range(min_amount as u32..=max_amount as u32);
-        Self::with_planets(rng, gases, gates, size, amount as usize)
+        Self::with_planets(rng, gases, gates, orbits, amount as usize, asteroid_belt)
     }
 
-    /// There's always a gas giant with all of these gases, and another planet.
+    /// There's always a gas giant with all of these gases, and another planet, but never an asteroid belt.
     pub fn for_start(
         rng: &mut ChaCha8Rng,
         gases: &[ItemId],
         gates: &[PlannedGate],
         size: SectorSize,
     ) -> Self {
-        let mut result = Self::with_planets(rng, gases, gates, size, 2);
+        let mut result = Self::with_planets(rng, gases, gates, orbits_in(size).to_vec(), 2, None);
         if let Some(planet) = result.planets.first_mut() {
             *planet = Planet::random_gas_giant(rng, planet.position, gases.to_vec());
         }
@@ -88,11 +158,12 @@ impl StarSystem {
         rng: &mut ChaCha8Rng,
         gases: &[ItemId],
         gates: &[PlannedGate],
-        size: SectorSize,
+        orbits: Vec<f32>,
         amount: usize,
+        asteroid_belt: Option<PlannedAsteroidBelt>,
     ) -> Self {
         let mass = random_star_mass(rng);
-        let (free_position, positions) = choose_positions(rng, gates, orbits_in(size));
+        let (free_position, positions) = choose_positions(rng, gates, &orbits);
         let mut positions = positions.into_iter();
         let generator = positions.next().expect("Every star has an orbit");
         let planets = positions
@@ -113,6 +184,8 @@ impl StarSystem {
             planets,
             generator,
             free_position,
+            asteroid_belt,
+            orbits,
         }
     }
 
@@ -191,7 +264,7 @@ fn random_star_mass(rng: &mut ChaCha8Rng) -> SolarMass {
 fn choose_positions(
     rng: &mut ChaCha8Rng,
     gates: &[PlannedGate],
-    orbits: &'static [f32],
+    orbits: &[f32],
 ) -> (Vec2, Vec<Vec2>) {
     let mut free_position = Vec2::ZERO;
     let mut positions = Vec::new();

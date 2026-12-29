@@ -12,6 +12,8 @@ use common::system_sets::SimulationSystems;
 /// and is going to despawn shortly afterwards.
 /// Another system keeps track of an ordered Queue with all "dead" asteroids, and spawns a new one
 /// once a set [SimulationTimestamp] has been reached.
+///
+/// Those in an [AsteroidBelt](common::components::AsteroidBelt) are different: they never leave, and never come back.
 pub struct AsteroidPlugin;
 
 impl Plugin for AsteroidPlugin {
@@ -21,6 +23,7 @@ impl Plugin for AsteroidPlugin {
             (
                 despawning::on_asteroid_was_fully_mined
                     .run_if(on_message::<AsteroidWasFullyMinedEvent>),
+                despawning::update_asteroid_belts.run_if(on_message::<AsteroidWasFullyMinedEvent>),
                 despawning::make_asteroids_disappear_when_they_leave_sector,
                 despawning::despawn_asteroids,
                 respawning::respawn_asteroids,

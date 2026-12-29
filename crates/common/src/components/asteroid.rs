@@ -17,6 +17,7 @@ pub struct Asteroid {
     /// Which item can be mined from this asteroid?
     pub ore_item_id: ItemId,
     /// When will this asteroid reach the edge of the sector and despawn?
+    /// Those in an [AsteroidBelt](super::AsteroidBelt) never do.
     pub despawn_timestamp: SimulationTimestamp,
 }
 

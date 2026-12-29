@@ -107,6 +107,16 @@ fn update_preview(
         );
     }
 
+    if let Some(belt) = target.conflicting_belt() {
+        for border in belt.borders() {
+            gizmos.circle_2d(
+                Isometry2d::from_translation(sector_center),
+                border,
+                constants::colors::INVALID_PREVIEW_COLOR,
+            );
+        }
+    }
+
     if let Some(radius) = target.orbit_radius {
         gizmos.circle_2d(
             Isometry2d::from_translation(sector_center),

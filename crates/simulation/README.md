@@ -6,7 +6,7 @@ It has no idea how any of this looks, that's up to the `graphics` crate.
 (Technically, all of those could be their own creates. Maybe something for the future?)
 
 ### asteroids
-Updates Asteroids: Movement and (re-/de-)spawning them.
+Updates Asteroids: Movement and (re-/de-)spawning them. Those in a [belt](../../docs/design/raw_resources/asteroids.md#asteroid-belts) never respawn, and once all of them are gone, so is the `AsteroidBelt` of their sector.
 
 ### build_orders
 Changes the [modules](../../docs/design/stations.md#station-window) of a station whenever somebody asks for it. `ModulePlan` (common) knows what's going to be built, what's torn down right away, and what has to stay until its replacement is done. `construction_sites` takes care of the building part, and then hands over everything that isn't needed anymore to `tear_down`.

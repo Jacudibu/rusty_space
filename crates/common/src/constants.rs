@@ -6,7 +6,7 @@
 use crate::simulation_time::Milliseconds;
 use bevy::prelude::Color;
 use game_data::{ItemId, REFINED_METALS_ITEM_ID, WAFER_ITEM_ID};
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 /// Wrapper for [bevy::prelude::Result] to avoid confusion with rust's built-in [Result] type.
 pub type BevyResult = bevy::prelude::Result;
@@ -35,6 +35,9 @@ pub const ASTEROID_RESPAWN_TIME: Milliseconds = 5000;
 /// All asteroids come at least this close to the center of their sector.
 /// Needs to be smaller than [SECTOR_INCIRCLE_RADIUS], otherwise their way through the sector might be too short.
 pub const ASTEROID_AREA_RADIUS: f32 = SECTOR_SIZE * 0.8;
+
+/// From the innermost to the outermost asteroid of a belt, including the size of the asteroids themselves.
+pub const ASTEROID_BELT_WIDTHS: RangeInclusive<f32> = 56.0..=168.0;
 
 /// Basically a multiplier for orbit speeds
 pub const GRAVITATIONAL_CONSTANT: f32 = 0.066743;

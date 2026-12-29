@@ -183,6 +183,18 @@ impl NewGameMenu<'_> {
         Grid::new("Map Settings").num_columns(3).show(ui, |ui| {
             let average_gates = self.preview.average_gates(*seed, map);
             draw_sector_shares(ui, &mut map.sectors, &mut draft.last_changed_share);
+
+            draw_label(
+                ui,
+                "Asteroid belts",
+                "How many star systems have a ring of asteroids around their star.\n\
+                There isn't enough space for one in the smallest sectors, and you never start next to one.",
+            );
+            let frequency = &mut map.belt_frequency;
+            ui.add(Slider::new(&mut frequency.0.0, 0..=100).suffix(" %"));
+            ui.weak("of star systems");
+            ui.end_row();
+
             draw_clusters(ui, &mut map.clusters);
 
             draw_label(
@@ -216,13 +228,13 @@ impl NewGameMenu<'_> {
             draw_label(
                 ui,
                 "Frequency",
-                "How likely it is to find a field with this ore.\n\
+                "How likely it is to find a field or a belt with this ore.\n\
                 Some ores are harder to find than others, even with 100 %.",
             );
             draw_label(
                 ui,
                 "Density",
-                "How many asteroids there are in every field.",
+                "How many asteroids there are in every field and belt.",
             );
             draw_label(ui, "Richness", "How much ore there is in every asteroid.");
             ui.end_row();

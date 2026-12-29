@@ -1,13 +1,18 @@
+use crate::orbit::create_orbit;
 use bevy::math::Vec2;
 use bevy::prelude::{Commands, Name};
 use common::components::constant_velocity::ConstantVelocity;
-use common::components::{Asteroid, InSector, Rotation, SelectableEntity, SimulationScale};
-use common::simulation_time::SimulationTimestamp;
+use common::components::{
+    Asteroid, AsteroidBelt, InSector, Rotation, SelectableEntity, SimulationScale,
+};
+use common::simulation_time::{SimulationTime, SimulationTimestamp};
+use common::types::celestial_mass::CelestialMass;
 use common::types::entity_id_map::AsteroidIdMap;
-use common::types::entity_wrappers::AsteroidEntity;
+use common::types::entity_wrappers::{AsteroidEntity, SectorEntity};
 use common::types::persistent_entity_id::PersistentAsteroidId;
 use common::types::sector_position::SectorPosition;
 use game_data::{AsteroidDataId, AsteroidManifest};
+use persistence::data::AsteroidBeltSaveData;
 
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_asteroid(
@@ -50,4 +55,39 @@ pub fn spawn_asteroid(
 
     asteroid_id_map.insert(asteroid_id, AsteroidEntity::from(entity));
     AsteroidEntity::from(entity)
+}
+
+/// None of these ever leaves its sector, they move around the star just like everything else in there.
+pub(crate) fn spawn_asteroid_belt(
+    commands: &mut Commands,
+    asteroid_id_map: &mut AsteroidIdMap,
+    data: &AsteroidBeltSaveData,
+    asteroid_manifest: &AsteroidManifest,
+    sector: SectorEntity,
+    center_mass: &CelestialMass,
+    simulation_time: &SimulationTime,
+) {
+    for x in &data.asteroids {
+        let entity = spawn_asteroid(
+            commands,
+            asteroid_id_map,
+            x.id,
+            x.manifest_id,
+            asteroid_manifest,
+            SectorPosition::new(sector, x.local_position),
+            Vec2::ZERO,
+            x.ore_current,
+            x.ore_max,
+            x.rotation,
+            x.angular_velocity,
+            SimulationTimestamp::MAX,
+        );
+        let orbit = create_orbit(x.orbit, x.local_position, center_mass, simulation_time);
+        commands.entity(entity.into()).insert(orbit);
+    }
+
+    let ores = (data.asteroids.iter()).map(|x| asteroid_manifest[x.manifest_id].material);
+    if let Some(belt) = AsteroidBelt::new(data.area, ores) {
+        commands.entity(sector.into()).insert(belt);
+    }
 }

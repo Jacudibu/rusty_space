@@ -3,6 +3,7 @@ use common::components::StationIcon;
 use common::session_data::ship_configs::{ShipDesign, Version};
 use common::session_data::{ShipConfigId, ShipConfigurationManifest, ShipTemplateId};
 use common::simulation_time::SimulationTimestamp;
+use common::types::belt_area::BeltArea;
 use common::types::celestial_mass::CelestialMass;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_position::MapPosition;
@@ -250,6 +251,27 @@ impl Display for CelestialKindSaveData {
 pub struct SectorCelestialsSaveData {
     pub center_mass: CelestialMass,
     pub celestials: Vec<IndividualSectorCelestialSaveData>,
+    /// None if there has never been one, or if all of its asteroids have been mined.
+    pub asteroid_belt: Option<AsteroidBeltSaveData>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct AsteroidBeltSaveData {
+    pub area: BeltArea,
+    pub asteroids: Vec<BeltAsteroidSaveData>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct BeltAsteroidSaveData {
+    pub id: PersistentAsteroidId,
+    pub manifest_id: AsteroidDataId,
+    pub ore_current: u32,
+    pub ore_max: u32,
+    pub local_position: Vec2,
+    pub orbit: Option<OrbitSaveData>,
+    /// In radians.
+    pub rotation: f32,
+    pub angular_velocity: f32,
 }
 
 #[derive(Serialize, Deserialize, Default, Debug, PartialEq, Clone)]

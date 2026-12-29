@@ -1,4 +1,4 @@
-use crate::spawn_asteroid::spawn_asteroid;
+use crate::spawn_asteroid::{spawn_asteroid, spawn_asteroid_belt};
 use crate::spawn_celestial::spawn_celestial;
 use crate::spawn_generator::spawn_generator;
 use bevy::prelude::{Commands, Name};
@@ -91,6 +91,18 @@ pub fn spawn_sector(
         commands
             .entity(sector_entity)
             .insert(SectorWithCelestials::new(celestials.center_mass));
+
+        if let Some(belt) = &celestials.asteroid_belt {
+            spawn_asteroid_belt(
+                commands,
+                asteroid_id_map,
+                belt,
+                asteroid_manifest,
+                sector,
+                &celestials.center_mass,
+                simulation_time,
+            );
+        }
     }
 
     let generator = spawn_generator(

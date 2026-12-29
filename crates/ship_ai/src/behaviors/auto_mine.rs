@@ -8,7 +8,7 @@ use bevy::prelude::{Entity, MessageWriter, Query, Res};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::components::ship_behavior::ShipBehavior;
 use common::components::task_kind::TaskKind;
-use common::components::{Asteroid, InSector, SectorContents, SectorWithAsteroids};
+use common::components::{Asteroid, InSector, MineableOres, SectorContents};
 use common::simulation_time::SimulationTime;
 use common::types::auto_mine_state::AutoMineState;
 use common::types::entity_wrappers::{AsteroidEntity, SectorEntity};
@@ -25,7 +25,7 @@ pub fn handle_idle_ships(
     simulation_time: Res<SimulationTime>,
     mut ships: IdleShips<AutoMineBehavior>,
     busy_miners: Query<&ShipBehavior<AutoMineBehavior>, ShipIsBusyFilter>,
-    all_sectors_with_asteroids: Query<&SectorWithAsteroids>,
+    ores_in_sectors: Query<MineableOres>,
     sector_contents: Query<&SectorContents<Asteroid>>,
     asteroids_in_sectors: Query<(Entity, &InSector<Asteroid>, &Asteroid)>,
     gate_network: GateNetwork,
@@ -108,7 +108,7 @@ pub fn handle_idle_ships(
     for (ship, remaining_space) in ships_without_asteroid {
         let ore = ship.behavior.mined_ore;
         let Some(sector) = find_best_sector(
-            &all_sectors_with_asteroids,
+            &ores_in_sectors,
             &unclaimed_ore,
             &gate_network,
             ship.position.sector,
@@ -223,7 +223,7 @@ fn find_best_asteroid<'a>(
 /// the one with the most ore is preferred, so everyone ends up somewhere else.
 #[must_use]
 fn find_best_sector(
-    all_sectors_with_asteroids: &Query<&SectorWithAsteroids>,
+    ores_in_sectors: &Query<MineableOres>,
     unclaimed_ore: &HashMap<(SectorEntity, ItemId), i64>,
     gate_network: &GateNetwork,
     from: SectorEntity,
@@ -235,8 +235,8 @@ fn find_best_sector(
         from,
         1,
         u8::MAX, // TODO: Should be limited
-        all_sectors_with_asteroids,
-        |x| x.asteroid_types().contains(&ore),
+        ores_in_sectors,
+        |x| x.iter().any(|x| x == ore),
     );
 
     // The closest ones come first
@@ -281,6 +281,8 @@ mod test {
     use common::types::ship_behaviors::AutoMineBehavior;
     use game_data::{IRON_ORE_ITEM_ID as IRON, SILICA_ITEM_ID};
     use hexx::Hex;
+    use persistence::data::CelestialKindSaveData;
+    use universe_builder::celestial_builder::SectorCelestialBuilder;
 
     /// Miners prefer the first ones if there's no other difference.
     const SURROUNDING_SECTORS: [Hex; 6] = [
@@ -406,6 +408,24 @@ mod test {
             vec!["MoveToEntity", "UseGate"],
             planned_tasks(&app, ships[2])
         );
+    }
+
+    #[test]
+    fn miners_find_asteroid_belts() {
+        let mut universe = create_test_app();
+        universe.sectors.add(LEFT_SECTOR);
+        let star = SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO);
+        let sector = universe.sectors.add(RIGHT_SECTOR).with_celestial(star);
+        sector.with_asteroid_belt(iron_asteroid_belt(200.0, &[500]));
+        universe
+            .gate_pairs
+            .add(left(250.0, 0.0), right(-350.0, 0.0));
+        add_ships(&mut universe, MOCK_MINING_SHIP_CONFIG_ID, 1);
+        let mut app = universe.build();
+        let [ship] = find_ships(&mut app);
+
+        start_mining(&mut app, &[ship]);
+        assert_eq!(vec!["MoveToEntity", "UseGate"], planned_tasks(&app, ship));
     }
 
     #[test]

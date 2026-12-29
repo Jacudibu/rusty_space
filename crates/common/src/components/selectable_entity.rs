@@ -23,13 +23,14 @@ const RADIUS_GENERATOR: f32 = 16.0;
 const RADIUS_PLANET: f32 = 16.0;
 const RADIUS_SHIP: f32 = 8.0;
 const RADIUS_STAR: f32 = 24.0;
-const RADIUS_ASTEROID: f32 = 8.0;
 
 impl SelectableEntity {
+    pub const ASTEROID_RADIUS: f32 = 8.0;
+
     /// How large this is, no matter whether somebody wants to look at it, click on it or build something next to it.
     pub fn radius(&self) -> f32 {
         match self {
-            SelectableEntity::Asteroid(_) => RADIUS_ASTEROID,
+            SelectableEntity::Asteroid(_) => Self::ASTEROID_RADIUS,
             SelectableEntity::Gate => RADIUS_GATE,
             SelectableEntity::Generator => RADIUS_GENERATOR,
             SelectableEntity::Celestial => RADIUS_PLANET,

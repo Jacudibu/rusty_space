@@ -11,10 +11,23 @@ will respawn at the same time and position it would have done if it wasn't harve
 the sector, it respawns closer to the center, so there's enough time to mine it. This means the total amount of
 asteroids / minerals available per sector is limited, which should become noticeable during the late-mid game, where sectors might be immediately cleared of any asteroids starting to float through them.*
 
+## Asteroid Belts
+✅ **Implemented**
+
+Some solar systems have an asteroid belt (every third one, unless the [map settings](../map.md#map-settings) say something else): a full ring of asteroids around the star, in between two of the [orbits](../map.md#orbits). They stay there until somebody mines them, and never respawn. That makes a belt a great source of ore at first, but it's gone at some point. Most of them only have a single kind of asteroids, some have a few of another one.
+
+The closer an asteroid is to the star, the faster it moves, so there's never a gap that stays in the same place. That's why nobody is able to build stations in a belt until its very last asteroid is mined. They also have to keep the same distance to its innermost and outermost asteroid as to everything else. After that, there's space for new orbits. The existing orbits next to a belt are always far enough away, so building something over there is possible right from the start.
+
+The further away a belt is from its star, the wider it is: usually 20 to 55 % of that distance. That's inspired by the main belt between Mars and Jupiter, which goes from about 2.2 to 3.2 astronomical units (almost 40 %). Belts around other stars vary a lot, and many of them are even wider. The widest belts are three times as wide as the narrowest ones. They take the place of more than one orbit, so they only fit into larger sectors, and the ones in normal sectors are always narrow. The number of asteroids depends on the area of a belt, so wide ones have a lot more of them. It's also a bit random, and depends on the [map settings](../map.md#map-settings).
+
+There's no belt in the smallest sectors, because they only have two orbits, and the outermost one belongs to the gates. The star system players start with doesn't have one either.
+
+💡 **Idea:** A belt in the first star system, together with gates that are still closed. Opening them could be a part of a tutorial.
+
 ## Stations
 ✅ **Implemented**
 
-Nobody is able to build stations in a sector with asteroids, not even its owner. The ancient [generators](../sector_claiming.md#generators) are safe from them, but nothing we build is impact proof. So it's still possible to claim such a sector, and ships don't have to worry about it either. While planning a station, players see that before they claim anything, and so does everyone who has a look at the generator.
+Nobody is able to build stations in an asteroid field, not even the owner of the sector. In a solar system, that only counts for the orbit of its [asteroid belt](#asteroid-belts). The ancient [generators](../sector_claiming.md#generators) are safe from them, but nothing we build is impact proof. So it's still possible to claim such a sector, and ships don't have to worry about it either. While planning a station, players see that before they claim anything, and so does everyone who has a look at the generator.
 
 That leaves empty sectors and solar systems to build something. The ore always has to be moved to another sector before anyone is able to refine it. Later on, [upgrades](../sector_claiming.md#upgrades) for its generator make up for that with a higher density of asteroids.
 
