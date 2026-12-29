@@ -74,7 +74,7 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 
 ✅ **Implemented:** Nobody owns these, every ship with the right tool is able to get them. There's a page for each kind of source: [asteroids](raw_resources/asteroids.md), [gas giants](raw_resources/gas_giants.md), [planets](raw_resources/terrestrial_planets.md).
 
-💡 **Idea:** Hydrogen can also be made out of water and energy cells (or [power](raw_resources/terrestrial_planets.md#power) on planets), for everyone who doesn't have a gas giant yet. Together with a T0 module for wafers, a single planet is enough to build the first ships, which matters if that's where [players start](../README.md#start).
+💡 **Idea:** Hydrogen can also be made out of water and energy cells (or [power](raw_resources/terrestrial_planets.md#power) on planets), for everyone who doesn't have a gas giant yet. That matters if [players start](../README.md#start) on a planet, because wafers for the first ships need hydrogen.
 
 ### Made in T0 Modules
 | Good | Made of | Used for |
@@ -95,7 +95,9 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 
 ✅ **Implemented:** Energy cells come from solar panels, a station module that doesn't need any goods, but can only be built in sectors with a star. All [generators](sector_claiming.md#generators) need them.
 
-🛠️ **Planned:** Colonies on planets make them out of [spare power](raw_resources/terrestrial_planets.md#power). So all energy comes from solar systems, and everyone else depends on deliveries.
+🛠️ **Planned:** Planets with oceans have [pumps](raw_resources/terrestrial_planets.md#buildings) for water, which don't need any ice. Whether ice gets another purpose because of that is [still open](raw_resources/terrestrial_planets.md#open-questions).
+
+🛠️ **Planned:** Colonies on planets make energy cells out of [spare power](raw_resources/terrestrial_planets.md#power). So all energy comes from solar systems, and everyone else depends on deliveries.
 
 💡 **Idea** for the future: A reactor turns rare earths into energy cells. It would work without a star, so that empty sectors get a purpose as well.
 
