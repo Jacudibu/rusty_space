@@ -477,7 +477,7 @@ mod test {
     #[case::next_to_an_asteroid(Vec2::new(300.0, 10.0))]
     #[case::far_away_from_it(Vec2::new(-300.0, 0.0))]
     #[case::inner_border(Vec2::new(0.0, 267.0))]
-    #[case::outer_border(Vec2::new(0.0, 370.0))]
+    #[case::outer_border(Vec2::new(0.0, 410.0))]
     fn asteroid_belts_block_their_orbit(#[case] position: Vec2) {
         let mut app = create_app();
         point_at(&mut app, BELT_SECTOR, position);

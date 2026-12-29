@@ -6,6 +6,7 @@ use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::components::Sector;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::{QueuedTask, TaskQueue};
+use common::constants;
 use common::simulation_time::SimulationTimestamp;
 use common::states::ApplicationState;
 use common::types::belt_area::BeltArea;
@@ -72,7 +73,10 @@ pub fn iron_asteroid_belt(orbit_radius: f32, ores: &[u32]) -> AsteroidBeltSaveDa
             angular_velocity: 0.0,
         });
     AsteroidBeltSaveData {
-        area: BeltArea::with_relative_width(orbit_radius, 0.0),
+        area: BeltArea {
+            orbit_radius,
+            width: *constants::ASTEROID_BELT_WIDTHS.start(),
+        },
         asteroids: asteroids.collect(),
     }
 }

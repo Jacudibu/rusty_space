@@ -1,5 +1,5 @@
+use crate::MapGenerator;
 use crate::sectors::SectorPlan;
-use crate::{MapGenerator, orbits_in};
 use bevy::prelude::Vec2;
 use common::components::SelectableEntity;
 use common::constants::MINIMUM_DISTANCE_BETWEEN_STATIONS;
@@ -43,7 +43,7 @@ impl MapGenerator<'_> {
                 let first_angle = PolarCoordinates::from_cartesian(&first).angle;
                 let mut candidates = vec![first];
                 // All gates are on the outermost orbit, so that's not where the best positions are
-                if let Some((outermost, inner)) = orbits_in(self.size_of(sector)).split_last() {
+                if let Some((outermost, inner)) = system.orbits.split_last() {
                     let orbits = inner.iter().rev().chain([outermost]);
                     candidates.extend(orbits.flat_map(|x| circle(*x, first_angle)));
                 }

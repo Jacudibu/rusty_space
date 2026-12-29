@@ -1,10 +1,9 @@
 use crate::MapGenerator;
 use crate::clusters::ALL_ARE_SMALLER;
 use crate::resources::{choose_index, choose_resources, sorted_ids};
-use crate::star_systems::{PlannedAsteroidBelt, StarSystem, orbits_in};
+use crate::star_systems::{PlannedAsteroidBelt, StarSystem, choose_belt_area};
 use bevy::prelude::Vec2;
 use common::simulation_time::SimulationTimestamp;
-use common::types::belt_area::BeltArea;
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_size::SectorSize;
@@ -14,7 +13,6 @@ use game_data::{AsteroidDataId, ItemId};
 use hexx::Hex;
 use persistence::data::SectorSaveData;
 use rand::RngExt;
-use rand::prelude::IndexedRandom;
 use rand::rngs::ChaCha8Rng;
 use std::ops::RangeInclusive;
 use universe_builder::sector_builder::{
@@ -26,11 +24,12 @@ pub(crate) const ASTEROIDS_PER_FIELD: RangeInclusive<u32> = 100..=400;
 const ASTEROID_SPEED: RangeInclusive<f32> = 1.0..=2.0;
 /// How many star systems have an asteroid belt, as long as there's enough space for one.
 const BELT_CHANCE: f64 = 1.0 / 3.0;
-/// How wide a belt is, compared to its distance to the star. The main belt between Mars and Jupiter has about 0.4.
-const RELATIVE_BELT_WIDTH: RangeInclusive<f32> = 0.25..=0.55;
-/// How much space there is between two asteroids along the orbit of a belt, no matter how wide it is. Before the
-/// [density](common::types::map_settings::OreSettings::density) is taken into account.
-const SPACE_BETWEEN_ASTEROIDS_IN_BELT: RangeInclusive<f32> = 12.0..=18.0;
+/// How wide a belt is, compared to its distance to the star. The main belt between Mars and Jupiter has about 0.4, and the
+/// Kuiper belt a bit less.
+const RELATIVE_BELT_WIDTH: RangeInclusive<f32> = 0.2..=0.55;
+/// How large the area is that belongs to a single asteroid of a belt, before the
+/// [density](common::types::map_settings::OreSettings::density) is taken into account. So wide belts have a lot more of them.
+const SPACE_PER_ASTEROID_IN_BELT: RangeInclusive<f32> = 600.0..=1200.0;
 /// How much the size of a sector matters for what's inside, in percent. It doesn't make a difference with 0. If asteroid fields
 /// and star systems are equally common, 100 would mean that there's never a field in the largest sectors, and never a star in
 /// the smallest ones.
@@ -219,27 +218,24 @@ impl MapGenerator<'_> {
         }
     }
 
-    /// It has a whole orbit for itself. The outermost one belongs to the gates, and there has to be another one that's left
-    /// for stations, so there's no space for a belt in the smallest sectors.
+    /// There has to be another orbit for planets and stations on both sides, so there's no space for a belt in the smallest
+    /// sectors, and only for a narrow one in those with a normal size.
     ///
     /// Has its own random numbers, so everything else stays the same in systems without a belt.
     fn plan_asteroid_belt(&self, sector: Hex) -> Option<PlannedAsteroidBelt> {
         let mut rng = (self.seed).for_sector(sector, RandomNumbersFor::AsteroidBelts);
-        let (_, orbits) = orbits_in(self.size_of(sector)).split_last()?;
-        if orbits.len() < 2 || !rng.random_bool(BELT_CHANCE) {
+        if !rng.random_bool(BELT_CHANCE) {
             return None;
         }
 
-        let orbit_radius = *orbits.choose(&mut rng)?;
-        let space = rng.random_range(SPACE_BETWEEN_ASTEROIDS_IN_BELT);
-        let total = (std::f32::consts::TAU * orbit_radius / space) as u32;
+        let area = choose_belt_area(&mut rng, RELATIVE_BELT_WIDTH, self.size_of(sector))?;
+        let surface = std::f32::consts::TAU * area.orbit_radius * area.width;
+        let total = (surface / rng.random_range(SPACE_PER_ASTEROID_IN_BELT)) as u32;
         let mut amounts = share_between(&self.choose_asteroids(&mut rng), total);
         for (id, amount) in &mut amounts {
             *amount = self.settings.ore(self.ore_of(*id)).density.of(*amount);
         }
         amounts.retain(|(_, amount)| *amount > 0);
-        let share = rng.random_range(RELATIVE_BELT_WIDTH);
-        let area = BeltArea::with_relative_width(orbit_radius, share);
         (!amounts.is_empty()).then_some(PlannedAsteroidBelt { area, amounts })
     }
 

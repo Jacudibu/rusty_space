@@ -328,7 +328,10 @@ fn everything_fits_into_its_sector(#[case] gate_frequency: u32) {
             for (i, (position, _)) in things.iter().enumerate() {
                 let distance = position.length();
                 if let Some(belt) = belt_in(&sector).filter(|_| distance > 0.0) {
-                    // Everything else is on another orbit, and that's far enough away
+                    // That's the same distance as to everything else, so belts never block another orbit
+                    let borders = belt.area.borders();
+                    let closest = borders.map(|x| (x - distance).abs());
+                    assert!(closest[0].min(closest[1]) >= MINIMUM_DISTANCE_BETWEEN_STATIONS);
                     assert!(!belt.area.is_too_close_to(*position));
                 }
                 assert!(distance + MINIMUM_DISTANCE_BETWEEN_STATIONS <= radius);
@@ -615,7 +618,8 @@ fn there_is_more_in_larger_sectors() {
     let average_planets: Vec<_> = (2..=7).map(|x| average(&planets[&x])).collect();
     assert!(average_planets.is_sorted(), "{average_planets:?}");
     assert!((1.8..2.2).contains(&average_planets[1]));
-    assert!((5.5..6.5).contains(&average_planets[5]));
+    // Some of them have an asteroid belt instead of a couple of planets
+    assert!((5.0..6.0).contains(&average_planets[5]));
 }
 
 /// These settings might come from someone else, so nobody knows what's in there.
@@ -862,6 +866,7 @@ fn some_stars_have_an_asteroid_belt() {
     let mut belts = 0;
     let mut large_systems = 0;
     let mut widths = Vec::new();
+    let mut amounts = Vec::new();
     for_every_map(|map, seed| {
         for coordinate in sectors_around(map, Hex::ZERO, 7) {
             let sector = create_sector(map, coordinate);
@@ -874,10 +879,12 @@ fn some_stars_have_an_asteroid_belt() {
             };
             belts += 1;
             assert!(is_large && !is_start, "{seed}");
-            assert!(orbits[..orbits.len() - 1].contains(&belt.area.orbit_radius));
+            let [inner_border, outer_border] = belt.area.borders();
+            assert!(orbits[0] < inner_border && outer_border < orbits[orbits.len() - 1]);
 
             assert!(ASTEROID_BELT_WIDTHS.contains(&belt.area.width));
             widths.push(belt.area.width);
+            amounts.push((belt.area.width, belt.asteroids.len() as f32));
 
             // It's a full ring, and all of the asteroids stay inside
             let positions = || belt.asteroids.iter().map(|x| x.local_position);
@@ -887,7 +894,7 @@ fn some_stars_have_an_asteroid_belt() {
             let gaps = angles
                 .windows(2)
                 .map(|x| (x[1] - x[0]) * belt.area.orbit_radius);
-            assert!(gaps.fold(0.0, f32::max) < 40.0);
+            assert!(gaps.fold(0.0, f32::max) < 45.0);
             let max_offset = belt.area.width / 2.0 - SelectableEntity::ASTEROID_RADIUS;
             assert!(
                 positions()
@@ -897,6 +904,13 @@ fn some_stars_have_an_asteroid_belt() {
     });
     let share = belts as f32 / large_systems as f32;
     assert!((0.28..0.39).contains(&share), "{share}");
+
+    // Wide belts aren't just more spread out
+    let average_asteroids = |range: RangeInclusive<f32>| {
+        let belts = amounts.iter().filter(|(width, _)| range.contains(width));
+        belts.clone().map(|(_, amount)| amount).sum::<f32>() / belts.count() as f32
+    };
+    assert!(average_asteroids(140.0..=200.0) > 3.0 * average_asteroids(0.0..=80.0));
 
     // There are narrow and wide ones, and also something in between
     let narrow = widths.iter().filter(|x| **x < 80.0).count();

@@ -53,7 +53,9 @@ An optional **preview** shows as much of the map as there's space for. It can't 
 
 Everything inside of a solar system orbits around the star in its center: planets, gates, stations and the generator. The closer something is, the faster it moves, so things on different orbits are going to pass each other over and over again. That's why orbits need to be far enough away from each other to fit a station on each of them, no matter where everything else is right now.
 
-In a normal sector, there's only enough space for three orbits, so new stations end up on one of the existing ones if there are that many. An [asteroid belt](raw_resources/asteroids.md#asteroid-belts) has a whole orbit for itself. The smallest sectors have two of them, and the largest ones have seven.
+In a normal sector, there's only enough space for three orbits, so new stations end up on one of the existing ones if there are that many. The smallest sectors have two of them, and the largest ones have seven.
+
+The space between orbits is a minimum. An [asteroid belt](raw_resources/asteroids.md#asteroid-belts) takes the place of at least one orbit, and all the others have to be far enough away from its innermost and outermost asteroid. So there's more space in between two orbits if there's a belt.
 
 ### Sector Sizes
 ✅ **Implemented**
