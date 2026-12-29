@@ -27,7 +27,10 @@ pub fn draw_modules(ui: &mut Ui, context: &PlanContext, draft: &mut Draft) {
         .striped(true)
         .min_row_height(ROW_HEIGHT)
         .show(ui, |ui| {
-            ui.strong("Module");
+            // Nothing should move as soon as there are any rows
+            left_aligned(ui, NAME_WIDTH, |ui| {
+                ui.strong("Module");
+            });
             for tier in Tier::ALL {
                 centered(ui, CELL_WIDTH, |ui| {
                     ui.strong(tier.to_string()).on_hover_text(tier.name());
@@ -36,7 +39,7 @@ pub fn draw_modules(ui: &mut Ui, context: &PlanContext, draft: &mut Draft) {
             right_aligned(ui, OUTPUT_WIDTH, |ui| {
                 ui.strong("Per Minute");
             });
-            ui.label("");
+            left_aligned(ui, UNDO_WIDTH, |_| {});
             ui.end_row();
 
             // Whatever makes the station special comes first
@@ -114,7 +117,7 @@ fn draw_amount(
 ) {
     let amount = plan.amount(module);
     // It's obvious that new stations don't have anything yet
-    let built = if context.sector.is_none() {
+    let built = if context.is_new {
         amount
     } else {
         plan.built(module)
@@ -205,11 +208,7 @@ fn draw_output(ui: &mut Ui, context: &PlanContext, line: &ModuleLine, plan: &Mod
         let modules: Vec<_> = modules.map(|x| (*x, amount(plan, x))).collect();
         output_of(context, line.kind, &modules)
     });
-    let before = if context.sector.is_none() {
-        after
-    } else {
-        before
-    };
+    let before = if context.is_new { after } else { before };
     let unit = match line.kind {
         ModuleKind::Production(_) => "",
         ModuleKind::Shipyard => " x speed",

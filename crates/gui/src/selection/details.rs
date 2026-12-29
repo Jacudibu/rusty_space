@@ -219,7 +219,7 @@ fn draw_details(
         station::draw_power(ui, context, item);
         if is_ours {
             let is_open = windows.station.is_open(station.id);
-            let button = egui::Button::selectable(is_open, "Change Modules");
+            let button = egui::Button::new("Change Modules").selected(is_open);
             if ui.add(button).clicked() {
                 windows.station.toggle(station.id);
             }

@@ -1,5 +1,6 @@
 use crate::multiplayer_menu::MultiplayerMenu;
 use crate::save_menu::SaveMenu;
+use crate::station_window::StationWindow;
 use bevy::app::{App, AppExit, Plugin};
 use bevy::ecs::system::SystemParam;
 use bevy::input::ButtonInput;
@@ -74,10 +75,13 @@ fn close(mut menu: ResMut<GameMenu>) {
 fn toggle(
     keys: Res<ButtonInput<KeyCode>>,
     context_menu: Res<ContextMenu>,
+    station_window: Res<StationWindow>,
     mut menu: ResMut<GameMenu>,
 ) {
-    // The same key also closes the context menu, and that's enough for now
-    if keys.just_pressed(TOGGLE_KEY) && context_menu.opened().is_none() {
+    // The same key also closes these, and that's enough for now
+    let is_anything_else_open =
+        context_menu.opened().is_some() || station_window.is_icon_editor_open();
+    if keys.just_pressed(TOGGLE_KEY) && (menu.is_open || !is_anything_else_open) {
         *menu = GameMenu {
             is_open: !menu.is_open,
             exit: None,

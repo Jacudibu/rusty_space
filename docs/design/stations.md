@@ -6,9 +6,11 @@ Stations are hexagons with a flat side at the bottom. They consist of [modules](
 
 There's a single window to put together new stations and to change existing ones.
 
+A new station starts on the map: players choose its position first, and an empty station shows up over there right away. If there's something to orbit around, it immediately starts to move. Then the window opens to decide about everything else. Whoever presses Discard or closes the window without adding any modules gets rid of the empty station again.
+
 - **Modules:** A table with one row for everything a station could make, plus storage, docking bays and shipyards. Every tier has its own column with a − and a +. Each row also tells how much it makes per minute, now and once everything is built.
 - **Balance:** Everything the station is going to sell and buy per minute, without the bonus from [happy workers](workforce_and_crew/overview.md). If the station could make something on its own instead of buying it, there's a button for that.
-- **Build order:** One entry for each row of the table that's going to change. Players choose what gets built first.
+- **Build order:** One entry for each row of the table that's going to change. Players move them up and down to choose what gets built first.
 - **Materials** for all of that, and how many energy cells the [generator](sector_claiming.md#generators) is going to need.
 
 Nothing happens until players press Apply, and then all changes are requested at once.
@@ -20,10 +22,10 @@ A − and a + in the same row belong together: The old modules keep on working u
 ## Station Icons
 ✅ **Implemented**
 
-By default, stations show whatever they are selling. Players can also create their own icon in the window of the station:
+By default, stations show whatever they are selling. Players can also create their own icon in a popup on top of the station window:
 
-- **Main icon:** Any good, or one of a couple of other things, such as a ship. It can be moved, but always has the same size.
-- **Sub-icons:** Up to six smaller ones on top of it. They can be any good, or a simple sign such as an arrow, a star or a number. Players move them with the mouse, and change their size by dragging one of the corners. Whoever drags one of them far out of the station gets rid of it.
+- **Main icon:** Any good, a simple sign such as an arrow, a star or a number, or one of a couple of other things, such as a ship. It can be moved, but always has the same size.
+- **Sub-icons:** Up to six smaller ones on top of it. They can be all the same things. Players move them with the mouse, and change their size by dragging one of the corners. Whoever drags one of them far out of the station gets rid of it.
 
 Icons always stay inside the outline of the station. Just like the modules, a new icon has to wait for Apply.
 

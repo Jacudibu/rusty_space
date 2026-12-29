@@ -6,7 +6,6 @@ mod construction_site_placement;
 mod context_menu;
 mod entity_selection;
 mod pausing;
-mod planned_station;
 #[cfg(test)]
 mod test_helpers;
 mod waypoints;
@@ -14,14 +13,13 @@ mod waypoints;
 pub use camera::{CameraPlugin, CameraSettings, MainCamera};
 pub use caught_clicks::ClickSystems;
 pub use construction_site_placement::{
-    ConstructionMode, ConstructionSiteTarget, ConstructionSiteTargetSystems,
+    ConstructionMode, ConstructionSiteTarget, ConstructionSiteTargetSystems, PlacedStation,
 };
 pub use context_menu::{ContextMenu, OpenedContextMenu};
 pub use entity_selection::components::EntityIsSelected;
 pub use entity_selection::mouse_cursor::{MouseCursor, MouseSectorPosition};
 pub use entity_selection::selected_ships::SelectedShips;
 pub use entity_selection::selection::Selection;
-pub use planned_station::PlannedStation;
 pub use waypoints::{WaypointHandle, WaypointHandles};
 
 /// Lets the player move the camera, select entities, command ships, place stations and pause the game.

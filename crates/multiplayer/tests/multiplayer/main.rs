@@ -231,16 +231,10 @@ fn everyone_ends_up_with_the_same_universe(#[case] quality: Quality) {
     network.wait_for_clients();
     let second_start = network.client(SECOND).tick();
 
-    network
-        .client(FIRST)
-        .send(PlayerCommand::PlaceConstructionSite {
-            position: right(-100.0, -200.0),
-            name: "Second Forge".into(),
-            icon: Default::default(),
-            build_order: vec![ConstructableModuleId::ProductionModule(
-                REFINED_METALS_PRODUCTION_MODULE_T0_ID,
-            )],
-        });
+    network.client(FIRST).send(PlayerCommand::PlaceStation {
+        position: right(-100.0, -200.0),
+        name: "Second Forge".into(),
+    });
     let trader = ship(&mut network.client(SECOND).app, "Trader 2");
     network.client(SECOND).send(PlayerCommand::ChangeRole {
         ship: trader,

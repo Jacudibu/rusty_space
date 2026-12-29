@@ -6,6 +6,7 @@ mod generator_was_supplied_event;
 mod inventory_for_production_changed_event;
 mod ship_was_built_event;
 mod station_modules_changed_event;
+mod station_was_placed_event;
 pub mod task_events;
 
 pub use asteroid_was_fully_mined_event::AsteroidWasFullyMinedEvent;
@@ -14,3 +15,4 @@ pub use generator_was_supplied_event::GeneratorWasSuppliedEvent;
 pub use inventory_for_production_changed_event::InventoryForProductionChangedEvent;
 pub use ship_was_built_event::ShipWasBuiltEvent;
 pub use station_modules_changed_event::StationModulesChangedEvent;
+pub use station_was_placed_event::StationWasPlacedEvent;

@@ -59,6 +59,10 @@ impl ModuleCounts {
         self.0.get(module).copied().unwrap_or(0)
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.iter().next().is_none()
+    }
+
     /// Everything that's there, in the order of its id.
     pub fn iter(&self) -> impl Iterator<Item = (ConstructableModuleId, u32)> {
         let modules = self.0.iter().filter(|(_, amount)| **amount > 0);

@@ -14,6 +14,7 @@ const PREVIEW_SIZES: [f32; 3] = [64.0, 32.0, 20.0];
 /// The size of a station inside its sector, including the space around the hexagon.
 const STATION_SIZE: f32 = 32.0;
 const HINT_HEIGHT: f32 = 32.0;
+const COLUMN_DISTANCE: f32 = 12.0;
 const PALETTE_WIDTH: f32 = 480.0;
 const PALETTE_ICON_SIZE: f32 = 20.0;
 /// How far away from a corner somebody is still able to grab it, in pixels.
@@ -90,16 +91,27 @@ pub struct IconStyle<'a> {
 }
 
 impl IconEditor {
+    /// Returns whether the player is done.
     pub fn draw(
         &mut self,
         ui: &mut Ui,
         style: IconStyle,
         items: &ItemManifest,
         icon: &mut StationIcon,
-    ) {
+    ) -> bool {
+        let mut is_done = false;
         // Everything that's drawn on top of it catches its own clicks
         let background = UiBuilder::new().sense(Sense::click());
         let background = ui.scope_builder(background, |ui| {
+            let spacing = 2.0 * ui.spacing().item_spacing.x;
+            ui.set_width(CANVAS_SIZE + COLUMN_DISTANCE + PALETTE_WIDTH + spacing);
+            ui.horizontal(|ui| {
+                ui.heading("Station Icon");
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                    is_done |= super::draw_close_button(ui);
+                });
+            });
+            ui.separator();
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(CANVAS_SIZE);
@@ -115,17 +127,20 @@ impl IconEditor {
                         }
                     });
                 });
-                ui.add_space(12.0);
+                ui.add_space(COLUMN_DISTANCE);
                 ui.vertical(|ui| {
                     ui.set_width(PALETTE_WIDTH);
                     self.draw_palette(ui, style, items, icon);
                 });
             });
+            ui.separator();
+            is_done |= ui.button("Done").clicked();
         });
         if background.response.clicked() {
             self.selected = None;
         }
         self.move_with_keys(ui, icon);
+        is_done
     }
 
     fn hint(&self) -> &'static str {
@@ -320,7 +335,10 @@ impl IconEditor {
                 (Tab::Main, "Main Icon".to_string()),
                 (Tab::SubIcons, sub_icons),
             ] {
-                if ui.selectable_label(self.tab == tab, text).clicked() {
+                if ui
+                    .add(Button::new(text).selected(self.tab == tab))
+                    .clicked()
+                {
                     self.tab = tab;
                     self.selected = None;
                 }
@@ -335,20 +353,17 @@ impl IconEditor {
         let pictures = IconPicture::ALL.map(|x| (IconImage::Picture(x), x.name()));
         let signs = IconSign::ALL.map(|x| (IconImage::Sign(x), x.name()));
 
-        let groups = match self.tab {
-            Tab::Main => {
-                let is_automatic = icon.main_image.is_none();
-                let text = "Automatic: whatever the station sells";
-                if ui.selectable_label(is_automatic, text).clicked() {
-                    icon.main_image = None;
-                }
-                [
-                    ("Goods", goods.as_slice()),
-                    ("Everything Else", pictures.as_slice()),
-                ]
-            }
-            Tab::SubIcons => [("Signs", signs.as_slice()), ("Goods", goods.as_slice())],
-        };
+        // Nothing should move when somebody switches to the other tab
+        let automatic = Button::new("Automatic: whatever the station sells");
+        let automatic = automatic.selected(icon.main_image.is_none());
+        if ui.add_visible(self.tab == Tab::Main, automatic).clicked() {
+            icon.main_image = None;
+        }
+        let groups = [
+            ("Goods", goods.as_slice()),
+            ("Signs", signs.as_slice()),
+            ("Everything Else", pictures.as_slice()),
+        ];
         for (title, images) in groups {
             ui.label(title);
             let layout = Layout::left_to_right(Align::Center).with_main_wrap(true);

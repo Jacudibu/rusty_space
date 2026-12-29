@@ -12,7 +12,7 @@ use common::types::persistent_entity_id::{
 };
 use common::types::ship_role::ShipRole;
 use common::types::task_id::TaskId;
-use game_data::{ConstructableModuleId, ItemId};
+use game_data::ItemId;
 use hexx::Hex;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -93,11 +93,19 @@ pub enum PlayerCommand {
         gate: PersistentGateId,
     },
     /// Creates a new station that's owned by the player. That's only possible in our own sectors.
-    PlaceConstructionSite {
+    ///
+    /// It's empty until somebody uses [Self::ChangeModules].
+    PlaceStation {
         position: LocalHexPosition,
         name: String,
-        icon: StationIcon,
-        build_order: Vec<ConstructableModuleId>,
+    },
+    RenameStation {
+        station: PersistentStationId,
+        name: String,
+    },
+    /// Only possible as long as there's nothing in there and nothing is planned either.
+    RemoveEmptyStation {
+        station: PersistentStationId,
     },
     /// The ship is gone afterwards, together with all of its cargo.
     DestroyShip {

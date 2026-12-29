@@ -3,8 +3,7 @@ Everything through which the player interacts with the game world using mouse an
 
 - `camera`: Controls the in-game camera. C moves it to whatever is selected.
 - `entity_selection`: Handles selecting entities with the mouse cursor. Selected entities have a component attached to them, `graphics` uses that to highlight them. Whoever wants to change the selection uses `Selection`, just like the lists in `gui` do.
-- `construction_site_placement`: Finds a place for the next station, and builds it there. `graphics` displays a preview of that.
-- `planned_station`: What that station is going to look like. The UI lets the player change it.
+- `construction_site_placement`: Finds a place for the next station, and creates an empty one over there. `graphics` displays a preview of that. As soon as it's placed, `PlacedStation` tells `gui` to open a window, where players decide what it consists of.
 - `pausing`: Pauses the game.
 - `context_menu`: Opens and closes the menu for right clicks on the map, and remembers what was below the mouse. `gui` decides what's inside.
 - `waypoints`: Every position our selected ships were told to fly to has a handle, which can be dragged around, or removed through the context menu. `graphics` displays them, together with the way the ships would take.

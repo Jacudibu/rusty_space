@@ -6,11 +6,13 @@ use bevy::ecs::system::SystemState;
 use bevy::gizmos::GizmoAsset;
 use bevy::image::Image;
 use bevy::input::keyboard::{Key, KeyboardInput};
+use bevy::input::mouse::MouseButtonInput;
 use bevy::input::{ButtonState, InputPlugin};
 use bevy::mesh::Mesh;
 use bevy::prelude::{
-    App, AppExit, Color, Entity, IntoScheduleConfigs, KeyCode, Message, MessageReader, Mut, Name,
-    NextState, PostUpdate, Query, ResMut, Resource, State, Time, Vec2, Virtual, Window,
+    App, AppExit, Color, Entity, IntoScheduleConfigs, KeyCode, Message, MessageReader, MouseButton,
+    Mut, Name, NextState, PostUpdate, Query, ResMut, Resource, State, Time, Vec2, Virtual, Window,
+    With,
 };
 use bevy::shader::Shader;
 use bevy::time::{Fixed, TimeUpdateStrategy};
@@ -25,6 +27,7 @@ use common::components::{
     UnexploredGate,
 };
 use common::constants;
+use common::events::StationWasPlacedEvent;
 use common::session_data::ShipTemplateId;
 use common::session_data::ship_configs::{
     MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
@@ -35,6 +38,7 @@ use common::types::entity_id_map::FactionIdMap;
 use common::types::module_plan::ModuleChanges;
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, NextPersistentIds, PersistentFactionId, PersistentGateId,
+    PersistentStationId,
 };
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::ShipRole;
@@ -60,7 +64,7 @@ use player_commands::{
 };
 use player_input::{
     ConstructionMode, EntityIsSelected, MainCamera, MouseCursor, MouseSectorPosition,
-    PlannedStation, PlayerInputPlugin,
+    PlayerInputPlugin,
 };
 use rstest::rstest;
 use save_games::{
@@ -287,6 +291,9 @@ fn visible_text(app: &App) -> Vec<&str> {
     let text = app.world().resource::<VisibleText>();
     text.0.iter().map(|(text, _)| text.as_str()).collect()
 }
+
+/// The button in the upper right corner
+const CLOSE: &str = "❌";
 
 fn is_visible(app: &App, text: &str) -> bool {
     visible_text(app).iter().any(|x| x.contains(text))
@@ -840,7 +847,7 @@ fn modules_are_changed_all_at_once() {
     assert!(is_visible(&app, "Apply"));
     assert!(!is_visible(&app, "Apply "));
 
-    click(&mut app, "Close");
+    click(&mut app, CLOSE);
     assert!(!is_visible(&app, "Build Order"));
     deselect(&mut app, station);
     select(&mut app, "Their Station");
@@ -878,7 +885,9 @@ fn icons_of_stations_can_be_changed() {
     let station = select(&mut app, "Our Station");
     click(&mut app, "Change Modules");
     click(&mut app, "Change Icon");
-    assert!(!is_visible(&app, "Build Order"));
+    // It's a popup, so there's still something behind it
+    assert!(is_visible(&app, "Station Icon"));
+    assert!(is_visible(&app, "Build Order"));
 
     // The images themselves don't have any text
     let first_below =
@@ -897,7 +906,8 @@ fn icons_of_stations_can_be_changed() {
     assert!(is_visible(&app, "Drag icons to move them"));
     assert!(is_visible(&app, "Signs"));
 
-    click(&mut app, "Back to the Modules");
+    click(&mut app, "Done");
+    assert!(!is_visible(&app, "Station Icon"));
     assert!(is_visible(&app, "Build Order"));
     assert!(take_commands(&mut app).is_empty());
     click(&mut app, "Apply 1 change");
@@ -920,6 +930,45 @@ fn icons_of_stations_can_be_changed() {
     // The game is paused, so it should look as if it has already happened
     click(&mut app, "Change Icon");
     click(&mut app, "Sub-Icons (1 of 6)");
+
+    // The key for the menu closes one thing at a time
+    press_escape(&mut app);
+    assert!(!is_visible(&app, "Station Icon"));
+    assert!(is_visible(&app, "Build Order"));
+    assert!(!is_visible(&app, "Continue (Esc)"));
+    press_escape(&mut app);
+    assert!(is_visible(&app, "Continue (Esc)"));
+}
+
+/// Nobody should have to search for them, and every image can be used for both.
+#[test]
+fn all_images_are_available_in_both_tabs() {
+    let mut app = create_app();
+    select(&mut app, "Our Station");
+    click(&mut app, "Change Modules");
+    click(&mut app, "Change Icon");
+    for tab in ["Main Icon", "Sub-Icons (0 of 6)"] {
+        click(&mut app, tab);
+        let titles = ["Goods", "Signs", "Everything Else"];
+        let positions = titles.map(|x| find_text(&app, x).top());
+        assert!(positions.is_sorted(), "{positions:?}");
+    }
+    let everything_else = find_text(&app, "Everything Else").left_bottom();
+    click_at(&mut app, everything_else + egui::vec2(12.0, 16.0));
+    assert!(is_visible(&app, "Sub-Icons (1 of 6)"));
+
+    click(&mut app, "Main Icon");
+    let signs = find_text(&app, "Signs").left_bottom();
+    click_at(&mut app, signs + egui::vec2(12.0, 16.0));
+    click(&mut app, CLOSE);
+    click(&mut app, "Apply 1 change");
+    let commands = take_commands(&mut app);
+    let [PlayerCommand::ChangeStationIcon { icon, .. }] = commands.as_slice() else {
+        panic!("{commands:?}");
+    };
+    assert_eq!(Some(IconImage::Sign(IconSign::One)), icon.main_image);
+    let sub_icon = icon.sub_icons[0].image;
+    assert_eq!(IconImage::Picture(IconPicture::Fighter), sub_icon);
 }
 
 #[test]
@@ -982,6 +1031,37 @@ fn build_orders_can_be_changed() {
     click_at(&mut app, second);
     click(&mut app, "Apply 1 change");
     let order = [ModuleKind::Shipyard, ModuleKind::Storage];
+    let expected = change_modules(&app, station, [], &order);
+    assert_eq!(expected, take_commands(&mut app));
+}
+
+#[test]
+fn modules_can_be_built_later() {
+    let shipyard = ConstructableModuleId::ShipyardModule(SHIPYARD_MODULE_T0_ID);
+    let docking_bay = ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID);
+    let add_modules = |station: &mut IndividualStationBuilder| {
+        station.with_construction_site(vec![storage(1).0, shipyard, docking_bay], 0.0);
+    };
+    let mut app = create_app_with(add_modules, |_, _| {});
+    let station = select(&mut app, "Our Station");
+    click(&mut app, "Change Modules");
+    let arrow = |app: &App, index: usize| find_all(app, "⬇")[index].center();
+
+    // Nothing comes after the last one
+    let last = arrow(&app, 2);
+    click_at(&mut app, last);
+    assert!(!is_visible(&app, "Apply "));
+
+    for index in 0..2 {
+        let next = arrow(&app, index);
+        click_at(&mut app, next);
+    }
+    click(&mut app, "Apply 1 change");
+    let order = [
+        ModuleKind::Shipyard,
+        ModuleKind::DockingBay,
+        ModuleKind::Storage,
+    ];
     let expected = change_modules(&app, station, [], &order);
     assert_eq!(expected, take_commands(&mut app));
 }
@@ -1235,28 +1315,164 @@ fn changes_are_visible_until_the_host_has_answered() {
     assert!(is_visible(&app, "Trade"));
 }
 
-#[test]
-fn new_stations_can_be_planned() {
-    let mut app = create_app();
+const NEW_STATION_POSITION: Vec2 = Vec2::new(300.0, 0.0);
+
+fn point_at(app: &mut App, coordinates: Hex, position: Vec2) {
+    // There's no real mouse in here, so its position would be reset during every frame
+    let cameras = app
+        .world_mut()
+        .query_filtered::<Entity, With<MainCamera>>()
+        .iter(app.world())
+        .collect::<Vec<_>>();
+    for camera in cameras {
+        app.world_mut().entity_mut(camera).remove::<MainCamera>();
+    }
+    let sector = find_sector(app, coordinates);
+    app.insert_resource(MouseCursor {
+        world_space: Some(get::<Sector>(app, sector).world_pos + position),
+        sector_space: Some(MouseSectorPosition {
+            coordinates,
+            sector_position: SectorPosition::new(sector.into(), position),
+        }),
+        ..Default::default()
+    });
+}
+
+fn start_building(app: &mut App) {
     app.world_mut()
         .resource_mut::<NextState<ConstructionMode>>()
         .set(ConstructionMode::On);
-    run_ticks(&mut app, 5);
-    assert!(is_visible(&app, "New Station"));
+    run_ticks(app, 5);
+}
 
-    let planned_storage = |app: &App| {
-        let planned_station = app.world().resource::<PlannedStation>();
-        let amount = planned_station.modules.amounts.get(&storage(0).0);
-        amount.copied().unwrap_or(0)
+/// The player has just chosen a position. The game is paused, so there's no actual station yet.
+fn create_app_with_new_station() -> App {
+    let add_station = |app: &mut TestApp, player| {
+        // Nobody executes any commands in here, so this is what it's going to be
+        app.stations.add(left(0.0, 300.0), "Fancy Station", player);
     };
-    let before = planned_storage(&app);
-    click_in_row(&mut app, "Storage", "+", 0);
-    assert_eq!(before + 1, planned_storage(&app));
-    for _ in 0..=before {
-        click_in_row(&mut app, "Storage", "−", 0);
+    let mut app = create_app_with(|_| {}, add_station);
+    set_paused(&mut app, true);
+    start_building(&mut app);
+    assert!(is_visible(&app, "Click on the map to place it"));
+    assert!(!is_visible(&app, "Apply"));
+
+    point_at(&mut app, LEFT_SECTOR, NEW_STATION_POSITION);
+    let window = single::<Window>(&mut app);
+    for state in [ButtonState::Pressed, ButtonState::Released] {
+        app.world_mut().write_message(MouseButtonInput {
+            button: MouseButton::Left,
+            state,
+            window,
+        });
+        app.update();
     }
-    assert_eq!(0, planned_storage(&app));
+    run_ticks(&mut app, 5);
+    let expected = PlayerCommand::PlaceStation {
+        position: left(NEW_STATION_POSITION.x, NEW_STATION_POSITION.y),
+        name: "Fancy Station".into(),
+    };
+    assert_eq!(vec![expected], take_commands(&mut app));
+    assert!(!is_visible(&app, "Click on the map to place it"));
+    assert!(is_visible(&app, "New Station"));
+    app
+}
+
+/// Returns the id of the new station.
+fn finish_placement(app: &mut App) -> PersistentStationId {
+    let station = find_by_name(app, "Fancy Station");
+    let station = get::<Station>(app, station).id;
+    let faction = app.world().resource::<LocalPlayerFaction>().faction_id;
+    app.world_mut().write_message(StationWasPlacedEvent {
+        station,
+        faction,
+        position: left(NEW_STATION_POSITION.x, NEW_STATION_POSITION.y),
+    });
+    run_ticks(app, 5);
+    station
+}
+
+/// Players shouldn't notice whether the station has already been placed or not.
+#[rstest]
+#[case::it_is_already_there(true)]
+#[case::the_game_is_paused(false)]
+fn new_stations_are_set_up_after_choosing_a_position(#[case] is_placed_first: bool) {
+    let mut app = create_app_with_new_station();
+    if is_placed_first {
+        finish_placement(&mut app);
+    }
     assert!(is_visible(&app, "No storage"));
+    click(&mut app, "Apply");
+    assert!(is_visible(&app, "New Station"), "It's still empty");
+
+    // V would start all over again if nobody was typing
+    click(&mut app, "Fancy Station");
+    press_key(&mut app, KeyCode::KeyV, Key::Character("v".into()));
+    click(&mut app, "+ Add Module");
+    click(&mut app, "Storage");
+    click_in_row(&mut app, "Storage", "+", 0);
+    assert!(!is_visible(&app, "No storage"));
+    assert!(take_commands(&mut app).is_empty());
+
+    click(&mut app, "Apply");
+    assert!(!is_visible(&app, "New Station"));
+    if !is_placed_first {
+        assert!(take_commands(&mut app).is_empty());
+    }
+    let station = finish_placement(&mut app);
+    let commands = take_commands(&mut app);
+    let [
+        PlayerCommand::RenameStation { station: id, name },
+        PlayerCommand::ChangeModules {
+            station: changed,
+            changes,
+        },
+    ] = commands.as_slice()
+    else {
+        panic!("{commands:?}");
+    };
+    assert_eq!([&station; 2], [id, changed]);
+    assert_eq!("Fancy Station".len() + 1, name.len(), "{name}");
+    assert_eq!(
+        ModuleChanges {
+            amounts: [storage(2)].into(),
+            build_order: vec![ModuleKind::Storage]
+        },
+        *changes
+    );
+}
+
+/// Otherwise, there'd be a lot of empty stations at some point.
+#[rstest]
+#[case::discard(|app: &mut App| click(app, "Discard"))]
+#[case::close(|app: &mut App| click(app, CLOSE))]
+#[case::choose_another_position(start_building)]
+#[case::change_something_else(|app: &mut App| {
+    select(app, "Our Station");
+    click(app, "Change Modules");
+})]
+fn cancelling_removes_new_stations(
+    #[case] cancel: impl Fn(&mut App),
+    #[values(true, false)] is_placed_first: bool,
+) {
+    let mut app = create_app_with_new_station();
+    if is_placed_first {
+        finish_placement(&mut app);
+    }
+    cancel(&mut app);
+    assert!(!is_visible(&app, "Discard removes the station"));
+    let station = finish_placement(&mut app);
+    let expected = PlayerCommand::RemoveEmptyStation { station };
+    assert_eq!(vec![expected], take_commands(&mut app));
+}
+
+/// Somebody else might have been faster.
+#[test]
+fn there_is_nothing_to_set_up_if_the_position_is_not_available_anymore() {
+    let mut app = create_app_with_new_station();
+    set_paused(&mut app, false);
+    run_ticks(&mut app, 5);
+    assert!(!is_visible(&app, "New Station"));
     assert!(take_commands(&mut app).is_empty());
 }
 
@@ -1267,31 +1483,16 @@ fn players_are_told_why_they_can_not_build_there() {
         app.sectors.add(RIGHT_SECTOR);
     };
     let mut app = create_app_with(|_| {}, add_neutral_sector);
-    // There's no real mouse in here, so its position would be reset during every frame
-    let camera = single::<MainCamera>(&mut app);
-    app.world_mut().entity_mut(camera).remove::<MainCamera>();
-    app.world_mut()
-        .resource_mut::<NextState<ConstructionMode>>()
-        .set(ConstructionMode::On);
-    run_ticks(&mut app, 5);
-    assert!(is_visible(&app, HINT));
+    start_building(&mut app);
 
-    let mut point_at = |coordinates| {
-        let sector = find_sector(&mut app, coordinates);
-        let position = Vec2::new(200.0, 0.0);
-        app.insert_resource(MouseCursor {
-            world_space: Some(get::<Sector>(&app, sector).world_pos + position),
-            sector_space: Some(MouseSectorPosition {
-                coordinates,
-                sector_position: SectorPosition::new(sector.into(), position),
-            }),
-            ..Default::default()
-        });
+    let mut is_problem_visible = |coordinates| {
+        point_at(&mut app, coordinates, Vec2::new(200.0, 0.0));
         run_ticks(&mut app, 2);
-        ["generator has to be powered", HINT].map(|x| is_visible(&app, x))
+        assert!(is_visible(&app, HINT));
+        is_visible(&app, "generator has to be powered")
     };
-    assert_eq!([true, false], point_at(RIGHT_SECTOR));
-    assert_eq!([false, true], point_at(LEFT_SECTOR));
+    assert!(is_problem_visible(RIGHT_SECTOR));
+    assert!(!is_problem_visible(LEFT_SECTOR));
 }
 
 /// Same as [create_app], but there's nothing left inside the generator.
@@ -1553,23 +1754,16 @@ fn solar_panels_can_not_be_built_without_a_star() {
     assert!(is_visible(&app, "Apply 1 change"));
 }
 
-/// V is also the shortcut to leave the construction mode.
+/// V is also the shortcut to place another station.
 #[test]
 fn shortcuts_are_ignored_while_typing() {
-    let mut app = create_app();
-    app.world_mut()
-        .resource_mut::<NextState<ConstructionMode>>()
-        .set(ConstructionMode::On);
-    run_ticks(&mut app, 5);
-
+    let mut app = create_app_with_new_station();
     click(&mut app, "Fancy Station");
     press_key(&mut app, KeyCode::KeyV, Key::Character("v".into()));
-    let name = app.world().resource::<PlannedStation>().name();
-    assert_eq!("Fancy Station".len() + 1, name.len(), "{name}");
-    assert!(is_visible(&app, "New Station"));
+    assert!(!is_visible(&app, "Click on the map to place it"));
 
     // Clicking on something else ends the input
     click(&mut app, "New Station");
     press_key(&mut app, KeyCode::KeyV, Key::Character("v".into()));
-    assert!(!is_visible(&app, "New Station"));
+    assert!(is_visible(&app, "Click on the map to place it"));
 }
