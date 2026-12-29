@@ -14,7 +14,7 @@ asteroids / minerals available per sector is limited, which should become notice
 ## Asteroid Belts
 ✅ **Implemented**
 
-Some solar systems have an asteroid belt: a full ring of asteroids around the star, in between two of the [orbits](../map.md#orbits). They stay there until somebody mines them, and never respawn. That makes a belt a great source of ore at first, but it's gone at some point. Most of them only have a single kind of asteroids, some have a few of another one.
+Some solar systems have an asteroid belt (every third one, unless the [map settings](../map.md#map-settings) say something else): a full ring of asteroids around the star, in between two of the [orbits](../map.md#orbits). They stay there until somebody mines them, and never respawn. That makes a belt a great source of ore at first, but it's gone at some point. Most of them only have a single kind of asteroids, some have a few of another one.
 
 The closer an asteroid is to the star, the faster it moves, so there's never a gap that stays in the same place. That's why nobody is able to build stations in a belt until its very last asteroid is mined. They also have to keep the same distance to its innermost and outermost asteroid as to everything else. After that, there's space for new orbits. The existing orbits next to a belt are always far enough away, so building something over there is possible right from the start.
 

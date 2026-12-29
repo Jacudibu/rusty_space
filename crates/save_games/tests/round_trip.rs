@@ -26,7 +26,9 @@ use common::types::entity_id_map::GateIdMap;
 use common::types::entity_wrappers::{GateEntity, TypedEntity};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_position::MapPosition;
-use common::types::map_settings::{GateFrequency, MapSettings, OreSettings, Percentage};
+use common::types::map_settings::{
+    BeltFrequency, GateFrequency, MapSettings, OreSettings, Percentage,
+};
 use common::types::persistent_entity_id::{
     PersistentAsteroidId, PersistentFactionId, PersistentGateId,
 };
@@ -836,6 +838,7 @@ fn create_growing_universe() -> App {
     let mut universe = create_test_app().with_random_map(42, faction);
     // New sectors would be different if these got lost
     let mut settings = MapSettings {
+        belt_frequency: BeltFrequency(Percentage(60)),
         gate_frequency: GateFrequency(Percentage(70)),
         gate_cost: Percentage(37),
         ..Default::default()

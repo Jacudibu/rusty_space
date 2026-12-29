@@ -178,6 +178,7 @@ fn stations(settings: &NewGameSettings, kind: StartingStation) -> u32 {
 }
 
 #[rstest]
+#[case("Asteroid belts", 0, |x: &NewGameSettings| x.map.belt_frequency.0.0, [0, 100])]
 #[case("Cluster size", 0, |x: &NewGameSettings| x.map.clusters.size, [1, 10])]
 #[case("Minimum cluster size", 0, |x: &NewGameSettings| x.map.clusters.min_size, [1, 4])]
 #[case("Gate frequency", 0, |x: &NewGameSettings| x.map.gate_frequency.0.0, [0, 100])]

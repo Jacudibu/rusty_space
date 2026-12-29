@@ -22,8 +22,6 @@ use universe_builder::sector_builder::{
 /// Before the [density](common::types::map_settings::OreSettings::density) and the size of the sector are taken into account.
 pub(crate) const ASTEROIDS_PER_FIELD: RangeInclusive<u32> = 100..=400;
 const ASTEROID_SPEED: RangeInclusive<f32> = 1.0..=2.0;
-/// How many star systems have an asteroid belt, as long as there's enough space for one.
-const BELT_CHANCE: f64 = 1.0 / 3.0;
 /// How wide a belt is, compared to its distance to the star. The main belt between Mars and Jupiter has about 0.4, and the
 /// Kuiper belt a bit less.
 const RELATIVE_BELT_WIDTH: RangeInclusive<f32> = 0.2..=0.55;
@@ -224,7 +222,8 @@ impl MapGenerator<'_> {
     /// Has its own random numbers, so everything else stays the same in systems without a belt.
     fn plan_asteroid_belt(&self, sector: Hex) -> Option<PlannedAsteroidBelt> {
         let mut rng = (self.seed).for_sector(sector, RandomNumbersFor::AsteroidBelts);
-        if !rng.random_bool(BELT_CHANCE) {
+        // Always takes the same amount of random numbers, so the frequency never changes what a belt looks like
+        if rng.random::<f64>() >= self.settings.belt_frequency.chance() {
             return None;
         }
 

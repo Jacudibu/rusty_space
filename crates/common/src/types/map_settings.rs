@@ -11,6 +11,7 @@ use std::ops::RangeInclusive;
 #[derive(Resource, Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct MapSettings {
     pub sectors: SectorShares,
+    pub belt_frequency: BeltFrequency,
     pub clusters: ClusterSettings,
     pub gate_frequency: GateFrequency,
     /// How many goods it takes to open a gate.
@@ -43,6 +44,23 @@ impl Default for SectorShares {
             star_systems: 40,
             empty: 15,
         }
+    }
+}
+
+/// How many star systems have an asteroid belt, in percent. Those without enough space for one don't count.
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
+pub struct BeltFrequency(pub Percentage);
+
+impl Default for BeltFrequency {
+    fn default() -> Self {
+        Self(Percentage(33))
+    }
+}
+
+impl BeltFrequency {
+    /// Goes from 0.0 to 1.0.
+    pub fn chance(&self) -> f64 {
+        self.0.chance()
     }
 }
 
@@ -99,7 +117,7 @@ impl Default for GateFrequency {
 impl GateFrequency {
     /// Goes from 0.0 to 1.0.
     pub fn chance(&self) -> f64 {
-        f64::from(self.0.0.min(100)) / 100.0
+        self.0.chance()
     }
 }
 
@@ -127,6 +145,11 @@ impl Default for Percentage {
 }
 
 impl Percentage {
+    /// Goes from 0.0 to 1.0, so anything above 100 % doesn't make a difference.
+    fn chance(&self) -> f64 {
+        f64::from(self.0.min(100)) / 100.0
+    }
+
     pub fn of(&self, amount: u32) -> u32 {
         let result = u64::from(amount) * u64::from(self.0) / 100;
         result.try_into().unwrap_or(u32::MAX)

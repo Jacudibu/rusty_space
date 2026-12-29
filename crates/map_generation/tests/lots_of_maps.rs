@@ -9,7 +9,8 @@ use common::simulation_time::SimulationTimestamp;
 use common::types::map_layout::MapLayout;
 use common::types::map_position::MapPosition;
 use common::types::map_settings::{
-    ClusterSettings, GateFrequency, MapSettings, OreSettings, Percentage, SectorShares,
+    BeltFrequency, ClusterSettings, GateFrequency, MapSettings, OreSettings, Percentage,
+    SectorShares,
 };
 use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId};
 use common::types::sector_size::SectorSize;
@@ -919,6 +920,47 @@ fn some_stars_have_an_asteroid_belt() {
     for amount in [narrow, in_between, wide] {
         assert!(amount * 10 > widths.len(), "{narrow}, {in_between}, {wide}");
     }
+}
+
+/// The higher the frequency, the more belts there are. It doesn't change the ones that are already there.
+#[test]
+fn belt_frequency_only_adds_more_belts() {
+    let settings = [0, 33, 70, 100].map(|x| MapSettings {
+        belt_frequency: BeltFrequency(Percentage(x)),
+        ..Default::default()
+    });
+    let mut world = create_world(0);
+    let mut state = SystemState::<MapResources>::new(&mut world);
+    let resources = state.get(&world).unwrap();
+    let mut belts = [0; 4];
+    let mut large_systems = 0;
+    for seed in 0..50 {
+        let seed = UniverseSeed::from_seed(seed);
+        let maps = settings.each_ref().map(|x| resources.generator(seed, x));
+        for coordinate in sectors_around(&maps[0], Hex::ZERO, 8) {
+            let sectors = maps.each_ref().map(|x| create_sector(x, coordinate));
+            let is_start = coordinate == maps[0].starting_area().star_system;
+            let is_star_system = kind_of(&sectors[0]) == SectorKind::StarSystem;
+            let has_space = is_star_system && orbits_in(sectors[0].size).len() > 2;
+            large_systems += usize::from(has_space && !is_start);
+
+            let found = sectors.each_ref().map(belt_in);
+            for (amount, belt) in belts.iter_mut().zip(&found) {
+                *amount += usize::from(belt.is_some());
+            }
+            for belts in found.windows(2) {
+                if let Some(belt) = &belts[0] {
+                    let same_belt = belts[1].as_ref().unwrap();
+                    assert_eq!(belt.area, same_belt.area);
+                    assert_eq!(belt.asteroids.len(), same_belt.asteroids.len());
+                }
+            }
+        }
+    }
+    let shares = belts.map(|x| x as f32 / large_systems as f32);
+    assert_eq!([0.0, 1.0], [shares[0], shares[3]]);
+    assert!((0.28..0.38).contains(&shares[1]), "{shares:?}");
+    assert!((0.65..0.75).contains(&shares[2]), "{shares:?}");
 }
 
 #[test]
