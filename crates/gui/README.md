@@ -5,8 +5,9 @@ All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 - `context_menu`: Everything the selected ships are able to do with whatever the player has right-clicked on. `orders` knows what makes sense for each kind of target, and `exchange` lists the goods that could be loaded or unloaded. `player_input` takes care of opening and closing it.
 - `ship_templates`: Players design their ships in here. `list` shows everything they are able to order, and `editor` changes one of these templates. `preview` knows what they are going to look like once everything has been executed.
 - `ship_stats`: What a ship is capable of. Used by `selection` and `ship_templates`.
-- `station_window`: Players decide in here which modules a station consists of, no matter if it's a new or an existing one. `player_input` takes care of placing the new ones.
+- `station_window`: Players decide in here which modules a station consists of, no matter if it's a new or an existing one. `player_input` takes care of placing the new ones, and opens the window right after that. The station doesn't exist until the next tick, so everything that has been decided before that waits for `StationWasPlacedEvent`.
   - `draft`: What the player wants to change, and what the station is going to look like afterwards. Nothing gets sent until they apply it. Never call these rules on your own, `ModulePlan` (common) knows all of them.
+  - `icon_editor`: What the station looks like on the map. `StationOutline` (common) decides how far icons can be moved.
   - `module_table`: One row for each kind of module, and one column for each tier.
   - `overview`: Everything below that table. What's sold and bought, the build order, and what it takes to build all of it.
   - `production_rates`: How much some modules produce and use up per minute.

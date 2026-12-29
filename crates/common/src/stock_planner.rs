@@ -1,10 +1,10 @@
-use crate::components::Workforce;
 use crate::components::production_facility::ProductionFacility;
 use crate::components::shipyard::Shipyard;
+use crate::components::{IconImage, IconPicture, Workforce};
 use crate::workforce_demand::WorkforceDemand;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::Res;
-use economy::{ItemFlows, StockPlan};
+use economy::{ItemFlows, StockPlan, StockUsage};
 use game_data::{
     ConstructableModuleId, ItemManifest, ProductionModuleManifest, RecipeManifest,
     ShipHullManifest, ShipWeaponManifest,
@@ -22,6 +22,25 @@ pub struct StockPlanner<'w> {
 }
 
 impl StockPlanner<'_> {
+    /// What stations look like as long as nobody has decided about it.
+    /// Shows something these modules are selling, or a ship if there's nothing but a shipyard.
+    pub fn choose_icon(
+        &self,
+        modules: impl IntoIterator<Item = ConstructableModuleId>,
+    ) -> IconImage {
+        let mut has_shipyard = false;
+        let modules = modules.into_iter().inspect(|x| {
+            has_shipyard |= matches!(x, ConstructableModuleId::ShipyardModule(_));
+        });
+        let plan = self.create_plan(None, None, None, modules);
+        let mut items = plan.items();
+        match items.find(|(_, x)| matches!(x, StockUsage::Sell | StockUsage::SellSurplus)) {
+            Some((item, _)) => IconImage::Item(item),
+            None if has_shipyard => IconImage::Picture(IconPicture::Fighter),
+            None => IconImage::Picture(IconPicture::Unknown),
+        }
+    }
+
     /// Creates a plan for a station with the provided modules. Without a workforce, new workers get everything they want.
     /// Use `planned_modules` to figure out what's going to happen once they have been built.
     pub fn create_plan(

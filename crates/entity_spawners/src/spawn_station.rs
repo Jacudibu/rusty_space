@@ -7,7 +7,7 @@ use common::components::shipyard::Shipyard;
 use common::components::{
     AutomaticTradeOrders, ConstantOrbit, ConstructionSite, ConstructionSiteStatus, DockingBay,
     InSector, Owner, SectorWithCelestials, SelectableEntity, SimulationScale, Station,
-    StationExtensions, Workforce,
+    StationExtensions, StationIcon, Workforce,
 };
 use common::constants;
 use common::simulation_time::SimulationTime;
@@ -32,11 +32,13 @@ pub struct StationSpawnData {
     pub id: PersistentStationId,
     /// The name station should have
     pub name: String,
+    /// What it looks like. Shows whatever it sells by default.
+    pub icon: StationIcon,
     /// The position at which this station should be spawned
     pub sector_position: SectorPosition,
     /// How it moves around the center of the sector, if there's anything to orbit around. Starts from its position if there's nothing specified.
     pub orbit: Option<OrbitSaveData>,
-    /// Unless we are loading a save file, new stations should always spawn with a construction site.
+    /// There's none until somebody decides what the station is going to consist of.
     pub construction_site: Option<ConstructionSiteSpawnData>,
     /// Determines how much this station is able to store, and how many ships can dock at it.
     pub extensions: StationExtensions,
@@ -60,15 +62,15 @@ impl StationSpawnData {
         id: PersistentStationId,
         name: impl Into<String>,
         owner: PersistentFactionId,
-        construction_site: ConstructionSiteSpawnData,
         sector_position: SectorPosition,
     ) -> Self {
         Self {
             id,
             name: name.into(),
+            icon: StationIcon::default(),
             owner,
             sector_position,
-            construction_site: construction_site.into(),
+            construction_site: None,
             orbit: Default::default(),
             extensions: StationExtensions::default(),
             inventory: Default::default(),
@@ -215,7 +217,6 @@ pub fn create_buy_orders_for_remaining_materials(
 // TODO: Unit spawning should happen through events, piping all that data through is annoying...
 
 /// Creates a new Station Entity with all the required bells and whistles attached.
-/// Unless we are loading a save file, new stations should always spawn with a construction site and no modules built or.
 #[allow(clippy::too_many_arguments)] // It's hopeless... :')
 pub fn spawn_station(
     commands: &mut Commands,
@@ -312,17 +313,17 @@ pub fn spawn_station(
         entity_commands.insert(orbit);
     }
 
-    entity_commands.insert((inventory, data.extensions, data.workforce));
+    entity_commands.insert((inventory, data.extensions, data.icon, data.workforce));
     station_id_map.insert(data.id, entity.into());
     entity.into()
 }
 
+pub fn construction_site_name(station_name: &str) -> String {
+    format!("{station_name} (Construction Site)")
+}
+
 /// Spawns a construction site for the specified station entity.
-/// This can happen in two situations:
-///
-/// a) A new station was just spawned. A construction site will be automatically attached to it.
-///
-/// b) An existing station is supposed to be expanded with additional modules.
+/// That happens as soon as it's supposed to have additional modules, or if there already was one inside a save file.
 #[allow(clippy::too_many_arguments)] // It's hopeless... :')
 pub fn spawn_construction_site(
     commands: &mut Commands,
@@ -348,7 +349,7 @@ pub fn spawn_construction_site(
 
     let entity = commands
         .spawn((
-            Name::new(station_name.to_string() + " (Construction Site)"),
+            Name::new(construction_site_name(station_name)),
             construction_site,
             InSector::<ConstructionSite>::new(sector_position.sector),
             sector_position,

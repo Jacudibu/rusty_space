@@ -23,8 +23,8 @@ use common::components::celestials::{GasGiant, Planet, Star};
 use common::components::task_kind::TaskKind;
 use common::components::{
     Asteroid, ClosedGate, ConstantOrbit, ConstructionSite, DespawningAsteroid, Faction, Gate,
-    GateConnection, IsDocked, LocalPlayerFaction, Owner, Rotation, Sector, SelectableEntity, Ship,
-    SimulationScale, Station,
+    GateConnection, IconImage, IconPicture, IconSign, IsDocked, LocalPlayerFaction, Owner,
+    Rotation, Sector, SelectableEntity, Ship, SimulationScale, Station, StationIcon, SubIcon,
 };
 use common::constants;
 use common::constants::NEUTRAL_COLOR;
@@ -337,6 +337,47 @@ fn stations_show_what_they_are_good_for(
     assert!(get::<Transform>(&app, icons[0]).translation.z > 0.0);
 }
 
+/// Everything players have chosen on their own is more important than what the station sells.
+#[test]
+fn stations_show_the_icon_of_their_owner() {
+    let mut app = create_app_with_everything();
+    let station = single::<Station>(&mut app);
+    let mut icon = StationIcon {
+        main_image: Some(IconImage::Picture(IconPicture::Gate)),
+        main_position: Vec2::new(-1.0, 2.0),
+        sub_icons: vec![SubIcon {
+            image: IconImage::Sign(IconSign::Star),
+            position: Vec2::new(4.8, 8.5),
+            size: 5.0,
+        }],
+    };
+    let show = |app: &mut App, icon: &StationIcon| {
+        app.world_mut().entity_mut(station).insert(icon.clone());
+        run_ticks(app, 2);
+        let mut result: Vec<_> = get::<Children>(app, station)
+            .iter()
+            .copied()
+            .map(|x| {
+                let position = get::<Transform>(app, x).translation;
+                let size = get::<Sprite>(app, x).custom_size.unwrap().x;
+                (position.z, image_of(app, x), position.truncate(), size)
+            })
+            .collect();
+        result.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert!(result.windows(2).all(|x| x[0].0 < x[1].0));
+        let result = result.into_iter().map(|(_, a, b, c)| (a.to_string(), b, c));
+        result.collect::<Vec<_>>()
+    };
+
+    let main = ("sprites/gate.svg".to_string(), icon.main_position, 14.0);
+    let star = "sprites/signs/star.svg".to_string();
+    let star = (star, icon.sub_icons[0].position, 5.0);
+    assert_eq!(vec![main.clone(), star], show(&mut app, &icon));
+
+    icon.sub_icons.clear();
+    assert_eq!(vec![main], show(&mut app, &icon));
+}
+
 #[test]
 fn selected_entities_are_highlighted() {
     let mut app = create_app_with_everything();
@@ -425,15 +466,23 @@ fn all_images_are_loaded() {
         .collect();
     let icons: Vec<_> = [
         &sprites.construction_site,
-        &sprites.icon_unknown,
-        &sprites.icon_ship,
+        &sprites.pictures[&IconPicture::Unknown],
+        &sprites.pictures[&IconPicture::Fighter],
+        &sprites.pictures[&IconPicture::Freighter],
     ]
     .into_iter()
     .chain(sprites.items.values())
     .cloned()
     .collect();
 
-    let large_icons = [&sprites.icon_planet, &sprites.icon_star].map(Handle::clone);
+    let large_icons = [
+        IconPicture::Gate,
+        IconPicture::Generator,
+        IconPicture::Planet,
+        IconPicture::Star,
+    ]
+    .map(|x| sprites.pictures[&x].clone());
+    let signs: Vec<_> = sprites.signs.values().cloned().collect();
 
     // There are eight pixels for every unit.
     for sprite in selectables {
@@ -445,6 +494,9 @@ fn all_images_are_loaded() {
     }
     for icon in icons {
         assert_eq!(Vec2::splat(16.0 * 8.0), load(&mut app, &icon));
+    }
+    for sign in signs {
+        assert_eq!(Vec2::splat(10.0 * 8.0), load(&mut app, &sign));
     }
     for icon in large_icons {
         assert_eq!(Vec2::splat(32.0 * 8.0), load(&mut app, &icon));

@@ -11,6 +11,7 @@ use bevy::app::{App, FixedFirst, FixedUpdate, Plugin, Update};
 use bevy::prelude::{
     IntoScheduleConfigs, Messages, OnExit, ResMut, in_state, not, on_message, resource_exists,
 };
+use common::events::StationWasPlacedEvent;
 use common::states::{ApplicationState, SimulationState};
 use common::system_sets::{SimulationSystems, SimulationSystemsPlugin};
 
@@ -31,6 +32,7 @@ pub struct CommandQueuePlugin;
 impl Plugin for CommandQueuePlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<IssuedPlayerCommand>()
+            .add_message::<StationWasPlacedEvent>()
             .init_resource::<PendingCommands>()
             .add_systems(
                 // Everything that has been sent before a tick is a part of it. The simulation doesn't care about this.
@@ -52,10 +54,7 @@ impl Plugin for PlayerCommandsPlugin {
 
         app.add_systems(
             FixedUpdate,
-            (
-                execution::execute_commands,
-                execution::place_construction_sites,
-            )
+            (execution::execute_commands, execution::place_stations)
                 .chain()
                 .in_set(SimulationSystems::PlayerCommands)
                 .run_if(on_message::<IssuedPlayerCommand>),
@@ -77,9 +76,11 @@ fn clear_pending_commands(mut pending: ResMut<PendingCommands>) {
 fn forget_commands(
     mut messages: ResMut<Messages<IssuedPlayerCommand>>,
     outbox: Option<ResMut<CommandOutbox>>,
+    mut placed_stations: ResMut<Messages<StationWasPlacedEvent>>,
     mut pending: ResMut<PendingCommands>,
 ) {
     messages.clear();
+    placed_stations.clear();
     pending.clear();
     if let Some(mut outbox) = outbox {
         outbox.0.clear();

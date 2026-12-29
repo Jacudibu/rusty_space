@@ -8,8 +8,8 @@ use common::commands::{OpenGateCommand, TaskInsertionMode};
 use common::components::celestials::Celestial;
 use common::components::production_facility::ProductionFacility;
 use common::components::{
-    Asteroid, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, InSector,
-    LocalPlayerFaction, Sector, Ship, Station,
+    Asteroid, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, IconImage, IconSign,
+    InSector, LocalPlayerFaction, Sector, Ship, Station, StationIcon, SubIcon,
 };
 use common::constants;
 use common::session_data::ship_configs::{
@@ -246,6 +246,15 @@ fn create_busy_universe() -> App {
         ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
         1,
     )];
+    forge.icon = StationIcon {
+        main_image: Some(IconImage::Item(REFINED_METALS_ITEM_ID)),
+        main_position: Vec2::new(0.0, -1.5),
+        sub_icons: vec![SubIcon {
+            image: IconImage::Sign(IconSign::Lightning),
+            position: Vec2::new(4.8, 8.5),
+            size: 6.1,
+        }],
+    };
     forge.workforce = WorkforceSaveData {
         happiness: 123,
         declined_supplies: vec![GADGET_ITEM_ID, TOOL_ITEM_ID],

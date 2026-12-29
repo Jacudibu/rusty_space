@@ -32,6 +32,9 @@ Shipyards work through their orders from first to last. If there aren't enough m
 
 If somebody changes the template of a ship, everything that isn't under construction yet will be built with the [new design](../common/README.md#what-ships-look-like).
 
+### stations
+Changes the name and the icon of stations, and removes those that never got any modules.
+
 ### tear_down
 Removes [modules](../../docs/design/items_and_progression.md#tearing-down-modules) of stations, and cancels whatever they were working on. `ModuleCounts` (common) decides which ones have to stay, and everyone who wants to know that in advance should ask it as well.
 

@@ -181,11 +181,19 @@ fn draw_build_order(ui: &mut Ui, context: &PlanContext, draft: &mut Draft, plan:
             ui.horizontal(|ui| {
                 // Nobody is able to overtake what's already under construction
                 let is_in_progress = plan.modules_in_progress() > 0;
-                let can_be_moved = index > usize::from(is_in_progress);
+                let first = usize::from(is_in_progress);
+                let next = order.get(index + 1).filter(|_| index >= first);
                 let button = egui::Button::new("⬆").small();
-                let button = ui.add_enabled(can_be_moved, button);
+                let button = ui.add_enabled(index > first, button);
                 if button.on_hover_text("Build this earlier").clicked() {
                     draft.move_forward(context, line.kind);
+                }
+                let button = egui::Button::new("⬇").small();
+                let button = ui.add_enabled(next.is_some(), button);
+                if button.on_hover_text("Build this later").clicked()
+                    && let Some(next) = next
+                {
+                    draft.move_forward(context, *next);
                 }
                 ui.add(egui::Label::new(text).wrap());
             });
@@ -246,6 +254,9 @@ fn draw_required_materials(ui: &mut Ui, context: &PlanContext, plan: &ModulePlan
 fn draw_energy(ui: &mut Ui, plan: &ModulePlan) {
     let before = plan.amount_built() * ENERGY_CELLS_PER_MODULE_AND_MINUTE;
     let after = plan.amounts().values().sum::<u32>() * ENERGY_CELLS_PER_MODULE_AND_MINUTE;
+    if before == 0 && after == 0 {
+        return;
+    }
     let mut text = format!("The generator needs {after} Energy Cells per minute for these modules");
     if before != after && before > 0 {
         text += &format!(", instead of {before}");

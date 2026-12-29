@@ -10,6 +10,8 @@ pub const SHIP: f32 = 10.0;
 
 /// Icons are children of the station they belong to, so this is relative to [STATION].
 pub const STATION_ICON: f32 = 0.1;
+/// Every icon on top of the same station has a layer of its own.
+pub const DISTANCE_BETWEEN_ICONS: f32 = 0.01;
 
 /// Relative to the planet they belong to.
 pub const HIGHLIGHTED_CORNERS: f32 = 0.1;

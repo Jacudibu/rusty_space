@@ -1,11 +1,11 @@
 use crate::MouseCursor;
 use crate::caught_clicks::{CaughtClicks, ClickSystems};
-use crate::planned_station::PlannedStation;
 use bevy::app::{App, Plugin};
 use bevy::input::ButtonInput;
 use bevy::prelude::{
-    AppExtStates, Commands, IntoScheduleConfigs, KeyCode, MouseButton, NextState, OnEnter, OnExit,
-    Query, Res, ResMut, Resource, State, States, SystemSet, Update, Vec2, in_state,
+    AppExtStates, Commands, IntoScheduleConfigs, KeyCode, Message, MessageWriter, MouseButton,
+    NextState, OnEnter, OnExit, Query, Res, ResMut, Resource, State, States, SystemSet, Update,
+    Vec2, in_state,
 };
 use common::components::{
     ConstantOrbit, LocalPlayerFaction, Sector, SectorWithCelestials, SelectableEntity,
@@ -15,18 +15,20 @@ use common::states::ApplicationState;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_position::SectorPosition;
-use game_data::ConstructableModules;
 use player_commands::{
     ConstructionSitePositionError, ConstructionSitePositions, Obstacle, PlayerCommand,
-    PlayerCommandWriter,
+    PlayerCommandWriter, SentCommand,
 };
 
-/// Lets the player place new construction sites.
+/// Players can still change it before they decide what it consists of.
+const DEFAULT_NAME: &str = "Fancy Station";
+
+/// Lets the player place new stations. They are empty until the player decides about that.
 pub struct ConstructionSitePlacementPlugin;
 impl Plugin for ConstructionSitePlacementPlugin {
     fn build(&self, app: &mut App) {
         app.insert_state(ConstructionMode::Off);
-        app.init_resource::<PlannedStation>();
+        app.add_message::<PlacedStation>();
         app.add_systems(OnEnter(ConstructionMode::On), insert_target);
         app.add_systems(OnExit(ConstructionMode::On), remove_target);
         app.add_systems(OnEnter(ApplicationState::Menu), stop_building);
@@ -36,10 +38,9 @@ impl Plugin for ConstructionSitePlacementPlugin {
                 toggle_construction_mode,
                 (
                     update_target.in_set(ConstructionSiteTargetSystems),
-                    place_construction_site_on_mouse_click
+                    place_station_on_mouse_click
                         .after(update_target)
-                        .in_set(ClickSystems::Map)
-                        .run_if(is_anything_planned),
+                        .in_set(ClickSystems::Map),
                 )
                     .run_if(in_state(ConstructionMode::On)),
             )
@@ -80,15 +81,19 @@ fn toggle_construction_mode(
 }
 
 /// Whatever the player was up to, it doesn't make any sense in their next game.
-fn stop_building(
-    mut planned_station: ResMut<PlannedStation>,
-    mut next_state: ResMut<NextState<ConstructionMode>>,
-) {
-    *planned_station = PlannedStation::default();
+fn stop_building(mut next_state: ResMut<NextState<ConstructionMode>>) {
     next_state.set(ConstructionMode::Off);
 }
 
-/// Where the next construction site would be placed right now. Only exists while the [ConstructionMode] is on.
+/// Sent as soon as the player has chosen a position for a new station. It doesn't exist until the command is executed.
+#[derive(Message, Clone, Debug, PartialEq)]
+pub struct PlacedStation {
+    pub position: LocalHexPosition,
+    pub name: String,
+    pub command: SentCommand,
+}
+
+/// Where the next station would be placed right now. Only exists while the [ConstructionMode] is on.
 #[derive(Resource)]
 pub struct ConstructionSiteTarget {
     /// The global position. None if the mouse isn't pointing at anything.
@@ -139,29 +144,31 @@ fn remove_target(mut commands: Commands) {
     commands.remove_resource::<ConstructionSiteTarget>();
 }
 
-fn is_anything_planned(planned_station: Res<PlannedStation>) -> bool {
-    !planned_station.is_empty()
-}
-
-/// Creates a new Construction Site when the player clicks the left mouse button.
-fn place_construction_site_on_mouse_click(
+/// Creates a new station when the player clicks the left mouse button. After that, it's time to decide what it consists of.
+fn place_station_on_mouse_click(
     mouse: Res<ButtonInput<MouseButton>>,
     caught_clicks: Res<CaughtClicks>,
     target: Res<ConstructionSiteTarget>,
-    planned_station: Res<PlannedStation>,
-    modules: ConstructableModules,
     mut player_commands: PlayerCommandWriter,
+    mut placed_stations: MessageWriter<PlacedStation>,
+    mut next_state: ResMut<NextState<ConstructionMode>>,
 ) {
     if mouse.just_pressed(MouseButton::Left)
         && !caught_clicks.contains(MouseButton::Left)
         && target.is_valid()
         && let Some(position) = &target.sector_pos
     {
-        player_commands.send(PlayerCommand::PlaceConstructionSite {
+        let name = DEFAULT_NAME.to_string();
+        let command = player_commands.send(PlayerCommand::PlaceStation {
             position: position.clone(),
-            name: planned_station.name().to_string(),
-            build_order: planned_station.build_order(&modules),
+            name: name.clone(),
         });
+        placed_stations.write(PlacedStation {
+            position: position.clone(),
+            name,
+            command,
+        });
+        next_state.set(ConstructionMode::Off);
     }
 }
 
@@ -173,8 +180,6 @@ fn update_target(
     all_sectors: Query<(&Sector, Option<&SectorWithCelestials>)>,
     orbiting_objects: Query<(&SectorPosition, &ConstantOrbit, &SelectableEntity)>,
     construction_site_positions: ConstructionSitePositions,
-    planned_station: Res<PlannedStation>,
-    modules: ConstructableModules,
     faction: Res<LocalPlayerFaction>,
 ) {
     *target = ConstructionSiteTarget {
@@ -207,11 +212,7 @@ fn update_target(
 
     let position = LocalHexPosition::new(sector.coordinate, local_target_pos);
     target.world_pos = Some(sector.world_pos + local_target_pos);
-    target.validity = construction_site_positions.validate(
-        faction.faction_id,
-        &position,
-        planned_station.build_order(&modules),
-    );
+    target.validity = construction_site_positions.validate(faction.faction_id, &position);
     target.sector_pos = Some(position);
 }
 
@@ -257,10 +258,6 @@ mod test {
     use common::components::LocalPlayerFaction;
     use common::states::MouseCursorOverUiState;
     use common::types::persistent_entity_id::PersistentFactionId;
-    use game_data::{
-        ConstructableModuleId, DOCKING_MODULE_T0_ID, SILICA_PRODUCTION_MODULE_T0_ID,
-        SOLAR_PANELS_MODULE_T0_ID, STORAGE_MODULE_T0_ID,
-    };
     use hexx::Hex;
     use persistence::data::CelestialKindSaveData;
     use player_commands::{CommandQueuePlugin, IssuedPlayerCommand};
@@ -367,7 +364,7 @@ mod test {
     }
 
     #[test]
-    fn clicking_places_the_planned_station() {
+    fn clicking_places_a_station() {
         let mut app = create_app();
         point_at(&mut app, LEFT_SECTOR, Vec2::new(200.0, 50.0));
 
@@ -375,16 +372,18 @@ mod test {
         assert!(target(&app).is_valid());
         assert_eq!(None, target(&app).orbit_radius);
 
-        let expected = PlayerCommand::PlaceConstructionSite {
+        let expected = PlayerCommand::PlaceStation {
             position: left(200.0, 50.0),
             name: "Fancy Station".into(),
-            build_order: vec![
-                ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID),
-                ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID),
-                ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_T0_ID),
-            ],
         };
         assert_eq!(vec![expected], click(&mut app));
+        let mut placed_stations = app.world_mut().resource_mut::<Messages<PlacedStation>>();
+        let positions: Vec<_> = placed_stations.drain().map(|x| x.position).collect();
+        assert_eq!(vec![left(200.0, 50.0)], positions);
+
+        // There's something else to do before the next one can be placed
+        point_at(&mut app, LEFT_SECTOR, Vec2::new(-200.0, 50.0));
+        assert!(click(&mut app).is_empty());
     }
 
     #[test]
@@ -409,17 +408,6 @@ mod test {
         let mut app = create_app();
         point_at(&mut app, LEFT_SECTOR, Vec2::new(200.0, 50.0));
         app.insert_state(MouseCursorOverUiState::OverUI);
-        assert!(click(&mut app).is_empty());
-    }
-
-    #[test]
-    fn nothing_is_placed_without_any_modules() {
-        let mut app = create_app();
-        point_at(&mut app, LEFT_SECTOR, Vec2::new(200.0, 50.0));
-        let mut planned_station = app.world_mut().resource_mut::<PlannedStation>();
-        for amount in planned_station.modules.amounts.values_mut() {
-            *amount = 0;
-        }
         assert!(click(&mut app).is_empty());
     }
 
@@ -461,25 +449,6 @@ mod test {
             Some(&ConstructionSitePositionError::Asteroids),
             target(&app).problem()
         );
-    }
-
-    #[test]
-    fn some_modules_need_a_star() {
-        let mut app = create_app();
-        let solar_panels = ConstructableModuleId::ProductionModule(SOLAR_PANELS_MODULE_T0_ID);
-        let mut planned_station = app.world_mut().resource_mut::<PlannedStation>();
-        planned_station.modules.amounts.insert(solar_panels, 1);
-
-        point_at(&mut app, LEFT_SECTOR, Vec2::new(200.0, 50.0));
-        assert!(click(&mut app).is_empty());
-        assert_eq!(
-            Some(&ConstructionSitePositionError::NoStar),
-            target(&app).problem()
-        );
-
-        point_at(&mut app, STAR_SECTOR, Vec2::new(0.0, 300.0));
-        assert_eq!(1, click(&mut app).len());
-        assert_eq!(None, target(&app).problem());
     }
 
     #[test]

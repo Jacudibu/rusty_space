@@ -9,8 +9,9 @@ pub struct PlanContext<'a, 'w, 's> {
     pub context: &'a WindowContext<'w, 's>,
     /// What's going to happen without the draft.
     pub base: &'a ModulePlan,
-    /// None if nobody knows where the station is going to be.
-    pub sector: Option<SectorEntity>,
+    /// Whether there's nothing in there yet.
+    pub is_new: bool,
+    pub sector: SectorEntity,
 }
 
 /// What the player wants to change. Nobody else knows about it yet.
@@ -37,10 +38,6 @@ pub fn build_order(plan: &ModulePlan, modules: &ConstructableModules) -> Vec<Mod
 }
 
 impl Draft {
-    pub fn new(changes: ModuleChanges) -> Self {
-        Self(changes)
-    }
-
     /// What the station is going to look like after all of these changes.
     pub fn plan(&self, context: &PlanContext) -> ModulePlan {
         let mut result = context.base.clone();
@@ -58,6 +55,19 @@ impl Draft {
         self.remember_build_order(context);
     }
 
+    /// Doesn't change anything about the station yet, the player still has to choose a tier.
+    pub fn add_row(&mut self, line: &ModuleLine) {
+        for module in line.tiers.iter().flatten() {
+            self.0.amounts.entry(*module).or_insert(0);
+        }
+    }
+
+    /// Whether the player has done anything with this line, even if there isn't a single module in there right now.
+    pub fn has_row(&self, line: &ModuleLine) -> bool {
+        let mut modules = line.tiers.iter().flatten();
+        modules.any(|x| self.0.amounts.contains_key(x))
+    }
+
     /// Forgets about all changes within this line.
     pub fn undo(&mut self, context: &PlanContext, line: &ModuleLine) {
         for module in line.tiers.iter().flatten() {
@@ -66,6 +76,7 @@ impl Draft {
         self.remember_build_order(context);
     }
 
+    /// Changes places with whatever is built right before that.
     pub fn move_forward(&mut self, context: &PlanContext, kind: ModuleKind) {
         let mut order = build_order(&self.plan(context), &context.context.modules);
         if let Some(index) = order.iter().position(|x| *x == kind).filter(|x| *x > 0) {

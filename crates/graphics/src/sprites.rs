@@ -4,21 +4,14 @@ use crate::{SpriteHandles, z_layers};
 use bevy::asset::Handle;
 use bevy::color::Color;
 use bevy::image::Image;
-use bevy::math::{Vec2, Vec3};
+use bevy::math::Vec2;
 use bevy::prelude::{
-    Added, Commands, Entity, Has, Name, Or, Query, RemovedComponents, Res, Sprite, Transform,
-    Visibility, With,
+    Added, Commands, Entity, Has, Or, Query, RemovedComponents, Res, Sprite, Visibility, With,
 };
 use bevy::sprite::Anchor;
-use common::components::production_facility::ProductionFacility;
-use common::components::shipyard::Shipyard;
-use common::components::{
-    ClosedGate, ConstructionSite, IsDocked, Sector, SelectableEntity, Station,
-};
+use common::components::{ClosedGate, ConstructionSite, IsDocked, Sector, SelectableEntity};
 use common::constants;
 use common::session_data::ShipConfigurationManifest;
-use common::stock_planner::StockPlanner;
-use economy::{SellOrders, StockUsage, TradeOrder};
 use game_data::{AsteroidManifest, ItemManifest};
 
 /// Nobody should fly there by accident, but it still has to be visible.
@@ -110,57 +103,6 @@ pub fn add_sprites_to_construction_sites(
             // The station itself should still be visible
             Anchor(Vec2::splat(-0.7)),
             transforms,
-        ));
-    }
-}
-
-/// Stations display whatever they are selling, or what they are going to sell once everything has been built.
-#[allow(clippy::type_complexity)]
-pub fn add_icons_to_stations(
-    mut commands: Commands,
-    sprites: Res<SpriteHandles>,
-    stock_planner: StockPlanner,
-    construction_sites: Query<&ConstructionSite>,
-    new_stations: Query<
-        (
-            Entity,
-            &Name,
-            &Station,
-            Option<&SellOrders>,
-            Option<&ProductionFacility>,
-            Option<&Shipyard>,
-        ),
-        Added<Station>,
-    >,
-) {
-    for (entity, name, station, sell_orders, production, shipyard) in &new_stations {
-        let sold_item = sell_orders
-            .and_then(|x| x.orders().keys().min().copied())
-            .or_else(|| {
-                let planned_modules = station
-                    .construction_site
-                    .and_then(|x| construction_sites.get(x.into()).ok())
-                    .map_or(&[][..], |x| &x.build_order)
-                    .iter()
-                    .map(|x| x.module);
-                stock_planner
-                    .create_plan(production, shipyard, None, planned_modules)
-                    .items()
-                    .find(|(_, usage)| matches!(usage, StockUsage::Sell | StockUsage::SellSurplus))
-                    .map(|(item, _)| item)
-            });
-
-        let (icon, color) = match sold_item {
-            Some(item) => (&sprites.items[&item], stock_planner.items[item].color),
-            None if shipyard.is_some() => (&sprites.icon_ship, Color::WHITE),
-            None => (&sprites.icon_unknown, Color::WHITE),
-        };
-
-        // TODO: Players should be able to change this icon, so it needs to become a part of the simulation and its save files
-        commands.entity(entity).with_child((
-            Name::new(format!("{name} (Icon)")),
-            create_icon(icon, color),
-            Transform::from_translation(Vec3::new(0.0, 0.0, z_layers::STATION_ICON)),
         ));
     }
 }

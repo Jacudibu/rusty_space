@@ -10,18 +10,19 @@ use bevy::prelude::{
     With, warn,
 };
 use common::commands::{
-    ChangeModulesCommand, ChangeShipOrdersCommand, DestroyShipCommand, InsertTaskIntoQueueCommand,
-    OpenGateCommand, ShipOrderChange, SupplyGateCommand, SupplyGeneratorCommand,
-    SupplyWorkforceCommand,
+    ChangeModulesCommand, ChangeShipOrdersCommand, ChangeStationIconCommand, DestroyShipCommand,
+    InsertTaskIntoQueueCommand, OpenGateCommand, RemoveEmptyStationCommand, RenameStationCommand,
+    ShipOrderChange, SupplyGateCommand, SupplyGeneratorCommand, SupplyWorkforceCommand,
 };
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::{
     ClosedGate, ConstructionSite, InSector, Owner, SectorWithCelestials, SelectableEntity, Station,
-    StationExtensions,
+    StationExtensions, StationIconError,
 };
 use common::constants::MAX_AMOUNT_OF_A_MODULE;
+use common::events::StationWasPlacedEvent;
 use common::sector_ownership::SectorOwnership;
 use common::session_data::ship_configs::{ShipDesignError, ShipTemplateChange, ShipTemplateError};
 use common::session_data::{
@@ -46,9 +47,10 @@ use common::types::persistent_entity_id::{
 use common::types::ship_role::DefaultShipRole;
 use common::workforce_demand::WorkforceDemand;
 use economy::{Inventory, TradeIntent};
-use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
+use entity_spawners::spawn_station::{StationSpawnData, spawn_station};
 use game_data::{
-    ConstructableModuleId, ConstructableModules, ItemId, ShipHullManifest, ShipWeaponManifest,
+    ConstructableModuleId, ConstructableModules, ItemId, ItemManifest, ShipHullManifest,
+    ShipWeaponManifest,
 };
 use hexx::Hex;
 use ship_ai::{
@@ -70,9 +72,11 @@ pub(crate) enum PlayerCommandError {
     UnknownModule(ConstructableModuleId),
     UnknownShip(ShipTemplateId),
     InvalidShipTemplate(ShipTemplateError),
+    InvalidStationIcon(StationIconError),
     NotEquippedFor(DefaultShipRole),
     NobodyWants(ItemId),
-    NothingToBuild,
+    NoName,
+    StationIsNotEmpty,
     InvalidPosition(ConstructionSitePositionError),
     NoStar,
     TooManyModules,
@@ -96,9 +100,11 @@ impl Display for PlayerCommandError {
             Self::UnknownModule(id) => write!(f, "There's no module like {id:?}"),
             Self::UnknownShip(id) => write!(f, "There's no ship like {id:?}"),
             Self::InvalidShipTemplate(error) => write!(f, "{error}"),
+            Self::InvalidStationIcon(error) => write!(f, "{error}"),
             Self::NotEquippedFor(role) => write!(f, "The ship isn't equipped for {role:?}"),
             Self::NobodyWants(id) => write!(f, "No worker would ever want {id:?}"),
-            Self::NothingToBuild => write!(f, "The build order is empty"),
+            Self::NoName => write!(f, "The name is empty"),
+            Self::StationIsNotEmpty => write!(f, "There's already something in the station"),
             Self::InvalidPosition(error) => write!(f, "{error}"),
             Self::NoStar => write!(f, "The module only works in sectors with a star"),
             Self::TooManyModules => write!(f, "Nobody needs that many modules"),
@@ -152,6 +158,7 @@ pub(crate) struct Permissions<'w, 's> {
         ),
     >,
     module_requirements: ModuleRequirements<'w, 's>,
+    items: Res<'w, ItemManifest>,
     closed_gates: Query<'w, 's, (&'static ClosedGate, &'static Inventory)>,
     ownership: SectorOwnership<'w, 's>,
 }
@@ -272,6 +279,18 @@ impl Permissions<'_, '_> {
         plan.check().map_err(PlayerCommandError::ModuleHasToStay)
     }
 
+    fn check_is_empty(&self, station: StationEntity) -> Result<(), PlayerCommandError> {
+        let station = self.modules.get(station.into());
+        let is_empty = station.is_ok_and(|(station, extensions, production, shipyard)| {
+            station.construction_site.is_none()
+                && ModuleCounts::new(extensions, production, shipyard).is_empty()
+        });
+        match is_empty {
+            true => Ok(()),
+            false => Err(PlayerCommandError::StationIsNotEmpty),
+        }
+    }
+
     /// Everyone may fly wherever they want, but nobody gets to take goods from the stations of somebody else.
     pub fn check_task(
         &self,
@@ -382,6 +401,9 @@ pub(crate) struct InternalMessageWriters<'w> {
     change_waypoint: MessageWriter<'w, ChangeWaypointCommand>,
     change_role: MessageWriter<'w, ChangeRoleCommand>,
     change_modules: MessageWriter<'w, ChangeModulesCommand>,
+    change_station_icon: MessageWriter<'w, ChangeStationIconCommand>,
+    rename_station: MessageWriter<'w, RenameStationCommand>,
+    remove_empty_station: MessageWriter<'w, RemoveEmptyStationCommand>,
     change_ship_orders: MessageWriter<'w, ChangeShipOrdersCommand>,
     destroy_ship: MessageWriter<'w, DestroyShipCommand>,
     supply_workforce: MessageWriter<'w, SupplyWorkforceCommand>,
@@ -465,6 +487,35 @@ pub(crate) fn execute_commands(
                     Ok(())
                 })
             }
+            PlayerCommand::ChangeStationIcon { station, icon } => {
+                permissions.station(faction, *station).and_then(|station| {
+                    let result = icon.check(&permissions.items);
+                    result.map_err(PlayerCommandError::InvalidStationIcon)?;
+                    writers.change_station_icon.write(ChangeStationIconCommand {
+                        station,
+                        icon: icon.clone(),
+                    });
+                    Ok(())
+                })
+            }
+            PlayerCommand::RenameStation { station, name } => {
+                permissions.station(faction, *station).and_then(|station| {
+                    check_name(name)?;
+                    writers.rename_station.write(RenameStationCommand {
+                        station,
+                        name: name.clone(),
+                    });
+                    Ok(())
+                })
+            }
+            PlayerCommand::RemoveEmptyStation { station } => {
+                permissions.station(faction, *station).and_then(|station| {
+                    permissions.check_is_empty(station)?;
+                    let command = RemoveEmptyStationCommand { station };
+                    writers.remove_empty_station.write(command);
+                    Ok(())
+                })
+            }
             PlayerCommand::ChangeShipOrders { station, change } => {
                 permissions.shipyard(faction, *station).and_then(|station| {
                     if let ShipOrderChange::Add { template, .. } = change {
@@ -522,7 +573,7 @@ pub(crate) fn execute_commands(
                 writers.destroy_ship.write(DestroyShipCommand { ship });
             }),
             // These two have a system of their own
-            PlayerCommand::PlaceConstructionSite { .. } | PlayerCommand::SetPaused(_) => Ok(()),
+            PlayerCommand::PlaceStation { .. } | PlayerCommand::SetPaused(_) => Ok(()),
         };
 
         if let Err(error) = result {
@@ -552,6 +603,13 @@ fn change_waypoints(
     }
 }
 
+fn check_name(name: &str) -> Result<(), PlayerCommandError> {
+    match name.trim() {
+        "" => Err(PlayerCommandError::NoName),
+        _ => Ok(()),
+    }
+}
+
 fn check_module(
     module: &ConstructableModuleId,
     modules: &ConstructableModules,
@@ -575,30 +633,21 @@ pub(crate) struct StationSpawner<'w, 's> {
 }
 
 /// Everyone is allowed to build new stations in their own sectors, as long as there's enough space for them and no asteroids.
-pub(crate) fn place_construction_sites(
+pub(crate) fn place_stations(
     mut messages: MessageReader<IssuedPlayerCommand>,
     positions: ConstructionSitePositions,
     sector_ids: Res<SectorIdMap>,
     mut spawner: StationSpawner,
+    mut placed_events: MessageWriter<StationWasPlacedEvent>,
 ) {
     // Stations don't exist until this system is done
     let mut new_stations = Vec::<LocalHexPosition>::new();
 
     for message in messages.read() {
-        let PlayerCommand::PlaceConstructionSite {
-            position,
-            name,
-            build_order,
-        } = &message.command
-        else {
+        let PlayerCommand::PlaceStation { position, name } = &message.command else {
             continue;
         };
-        if build_order.is_empty() {
-            warn_about_ignored_command(message, PlayerCommandError::NothingToBuild);
-            continue;
-        }
-        let mut modules = build_order.iter();
-        if let Err(error) = modules.try_for_each(|x| check_module(x, &spawner.modules)) {
+        if let Err(error) = check_name(name) {
             warn_about_ignored_command(message, error);
             continue;
         }
@@ -609,38 +658,19 @@ pub(crate) fn place_construction_sites(
             .map(|x| Obstacle::new(x.local_position, &SelectableEntity::Station))
             .filter(|x| x.is_too_close_to(position.local_position))
             .collect();
-        let result =
-            match positions.validate(message.faction, position, build_order.iter().copied()) {
-                Ok(()) if !conflicts.is_empty() => {
-                    Err(ConstructionSitePositionError::TooCloseTo(conflicts))
-                }
-                result => result,
-            };
+        let result = match positions.validate(message.faction, position) {
+            Ok(()) if !conflicts.is_empty() => {
+                Err(ConstructionSitePositionError::TooCloseTo(conflicts))
+            }
+            result => result,
+        };
         if let Err(error) = result {
             warn_about_ignored_command(message, PlayerCommandError::InvalidPosition(error));
             continue;
         }
 
         new_stations.push(position.clone());
-        let next_ids = &mut spawner.next_ids;
-        let build_order = build_order
-            .iter()
-            .map(|x| next_ids.queued_module(*x))
-            .collect();
-        let construction_site = ConstructionSiteSpawnData::new(
-            spawner.next_ids.construction_site(),
-            build_order,
-            0.0,
-            &spawner.modules,
-            &spawner.stock_planner.items,
-        );
-        let station = StationSpawnData::new(
-            spawner.next_ids.station(),
-            name,
-            message.faction,
-            construction_site,
-            position.to_sector_position(&sector_ids),
-        );
+        let id = spawner.next_ids.station();
         spawn_station(
             &mut spawner.commands,
             &spawner.sectors_with_celestials,
@@ -649,8 +679,18 @@ pub(crate) fn place_construction_sites(
             &spawner.stock_planner,
             &spawner.modules,
             &spawner.simulation_time,
-            station,
+            StationSpawnData::new(
+                id,
+                name,
+                message.faction,
+                position.to_sector_position(&sector_ids),
+            ),
         );
+        placed_events.write(StationWasPlacedEvent {
+            station: id,
+            faction: message.faction,
+            position: position.clone(),
+        });
     }
 }
 
@@ -684,6 +724,7 @@ mod test {
     use common::components::task_kind::TaskKind;
     use common::components::task_queue::TaskQueue;
     use common::components::{ConstructionSite, Generator, Ship, Station, Workforce};
+    use common::components::{IconImage, IconSign, StationIcon, SubIcon};
     use common::constants;
     use common::session_data::ship_configs::{
         MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipDesign,
@@ -963,6 +1004,18 @@ mod test {
             )
         }
 
+        fn entity_of(&self, station: PersistentStationId) -> Entity {
+            let stations = self.app.world().resource::<StationIdMap>();
+            (*stations.get_entity(&station).unwrap()).into()
+        }
+
+        /// It's called "New Station", so there should only be one of them.
+        fn place_station(&mut self, position: LocalHexPosition) -> PersistentStationId {
+            self.execute(self.owner, place_station(position));
+            let station = find_by_name(&mut self.app, "New Station");
+            get::<Station>(&self.app, station).id
+        }
+
         fn change_modules(&self, amounts: &[(ConstructableModuleId, u32)]) -> PlayerCommand {
             change_modules(self.station, amounts)
         }
@@ -1003,11 +1056,10 @@ mod test {
         }
     }
 
-    fn place_construction_site(position: LocalHexPosition) -> PlayerCommand {
-        PlayerCommand::PlaceConstructionSite {
+    fn place_station(position: LocalHexPosition) -> PlayerCommand {
+        PlayerCommand::PlaceStation {
             position,
             name: "New Station".to_string(),
-            build_order: vec![MODULE],
         }
     }
 
@@ -1162,12 +1214,12 @@ mod test {
     #[test]
     fn new_stations_belong_to_whoever_placed_them() {
         let mut universe = TestUniverse::new();
-        universe.execute(universe.owner, place_construction_site(left(0.0, 300.0)));
+        universe.execute(universe.owner, place_station(left(0.0, 300.0)));
 
         let station = find_by_name(&mut universe.app, "New Station");
         let owner = get::<Owner>(&universe.app, station);
         assert_eq!(universe.owner, owner.faction_id);
-        assert_eq!((2, 1), universe.stations_and_modules());
+        assert_eq!((2, 0), universe.stations_and_modules());
     }
 
     #[test]
@@ -1296,38 +1348,69 @@ mod test {
         assert!(!universe.is_closed(ours) && !universe.is_closed(neutral));
     }
 
+    #[test]
+    fn only_owners_decide_what_their_stations_look_like() {
+        let mut universe = TestUniverse::new();
+        let icon_of = |universe: &TestUniverse| {
+            let stations = universe.app.world().resource::<StationIdMap>();
+            let station = (*stations.get_entity(&universe.station).unwrap()).into();
+            get::<StationIcon>(&universe.app, station).clone()
+        };
+        let sub_icon = SubIcon {
+            image: IconImage::Sign(IconSign::Star),
+            position: Vec2::new(4.8, 8.5),
+            size: SubIcon::DEFAULT_SIZE,
+        };
+        let icon = StationIcon {
+            main_image: Some(IconImage::Item(IRON_ORE_ITEM_ID)),
+            main_position: Vec2::new(1.0, -2.0),
+            sub_icons: vec![sub_icon],
+        };
+        let change =
+            |universe: &TestUniverse, icon: &StationIcon| PlayerCommand::ChangeStationIcon {
+                station: universe.station,
+                icon: icon.clone(),
+            };
+
+        let command = change(&universe, &icon);
+        universe.execute(PersistentFactionId::next(), command.clone());
+        assert_eq!(StationIcon::default(), icon_of(&universe));
+        universe.execute(universe.owner, command);
+        assert_eq!(icon, icon_of(&universe));
+
+        let with = |change: fn(&mut StationIcon)| {
+            let mut result = icon.clone();
+            change(&mut result);
+            result
+        };
+        let invalid = [
+            with(|x| x.main_position.x = 20.0),
+            with(|x| x.main_position.x = f32::NAN),
+            with(|x| x.sub_icons[0].position.y = 30.0),
+            with(|x| x.sub_icons[0].size = 1.0),
+            with(|x| x.sub_icons[0].size = f32::NAN),
+            with(|x| x.sub_icons = vec![x.sub_icons[0]; 7]),
+            with(|x| x.main_image = Some(IconImage::Item(ItemId::from_name("nonsense")))),
+        ];
+        for invalid in invalid {
+            let command = change(&universe, &invalid);
+            universe.execute(universe.owner, command);
+            assert_eq!(icon, icon_of(&universe), "{invalid:?}");
+        }
+    }
+
     #[rstest]
     #[case::without_a_star(LEFT_SECTOR, 0)]
     #[case::with_a_star(STAR_SECTOR, 1)]
     fn some_modules_need_a_star(#[case] sector: Hex, #[case] expected: usize) {
         let solar_panels = ConstructableModuleId::ProductionModule(SOLAR_PANELS_MODULE_T0_ID);
         let mut universe = TestUniverse::new();
+        let station = universe.place_station(LocalHexPosition::new(sector, Vec2::new(0.0, 300.0)));
         universe.execute(
             universe.owner,
-            PlayerCommand::PlaceConstructionSite {
-                position: LocalHexPosition::new(sector, Vec2::new(0.0, 300.0)),
-                name: "New Station".to_string(),
-                build_order: vec![MODULE, solar_panels],
-            },
+            change_modules(station, &[(MODULE, 1), (solar_panels, 1)]),
         );
-        assert_eq!(
-            (1 + expected, 2 * expected),
-            universe.stations_and_modules()
-        );
-
-        // Players might also want to expand a station that's already there
-        let add = |station| change_modules(station, &[(solar_panels, 2)]);
-        universe.execute(universe.owner, add(universe.station));
-        assert_eq!(
-            (1 + expected, 2 * expected),
-            universe.stations_and_modules()
-        );
-        if expected > 0 {
-            let station = find_by_name(&mut universe.app, "New Station");
-            let station = get::<Station>(&universe.app, station).id;
-            universe.execute(universe.owner, add(station));
-            assert_eq!((2, 3), universe.stations_and_modules());
-        }
+        assert_eq!((2, 2 * expected), universe.stations_and_modules());
     }
 
     #[rstest]
@@ -1369,9 +1452,9 @@ mod test {
     fn stations_can_only_be_placed_in_our_own_sectors() {
         let mut universe = TestUniverse::new();
         let someone_else = PersistentFactionId::next();
-        universe.execute(someone_else, place_construction_site(left(0.0, 300.0)));
+        universe.execute(someone_else, place_station(left(0.0, 300.0)));
         let neutral = LocalHexPosition::new(NEUTRAL_SECTOR, Vec2::new(0.0, 300.0));
-        universe.execute(universe.owner, place_construction_site(neutral));
+        universe.execute(universe.owner, place_station(neutral));
         assert_eq!((1, 0), universe.stations_and_modules());
     }
 
@@ -1380,7 +1463,7 @@ mod test {
         let mut universe = TestUniverse::new();
         run_ticks(&mut universe.app, 1000);
         let start = LocalHexPosition::new(STAR_SECTOR, Vec2::new(0.0, 300.0));
-        universe.execute(universe.owner, place_construction_site(start.clone()));
+        universe.execute(universe.owner, place_station(start.clone()));
 
         let app = &mut universe.app;
         let station = find_by_name(app, "New Station");
@@ -1404,7 +1487,7 @@ mod test {
     #[case::not_a_position(left(f32::NAN, f32::NAN))]
     fn stations_can_not_be_placed_everywhere(#[case] position: LocalHexPosition) {
         let mut universe = TestUniverse::new();
-        universe.execute(universe.owner, place_construction_site(position));
+        universe.execute(universe.owner, place_station(position));
         assert_eq!((1, 0), universe.stations_and_modules());
     }
 
@@ -1423,7 +1506,7 @@ mod test {
         let mut universe = TestUniverse::new();
         for (x, expected) in [(too_far_away, 1), (-too_far_away, 1), (close_enough, 2)] {
             let position = LocalHexPosition::new(sector, Vec2::new(x, 0.0));
-            universe.execute(universe.owner, place_construction_site(position));
+            universe.execute(universe.owner, place_station(position));
             assert_eq!(expected, universe.stations_and_modules().0, "{x}");
         }
     }
@@ -1433,26 +1516,92 @@ mod test {
     fn stations_which_are_placed_within_the_same_tick_need_space_as_well() {
         let mut universe = TestUniverse::new();
         for position in [left(0.0, 300.0), left(0.0, 301.0), left(0.0, -300.0)] {
-            universe.send(universe.owner, place_construction_site(position));
+            universe.send(universe.owner, place_station(position));
         }
         // It's in the same spot, but within another sector
-        universe.send(universe.owner, place_construction_site(right(0.0, 300.0)));
+        universe.send(universe.owner, place_station(right(0.0, 300.0)));
         universe.app.update();
-        assert_eq!((4, 3), universe.stations_and_modules());
+        assert_eq!((4, 0), universe.stations_and_modules());
+    }
+
+    #[rstest]
+    #[case("")]
+    #[case("  ")]
+    fn stations_need_a_name(#[case] name: &str) {
+        let mut universe = TestUniverse::new();
+        let name = name.to_string();
+        let position = left(0.0, 300.0);
+        let command = PlayerCommand::PlaceStation { position, name };
+        universe.execute(universe.owner, command);
+        assert_eq!((1, 0), universe.stations_and_modules());
     }
 
     #[test]
-    fn stations_need_at_least_one_module() {
+    fn stations_can_be_renamed() {
         let mut universe = TestUniverse::new();
-        universe.execute(
-            universe.owner,
-            PlayerCommand::PlaceConstructionSite {
-                position: left(0.0, 300.0),
-                name: "Nothing".to_string(),
-                build_order: Vec::new(),
-            },
-        );
+        let owner = universe.owner;
+        let station = universe.place_station(left(0.0, 300.0));
+        let rename = |name: &str| PlayerCommand::RenameStation {
+            station,
+            name: name.to_string(),
+        };
+        universe.execute(PersistentFactionId::next(), rename("Mine"));
+        universe.execute(owner, rename(" "));
+        find_by_name(&mut universe.app, "New Station");
+
+        // Both happens within the same tick if somebody has just set up a new station
+        universe.send(owner, rename("Forge"));
+        universe.send(owner, change_modules(station, &[(MODULE, 1)]));
+        universe.app.update();
+        find_by_name(&mut universe.app, "Forge");
+        find_by_name(&mut universe.app, "Forge (Construction Site)");
+
+        universe.execute(owner, rename("Foundry"));
+        find_by_name(&mut universe.app, "Foundry");
+        find_by_name(&mut universe.app, "Foundry (Construction Site)");
+    }
+
+    #[test]
+    fn empty_stations_can_be_removed() {
+        let mut universe = TestUniverse::new();
+        let owner = universe.owner;
+        let remove = |station| PlayerCommand::RemoveEmptyStation { station };
+        // There's already something in this one
+        universe.execute(owner, remove(universe.station));
         assert_eq!((1, 0), universe.stations_and_modules());
+
+        let station = universe.place_station(left(0.0, 300.0));
+        universe.execute(PersistentFactionId::next(), remove(station));
+        assert_eq!((2, 0), universe.stations_and_modules());
+
+        // Nobody should be stuck because of this
+        let entity = universe.entity_of(station);
+        let move_there = PlayerCommand::GiveTask {
+            ships: vec![universe.ship],
+            task: RequestedTask::MoveToEntity {
+                target: station.into(),
+            },
+            insertion_mode: TaskInsertionMode::Append,
+        };
+        universe.execute(owner, move_there);
+        assert_eq!(Some(vec!["MoveToEntity"]), universe.planned_tasks());
+
+        universe.send(owner, remove(station));
+        universe.send(owner, remove(station));
+        universe.app.update();
+        assert_eq!((1, 0), universe.stations_and_modules());
+        assert!(universe.app.world().get_entity(entity).is_err());
+        run_ticks(&mut universe.app, 5);
+        assert_eq!(Some(vec![]), universe.planned_tasks());
+
+        // It's enough if something is going to be there soon, even if that has only just been decided
+        let station = universe.place_station(left(0.0, 300.0));
+        universe.send(owner, change_modules(station, &[(MODULE, 1)]));
+        universe.send(owner, remove(station));
+        universe.app.update();
+        assert_eq!((2, 1), universe.stations_and_modules());
+        universe.execute(owner, remove(station));
+        assert_eq!((2, 1), universe.stations_and_modules());
     }
 
     /// Every player has their own data files, so they might know something we don't.
@@ -1465,14 +1614,6 @@ mod test {
         universe.execute(
             universe.owner,
             universe.change_modules(&[(MODULE, 1), (unknown_module, 1)]),
-        );
-        universe.execute(
-            universe.owner,
-            PlayerCommand::PlaceConstructionSite {
-                position: left(0.0, 300.0),
-                name: "Unknown".to_string(),
-                build_order: vec![MODULE, unknown_module],
-            },
         );
         assert_eq!((1, 0), universe.stations_and_modules());
     }
@@ -1489,7 +1630,7 @@ mod test {
     #[test]
     fn ships_can_not_be_ordered_without_a_shipyard() {
         let mut universe = TestUniverse::new();
-        universe.execute(universe.owner, place_construction_site(left(0.0, 300.0)));
+        universe.execute(universe.owner, place_station(left(0.0, 300.0)));
         let new_station = find_by_name(&mut universe.app, "New Station");
         universe.station = get::<Station>(&universe.app, new_station).id();
 
@@ -1598,7 +1739,14 @@ mod test {
             create_template(digger(DefaultShipRole::MineClosestOre)),
             update_template(MINER, digger(ShipRole::Trade)),
             delete_template(MINER),
-            place_construction_site(left(1.0, 2.0)),
+            place_station(left(1.0, 2.0)),
+            PlayerCommand::RenameStation {
+                station: universe.station,
+                name: "Forge".to_string(),
+            },
+            PlayerCommand::RemoveEmptyStation {
+                station: universe.station,
+            },
             PlayerCommand::DestroyShip {
                 ship: universe.ship,
             },

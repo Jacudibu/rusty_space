@@ -2,9 +2,12 @@
 
 mod change_modules_command;
 mod change_ship_orders_command;
+mod change_station_icon_command;
 mod destroy_ship_command;
 mod insert_task_into_queue_command;
 mod open_gate_command;
+mod remove_empty_station_command;
+mod rename_station_command;
 mod send_signal_command;
 mod supply_gate_command;
 mod supply_generator_command;
@@ -13,9 +16,12 @@ mod tear_down_module_command;
 
 pub use change_modules_command::ChangeModulesCommand;
 pub use change_ship_orders_command::{ChangeShipOrdersCommand, ShipOrderChange};
+pub use change_station_icon_command::ChangeStationIconCommand;
 pub use destroy_ship_command::DestroyShipCommand;
 pub use insert_task_into_queue_command::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 pub use open_gate_command::OpenGateCommand;
+pub use remove_empty_station_command::RemoveEmptyStationCommand;
+pub use rename_station_command::RenameStationCommand;
 pub use send_signal_command::SendSignalCommand;
 pub use supply_gate_command::SupplyGateCommand;
 pub use supply_generator_command::SupplyGeneratorCommand;

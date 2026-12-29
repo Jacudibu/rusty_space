@@ -1,4 +1,3 @@
-use crate::ModuleRequirements;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Or, Query, Res, Vec2, With};
 use common::components::celestials::Celestial;
@@ -13,7 +12,6 @@ use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::sector_position::SectorPosition;
 use common::types::sector_size::SectorSize;
 use common::{constants, geometry};
-use game_data::ConstructableModuleId;
 use std::fmt::{Display, Formatter};
 
 /// Everything that's big enough to block a construction site.
@@ -26,7 +24,6 @@ pub struct ConstructionSitePositions<'w, 's> {
     sector_ids: Res<'w, SectorIdMap>,
     sectors: Query<'w, 's, &'static Sector>,
     ownership: SectorOwnership<'w, 's>,
-    module_requirements: ModuleRequirements<'w, 's>,
     sectors_with_asteroids: Query<'w, 's, (), With<SectorWithAsteroids>>,
     sectors_with_celestials: Query<'w, 's, (), With<SectorWithCelestials>>,
     obstacles:
@@ -66,9 +63,6 @@ pub enum ConstructionSitePositionError {
     /// Someone else owns the sector, or its generator is dormant.
     SectorIsNotOurs,
 
-    /// At least one of the modules only works close to a star.
-    NoStar,
-
     /// The position is too close to one of the sector edges.
     TooCloseToSectorEdge,
 
@@ -85,7 +79,6 @@ impl Display for ConstructionSitePositionError {
                 f,
                 "You need to own the sector, so its generator has to be powered first"
             ),
-            Self::NoStar => write!(f, "Solar panels need to be in a sector with a star"),
             Self::TooCloseToSectorEdge => write!(f, "Too close to the edge of the sector"),
             Self::TooCloseTo(_) => write!(f, "Too close to something else"),
         }
@@ -93,12 +86,11 @@ impl Display for ConstructionSitePositionError {
 }
 
 impl ConstructionSitePositions<'_, '_> {
-    /// Whether this faction may build a station with these modules here.
+    /// Whether this faction may build a station here.
     pub fn validate(
         &self,
         faction: PersistentFactionId,
         position: &LocalHexPosition,
-        modules: impl IntoIterator<Item = ConstructableModuleId>,
     ) -> Result<(), ConstructionSitePositionError> {
         let (sector_entity, size) = self
             .sector_ids
@@ -119,10 +111,6 @@ impl ConstructionSitePositions<'_, '_> {
         }
         if self.ownership.owner_of(*sector_entity) != Some(faction) {
             return Err(ConstructionSitePositionError::SectorIsNotOurs);
-        }
-        let mut modules = modules.into_iter();
-        if !modules.all(|x| self.module_requirements.are_met(&x, *sector_entity)) {
-            return Err(ConstructionSitePositionError::NoStar);
         }
 
         // TODO: Add a definitive marker component for orbit mechanics rather than just checking the star. That way we could easily orbit other things in the future!

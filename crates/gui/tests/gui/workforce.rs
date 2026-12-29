@@ -86,12 +86,8 @@ fn owners_decide_what_their_workers_get() {
 
 /// Players should know that before they build something.
 #[test]
-fn planned_stations_buy_supplies() {
-    let mut app = create_app();
-    app.world_mut()
-        .resource_mut::<NextState<ConstructionMode>>()
-        .set(ConstructionMode::On);
-    run_ticks(&mut app, 5);
+fn new_stations_buy_supplies() {
+    let mut app = create_app_with_new_station();
     let assert_supplies = |app: &App, expected: &str| {
         let text = visible_text(app).into_iter();
         let mut supplies = text.filter_map(|x| x.strip_prefix("Buys for its workers: "));
@@ -99,9 +95,12 @@ fn planned_stations_buy_supplies() {
         assert!(!is_visible(app, "Buys Meals"));
     };
 
-    // There's already a module that needs workers
+    click(&mut app, "+ Add Module");
+    click(&mut app, "Silica Production");
+    click_in_row(&mut app, "Silica Production", "+", 0);
     assert_supplies(&app, "Gadgets, Meals, Tools");
     click(&mut app, "+ Add Module");
     click(&mut app, "Wafer Production");
+    click_in_row(&mut app, "Wafer Production", "+", 0);
     assert_supplies(&app, "Gadgets, Lab Supplies, Meals, Tools");
 }
