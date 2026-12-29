@@ -3,8 +3,8 @@
 use bevy::ecs::system::SystemState;
 use bevy::math::FloatPow;
 use bevy::prelude::{Vec2, World};
-use common::components::SelectableEntity;
-use common::constants::MINIMUM_DISTANCE_BETWEEN_STATIONS;
+use common::components::{AsteroidBelt, SelectableEntity};
+use common::constants::{ASTEROID_BELT_WIDTH, MINIMUM_DISTANCE_BETWEEN_STATIONS};
 use common::simulation_time::SimulationTimestamp;
 use common::types::map_layout::MapLayout;
 use common::types::map_position::MapPosition;
@@ -16,16 +16,16 @@ use common::types::sector_size::SectorSize;
 use common::types::spectral_class::SpectralClass;
 use common::types::universe_seed::UniverseSeed;
 use game_data::{
-    AsteroidData, AsteroidDataId, AsteroidManifest, COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID,
-    GameData, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemData, ItemId, ItemManifest,
-    METHANE_ITEM_ID, PriceRange,
+    AsteroidData, AsteroidDataId, AsteroidManifest, COPPER_ASTEROID_ID, COPPER_ORE_ITEM_ID,
+    CRYSTAL_ASTEROID_ID, CRYSTAL_ORE_ITEM_ID, GameData, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID,
+    IRON_ORE_ITEM_ID, ItemData, ItemId, ItemManifest, METHANE_ITEM_ID, PriceRange,
 };
 use hexx::Hex;
 use map_generation::{
     CurrentMap, MapGenerator, MapResources, SectorKind, SectorSummary, StartingMap,
     goods_to_open_a_gate, orbits_in,
 };
-use persistence::data::{CelestialKindSaveData, SectorSaveData};
+use persistence::data::{AsteroidBeltSaveData, CelestialKindSaveData, SectorSaveData};
 use rstest::rstest;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt::Debug;
@@ -33,6 +33,8 @@ use std::ops::{Range, RangeInclusive};
 use std::path::{Path, PathBuf};
 
 const COBALT_ORE_ITEM_ID: ItemId = ItemId::from_name("cobalt_ore_item");
+const COBALT_ASTEROID_ID: AsteroidDataId = AsteroidDataId::from_name("cobalt_asteroid");
+const ICE_ASTEROID_ID: AsteroidDataId = AsteroidDataId::from_name("ice_asteroid");
 const ICE_ITEM_ID: ItemId = ItemId::from_name("ice_item");
 const NEW_ASTEROID: AsteroidDataId = AsteroidDataId::from_name("new_asteroid");
 const NEW_ORE: ItemId = ItemId::from_name("new_ore_item");
@@ -112,16 +114,34 @@ fn kind_of(sector: &SectorSaveData) -> SectorKind {
     }
 }
 
+fn belt_in(sector: &SectorSaveData) -> Option<&AsteroidBeltSaveData> {
+    let celestials = sector.features.celestials.as_ref();
+    celestials.and_then(|x| x.asteroid_belt.as_ref())
+}
+
 fn resources_in(sector: &SectorSaveData) -> BTreeSet<ItemId> {
     let features = &sector.features;
-    let ores = (features.asteroids.iter()).flat_map(|x| &x.live_asteroids);
+    let ores_in_field = (features.asteroids.iter()).flat_map(|x| &x.live_asteroids);
     let gases = (features.celestials.iter())
         .flat_map(|x| &x.celestials)
         .filter_map(|x| match &x.kind {
             CelestialKindSaveData::GasGiant { resources } => Some(resources),
             _ => None,
         });
-    ores.map(|x| x.ore_item_id)
+    let asteroids_in_belt = belt_in(sector).into_iter().flat_map(|x| &x.asteroids);
+    let ores = [
+        (NEW_ASTEROID, NEW_ORE),
+        (IRON_ASTEROID_ID, IRON_ORE_ITEM_ID),
+        (CRYSTAL_ASTEROID_ID, CRYSTAL_ORE_ITEM_ID),
+        (COPPER_ASTEROID_ID, COPPER_ORE_ITEM_ID),
+        (COBALT_ASTEROID_ID, COBALT_ORE_ITEM_ID),
+        (ICE_ASTEROID_ID, ICE_ITEM_ID),
+    ];
+    let ores = HashMap::from(ores);
+    let ores_in_belt = asteroids_in_belt.map(|x| ores[&x.manifest_id]);
+    ores_in_field
+        .map(|x| x.ore_item_id)
+        .chain(ores_in_belt)
         .chain(gases.flatten().copied())
         .collect()
 }
@@ -307,6 +327,10 @@ fn everything_fits_into_its_sector(#[case] gate_frequency: u32) {
 
             for (i, (position, _)) in things.iter().enumerate() {
                 let distance = position.length();
+                if let Some(belt) = belt_in(&sector).filter(|_| distance > 0.0) {
+                    // Everything else is on another orbit, and that's far enough away
+                    assert!(!AsteroidBelt::is_too_close_to(belt.orbit_radius, *position));
+                }
                 assert!(distance + MINIMUM_DISTANCE_BETWEEN_STATIONS <= radius);
                 if is_moving {
                     let mut orbits = [0.0].iter().chain(orbits_in(sector.size));
@@ -825,13 +849,47 @@ fn summaries_are_right() {
             let resources: BTreeSet<_> = ores.chain(summary.gases).collect();
             assert_eq!(resources_in(&sector), resources);
             let expected: u32 = summary.asteroids.iter().map(|(_, amount)| amount).sum();
-            let actual = sector
-                .features
-                .asteroids
-                .map_or(0, |x| x.live_asteroids.len());
-            assert_eq!(expected as usize, actual);
+            let in_belt = belt_in(&sector).map_or(0, |x| x.asteroids.len());
+            let in_field = sector.features.asteroids;
+            let in_field = in_field.map_or(0, |x| x.live_asteroids.len());
+            assert_eq!(expected as usize, in_field + in_belt);
         }
     });
+}
+
+#[test]
+fn some_stars_have_an_asteroid_belt() {
+    let mut belts = 0;
+    let mut large_systems = 0;
+    for_every_map(|map, seed| {
+        for coordinate in sectors_around(map, Hex::ZERO, 7) {
+            let sector = create_sector(map, coordinate);
+            let is_start = coordinate == map.starting_area().star_system;
+            let orbits = orbits_in(sector.size);
+            let is_large = kind_of(&sector) == SectorKind::StarSystem && orbits.len() > 2;
+            large_systems += usize::from(is_large && !is_start);
+            let Some(belt) = belt_in(&sector) else {
+                continue;
+            };
+            belts += 1;
+            assert!(is_large && !is_start, "{seed}");
+            assert!(orbits[..orbits.len() - 1].contains(&belt.orbit_radius));
+
+            // It's a full ring, and all of the asteroids stay inside
+            let positions = || belt.asteroids.iter().map(|x| x.local_position);
+            let mut angles: Vec<_> = positions().map(|x| x.to_angle()).collect();
+            angles.sort_by(f32::total_cmp);
+            angles.push(angles[0] + std::f32::consts::TAU);
+            let gaps = angles.windows(2).map(|x| (x[1] - x[0]) * belt.orbit_radius);
+            assert!(gaps.fold(0.0, f32::max) < 40.0);
+            let max_offset = ASTEROID_BELT_WIDTH / 2.0 - SelectableEntity::ASTEROID_RADIUS;
+            assert!(
+                positions().all(|x| (x.length() - belt.orbit_radius).abs() < max_offset + 0.01)
+            );
+        }
+    });
+    let share = belts as f32 / large_systems as f32;
+    assert!((0.28..0.39).contains(&share), "{share}");
 }
 
 #[test]
@@ -912,6 +970,11 @@ fn the_order_does_not_matter() {
             let mut result = map.create_sector(sector, SimulationTimestamp::MIN, ids);
             let asteroids = result.features.asteroids.iter_mut();
             for asteroid in asteroids.flat_map(|x| &mut x.live_asteroids) {
+                asteroid.id = NextPersistentIds::default().asteroid();
+            }
+            let celestials = result.features.celestials.iter_mut();
+            let belts = celestials.filter_map(|x| x.asteroid_belt.as_mut());
+            for asteroid in belts.flat_map(|x| &mut x.asteroids) {
                 asteroid.id = NextPersistentIds::default().asteroid();
             }
             let celestials = result.features.celestials.iter_mut();

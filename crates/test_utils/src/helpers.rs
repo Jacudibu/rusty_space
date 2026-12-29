@@ -10,6 +10,7 @@ use common::simulation_time::SimulationTimestamp;
 use common::states::ApplicationState;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{NextPersistentIds, PersistentAsteroidId};
+use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::{CurrentShipRole, ShipRole};
 use common::types::ship_tasks::MoveToPosition;
@@ -17,7 +18,7 @@ use common::types::task_id::TaskId;
 use economy::{BuyOrders, Inventory, InventoryElement, SellOrders, TradeOrder};
 use game_data::{IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemId, ItemManifest};
 use hexx::Hex;
-use persistence::data::AsteroidSaveData;
+use persistence::data::{AsteroidBeltSaveData, AsteroidSaveData, BeltAsteroidSaveData};
 use universe_builder::sector_builder::SectorAsteroidBuilder;
 
 pub const LEFT_SECTOR: Hex = Hex::ZERO;
@@ -50,6 +51,29 @@ pub fn stationary_iron_asteroid(ore: u32, position: Vec2) -> SectorAsteroidBuild
         lifetime: SimulationTimestamp::from(1_000_000),
     });
     asteroids
+}
+
+/// A belt full of iron, with one asteroid for each of these amounts of ore. They are spread evenly around the star.
+pub fn iron_asteroid_belt(orbit_radius: f32, ores: &[u32]) -> AsteroidBeltSaveData {
+    let angle_in_between = 360.0 / ores.len() as f32;
+    let asteroids = ores
+        .iter()
+        .enumerate()
+        .map(|(i, ore)| BeltAsteroidSaveData {
+            id: PersistentAsteroidId::next(),
+            manifest_id: IRON_ASTEROID_ID,
+            ore_current: *ore,
+            ore_max: *ore,
+            local_position: PolarCoordinates::new(orbit_radius, angle_in_between * i as f32)
+                .to_cartesian(),
+            orbit: None,
+            rotation: 0.0,
+            angular_velocity: 0.0,
+        });
+    AsteroidBeltSaveData {
+        orbit_radius,
+        asteroids: asteroids.collect(),
+    }
 }
 
 pub fn run_ticks(app: &mut App, ticks: usize) {

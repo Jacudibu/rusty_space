@@ -1,8 +1,9 @@
 use crate::asteroids::respawning;
-use bevy::prelude::{Commands, Entity, MessageReader, Query, Res, ResMut, Vec2, With, error};
+use bevy::prelude::{Commands, Entity, Has, MessageReader, Query, Res, ResMut, Vec2, With, error};
 use common::components::constant_velocity::ConstantVelocity;
 use common::components::{
-    Asteroid, DespawningAsteroid, InSector, RespawningAsteroidData, Sector, SectorWithAsteroids,
+    Asteroid, AsteroidBelt, ConstantOrbit, DespawningAsteroid, InSector, RespawningAsteroidData,
+    Sector, SectorContents, SectorWithAsteroids,
 };
 use common::constants;
 use common::events::AsteroidWasFullyMinedEvent;
@@ -16,10 +17,19 @@ use common::types::sector_position::SectorPosition;
 /// Asteroids stay around for a moment, so they are able to fade out.
 const DESPAWN_DURATION: Milliseconds = constants::ONE_SECOND_IN_MILLISECONDS;
 
+#[allow(clippy::type_complexity)]
 pub fn on_asteroid_was_fully_mined(
     mut events: MessageReader<AsteroidWasFullyMinedEvent>,
     mut commands: Commands,
-    asteroids: Query<(&SectorPosition, &Asteroid, &ConstantVelocity), With<InSector<Asteroid>>>,
+    asteroids: Query<
+        (
+            &SectorPosition,
+            &Asteroid,
+            &ConstantVelocity,
+            Has<ConstantOrbit>,
+        ),
+        With<InSector<Asteroid>>,
+    >,
     mut sectors_with_asteroids: Query<(&Sector, &mut SectorWithAsteroids)>,
     map_layout: Res<MapLayout>,
     simulation_time: Res<SimulationTime>,
@@ -27,10 +37,17 @@ pub fn on_asteroid_was_fully_mined(
     let now = simulation_time.now();
 
     for event in events.read() {
-        let Ok((position, asteroid, velocity)) = asteroids.get(event.asteroid.into()) else {
+        let Ok((position, asteroid, velocity, is_in_belt)) = asteroids.get(event.asteroid.into())
+        else {
             // This event is surprisingly late to the party! It might have already left the sector.
             continue;
         };
+
+        if is_in_belt {
+            // It's gone for good
+            fade_out(&mut commands, now, event.asteroid);
+            continue;
+        }
 
         let Ok((sector, mut asteroid_component)) =
             sectors_with_asteroids.get_mut(position.sector.into())
@@ -55,6 +72,35 @@ pub fn on_asteroid_was_fully_mined(
             velocity,
             local_respawn_position,
         );
+    }
+}
+
+/// The orbit of a belt is free again as soon as there's nothing left of it. Miners also need to know what's still there.
+///
+/// Needs to run after [on_asteroid_was_fully_mined], so that the asteroid isn't part of the sector anymore.
+pub fn update_asteroid_belts(
+    mut events: MessageReader<AsteroidWasFullyMinedEvent>,
+    mut commands: Commands,
+    positions: Query<&SectorPosition>,
+    belts: Query<(&AsteroidBelt, Option<&SectorContents<Asteroid>>)>,
+    asteroids: Query<&Asteroid>,
+) {
+    for event in events.read() {
+        let Ok(position) = positions.get(event.asteroid.into()) else {
+            continue;
+        };
+        let sector = position.sector.into();
+        let Ok((belt, contents)) = belts.get(sector) else {
+            continue;
+        };
+
+        let remaining = contents.into_iter().flat_map(|x| x.iter());
+        let remaining = remaining.filter_map(|x| asteroids.get(x.into()).ok());
+        let remaining = remaining.map(|x| x.ore_item_id);
+        match AsteroidBelt::new(belt.orbit_radius(), remaining) {
+            Some(belt) => commands.entity(sector).insert(belt),
+            None => commands.entity(sector).remove::<AsteroidBelt>(),
+        };
     }
 }
 
@@ -119,8 +165,13 @@ fn start_despawning(
             local_respawn_position,
         )));
 
+    fade_out(commands, now, asteroid_entity);
+}
+
+/// The asteroid isn't part of its sector anymore.
+fn fade_out(commands: &mut Commands, now: CurrentSimulationTimestamp, asteroid: AsteroidEntity) {
     commands
-        .entity(asteroid_entity.into())
+        .entity(asteroid.into())
         .remove::<InSector<Asteroid>>()
         .insert(DespawningAsteroid {
             despawn_at: now.add_milliseconds(DESPAWN_DURATION),

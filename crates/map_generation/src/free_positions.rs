@@ -1,7 +1,7 @@
 use crate::sectors::SectorPlan;
 use crate::{MapGenerator, orbits_in};
 use bevy::prelude::Vec2;
-use common::components::SelectableEntity;
+use common::components::{AsteroidBelt, SelectableEntity};
 use common::constants::MINIMUM_DISTANCE_BETWEEN_STATIONS;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::polar_coordinates::PolarCoordinates;
@@ -24,6 +24,7 @@ impl MapGenerator<'_> {
             .map(|x| (x.position.local_position, SelectableEntity::Gate))
             .collect();
         let max_distance = self.size_of(sector).max_orbit_radius();
+        let mut belt = None;
         let candidates = match self.plan(sector) {
             SectorPlan::AsteroidField(_) => Vec::new(),
             SectorPlan::Empty => {
@@ -37,6 +38,7 @@ impl MapGenerator<'_> {
             }
             SectorPlan::StarSystem(system) => {
                 obstacles.extend(system.obstacles());
+                belt = system.asteroid_belt.as_ref().map(|x| x.orbit_radius);
                 let first = system.free_position;
                 let first_angle = PolarCoordinates::from_cartesian(&first).angle;
                 let mut candidates = vec![first];
@@ -54,6 +56,8 @@ impl MapGenerator<'_> {
             let is_free = obstacles.iter().all(|(obstacle, kind)| {
                 candidate.distance(*obstacle) >= MINIMUM_DISTANCE_BETWEEN_STATIONS + kind.radius()
             });
+            let is_free =
+                is_free && !belt.is_some_and(|x| AsteroidBelt::is_too_close_to(x, candidate));
             if is_free && candidate.length() <= max_distance {
                 obstacles.push((candidate, SelectableEntity::Station));
                 result.push(LocalHexPosition::new(sector, candidate));

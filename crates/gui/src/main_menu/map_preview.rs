@@ -13,6 +13,7 @@ use common::types::universe_seed::UniverseSeed;
 use game_data::{AsteroidDataId, AsteroidManifest, ItemManifest};
 use graphics::color_of_star;
 use map_generation::{MapResources, SectorKind, SectorSummary};
+use std::f32::consts::TAU;
 
 /// How far the corners of a sector are away from its center.
 const HEX_SIZE: f32 = 24.0;
@@ -162,6 +163,8 @@ impl MapPreviewParams<'_> {
                     draw_icon(painter, star, center, 18.0 * scale);
                 }
                 let planet = self.icons.planet.with_color(PLANET_COLOR);
+                // Always in the same place, no matter which orbit it's on
+                self.draw_asteroid_belt(painter, center, 17.0 * scale, &summary.asteroids);
                 for i in 0..summary.gases.len() {
                     let direction = egui::Vec2::angled(0.5 + 1.1 * i as f32);
                     let position = center + 14.0 * scale * direction;
@@ -201,6 +204,34 @@ impl MapPreviewParams<'_> {
         }
     }
 
+    /// That's just a hint, none of the settings have an effect on it.
+    fn draw_asteroid_belt(
+        &self,
+        painter: &Painter,
+        center: Pos2,
+        radius: f32,
+        asteroids: &[(AsteroidDataId, u32)],
+    ) {
+        const ICONS: usize = 16;
+        /// If there's a second kind of asteroids, every fourth one belongs to it.
+        const ICONS_PER_KIND: usize = 4;
+
+        let Some((main, _)) = asteroids.last() else {
+            return;
+        };
+        for i in 0..ICONS {
+            let is_other = i % ICONS_PER_KIND == 0;
+            let kind = if is_other { &asteroids[0].0 } else { main };
+            let direction = egui::Vec2::angled(TAU * i as f32 / ICONS as f32);
+            draw_icon(
+                painter,
+                self.icons.asteroids[kind],
+                center + radius * direction,
+                4.0,
+            );
+        }
+    }
+
     fn describe(&self, sector: &PreviewSector) -> String {
         let SectorSummary {
             kind,
@@ -212,6 +243,9 @@ impl MapPreviewParams<'_> {
         let mut result = match kind {
             SectorKind::Empty => "Empty sector".to_string(),
             SectorKind::AsteroidField => "Asteroid field".to_string(),
+            SectorKind::StarSystem if !asteroids.is_empty() => {
+                "Star system with an asteroid belt".to_string()
+            }
             SectorKind::StarSystem => "Star system".to_string(),
         };
         if *size != SectorSize::NORMAL {

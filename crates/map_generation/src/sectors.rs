@@ -1,7 +1,7 @@
 use crate::MapGenerator;
 use crate::clusters::ALL_ARE_SMALLER;
 use crate::resources::{choose_index, choose_resources, sorted_ids};
-use crate::star_systems::StarSystem;
+use crate::star_systems::{PlannedAsteroidBelt, StarSystem, orbits_in};
 use bevy::prelude::Vec2;
 use common::simulation_time::SimulationTimestamp;
 use common::types::persistent_entity_id::NextPersistentIds;
@@ -13,15 +13,21 @@ use game_data::{AsteroidDataId, ItemId};
 use hexx::Hex;
 use persistence::data::SectorSaveData;
 use rand::RngExt;
+use rand::prelude::IndexedRandom;
 use rand::rngs::ChaCha8Rng;
 use std::ops::RangeInclusive;
 use universe_builder::sector_builder::{
-    IndividualSectorBuilder, RandomAsteroids, SectorAsteroidBuilder,
+    IndividualSectorBuilder, RandomAsteroids, SectorAsteroidBuilder, create_random_asteroid_belt,
 };
 
 /// Before the [density](common::types::map_settings::OreSettings::density) and the size of the sector are taken into account.
 pub(crate) const ASTEROIDS_PER_FIELD: RangeInclusive<u32> = 100..=400;
 const ASTEROID_SPEED: RangeInclusive<f32> = 1.0..=2.0;
+/// How many star systems have an asteroid belt, as long as there's enough space for one.
+const BELT_CHANCE: f64 = 1.0 / 3.0;
+/// How much space there is between two asteroids of a belt on average, before the
+/// [density](common::types::map_settings::OreSettings::density) is taken into account.
+const SPACE_BETWEEN_ASTEROIDS_IN_BELT: RangeInclusive<f32> = 12.0..=18.0;
 /// How much the size of a sector matters for what's inside, in percent. It doesn't make a difference with 0. If asteroid fields
 /// and star systems are equally common, 100 would mean that there's never a field in the largest sectors, and never a star in
 /// the smallest ones.
@@ -42,7 +48,7 @@ pub enum SectorKind {
 pub struct SectorSummary {
     pub kind: SectorKind,
     pub size: SectorSize,
-    /// How many there are of every kind.
+    /// How many there are of every kind. If this is a star system, all of them are part of its asteroid belt.
     pub asteroids: Vec<(AsteroidDataId, u32)>,
     /// What the gas giants are made of. Might contain the same one more than once.
     pub gases: Vec<ItemId>,
@@ -88,6 +94,9 @@ impl MapGenerator<'_> {
             }
             SectorPlan::StarSystem(system) => {
                 result.kind = SectorKind::StarSystem;
+                if let Some(belt) = &system.asteroid_belt {
+                    result.asteroids = belt.amounts.clone();
+                }
                 result.gases = system.gases().collect();
                 result.star = Some(system.class_of_star());
             }
@@ -114,6 +123,16 @@ impl MapGenerator<'_> {
         ids: &mut NextPersistentIds,
     ) -> IndividualSectorBuilder {
         let size = self.size_of(sector);
+        let asteroids_with = |amounts| RandomAsteroids {
+            sector,
+            size,
+            amounts,
+            now,
+            seed: &self.seed,
+            settings: self.settings,
+            map_layout: self.layout,
+            manifest: self.asteroids,
+        };
         let mut builder = IndividualSectorBuilder::new(sector);
         builder.with_position(self.position_of(sector));
         builder.with_size(size);
@@ -122,22 +141,21 @@ impl MapGenerator<'_> {
             SectorPlan::AsteroidField(field) => {
                 let asteroids = SectorAsteroidBuilder::new()
                     .with_average_velocity(field.average_velocity)
-                    .add_random_live_asteroids(
-                        &RandomAsteroids {
-                            sector,
-                            size,
-                            amounts: &field.amounts,
-                            now,
-                            seed: &self.seed,
-                            settings: self.settings,
-                            map_layout: self.layout,
-                            manifest: self.asteroids,
-                        },
-                        || ids.asteroid(),
-                    );
+                    .add_random_live_asteroids(&asteroids_with(&field.amounts), || ids.asteroid());
                 builder.with_asteroids(asteroids);
             }
-            SectorPlan::StarSystem(system) => system.add_to(&mut builder, ids),
+            SectorPlan::StarSystem(mut system) => {
+                let belt = system.asteroid_belt.take();
+                system.add_to(&mut builder, ids);
+                if let Some(belt) = belt {
+                    let asteroids = asteroids_with(&belt.amounts);
+                    builder.with_asteroid_belt(create_random_asteroid_belt(
+                        belt.orbit_radius,
+                        &asteroids,
+                        || ids.asteroid(),
+                    ));
+                }
+            }
         }
         builder
     }
@@ -161,6 +179,7 @@ impl MapGenerator<'_> {
                     &gases,
                     &gates,
                     self.size_of(sector),
+                    self.plan_asteroid_belt(sector),
                 ))
             }
         }
@@ -197,21 +216,45 @@ impl MapGenerator<'_> {
         }
     }
 
-    /// Most of the asteroids belong to the first kind.
+    /// It has a whole orbit for itself. The outermost one belongs to the gates, and there has to be another one that's left
+    /// for stations, so there's no space for a belt in the smallest sectors.
+    ///
+    /// Has its own random numbers, so everything else stays the same in systems without a belt.
+    fn plan_asteroid_belt(&self, sector: Hex) -> Option<PlannedAsteroidBelt> {
+        let mut rng = (self.seed).for_sector(sector, RandomNumbersFor::AsteroidBelts);
+        let (_, orbits) = orbits_in(self.size_of(sector)).split_last()?;
+        if orbits.len() < 2 || !rng.random_bool(BELT_CHANCE) {
+            return None;
+        }
+
+        let orbit_radius = *orbits.choose(&mut rng)?;
+        let space = rng.random_range(SPACE_BETWEEN_ASTEROIDS_IN_BELT);
+        let total = (std::f32::consts::TAU * orbit_radius / space) as u32;
+        let mut amounts = share_between(&self.choose_asteroids(&mut rng), total);
+        for (id, amount) in &mut amounts {
+            *amount = self.settings.ore(self.ore_of(*id)).density.of(*amount);
+        }
+        amounts.retain(|(_, amount)| *amount > 0);
+        (!amounts.is_empty()).then_some(PlannedAsteroidBelt {
+            orbit_radius,
+            amounts,
+        })
+    }
+
     fn create_random_field(&self, rng: &mut ChaCha8Rng, size: SectorSize) -> AsteroidField {
+        let kinds = self.choose_asteroids(rng);
+        let total = rng.random_range(ASTEROIDS_PER_FIELD);
+        self.create_field(rng, share_between(&kinds, total), size)
+    }
+
+    /// Starts with the one there should be most of.
+    fn choose_asteroids(&self, rng: &mut ChaCha8Rng) -> Vec<AsteroidDataId> {
         let all = sorted_ids(self.asteroids, |_| true);
-        let kinds = choose_resources(rng, all, |id| {
+        choose_resources(rng, all, |id| {
             let asteroid = &self.asteroids[id];
             let frequency = self.settings.ore(asteroid.material).frequency.0;
             u64::from(frequency) * u64::from(asteroid.frequency)
-        });
-
-        let total = rng.random_range(ASTEROIDS_PER_FIELD);
-        let others = kinds.iter().skip(1).map(|x| (*x, total / 4));
-        let mut amounts: Vec<_> = others.collect();
-        let remaining = total - amounts.iter().map(|(_, amount)| amount).sum::<u32>();
-        amounts.extend(kinds.first().map(|x| (*x, remaining)));
-        self.create_field(rng, amounts, size)
+        })
     }
 
     /// The amounts are what there would be in a sector with a normal size and density.
@@ -236,4 +279,13 @@ impl MapGenerator<'_> {
     fn ore_of(&self, asteroid: AsteroidDataId) -> ItemId {
         self.asteroids[asteroid].material
     }
+}
+
+/// Most of the asteroids belong to the first kind.
+fn share_between(kinds: &[AsteroidDataId], total: u32) -> Vec<(AsteroidDataId, u32)> {
+    let others = kinds.iter().skip(1).map(|x| (*x, total / 4));
+    let mut amounts: Vec<_> = others.collect();
+    let remaining = total - amounts.iter().map(|(_, amount)| amount).sum::<u32>();
+    amounts.extend(kinds.first().map(|x| (*x, remaining)));
+    amounts
 }

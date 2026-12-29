@@ -250,6 +250,28 @@ impl Display for CelestialKindSaveData {
 pub struct SectorCelestialsSaveData {
     pub center_mass: CelestialMass,
     pub celestials: Vec<IndividualSectorCelestialSaveData>,
+    /// None if there has never been one, or if all of its asteroids have been mined.
+    pub asteroid_belt: Option<AsteroidBeltSaveData>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct AsteroidBeltSaveData {
+    /// The distance between the star and the middle of the belt.
+    pub orbit_radius: f32,
+    pub asteroids: Vec<BeltAsteroidSaveData>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct BeltAsteroidSaveData {
+    pub id: PersistentAsteroidId,
+    pub manifest_id: AsteroidDataId,
+    pub ore_current: u32,
+    pub ore_max: u32,
+    pub local_position: Vec2,
+    pub orbit: Option<OrbitSaveData>,
+    /// In radians.
+    pub rotation: f32,
+    pub angular_velocity: f32,
 }
 
 #[derive(Serialize, Deserialize, Default, Debug, PartialEq, Clone)]

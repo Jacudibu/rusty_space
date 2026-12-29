@@ -36,6 +36,10 @@ pub const ASTEROID_RESPAWN_TIME: Milliseconds = 5000;
 /// Needs to be smaller than [SECTOR_INCIRCLE_RADIUS], otherwise their way through the sector might be too short.
 pub const ASTEROID_AREA_RADIUS: f32 = SECTOR_SIZE * 0.8;
 
+/// From the innermost to the outermost asteroid of a belt, including the size of the asteroids themselves.
+/// If it was any wider than that, there wouldn't be enough space for stations on the orbits next to it.
+pub const ASTEROID_BELT_WIDTH: f32 = 56.0;
+
 /// Basically a multiplier for orbit speeds
 pub const GRAVITATIONAL_CONSTANT: f32 = 0.066743;
 

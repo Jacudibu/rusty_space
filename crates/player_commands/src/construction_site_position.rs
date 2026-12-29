@@ -2,7 +2,8 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Or, Query, Res, Vec2, With};
 use common::components::celestials::Celestial;
 use common::components::{
-    Gate, Generator, Sector, SectorWithAsteroids, SectorWithCelestials, SelectableEntity, Station,
+    AsteroidBelt, Gate, Generator, Sector, SectorWithAsteroids, SectorWithCelestials,
+    SelectableEntity, Station,
 };
 use common::sector_ownership::SectorOwnership;
 use common::types::entity_id_map::SectorIdMap;
@@ -26,6 +27,7 @@ pub struct ConstructionSitePositions<'w, 's> {
     ownership: SectorOwnership<'w, 's>,
     sectors_with_asteroids: Query<'w, 's, (), With<SectorWithAsteroids>>,
     sectors_with_celestials: Query<'w, 's, (), With<SectorWithCelestials>>,
+    asteroid_belts: Query<'w, 's, &'static AsteroidBelt>,
     obstacles:
         Query<'w, 's, (&'static SectorPosition, &'static SelectableEntity), IsBlockingConstruction>,
 }
@@ -66,6 +68,9 @@ pub enum ConstructionSitePositionError {
     /// The position is too close to one of the sector edges.
     TooCloseToSectorEdge,
 
+    /// There's still something left of the belt on this orbit, or on one that's too close to it.
+    AsteroidBelt { orbit_radius: f32 },
+
     /// The position is too close to one or more existing objects within the same sector.
     TooCloseTo(Vec<Obstacle>),
 }
@@ -80,6 +85,10 @@ impl Display for ConstructionSitePositionError {
                 "You need to own the sector, so its generator has to be powered first"
             ),
             Self::TooCloseToSectorEdge => write!(f, "Too close to the edge of the sector"),
+            Self::AsteroidBelt { .. } => write!(
+                f,
+                "Too close to the asteroid belt, mine all of its asteroids first"
+            ),
             Self::TooCloseTo(_) => write!(f, "Too close to something else"),
         }
     }
@@ -119,6 +128,14 @@ impl ConstructionSitePositions<'_, '_> {
             .contains((*sector_entity).into());
         if self.is_too_close_to_edge(size, position, has_orbit_mechanics) {
             return Err(ConstructionSitePositionError::TooCloseToSectorEdge);
+        }
+
+        if let Ok(belt) = self.asteroid_belts.get((*sector_entity).into())
+            && AsteroidBelt::is_too_close_to(belt.orbit_radius(), position.local_position)
+        {
+            return Err(ConstructionSitePositionError::AsteroidBelt {
+                orbit_radius: belt.orbit_radius(),
+            });
         }
 
         let conflicts: Vec<_> = self

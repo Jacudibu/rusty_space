@@ -7,7 +7,7 @@ use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_size::SectorSize;
 use common::types::spectral_class::SpectralClass;
-use game_data::ItemId;
+use game_data::{AsteroidDataId, ItemId};
 use persistence::data::CelestialKindSaveData;
 use rand::RngExt;
 use rand::prelude::SliceRandom;
@@ -46,6 +46,15 @@ pub(crate) struct StarSystem {
     generator: Vec2,
     /// There's nothing next to it on the same orbit, so that's a good place for a station.
     pub free_position: Vec2,
+    pub asteroid_belt: Option<PlannedAsteroidBelt>,
+}
+
+/// Has one of the [ORBITS] for itself, so there's nothing else on it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PlannedAsteroidBelt {
+    pub orbit_radius: f32,
+    /// How many asteroids there are of every kind.
+    pub amounts: Vec<(AsteroidDataId, u32)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -63,21 +72,22 @@ impl StarSystem {
         gases: &[ItemId],
         gates: &[PlannedGate],
         size: SectorSize,
+        asteroid_belt: Option<PlannedAsteroidBelt>,
     ) -> Self {
-        let max_amount = orbits_in(size).len();
+        let max_amount = orbits_in(size).len() - asteroid_belt.iter().len();
         let min_amount = max_amount.saturating_sub(2).max(1);
         let amount = rng.random_range(min_amount as u32..=max_amount as u32);
-        Self::with_planets(rng, gases, gates, size, amount as usize)
+        Self::with_planets(rng, gases, gates, size, amount as usize, asteroid_belt)
     }
 
-    /// There's always a gas giant with all of these gases, and another planet.
+    /// There's always a gas giant with all of these gases, and another planet, but never an asteroid belt.
     pub fn for_start(
         rng: &mut ChaCha8Rng,
         gases: &[ItemId],
         gates: &[PlannedGate],
         size: SectorSize,
     ) -> Self {
-        let mut result = Self::with_planets(rng, gases, gates, size, 2);
+        let mut result = Self::with_planets(rng, gases, gates, size, 2, None);
         if let Some(planet) = result.planets.first_mut() {
             *planet = Planet::random_gas_giant(rng, planet.position, gases.to_vec());
         }
@@ -90,9 +100,15 @@ impl StarSystem {
         gates: &[PlannedGate],
         size: SectorSize,
         amount: usize,
+        asteroid_belt: Option<PlannedAsteroidBelt>,
     ) -> Self {
         let mass = random_star_mass(rng);
-        let (free_position, positions) = choose_positions(rng, gates, orbits_in(size));
+        let (free_position, positions) = {
+            let belt = asteroid_belt.as_ref().map(|x| x.orbit_radius);
+            let orbits = orbits_in(size).iter().copied();
+            let orbits: Vec<_> = orbits.filter(|x| Some(*x) != belt).collect();
+            choose_positions(rng, gates, &orbits)
+        };
         let mut positions = positions.into_iter();
         let generator = positions.next().expect("Every star has an orbit");
         let planets = positions
@@ -113,6 +129,7 @@ impl StarSystem {
             planets,
             generator,
             free_position,
+            asteroid_belt,
         }
     }
 
@@ -191,7 +208,7 @@ fn random_star_mass(rng: &mut ChaCha8Rng) -> SolarMass {
 fn choose_positions(
     rng: &mut ChaCha8Rng,
     gates: &[PlannedGate],
-    orbits: &'static [f32],
+    orbits: &[f32],
 ) -> (Vec2, Vec<Vec2>) {
     let mut free_position = Vec2::ZERO;
     let mut positions = Vec::new();

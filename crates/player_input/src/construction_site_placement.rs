@@ -134,6 +134,14 @@ impl ConstructionSiteTarget {
             _ => &[],
         }
     }
+
+    /// The orbit of the asteroid belt that's too close to this.
+    pub fn conflicting_belt(&self) -> Option<f32> {
+        match self.validity {
+            Err(ConstructionSitePositionError::AsteroidBelt { orbit_radius }) => Some(orbit_radius),
+            _ => None,
+        }
+    }
 }
 
 fn insert_target(mut commands: Commands) {
@@ -201,6 +209,8 @@ fn update_target(
             orbiting_objects
                 .iter()
                 .filter(|(position, _, _)| position.sector == sector_entity)
+                // Nobody is able to build on the orbit of an asteroid belt
+                .filter(|(_, _, kind)| !matches!(kind, SelectableEntity::Asteroid(_)))
                 .map(|(_, orbit, kind)| (orbit.radius(), kind.radius())),
             sector_pos.sector_position.local_position,
         );
@@ -255,7 +265,7 @@ mod test {
     use crate::MouseSectorPosition;
     use crate::caught_clicks::CaughtClicksPlugin;
     use bevy::prelude::Messages;
-    use common::components::LocalPlayerFaction;
+    use common::components::{AsteroidBelt, LocalPlayerFaction};
     use common::states::MouseCursorOverUiState;
     use common::types::persistent_entity_id::PersistentFactionId;
     use hexx::Hex;
@@ -272,6 +282,8 @@ mod test {
     const ORBITS: [f32; 2] = [150.0, 300.0];
     /// Whatever is going on in here shouldn't have an effect on anything else.
     const OTHER_STAR_SECTOR: Hex = Hex::new(0, 1);
+    /// Has a planet and an asteroid belt on the same two [ORBITS].
+    const BELT_SECTOR: Hex = Hex::new(2, 0);
     const NEUTRAL_SECTOR: Hex = Hex::new(-1, 0);
     const ASTEROID_SECTOR: Hex = Hex::new(-1, 1);
     const NEUTRAL_ASTEROID_SECTOR: Hex = Hex::new(-2, 1);
@@ -302,7 +314,11 @@ mod test {
             .with_asteroids(SectorAsteroidBuilder::new());
         app.stations.add(left(0.0, 0.0), "Station", faction_id);
 
-        for (coordinates, orbits) in [(STAR_SECTOR, &ORBITS[..]), (OTHER_STAR_SECTOR, &[60.0])] {
+        for (coordinates, orbits) in [
+            (STAR_SECTOR, &ORBITS[..]),
+            (OTHER_STAR_SECTOR, &[60.0]),
+            (BELT_SECTOR, &ORBITS[..1]),
+        ] {
             let sector = app.sectors.add(coordinates);
             sector.with_owner(faction_id);
             sector.with_celestial(SectorCelestialBuilder::new(
@@ -314,6 +330,10 @@ mod test {
                     CelestialKindSaveData::Terrestrial,
                     Vec2::new(-radius, 0.0),
                 ));
+            }
+            if coordinates == BELT_SECTOR {
+                sector.with_asteroid_belt(iron_asteroid_belt(ORBITS[1], &[100]));
+                sector.with_generator_at(Vec2::new(0.0, -ORBITS[0]));
             }
         }
 
@@ -449,6 +469,36 @@ mod test {
             Some(&ConstructionSitePositionError::Asteroids),
             target(&app).problem()
         );
+    }
+
+    /// It's the entire orbit, no matter where the asteroids are right now.
+    #[rstest]
+    #[case::next_to_an_asteroid(Vec2::new(300.0, 10.0))]
+    #[case::far_away_from_it(Vec2::new(-300.0, 0.0))]
+    #[case::inner_border(Vec2::new(0.0, 267.0))]
+    #[case::outer_border(Vec2::new(0.0, 410.0))]
+    fn asteroid_belts_block_their_orbit(#[case] position: Vec2) {
+        let mut app = create_app();
+        point_at(&mut app, BELT_SECTOR, position);
+        assert!(click(&mut app).is_empty());
+        let belt = ConstructionSitePositionError::AsteroidBelt {
+            orbit_radius: ORBITS[1],
+        };
+        assert_eq!(Some(&belt), target(&app).problem());
+        assert_eq!(Some(ORBITS[1]), target(&app).conflicting_belt());
+
+        // Everything has been mined
+        let sector = find_sector(&mut app, BELT_SECTOR);
+        app.world_mut().entity_mut(sector).remove::<AsteroidBelt>();
+        app.update();
+        assert!(target(&app).is_valid(), "{:?}", target(&app).problem());
+    }
+
+    #[test]
+    fn stations_fit_on_the_orbits_next_to_a_belt() {
+        let mut app = create_app();
+        point_at(&mut app, BELT_SECTOR, Vec2::new(0.0, 150.0));
+        assert_eq!(1, click(&mut app).len());
     }
 
     #[test]

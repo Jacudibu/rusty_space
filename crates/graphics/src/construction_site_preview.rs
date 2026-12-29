@@ -107,6 +107,17 @@ fn update_preview(
         );
     }
 
+    if let Some(orbit) = target.conflicting_belt() {
+        let half_width = constants::ASTEROID_BELT_WIDTH / 2.0;
+        for border in [orbit - half_width, orbit + half_width] {
+            gizmos.circle_2d(
+                Isometry2d::from_translation(sector_center),
+                border,
+                constants::colors::INVALID_PREVIEW_COLOR,
+            );
+        }
+    }
+
     if let Some(radius) = target.orbit_radius {
         gizmos.circle_2d(
             Isometry2d::from_translation(sector_center),

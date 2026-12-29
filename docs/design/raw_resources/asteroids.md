@@ -11,10 +11,21 @@ will respawn at the same time and position it would have done if it wasn't harve
 the sector, it respawns closer to the center, so there's enough time to mine it. This means the total amount of
 asteroids / minerals available per sector is limited, which should become noticeable during the late-mid game, where sectors might be immediately cleared of any asteroids starting to float through them.*
 
+## Asteroid Belts
+✅ **Implemented**
+
+Some solar systems have an asteroid belt: a full ring of asteroids around the star, on one of the [orbits](../map.md#orbits). They stay there until somebody mines them, and never respawn. That makes a belt a great source of ore at first, but it's gone at some point. Most of them only have a single kind of asteroids, some have a few of another one.
+
+The closer an asteroid is to the star, the faster it moves, so there's never a gap that stays in the same place. That's why nobody is able to build stations anywhere on the orbit of a belt until its very last asteroid is mined. After that, it's an orbit like any other. The orbits next to a belt are far enough away, so building something over there is always possible.
+
+There's no belt in the smallest sectors, because they only have two orbits, and the outermost one belongs to the gates. The star system players start with doesn't have one either.
+
+💡 **Idea:** A belt in the first star system, together with gates that are still closed. Opening them could be a part of a tutorial.
+
 ## Stations
 ✅ **Implemented**
 
-Nobody is able to build stations in a sector with asteroids, not even its owner. The ancient [generators](../sector_claiming.md#generators) are safe from them, but nothing we build is impact proof. So it's still possible to claim such a sector, and ships don't have to worry about it either. While planning a station, players see that before they claim anything, and so does everyone who has a look at the generator.
+Nobody is able to build stations in an asteroid field, not even the owner of the sector. In a solar system, that only counts for the orbit of its [asteroid belt](#asteroid-belts). The ancient [generators](../sector_claiming.md#generators) are safe from them, but nothing we build is impact proof. So it's still possible to claim such a sector, and ships don't have to worry about it either. While planning a station, players see that before they claim anything, and so does everyone who has a look at the generator.
 
 That leaves empty sectors and solar systems to build something. The ore always has to be moved to another sector before anyone is able to refine it. Later on, [upgrades](../sector_claiming.md#upgrades) for its generator make up for that with a higher density of asteroids.
 

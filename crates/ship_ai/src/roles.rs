@@ -9,7 +9,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Commands, Entity, Message, MessageReader, Query, Res, ResMut, Vec2, warn};
 use common::components::celestials::{Celestial, GasGiant};
 use common::components::task_queue::TaskQueue;
-use common::components::{Sector, SectorWithAsteroids, Ship};
+use common::components::{MineableOres, Sector, Ship};
 use common::events::ShipWasBuiltEvent;
 use common::events::task_events::{AllTaskCancelledMessageWriters, AllTaskStartedMessageWriters};
 use common::session_data::ShipConfigurationManifest;
@@ -85,7 +85,7 @@ impl AvailableDefaultRoles<'_, '_> {
 /// Everything that can be found somewhere in this universe.
 #[derive(SystemParam)]
 struct AvailableResources<'w, 's> {
-    sectors_with_asteroids: Query<'w, 's, &'static SectorWithAsteroids>,
+    ores: Query<'w, 's, MineableOres>,
     gas_giants: Query<'w, 's, &'static GasGiant>,
 }
 
@@ -102,9 +102,11 @@ impl AvailableResources<'_, '_> {
             roles.push(ShipRole::Construct);
         }
         if can_mine_asteroids {
-            let sectors = self.sectors_with_asteroids.iter();
-            let ores: BTreeSet<_> = sectors.flat_map(|x| x.asteroid_types()).collect();
-            roles.extend(ores.iter().map(|x| ShipRole::MineAsteroids { ore: **x }));
+            let mut ores = BTreeSet::new();
+            for ores_in_sector in &self.ores {
+                ores.extend(ores_in_sector.iter());
+            }
+            roles.extend((ores.into_iter()).map(|ore| ShipRole::MineAsteroids { ore }));
         }
         if can_harvest_gas {
             let gases: BTreeSet<_> = self.gas_giants.iter().flat_map(|x| &x.resources).collect();
@@ -199,7 +201,7 @@ pub(crate) fn choose_roles_of_new_ships(
     ships: Query<&Ship>,
     ship_configurations: Res<ShipConfigurationManifest>,
     available_roles: AvailableRoles,
-    sectors_with_asteroids: Query<(Entity, &Sector, &SectorWithAsteroids)>,
+    ores: Query<(Entity, &Sector, MineableOres)>,
     gas_giants: Query<(Entity, &Celestial, &GasGiant)>,
     mut distances: Distances,
 ) {
@@ -213,10 +215,8 @@ pub(crate) fn choose_roles_of_new_ships(
             .ok()
             .and_then(|x| ship_configurations.get_by_id(&x.config_id()));
         let role = configuration.and_then(|x| match x.design.role {
-            DefaultShipRole::MineClosestOre => {
-                find_closest_ore(position, &sectors_with_asteroids, &mut distances)
-                    .map(|ore| ShipRole::MineAsteroids { ore })
-            }
+            DefaultShipRole::MineClosestOre => find_closest_ore(position, &ores, &mut distances)
+                .map(|ore| ShipRole::MineAsteroids { ore }),
             DefaultShipRole::HarvestClosestGas => {
                 find_closest_gas(position, &gas_giants, &mut distances)
                     .map(|gas| ShipRole::HarvestGas { gas })
@@ -235,16 +235,15 @@ pub(crate) fn choose_roles_of_new_ships(
 
 fn find_closest_ore(
     position: SectorPosition,
-    sectors_with_asteroids: &Query<(Entity, &Sector, &SectorWithAsteroids)>,
+    ores: &Query<(Entity, &Sector, MineableOres)>,
     distances: &mut Distances,
 ) -> Option<ItemId> {
-    sectors_with_asteroids
-        .iter()
-        .filter_map(|(entity, sector, asteroids)| {
-            let ore = asteroids.asteroid_types().first()?;
+    ores.iter()
+        .filter_map(|(entity, sector, ores)| {
+            let ore = ores.iter().next()?;
             let center = SectorPosition::new(entity.into(), Vec2::ZERO);
             let distance = distances.between(position, center)?;
-            Some(((distance, sector.coordinate.x, sector.coordinate.y), *ore))
+            Some(((distance, sector.coordinate.x, sector.coordinate.y), ore))
         })
         .min_by_key(|(key, _)| *key)
         .map(|(_, ore)| ore)

@@ -32,6 +32,8 @@ pub enum RandomNumbersFor {
     Clusters = 6,
     /// The same as [Self::Gates], but for the ways from one cluster to another.
     GatesBetweenClusters = 7,
+    /// Whether there's an asteroid belt around a star, on which orbit, and what it consists of.
+    AsteroidBelts = 8,
 }
 
 impl UniverseSeed {

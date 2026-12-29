@@ -171,6 +171,13 @@ fn design_ships(app: &mut App, faction: PersistentFactionId) {
     });
 }
 
+/// Somebody has already started to mine one of the asteroids.
+fn asteroid_belt() -> AsteroidBeltSaveData {
+    let mut belt = iron_asteroid_belt(450.0, &[500, 20, 400, 300]);
+    belt.asteroids[0].ore_current = 123;
+    belt
+}
+
 /// Contains everything that could possibly happen inside a universe.
 fn create_busy_universe() -> App {
     let faction = PersistentFactionId::next();
@@ -200,6 +207,7 @@ fn create_busy_universe() -> App {
             },
             Vec2::new(180.0, 0.0),
         ))
+        .with_asteroid_belt(asteroid_belt())
         .with_owner(faction)
         // Nobody delivers any new ones, so it becomes neutral at some point
         .with_energy_cells(100);
@@ -480,6 +488,12 @@ fn collect_encountered_cases(data: &UniverseSaveData, cases: &mut HashSet<String
                 "mined asteroid",
             );
         }
+        let celestials = sector.features.celestials.as_ref();
+        if let Some(belt) = celestials.and_then(|x| x.asteroid_belt.as_ref()) {
+            let mut asteroids = belt.asteroids.iter();
+            let is_mined = asteroids.any(|x| x.ore_current < x.ore_max);
+            add(is_mined, "mined asteroid in a belt");
+        }
         for celestial in sector
             .features
             .celestials
@@ -558,6 +572,7 @@ fn nothing_changes_by_saving_and_loading() {
         "harvested gas giant",
         "inbound ship",
         "mined asteroid",
+        "mined asteroid in a belt",
         "neutral sector",
         "outbound ship",
         "respawning asteroid",

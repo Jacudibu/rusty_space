@@ -13,9 +13,9 @@ use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::{QueuedTask, TaskQueue};
 use common::components::{
-    Asteroid, AutomaticTradeOrders, ClosedGate, ConstantOrbit, ConstructionSite, DockingBay,
-    Faction, Gate, GateConnection, Generator, IsDocked, LocalPlayerFaction, Owner, Player,
-    RespawningAsteroidData, Rotation, Sector, SectorContents, SectorWithAsteroids,
+    Asteroid, AsteroidBelt, AutomaticTradeOrders, ClosedGate, ConstantOrbit, ConstructionSite,
+    DockingBay, Faction, Gate, GateConnection, Generator, IsDocked, LocalPlayerFaction, Owner,
+    Player, RespawningAsteroidData, Rotation, Sector, SectorContents, SectorWithAsteroids,
     SectorWithCelestials, Ship, SimulationScale, Station, StationExtensions, StationIcon,
     UnexploredGate, Workforce,
 };
@@ -84,14 +84,14 @@ pub(crate) struct Targets<'a, 'w> {
 
 impl<'a, 'w> Targets<'a, 'w> {
     fn new(ids: &'a AllEntityIdMaps<'w>, sectors: &[SectorSaveData]) -> Self {
+        let fields = (sectors.iter()).filter_map(|x| x.features.asteroids.as_ref());
+        let belts = (sectors.iter()).filter_map(|x| x.features.celestials.as_ref());
+        let belts = belts.filter_map(|x| x.asteroid_belt.as_ref());
+        let asteroids_in_fields = fields.flat_map(|x| &x.live_asteroids).map(|x| x.id);
+        let asteroids_in_belts = belts.flat_map(|x| &x.asteroids).map(|x| x.id);
         Self {
             ids,
-            asteroids: sectors
-                .iter()
-                .filter_map(|x| x.features.asteroids.as_ref())
-                .flat_map(|x| &x.live_asteroids)
-                .map(|x| x.id)
-                .collect(),
+            asteroids: asteroids_in_fields.chain(asteroids_in_belts).collect(),
         }
     }
 
@@ -211,6 +211,7 @@ struct SectorParams<'w, 's> {
             Option<&'static Owner>,
             Option<&'static SectorWithAsteroids>,
             Option<&'static SectorWithCelestials>,
+            Option<&'static AsteroidBelt>,
         ),
     >,
     asteroids_in_sectors: Query<'w, 's, &'static SectorContents<Asteroid>>,
@@ -256,7 +257,7 @@ impl SectorParams<'_, '_> {
             .sectors
             .iter()
             .map(
-                |(entity, sector, owner, asteroids, celestials)| SectorSaveData {
+                |(entity, sector, owner, asteroids, celestials, belt)| SectorSaveData {
                     coordinate: sector.coordinate,
                     position: sector.position,
                     size: sector.size,
@@ -264,7 +265,7 @@ impl SectorParams<'_, '_> {
                     features: SectorFeatureSaveData {
                         asteroids: asteroids.map(|x| self.collect_asteroids(entity, x)),
                         celestials: celestials
-                            .map(|x| self.collect_celestials(entity, x, positions, ids)),
+                            .map(|x| self.collect_celestials(entity, x, belt, positions, ids)),
                     },
                     generator: self.collect_generator(sector.coordinate, positions, ids),
                 },
@@ -348,6 +349,7 @@ impl SectorParams<'_, '_> {
         &self,
         entity: Entity,
         sector: &SectorWithCelestials,
+        belt: Option<&AsteroidBelt>,
         positions: &Positions,
         ids: &AllEntityIdMaps,
     ) -> SectorCelestialsSaveData {
@@ -387,6 +389,38 @@ impl SectorParams<'_, '_> {
         SectorCelestialsSaveData {
             center_mass: sector.center_mass,
             celestials,
+            asteroid_belt: belt.map(|x| self.collect_asteroid_belt(entity, x, positions)),
+        }
+    }
+
+    fn collect_asteroid_belt(
+        &self,
+        entity: Entity,
+        belt: &AsteroidBelt,
+        positions: &Positions,
+    ) -> AsteroidBeltSaveData {
+        let contents = self.asteroids_in_sectors.get(entity).into_iter();
+        let mut asteroids: Vec<_> = contents
+            .flat_map(|x| x.iter())
+            .filter_map(|x| Some((x, self.asteroids.get(x.into()).ok()?)))
+            .map(
+                |(entity, (asteroid, position, rotation, velocity))| BeltAsteroidSaveData {
+                    id: asteroid.id(),
+                    manifest_id: asteroid.manifest_id(),
+                    ore_current: asteroid.ore_remaining,
+                    ore_max: asteroid.ore_max,
+                    local_position: position.local_position,
+                    orbit: positions.orbit(Entity::from(entity)),
+                    rotation: rotation.as_radians(),
+                    angular_velocity: velocity.sprite_rotation(),
+                },
+            )
+            .collect();
+        asteroids.sort_by_key(|x| x.id);
+
+        AsteroidBeltSaveData {
+            orbit_radius: belt.orbit_radius(),
+            asteroids,
         }
     }
 

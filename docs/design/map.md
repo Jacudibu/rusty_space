@@ -15,7 +15,7 @@ Every new game starts on a different map. It has no end, but only the sectors th
 - **Sizes:** Every sector has its own [size](#sector-sizes), and the largest ones are easy to recognize from far away. Most of the large ones are solar systems with lots of planets, while the small ones are more likely to be asteroid fields.
 - **Gates:** There's a way to everywhere, but it might be a detour. Within a cluster, there are just enough gates to get from every sector to all the others. The clusters themselves are connected through the two sectors that are closest to each other. On top of that, there are some additional gates, depending on the [gate frequency](#map-settings). Some sectors are dead ends because of that, and others are hubs with lots of gates. Only the gates between two clusters are closed at first, the ones within a cluster are always open. That's why opening a gate creates the entire cluster behind it. There's always at least one more gate to open.
 - **Asteroid fields** are the most common sectors. Most of them only have a single kind of [asteroids](raw_resources/asteroids.md), some have a few of another one. The larger the sector, the more of them there are. Nobody is able to [build stations](raw_resources/asteroids.md#stations) in there.
-- **Solar systems** are almost as common. There are one to three [planets](raw_resources/terrestrial_planets.md) or [gas giants](raw_resources/gas_giants.md) around the star, and up to seven of them in the largest sectors. All of them are on the [orbits](#orbits) below. All gates are on the outermost one.
+- **Solar systems** are almost as common. There are one to three [planets](raw_resources/terrestrial_planets.md) or [gas giants](raw_resources/gas_giants.md) around the star, and up to seven of them in the largest sectors. All of them are on the [orbits](#orbits) below. All gates are on the outermost one. Every third system has an [asteroid belt](raw_resources/asteroids.md#asteroid-belts) as well, as long as it has at least three orbits.
 - **Empty sectors** are rare, and offer lots of space for stations.
 
 New asteroids and gases show up as soon as they are part of the [data files](../../assets/data/README.md). That only changes sectors which don't exist yet.
@@ -38,7 +38,7 @@ Players decide what their map is going to be like before they start a new game. 
 - **Minimum cluster size:** None of the clusters have fewer sectors than that. The average stays the same, so the largest clusters also get smaller. With a size of 4 and a minimum of 3, all of them have between 3 and 5 sectors. The larger the clusters, the more there is to find behind a single closed gate.
 - **Gate frequency:** The odds for a gate between two neighbors that would also be connected without it. That counts for sectors within the same cluster, and for clusters that are next to each other. A lower frequency means more linear connections and dead ends. With 0 %, there's only a single way to everywhere. A higher frequency means more possible paths from one sector to another, which also makes it harder to defend something.
 - **Gate cost:** How many goods it takes to open a [gate](#gates) to another cluster.
-- **Ores:** Every single one of them has its own frequency (how likely it is to find a field with it), density (how many asteroids there are in a field) and richness (how much ore there is in every asteroid, which also makes them larger). Some ores are harder to find than others, even if all of them are at 100 %.
+- **Ores:** Every single one of them has its own frequency (how likely it is to find a field or a belt with it), density (how many asteroids there are in a field or a belt) and richness (how much ore there is in every asteroid, which also makes them larger). Some ores are harder to find than others, even if all of them are at 100 %.
 
 The gate frequency only adds gates. What's inside of a sector always stays the same, and so do the first couple of sectors. There's no setting for the space between clusters. On average, it's a bit wider than a normal sector, and anything beyond that looked too far away.
 
@@ -53,7 +53,7 @@ An optional **preview** shows as much of the map as there's space for. It can't 
 
 Everything inside of a solar system orbits around the star in its center: planets, gates, stations and the generator. The closer something is, the faster it moves, so things on different orbits are going to pass each other over and over again. That's why orbits need to be far enough away from each other to fit a station on each of them, no matter where everything else is right now.
 
-In a normal sector, there's only enough space for three orbits, so new stations end up on one of the existing ones if there are that many. The smallest sectors have two of them, and the largest ones have seven.
+In a normal sector, there's only enough space for three orbits, so new stations end up on one of the existing ones if there are that many. An [asteroid belt](raw_resources/asteroids.md#asteroid-belts) has a whole orbit for itself. The smallest sectors have two of them, and the largest ones have seven.
 
 ### Sector Sizes
 ✅ **Implemented**
