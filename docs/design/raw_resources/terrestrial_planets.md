@@ -6,16 +6,20 @@
 So far, all they do is fly in circles around their star.
 
 ## Resources
-🛠️ **Planned:** Planets share most of their resources with asteroids: iron ore, crystal ore, copper ore and ice. But **lithium** only exists on planets. Batteries and fusion cores need it, so nobody is able to build [T3](../items_and_progression.md#tiers-of-station-modules) without a colony. Everything up to T2 works without planets.
+🛠️ **Planned:** Planets share some of their resources with asteroids: iron ore, crystal ore, copper ore and ice. But **lithium** and **oil** only exist on planets. Batteries and fusion cores need lithium, so nobody is able to build [T3](../items_and_progression.md#tiers-of-station-modules) without a colony. Everything up to T2 works without planets.
 
-Every planet only has one or two kinds of ore, and [mines](#buildings) only work for those. Otherwise, a single one could replace most of the asteroids, and two planets with the same climate would be identical. Which ones they are is random, but some are more likely than others. That depends on how [warm](../artistic_vision.md#planets-and-stars) the planet is, and so does what's needed for every building on it. All of these materials contain something from asteroids or gas giants, so no planet can make them on its own. This is just a first version, playtesting is going to show how it works out:
+There are four kinds of planets, depending on how [warm](../artistic_vision.md#planets-and-stars) they are. Each of them has something that's always there, [buildings](#buildings) that don't work anywhere else, and needs another material for everything that gets built on it. All of these materials contain something from asteroids or gas giants, so no planet can make them on its own:
 
-| Climate | What it's good for | What's missing | Every building also needs |
+| Climate | Surface | Always there | Every building also needs |
 |---|---|---|---|
-| Molten | The richest iron, crystal and copper ores | Ice, Lithium | Superalloys |
-| Hot | Lithium, left behind by oceans that have dried up | Ice | Coolant |
-| Temperate | Endless water from its oceans, and crops that grow on their own, so this is the best place to start | Lithium | Nothing |
-| Cold | Endless ice | Lithium | Composites, as insulation |
+| Molten | Lava | Endless heat, and richer ores than anywhere else | Superalloys |
+| Hot | Desert | Oil, left behind by whatever lived in the oceans that have dried up | Coolant |
+| Temperate | Oceans | Endless water, and crops that grow on their own. This is the best place to start | Nothing |
+| Cold | Ice | Endless ice | Composites, as insulation |
+
+On top of that, every planet has one or two kinds of ore, and [mines](#buildings) only work for those. Otherwise, a single one could replace most of the asteroids, and two planets with the same climate would be identical. Which ones they are is random: iron, crystal or copper ore, or lithium on hot planets.
+
+This is just a first version, playtesting is going to show how it works out. There are no biomes, every planet has the same surface everywhere.
 
 ## Colonies
 🛠️ **Planned** ([#21](https://github.com/Jacudibu/rusty_space/issues/21))
@@ -44,20 +48,27 @@ Players queue up buildings, and the colony builds them on its own, one after ano
 Buildings are a data type of their own. Each of them defines which kinds of planets it can be built on.
 
 ### Buildings
+Planets do their own thing. They don't have the same modules as stations, but buildings that make use of whatever is special about them:
+
 | Where | Building | What it does |
 |---|---|---|
-| Only on planets | **Mine** | Digs up a single resource forever, without any ships. The planet needs to have it, and how fast it is depends on the [climate](#resources) |
-| | **Pump** | Endless water, but only on planets with oceans |
+| Everywhere | **Spaceport** | Ships land here instead of at a docking bay. [Launching](#gravity) them costs energy cells |
 | | **Power plant** | Provides [power](#power) for all the other buildings |
-| | **Spaceport** | Ships land here instead of at a docking bay. [Launching](#gravity) them costs energy cells |
-| Planets and stations | **Farm** | Grows crops. That needs water, except on temperate planets, where they grow on their own |
-| | **Factories** | Make all the [goods](../items_and_progression.md#goods) that only need T0 or T1 modules |
 | | **Storage** | Same as on stations |
-| | **Small shipyard** | Enough to build the first ships |
-| Only on stations | **High-tech factories** | Make all the goods that need [T2 modules](../items_and_progression.md#made-in-t2-modules), such as superconductors. That only works in weightlessness |
-| | **Large shipyards** | Large ships would never get off the ground |
+| | **Mine** | Digs up one of the ores of the planet forever, without any ships. That's faster on molten planets |
+| Molten | **Forge** | Refined metals, silica or copper wire. It gets more out of the same ore than any station, and hardly needs any power, because the lava does the melting |
+| | **Geothermal plant** | A lot more power than a regular power plant |
+| Hot | **Oil well** | Endless oil |
+| | **Oil refinery** | Turns oil into polymers, without any methane or hydrogen |
+| Temperate | **Pump** | Endless water |
+| | **Farm** | Crops, without any water |
+| | **Meal factory** | Turns crops and water into meals |
+| | **Electrolyzer** | Turns water into hydrogen, for everyone who doesn't have a gas giant. That needs a lot of power |
+| | **Bioplastics plant** | Turns crops into polymers |
+| Cold | **Ice mine** | Endless ice |
+| | **Cold fab** | Wafers or circuits. It gets more out of the same ingredients than a station, because cooling is free |
 
-Lithium only exists on planets, and high-tech goods can only be made in space. So neither of them can replace the other.
+Planets without a forge send their ore into space, where stations or a forge on another planet turn it into something useful. There are no shipyards on planets, and nothing that needs [T2 modules](../items_and_progression.md#made-in-t2-modules) can be made there, because that only works in weightlessness. So planets and stations always need each other.
 
 ### Power
 Buildings don't need any energy cells. Power plants keep them running instead, and use whatever the planet has to offer: lava, wind or sunlight. The more there is on a planet, the more of them it needs.
@@ -94,5 +105,5 @@ That makes up for the endless supply on the ground, and asteroids stay the cheap
 ## Open Questions
 - How do [generators](../sector_claiming.md#generators) affect planets? There's no need to decide that yet.
 - What happens to a colony that has been bombarded for long enough? Can somebody else take it over?
-- What's the point of ice if everybody starts next to an ocean? Coolant could need some of it as well as helium. Or there's no ice at all, and all water comes from oceans.
+- Can oil be used for power as well? A plant that burns it could make a lot more than a regular one.
 - A new colony doesn't have a power plant yet, but every launch needs energy cells. The spaceport could have a bit of power on its own, so that the first ships don't get stuck there.
