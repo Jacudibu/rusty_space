@@ -1066,6 +1066,73 @@ fn modules_can_be_built_later() {
     assert_eq!(expected, take_commands(&mut app));
 }
 
+/// Nothing disappears just because somebody presses a button once too often.
+#[test]
+fn rows_stay_until_they_are_removed() {
+    let mut app = create_app_with_new_station();
+    for module in ["Docking Bay", "Storage"] {
+        find_in_row(&app, module, "0", 0);
+    }
+    assert!(!is_visible(&app, "Remove"));
+
+    click(&mut app, "+ Add Module");
+    click(&mut app, "Wafer Production");
+    find_in_row(&app, "Wafer Production", "0", 0);
+    assert!(is_visible(&app, "There's nothing to build"));
+    click_in_row(&mut app, "Wafer Production", "+", 1);
+    click_in_row(&mut app, "Wafer Production", "−", 1);
+    find_in_row(&app, "Wafer Production", "0", 0);
+    assert!(is_visible(&app, "There's nothing to build"));
+    let row_height = |module: &str| find_in_row(&app, module, "+", 0).y;
+    let rows = ["Wafer Production", "Docking Bay", "Storage"].map(row_height);
+    assert!(rows.is_sorted(), "{rows:?}");
+
+    click_in_row(&mut app, "Wafer Production", "Remove", 0);
+    assert!(!is_visible(&app, "Wafer Production"));
+    assert!(!is_visible(&app, "Remove"));
+
+    // Applying something else gets rid of empty rows as well
+    let mut app = create_app();
+    select(&mut app, "Our Station");
+    click(&mut app, "Change Modules");
+    click(&mut app, "+ Add Module");
+    click(&mut app, "Wafer Production");
+    assert!(!is_visible(&app, "Apply "), "Nothing has changed");
+    set_paused(&mut app, true);
+    click_in_row(&mut app, "Storage", "+", 0);
+    click(&mut app, "Apply 1 change");
+    assert!(!is_visible(&app, "Wafer Production"));
+}
+
+#[test]
+fn ctrl_changes_several_modules_at_once() {
+    let mut app = create_app();
+    select(&mut app, "Our Station");
+    click(&mut app, "Change Modules");
+    change_key(
+        &mut app,
+        KeyCode::ControlLeft,
+        Key::Control,
+        ButtonState::Pressed,
+    );
+    click_in_row(&mut app, "Storage", "+", 0);
+    find_in_row(&app, "Storage", "2 ➡ 7", 0);
+    click_in_row(&mut app, "Storage", "−", 0);
+    find_in_row(&app, "Storage", "2", 0);
+    // The last one has to stay
+    click_in_row(&mut app, "Storage", "−", 0);
+    find_in_row(&app, "Storage", "2 ➡ 1", 0);
+
+    change_key(
+        &mut app,
+        KeyCode::ControlLeft,
+        Key::Control,
+        ButtonState::Released,
+    );
+    click_in_row(&mut app, "Storage", "+", 0);
+    find_in_row(&app, "Storage", "2", 0);
+}
+
 #[test]
 fn missing_goods_can_be_made_at_the_same_station() {
     let mut app = create_app();
@@ -1073,6 +1140,7 @@ fn missing_goods_can_be_made_at_the_same_station() {
     click(&mut app, "Change Modules");
     click(&mut app, "+ Add Module");
     click(&mut app, "Wafer Production");
+    click_in_row(&mut app, "Wafer Production", "+", 0);
     find_in_row(&app, "Wafer Production", "0 ➡ 1", 0);
     assert!(is_visible(&app, "Sells Wafers"));
     assert!(is_visible(&app, "Buys Silica"));
@@ -1408,8 +1476,7 @@ fn new_stations_are_set_up_after_choosing_a_position(#[case] is_placed_first: bo
     // V would start all over again if nobody was typing
     click(&mut app, "Fancy Station");
     press_key(&mut app, KeyCode::KeyV, Key::Character("v".into()));
-    click(&mut app, "+ Add Module");
-    click(&mut app, "Storage");
+    click_in_row(&mut app, "Storage", "+", 0);
     click_in_row(&mut app, "Storage", "+", 0);
     assert!(!is_visible(&app, "No storage"));
     assert!(take_commands(&mut app).is_empty());
@@ -1748,10 +1815,10 @@ fn solar_panels_can_not_be_built_without_a_star() {
     click(&mut app, "Change Modules");
     click(&mut app, "+ Add Module");
     click(&mut app, "Solar Panels");
-    assert!(!is_visible(&app, "Apply "));
+    assert!(!is_visible(&app, "Solar Panels"), "There's no row for it");
     click(&mut app, "+ Add Module");
     click(&mut app, "Wafer Production");
-    assert!(is_visible(&app, "Apply 1 change"));
+    find_in_row(&app, "Wafer Production", "0", 0);
 }
 
 /// V is also the shortcut to place another station.

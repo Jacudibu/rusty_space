@@ -14,13 +14,25 @@ const NAME_WIDTH: f32 = 170.0;
 const UNDO_WIDTH: f32 = 56.0;
 const OUTPUT_WIDTH: f32 = 160.0;
 
+/// How many modules are added or removed at once while the player holds down Ctrl.
+const LARGE_STEP: u32 = 5;
+const LARGE_STEP_HINT: &str = "Ctrl + click for 5 at once";
+
+/// Every station needs these.
+fn is_always_there(kind: ModuleKind) -> bool {
+    matches!(kind, ModuleKind::Storage | ModuleKind::DockingBay)
+}
+
 /// One row for each kind of module the station has or is going to have, and one column for each tier.
+/// Rows stay where they are until the player removes them, even if there aren't any modules left.
 pub fn draw_modules(ui: &mut Ui, context: &PlanContext, draft: &mut Draft) {
     let lines = context.context.modules.lines();
     let plan = draft.plan(context);
     let (shown, missing): (Vec<&ModuleLine>, Vec<&ModuleLine>) = lines.iter().partition(|line| {
         let mut modules = line.tiers.iter().flatten();
-        modules.any(|x| context.base.built(x) + context.base.amount(x) + plan.amount(x) > 0)
+        is_always_there(line.kind)
+            || draft.has_row(line)
+            || modules.any(|x| context.base.built(x) + context.base.amount(x) > 0)
     });
 
     egui::Grid::new("modules")
@@ -43,10 +55,14 @@ pub fn draw_modules(ui: &mut Ui, context: &PlanContext, draft: &mut Draft) {
             ui.end_row();
 
             // Whatever makes the station special comes first
-            let (production, others): (Vec<&ModuleLine>, Vec<&ModuleLine>) = shown
-                .into_iter()
-                .partition(|x| matches!(x.kind, ModuleKind::Production(_)));
-            for line in production.into_iter().chain(others) {
+            let mut shown = shown;
+            shown.sort_by_key(|x| match x.kind {
+                ModuleKind::Production(_) => 0,
+                ModuleKind::Shipyard => 1,
+                ModuleKind::DockingBay => 2,
+                ModuleKind::Storage => 3,
+            });
+            for line in shown {
                 ui.push_id(line.kind, |ui| draw_name(ui, context, line));
                 for (tier, module) in Tier::ALL.into_iter().zip(&line.tiers) {
                     match module {
@@ -61,8 +77,12 @@ pub fn draw_modules(ui: &mut Ui, context: &PlanContext, draft: &mut Draft) {
                 left_aligned(ui, UNDO_WIDTH, |ui| {
                     let mut modules = line.tiers.iter().flatten();
                     let was_there = modules.any(|x| context.base.amount(x) > 0);
-                    let text = if was_there { "Undo" } else { "Remove" };
-                    if draft.is_changed(context, line) && ui.small_button(text).clicked() {
+                    let text = if was_there {
+                        draft.is_changed(context, line).then_some("Undo")
+                    } else {
+                        (!is_always_there(line.kind)).then_some("Remove")
+                    };
+                    if text.is_some_and(|x| ui.small_button(x).clicked()) {
                         draft.undo(context, line);
                     }
                 });
@@ -128,12 +148,18 @@ fn draw_amount(
         left_aligned(ui, CELL_WIDTH, |ui| {
             let less = check_less(context, draft, plan, module);
             let button = ui.add_enabled(less.is_ok(), Button::new("−").min_size(BUTTON_SIZE));
-            let button = button.on_hover_text(format!("One less {name}"));
+            let button = button.on_hover_text(format!("One less {name}\n{LARGE_STEP_HINT}"));
             if button
                 .on_disabled_hover_text(less.err().unwrap_or_default())
                 .clicked()
             {
-                draft.set_amount(context, *module, amount - 1);
+                for _ in 0..step_size(ui) {
+                    let plan = draft.plan(context);
+                    if check_less(context, draft, &plan, module).is_err() {
+                        break;
+                    }
+                    draft.set_amount(context, *module, plan.amount(module) - 1);
+                }
             }
 
             centered(ui, AMOUNT_WIDTH, |ui| {
@@ -151,15 +177,24 @@ fn draw_amount(
 
             let more = check_more(context, module, amount);
             let button = ui.add_enabled(more.is_ok(), Button::new("+").min_size(BUTTON_SIZE));
-            let button = button.on_hover_text(format!("One more {name}"));
+            let button = button.on_hover_text(format!("One more {name}\n{LARGE_STEP_HINT}"));
             if button
                 .on_disabled_hover_text(more.err().unwrap_or_default())
                 .clicked()
             {
-                draft.set_amount(context, *module, amount + 1);
+                let amount = (amount + step_size(ui)).min(MAX_AMOUNT_OF_A_MODULE);
+                draft.set_amount(context, *module, amount);
             }
         });
     });
+}
+
+fn step_size(ui: &Ui) -> u32 {
+    if ui.input(|x| x.modifiers.command) {
+        LARGE_STEP
+    } else {
+        1
+    }
 }
 
 /// Enough for everything there is so far, as long as the screen isn't too small.
@@ -252,25 +287,25 @@ fn output_of(
     total.sum()
 }
 
-/// Everything the station doesn't have yet. Starts with the simplest one, players are able to change that afterwards.
+/// Everything the station doesn't have yet. Only adds an empty row, so players are able to start with any tier.
 fn draw_missing(ui: &mut Ui, context: &PlanContext, draft: &mut Draft, missing: &[&ModuleLine]) {
     for line in missing {
-        let Some(module) = line.tiers.iter().flatten().next() else {
-            continue;
-        };
         ui.horizontal(|ui| {
             if let ModuleKind::Production(item) = &line.kind
                 && let Some(icon) = context.context.icons.items.get(item)
             {
                 ui.add(*icon);
             }
-            let result = check_more(context, module, 0);
+            // It's enough if one of the tiers can be built
+            let tiers = line.tiers.iter().flatten();
+            let results = tiers.map(|x| check_more(context, x, 0));
+            let result = results.reduce(|a, b| a.or(b)).unwrap_or(Ok(()));
             let button = ui.add_enabled(result.is_ok(), Button::new(line.name));
             if button
                 .on_disabled_hover_text(result.err().unwrap_or_default())
                 .clicked()
             {
-                draft.set_amount(context, *module, 1);
+                draft.add_row(line);
                 ui.close();
             }
         });

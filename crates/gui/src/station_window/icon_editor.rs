@@ -34,6 +34,8 @@ const SPOTS: [Vec2; 6] = [
     Vec2::new(-9.8, 0.0),
 ];
 
+const LEAVING_OPACITY: f32 = 0.5;
+
 /// All four directions in which a square is able to grow.
 const CORNERS: [Vec2; 4] = [
     Vec2::new(-1.0, 1.0),
@@ -173,7 +175,7 @@ impl IconEditor {
             ui.set_cursor_icon(cursor);
         }
 
-        canvas.draw(ui, style, icon);
+        canvas.draw(ui, style, icon, self.selected.filter(|_| self.is_leaving));
         let Some((position, size)) = self.selected.and_then(|x| square_of(icon, x)) else {
             return;
         };
@@ -473,18 +475,22 @@ impl Canvas {
         Rect::from_center_size(self.rect.center() + position, size)
     }
 
-    fn draw(&self, ui: &Ui, style: IconStyle, icon: &StationIcon) {
+    /// The part that's leaving is about to be removed, so it's already half gone.
+    fn draw(&self, ui: &Ui, style: IconStyle, icon: &StationIcon, leaving: Option<Part>) {
         let station = Image::from(style.icons.station).tint(style.color);
         station.paint_at(ui, self.rect);
 
         let main_image = icon.main_image.unwrap_or(style.automatic_image);
-        let sub_icons = icon.sub_icons.iter();
-        let sub_icons = sub_icons.map(|x| (x.image, x.position, x.size));
-        for (image, position, size) in [(main_image, icon.main_position, StationIcon::MAIN_SIZE)]
-            .into_iter()
-            .chain(sub_icons)
-        {
-            let image = Image::from(style.icons.get_image(&image));
+        let sub_icons = icon.sub_icons.iter().enumerate();
+        let sub_icons = sub_icons.map(|(index, x)| (Part::SubIcon(index), x.image));
+        for (part, image) in [(Part::Main, main_image)].into_iter().chain(sub_icons) {
+            let Some((position, size)) = square_of(icon, part) else {
+                continue;
+            };
+            let mut image = Image::from(style.icons.get_image(&image));
+            if leaving == Some(part) {
+                image = image.tint(Color32::WHITE.gamma_multiply(LEAVING_OPACITY));
+            }
             image.paint_at(ui, self.square(position, size));
         }
     }
@@ -493,7 +499,7 @@ impl Canvas {
 /// Shows what a station is going to look like on the map.
 pub fn draw_station_icon(ui: &mut Ui, style: IconStyle, icon: &StationIcon, size: f32) {
     let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(size), Sense::hover());
-    Canvas { rect }.draw(ui, style, icon);
+    Canvas { rect }.draw(ui, style, icon, None);
 }
 
 #[cfg(test)]

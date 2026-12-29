@@ -55,6 +55,19 @@ impl Draft {
         self.remember_build_order(context);
     }
 
+    /// Doesn't change anything about the station yet, the player still has to choose a tier.
+    pub fn add_row(&mut self, line: &ModuleLine) {
+        for module in line.tiers.iter().flatten() {
+            self.0.amounts.entry(*module).or_insert(0);
+        }
+    }
+
+    /// Whether the player has done anything with this line, even if there isn't a single module in there right now.
+    pub fn has_row(&self, line: &ModuleLine) -> bool {
+        let mut modules = line.tiers.iter().flatten();
+        modules.any(|x| self.0.amounts.contains_key(x))
+    }
+
     /// Forgets about all changes within this line.
     pub fn undo(&mut self, context: &PlanContext, line: &ModuleLine) {
         for module in line.tiers.iter().flatten() {
