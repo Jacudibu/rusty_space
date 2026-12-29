@@ -53,17 +53,18 @@ Planets do their own thing. They don't have the same modules as stations, but bu
 | Where | Building | What it does |
 |---|---|---|
 | Everywhere | **Spaceport** | Ships land here instead of at a docking bay. [Launching](#gravity) them costs energy cells |
-| | **Power plant** | Provides [power](#power) for all the other buildings |
+| | **Power plant** | Makes [energy cells](#power) out of wind or sunlight |
+| | **Oil power plant** | Burns oil, and makes a lot more energy cells than a regular power plant. Planets without oil have to buy it |
 | | **Storage** | Same as on stations |
 | | **Mine** | Digs up one of the ores of the planet forever, without any ships. That's faster on molten planets |
-| Molten | **Forge** | Refined metals, silica or copper wire. It gets more out of the same ore than any station, and hardly needs any power, because the lava does the melting |
-| | **Geothermal plant** | A lot more power than a regular power plant |
+| Molten | **Forge** | Refined metals, silica or copper wire. It gets more out of the same ore than any station, and hardly needs any energy cells, because the lava does the melting |
+| | **Geothermal plant** | Makes energy cells out of lava, a lot more than a regular power plant |
 | Hot | **Oil well** | Endless oil |
 | | **Oil refinery** | Turns oil into polymers, without any methane or hydrogen |
 | Temperate | **Pump** | Endless water |
 | | **Farm** | Crops, without any water |
 | | **Meal factory** | Turns crops and water into meals |
-| | **Electrolyzer** | Turns water into hydrogen, for everyone who doesn't have a gas giant. That needs a lot of power |
+| | **Electrolyzer** | Turns water into hydrogen, for everyone who doesn't have a gas giant. That needs a lot of energy cells |
 | | **Bioplastics plant** | Turns crops into polymers |
 | Cold | **Ice mine** | Endless ice |
 | | **Cold fab** | Wafers or circuits. It gets more out of the same ingredients than a station, because cooling is free |
@@ -71,11 +72,13 @@ Planets do their own thing. They don't have the same modules as stations, but bu
 Planets without a forge send their ore into space, where stations or a forge on another planet turn it into something useful. There are no shipyards on planets, and nothing that needs [T2 modules](../items_and_progression.md#made-in-t2-modules) can be made there, because that only works in weightlessness. So planets and stations always need each other.
 
 ### Power
-Buildings don't need any energy cells. Power plants keep them running instead, and use whatever the planet has to offer: lava, wind or sunlight. The more there is on a planet, the more of them it needs.
+Buildings run on energy cells, just like better station modules. Colonies make them in power plants, buy them if they need more than that, and sell whatever is left over. So it's up to the players whether a colony takes care of its own energy, or depends on deliveries.
 
-If there's more power than necessary, the rest gets stored in energy cells, without any additional buildings. Colonies need some of them for the [generator](../sector_claiming.md#generators) of their solar system, because nobody can build solar panels in space before it's running.
+- Spaceports make a few energy cells on their own. They always keep some of them for [launches](#gravity), and buildings can't use those up. That way, ships are able to leave a brand-new colony again.
+- If there aren't enough energy cells, buildings have to wait for them. Power plants don't need any, so everything starts again sooner or later.
+- Oil can only be burned on planets, not on stations. So all energy still comes from solar systems.
 
-If there's not enough power, all buildings slow down by the same amount.
+Colonies need some energy cells for the [generator](../sector_claiming.md#generators) of their solar system, because nobody can build solar panels in space before it's running.
 
 ### Owners
 Only one faction can settle on a planet at the same time, so good ones are worth racing for. Once there's [combat](https://github.com/Jacudibu/rusty_space/issues/29), others are able to bombard them.
@@ -96,7 +99,7 @@ With copper on the first planet, there's no need for copper asteroids nearby any
 
 Because of its gravity, launching a ship from a planet costs energy cells. The spaceport takes them out of the storage of its colony, so ships don't need any fuel tanks. Landing is free.
 
-That makes up for the endless supply on the ground, and asteroids stay the cheaper source for as long as there are enough of them. Colonies make energy cells out of their own [power](#power), so nobody gets stuck on the ground because some other resource is missing.
+That makes up for the endless supply on the ground, and asteroids stay the cheaper source for as long as there are enough of them. Every spaceport makes some of them [on its own](#power), so nobody gets stuck on the ground.
 
 💡 **Ideas**
 - Launches cost more on heavier planets, and with more cargo on board.
@@ -105,5 +108,3 @@ That makes up for the endless supply on the ground, and asteroids stay the cheap
 ## Open Questions
 - How do [generators](../sector_claiming.md#generators) affect planets? There's no need to decide that yet.
 - What happens to a colony that has been bombarded for long enough? Can somebody else take it over?
-- Can oil be used for power as well? A plant that burns it could make a lot more than a regular one.
-- A new colony doesn't have a power plant yet, but every launch needs energy cells. The spaceport could have a bit of power on its own, so that the first ships don't get stuck there.

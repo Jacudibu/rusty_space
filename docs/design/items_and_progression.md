@@ -55,7 +55,7 @@ That happens right away, and nobody has to be there for it. It also works withou
 
 These are 44 goods, plus sunlight. Names and recipes may still change while we're building them, and the amounts are completely open. Prices and balance come last, once all of this exists.
 
-There's no need for energy cells in T0 modules. Most of the better ones can't work without them. That's also the case for better versions of T0 modules, except for solar panels. [Colonies on planets](raw_resources/terrestrial_planets.md#power) never do, because they have power plants instead.
+There's no need for energy cells in T0 modules. Most of the better ones can't work without them. That's also the case for better versions of T0 modules, except for solar panels. The same goes for buildings on [planets](raw_resources/terrestrial_planets.md#power).
 
 ### Raw Resources
 | Raw resource | Where it comes from | Used for |
@@ -68,7 +68,7 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 | Cobalt Ore ✅ | Asteroids (uncommon) | Superalloys, Batteries |
 | Rare Earths | Asteroids (rare) | Superconductors |
 | Lithium | Planets (hot) | Batteries, Fusion Cores |
-| Oil | Planets (hot) | Polymers |
+| Oil | Planets (hot) | Polymers, Energy Cells |
 | Hydrogen ✅ | Gas Giants | Polymers, Wafers, Fusion Cores |
 | Methane ✅ | Gas Giants | Graphite, Polymers, Ammunition |
 | Helium | Gas Giants (uncommon) | Coolant, Carbon Nanotubes |
@@ -98,7 +98,7 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 
 🛠️ **Planned:** Planets with oceans have [pumps](raw_resources/terrestrial_planets.md#buildings) for water, which don't need any ice. But they can't replace it: Ice in space contains a bit of ammonia, which is a great coolant. The [ISS](https://ntrs.nasa.gov/citations/20110023292) uses it as well.
 
-🛠️ **Planned:** Colonies on planets make energy cells out of [spare power](raw_resources/terrestrial_planets.md#power). So all energy comes from solar systems, and everyone else depends on deliveries.
+🛠️ **Planned:** Colonies on planets make energy cells in [power plants](raw_resources/terrestrial_planets.md#power). So all energy comes from solar systems, and everyone else depends on deliveries.
 
 💡 **Idea** for the future: A reactor turns rare earths into energy cells. It would work without a star, so that empty sectors get a purpose as well.
 
