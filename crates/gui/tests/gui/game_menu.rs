@@ -1,6 +1,6 @@
 use crate::{
-    click, click_at, create_app, is_in_menu, is_visible, press_escape, press_key, send_event,
-    take_sent, visible_text,
+    button_bar, click, click_at, create_app, is_in_menu, is_visible, press_escape, press_key,
+    send_event, take_sent, visible_text,
 };
 use bevy::input::keyboard::Key;
 use bevy::prelude::{App, AppExit, KeyCode, State};
@@ -20,9 +20,11 @@ fn is_open(app: &App) -> bool {
     is_visible(app, "Continue (Esc)")
 }
 
-/// Everything that's displayed in addition to the frame rate, and to the speed of the simulation.
+/// Everything that's displayed in addition to the frame rate, the speed of the simulation, and the buttons at the bottom.
 fn notices(app: &App) -> Vec<&str> {
-    visible_text(app)[2..].to_vec()
+    let mut result = visible_text(app)[2..].to_vec();
+    result.retain(|x| !button_bar::ALL.contains(x));
+    result
 }
 
 #[rstest]

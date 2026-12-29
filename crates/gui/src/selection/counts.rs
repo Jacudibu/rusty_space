@@ -1,3 +1,4 @@
+use crate::button_bar;
 use crate::icons::UiIcons;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{Query, Res, With};
@@ -82,12 +83,14 @@ pub fn draw_selection_counts(
         return Ok(());
     }
 
+    let context = context.ctx_mut()?;
+    let distance_to_bottom = button_bar::height(context);
     egui::Window::new("Selection Icons and Counts")
-        .anchor(Align2::CENTER_BOTTOM, egui::Vec2::ZERO)
+        .anchor(Align2::CENTER_BOTTOM, egui::vec2(0.0, -distance_to_bottom))
         .title_bar(false)
         .collapsible(false)
         .resizable(false)
-        .show(context.ctx_mut()?, |ui| {
+        .show(context, |ui| {
             ui.horizontal(|ui| {
                 if counts.stations > 0 {
                     ui.add(images.station);
