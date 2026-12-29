@@ -12,7 +12,7 @@ pub use stars::color_of_star;
 use crate::celestials::planets::PlanetProperties;
 use crate::celestials::stars::StarProperties;
 use crate::simulation_transform::SimulatedPlacement;
-use crate::svg::Svg;
+use crate::svg::{PIXELS_PER_UNIT, Svg};
 use crate::{highlighted_corners, z_layers};
 use bevy::app::{App, Plugin, Startup, Update};
 use bevy::asset::{Assets, Handle};
@@ -91,7 +91,10 @@ fn create_assets(
         SharedAssets {
             mesh: meshes.add(Rectangle::from_size(extent * size)),
             corners: Sprite {
-                image: images.add(highlighted_corners::generate(&Svg::empty(size))),
+                image: images.add(highlighted_corners::generate(
+                    &Svg::empty(size),
+                    PIXELS_PER_UNIT,
+                )),
                 custom_size: Some(size + 2.0 * highlighted_corners::BORDER),
                 ..Default::default()
             },

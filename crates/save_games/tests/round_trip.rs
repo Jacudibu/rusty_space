@@ -73,6 +73,7 @@ struct SnapshotAfterLoading(UniverseSaveData);
 
 fn create_test_app() -> TestApp {
     TestApp::default()
+        .with_threads()
         .with_one_tick_per_update()
         .with_setup(|app| {
             app.add_plugins((SimulationPlugin, ShipAiPlugin));

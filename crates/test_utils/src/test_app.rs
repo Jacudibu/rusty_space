@@ -1,4 +1,5 @@
 use bevy::app::{Plugins, TaskPoolPlugin};
+use bevy::ecs::schedule::{Schedules, SingleThreadedExecutor};
 use bevy::ecs::system::SystemState;
 use bevy::prelude::{App, AppExtStates, Resource, State};
 use bevy::state::app::StatesPlugin;
@@ -40,6 +41,7 @@ pub struct TestApp {
     pub stations: StationBuilder,
     pub ships: ShipBuilder,
     setups: Vec<AppSetup>,
+    is_multi_threaded: bool,
 }
 
 impl TestApp {
@@ -87,6 +89,16 @@ impl TestApp {
                 1.0 / constants::TICKS_PER_SECOND,
             )));
         })
+    }
+
+    /// Runs systems at the same time, just like the real game does.
+    ///
+    /// By default, they run one after another, because there's so little to do in most tests that distributing it to
+    /// threads takes longer than doing it. But that's always the same order, so it hides systems which only work by
+    /// accident. Use this for every test that checks whether the same universe always has the same future.
+    pub fn with_threads(mut self) -> Self {
+        self.is_multi_threaded = true;
+        self
     }
 
     /// Replaces all sectors and gates with a random map. This faction owns the first two sectors.
@@ -166,6 +178,12 @@ impl TestApp {
         self.app.insert_state(ApplicationState::LoadingUniverse);
 
         self.app.finish();
+        if !self.is_multi_threaded {
+            let mut schedules = self.app.world_mut().resource_mut::<Schedules>();
+            for (_, schedule) in schedules.iter_mut() {
+                schedule.set_executor(SingleThreadedExecutor::new());
+            }
+        }
 
         // Loading is separated into multiple steps, this way we make sure all steps are executed before we proceed.
         while still_loading(&self.app) {

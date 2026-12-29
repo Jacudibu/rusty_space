@@ -184,7 +184,8 @@ fn create_app_with(
                 .init_asset::<Mesh>()
                 .init_asset::<Shader>()
                 .init_asset::<GizmoAsset>();
-            SpriteHandles::load(&asset_directory, app).unwrap();
+            // Nobody is going to see them
+            SpriteHandles::load_with_resolution(&asset_directory, app, 1.0).unwrap();
             app.add_plugins((GraphicsPlugin, PlayerInputPlugin, GuiPlugin));
             app.add_plugins(DistancesPlugin);
             app.insert_resource(Time::<Fixed>::from_hz(constants::TICKS_PER_SECOND));

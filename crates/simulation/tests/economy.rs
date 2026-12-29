@@ -25,6 +25,7 @@ use game_data::{
 use helpers::*;
 use persistence::data::{InventorySaveData, ShipBehaviorSaveData};
 use ship_ai::CancelTaskCommand;
+use test_utils::test_app::TestApp;
 
 const SHIP_COUNT: usize = 8;
 
@@ -33,7 +34,10 @@ const ENOUGH_ENERGY_CELLS: u32 = 100_000;
 
 /// A mine sells ore to a forge in another sector, which sells metals to a consumer in the first sector.
 fn create_economy() -> App {
-    let mut universe = create_test_app();
+    create_economy_in(create_test_app())
+}
+
+fn create_economy_in(mut universe: TestApp) -> App {
     let faction = PersistentFactionId::next();
     for sector in [LEFT_SECTOR, RIGHT_SECTOR] {
         universe
@@ -535,7 +539,7 @@ fn additional_modules_update_the_orders() {
 #[test]
 fn simulation_is_deterministic() {
     fn simulate() -> Vec<(Vec2, u32, u32)> {
-        let mut app = create_economy();
+        let mut app = create_economy_in(create_test_app().with_threads());
         run_ticks(&mut app, 1500);
         ships(&mut app)
             .into_iter()

@@ -8,9 +8,9 @@ pub const BORDER: f32 = 3.0;
 
 /// Draws the SVG surrounded by highlighted corners.
 #[must_use]
-pub fn generate(svg: &Svg) -> Image {
+pub fn generate(svg: &Svg, pixels_per_unit: f32) -> Image {
     let size = svg.size() + 2.0 * BORDER;
-    svg.rasterize_with_border(BORDER, |pixmap, transform| {
+    svg.rasterize_with_border(pixels_per_unit, BORDER, |pixmap, transform| {
         let mut draw = |offset, length, color| {
             let mut paint = Paint::default();
             paint.set_color(color);

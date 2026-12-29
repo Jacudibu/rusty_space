@@ -16,14 +16,16 @@ use std::path::Path;
 ///
 /// The camera is able to zoom in by a factor of 4, and monitors might use a scale factor of up to 2.
 /// Everything stays sharp until then, no matter how large the window is.
-const PIXELS_PER_UNIT: f32 = 8.0;
+pub const PIXELS_PER_UNIT: f32 = 8.0;
 
 /// Drawing programs like to start with an entire sheet of paper, which would use up hundreds of megabytes.
 const MAX_SIZE: f32 = 256.0;
 
 /// Allows the asset server to load .svg files.
 #[derive(TypePath)]
-pub struct SvgLoader;
+pub struct SvgLoader {
+    pub pixels_per_unit: f32,
+}
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 pub struct SvgSettings {
@@ -45,7 +47,7 @@ impl AssetLoader for SvgLoader {
     ) -> Result<Image, BevyError> {
         let mut data = Vec::new();
         reader.read_to_end(&mut data).await?;
-        let mut image = Svg::parse(&data)?.rasterize();
+        let mut image = Svg::parse(&data)?.rasterize(self.pixels_per_unit);
         if settings.is_premultiplied {
             premultiply(&mut image);
         }
@@ -105,8 +107,8 @@ impl Svg {
         Vec2::new(self.0.size().width(), self.0.size().height())
     }
 
-    pub fn rasterize(&self) -> Image {
-        self.rasterize_with_border(0.0, |_, _| {})
+    pub fn rasterize(&self, pixels_per_unit: f32) -> Image {
+        self.rasterize_with_border(pixels_per_unit, 0.0, |_, _| {})
     }
 
     /// Adds an empty border around the SVG. `draw_border` is able to fill it, using the same units as the SVG itself.
@@ -115,11 +117,12 @@ impl Svg {
     /// That way they are sharper than they'd be if we were shrinking the largest one.
     pub fn rasterize_with_border(
         &self,
+        pixels_per_unit: f32,
         border: f32,
         draw_border: impl Fn(&mut Pixmap, Transform),
     ) -> Image {
         let size = self.size() + 2.0 * border;
-        let pixels = (size * PIXELS_PER_UNIT).round().as_uvec2().max(UVec2::ONE);
+        let pixels = (size * pixels_per_unit).round().as_uvec2().max(UVec2::ONE);
         let mip_level_count = pixels.max_element().ilog2() + 1;
 
         let mut data = Vec::new();
@@ -209,7 +212,7 @@ mod test {
         let svg = half_red(16, 8);
         assert_eq!(Vec2::new(16.0, 8.0), svg.size());
 
-        let image = svg.rasterize();
+        let image = svg.rasterize(PIXELS_PER_UNIT);
         assert_eq!(
             vec![
                 (128, 64),
@@ -234,7 +237,7 @@ mod test {
     #[test]
     fn highlighted_images_have_corners_around_them() {
         // 32 units including the border on both sides, so everything matches the pixels of the first few mip levels.
-        let image = highlighted_corners::generate(&half_red(26, 26));
+        let image = highlighted_corners::generate(&half_red(26, 26), PIXELS_PER_UNIT);
         assert_eq!(256, image.width());
         let color_at = |x: f32, y: f32| {
             let colors = colors_at(&image, x / 32.0, y / 32.0);
@@ -274,7 +277,7 @@ mod test {
             </svg>"##,
         )
         .unwrap()
-        .rasterize();
+        .rasterize(PIXELS_PER_UNIT);
         assert_eq!(vec![[255, 0, 0, 51]], colors_at(&image, 0.5, 0.5));
 
         premultiply(&mut image);
@@ -302,7 +305,7 @@ mod test {
                 if path.is_dir() {
                     folders.push(path);
                 } else if path.extension().is_some_and(|x| x == "svg") {
-                    let image = Svg::read(&path).unwrap().rasterize();
+                    let image = Svg::read(&path).unwrap().rasterize(PIXELS_PER_UNIT);
                     let is_visible = image.data.unwrap().iter().any(|x| *x > 0);
                     assert!(is_visible, "{path:?} is empty");
                     images += 1;
