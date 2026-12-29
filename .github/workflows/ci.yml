@@ -14,11 +14,14 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Many tests simulate entire universes. They run several times faster like this, which is worth the longer build.
+  # Debug assertions and overflow checks stay enabled.
+  CARGO_PROFILE_DEV_OPT_LEVEL: 1
 
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
 
