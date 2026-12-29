@@ -301,6 +301,7 @@ pub(crate) fn spawn_station_from_save_data(
     let next = StationSpawnData {
         id: next.id,
         name: next.name.clone(),
+        icon: next.icon,
         owner: next.owner,
         sector_position: SectorPosition {
             sector: *sector_entity,

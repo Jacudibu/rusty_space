@@ -22,7 +22,7 @@ Every ore has its own color as well. That's what its asteroids and its icon look
 💡 **Idea:** There should also be a toggleable "Me/Friends/Enemies" color setting to further simplify that color coding. Colors in general should always be customizable, even those of non-player factions.
 
 ### Custom Station Icons
-🛠️ **Planned**
+✅ **Implemented**
 
 Players combine a large icon with several smaller ones, see [stations](stations.md#station-icons).
 

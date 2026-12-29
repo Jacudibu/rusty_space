@@ -1,4 +1,5 @@
 use bevy::prelude::Resource;
+use common::components::StationIcon;
 use common::types::module_plan::{ModuleChanges, ModulePlan};
 use common::types::persistent_entity_id::NextPersistentIds;
 use game_data::{
@@ -11,6 +12,7 @@ use game_data::{
 pub struct PlannedStation {
     /// Whatever the player has typed so far, which might be nothing at all. The station is going to be called [Self::name].
     pub entered_name: String,
+    pub icon: StationIcon,
     /// Everything it's going to consist of. There's nothing else yet.
     pub modules: ModuleChanges,
 }
@@ -24,6 +26,7 @@ impl Default for PlannedStation {
         ];
         Self {
             entered_name: Self::DEFAULT_NAME.into(),
+            icon: StationIcon::default(),
             modules: ModuleChanges {
                 amounts: modules.map(|x| (x, 1)).into(),
                 build_order: vec![ModuleKind::Storage, ModuleKind::DockingBay],

@@ -18,7 +18,7 @@ A − and a + in the same row belong together: The old modules keep on working u
 💡 **Idea:** Blueprints. Players decide what a station should sell, and get a list of all the modules it takes. Several stations may share the same blueprint, and all of them can be updated at once.
 
 ## Station Icons
-🛠️ **Planned** ([#124](https://github.com/Jacudibu/rusty_space/issues/124))
+✅ **Implemented**
 
 By default, stations show whatever they are selling. Players can also create their own icon in the window of the station:
 

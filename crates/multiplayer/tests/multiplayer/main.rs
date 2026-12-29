@@ -236,6 +236,7 @@ fn everyone_ends_up_with_the_same_universe(#[case] quality: Quality) {
         .send(PlayerCommand::PlaceConstructionSite {
             position: right(-100.0, -200.0),
             name: "Second Forge".into(),
+            icon: Default::default(),
             build_order: vec![ConstructableModuleId::ProductionModule(
                 REFINED_METALS_PRODUCTION_MODULE_T0_ID,
             )],

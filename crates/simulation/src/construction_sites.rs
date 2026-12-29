@@ -1,4 +1,5 @@
 use crate::build_orders::{change_modules, tear_down};
+use crate::station_icons::change_station_icons;
 use crate::tear_down::tear_down_modules;
 use crate::workforce::change_supplies;
 use bevy::ecs::query::QueryData;
@@ -8,7 +9,8 @@ use bevy::prelude::{
     MessageWriter, Plugin, Query, Res, ResMut, Time, Without, error,
 };
 use common::commands::{
-    ChangeModulesCommand, SendSignalCommand, SupplyWorkforceCommand, TearDownModuleCommand,
+    ChangeModulesCommand, ChangeStationIconCommand, SendSignalCommand, SupplyWorkforceCommand,
+    TearDownModuleCommand,
 };
 use common::components::production_facility::{ProductionFacility, ProductionModule};
 use common::components::shipyard::{Shipyard, ShipyardModule};
@@ -37,12 +39,14 @@ impl Plugin for ConstructionSiteUpdaterPlugin {
             .add_message::<SendSignalCommand>()
             .add_message::<StationModulesChangedEvent>()
             .add_message::<ChangeModulesCommand>()
+            .add_message::<ChangeStationIconCommand>()
             .add_message::<TearDownModuleCommand>()
             .add_message::<SupplyWorkforceCommand>()
             .add_systems(
                 FixedUpdate,
                 (
                     change_modules,
+                    change_station_icons,
                     change_supplies,
                     construction_site_updater,
                     construction_site_finisher,

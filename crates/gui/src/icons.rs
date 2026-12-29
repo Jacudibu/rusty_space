@@ -5,8 +5,8 @@ use bevy::prelude::{Commands, Handle, Image, Res, Resource};
 use bevy_egui::egui::load::SizedTexture;
 use bevy_egui::egui::{self, Color32, Response, Ui, Widget};
 use bevy_egui::{EguiContexts, EguiTextureHandle};
-use common::components::SelectableEntity;
 use common::components::task_kind::TaskKind;
+use common::components::{IconImage, IconPicture, IconSign, SelectableEntity};
 use common::session_data::ShipConfigurationManifest;
 use economy::ExchangeWareData;
 use game_data::{
@@ -64,6 +64,8 @@ pub struct UiIcons {
     pub station: Icon,
 
     pub items: HashMap<ItemId, Icon>,
+    pub pictures: HashMap<IconPicture, Icon>,
+    pub signs: HashMap<IconSign, Icon>,
 
     pub awaiting_signal: Icon,
     pub cancel: Icon,
@@ -81,6 +83,14 @@ pub struct UiIcons {
 }
 
 impl UiIcons {
+    pub fn get_image(&self, image: &IconImage) -> Icon {
+        match image {
+            IconImage::Item(id) => self.items[id],
+            IconImage::Picture(picture) => self.pictures[picture],
+            IconImage::Sign(sign) => self.signs[sign],
+        }
+    }
+
     pub fn get_selectable(
         &self,
         selectable: &SelectableEntity,
@@ -147,14 +157,18 @@ fn load_icons(
             .collect(),
         gate: icon(&sprites.gate.default),
         generator: icon(&sprites.generator.default),
-        planet: icon(&sprites.icon_planet),
-        star: icon(&sprites.icon_star),
+        planet: icon(&sprites.pictures[&IconPicture::Planet]),
+        star: icon(&sprites.pictures[&IconPicture::Star]),
         station: icon(&sprites.station.default),
         items: sprites
             .items
             .iter()
             .map(|(id, image)| (*id, icon(image).with_color(items[id].color)))
             .collect(),
+        pictures: IconPicture::ALL
+            .map(|x| (x, icon(&sprites.pictures[&x])))
+            .into(),
+        signs: IconSign::ALL.map(|x| (x, icon(&sprites.signs[&x]))).into(),
         awaiting_signal: icon(&sprites.tasks.awaiting_signal),
         cancel: icon(&sprites.tasks.cancel),
         exchange: icon(&sprites.tasks.exchange),

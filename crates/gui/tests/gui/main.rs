@@ -20,8 +20,9 @@ use common::commands::ShipOrderChange;
 use common::components::shipyard::Shipyard;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    AsteroidMiner, ClosedGate, Faction, Gate, Generator, LocalPlayerFaction, Owner, Sector,
-    SectorWithAsteroids, Ship, Station, UnexploredGate,
+    AsteroidMiner, ClosedGate, Faction, Gate, Generator, IconImage, IconPicture, IconSign,
+    LocalPlayerFaction, Owner, Sector, SectorWithAsteroids, Ship, Station, StationIcon, SubIcon,
+    UnexploredGate,
 };
 use common::constants;
 use common::session_data::ShipTemplateId;
@@ -868,6 +869,57 @@ fn changes_to_modules_can_be_undone() {
     find_in_row(&app, "Storage", "2", 0);
     assert!(!is_visible(&app, "Apply "));
     assert!(take_commands(&mut app).is_empty());
+}
+
+#[test]
+fn icons_of_stations_can_be_changed() {
+    let mut app = create_app();
+    set_paused(&mut app, true);
+    let station = select(&mut app, "Our Station");
+    click(&mut app, "Change Modules");
+    click(&mut app, "Change Icon");
+    assert!(!is_visible(&app, "Build Order"));
+
+    // The images themselves don't have any text
+    let first_below =
+        |app: &App, title: &str| find_text(app, title).left_bottom() + egui::vec2(12.0, 16.0);
+    let position = first_below(&app, "Everything Else");
+    click_at(&mut app, position);
+    click(&mut app, "Sub-Icons (0 of 6)");
+    let position = first_below(&app, "Signs");
+    click_at(&mut app, position);
+    assert!(is_visible(&app, "Sub-Icons (1 of 6)"));
+    assert!(is_visible(&app, "Drag a corner to resize it"));
+
+    // It's still the same tab
+    let position = find_text(&app, "Signs").right_center() + egui::vec2(50.0, 0.0);
+    click_at(&mut app, position);
+    assert!(is_visible(&app, "Drag icons to move them"));
+    assert!(is_visible(&app, "Signs"));
+
+    click(&mut app, "Back to the Modules");
+    assert!(is_visible(&app, "Build Order"));
+    assert!(take_commands(&mut app).is_empty());
+    click(&mut app, "Apply 1 change");
+    let sub_icon = SubIcon {
+        image: IconImage::Sign(IconSign::One),
+        position: Vec2::new(4.8, 8.5),
+        size: SubIcon::DEFAULT_SIZE,
+    };
+    let expected = PlayerCommand::ChangeStationIcon {
+        station: get::<Station>(&app, station).id,
+        icon: StationIcon {
+            main_image: Some(IconImage::Picture(IconPicture::Fighter)),
+            main_position: Vec2::ZERO,
+            sub_icons: vec![sub_icon],
+        },
+    };
+    assert_eq!(vec![expected], take_commands(&mut app));
+    assert!(!is_visible(&app, "Apply "));
+
+    // The game is paused, so it should look as if it has already happened
+    click(&mut app, "Change Icon");
+    click(&mut app, "Sub-Icons (1 of 6)");
 }
 
 #[test]

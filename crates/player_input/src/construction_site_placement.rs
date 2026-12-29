@@ -160,6 +160,7 @@ fn place_construction_site_on_mouse_click(
         player_commands.send(PlayerCommand::PlaceConstructionSite {
             position: position.clone(),
             name: planned_station.name().to_string(),
+            icon: planned_station.icon.clone(),
             build_order: planned_station.build_order(&modules),
         });
     }
@@ -378,6 +379,7 @@ mod test {
         let expected = PlayerCommand::PlaceConstructionSite {
             position: left(200.0, 50.0),
             name: "Fancy Station".into(),
+            icon: Default::default(),
             build_order: vec![
                 ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID),
                 ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID),

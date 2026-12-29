@@ -40,7 +40,7 @@ The rules are always the same. What kind of game it's going to be only depends o
 ✅ **Implemented**
 
 - Ships that trade, mine, harvest gas and construct stations on their own, or do whatever players tell them to. Every ship has a role, and its owner gets to choose
-- Stations with production, storage, docking bays and shipyards. Players can place new ones, choose [which modules](design/stations.md#station-window) they have at any time, and order ships that they've designed on their own
+- Stations with production, storage, docking bays and shipyards. Players can place new ones, choose [which modules](design/stations.md#station-window) they have at any time, create [icons](design/stations.md#station-icons) for them, and order ships that they've designed on their own
 - [Production chains](design/items_and_progression.md) that start with raw resources, and lead to better station modules. There are three tiers of these so far
 - A [workforce](design/workforce_and_crew/overview.md) in every station with production or shipyard modules. The happier they are, the faster they work
 - [Random maps](design/map.md#random-maps) with asteroids, stars, planets and gas giants. They consist of small clusters, all of them connected by gates
@@ -55,7 +55,6 @@ The rules are always the same. What kind of game it's going to be only depends o
 
 - The rest of the [economy](design/items_and_progression.md) with 42 goods, one more tier of station modules, and [upgrades](design/sector_claiming.md#upgrades) for generators
 - [Colonies](design/raw_resources/terrestrial_planets.md#colonies) on planets
-- [Icons for stations](design/stations.md#station-icons) that players create on their own
 - More for [co-op](design/co_op.md). Friends are already able to join each other
 - [AI factions](design/factions.md#ai-factions) that use the same commands as players
 

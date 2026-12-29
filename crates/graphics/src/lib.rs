@@ -11,6 +11,7 @@ mod selection;
 mod simulation_transform;
 mod sprite_handles;
 mod sprites;
+mod station_icons;
 mod svg;
 pub mod z_layers;
 
@@ -20,6 +21,7 @@ pub use sprite_handles::{SelectableSprite, SpriteHandles, TaskIcons};
 
 use bevy::app::{App, FixedLast, Plugin, Update};
 use bevy::prelude::{IntoScheduleConfigs, in_state};
+use common::events::StationModulesChangedEvent;
 use common::states::SimulationState;
 
 /// Attaches sprites to everything that's spawned by the simulation, and keeps them up to date.
@@ -36,6 +38,7 @@ impl Plugin for GraphicsPlugin {
             celestials::CelestialPlugin,
         ));
 
+        app.add_message::<StationModulesChangedEvent>();
         app.add_systems(
             FixedLast,
             simulation_transform::update_simulation_transforms
@@ -47,7 +50,7 @@ impl Plugin for GraphicsPlugin {
                 (
                     sprites::add_sprites_to_selectable_entities,
                     sprites::add_sprites_to_construction_sites,
-                    sprites::add_icons_to_stations,
+                    station_icons::update_station_icons,
                 ),
                 asteroid_fading::fade_in_new_asteroids,
                 (

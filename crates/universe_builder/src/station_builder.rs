@@ -60,6 +60,7 @@ impl IndividualStationBuilder {
                 position,
                 orbit: None,
                 name: name.into(),
+                icon: Default::default(),
                 buy_orders: None,
                 sell_orders: None,
                 production_modules: None,

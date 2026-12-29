@@ -3,7 +3,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Message, MessageWriter, Res, ResMut, Resource};
 use common::commands::ShipOrderChange;
 use common::commands::TaskInsertionMode;
-use common::components::{LocalPlayerFaction, Owner};
+use common::components::{LocalPlayerFaction, Owner, StationIcon};
 use common::session_data::ship_configs::ShipTemplateChange;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::module_plan::ModuleChanges;
@@ -58,6 +58,11 @@ pub enum PlayerCommand {
         station: PersistentStationId,
         changes: ModuleChanges,
     },
+    /// Changes what a station looks like on the map. All of its icons have to be inside its outline.
+    ChangeStationIcon {
+        station: PersistentStationId,
+        icon: StationIcon,
+    },
     /// Decides which ships are going to be built. The station needs to have a shipyard.
     ChangeShipOrders {
         station: PersistentStationId,
@@ -91,6 +96,7 @@ pub enum PlayerCommand {
     PlaceConstructionSite {
         position: LocalHexPosition,
         name: String,
+        icon: StationIcon,
         build_order: Vec<ConstructableModuleId>,
     },
     /// The ship is gone afterwards, together with all of its cargo.

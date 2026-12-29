@@ -37,8 +37,11 @@ impl BrokenImages {
                 reason: first_line(&error),
                 used_by: Vec::new(),
             });
-        image.used_by.push(used_by.into());
-        image.used_by.sort();
+        // The same file might use it more than once
+        if !image.used_by.iter().any(|x| x == used_by) {
+            image.used_by.push(used_by.into());
+            image.used_by.sort();
+        }
     }
 
     pub(crate) fn into_result(self) -> Result<(), Self> {

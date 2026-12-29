@@ -7,5 +7,6 @@ mod map_growth;
 mod physics;
 pub mod plugin;
 mod production;
+mod station_icons;
 mod tear_down;
 mod workforce;

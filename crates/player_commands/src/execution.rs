@@ -10,16 +10,16 @@ use bevy::prelude::{
     With, warn,
 };
 use common::commands::{
-    ChangeModulesCommand, ChangeShipOrdersCommand, DestroyShipCommand, InsertTaskIntoQueueCommand,
-    OpenGateCommand, ShipOrderChange, SupplyGateCommand, SupplyGeneratorCommand,
-    SupplyWorkforceCommand,
+    ChangeModulesCommand, ChangeShipOrdersCommand, ChangeStationIconCommand, DestroyShipCommand,
+    InsertTaskIntoQueueCommand, OpenGateCommand, ShipOrderChange, SupplyGateCommand,
+    SupplyGeneratorCommand, SupplyWorkforceCommand,
 };
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::{
     ClosedGate, ConstructionSite, InSector, Owner, SectorWithCelestials, SelectableEntity, Station,
-    StationExtensions,
+    StationExtensions, StationIconError,
 };
 use common::constants::MAX_AMOUNT_OF_A_MODULE;
 use common::sector_ownership::SectorOwnership;
@@ -48,7 +48,8 @@ use common::workforce_demand::WorkforceDemand;
 use economy::{Inventory, TradeIntent};
 use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
 use game_data::{
-    ConstructableModuleId, ConstructableModules, ItemId, ShipHullManifest, ShipWeaponManifest,
+    ConstructableModuleId, ConstructableModules, ItemId, ItemManifest, ShipHullManifest,
+    ShipWeaponManifest,
 };
 use hexx::Hex;
 use ship_ai::{
@@ -70,6 +71,7 @@ pub(crate) enum PlayerCommandError {
     UnknownModule(ConstructableModuleId),
     UnknownShip(ShipTemplateId),
     InvalidShipTemplate(ShipTemplateError),
+    InvalidStationIcon(StationIconError),
     NotEquippedFor(DefaultShipRole),
     NobodyWants(ItemId),
     NothingToBuild,
@@ -96,6 +98,7 @@ impl Display for PlayerCommandError {
             Self::UnknownModule(id) => write!(f, "There's no module like {id:?}"),
             Self::UnknownShip(id) => write!(f, "There's no ship like {id:?}"),
             Self::InvalidShipTemplate(error) => write!(f, "{error}"),
+            Self::InvalidStationIcon(error) => write!(f, "{error}"),
             Self::NotEquippedFor(role) => write!(f, "The ship isn't equipped for {role:?}"),
             Self::NobodyWants(id) => write!(f, "No worker would ever want {id:?}"),
             Self::NothingToBuild => write!(f, "The build order is empty"),
@@ -152,6 +155,7 @@ pub(crate) struct Permissions<'w, 's> {
         ),
     >,
     module_requirements: ModuleRequirements<'w, 's>,
+    items: Res<'w, ItemManifest>,
     closed_gates: Query<'w, 's, (&'static ClosedGate, &'static Inventory)>,
     ownership: SectorOwnership<'w, 's>,
 }
@@ -382,6 +386,7 @@ pub(crate) struct InternalMessageWriters<'w> {
     change_waypoint: MessageWriter<'w, ChangeWaypointCommand>,
     change_role: MessageWriter<'w, ChangeRoleCommand>,
     change_modules: MessageWriter<'w, ChangeModulesCommand>,
+    change_station_icon: MessageWriter<'w, ChangeStationIconCommand>,
     change_ship_orders: MessageWriter<'w, ChangeShipOrdersCommand>,
     destroy_ship: MessageWriter<'w, DestroyShipCommand>,
     supply_workforce: MessageWriter<'w, SupplyWorkforceCommand>,
@@ -461,6 +466,17 @@ pub(crate) fn execute_commands(
                     writers.change_modules.write(ChangeModulesCommand {
                         station,
                         changes: changes.clone(),
+                    });
+                    Ok(())
+                })
+            }
+            PlayerCommand::ChangeStationIcon { station, icon } => {
+                permissions.station(faction, *station).and_then(|station| {
+                    let result = icon.check(&permissions.items);
+                    result.map_err(PlayerCommandError::InvalidStationIcon)?;
+                    writers.change_station_icon.write(ChangeStationIconCommand {
+                        station,
+                        icon: icon.clone(),
                     });
                     Ok(())
                 })
@@ -588,6 +604,7 @@ pub(crate) fn place_construction_sites(
         let PlayerCommand::PlaceConstructionSite {
             position,
             name,
+            icon,
             build_order,
         } = &message.command
         else {
@@ -600,6 +617,10 @@ pub(crate) fn place_construction_sites(
         let mut modules = build_order.iter();
         if let Err(error) = modules.try_for_each(|x| check_module(x, &spawner.modules)) {
             warn_about_ignored_command(message, error);
+            continue;
+        }
+        if let Err(error) = icon.check(&spawner.stock_planner.items) {
+            warn_about_ignored_command(message, PlayerCommandError::InvalidStationIcon(error));
             continue;
         }
 
@@ -634,13 +655,16 @@ pub(crate) fn place_construction_sites(
             &spawner.modules,
             &spawner.stock_planner.items,
         );
-        let station = StationSpawnData::new(
-            spawner.next_ids.station(),
-            name,
-            message.faction,
-            construction_site,
-            position.to_sector_position(&sector_ids),
-        );
+        let station = StationSpawnData {
+            icon: icon.clone(),
+            ..StationSpawnData::new(
+                spawner.next_ids.station(),
+                name,
+                message.faction,
+                construction_site,
+                position.to_sector_position(&sector_ids),
+            )
+        };
         spawn_station(
             &mut spawner.commands,
             &spawner.sectors_with_celestials,
@@ -684,6 +708,7 @@ mod test {
     use common::components::task_kind::TaskKind;
     use common::components::task_queue::TaskQueue;
     use common::components::{ConstructionSite, Generator, Ship, Station, Workforce};
+    use common::components::{IconImage, IconPicture, IconSign, StationIcon, SubIcon};
     use common::constants;
     use common::session_data::ship_configs::{
         MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipDesign,
@@ -1007,6 +1032,7 @@ mod test {
         PlayerCommand::PlaceConstructionSite {
             position,
             name: "New Station".to_string(),
+            icon: Default::default(),
             build_order: vec![MODULE],
         }
     }
@@ -1296,6 +1322,81 @@ mod test {
         assert!(!universe.is_closed(ours) && !universe.is_closed(neutral));
     }
 
+    #[test]
+    fn only_owners_decide_what_their_stations_look_like() {
+        let mut universe = TestUniverse::new();
+        let icon_of = |universe: &TestUniverse| {
+            let stations = universe.app.world().resource::<StationIdMap>();
+            let station = (*stations.get_entity(&universe.station).unwrap()).into();
+            get::<StationIcon>(&universe.app, station).clone()
+        };
+        let sub_icon = SubIcon {
+            image: IconImage::Sign(IconSign::Star),
+            position: Vec2::new(4.8, 8.5),
+            size: SubIcon::DEFAULT_SIZE,
+        };
+        let icon = StationIcon {
+            main_image: Some(IconImage::Item(IRON_ORE_ITEM_ID)),
+            main_position: Vec2::new(1.0, -2.0),
+            sub_icons: vec![sub_icon],
+        };
+        let change =
+            |universe: &TestUniverse, icon: &StationIcon| PlayerCommand::ChangeStationIcon {
+                station: universe.station,
+                icon: icon.clone(),
+            };
+
+        let command = change(&universe, &icon);
+        universe.execute(PersistentFactionId::next(), command.clone());
+        assert_eq!(StationIcon::default(), icon_of(&universe));
+        universe.execute(universe.owner, command);
+        assert_eq!(icon, icon_of(&universe));
+
+        let with = |change: fn(&mut StationIcon)| {
+            let mut result = icon.clone();
+            change(&mut result);
+            result
+        };
+        let invalid = [
+            with(|x| x.main_position.x = 20.0),
+            with(|x| x.main_position.x = f32::NAN),
+            with(|x| x.sub_icons[0].position.y = 30.0),
+            with(|x| x.sub_icons[0].size = 1.0),
+            with(|x| x.sub_icons[0].size = f32::NAN),
+            with(|x| x.sub_icons = vec![x.sub_icons[0]; 7]),
+            with(|x| x.main_image = Some(IconImage::Item(ItemId::from_name("nonsense")))),
+        ];
+        for invalid in invalid {
+            let command = change(&universe, &invalid);
+            universe.execute(universe.owner, command);
+            assert_eq!(icon, icon_of(&universe), "{invalid:?}");
+
+            let mut command = place_construction_site(left(0.0, 300.0));
+            if let PlayerCommand::PlaceConstructionSite { icon, .. } = &mut command {
+                *icon = invalid;
+            }
+            let before = universe.stations_and_modules();
+            universe.execute(universe.owner, command);
+            assert_eq!(before, universe.stations_and_modules());
+        }
+    }
+
+    #[test]
+    fn new_stations_may_already_have_an_icon() {
+        let mut universe = TestUniverse::new();
+        let expected = StationIcon {
+            main_image: Some(IconImage::Picture(IconPicture::Star)),
+            ..Default::default()
+        };
+        let mut command = place_construction_site(left(0.0, 300.0));
+        if let PlayerCommand::PlaceConstructionSite { icon, .. } = &mut command {
+            *icon = expected.clone();
+        }
+        universe.execute(universe.owner, command);
+        let station = find_by_name(&mut universe.app, "New Station");
+        assert_eq!(&expected, get::<StationIcon>(&universe.app, station));
+    }
+
     #[rstest]
     #[case::without_a_star(LEFT_SECTOR, 0)]
     #[case::with_a_star(STAR_SECTOR, 1)]
@@ -1307,6 +1408,7 @@ mod test {
             PlayerCommand::PlaceConstructionSite {
                 position: LocalHexPosition::new(sector, Vec2::new(0.0, 300.0)),
                 name: "New Station".to_string(),
+                icon: Default::default(),
                 build_order: vec![MODULE, solar_panels],
             },
         );
@@ -1449,6 +1551,7 @@ mod test {
             PlayerCommand::PlaceConstructionSite {
                 position: left(0.0, 300.0),
                 name: "Nothing".to_string(),
+                icon: Default::default(),
                 build_order: Vec::new(),
             },
         );
@@ -1471,6 +1574,7 @@ mod test {
             PlayerCommand::PlaceConstructionSite {
                 position: left(0.0, 300.0),
                 name: "Unknown".to_string(),
+                icon: Default::default(),
                 build_order: vec![MODULE, unknown_module],
             },
         );

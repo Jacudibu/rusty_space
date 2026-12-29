@@ -8,7 +8,7 @@ use bevy::image::Image;
 use bevy::math::Vec2;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{Mut, Resource, Sprite, World};
-use common::components::SelectableEntity;
+use common::components::{IconImage, IconPicture, IconSign, SelectableEntity};
 use common::session_data::ShipConfigurationManifest;
 use game_data::{
     AsteroidDataId, AsteroidManifest, Id, ItemId, ItemManifest, Manifest, ShipHullId,
@@ -27,11 +27,9 @@ pub struct SpriteHandles {
     pub items: HashMap<ItemId, Handle<Image>>,
     pub tasks: TaskIcons,
     pub construction_site: Handle<Image>,
-    pub icon_unknown: Handle<Image>,
-    pub icon_ship: Handle<Image>,
-    /// Only for the UI, a shader draws the actual [planets and stars](crate::celestials).
-    pub icon_planet: Handle<Image>,
-    pub icon_star: Handle<Image>,
+    /// Only used for icons. There's a shader for the actual [planets and stars](crate::celestials).
+    pub pictures: HashMap<IconPicture, Handle<Image>>,
+    pub signs: HashMap<IconSign, Handle<Image>>,
 }
 
 /// What a ship is doing, or wants to do. These are only used by the UI, which expects premultiplied colors.
@@ -156,6 +154,41 @@ impl ImageLoader<'_> {
     }
 }
 
+const fn path_of_picture(picture: &IconPicture) -> &'static str {
+    match picture {
+        IconPicture::Fighter => "sprites/ships/ship_fighter.svg",
+        IconPicture::Freighter => "sprites/ships/ship_civilian.svg",
+        IconPicture::Gate => "sprites/gate.svg",
+        IconPicture::Generator => "sprites/generator.svg",
+        IconPicture::Planet => "sprites/planet.svg",
+        IconPicture::Star => "sprites/star.svg",
+        IconPicture::Unknown => "sprites/items/unknown.svg",
+    }
+}
+
+const fn path_of_sign(sign: &IconSign) -> &'static str {
+    match sign {
+        IconSign::One => "sprites/signs/one.svg",
+        IconSign::Two => "sprites/signs/two.svg",
+        IconSign::Three => "sprites/signs/three.svg",
+        IconSign::Star => "sprites/signs/star.svg",
+        IconSign::Plus => "sprites/signs/plus.svg",
+        IconSign::ExclamationMark => "sprites/signs/exclamation_mark.svg",
+        IconSign::ArrowDown => "sprites/signs/arrow_down.svg",
+        IconSign::ArrowUp => "sprites/signs/arrow_up.svg",
+        IconSign::ArrowLeft => "sprites/signs/arrow_left.svg",
+        IconSign::ArrowRight => "sprites/signs/arrow_right.svg",
+        IconSign::Lightning => "sprites/signs/lightning.svg",
+        IconSign::Shield => "sprites/signs/shield.svg",
+        IconSign::Ship => "sprites/signs/ship.svg",
+        IconSign::Flag => "sprites/signs/flag.svg",
+        IconSign::Heart => "sprites/signs/heart.svg",
+        IconSign::Diamond => "sprites/signs/diamond.svg",
+        IconSign::Dot => "sprites/signs/dot.svg",
+        IconSign::Nut => "sprites/signs/nut.svg",
+    }
+}
+
 impl SpriteHandles {
     /// Loads all images. Fails if any of them is missing or broken.
     ///
@@ -222,10 +255,20 @@ impl SpriteHandles {
                 undock: loader.load_task_icon("undock"),
             },
             construction_site: icon(loader, "sprites/construction_site.svg"),
-            icon_unknown: icon(loader, "sprites/items/unknown.svg"),
-            icon_ship: icon(loader, "sprites/ships/ship_fighter.svg"),
-            icon_planet: icon(loader, "sprites/planet.svg"),
-            icon_star: icon(loader, "sprites/star.svg"),
+            pictures: IconPicture::ALL
+                .map(|x| (x, icon(loader, path_of_picture(&x))))
+                .into(),
+            signs: IconSign::ALL
+                .map(|x| (x, icon(loader, path_of_sign(&x))))
+                .into(),
+        }
+    }
+
+    pub fn get_icon_image(&self, image: &IconImage) -> &Handle<Image> {
+        match image {
+            IconImage::Item(id) => &self.items[id],
+            IconImage::Picture(picture) => &self.pictures[picture],
+            IconImage::Sign(sign) => &self.signs[sign],
         }
     }
 

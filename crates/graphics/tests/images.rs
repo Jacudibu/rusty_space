@@ -65,7 +65,7 @@ fn all_images_are_valid() {
 fn colors_of_task_icons_are_premultiplied() {
     let mut app = load(Path::new(ASSET_DIRECTORY)).unwrap();
     let sprites = app.world().resource::<SpriteHandles>();
-    let images = [sprites.tasks.buy.clone(), sprites.icon_unknown.clone()];
+    let images = [sprites.tasks.buy.clone(), sprites.construction_site.clone()];
 
     let start = Instant::now();
     let [is_premultiplied, unknown_is_premultiplied] = images.map(|image| {

@@ -1,4 +1,5 @@
 use bevy::prelude::{Resource, Vec2};
+use common::components::StationIcon;
 use common::session_data::ship_configs::{ShipDesign, Version};
 use common::session_data::{ShipConfigId, ShipConfigurationManifest, ShipTemplateId};
 use common::simulation_time::SimulationTimestamp;
@@ -391,6 +392,7 @@ pub struct ConstructionSiteSaveData {
 pub struct StationSaveData {
     pub id: PersistentStationId,
     pub name: String,
+    pub icon: StationIcon,
     pub owner: PersistentFactionId,
     pub position: LocalHexPosition,
     /// Also applies to the construction site.

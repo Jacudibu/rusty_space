@@ -16,8 +16,8 @@ use common::components::{
     Asteroid, AutomaticTradeOrders, ClosedGate, ConstantOrbit, ConstructionSite, DockingBay,
     Faction, Gate, GateConnection, Generator, IsDocked, LocalPlayerFaction, Owner, Player,
     RespawningAsteroidData, Rotation, Sector, SectorContents, SectorWithAsteroids,
-    SectorWithCelestials, Ship, SimulationScale, Station, StationExtensions, UnexploredGate,
-    Workforce,
+    SectorWithCelestials, Ship, SimulationScale, Station, StationExtensions, StationIcon,
+    UnexploredGate, Workforce,
 };
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
@@ -475,6 +475,7 @@ struct StationParams<'w, 's> {
             &'static Owner,
             &'static Inventory,
             (Option<&'static DockingBay>, &'static StationExtensions),
+            &'static StationIcon,
             &'static Workforce,
             (
                 Option<&'static ProductionFacility>,
@@ -508,6 +509,7 @@ impl StationParams<'_, '_> {
                     owner,
                     inventory,
                     (docking_bay, extensions),
+                    icon,
                     workforce,
                     (production, shipyard),
                     (buy_orders, sell_orders),
@@ -515,6 +517,7 @@ impl StationParams<'_, '_> {
                 )| StationSaveData {
                     id: station.id,
                     name: name.to_string(),
+                    icon: icon.clone(),
                     owner: owner.faction_id,
                     position: positions.get(entity),
                     orbit: positions.orbit(entity),

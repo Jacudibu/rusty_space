@@ -7,7 +7,7 @@ use common::components::shipyard::Shipyard;
 use common::components::{
     AutomaticTradeOrders, ConstantOrbit, ConstructionSite, ConstructionSiteStatus, DockingBay,
     InSector, Owner, SectorWithCelestials, SelectableEntity, SimulationScale, Station,
-    StationExtensions, Workforce,
+    StationExtensions, StationIcon, Workforce,
 };
 use common::constants;
 use common::simulation_time::SimulationTime;
@@ -32,6 +32,8 @@ pub struct StationSpawnData {
     pub id: PersistentStationId,
     /// The name station should have
     pub name: String,
+    /// What it looks like. Shows whatever it sells by default.
+    pub icon: StationIcon,
     /// The position at which this station should be spawned
     pub sector_position: SectorPosition,
     /// How it moves around the center of the sector, if there's anything to orbit around. Starts from its position if there's nothing specified.
@@ -66,6 +68,7 @@ impl StationSpawnData {
         Self {
             id,
             name: name.into(),
+            icon: StationIcon::default(),
             owner,
             sector_position,
             construction_site: construction_site.into(),
@@ -312,7 +315,7 @@ pub fn spawn_station(
         entity_commands.insert(orbit);
     }
 
-    entity_commands.insert((inventory, data.extensions, data.workforce));
+    entity_commands.insert((inventory, data.extensions, data.icon, data.workforce));
     station_id_map.insert(data.id, entity.into());
     entity.into()
 }
