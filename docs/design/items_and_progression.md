@@ -35,7 +35,7 @@ Better modules get more out of the same ingredients, and they are faster:
 
 A station can have modules of several tiers. If there aren't enough ingredients for all of them, the most advanced ones go first. New ships are always built in the fastest module that's idle right now. All modules need the same amount of energy from their [generator](sector_claiming.md#generators), no matter which tier they are.
 
-There's no way to turn a module into a better one. Players build the new one next to it, and tear down the old one.
+There's no way to turn a module into a better one. Stations build the new one next to it, and the old one can be torn down [as soon as that's done](stations.md#station-window).
 
 ### Tearing Down Modules
 ✅ **Implemented**

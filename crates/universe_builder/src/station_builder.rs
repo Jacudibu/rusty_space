@@ -200,6 +200,7 @@ impl IndividualStationBuilder {
                     module,
                 })
                 .collect(),
+            replaced_modules: Vec::new(),
             current_progress,
             next_construction_step: None,
             inventory: InventorySaveData::default(),

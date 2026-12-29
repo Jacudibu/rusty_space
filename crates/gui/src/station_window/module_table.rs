@@ -1,0 +1,279 @@
+use crate::station_window::draft::{Draft, PlanContext};
+use crate::station_window::production_rates::ProductionRates;
+use crate::station_window::{change_color, format_number};
+use bevy_egui::egui::{self, Align, Button, Direction, Layout, RichText, Sense, Ui, UiBuilder};
+use common::constants::MAX_AMOUNT_OF_A_MODULE;
+use common::types::module_plan::ModulePlan;
+use game_data::{ConstructableModuleId, ModuleKind, ModuleLine, Tier};
+
+const ROW_HEIGHT: f32 = 24.0;
+/// Wide enough for something like "10 ➡ 12", so nothing moves while players change it.
+const AMOUNT_WIDTH: f32 = 56.0;
+const CELL_WIDTH: f32 = AMOUNT_WIDTH + 56.0;
+const NAME_WIDTH: f32 = 170.0;
+const UNDO_WIDTH: f32 = 56.0;
+const OUTPUT_WIDTH: f32 = 160.0;
+
+/// One row for each kind of module the station has or is going to have, and one column for each tier.
+pub fn draw_modules(ui: &mut Ui, context: &PlanContext, draft: &mut Draft) {
+    let lines = context.context.modules.lines();
+    let plan = draft.plan(context);
+    let (shown, missing): (Vec<&ModuleLine>, Vec<&ModuleLine>) = lines.iter().partition(|line| {
+        let mut modules = line.tiers.iter().flatten();
+        modules.any(|x| context.base.built(x) + context.base.amount(x) + plan.amount(x) > 0)
+    });
+
+    egui::Grid::new("modules")
+        .striped(true)
+        .min_row_height(ROW_HEIGHT)
+        .show(ui, |ui| {
+            ui.strong("Module");
+            for tier in Tier::ALL {
+                centered(ui, CELL_WIDTH, |ui| {
+                    ui.strong(tier.to_string()).on_hover_text(tier.name());
+                });
+            }
+            right_aligned(ui, OUTPUT_WIDTH, |ui| {
+                ui.strong("Per Minute");
+            });
+            ui.label("");
+            ui.end_row();
+
+            // Whatever makes the station special comes first
+            let (production, others): (Vec<&ModuleLine>, Vec<&ModuleLine>) = shown
+                .into_iter()
+                .partition(|x| matches!(x.kind, ModuleKind::Production(_)));
+            for line in production.into_iter().chain(others) {
+                ui.push_id(line.kind, |ui| draw_name(ui, context, line));
+                for (tier, module) in Tier::ALL.into_iter().zip(&line.tiers) {
+                    match module {
+                        Some(module) => draw_amount(ui, context, draft, &plan, module),
+                        None => centered(ui, CELL_WIDTH, |ui| {
+                            ui.weak("-")
+                                .on_hover_text(format!("There are no {tier} modules for this"));
+                        }),
+                    }
+                }
+                right_aligned(ui, OUTPUT_WIDTH, |ui| draw_output(ui, context, line, &plan));
+                left_aligned(ui, UNDO_WIDTH, |ui| {
+                    let mut modules = line.tiers.iter().flatten();
+                    let was_there = modules.any(|x| context.base.amount(x) > 0);
+                    let text = if was_there { "Undo" } else { "Remove" };
+                    if draft.is_changed(context, line) && ui.small_button(text).clicked() {
+                        draft.undo(context, line);
+                    }
+                });
+                ui.end_row();
+            }
+        });
+
+    ui.menu_button("+ Add Module", |ui| {
+        egui::ScrollArea::vertical()
+            .max_height(MISSING_HEIGHT)
+            .min_scrolled_height(MISSING_HEIGHT)
+            .show(ui, |ui| draw_missing(ui, context, draft, &missing));
+    });
+}
+
+/// Everything has the same height, so all cells of a row are aligned to each other.
+fn draw_cell(ui: &mut Ui, width: f32, layout: Layout, content: impl FnOnce(&mut Ui)) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), Sense::hover());
+    content(&mut ui.new_child(UiBuilder::new().max_rect(rect).layout(layout)));
+}
+
+fn centered(ui: &mut Ui, width: f32, content: impl FnOnce(&mut Ui)) {
+    let layout = Layout::centered_and_justified(Direction::LeftToRight);
+    draw_cell(ui, width, layout, content);
+}
+
+fn right_aligned(ui: &mut Ui, width: f32, content: impl FnOnce(&mut Ui)) {
+    draw_cell(ui, width, Layout::right_to_left(Align::Center), content);
+}
+
+fn left_aligned(ui: &mut Ui, width: f32, content: impl FnOnce(&mut Ui)) {
+    draw_cell(ui, width, Layout::left_to_right(Align::Center), content);
+}
+
+fn draw_name(ui: &mut Ui, context: &PlanContext, line: &ModuleLine) {
+    left_aligned(ui, NAME_WIDTH, |ui| {
+        if let ModuleKind::Production(item) = &line.kind
+            && let Some(icon) = context.context.icons.items.get(item)
+        {
+            ui.add(*icon);
+        }
+        ui.label(line.name);
+    });
+}
+
+fn draw_amount(
+    ui: &mut Ui,
+    context: &PlanContext,
+    draft: &mut Draft,
+    plan: &ModulePlan,
+    module: &ConstructableModuleId,
+) {
+    let amount = plan.amount(module);
+    // It's obvious that new stations don't have anything yet
+    let built = if context.sector.is_none() {
+        amount
+    } else {
+        plan.built(module)
+    };
+    let name = context.context.modules.name(module);
+
+    ui.push_id(module, |ui| {
+        left_aligned(ui, CELL_WIDTH, |ui| {
+            let less = check_less(context, draft, plan, module);
+            let button = ui.add_enabled(less.is_ok(), Button::new("−").min_size(BUTTON_SIZE));
+            let button = button.on_hover_text(format!("One less {name}"));
+            if button
+                .on_disabled_hover_text(less.err().unwrap_or_default())
+                .clicked()
+            {
+                draft.set_amount(context, *module, amount - 1);
+            }
+
+            centered(ui, AMOUNT_WIDTH, |ui| {
+                let text = if built == amount {
+                    amount.to_string()
+                } else {
+                    format!("{built} ➡ {amount}")
+                };
+                match change_color(built as f32, amount as f32) {
+                    Some(color) => ui.colored_label(color, text),
+                    None if amount == 0 => ui.weak(text),
+                    None => ui.strong(text),
+                };
+            });
+
+            let more = check_more(context, module, amount);
+            let button = ui.add_enabled(more.is_ok(), Button::new("+").min_size(BUTTON_SIZE));
+            let button = button.on_hover_text(format!("One more {name}"));
+            if button
+                .on_disabled_hover_text(more.err().unwrap_or_default())
+                .clicked()
+            {
+                draft.set_amount(context, *module, amount + 1);
+            }
+        });
+    });
+}
+
+/// Enough for everything there is so far, as long as the screen isn't too small.
+const MISSING_HEIGHT: f32 = 600.0;
+const BUTTON_SIZE: egui::Vec2 = egui::vec2(20.0, 20.0);
+
+/// Why it isn't possible to have one less of them.
+fn check_less(
+    context: &PlanContext,
+    draft: &Draft,
+    plan: &ModulePlan,
+    module: &ConstructableModuleId,
+) -> Result<(), String> {
+    let amount = plan.amount(module);
+    if amount == 0 {
+        return Err("There are none of these".to_string());
+    }
+    if amount <= plan.in_progress(module) {
+        return Err("It's already under construction".to_string());
+    }
+    let mut draft = draft.clone();
+    draft.set_amount(context, *module, amount - 1);
+    let result = draft.plan(context).check();
+    result.map_err(|x| x.to_string())
+}
+
+/// Why it isn't possible to have another one of them.
+fn check_more(
+    context: &PlanContext,
+    module: &ConstructableModuleId,
+    amount: u32,
+) -> Result<(), &'static str> {
+    if !context.context.is_available(module, context.sector) {
+        Err("Only works in sectors with a star")
+    } else if amount >= MAX_AMOUNT_OF_A_MODULE {
+        Err("Nobody needs that many modules")
+    } else {
+        Ok(())
+    }
+}
+
+/// What all modules within this line are able to do together, now and once everything is built.
+fn draw_output(ui: &mut Ui, context: &PlanContext, line: &ModuleLine, plan: &ModulePlan) {
+    let [before, after] = [ModulePlan::built, ModulePlan::amount].map(|amount| {
+        let modules = line.tiers.iter().flatten();
+        let modules: Vec<_> = modules.map(|x| (*x, amount(plan, x))).collect();
+        output_of(context, line.kind, &modules)
+    });
+    let before = if context.sector.is_none() {
+        after
+    } else {
+        before
+    };
+    let unit = match line.kind {
+        ModuleKind::Production(_) => "",
+        ModuleKind::Shipyard => " x speed",
+        ModuleKind::Storage => " space",
+        ModuleKind::DockingBay => " ships",
+    };
+    let text = format!("{}{unit}", format_number(after));
+    match change_color(before, after) {
+        Some(color) => {
+            let text = format!("{} ➡ {text}", format_number(before));
+            ui.label(RichText::new(text).color(color))
+        }
+        None => ui.label(text),
+    };
+}
+
+fn output_of(
+    context: &PlanContext,
+    kind: ModuleKind,
+    modules: &[(ConstructableModuleId, u32)],
+) -> f32 {
+    let data = &context.context.game_data;
+    if let ModuleKind::Production(item) = kind {
+        return ProductionRates::new(data, modules.iter().copied()).made(&item);
+    }
+    let capacity = |module: &ConstructableModuleId| match module {
+        ConstructableModuleId::ProductionModule(_) => None,
+        ConstructableModuleId::ShipyardModule(id) => {
+            data.shipyard_modules.get(id).map(|x| x.build_speed)
+        }
+        ConstructableModuleId::StorageModule(id) => {
+            data.storage_modules.get(id).map(|x| x.capacity)
+        }
+        ConstructableModuleId::DockingModule(id) => {
+            data.docking_modules.get(id).map(|x| x.ship_capacity)
+        }
+    };
+    let total = modules
+        .iter()
+        .map(|(id, amount)| capacity(id).unwrap_or(0) as f32 * *amount as f32);
+    total.sum()
+}
+
+/// Everything the station doesn't have yet. Starts with the simplest one, players are able to change that afterwards.
+fn draw_missing(ui: &mut Ui, context: &PlanContext, draft: &mut Draft, missing: &[&ModuleLine]) {
+    for line in missing {
+        let Some(module) = line.tiers.iter().flatten().next() else {
+            continue;
+        };
+        ui.horizontal(|ui| {
+            if let ModuleKind::Production(item) = &line.kind
+                && let Some(icon) = context.context.icons.items.get(item)
+            {
+                ui.add(*icon);
+            }
+            let result = check_more(context, module, 0);
+            let button = ui.add_enabled(result.is_ok(), Button::new(line.name));
+            if button
+                .on_disabled_hover_text(result.err().unwrap_or_default())
+                .clicked()
+            {
+                draft.set_amount(context, *module, 1);
+                ui.close();
+            }
+        });
+    }
+}

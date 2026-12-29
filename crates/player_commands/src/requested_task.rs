@@ -165,7 +165,7 @@ mod test {
     use crate::{IssuedPlayerCommand, PlayerCommand, PlayerCommandsPlugin, PossibleOrders};
     use bevy::ecs::system::RunSystemOnce;
     use bevy::prelude::{App, Entity, Vec2};
-    use common::commands::{BuildOrderChange, TaskInsertionMode};
+    use common::commands::TaskInsertionMode;
     use common::components::celestials::{Celestial, GasGiant, Star};
     use common::components::{
         Asteroid, ConstructionSite, LocalPlayerFaction, Owner, Ship, Station,
@@ -176,6 +176,7 @@ mod test {
     };
     use common::types::celestial_mass::{CelestialMass, SolarMass};
     use common::types::entity_id_map::{GateIdMap, GeneratorIdMap, SectorIdMap};
+    use common::types::module_plan::ModuleChanges;
     use common::types::persistent_entity_id::{
         ComponentWithPersistentId, PersistentFactionId, PersistentGateId, PersistentStationId,
     };
@@ -295,11 +296,16 @@ mod test {
             let transporter = find_by_name(&mut app, TRANSPORTER);
             app.world_mut().write_message(IssuedPlayerCommand {
                 faction: owner,
-                command: PlayerCommand::ChangeBuildOrder {
+                command: PlayerCommand::ChangeModules {
                     station,
-                    change: BuildOrderChange::Add(ConstructableModuleId::StorageModule(
-                        STORAGE_MODULE_T0_ID,
-                    )),
+                    changes: ModuleChanges {
+                        amounts: [(
+                            ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID),
+                            10,
+                        )]
+                        .into(),
+                        build_order: Vec::new(),
+                    },
                 },
             });
             app.update();

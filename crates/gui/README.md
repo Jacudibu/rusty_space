@@ -1,12 +1,15 @@
 # gui
 All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 
-- `selection`: Everything that's selected. `counts` is the bar at the bottom. `details` is the window on the left, and uses `gate`, `generator`, `role`, `shipyard`, `station`, `tasks`, `tear_down` and `workforce` for its larger sections. `entity_list` lists everything that's selected, docked somewhere or waiting in a queue, and a click on one of its rows selects it.
+- `selection`: Everything that's selected. `counts` is the bar at the bottom. `details` is the window on the left, and uses `gate`, `generator`, `role`, `shipyard`, `station`, `tasks` and `workforce` for its larger sections. `entity_list` lists everything that's selected, docked somewhere or waiting in a queue, and a click on one of its rows selects it.
 - `context_menu`: Everything the selected ships are able to do with whatever the player has right-clicked on. `orders` knows what makes sense for each kind of target, and `exchange` lists the goods that could be loaded or unloaded. `player_input` takes care of opening and closing it.
 - `ship_templates`: Players design their ships in here. `list` shows everything they are able to order, and `editor` changes one of these templates. `preview` knows what they are going to look like once everything has been executed.
 - `ship_stats`: What a ship is capable of. Used by `selection` and `ship_templates`.
-- `station_planner`: Chooses the modules of new stations. `player_input` takes care of placing them.
-- `build_order`: The list of modules, grouped by their tier, and what they are good for. Used by the station planner, and to expand existing stations.
+- `station_window`: Players decide in here which modules a station consists of, no matter if it's a new or an existing one. `player_input` takes care of placing the new ones.
+  - `draft`: What the player wants to change, and what the station is going to look like afterwards. Nothing gets sent until they apply it. Never call these rules on your own, `ModulePlan` (common) knows all of them.
+  - `module_table`: One row for each kind of module, and one column for each tier.
+  - `overview`: Everything below that table. What's sold and bought, the build order, and what it takes to build all of it.
+  - `production_rates`: How much some modules produce and use up per minute.
 - `sector_info`: The position of the mouse, and who owns that sector.
 - `main_menu`: The first thing players see, and everything they are able to do without a universe. Continues the latest save, no matter what its file is called.
   - `new_game`: Lets players change the settings of their next universe, and remembers them until the game is closed. What these are good for is described in the crate `new_game`.
@@ -24,6 +27,6 @@ All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 
 Windows only read the state of the simulation. Buttons send a command through `player_commands`, which checks whether the player is allowed to do that. `PossibleOrders` tells in advance what ships are going to do, so there's no need to repeat any rules in here.
 
-It takes a while until a command is executed if the game is paused, or if it has to get to the host and back first. Nobody would expect that from a queue or a list. So for as long as a command is [pending](../player_commands/README.md#until-it-happens), `shipyard`, `role`, `tear_down`, `ship_templates` and everything inside `supply_box` show what they are going to look like. The rules for that are the same ones as in the simulation (`ShipOrderChange::apply`, `ModuleCounts::tear_down` and `ShipTemplateChange::apply` in `common`).
+It takes a while until a command is executed if the game is paused, or if it has to get to the host and back first. Nobody would expect that from a queue or a list. So for as long as a command is [pending](../player_commands/README.md#until-it-happens), `shipyard`, `role`, `station_window`, `ship_templates` and everything inside `supply_box` show what they are going to look like. The rules for that are the same ones as in the simulation (`ShipOrderChange::apply`, `ModulePlan::apply` and `ShipTemplateChange::apply` in `common`).
 
 The tests read the text inside of the windows and click on buttons, all of which works without a screen.

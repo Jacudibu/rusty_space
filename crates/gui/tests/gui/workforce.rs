@@ -101,6 +101,7 @@ fn planned_stations_buy_supplies() {
 
     // There's already a module that needs workers
     assert_supplies(&app, "Gadgets, Meals, Tools");
-    click(&mut app, "+ Wafer Production");
+    click(&mut app, "+ Add Module");
+    click(&mut app, "Wafer Production");
     assert_supplies(&app, "Gadgets, Lab Supplies, Meals, Tools");
 }

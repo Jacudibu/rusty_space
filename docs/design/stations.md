@@ -2,7 +2,7 @@
 Stations are hexagons with a flat side at the bottom. They consist of [modules](items_and_progression.md#tiers-of-station-modules), and it's up to their owner which ones.
 
 ## Station Window
-🛠️ **Planned** ([#124](https://github.com/Jacudibu/rusty_space/issues/124))
+✅ **Implemented**
 
 There's a single window to put together new stations and to change existing ones.
 

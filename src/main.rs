@@ -274,7 +274,7 @@ mod test {
             assert!(image.is_some_and(|x| asset_server.is_loaded(&x)), "{icon}");
         }
 
-        assert!(find_ui_window(&mut app, "Station Planner").is_some());
+        assert!(find_ui_window(&mut app, "New Station").is_some());
 
         // Everything is selected, so there has to be a window which displays that.
         let ui_window = find_ui_window(&mut app, "Selection Icons and Counts").unwrap();

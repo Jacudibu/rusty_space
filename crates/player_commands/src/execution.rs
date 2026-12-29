@@ -10,9 +10,9 @@ use bevy::prelude::{
     With, warn,
 };
 use common::commands::{
-    BuildOrderChange, ChangeBuildOrderCommand, ChangeShipOrdersCommand, DestroyShipCommand,
-    InsertTaskIntoQueueCommand, OpenGateCommand, ShipOrderChange, SupplyGateCommand,
-    SupplyGeneratorCommand, SupplyWorkforceCommand, TearDownModuleCommand,
+    ChangeModulesCommand, ChangeShipOrdersCommand, DestroyShipCommand, InsertTaskIntoQueueCommand,
+    OpenGateCommand, ShipOrderChange, SupplyGateCommand, SupplyGeneratorCommand,
+    SupplyWorkforceCommand,
 };
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
@@ -21,6 +21,7 @@ use common::components::{
     ClosedGate, ConstructionSite, InSector, Owner, SectorWithCelestials, SelectableEntity, Station,
     StationExtensions,
 };
+use common::constants::MAX_AMOUNT_OF_A_MODULE;
 use common::sector_ownership::SectorOwnership;
 use common::session_data::ship_configs::{ShipDesignError, ShipTemplateChange, ShipTemplateError};
 use common::session_data::{
@@ -37,6 +38,7 @@ use common::types::entity_wrappers::{
 };
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::module_counts::{ModuleCounts, TearDownError};
+use common::types::module_plan::{ModuleChanges, ModulePlan};
 use common::types::persistent_entity_id::{
     NextPersistentIds, PersistentEntityId, PersistentFactionId, PersistentGateId, PersistentShipId,
     PersistentStationId,
@@ -73,6 +75,7 @@ pub(crate) enum PlayerCommandError {
     NothingToBuild,
     InvalidPosition(ConstructionSitePositionError),
     NoStar,
+    TooManyModules,
     ModuleHasToStay(TearDownError),
     GeneratorsKeepTheirEnergyCells,
     GateIsAlreadyOpen,
@@ -98,6 +101,7 @@ impl Display for PlayerCommandError {
             Self::NothingToBuild => write!(f, "The build order is empty"),
             Self::InvalidPosition(error) => write!(f, "{error}"),
             Self::NoStar => write!(f, "The module only works in sectors with a star"),
+            Self::TooManyModules => write!(f, "Nobody needs that many modules"),
             Self::ModuleHasToStay(error) => write!(f, "{error}"),
             Self::GeneratorsKeepTheirEnergyCells => {
                 write!(f, "Nobody is able to get energy cells out of a generator")
@@ -141,6 +145,7 @@ pub(crate) struct Permissions<'w, 's> {
         'w,
         's,
         (
+            &'static Station,
             &'static StationExtensions,
             Option<&'static ProductionFacility>,
             Option<&'static Shipyard>,
@@ -236,20 +241,35 @@ impl Permissions<'_, '_> {
         }
     }
 
-    fn check_tear_down(
+    fn check_module_changes(
         &self,
-        module: &ConstructableModuleId,
+        changes: &ModuleChanges,
         station: StationEntity,
+        modules: &ConstructableModules,
     ) -> Result<(), PlayerCommandError> {
-        let modules = self.modules.get(station.into());
-        let modules = modules.map_or_else(
-            |_| ModuleCounts::default(),
-            |(extensions, production, shipyard)| {
-                ModuleCounts::new(extensions, production, shipyard)
-            },
+        for (module, amount) in &changes.amounts {
+            check_module(module, modules)?;
+            if *amount > MAX_AMOUNT_OF_A_MODULE {
+                return Err(PlayerCommandError::TooManyModules);
+            }
+            if *amount > 0 {
+                self.check_requirements(module, station)?;
+            }
+        }
+
+        let Ok((station, extensions, production, shipyard)) = self.modules.get(station.into())
+        else {
+            return Ok(());
+        };
+        let construction_site = station.construction_site;
+        let mut plan = ModulePlan::new(
+            ModuleCounts::new(extensions, production, shipyard),
+            construction_site.and_then(|x| self.construction_sites.get(x.into()).ok()),
         );
-        let result = modules.check_tear_down(module);
-        result.map_err(PlayerCommandError::ModuleHasToStay)
+        // The simulation is going to do the same thing with the actual ids
+        let mut next_ids = NextPersistentIds::default();
+        plan.apply(changes, |x| modules.kind(x), &mut next_ids);
+        plan.check().map_err(PlayerCommandError::ModuleHasToStay)
     }
 
     /// Everyone may fly wherever they want, but nobody gets to take goods from the stations of somebody else.
@@ -361,8 +381,7 @@ pub(crate) struct InternalMessageWriters<'w> {
     cancel_task: MessageWriter<'w, CancelTaskCommand>,
     change_waypoint: MessageWriter<'w, ChangeWaypointCommand>,
     change_role: MessageWriter<'w, ChangeRoleCommand>,
-    change_build_order: MessageWriter<'w, ChangeBuildOrderCommand>,
-    tear_down_module: MessageWriter<'w, TearDownModuleCommand>,
+    change_modules: MessageWriter<'w, ChangeModulesCommand>,
     change_ship_orders: MessageWriter<'w, ChangeShipOrdersCommand>,
     destroy_ship: MessageWriter<'w, DestroyShipCommand>,
     supply_workforce: MessageWriter<'w, SupplyWorkforceCommand>,
@@ -436,25 +455,12 @@ pub(crate) fn execute_commands(
                     cancel_tasks: *cancel_tasks,
                 });
             }),
-            PlayerCommand::ChangeBuildOrder { station, change } => {
+            PlayerCommand::ChangeModules { station, changes } => {
                 permissions.station(faction, *station).and_then(|station| {
-                    if let BuildOrderChange::Add(module) = change {
-                        check_module(module, &modules)?;
-                        permissions.check_requirements(module, station)?;
-                    }
-                    writers.change_build_order.write(ChangeBuildOrderCommand {
+                    permissions.check_module_changes(changes, station, &modules)?;
+                    writers.change_modules.write(ChangeModulesCommand {
                         station,
-                        change: *change,
-                    });
-                    Ok(())
-                })
-            }
-            PlayerCommand::TearDownModule { station, module } => {
-                permissions.station(faction, *station).and_then(|station| {
-                    permissions.check_tear_down(module, station)?;
-                    writers.tear_down_module.write(TearDownModuleCommand {
-                        station,
-                        module: *module,
+                        changes: changes.clone(),
                     });
                     Ok(())
                 })
@@ -957,11 +963,8 @@ mod test {
             )
         }
 
-        fn tear_down(&self, module: ConstructableModuleId) -> PlayerCommand {
-            PlayerCommand::TearDownModule {
-                station: self.station,
-                module,
-            }
+        fn change_modules(&self, amounts: &[(ConstructableModuleId, u32)]) -> PlayerCommand {
+            change_modules(self.station, amounts)
         }
 
         fn is_paused(&self) -> bool {
@@ -984,6 +987,19 @@ mod test {
         PlayerCommand::MoveWaypoints {
             waypoints,
             position,
+        }
+    }
+
+    fn change_modules(
+        station: PersistentStationId,
+        amounts: &[(ConstructableModuleId, u32)],
+    ) -> PlayerCommand {
+        PlayerCommand::ChangeModules {
+            station,
+            changes: ModuleChanges {
+                amounts: amounts.iter().copied().collect(),
+                build_order: Vec::new(),
+            },
         }
     }
 
@@ -1027,11 +1043,8 @@ mod test {
         waypoints: vec![x.waypoint(1)],
     })]
     #[case::change_role(|x: &TestUniverse| x.change_role(ShipRole::Trade))]
-    #[case::change_build_order(|x: &TestUniverse| PlayerCommand::ChangeBuildOrder {
-        station: x.station,
-        change: BuildOrderChange::Add(MODULE),
-    })]
-    #[case::tear_down_module(|x: &TestUniverse| x.tear_down(SHIPYARD))]
+    #[case::build_module(|x: &TestUniverse| x.change_modules(&[(MODULE, 1)]))]
+    #[case::tear_down_module(|x: &TestUniverse| x.change_modules(&[(SHIPYARD, 0)]))]
     #[case::order_ships(|x: &TestUniverse| x.order_ships(MINER))]
     #[case::supply_workforce(|x: &TestUniverse| x.supply_workforce(MEAL_ITEM_ID, false))]
     #[case::update_ship_template(|_: &TestUniverse| update_template(MINER, digger(ShipRole::Trade)))]
@@ -1303,10 +1316,7 @@ mod test {
         );
 
         // Players might also want to expand a station that's already there
-        let add = |station| PlayerCommand::ChangeBuildOrder {
-            station,
-            change: BuildOrderChange::Add(solar_panels),
-        };
+        let add = |station| change_modules(station, &[(solar_panels, 2)]);
         universe.execute(universe.owner, add(universe.station));
         assert_eq!(
             (1 + expected, 2 * expected),
@@ -1321,16 +1331,38 @@ mod test {
     }
 
     #[rstest]
-    #[case::shipyard(SHIPYARD, 0)]
-    #[case::missing(MODULE, 0)]
-    #[case::storage(ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID), 1)]
-    #[case::docking_bay(ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID), 1)]
-    fn some_modules_have_to_stay(#[case] module: ConstructableModuleId, #[case] expected: u32) {
+    #[case::shipyard(SHIPYARD, 1, 0)]
+    #[case::missing(MODULE, 0, 0)]
+    #[case::storage(ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID), 2, 1)]
+    #[case::docking_bay(ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID), 2, 1)]
+    fn some_modules_have_to_stay(
+        #[case] module: ConstructableModuleId,
+        #[case] before: u32,
+        #[case] minimum: u32,
+    ) {
         let mut universe = TestUniverse::new();
-        for _ in 0..5 {
-            universe.execute(universe.owner, universe.tear_down(module));
-        }
+        assert_eq!(before, universe.modules().get(&module));
+        universe.execute(universe.owner, universe.change_modules(&[(module, 0)]));
+        let expected = if minimum > 0 { before } else { 0 };
         assert_eq!(expected, universe.modules().get(&module));
+
+        universe.execute(
+            universe.owner,
+            universe.change_modules(&[(module, minimum)]),
+        );
+        assert_eq!(minimum, universe.modules().get(&module));
+    }
+
+    /// Nobody should be able to fill up the memory of everyone else.
+    #[test]
+    fn there_is_a_limit_for_modules() {
+        let mut universe = TestUniverse::new();
+        for amount in [u32::MAX, MAX_AMOUNT_OF_A_MODULE + 1] {
+            universe.execute(universe.owner, universe.change_modules(&[(MODULE, amount)]));
+            assert_eq!((1, 0), universe.stations_and_modules());
+        }
+        universe.execute(universe.owner, universe.change_modules(&[(MODULE, 3)]));
+        assert_eq!((1, 3), universe.stations_and_modules());
     }
 
     #[test]
@@ -1432,10 +1464,7 @@ mod test {
 
         universe.execute(
             universe.owner,
-            PlayerCommand::ChangeBuildOrder {
-                station: universe.station,
-                change: BuildOrderChange::Add(unknown_module),
-            },
+            universe.change_modules(&[(MODULE, 1), (unknown_module, 1)]),
         );
         universe.execute(
             universe.owner,
@@ -1564,10 +1593,7 @@ mod test {
             universe.change_role(ShipRole::MineAsteroids {
                 ore: IRON_ORE_ITEM_ID,
             }),
-            PlayerCommand::ChangeBuildOrder {
-                station: universe.station,
-                change: BuildOrderChange::Add(MODULE),
-            },
+            universe.change_modules(&[(MODULE, 1), (SHIPYARD, 0)]),
             universe.order_ships(MINER),
             create_template(digger(DefaultShipRole::MineClosestOre)),
             update_template(MINER, digger(ShipRole::Trade)),

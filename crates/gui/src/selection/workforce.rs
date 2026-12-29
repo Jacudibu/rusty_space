@@ -1,6 +1,6 @@
-use crate::build_order::WARNING_COLOR;
 use crate::selection::details::{DetailsContext, SelectableComponentsItem};
 use crate::selection::supply_box::draw_command_box;
+use crate::station_window::WARNING_COLOR;
 use bevy_egui::egui::{Response, Ui};
 use common::components::Workforce;
 use common::constants::MILLISECONDS_PER_MINUTE;

@@ -1,4 +1,4 @@
-use crate::build_orders::change_build_orders;
+use crate::build_orders::{change_modules, tear_down};
 use crate::tear_down::tear_down_modules;
 use crate::workforce::change_supplies;
 use bevy::ecs::query::QueryData;
@@ -8,7 +8,7 @@ use bevy::prelude::{
     MessageWriter, Plugin, Query, Res, ResMut, Time, Without, error,
 };
 use common::commands::{
-    ChangeBuildOrderCommand, SendSignalCommand, SupplyWorkforceCommand, TearDownModuleCommand,
+    ChangeModulesCommand, SendSignalCommand, SupplyWorkforceCommand, TearDownModuleCommand,
 };
 use common::components::production_facility::{ProductionFacility, ProductionModule};
 use common::components::shipyard::{Shipyard, ShipyardModule};
@@ -22,6 +22,7 @@ use common::stock_planner::StockPlanner;
 use common::system_sets::SimulationSystems;
 use common::types::entity_id_map::ConstructionSiteIdMap;
 use common::types::entity_wrappers::ConstructionSiteEntity;
+use common::types::module_plan::is_any_queued;
 use economy::{BuyOrders, Inventory, SellOrders, StockPlan, TradeOrder};
 use game_data::{
     ConstructableModuleId, ConstructableModules, ConstructableSiteData, ItemId, ItemManifest,
@@ -35,17 +36,18 @@ impl Plugin for ConstructionSiteUpdaterPlugin {
         app.add_message::<ConstructionFinishedEvent>()
             .add_message::<SendSignalCommand>()
             .add_message::<StationModulesChangedEvent>()
-            .add_message::<ChangeBuildOrderCommand>()
+            .add_message::<ChangeModulesCommand>()
             .add_message::<TearDownModuleCommand>()
             .add_message::<SupplyWorkforceCommand>()
             .add_systems(
                 FixedUpdate,
                 (
-                    change_build_orders,
-                    tear_down_modules,
+                    change_modules,
                     change_supplies,
                     construction_site_updater,
                     construction_site_finisher,
+                    // Some modules are replaced as soon as others are finished. Nobody would remember that in the next tick
+                    tear_down_modules,
                     update_trade_orders,
                 )
                     .chain()
@@ -197,6 +199,7 @@ fn construction_site_finisher(
     mut all_stations: Query<StationComponents>,
     mut construction_site_id_map: ResMut<ConstructionSiteIdMap>,
     mut modules_changed_writer: MessageWriter<StationModulesChangedEvent>,
+    mut tear_down_writer: MessageWriter<TearDownModuleCommand>,
     mut signal_writer: MessageWriter<SendSignalCommand>,
     production_modules: Res<ProductionModuleManifest>,
     modules: ConstructableModules,
@@ -239,6 +242,17 @@ fn construction_site_finisher(
                 modules_changed_writer.write(StationModulesChangedEvent {
                     station: construction_site.station,
                 });
+
+                let site = &mut *construction_site;
+                let still_needed = |module: &ConstructableModuleId| {
+                    is_any_queued(&site.build_order, module, |x| modules.kind(x))
+                };
+                let replaced = std::mem::take(&mut site.replaced_modules);
+                let (still_needed, replaced) = replaced
+                    .into_iter()
+                    .partition(|(module, _)| still_needed(module));
+                site.replaced_modules = still_needed;
+                tear_down(&mut tear_down_writer, site.station, replaced);
 
                 if construction_site.build_order.is_empty() {
                     station.station.construction_site = None;

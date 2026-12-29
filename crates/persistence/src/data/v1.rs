@@ -18,8 +18,8 @@ use common::types::task_id::TaskId;
 use common::types::universe_seed::UniverseSeed;
 use economy::PriceSetting;
 use game_data::{
-    AsteroidDataId, DockingModuleId, ItemId, ProductionModuleId, RecipeId, ShipyardModuleId,
-    StorageModuleId,
+    AsteroidDataId, ConstructableModuleId, DockingModuleId, ItemId, ProductionModuleId, RecipeId,
+    ShipyardModuleId, StorageModuleId,
 };
 use hexx::Hex;
 use serde::{Deserialize, Serialize};
@@ -378,6 +378,8 @@ pub struct WorkforceSaveData {
 pub struct ConstructionSiteSaveData {
     pub id: PersistentConstructionSiteId,
     pub queue: Vec<QueuedModule>,
+    /// What's going to be torn down once everything of the same kind has been built.
+    pub replaced_modules: Vec<(ConstructableModuleId, u32)>,
     pub current_progress: f32,
     /// Which materials are going to be consumed next. If it's None, this depends on the progress.
     pub next_construction_step: Option<usize>,

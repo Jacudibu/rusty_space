@@ -543,6 +543,11 @@ impl StationParams<'_, '_> {
                         .map(|(site, inventory, docking_bay)| ConstructionSiteSaveData {
                             id: site.id,
                             queue: site.build_order.clone(),
+                            replaced_modules: site
+                                .replaced_modules
+                                .iter()
+                                .map(|(id, amount)| (*id, *amount))
+                                .collect(),
                             current_progress: site.current_build_progress,
                             next_construction_step: Some(site.next_construction_step),
                             inventory: collect_inventory(inventory),

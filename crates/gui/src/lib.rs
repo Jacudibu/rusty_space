@@ -1,7 +1,6 @@
 //! All windows of the game.
 
 mod background;
-mod build_order;
 mod context_menu;
 mod game_menu;
 mod icons;
@@ -17,7 +16,7 @@ mod sector_info;
 mod selection;
 mod ship_stats;
 mod ship_templates;
-mod station_planner;
+mod station_window;
 
 pub use multiplayer_menu::PlayerNamePath;
 pub use save_menu::QuicksavePath;
@@ -50,7 +49,7 @@ impl Plugin for GuiPlugin {
             sector_info::SectorInfoPlugin,
             selection::SelectionPlugin,
             ship_templates::ShipTemplatePlugin,
-            station_planner::StationPlannerPlugin,
+            station_window::StationWindowPlugin,
         ));
     }
 }

@@ -1,6 +1,6 @@
-use crate::build_order::WARNING_COLOR;
 use crate::selection::details::{DetailsContext, SelectableComponentsItem};
 use crate::selection::supply_box::draw_supply_box;
+use crate::station_window::WARNING_COLOR;
 use bevy_egui::egui::Ui;
 use common::components::Generator;
 use common::constants::{ENERGY_CELLS_PER_MODULE_AND_MINUTE, ENERGY_CELLS_PER_SECTOR_AND_MINUTE};

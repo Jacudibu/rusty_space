@@ -8,6 +8,9 @@ It has no idea how any of this looks, that's up to the `graphics` crate.
 ### asteroids
 Updates Asteroids: Movement and (re-/de-)spawning them.
 
+### build_orders
+Changes the [modules](../../docs/design/stations.md#station-window) of a station whenever somebody asks for it. `ModulePlan` (common) knows what's going to be built, what's torn down right away, and what has to stay until its replacement is done. `construction_sites` takes care of the building part, and then hands over everything that isn't needed anymore to `tear_down`.
+
 ### gates
 Opens [gates](../../docs/design/map.md#gates) as soon as somebody wants that, and removes everything that isn't needed anymore. Ships which are still on their way or waiting in line notice that on their own.
 

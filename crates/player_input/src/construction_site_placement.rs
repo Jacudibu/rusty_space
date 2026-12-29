@@ -15,6 +15,7 @@ use common::states::ApplicationState;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_position::SectorPosition;
+use game_data::ConstructableModules;
 use player_commands::{
     ConstructionSitePositionError, ConstructionSitePositions, Obstacle, PlayerCommand,
     PlayerCommandWriter,
@@ -139,7 +140,7 @@ fn remove_target(mut commands: Commands) {
 }
 
 fn is_anything_planned(planned_station: Res<PlannedStation>) -> bool {
-    !planned_station.build_order().is_empty()
+    !planned_station.is_empty()
 }
 
 /// Creates a new Construction Site when the player clicks the left mouse button.
@@ -148,6 +149,7 @@ fn place_construction_site_on_mouse_click(
     caught_clicks: Res<CaughtClicks>,
     target: Res<ConstructionSiteTarget>,
     planned_station: Res<PlannedStation>,
+    modules: ConstructableModules,
     mut player_commands: PlayerCommandWriter,
 ) {
     if mouse.just_pressed(MouseButton::Left)
@@ -158,12 +160,13 @@ fn place_construction_site_on_mouse_click(
         player_commands.send(PlayerCommand::PlaceConstructionSite {
             position: position.clone(),
             name: planned_station.name().to_string(),
-            build_order: planned_station.modules().collect(),
+            build_order: planned_station.build_order(&modules),
         });
     }
 }
 
 /// Updates the [ConstructionSiteTarget] resource before any of the systems depending on it are run.
+#[allow(clippy::too_many_arguments)]
 fn update_target(
     mut target: ResMut<ConstructionSiteTarget>,
     mouse_cursor: Res<MouseCursor>,
@@ -171,6 +174,7 @@ fn update_target(
     orbiting_objects: Query<(&SectorPosition, &ConstantOrbit, &SelectableEntity)>,
     construction_site_positions: ConstructionSitePositions,
     planned_station: Res<PlannedStation>,
+    modules: ConstructableModules,
     faction: Res<LocalPlayerFaction>,
 ) {
     *target = ConstructionSiteTarget {
@@ -206,7 +210,7 @@ fn update_target(
     target.validity = construction_site_positions.validate(
         faction.faction_id,
         &position,
-        planned_station.modules(),
+        planned_station.build_order(&modules),
     );
     target.sector_pos = Some(position);
 }
@@ -250,11 +254,13 @@ mod test {
     use crate::MouseSectorPosition;
     use crate::caught_clicks::CaughtClicksPlugin;
     use bevy::prelude::Messages;
-    use common::commands::BuildOrderChange;
     use common::components::LocalPlayerFaction;
     use common::states::MouseCursorOverUiState;
     use common::types::persistent_entity_id::PersistentFactionId;
-    use game_data::{ConstructableModuleId, SOLAR_PANELS_MODULE_T0_ID};
+    use game_data::{
+        ConstructableModuleId, DOCKING_MODULE_T0_ID, SILICA_PRODUCTION_MODULE_T0_ID,
+        SOLAR_PANELS_MODULE_T0_ID, STORAGE_MODULE_T0_ID,
+    };
     use hexx::Hex;
     use persistence::data::CelestialKindSaveData;
     use player_commands::{CommandQueuePlugin, IssuedPlayerCommand};
@@ -363,7 +369,6 @@ mod test {
     #[test]
     fn clicking_places_the_planned_station() {
         let mut app = create_app();
-        let build_order = app.world().resource::<PlannedStation>().modules().collect();
         point_at(&mut app, LEFT_SECTOR, Vec2::new(200.0, 50.0));
 
         app.update();
@@ -373,7 +378,11 @@ mod test {
         let expected = PlayerCommand::PlaceConstructionSite {
             position: left(200.0, 50.0),
             name: "Fancy Station".into(),
-            build_order,
+            build_order: vec![
+                ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID),
+                ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID),
+                ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_T0_ID),
+            ],
         };
         assert_eq!(vec![expected], click(&mut app));
     }
@@ -408,8 +417,8 @@ mod test {
         let mut app = create_app();
         point_at(&mut app, LEFT_SECTOR, Vec2::new(200.0, 50.0));
         let mut planned_station = app.world_mut().resource_mut::<PlannedStation>();
-        for module in planned_station.build_order().to_vec() {
-            planned_station.change(BuildOrderChange::Remove(module.id));
+        for amount in planned_station.modules.amounts.values_mut() {
+            *amount = 0;
         }
         assert!(click(&mut app).is_empty());
     }
@@ -459,7 +468,7 @@ mod test {
         let mut app = create_app();
         let solar_panels = ConstructableModuleId::ProductionModule(SOLAR_PANELS_MODULE_T0_ID);
         let mut planned_station = app.world_mut().resource_mut::<PlannedStation>();
-        planned_station.change(BuildOrderChange::Add(solar_panels));
+        planned_station.modules.amounts.insert(solar_panels, 1);
 
         point_at(&mut app, LEFT_SECTOR, Vec2::new(200.0, 50.0));
         assert!(click(&mut app).is_empty());
