@@ -18,6 +18,8 @@ Some solar systems have an asteroid belt: a full ring of asteroids around the st
 
 The closer an asteroid is to the star, the faster it moves, so there's never a gap that stays in the same place. That's why nobody is able to build stations anywhere on the orbit of a belt until its very last asteroid is mined. After that, it's an orbit like any other. The orbits next to a belt are far enough away, so building something over there is always possible.
 
+The further away a belt is from its star, the wider it is: usually 25 to 55 % of that distance. That's inspired by the main belt between Mars and Jupiter, which goes from about 2.2 to 3.2 astronomical units (almost 40 %). Belts around other stars vary a lot, and many of them are even wider. The widest belts are three times as wide as the narrowest ones, anything beyond that wouldn't fit in between two orbits. Wide belts don't have more asteroids, they are just more spread out.
+
 There's no belt in the smallest sectors, because they only have two orbits, and the outermost one belongs to the gates. The star system players start with doesn't have one either.
 
 💡 **Idea:** A belt in the first star system, together with gates that are still closed. Opening them could be a part of a tutorial.

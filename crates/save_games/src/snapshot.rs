@@ -419,7 +419,7 @@ impl SectorParams<'_, '_> {
         asteroids.sort_by_key(|x| x.id);
 
         AsteroidBeltSaveData {
-            orbit_radius: belt.orbit_radius(),
+            area: belt.area(),
             asteroids,
         }
     }

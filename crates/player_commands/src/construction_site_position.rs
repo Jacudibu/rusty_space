@@ -6,6 +6,7 @@ use common::components::{
     SelectableEntity, Station,
 };
 use common::sector_ownership::SectorOwnership;
+use common::types::belt_area::BeltArea;
 use common::types::entity_id_map::SectorIdMap;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_layout::MapLayout;
@@ -69,7 +70,7 @@ pub enum ConstructionSitePositionError {
     TooCloseToSectorEdge,
 
     /// There's still something left of the belt on this orbit, or on one that's too close to it.
-    AsteroidBelt { orbit_radius: f32 },
+    AsteroidBelt(BeltArea),
 
     /// The position is too close to one or more existing objects within the same sector.
     TooCloseTo(Vec<Obstacle>),
@@ -85,7 +86,7 @@ impl Display for ConstructionSitePositionError {
                 "You need to own the sector, so its generator has to be powered first"
             ),
             Self::TooCloseToSectorEdge => write!(f, "Too close to the edge of the sector"),
-            Self::AsteroidBelt { .. } => write!(
+            Self::AsteroidBelt(_) => write!(
                 f,
                 "Too close to the asteroid belt, mine all of its asteroids first"
             ),
@@ -131,11 +132,9 @@ impl ConstructionSitePositions<'_, '_> {
         }
 
         if let Ok(belt) = self.asteroid_belts.get((*sector_entity).into())
-            && AsteroidBelt::is_too_close_to(belt.orbit_radius(), position.local_position)
+            && belt.area().is_too_close_to(position.local_position)
         {
-            return Err(ConstructionSitePositionError::AsteroidBelt {
-                orbit_radius: belt.orbit_radius(),
-            });
+            return Err(ConstructionSitePositionError::AsteroidBelt(belt.area()));
         }
 
         let conflicts: Vec<_> = self

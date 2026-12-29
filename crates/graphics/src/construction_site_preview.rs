@@ -107,9 +107,8 @@ fn update_preview(
         );
     }
 
-    if let Some(orbit) = target.conflicting_belt() {
-        let half_width = constants::ASTEROID_BELT_WIDTH / 2.0;
-        for border in [orbit - half_width, orbit + half_width] {
+    if let Some(belt) = target.conflicting_belt() {
+        for border in belt.borders() {
             gizmos.circle_2d(
                 Isometry2d::from_translation(sector_center),
                 border,

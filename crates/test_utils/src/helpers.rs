@@ -8,6 +8,7 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::{QueuedTask, TaskQueue};
 use common::simulation_time::SimulationTimestamp;
 use common::states::ApplicationState;
+use common::types::belt_area::BeltArea;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{NextPersistentIds, PersistentAsteroidId};
 use common::types::polar_coordinates::PolarCoordinates;
@@ -53,7 +54,7 @@ pub fn stationary_iron_asteroid(ore: u32, position: Vec2) -> SectorAsteroidBuild
     asteroids
 }
 
-/// A belt full of iron, with one asteroid for each of these amounts of ore. They are spread evenly around the star.
+/// A narrow belt full of iron, with one asteroid for each of these amounts of ore. They are spread evenly around the star.
 pub fn iron_asteroid_belt(orbit_radius: f32, ores: &[u32]) -> AsteroidBeltSaveData {
     let angle_in_between = 360.0 / ores.len() as f32;
     let asteroids = ores
@@ -71,7 +72,7 @@ pub fn iron_asteroid_belt(orbit_radius: f32, ores: &[u32]) -> AsteroidBeltSaveDa
             angular_velocity: 0.0,
         });
     AsteroidBeltSaveData {
-        orbit_radius,
+        area: BeltArea::with_relative_width(orbit_radius, 0.0),
         asteroids: asteroids.collect(),
     }
 }

@@ -1,5 +1,6 @@
 pub mod auto_mine_state;
 pub mod behavior_builder;
+pub mod belt_area;
 pub mod celestial_mass;
 pub mod entity_id_map;
 pub mod entity_wrappers;

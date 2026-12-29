@@ -3,8 +3,8 @@
 use bevy::ecs::system::SystemState;
 use bevy::math::FloatPow;
 use bevy::prelude::{Vec2, World};
-use common::components::{AsteroidBelt, SelectableEntity};
-use common::constants::{ASTEROID_BELT_WIDTH, MINIMUM_DISTANCE_BETWEEN_STATIONS};
+use common::components::SelectableEntity;
+use common::constants::{ASTEROID_BELT_WIDTHS, MINIMUM_DISTANCE_BETWEEN_STATIONS};
 use common::simulation_time::SimulationTimestamp;
 use common::types::map_layout::MapLayout;
 use common::types::map_position::MapPosition;
@@ -329,7 +329,7 @@ fn everything_fits_into_its_sector(#[case] gate_frequency: u32) {
                 let distance = position.length();
                 if let Some(belt) = belt_in(&sector).filter(|_| distance > 0.0) {
                     // Everything else is on another orbit, and that's far enough away
-                    assert!(!AsteroidBelt::is_too_close_to(belt.orbit_radius, *position));
+                    assert!(!belt.area.is_too_close_to(*position));
                 }
                 assert!(distance + MINIMUM_DISTANCE_BETWEEN_STATIONS <= radius);
                 if is_moving {
@@ -861,6 +861,7 @@ fn summaries_are_right() {
 fn some_stars_have_an_asteroid_belt() {
     let mut belts = 0;
     let mut large_systems = 0;
+    let mut widths = Vec::new();
     for_every_map(|map, seed| {
         for coordinate in sectors_around(map, Hex::ZERO, 7) {
             let sector = create_sector(map, coordinate);
@@ -873,23 +874,37 @@ fn some_stars_have_an_asteroid_belt() {
             };
             belts += 1;
             assert!(is_large && !is_start, "{seed}");
-            assert!(orbits[..orbits.len() - 1].contains(&belt.orbit_radius));
+            assert!(orbits[..orbits.len() - 1].contains(&belt.area.orbit_radius));
+
+            assert!(ASTEROID_BELT_WIDTHS.contains(&belt.area.width));
+            widths.push(belt.area.width);
 
             // It's a full ring, and all of the asteroids stay inside
             let positions = || belt.asteroids.iter().map(|x| x.local_position);
             let mut angles: Vec<_> = positions().map(|x| x.to_angle()).collect();
             angles.sort_by(f32::total_cmp);
             angles.push(angles[0] + std::f32::consts::TAU);
-            let gaps = angles.windows(2).map(|x| (x[1] - x[0]) * belt.orbit_radius);
+            let gaps = angles
+                .windows(2)
+                .map(|x| (x[1] - x[0]) * belt.area.orbit_radius);
             assert!(gaps.fold(0.0, f32::max) < 40.0);
-            let max_offset = ASTEROID_BELT_WIDTH / 2.0 - SelectableEntity::ASTEROID_RADIUS;
+            let max_offset = belt.area.width / 2.0 - SelectableEntity::ASTEROID_RADIUS;
             assert!(
-                positions().all(|x| (x.length() - belt.orbit_radius).abs() < max_offset + 0.01)
+                positions()
+                    .all(|x| (x.length() - belt.area.orbit_radius).abs() < max_offset + 0.01)
             );
         }
     });
     let share = belts as f32 / large_systems as f32;
     assert!((0.28..0.39).contains(&share), "{share}");
+
+    // There are narrow and wide ones, and also something in between
+    let narrow = widths.iter().filter(|x| **x < 80.0).count();
+    let wide = widths.iter().filter(|x| **x > 140.0).count();
+    let in_between = widths.len() - narrow - wide;
+    for amount in [narrow, in_between, wide] {
+        assert!(amount * 10 > widths.len(), "{narrow}, {in_between}, {wide}");
+    }
 }
 
 #[test]

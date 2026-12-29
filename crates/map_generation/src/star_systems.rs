@@ -2,6 +2,7 @@ use crate::gates::{MIN_ANGLE_BETWEEN_GATES, PlannedGate};
 use crate::resources::{choose_from_ranges, choose_resources};
 use bevy::prelude::Vec2;
 use common::components::SelectableEntity;
+use common::types::belt_area::BeltArea;
 use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::polar_coordinates::PolarCoordinates;
@@ -52,7 +53,7 @@ pub(crate) struct StarSystem {
 /// Has one of the [ORBITS] for itself, so there's nothing else on it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PlannedAsteroidBelt {
-    pub orbit_radius: f32,
+    pub area: BeltArea,
     /// How many asteroids there are of every kind.
     pub amounts: Vec<(AsteroidDataId, u32)>,
 }
@@ -104,7 +105,7 @@ impl StarSystem {
     ) -> Self {
         let mass = random_star_mass(rng);
         let (free_position, positions) = {
-            let belt = asteroid_belt.as_ref().map(|x| x.orbit_radius);
+            let belt = asteroid_belt.as_ref().map(|x| x.area.orbit_radius);
             let orbits = orbits_in(size).iter().copied();
             let orbits: Vec<_> = orbits.filter(|x| Some(*x) != belt).collect();
             choose_positions(rng, gates, &orbits)

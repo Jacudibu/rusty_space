@@ -12,6 +12,7 @@ use common::components::{
 };
 use common::constants;
 use common::states::ApplicationState;
+use common::types::belt_area::BeltArea;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_position::SectorPosition;
@@ -135,10 +136,10 @@ impl ConstructionSiteTarget {
         }
     }
 
-    /// The orbit of the asteroid belt that's too close to this.
-    pub fn conflicting_belt(&self) -> Option<f32> {
+    /// The asteroid belt that's too close to this.
+    pub fn conflicting_belt(&self) -> Option<BeltArea> {
         match self.validity {
-            Err(ConstructionSitePositionError::AsteroidBelt { orbit_radius }) => Some(orbit_radius),
+            Err(ConstructionSitePositionError::AsteroidBelt(area)) => Some(area),
             _ => None,
         }
     }
@@ -476,16 +477,17 @@ mod test {
     #[case::next_to_an_asteroid(Vec2::new(300.0, 10.0))]
     #[case::far_away_from_it(Vec2::new(-300.0, 0.0))]
     #[case::inner_border(Vec2::new(0.0, 267.0))]
-    #[case::outer_border(Vec2::new(0.0, 410.0))]
+    #[case::outer_border(Vec2::new(0.0, 370.0))]
     fn asteroid_belts_block_their_orbit(#[case] position: Vec2) {
         let mut app = create_app();
         point_at(&mut app, BELT_SECTOR, position);
         assert!(click(&mut app).is_empty());
-        let belt = ConstructionSitePositionError::AsteroidBelt {
-            orbit_radius: ORBITS[1],
-        };
-        assert_eq!(Some(&belt), target(&app).problem());
-        assert_eq!(Some(ORBITS[1]), target(&app).conflicting_belt());
+        let area = target(&app).conflicting_belt().unwrap();
+        assert_eq!(ORBITS[1], area.orbit_radius);
+        assert_eq!(
+            Some(&ConstructionSitePositionError::AsteroidBelt(area)),
+            target(&app).problem()
+        );
 
         // Everything has been mined
         let sector = find_sector(&mut app, BELT_SECTOR);

@@ -97,7 +97,7 @@ pub fn update_asteroid_belts(
         let remaining = contents.into_iter().flat_map(|x| x.iter());
         let remaining = remaining.filter_map(|x| asteroids.get(x.into()).ok());
         let remaining = remaining.map(|x| x.ore_item_id);
-        match AsteroidBelt::new(belt.orbit_radius(), remaining) {
+        match AsteroidBelt::new(belt.area(), remaining) {
             Some(belt) => commands.entity(sector).insert(belt),
             None => commands.entity(sector).remove::<AsteroidBelt>(),
         };

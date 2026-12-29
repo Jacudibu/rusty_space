@@ -3,6 +3,7 @@ use common::components::StationIcon;
 use common::session_data::ship_configs::{ShipDesign, Version};
 use common::session_data::{ShipConfigId, ShipConfigurationManifest, ShipTemplateId};
 use common::simulation_time::SimulationTimestamp;
+use common::types::belt_area::BeltArea;
 use common::types::celestial_mass::CelestialMass;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_position::MapPosition;
@@ -256,8 +257,7 @@ pub struct SectorCelestialsSaveData {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct AsteroidBeltSaveData {
-    /// The distance between the star and the middle of the belt.
-    pub orbit_radius: f32,
+    pub area: BeltArea,
     pub asteroids: Vec<BeltAsteroidSaveData>,
 }
 

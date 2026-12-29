@@ -4,6 +4,7 @@ use common::components::SelectableEntity;
 use common::constants;
 use common::shared_logic::calculate_milliseconds_until_asteroid_leaves_hexagon;
 use common::simulation_time::SimulationTimestamp;
+use common::types::belt_area::BeltArea;
 use common::types::map_layout::MapLayout;
 use common::types::map_position::MapPosition;
 use common::types::map_settings::MapSettings;
@@ -226,7 +227,7 @@ impl SectorAsteroidBuilder {
 
 /// Creates a full ring around the star. Every asteroid receives the next id.
 pub fn create_random_asteroid_belt(
-    orbit_radius: f32,
+    area: BeltArea,
     asteroids: &RandomAsteroids,
     mut next_id: impl FnMut() -> PersistentAsteroidId,
 ) -> AsteroidBeltSaveData {
@@ -241,11 +242,11 @@ pub fn create_random_asteroid_belt(
     kinds.shuffle(&mut position_rng);
 
     // The entire asteroid has to be inside of the belt, not just its center
-    let max_offset = constants::ASTEROID_BELT_WIDTH / 2.0 - SelectableEntity::ASTEROID_RADIUS;
+    let max_offset = area.width / 2.0 - SelectableEntity::ASTEROID_RADIUS;
     let angle_between_asteroids = 360.0 / kinds.len() as f32;
     let asteroids = kinds.into_iter().enumerate().map(|(i, kind)| {
         let angle = angle_between_asteroids * (i as f32 + position_rng.random_range(0.0..1.0));
-        let radius = orbit_radius + position_rng.random_range(-max_offset..=max_offset);
+        let radius = area.orbit_radius + position_rng.random_range(-max_offset..=max_offset);
         let material = asteroids.manifest[kind].material;
         let richness = asteroids.settings.ore(material).richness;
         let rotation = inner_rng.random_range(constants::ASTEROID_ROTATION_RANDOM_RANGE);
@@ -264,7 +265,7 @@ pub fn create_random_asteroid_belt(
     });
 
     AsteroidBeltSaveData {
-        orbit_radius,
+        area,
         asteroids: asteroids.collect(),
     }
 }

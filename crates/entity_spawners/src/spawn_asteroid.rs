@@ -87,7 +87,7 @@ pub(crate) fn spawn_asteroid_belt(
     }
 
     let ores = (data.asteroids.iter()).map(|x| asteroid_manifest[x.manifest_id].material);
-    if let Some(belt) = AsteroidBelt::new(data.orbit_radius, ores) {
+    if let Some(belt) = AsteroidBelt::new(data.area, ores) {
         commands.entity(sector.into()).insert(belt);
     }
 }

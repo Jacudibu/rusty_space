@@ -4,6 +4,7 @@ use crate::resources::{choose_index, choose_resources, sorted_ids};
 use crate::star_systems::{PlannedAsteroidBelt, StarSystem, orbits_in};
 use bevy::prelude::Vec2;
 use common::simulation_time::SimulationTimestamp;
+use common::types::belt_area::BeltArea;
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_size::SectorSize;
@@ -25,7 +26,9 @@ pub(crate) const ASTEROIDS_PER_FIELD: RangeInclusive<u32> = 100..=400;
 const ASTEROID_SPEED: RangeInclusive<f32> = 1.0..=2.0;
 /// How many star systems have an asteroid belt, as long as there's enough space for one.
 const BELT_CHANCE: f64 = 1.0 / 3.0;
-/// How much space there is between two asteroids of a belt on average, before the
+/// How wide a belt is, compared to its distance to the star. The main belt between Mars and Jupiter has about 0.4.
+const RELATIVE_BELT_WIDTH: RangeInclusive<f32> = 0.25..=0.55;
+/// How much space there is between two asteroids along the orbit of a belt, no matter how wide it is. Before the
 /// [density](common::types::map_settings::OreSettings::density) is taken into account.
 const SPACE_BETWEEN_ASTEROIDS_IN_BELT: RangeInclusive<f32> = 12.0..=18.0;
 /// How much the size of a sector matters for what's inside, in percent. It doesn't make a difference with 0. If asteroid fields
@@ -150,7 +153,7 @@ impl MapGenerator<'_> {
                 if let Some(belt) = belt {
                     let asteroids = asteroids_with(&belt.amounts);
                     builder.with_asteroid_belt(create_random_asteroid_belt(
-                        belt.orbit_radius,
+                        belt.area,
                         &asteroids,
                         || ids.asteroid(),
                     ));
@@ -235,10 +238,9 @@ impl MapGenerator<'_> {
             *amount = self.settings.ore(self.ore_of(*id)).density.of(*amount);
         }
         amounts.retain(|(_, amount)| *amount > 0);
-        (!amounts.is_empty()).then_some(PlannedAsteroidBelt {
-            orbit_radius,
-            amounts,
-        })
+        let share = rng.random_range(RELATIVE_BELT_WIDTH);
+        let area = BeltArea::with_relative_width(orbit_radius, share);
+        (!amounts.is_empty()).then_some(PlannedAsteroidBelt { area, amounts })
     }
 
     fn create_random_field(&self, rng: &mut ChaCha8Rng, size: SectorSize) -> AsteroidField {

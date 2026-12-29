@@ -6,7 +6,7 @@
 use crate::simulation_time::Milliseconds;
 use bevy::prelude::Color;
 use game_data::{ItemId, REFINED_METALS_ITEM_ID, WAFER_ITEM_ID};
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 /// Wrapper for [bevy::prelude::Result] to avoid confusion with rust's built-in [Result] type.
 pub type BevyResult = bevy::prelude::Result;
@@ -37,8 +37,10 @@ pub const ASTEROID_RESPAWN_TIME: Milliseconds = 5000;
 pub const ASTEROID_AREA_RADIUS: f32 = SECTOR_SIZE * 0.8;
 
 /// From the innermost to the outermost asteroid of a belt, including the size of the asteroids themselves.
-/// If it was any wider than that, there wouldn't be enough space for stations on the orbits next to it.
-pub const ASTEROID_BELT_WIDTH: f32 = 56.0;
+pub const ASTEROID_BELT_WIDTHS: RangeInclusive<f32> = 56.0..=168.0;
+/// How far stations have to be away from the edge of an asteroid belt, so that none of the asteroids ever touches them.
+/// If it was any further than that, the widest belts would also block the orbits next to them.
+pub const DISTANCE_BETWEEN_STATIONS_AND_BELTS: f32 = 45.0;
 
 /// Basically a multiplier for orbit speeds
 pub const GRAVITATIONAL_CONSTANT: f32 = 0.066743;
