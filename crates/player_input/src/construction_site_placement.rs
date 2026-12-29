@@ -60,23 +60,23 @@ pub enum ConstructionMode {
     On,
 }
 
+impl ConstructionMode {
+    pub fn toggled(&self) -> Self {
+        match self {
+            Self::Off => Self::On,
+            Self::On => Self::Off,
+        }
+    }
+}
+
 /// Toggles the [ConstructionMode] between [ConstructionMode::On] and [ConstructionMode::Off] when pressing a button.
 fn toggle_construction_mode(
     state: Res<State<ConstructionMode>>,
     mut next_state: ResMut<NextState<ConstructionMode>>,
     keys: Res<ButtonInput<KeyCode>>,
 ) {
-    if !keys.just_pressed(KeyCode::KeyV) {
-        return;
-    }
-
-    match state.get() {
-        ConstructionMode::Off => {
-            next_state.set(ConstructionMode::On);
-        }
-        ConstructionMode::On => {
-            next_state.set(ConstructionMode::Off);
-        }
+    if keys.just_pressed(KeyCode::KeyV) {
+        next_state.set(state.toggled());
     }
 }
 

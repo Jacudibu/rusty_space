@@ -1,6 +1,7 @@
 //! All windows of the game.
 
 mod background;
+mod button_bar;
 mod context_menu;
 mod game_menu;
 mod icons;
@@ -36,6 +37,7 @@ impl Plugin for GuiPlugin {
         app.init_resource::<background::BackgroundView>();
         app.add_systems(Startup, (spawn_egui_camera, set_style).chain());
         app.add_plugins((
+            button_bar::ButtonBarPlugin,
             context_menu::ContextMenuPlugin,
             game_menu::GameMenuPlugin,
             icons::IconPlugin,

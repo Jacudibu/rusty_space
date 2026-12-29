@@ -79,6 +79,7 @@ use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::gate_builder::closed_gate;
 use universe_builder::station_builder::IndividualStationBuilder;
 
+mod button_bar;
 mod context_menu;
 mod entity_list;
 mod game_menu;
@@ -405,7 +406,8 @@ fn take_commands(app: &mut App) -> Vec<PlayerCommand> {
 fn nothing_is_displayed_without_a_reason() {
     let mut app = create_app();
     run_ticks(&mut app, 5);
-    assert_eq!([FRAME_RATE, "Sim: ..."], *visible_text(&app));
+    let expected = [&[FRAME_RATE, "Sim: ..."], button_bar::ALL.as_slice()].concat();
+    assert_eq!(expected, visible_text(&app));
 }
 
 #[test]
