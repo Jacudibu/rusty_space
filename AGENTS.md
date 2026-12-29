@@ -108,6 +108,7 @@ Spawn the entity without a sprite. A system in `graphics` looks for `Added<YourC
 
 - Start with `TestApp` and the helpers in `test_utils::helpers`: `find_by_name`, `command`, `give`, `run_ticks`, `run_until`, `stored`, `is_idle`, `task_id`.
 - `with_one_tick_per_update()` makes one `app.update()` one tick.
+- Systems run one after another in a `TestApp`, because that's faster. `with_threads()` runs them at the same time like the game does. Use it for everything that checks whether the simulation is deterministic, otherwise a wrong order of systems goes unnoticed.
 - `copies_of_a_universe_stay_the_same` in `round_trip.rs` finds differences between two copies of a save. Add new features to its universes.
 - Test what a player would notice, not which function was called. `crates/gui/tests/gui` reads the text inside of windows and clicks on buttons, `crates/graphics/tests/graphics.rs` checks sprites and lines. Neither of them needs a screen.
 - Values from data files can be wrong. Return an error that names the file and the id, don't `unwrap`.

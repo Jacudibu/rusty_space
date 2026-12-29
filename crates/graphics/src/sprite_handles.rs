@@ -1,6 +1,6 @@
 use crate::broken_images::BrokenImages;
 use crate::highlighted_corners;
-use crate::svg::{Svg, SvgLoader, SvgSettings};
+use crate::svg::{PIXELS_PER_UNIT, Svg, SvgLoader, SvgSettings};
 use bevy::app::App;
 use bevy::asset::{AssetApp, AssetServer, Assets, Handle};
 use bevy::color::Color;
@@ -92,6 +92,7 @@ struct ImageLoader<'a> {
     asset_server: AssetServer,
     images: Mut<'a, Assets<Image>>,
     broken_images: BrokenImages,
+    pixels_per_unit: f32,
 }
 
 impl ImageLoader<'_> {
@@ -114,7 +115,9 @@ impl ImageLoader<'_> {
         match self.read(path, used_by) {
             Some(svg) => SelectableSprite {
                 default: self.asset_server.load(path.to_path_buf()),
-                selected: self.images.add(highlighted_corners::generate(&svg)),
+                selected: self
+                    .images
+                    .add(highlighted_corners::generate(&svg, self.pixels_per_unit)),
                 size: svg.size(),
             },
             None => SelectableSprite {
@@ -195,7 +198,18 @@ impl SpriteHandles {
     /// The [GameData](game_data::GameData) needs to be loaded before this, as it decides about some of them.
     /// The asset server has to use the same directory.
     pub fn load(asset_directory: &Path, app: &mut App) -> Result<(), BrokenImages> {
-        app.register_asset_loader(SvgLoader);
+        Self::load_with_resolution(asset_directory, app, PIXELS_PER_UNIT)
+    }
+
+    /// Same as [Self::load], but with another amount of pixels for every unit inside a sector.
+    ///
+    /// Drawing all of them takes a while, so this is for tests that need images, but don't care about what they look like.
+    pub fn load_with_resolution(
+        asset_directory: &Path,
+        app: &mut App,
+        pixels_per_unit: f32,
+    ) -> Result<(), BrokenImages> {
+        app.register_asset_loader(SvgLoader { pixels_per_unit });
 
         let world = app.world_mut();
         let asset_server = world.resource::<AssetServer>().clone();
@@ -205,6 +219,7 @@ impl SpriteHandles {
                 asset_server,
                 images,
                 broken_images: BrokenImages::new(asset_directory),
+                pixels_per_unit,
             };
             (
                 Self::load_everything(world, &mut loader),

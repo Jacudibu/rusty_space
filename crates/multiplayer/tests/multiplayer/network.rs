@@ -58,6 +58,7 @@ pub fn create_test_app() -> TestApp {
         game_data: 0,
     };
     TestApp::default()
+        .with_threads()
         .with_one_tick_per_update()
         .with_setup(move |app| {
             app.add_plugins((
