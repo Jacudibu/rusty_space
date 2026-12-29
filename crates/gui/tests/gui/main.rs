@@ -16,12 +16,12 @@ use bevy::shader::Shader;
 use bevy::time::{Fixed, TimeUpdateStrategy};
 use bevy::window::{WindowPlugin, WindowResolution};
 use bevy_egui::{EguiFullOutput, EguiInput, EguiPostUpdateSet, egui};
-use common::commands::{BuildOrderChange, ShipOrderChange};
+use common::commands::ShipOrderChange;
 use common::components::shipyard::Shipyard;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    AsteroidMiner, ClosedGate, ConstructionSite, Faction, Gate, Generator, LocalPlayerFaction,
-    Owner, Sector, SectorWithAsteroids, Ship, Station, UnexploredGate,
+    AsteroidMiner, ClosedGate, Faction, Gate, Generator, LocalPlayerFaction, Owner, Sector,
+    SectorWithAsteroids, Ship, Station, UnexploredGate,
 };
 use common::constants;
 use common::session_data::ShipTemplateId;
@@ -31,6 +31,7 @@ use common::session_data::ship_configs::{
 use common::states::{ApplicationState, MouseCursorOverUiState, SimulationState};
 use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
 use common::types::entity_id_map::FactionIdMap;
+use common::types::module_plan::ModuleChanges;
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, NextPersistentIds, PersistentFactionId, PersistentGateId,
 };
@@ -39,9 +40,9 @@ use common::types::ship_role::ShipRole;
 use common::types::ship_tasks::Follow;
 use economy::{Inventory, TradeIntent};
 use game_data::{
-    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID,
-    ItemManifest, REFINED_METALS_ITEM_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID,
-    STORAGE_MODULE_T0_ID, WAFER_ITEM_ID,
+    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, ConstructableModules, DOCKING_MODULE_T0_ID,
+    ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID, ItemManifest, ModuleKind, REFINED_METALS_ITEM_ID,
+    SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, WAFER_ITEM_ID,
 };
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::{GuiPlugin, PlayerNamePath, QuicksavePath};
@@ -763,130 +764,197 @@ fn roles_can_be_changed_during_a_break() {
     assert!(is_visible(&app, "Hold Position"));
 }
 
-#[test]
-fn our_own_stations_can_be_expanded() {
-    let mut app = create_app();
-    let station = select(&mut app, "Our Station");
-    assert!(is_visible(&app, "Docking Bay (0/"));
-    assert!(is_visible(&app, "Inventory"));
+/// The position of a text within the table for modules. Every row has the same buttons for each tier.
+fn find_in_row(app: &App, module: &str, text: &str, tier: usize) -> egui::Pos2 {
+    let is_same_row = |a: &egui::Rect, b: &egui::Rect| (a.center().y - b.center().y).abs() < 4.0;
+    let buttons = find_all(app, "+");
+    let row = find_all(app, module)
+        .into_iter()
+        .find(|x| buttons.iter().any(|button| is_same_row(x, button)))
+        .unwrap_or_else(|| panic!("There's no row for {module}: {:#?}", visible_text(app)));
+    let mut result = find_all(app, text);
+    result.retain(|x| is_same_row(x, &row));
+    result.sort_by(|a, b| a.left().total_cmp(&b.left()));
+    result[tier].center()
+}
 
-    click(&mut app, "Expand Station");
-    click(&mut app, "+ Storage");
-    let expected = PlayerCommand::ChangeBuildOrder {
-        station: get::<Station>(&app, station).id,
-        change: BuildOrderChange::Add(ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID)),
-    };
-    assert_eq!(vec![expected], take_commands(&mut app));
-    deselect(&mut app, station);
+fn click_in_row(app: &mut App, module: &str, text: &str, tier: usize) {
+    let position = find_in_row(app, module, text, tier);
+    click_at(app, position);
+}
 
-    select(&mut app, "Their Station");
-    assert!(is_visible(&app, "Inventory"));
-    assert!(!is_visible(&app, "Expand Station"));
+fn storage(amount: u32) -> (ConstructableModuleId, u32) {
+    let module = ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID);
+    (module, amount)
+}
+
+fn change_modules(
+    app: &App,
+    station: Entity,
+    amounts: impl IntoIterator<Item = (ConstructableModuleId, u32)>,
+    build_order: &[ModuleKind],
+) -> Vec<PlayerCommand> {
+    vec![PlayerCommand::ChangeModules {
+        station: get::<Station>(app, station).id,
+        changes: ModuleChanges {
+            amounts: amounts.into_iter().collect(),
+            build_order: build_order.to_vec(),
+        },
+    }]
 }
 
 /// The game is paused, so it should look as if everything has already happened.
 #[test]
-fn our_own_modules_can_be_torn_down() {
-    let add_modules = |station: &mut IndividualStationBuilder| {
-        station.with_shipyard(1, SHIPYARD_MODULE_T0_ID);
-    };
-    let mut app = create_app_with(add_modules, |_, _| {});
-    let station = select(&mut app, "Our Station");
+fn modules_are_changed_all_at_once() {
+    let mut app = create_app();
     set_paused(&mut app, true);
-    click(&mut app, "Tear Down Modules");
-    let button = "Tear Down";
-    let expected = [
-        [button, "2x Docking Bay (T0)"],
-        [button, "1x Shipyard (T0)"],
-        [button, "2x Storage (T0)"],
-    ];
-    assert_text_below(&app, "Tear Down Modules", &expected.concat());
+    let station = select(&mut app, "Our Station");
+    assert!(is_visible(&app, "Docking Bay (0/"));
+    assert!(is_visible(&app, "Inventory"));
 
-    // Nobody does this by accident
-    let nth = |app: &App, n: usize| find_all(app, button)[n].center();
-    let tear_down = |app: &mut App, n: usize| {
-        let button = nth(app, n);
-        click_at(app, button);
-        assert!(take_commands(app).is_empty());
-        click(app, "Tear down one of these");
-    };
-    let expected = |app: &App, module: ConstructableModuleId| {
-        vec![PlayerCommand::TearDownModule {
-            station: get::<Station>(app, station).id,
-            module,
-        }]
-    };
-    tear_down(&mut app, 1);
-    let shipyard = ConstructableModuleId::ShipyardModule(SHIPYARD_MODULE_T0_ID);
-    assert_eq!(expected(&app, shipyard), take_commands(&mut app));
-    let remaining = [[button, "2x Docking Bay (T0)"], [button, "2x Storage (T0)"]];
-    assert_text_below(&app, "Tear Down Modules", &remaining.concat());
+    click(&mut app, "Change Modules");
+    assert!(!is_visible(&app, "Undo"));
+    click(&mut app, "Apply");
+    assert!(take_commands(&mut app).is_empty(), "Nothing has changed");
 
-    tear_down(&mut app, 1);
-    let storage = ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID);
-    assert_eq!(expected(&app, storage), take_commands(&mut app));
-    assert!(is_visible(&app, "1x Storage (T0)"));
+    click_in_row(&mut app, "Storage", "+", 0);
+    click_in_row(&mut app, "Storage", "+", 0);
+    find_in_row(&app, "Storage", "2 ➡ 4", 0);
+    click_in_row(&mut app, "Docking Bay", "−", 0);
+    find_in_row(&app, "Docking Bay", "2 ➡ 1", 0);
+    assert!(is_visible(&app, "Storage: build 2 x T0"));
+    assert!(is_visible(&app, "Docking Bay: 1 x T0"));
+    assert!(
+        take_commands(&mut app).is_empty(),
+        "There's a button for that"
+    );
 
-    // That's the last one, so it has to stay
-    let last_button = nth(&app, 1);
-    click_at(&mut app, last_button);
-    assert!(!is_visible(&app, "Tear down one of these"));
+    click(&mut app, "Apply 2 changes");
+    let docking_bay = ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID);
+    let amounts = [storage(4), (docking_bay, 1)];
+    let expected = change_modules(&app, station, amounts, &[ModuleKind::Storage]);
+    assert_eq!(expected, take_commands(&mut app));
+    find_in_row(&app, "Storage", "2 ➡ 4", 0);
+    find_in_row(&app, "Docking Bay", "2 ➡ 1", 0);
+    assert!(is_visible(&app, "Apply"));
+    assert!(!is_visible(&app, "Apply "));
+
+    click(&mut app, "Close");
+    assert!(!is_visible(&app, "Build Order"));
+    deselect(&mut app, station);
+    select(&mut app, "Their Station");
+    assert!(is_visible(&app, "Inventory"));
+    assert!(!is_visible(&app, "Change Modules"));
+}
+
+#[test]
+fn changes_to_modules_can_be_undone() {
+    let mut app = create_app();
+    select(&mut app, "Our Station");
+    click(&mut app, "Change Modules");
+
+    click_in_row(&mut app, "Storage", "+", 0);
+    click_in_row(&mut app, "Docking Bay", "+", 0);
+    click_in_row(&mut app, "Storage", "Undo", 0);
+    find_in_row(&app, "Storage", "2", 0);
+    assert!(is_visible(&app, "Apply 1 change"));
+
+    // Doing the opposite works as well
+    click_in_row(&mut app, "Docking Bay", "−", 0);
+    assert!(!is_visible(&app, "Apply "));
+
+    click_in_row(&mut app, "Storage", "−", 0);
+    click(&mut app, "Discard");
+    find_in_row(&app, "Storage", "2", 0);
+    assert!(!is_visible(&app, "Apply "));
+    assert!(take_commands(&mut app).is_empty());
+}
+
+#[test]
+fn stations_keep_some_storage() {
+    let mut app = create_app();
+    select(&mut app, "Our Station");
+    click(&mut app, "Change Modules");
+    click_in_row(&mut app, "Storage", "−", 0);
+    click_in_row(&mut app, "Storage", "−", 0);
+    find_in_row(&app, "Storage", "2 ➡ 1", 0);
+
     // Explanations only show up once the mouse has been there for a moment
-    move_mouse(&mut app, last_button + egui::vec2(1.0, 0.0));
+    let button = find_in_row(&app, "Storage", "−", 0);
+    move_mouse(&mut app, button + egui::vec2(1.0, 0.0));
     run_ticks(&mut app, 10);
     assert!(is_visible(&app, "Stations need to keep some storage"));
-    deselect(&mut app, station);
+}
 
-    select(&mut app, "Their Station");
-    assert!(!is_visible(&app, "Tear Down Modules"));
+#[test]
+fn old_modules_stay_until_the_new_ones_are_done() {
+    let mut app = create_app();
+    let station = select(&mut app, "Our Station");
+    click(&mut app, "Change Modules");
+    click_in_row(&mut app, "Storage", "−", 0);
+    assert!(is_visible(&app, "Torn Down Right Away"));
+    click_in_row(&mut app, "Storage", "+", 1);
+    assert!(!is_visible(&app, "Torn Down Right Away"));
+    let text = "Storage: build 1 x T1, then tear down 1 x T0";
+    assert!(is_visible(&app, text));
+
+    click(&mut app, "Apply 1 change");
+    let mut state = SystemState::<ConstructableModules>::new(app.world_mut());
+    let modules = state.get(app.world()).unwrap();
+    let lines = modules.lines();
+    let line = lines.iter().find(|x| x.kind == ModuleKind::Storage);
+    let better_one = line.unwrap().tiers[1].unwrap();
+    let amounts = [storage(1), (better_one, 1)];
+    let expected = change_modules(&app, station, amounts, &[ModuleKind::Storage]);
+    assert_eq!(expected, take_commands(&mut app));
 }
 
 #[test]
 fn build_orders_can_be_changed() {
-    let module = ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID);
+    let shipyard = ConstructableModuleId::ShipyardModule(SHIPYARD_MODULE_T0_ID);
     let add_modules = |station: &mut IndividualStationBuilder| {
-        station.with_construction_site(vec![module; 3], 0.0);
+        station.with_construction_site(vec![storage(1).0, shipyard], 0.0);
     };
     let mut app = create_app_with(add_modules, |_, _| {});
     let station = select(&mut app, "Our Station");
-    let construction_site = get::<Station>(&app, station).construction_site.unwrap();
-    let build_order = |app: &App| {
-        let site = get::<ConstructionSite>(app, construction_site.into());
-        site.build_order.clone()
+    click(&mut app, "Change Modules");
+    let arrows = |app: &App| find_all(app, "⬆");
+    assert_eq!(2, arrows(&app).len());
+
+    // Nothing comes before the first one
+    let first = arrows(&app)[0].center();
+    click_at(&mut app, first);
+    assert!(!is_visible(&app, "Apply "));
+
+    let second = arrows(&app)[1].center();
+    click_at(&mut app, second);
+    click(&mut app, "Apply 1 change");
+    let order = [ModuleKind::Shipyard, ModuleKind::Storage];
+    let expected = change_modules(&app, station, [], &order);
+    assert_eq!(expected, take_commands(&mut app));
+}
+
+#[test]
+fn missing_goods_can_be_made_at_the_same_station() {
+    let mut app = create_app();
+    select(&mut app, "Our Station");
+    click(&mut app, "Change Modules");
+    click(&mut app, "+ Add Module");
+    click(&mut app, "Wafer Production");
+    find_in_row(&app, "Wafer Production", "0 ➡ 1", 0);
+    assert!(is_visible(&app, "Sells Wafers"));
+    assert!(is_visible(&app, "Buys Silica"));
+
+    click(&mut app, "Make it here");
+    assert!(!is_visible(&app, "Buys Silica"));
+    click(&mut app, "Apply 2 changes");
+    let commands = take_commands(&mut app);
+    let [PlayerCommand::ChangeModules { changes, .. }] = commands.as_slice() else {
+        panic!("{commands:?}");
     };
-    let expected = |app: &App, change: BuildOrderChange| {
-        vec![PlayerCommand::ChangeBuildOrder {
-            station: get::<Station>(app, station).id,
-            change,
-        }]
-    };
-    click(&mut app, "Expand Station");
-
-    // Only the first arrow is disabled, and it doesn't do anything
-    click(&mut app, "⬆");
-    assert!(take_commands(&mut app).is_empty());
-
-    click(&mut app, "x");
-    let first = build_order(&app)[0].id;
-    let expected_commands = expected(&app, BuildOrderChange::Remove(first));
-    assert_eq!(expected_commands, take_commands(&mut app));
-
-    // The order changes while the mouse button is still held down, so there's another module at the same position
-    let position = find_text(&app, "x").center();
-    press_mouse_button(&mut app, position, true);
-    app.world_mut()
-        .get_mut::<ConstructionSite>(construction_site.into())
-        .unwrap()
-        .build_order
-        .rotate_left(1);
-    run_ticks(&mut app, 2);
-    assert_eq!(position, find_text(&app, "x").center());
-    press_mouse_button(&mut app, position, false);
-    assert!(take_commands(&mut app).is_empty());
-
-    click(&mut app, "x");
-    let expected_commands = expected(&app, BuildOrderChange::Remove(build_order(&app)[0].id));
-    assert_eq!(expected_commands, take_commands(&mut app));
+    let order = [WAFER_ITEM_ID, SILICA_ITEM_ID].map(ModuleKind::Production);
+    assert_eq!(order.as_slice(), changes.build_order);
+    assert_eq!(2, changes.amounts.len());
 }
 
 /// There are enough materials for a single ship, unless it needs any silica.
@@ -1118,33 +1186,26 @@ fn changes_are_visible_until_the_host_has_answered() {
 #[test]
 fn new_stations_can_be_planned() {
     let mut app = create_app();
-    let planned = |app: &App| -> Vec<_> {
-        let planned_station = app.world().resource::<PlannedStation>();
-        planned_station.modules().collect()
-    };
-    let mut expected = planned(&app);
-
     app.world_mut()
         .resource_mut::<NextState<ConstructionMode>>()
         .set(ConstructionMode::On);
     run_ticks(&mut app, 5);
     assert!(is_visible(&app, "New Station"));
 
-    click(&mut app, "+ Storage");
-    expected.push(ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID));
-    assert_eq!(expected, planned(&app));
-
-    click(&mut app, "x");
-    expected.remove(0);
-    assert_eq!(expected, planned(&app));
-
-    click(&mut app, "⬆");
-    assert_eq!(expected, planned(&app), "The first one can't be moved");
-    click(&mut app, "+ Storage");
-    click(&mut app, "x");
-    expected.remove(0);
-    expected.push(ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID));
-    assert_eq!(expected, planned(&app));
+    let planned_storage = |app: &App| {
+        let planned_station = app.world().resource::<PlannedStation>();
+        let amount = planned_station.modules.amounts.get(&storage(0).0);
+        amount.copied().unwrap_or(0)
+    };
+    let before = planned_storage(&app);
+    click_in_row(&mut app, "Storage", "+", 0);
+    assert_eq!(before + 1, planned_storage(&app));
+    for _ in 0..=before {
+        click_in_row(&mut app, "Storage", "−", 0);
+    }
+    assert_eq!(0, planned_storage(&app));
+    assert!(is_visible(&app, "No storage"));
+    assert!(take_commands(&mut app).is_empty());
 }
 
 #[test]
@@ -1431,11 +1492,13 @@ fn stations_tell_whether_they_have_power() {
 fn solar_panels_can_not_be_built_without_a_star() {
     let mut app = create_app();
     select(&mut app, "Our Station");
-    click(&mut app, "Expand Station");
-    click(&mut app, "+ Solar Panels");
-    assert!(take_commands(&mut app).is_empty());
-    click(&mut app, "+ Storage");
-    assert_eq!(1, take_commands(&mut app).len());
+    click(&mut app, "Change Modules");
+    click(&mut app, "+ Add Module");
+    click(&mut app, "Solar Panels");
+    assert!(!is_visible(&app, "Apply "));
+    click(&mut app, "+ Add Module");
+    click(&mut app, "Wafer Production");
+    assert!(is_visible(&app, "Apply 1 change"));
 }
 
 /// V is also the shortcut to leave the construction mode.

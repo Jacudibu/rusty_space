@@ -3,9 +3,10 @@ use crate::scroll_area::create_scroll_area;
 use crate::selection::entity_list::{
     SummaryComponents, draw_entity_list, draw_ordered_entity_list, draw_summary,
 };
-use crate::selection::{gate, generator, role, shipyard, station, tasks, tear_down, workforce};
+use crate::selection::{gate, generator, role, shipyard, station, tasks, workforce};
 use crate::ship_stats::draw_ship_stats;
 use crate::ship_templates::{ShipTemplateWindow, ShipTemplates};
+use crate::station_window::StationWindow;
 use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Has, Local, Name, Query, Res, ResMut, With};
@@ -27,7 +28,6 @@ use common::energy_demand::EnergyDemand;
 use common::sector_ownership::SectorOwnership;
 use common::session_data::ShipConfiguration;
 use common::simulation_time::SimulationTime;
-use common::stock_planner::StockPlanner;
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, NextPersistentIds, PersistentShipId,
 };
@@ -38,7 +38,7 @@ use common::workforce_demand::WorkforceDemand;
 use economy::{BuyOrders, Inventory, SellOrders};
 use game_data::{ConstructableModules, GameData};
 use map_generation::CurrentMap;
-use player_commands::{ModuleRequirements, PendingCommands, PlayerCommand, PlayerCommandWriter};
+use player_commands::{PendingCommands, PlayerCommand, PlayerCommandWriter};
 use player_input::{EntityIsSelected, Selection};
 use ship_ai::AvailableRoles;
 
@@ -80,7 +80,6 @@ pub struct DetailsContext<'w, 's> {
     pub pending_commands: Res<'w, PendingCommands>,
     pub icons: Res<'w, UiIcons>,
     pub constructable_modules: ConstructableModules<'w>,
-    pub stock_planner: StockPlanner<'w>,
     pub available_roles: AvailableRoles<'w, 's>,
     pub construction_sites: Query<
         'w,
@@ -93,7 +92,6 @@ pub struct DetailsContext<'w, 's> {
     >,
     pub energy_demand: EnergyDemand<'w, 's>,
     pub workforce_demand: WorkforceDemand<'w>,
-    pub module_requirements: ModuleRequirements<'w, 's>,
     pub ownership: SectorOwnership<'w, 's>,
     pub sectors: Query<'w, 's, &'static Sector>,
     pub sectors_with_asteroids: Query<'w, 's, (), With<SectorWithAsteroids>>,
@@ -123,6 +121,13 @@ impl DetailsContext<'_, '_> {
     }
 }
 
+/// These can be opened from here.
+#[derive(SystemParam)]
+pub struct OtherWindows<'w> {
+    ship_templates: ResMut<'w, ShipTemplateWindow>,
+    station: ResMut<'w, StationWindow>,
+}
+
 /// What the window is showing right now.
 #[derive(Copy, Clone, PartialEq)]
 pub enum Content {
@@ -138,7 +143,7 @@ pub fn draw_selection_details(
     mut last_content: Local<Option<Content>>,
     mut selection: Selection,
     mut player_commands: PlayerCommandWriter,
-    mut ship_template_window: ResMut<ShipTemplateWindow>,
+    mut windows: OtherWindows,
 ) -> BevyResult {
     if selected.is_empty() {
         *last_content = None;
@@ -170,7 +175,7 @@ pub fn draw_selection_details(
                         item,
                         &mut selection,
                         &mut player_commands,
-                        &mut ship_template_window,
+                        &mut windows,
                     );
                 } else {
                     let entities = selection.iter().collect();
@@ -188,7 +193,7 @@ fn draw_details(
     item: &SelectableComponentsItem,
     selection: &mut Selection,
     player_commands: &mut PlayerCommandWriter,
-    ship_template_window: &mut ShipTemplateWindow,
+    windows: &mut OtherWindows,
 ) {
     let is_ours = item.owner.is_some_and(|x| player_commands.owns(x));
     let our_ship = item.ship.filter(|_| is_ours).map(|x| x.id());
@@ -210,8 +215,15 @@ fn draw_details(
     if let Some(gate) = item.gate {
         gate::draw_gate(ui, context, item, gate, player_commands);
     }
-    if item.station.is_some() {
+    if let Some(station) = item.station {
         station::draw_power(ui, context, item);
+        if is_ours {
+            let is_open = windows.station.is_open(station.id);
+            let button = egui::Button::selectable(is_open, "Change Modules");
+            if ui.add(button).clicked() {
+                windows.station.toggle(station.id);
+            }
+        }
     }
     if let Some(interaction_queue) = item.interaction_queue {
         draw_interaction_queue(ui, context, interaction_queue, selection);
@@ -250,7 +262,7 @@ fn draw_details(
             inventory,
             our_station,
             player_commands,
-            ship_template_window,
+            &mut windows.ship_templates,
         );
     }
     if let Some(ship) = item.ship {
@@ -259,10 +271,6 @@ fn draw_details(
     }
     if let Some(station) = item.station {
         station::draw_construction_site(ui, context, station);
-        if is_ours {
-            station::draw_station_expansion(ui, context, item, station, player_commands);
-            tear_down::draw_tear_down(ui, context, item, station.id, player_commands);
-        }
     }
 
     if let Some(task_queue) = item.task_queue {

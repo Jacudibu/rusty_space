@@ -1,11 +1,12 @@
 use crate::requested_task::RequestedTask;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Message, MessageWriter, Res, ResMut, Resource};
+use common::commands::ShipOrderChange;
 use common::commands::TaskInsertionMode;
-use common::commands::{BuildOrderChange, ShipOrderChange};
 use common::components::{LocalPlayerFaction, Owner};
 use common::session_data::ship_configs::ShipTemplateChange;
 use common::types::local_hex_position::LocalHexPosition;
+use common::types::module_plan::ModuleChanges;
 use common::types::persistent_entity_id::{
     PersistentFactionId, PersistentGateId, PersistentShipId, PersistentStationId,
 };
@@ -49,14 +50,13 @@ pub enum PlayerCommand {
         /// Whether the ship should drop everything it's doing, or finish that first.
         cancel_tasks: bool,
     },
-    ChangeBuildOrder {
+    /// Builds new modules and tears down old ones, all at once. If both of them are of the same
+    /// [ModuleKind](game_data::ModuleKind), the old ones stay until the new ones are finished.
+    ///
+    /// Whatever they were made of is lost. Stations have to keep at least one storage and one docking module.
+    ChangeModules {
         station: PersistentStationId,
-        change: BuildOrderChange,
-    },
-    /// Whatever the module was made of is lost. Stations have to keep at least one storage and one docking module.
-    TearDownModule {
-        station: PersistentStationId,
-        module: ConstructableModuleId,
+        changes: ModuleChanges,
     },
     /// Decides which ships are going to be built. The station needs to have a shipyard.
     ChangeShipOrders {

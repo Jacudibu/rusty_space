@@ -42,6 +42,9 @@ pub const GRAVITATIONAL_CONSTANT: f32 = 0.066743;
 pub const SIMULTANEOUS_CONSTRUCTION_SITE_INTERACTIONS: u32 = 4;
 pub const CONSTRUCTION_SITE_SHIP_CAPACITY: u32 = 20;
 
+/// How many modules of a single type a station may have. Nobody needs that many, but somebody might ask for billions.
+pub const MAX_AMOUNT_OF_A_MODULE: u32 = 1_000;
+
 /// How many ships may dock at a generator at once.
 pub const GENERATOR_SHIP_CAPACITY: u32 = 20;
 pub const SIMULTANEOUS_GENERATOR_INTERACTIONS: u32 = 4;

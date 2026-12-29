@@ -79,12 +79,31 @@ pub use {
 };
 
 /// An enum which differentiates between the various module kinds which make up a station.
-#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Hash, Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ConstructableModuleId {
     ProductionModule(ProductionModuleId),
     ShipyardModule(ShipyardModuleId),
     StorageModule(StorageModuleId),
     DockingModule(DockingModuleId),
+}
+
+/// What a module is good for, no matter how advanced it is. There's at most one of each kind per [Tier].
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ModuleKind {
+    /// Whatever it produces.
+    Production(ItemId),
+    Shipyard,
+    Storage,
+    DockingBay,
+}
+
+/// All the modules of the same kind.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct ModuleLine<'a> {
+    pub kind: ModuleKind,
+    pub name: &'a str,
+    /// One for each [Tier], if there is any.
+    pub tiers: [Option<ConstructableModuleId>; Tier::ALL.len()],
 }
 
 /// A collection of all constant game data
@@ -116,6 +135,7 @@ impl GameData<'_> {
 /// Provides access to everything that can be built by construction ships.
 #[derive(SystemParam)]
 pub struct ConstructableModules<'w> {
+    recipes: Res<'w, RecipeManifest>,
     production_modules: Res<'w, ProductionModuleManifest>,
     shipyard_modules: Res<'w, ShipyardModuleManifest>,
     pub storage_modules: Res<'w, StorageModuleManifest>,
@@ -141,6 +161,41 @@ impl ConstructableModules<'_> {
             .collect();
         result.sort_by_key(|(_, name)| *name);
         result
+    }
+
+    /// Everything that can be built, in alphabetical order.
+    pub fn lines(&self) -> Vec<ModuleLine<'_>> {
+        let mut result = BTreeMap::<ModuleKind, ModuleLine>::new();
+        for tier in Tier::ALL {
+            for (id, name) in self.of_tier(tier) {
+                let Some(kind) = self.kind(&id) else {
+                    continue;
+                };
+                let line = result.entry(kind).or_insert(ModuleLine {
+                    kind,
+                    name,
+                    tiers: [None; Tier::ALL.len()],
+                });
+                line.tiers[tier as usize].get_or_insert(id);
+            }
+        }
+        let mut result: Vec<_> = result.into_values().collect();
+        result.sort_by_key(|x| x.name);
+        result
+    }
+
+    /// None if there's no such module.
+    pub fn kind(&self, id: &ConstructableModuleId) -> Option<ModuleKind> {
+        Some(match id {
+            ConstructableModuleId::ProductionModule(id) => {
+                let module = self.production_modules.get(id)?;
+                let recipe = self.recipes.get(module.available_recipes.first()?)?;
+                ModuleKind::Production(recipe.output.first()?.item_id)
+            }
+            ConstructableModuleId::ShipyardModule(_) => ModuleKind::Shipyard,
+            ConstructableModuleId::StorageModule(_) => ModuleKind::Storage,
+            ConstructableModuleId::DockingModule(_) => ModuleKind::DockingBay,
+        })
     }
 
     /// Includes its [Tier], because there's usually the same module in other tiers as well.

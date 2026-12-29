@@ -59,6 +59,12 @@ impl ModuleCounts {
         self.0.get(module).copied().unwrap_or(0)
     }
 
+    /// Everything that's there, in the order of its id.
+    pub fn iter(&self) -> impl Iterator<Item = (ConstructableModuleId, u32)> {
+        let modules = self.0.iter().filter(|(_, amount)| **amount > 0);
+        modules.map(|(id, amount)| (*id, *amount))
+    }
+
     /// Whether this module could be torn down right now.
     pub fn check_tear_down(&self, module: &ConstructableModuleId) -> Result<(), TearDownError> {
         if self.get(module) == 0 {

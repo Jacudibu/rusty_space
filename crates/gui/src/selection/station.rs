@@ -1,13 +1,12 @@
-use crate::build_order::{WARNING_COLOR, draw_build_order_editor, draw_expected_result};
 use crate::selection::details::{DetailsContext, SelectableComponentsItem};
 use crate::selection::entity_list::{draw_entity_list, draw_ordered_entity_list};
+use crate::station_window::WARNING_COLOR;
 use bevy::prelude::Entity;
 use bevy_egui::egui::{self, Ui};
 use common::components::production_facility::ProductionFacility;
 use common::components::{ConstructionSiteStatus, DockingBay, Station, StationExtensions};
 use economy::{BuyOrders, SellOrders, TradeOrder};
 use game_data::Constructable;
-use player_commands::{PlayerCommand, PlayerCommandWriter};
 use player_input::Selection;
 
 pub fn draw_docking_bay(
@@ -169,66 +168,6 @@ pub fn draw_construction_site(ui: &mut Ui, context: &DetailsContext, station: &S
             draw_orders(ui, context, buy_orders, sell_orders);
         });
     });
-}
-
-/// Displays the modules which are going to be added to the station, and lets the player change them.
-pub fn draw_station_expansion(
-    ui: &mut Ui,
-    context: &DetailsContext,
-    item: &SelectableComponentsItem,
-    station: &Station,
-    player_commands: &mut PlayerCommandWriter,
-) {
-    let modules = &context.constructable_modules;
-    let construction_site = station
-        .construction_site
-        .and_then(|x| context.construction_sites.get(x.into()).ok())
-        .map(|(construction_site, ..)| construction_site);
-    let build_order = construction_site.map_or(&[][..], |x| &x.build_order);
-    let modules_in_progress = construction_site.map_or(0, |x| x.modules_in_progress());
-
-    let change = egui::CollapsingHeader::new("Expand Station")
-        .id_salt("build_order")
-        .show(ui, |ui| {
-            let sector = item.position.map(|x| x.sector);
-            let requirements = &context.module_requirements;
-            let is_available = |module: &_| sector.is_some_and(|x| requirements.are_met(module, x));
-            let change = draw_build_order_editor(
-                ui,
-                modules,
-                is_available,
-                build_order,
-                modules_in_progress,
-            );
-            if !build_order.is_empty()
-                && let Some(extensions) = item.extensions
-            {
-                let plan = context.stock_planner.create_plan(
-                    item.production,
-                    item.shipyard,
-                    item.workforce,
-                    build_order.iter().map(|x| x.module),
-                );
-                draw_expected_result(
-                    ui,
-                    &context.game_data.items,
-                    modules,
-                    &plan,
-                    extensions,
-                    build_order,
-                );
-            }
-            change
-        })
-        .body_returned
-        .flatten();
-
-    if let Some(change) = change {
-        player_commands.send(PlayerCommand::ChangeBuildOrder {
-            station: station.id,
-            change,
-        });
-    }
 }
 
 pub fn draw_orders(

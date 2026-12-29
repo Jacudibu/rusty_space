@@ -21,8 +21,9 @@ use common::types::queued_module::QueuedModule;
 use common::types::sector_position::SectorPosition;
 use economy::PriceSetting;
 use economy::{BuyOrderData, BuyOrders, Inventory, StockPlan};
-use game_data::{ConstructableModules, ItemId, ItemManifest};
+use game_data::{ConstructableModuleId, ConstructableModules, ItemId, ItemManifest};
 use persistence::data::OrbitSaveData;
+use std::collections::BTreeMap;
 use std::ops::Not;
 
 /// Spawn Data for new Stations.
@@ -85,6 +86,8 @@ pub struct ConstructionSiteSpawnData {
     pub id: PersistentConstructionSiteId,
     /// The modules which should be built. This should never be empty.
     pub build_order: Vec<QueuedModule>,
+    /// What's going to be torn down once these are done. Defaults to nothing.
+    pub replaced_modules: BTreeMap<ConstructableModuleId, u32>,
     /// The current progress in building this site. Defaults to 0.
     pub current_progress: f32,
     /// The materials required to build this construction site.
@@ -151,6 +154,7 @@ impl ConstructionSiteSpawnData {
         Self {
             id,
             build_order,
+            replaced_modules: BTreeMap::new(),
             current_progress,
             buys,
             next_construction_step,
@@ -333,6 +337,7 @@ pub fn spawn_construction_site(
         id: data.id,
         station: station_entity,
         build_order: data.build_order,
+        replaced_modules: data.replaced_modules,
         current_build_progress: data.current_progress,
         total_build_power_of_ships: 0,
         construction_ships: Default::default(),

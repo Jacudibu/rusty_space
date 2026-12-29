@@ -2,7 +2,7 @@ use crate::types::entity_wrappers::{ShipEntity, StationEntity};
 use crate::types::persistent_entity_id::PersistentConstructionSiteId;
 use crate::types::queued_module::QueuedModule;
 use bevy::prelude::Component;
-use game_data::ItemId;
+use game_data::{ConstructableModuleId, ItemId};
 use std::collections::BTreeMap;
 
 /// Marker component for ConstructionSites.
@@ -18,6 +18,10 @@ pub struct ConstructionSite {
 
     /// A queue of the modules which still need to be built. There'll always be at least one element within this queue.
     pub build_order: Vec<QueuedModule>,
+
+    /// How many modules of the station are going to be torn down as soon as everything of the same
+    /// [ModuleKind](game_data::ModuleKind) has been built. There's always something like that within the queue.
+    pub replaced_modules: BTreeMap<ConstructableModuleId, u32>,
 
     /// The total amount of build power that's already been applied to the first element inside our [build_order].
     pub current_build_progress: f32,

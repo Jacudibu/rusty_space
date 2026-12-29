@@ -1,10 +1,9 @@
 use bevy::prelude::Resource;
-use common::commands::BuildOrderChange;
+use common::types::module_plan::{ModuleChanges, ModulePlan};
 use common::types::persistent_entity_id::NextPersistentIds;
-use common::types::queued_module::QueuedModule;
 use game_data::{
-    ConstructableModuleId, DOCKING_MODULE_T0_ID, SILICA_PRODUCTION_MODULE_T0_ID,
-    STORAGE_MODULE_T0_ID,
+    ConstructableModuleId, ConstructableModules, DOCKING_MODULE_T0_ID, ModuleKind,
+    SILICA_PRODUCTION_MODULE_T0_ID, STORAGE_MODULE_T0_ID,
 };
 
 /// The station that's going to be placed next. Persists after placement, so it's easy to build the same thing multiple times.
@@ -12,42 +11,41 @@ use game_data::{
 pub struct PlannedStation {
     /// Whatever the player has typed so far, which might be nothing at all. The station is going to be called [Self::name].
     pub entered_name: String,
-    build_order: Vec<QueuedModule>,
-    /// The simulation doesn't know anything about these modules yet, so their ids are only valid in here.
-    next_ids: NextPersistentIds,
+    /// Everything it's going to consist of. There's nothing else yet.
+    pub modules: ModuleChanges,
 }
 
 impl Default for PlannedStation {
     fn default() -> Self {
-        let mut result = Self {
-            entered_name: Self::DEFAULT_NAME.into(),
-            build_order: Vec::new(),
-            next_ids: NextPersistentIds::default(),
-        };
-        for module in [
+        let modules = [
             ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID),
             ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID),
             ConstructableModuleId::ProductionModule(SILICA_PRODUCTION_MODULE_T0_ID),
-        ] {
-            result.change(BuildOrderChange::Add(module));
+        ];
+        Self {
+            entered_name: Self::DEFAULT_NAME.into(),
+            modules: ModuleChanges {
+                amounts: modules.map(|x| (x, 1)).into(),
+                build_order: vec![ModuleKind::Storage, ModuleKind::DockingBay],
+            },
         }
-        result
     }
 }
 
 impl PlannedStation {
     const DEFAULT_NAME: &'static str = "Fancy Station";
 
-    pub fn build_order(&self) -> &[QueuedModule] {
-        &self.build_order
+    pub fn is_empty(&self) -> bool {
+        self.modules.amounts.values().all(|x| *x == 0)
     }
 
-    pub fn modules(&self) -> impl Iterator<Item = ConstructableModuleId> {
-        self.build_order.iter().map(|x| x.module)
-    }
-
-    pub fn change(&mut self, change: BuildOrderChange) {
-        change.apply(&mut self.build_order, 0, &mut self.next_ids);
+    /// All of its modules, in the order in which they are going to be built.
+    pub fn build_order(&self, modules: &ConstructableModules) -> Vec<ConstructableModuleId> {
+        let mut plan = ModulePlan::default();
+        // Nobody else is ever going to see these ids
+        let mut next_ids = NextPersistentIds::default();
+        plan.apply(&self.modules, |x| modules.kind(x), &mut next_ids);
+        plan.build_order().iter().map(|x| x.module).collect()
     }
 
     pub fn name(&self) -> &str {
@@ -76,18 +74,5 @@ mod test {
             ..Default::default()
         };
         assert_eq!(expected, station.name());
-    }
-
-    #[test]
-    fn only_the_chosen_module_is_removed() {
-        let mut station = PlannedStation::default();
-        let mut expected: Vec<_> = station.modules().collect();
-
-        for index in (0..expected.len()).rev() {
-            let id = station.build_order()[index].id;
-            station.change(BuildOrderChange::Remove(id));
-            expected.remove(index);
-            assert_eq!(expected, station.modules().collect::<Vec<_>>());
-        }
     }
 }

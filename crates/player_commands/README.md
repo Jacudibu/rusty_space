@@ -12,7 +12,7 @@ Ships check on their own whether they are able to do something (`TaskLifecycle::
 
 Everyone may fly wherever they want, but goods can only be exchanged with stations of the same faction. Dormant generators are there for everybody, but only to deliver something.
 
-New stations can only be placed in sectors of the same faction. `ConstructionSitePositions` checks that together with everything else that might be in the way, and `ModuleRequirements` knows which modules only work close to a star. `ModuleCounts` (common) decides which modules of a station can be torn down again.
+New stations can only be placed in sectors of the same faction. `ConstructionSitePositions` checks that together with everything else that might be in the way, and `ModuleRequirements` knows which modules only work close to a star. Players change all the modules of a station at once, and `ModulePlan` (common) knows what's going to happen because of that. If any of it isn't possible, nothing changes at all.
 
 There are no ticks whilst the game is paused, so commands have to wait until it continues. `SetPaused` is the only exception.
 

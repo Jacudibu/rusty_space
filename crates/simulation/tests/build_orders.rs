@@ -3,9 +3,7 @@
 mod helpers;
 
 use bevy::prelude::{App, Entity, Vec2};
-use common::commands::BuildOrderChange::{Add, MoveForward, Remove};
-use common::commands::TaskInsertionMode;
-use common::commands::{BuildOrderChange, ChangeBuildOrderCommand};
+use common::commands::{ChangeModulesCommand, TaskInsertionMode};
 use common::components::production_facility::ProductionFacility;
 use common::components::ship_task::ShipTask;
 use common::components::shipyard::Shipyard;
@@ -15,14 +13,16 @@ use common::session_data::ship_configs::{
 };
 use common::types::celestial_mass::{CelestialMass, SolarMass};
 use common::types::entity_wrappers::TypedEntity;
+use common::types::module_plan::ModuleChanges;
 use common::types::persistent_entity_id::PersistentFactionId;
-use common::types::queued_module::{QueuedModule, QueuedModuleId};
+use common::types::queued_module::QueuedModule;
 use common::types::ship_tasks::{AwaitingSignal, ExchangeWares};
 use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders, TradeOrder};
 use game_data::{
     CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID, IRON_ORE_ITEM_ID, ItemId,
-    REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID, SHIPYARD_MODULE_T0_ID,
-    SILICA_ITEM_ID, SILICA_PRODUCTION_MODULE_T0_ID, STORAGE_MODULE_T0_ID,
+    ModuleKind, ProductionModuleId, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+    REFINED_METALS_RECIPE_T0_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID,
+    SILICA_PRODUCTION_MODULE_T0_ID, STORAGE_MODULE_T0_ID, StorageModuleId,
 };
 use helpers::*;
 use persistence::data::{CelestialKindSaveData, InventorySaveData, ShipBehaviorSaveData};
@@ -76,14 +76,25 @@ fn create_app_with(
     (app, station)
 }
 
-fn change(app: &mut App, station: Entity, changes: &[BuildOrderChange]) {
-    for change in changes {
-        app.world_mut().write_message(ChangeBuildOrderCommand {
-            station: station.into(),
-            change: *change,
-        });
-    }
+/// How many modules of each kind there should be in the end, and which ones should be built first.
+fn change_with_order(
+    app: &mut App,
+    station: Entity,
+    amounts: &[(ConstructableModuleId, u32)],
+    build_order: &[ModuleKind],
+) {
+    app.world_mut().write_message(ChangeModulesCommand {
+        station: station.into(),
+        changes: ModuleChanges {
+            amounts: amounts.iter().copied().collect(),
+            build_order: build_order.to_vec(),
+        },
+    });
     run_ticks(app, 1);
+}
+
+fn change(app: &mut App, station: Entity, amounts: &[(ConstructableModuleId, u32)]) {
+    change_with_order(app, station, amounts, &[]);
 }
 
 fn site(app: &App, station: Entity) -> Option<Entity> {
@@ -103,11 +114,6 @@ fn build_order(app: &App, station: Entity) -> Vec<ConstructableModuleId> {
     modules.iter().map(|x| x.module).collect()
 }
 
-/// The id of the module that's currently at the given position.
-fn id(app: &App, station: Entity, index: usize) -> QueuedModuleId {
-    queued_modules(app, station)[index].id
-}
-
 fn requested(app: &App, station: Entity, item: ItemId) -> u32 {
     get::<BuyOrders>(app, site(app, station).unwrap())
         .orders()
@@ -121,7 +127,16 @@ fn finished_stations_can_be_expanded() {
     assert_eq!(None, site(&app, station));
 
     // These arrive at the same time, but there still should be just a single construction site
-    change(&mut app, station, &[Add(SHIPYARD), Add(METALS)]);
+    for (module, amount) in [(SHIPYARD, 1), (METALS, 2)] {
+        app.world_mut().write_message(ChangeModulesCommand {
+            station: station.into(),
+            changes: ModuleChanges {
+                amounts: [(module, amount)].into(),
+                ..Default::default()
+            },
+        });
+    }
+    run_ticks(&mut app, 1);
     assert_eq!(1, count::<IsConstructionSite>(&mut app));
     assert_eq!(vec![SHIPYARD, METALS], build_order(&app, station));
     assert_eq!(300, requested(&app, station, IRON_ORE_ITEM_ID));
@@ -158,7 +173,7 @@ fn construction_sites_move_along_with_their_station() {
     });
     let start = position_of(&app, station);
     run_ticks(&mut app, 100);
-    change(&mut app, station, &[Add(METALS)]);
+    change(&mut app, station, &[(METALS, 2)]);
 
     for _ in 0..3 {
         run_ticks(&mut app, 100);
@@ -174,12 +189,9 @@ fn changes_update_the_required_materials() {
     assert_eq!(100, requested(&app, station, IRON_ORE_ITEM_ID));
     assert_eq!(100, requested(&app, station, CRYSTAL_ORE_ITEM_ID));
 
-    let metals = id(&app, station, 0);
-    change(
-        &mut app,
-        station,
-        &[Add(SILICA), Remove(metals), Add(SHIPYARD)],
-    );
+    // There's already one of them
+    let changes = [(METALS, 1), (SILICA, 2), (SHIPYARD, 1)];
+    change(&mut app, station, &changes);
     assert_eq!(vec![SILICA, SILICA, SHIPYARD], build_order(&app, station));
     assert_eq!(200, requested(&app, station, IRON_ORE_ITEM_ID));
     assert_eq!(300, requested(&app, station, CRYSTAL_ORE_ITEM_ID));
@@ -187,9 +199,8 @@ fn changes_update_the_required_materials() {
     // Whatever has already been delivered isn't needed anymore
     let construction_site = site(&app, station).unwrap();
     give(&mut app, construction_site, CRYSTAL_ORE_ITEM_ID, 30);
-    let shipyard = id(&app, station, 2);
-    change(&mut app, station, &[MoveForward(shipyard)]);
-    assert_eq!(vec![SILICA, SHIPYARD, SILICA], build_order(&app, station));
+    change_with_order(&mut app, station, &[], &[ModuleKind::Shipyard]);
+    assert_eq!(vec![SHIPYARD, SILICA, SILICA], build_order(&app, station));
     assert_eq!(270, requested(&app, station, CRYSTAL_ORE_ITEM_ID));
 }
 
@@ -204,12 +215,12 @@ fn modules_in_progress_stay_at_the_front() {
     let requested_before = requested(&app, station, IRON_ORE_ITEM_ID);
     assert_eq!(80, requested_before);
 
-    let [metals, silica] = [0, 1].map(|x| id(&app, station, x));
-    change(&mut app, station, &[Remove(metals), MoveForward(silica)]);
+    let silica = [ModuleKind::Production(SILICA_ITEM_ID)];
+    change_with_order(&mut app, station, &[(METALS, 2)], &silica);
     assert_eq!(vec![METALS, SILICA], build_order(&app, station));
     assert_eq!(requested_before, requested(&app, station, IRON_ORE_ITEM_ID));
 
-    change(&mut app, station, &[Remove(silica)]);
+    change(&mut app, station, &[(SILICA, 0)]);
     assert_eq!(vec![METALS], build_order(&app, station));
     assert_eq!(requested_before, requested(&app, station, IRON_ORE_ITEM_ID));
 }
@@ -226,8 +237,7 @@ fn removing_all_modules_cancels_construction_without_losing_any_materials() {
         !site.construction_ships.is_empty()
     });
 
-    let silica = id(&app, station, 0);
-    change(&mut app, station, &[Remove(silica)]);
+    change(&mut app, station, &[(SILICA, 0)]);
 
     assert_eq!(None, site(&app, station));
     assert_eq!(0, count::<IsConstructionSite>(&mut app));
@@ -239,7 +249,7 @@ fn removing_all_modules_cancels_construction_without_losing_any_materials() {
     assert!(is_idle(&app, builder));
 
     // Starting over should work just fine
-    change(&mut app, station, &[Add(SILICA)]);
+    change(&mut app, station, &[(SILICA, 1)]);
     assert_eq!(vec![SILICA], build_order(&app, station));
 }
 
@@ -247,47 +257,98 @@ fn removing_all_modules_cancels_construction_without_losing_any_materials() {
 #[test]
 fn changes_without_any_effect_do_not_create_construction_sites() {
     let (mut app, station) = create_app(vec![SILICA]);
-    let silica = id(&app, station, 0);
-    change(&mut app, station, &[Remove(silica)]);
+    change(&mut app, station, &[(SILICA, 0)]);
     assert_eq!(None, site(&app, station));
 
-    change(&mut app, station, &[Remove(silica), MoveForward(silica)]);
+    change_with_order(&mut app, station, &[(METALS, 1)], &[ModuleKind::Shipyard]);
     assert_eq!(None, site(&app, station));
 }
 
-/// Players click on whatever they saw a moment ago.
-#[test]
-fn changes_that_arrive_too_late_do_not_affect_other_modules() {
-    let (mut app, station) = create_app(vec![METALS, METALS, SILICA, METALS]);
-    let construction_site = site(&app, station).unwrap();
-    let ids: Vec<_> = (0..4).map(|x| id(&app, station, x)).collect();
-    let remaining = |app: &App| -> Vec<_> {
-        let modules = queued_modules(app, station);
-        modules.iter().map(|x| x.id).collect()
-    };
+fn amount_of(app: &App, station: Entity, module: ProductionModuleId) -> u32 {
+    let production = app.world().get::<ProductionFacility>(station);
+    let module = production.and_then(|x| x.modules.get(&module));
+    module.map_or(0, |x| x.amount)
+}
 
+/// Players only know what the station looked like a moment ago.
+#[test]
+fn it_does_not_matter_if_modules_are_finished_before_the_changes_arrive() {
+    let (mut app, station) = create_app(vec![METALS, METALS, SILICA]);
+    let construction_site = site(&app, station).unwrap();
     give(&mut app, construction_site, IRON_ORE_ITEM_ID, 100);
     run_until(&mut app, 5000, "the first module to be built", |app| {
-        remaining(app).len() == 3
+        build_order(app, station).len() == 2
     });
-    assert_eq!(ids[1..], remaining(&app));
 
-    // It's already finished
-    change(&mut app, station, &[Remove(ids[0]), MoveForward(ids[0])]);
-    assert_eq!(ids[1..], remaining(&app));
+    // There was one of them at the start
+    change(&mut app, station, &[(METALS, 4)]);
+    assert_eq!(vec![METALS, SILICA, METALS], build_order(&app, station));
+    let ids: Vec<_> = queued_modules(&app, station).iter().map(|x| x.id).collect();
 
-    // The one in front of it moved, but it's still the same module
-    change(&mut app, station, &[Remove(ids[3])]);
-    assert_eq!(ids[1..3], remaining(&app));
+    change(&mut app, station, &[(METALS, 3)]);
+    let remaining: Vec<_> = queued_modules(&app, station).iter().map(|x| x.id).collect();
+    assert_eq!(ids[..2], remaining);
+}
 
-    // Clicking twice doesn't remove anything else, not even something that's added in between
-    change(
-        &mut app,
-        station,
-        &[Remove(ids[2]), Add(SILICA), Remove(ids[2])],
+#[test]
+fn old_modules_are_replaced_once_the_new_ones_are_done() {
+    let (mut app, station) = create_app(vec![]);
+    let better_metals_id = ProductionModuleId::from_name("refined_metals_production_module_t1");
+    let better_metals = ConstructableModuleId::ProductionModule(better_metals_id);
+    let old = |app: &App| amount_of(app, station, REFINED_METALS_PRODUCTION_MODULE_T0_ID);
+    let new = |app: &App| amount_of(app, station, better_metals_id);
+
+    let changes = [(METALS, 0), (better_metals, 2), (SILICA, 1)];
+    change(&mut app, station, &changes);
+    let construction_site = site(&app, station).unwrap();
+    let replaced = |app: &App| {
+        let site = get::<ConstructionSite>(app, construction_site);
+        site.replaced_modules.clone()
+    };
+    assert_eq!(
+        [(METALS, 1)],
+        replaced(&app).into_iter().collect::<Vec<_>>()[..]
     );
-    assert_eq!(vec![METALS, SILICA], build_order(&app, station));
-    assert!(!ids.contains(&id(&app, station, 1)));
+
+    let orders = get::<BuyOrders>(&app, construction_site).orders().iter();
+    let materials: Vec<_> = orders.map(|(item, order)| (*item, order.amount)).collect();
+    for (item, amount) in materials {
+        give(&mut app, construction_site, item, amount);
+    }
+    let kind = ModuleKind::Production(REFINED_METALS_ITEM_ID);
+    change_with_order(&mut app, station, &[], &[kind]);
+    run_until(&mut app, 10000, "the first one to be built", |app| {
+        new(app) == 1
+    });
+    assert_eq!(1, old(&app));
+
+    // There's never a moment in between, or somebody would save the game right there
+    run_until(&mut app, 10000, "the second one to be built", |app| {
+        new(app) == 2
+    });
+    assert_eq!(0, old(&app));
+    assert_eq!(vec![SILICA], build_order(&app, station));
+    assert!(replaced(&app).is_empty());
+}
+
+#[test]
+fn old_modules_are_torn_down_right_away_if_nothing_replaces_them() {
+    let old = |app: &App, station| amount_of(app, station, REFINED_METALS_PRODUCTION_MODULE_T0_ID);
+    let (mut app, station) = create_app(vec![]);
+    change(&mut app, station, &[(METALS, 0), (SILICA, 1)]);
+    assert_eq!(0, old(&app, station));
+    assert_eq!(vec![SILICA], build_order(&app, station));
+
+    // It's the last one of them, but there's going to be another
+    let better_storage =
+        ConstructableModuleId::StorageModule(StorageModuleId::from_name("storage_module_t1"));
+    change(&mut app, station, &[(STORAGE, 0), (better_storage, 1)]);
+    let capacity = get::<Inventory>(&app, station).capacity();
+    assert!(capacity > 0);
+
+    // Somebody changed their mind, so nobody has to wait for it anymore. But one of them has to stay
+    change(&mut app, station, &[(better_storage, 0)]);
+    assert_eq!(capacity / 2, get::<Inventory>(&app, station).capacity());
 }
 
 /// Delivers all materials and waits until there's nothing left to do.
@@ -507,7 +568,7 @@ fn stations_without_docking_modules_cannot_be_docked_at() {
 #[test]
 fn essential_modules_only_require_raw_materials() {
     let (mut app, station) = create_app(vec![]);
-    change(&mut app, station, &[Add(STORAGE), Add(DOCKING)]);
+    change(&mut app, station, &[(STORAGE, 3), (DOCKING, 3)]);
     let site = site(&app, station).unwrap();
     let mut items: Vec<_> = get::<BuyOrders>(&app, site)
         .orders()

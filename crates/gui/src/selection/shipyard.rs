@@ -1,6 +1,6 @@
-use crate::build_order::WARNING_COLOR;
 use crate::selection::details::DetailsContext;
 use crate::ship_templates::ShipTemplateWindow;
+use crate::station_window::WARNING_COLOR;
 use bevy_egui::egui::{Button, ComboBox, DragValue, Grid, Id, Ui};
 use common::commands::ShipOrderChange;
 use common::components::shipyard::Shipyard;

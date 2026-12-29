@@ -1,6 +1,6 @@
-use crate::build_order::WARNING_COLOR;
 use crate::selection::details::{DetailsContext, SelectableComponentsItem};
 use crate::selection::supply_box::draw_supply_box;
+use crate::station_window::WARNING_COLOR;
 use bevy_egui::egui::{Button, Id, Ui};
 use common::components::{ClosedGate, Gate};
 use common::types::persistent_entity_id::ComponentWithPersistentId;

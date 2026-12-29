@@ -1,8 +1,8 @@
-use crate::build_order::WARNING_COLOR;
 use crate::selection::role::name_of_default_role;
 use crate::ship_stats::draw_ship_stats;
 use crate::ship_templates::preview::EditableShipTemplates;
 use crate::ship_templates::{DesignContext, ShipTemplateWindow};
+use crate::station_window::WARNING_COLOR;
 use bevy_egui::egui::{AsIdSalt, Button, ComboBox, Grid, TextEdit, Ui};
 use common::session_data::ShipTemplateId;
 use common::session_data::ship_configs::{

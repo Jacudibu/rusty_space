@@ -323,7 +323,8 @@ pub(crate) fn spawn_station_from_save_data(
         construction_site: next.construction_site.map(|x| {
             let modules = &args.constructable_modules;
             let items = &args.stock_planner.items;
-            match x.next_construction_step {
+            let replaced_modules = x.replaced_modules.into_iter().collect();
+            let site = match x.next_construction_step {
                 None => ConstructionSiteSpawnData::new(
                     x.id,
                     x.queue,
@@ -339,6 +340,10 @@ pub(crate) fn spawn_station_from_save_data(
                     modules,
                     items,
                 ),
+            };
+            ConstructionSiteSpawnData {
+                replaced_modules,
+                ..site
             }
         }),
     };

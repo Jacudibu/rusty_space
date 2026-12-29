@@ -23,6 +23,7 @@ use common::session_data::ship_configs::{
 use common::simulation_time::SimulationTimestamp;
 use common::types::entity_id_map::{GateIdMap, SectorIdMap};
 use common::types::map_settings::MapSettings;
+use common::types::module_plan::ModuleChanges;
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, PersistentAsteroidId, PersistentFactionId, PersistentShipId,
 };
@@ -247,9 +248,16 @@ fn everyone_ends_up_with_the_same_universe(#[case] quality: Quality) {
     });
     let forge = find_by_name(&mut network.client(SECOND).app, "Forge");
     let forge = get::<Station>(&network.client(SECOND).app, forge).id;
-    network.client(SECOND).send(PlayerCommand::TearDownModule {
+    network.client(SECOND).send(PlayerCommand::ChangeModules {
         station: forge,
-        module: ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
+        changes: ModuleChanges {
+            amounts: [(
+                ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
+                4,
+            )]
+            .into(),
+            build_order: Vec::new(),
+        },
     });
     network.run(400 * TICK);
 

@@ -224,7 +224,7 @@ fn create_busy_universe() -> App {
         leads_to_position: MapPosition::new(-20, 317),
     });
 
-    universe
+    let forge = universe
         .stations
         .add(left(0.0, 150.0), "Forge", faction)
         .with_basic_modules()
@@ -239,8 +239,14 @@ fn create_busy_universe() -> App {
                 ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
             ],
             0.0,
-        )
-        .workforce = WorkforceSaveData {
+        );
+    // One of the old ones isn't needed anymore once the new ones are done
+    let site = forge.construction_site.as_mut().unwrap();
+    site.replaced_modules = vec![(
+        ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
+        1,
+    )];
+    forge.workforce = WorkforceSaveData {
         happiness: 123,
         declined_supplies: vec![GADGET_ITEM_ID, TOOL_ITEM_ID],
         ..Default::default()
