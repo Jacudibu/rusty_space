@@ -2,7 +2,7 @@ use bevy::app::{App, Plugin};
 use bevy::prelude::{Name, Query, Res, With};
 use bevy_egui::egui::Align2;
 use bevy_egui::{EguiContexts, EguiPrimaryContextPass, egui};
-use common::components::{Faction, Owner};
+use common::components::{Faction, Owner, Sector};
 use common::constants::BevyResult;
 use common::types::entity_id_map::FactionIdMap;
 use player_input::MouseCursor;
@@ -19,6 +19,7 @@ fn draw_sector_info(
     mut context: EguiContexts,
     mouse_cursor: Res<MouseCursor>,
     owners: Query<&Owner>,
+    sectors: Query<&Name, With<Sector>>,
     factions: Query<&Name, With<Faction>>,
     faction_ids: Res<FactionIdMap>,
 ) -> BevyResult {
@@ -34,11 +35,9 @@ fn draw_sector_info(
         .show(context.ctx_mut()?, |ui| {
             ui.set_width(120.0);
             ui.vertical_centered(|ui| {
-                ui.label(format!(
-                    "Sector {}/{}",
-                    sector_pos.coordinates.x, sector_pos.coordinates.y
-                ));
-                let owner = owners.get(sector_pos.sector_position.sector.into()).ok();
+                let sector = sector_pos.sector_position.sector;
+                ui.label(sectors.get(sector.into()).map_or("", |x| x.as_str()));
+                let owner = owners.get(sector.into()).ok();
                 let name = owner
                     .and_then(|x| faction_ids.get_entity(&x.faction_id))
                     .and_then(|x| factions.get(x.into()).ok());

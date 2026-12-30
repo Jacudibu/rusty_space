@@ -61,6 +61,7 @@ impl IndividualSectorBuilder {
         Self {
             data: SectorSaveData {
                 coordinate: hex,
+                name: format!("[{},{}]", hex.x, hex.y),
                 position: hex.into(),
                 size: SectorSize::NORMAL,
                 features: SectorFeatureSaveData::default(),
@@ -75,6 +76,12 @@ impl IndividualSectorBuilder {
                 },
             },
         }
+    }
+
+    /// It's called after its coordinate otherwise.
+    pub fn with_name(&mut self, name: impl Into<String>) -> &mut Self {
+        self.name = name.into();
+        self
     }
 
     /// Large sectors would overlap with their neighbors otherwise.

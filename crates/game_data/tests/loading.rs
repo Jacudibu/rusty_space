@@ -16,9 +16,11 @@ fn copy_game_data(test_name: &str) -> PathBuf {
         std::fs::remove_dir_all(&directory).unwrap();
     }
 
+    std::fs::create_dir_all(&directory).unwrap();
     for folder in std::fs::read_dir(DATA_DIRECTORY).unwrap() {
         let folder = folder.unwrap();
         if !folder.file_type().unwrap().is_dir() {
+            std::fs::copy(folder.path(), directory.join(folder.file_name())).unwrap();
             continue;
         }
 
@@ -189,6 +191,7 @@ fn file_names_are_ids() {
     "build_speed: 100",
     "build_speed: 0"
 )]
+#[case::same_name_twice("cluster_names.ron", "\"Vega\"", "\"Rigel\"")]
 fn mistakes_are_rejected(#[case] file: &str, #[case] from: &str, #[case] to: &str) {
     let test_name = format!("{file}_{from}").replace(['/', '.', ':', ' '], "_");
     let error = load_modified(&test_name, file, from, to).unwrap_err();

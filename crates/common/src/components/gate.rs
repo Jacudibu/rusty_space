@@ -60,6 +60,8 @@ impl GateExit {
 #[component(immutable)]
 pub struct UnexploredGate {
     pub leads_to: Hex,
+    /// What that sector is going to be called.
+    pub leads_to_name: String,
     /// Where the center of that sector is going to be.
     pub leads_to_position: MapPosition,
 }

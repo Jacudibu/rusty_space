@@ -17,6 +17,7 @@ Every new game starts on a different map. It has no end, but only the sectors th
 - **Asteroid fields** are the most common sectors. Most of them only have a single kind of [asteroids](raw_resources/asteroids.md), some have a few of another one. The larger the sector, the more of them there are. Nobody is able to [build stations](raw_resources/asteroids.md#stations) in there.
 - **Solar systems** are almost as common. There are one to three [planets](raw_resources/terrestrial_planets.md) or [gas giants](raw_resources/gas_giants.md) around the star, and up to seven of them in the largest sectors. All of them are on the [orbits](#orbits) below. All gates are on the outermost one. By default, every third system has an [asteroid belt](raw_resources/asteroids.md#asteroid-belts) as well, as long as it has at least three orbits.
 - **Empty sectors** are rare, and offer lots of space for stations.
+- **[Names](#names):** Every cluster is named after a real star.
 
 New asteroids and gases show up as soon as they are part of the [data files](../../assets/data/README.md). That only changes sectors which don't exist yet.
 
@@ -25,6 +26,21 @@ Players start with an entire cluster, that's their [tiny pocket of space](../REA
 The numbers are first guesses, they are defined in `crates/map_generation`, `crates/new_game` and the defaults of `MapSettings`. `cargo run -- --test-universe` still starts in the small test universe, which is always the same.
 
 💡 **Idea:** Sectors further away from the start have more resources, or rarer ones.
+
+### Names
+✅ **Implemented**
+
+Players talk about sectors and planets by their name, coordinates don't show up anywhere on a random map:
+
+- **Clusters** are named after a real star, for example Absolutno. All names are in a single [data file](../../assets/data/README.md).
+- **Sectors** have the name of their cluster and a letter: Absolutno A, Absolutno B, and so on.
+- **Stars** have the same name as their sector.
+- **Planets** also have a Roman number, starting with the one that's closest to the star: Absolutno A-I, Absolutno A-II, and so on. Whoever [settles on one](raw_resources/terrestrial_planets.md#colonies) may give it another name.
+- **Gates** have the names of both sectors, even if nobody has ever been on the other side.
+
+There are never two clusters with the same name, no matter in which order they are found. The ones around the start use up all names first. Only those which are really far away have to use one of them again, together with a number: Absolutno 2 A.
+
+The seed of the map decides which cluster gets which name.
 
 ### Map Settings
 ✅ **Implemented**

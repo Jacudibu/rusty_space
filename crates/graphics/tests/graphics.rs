@@ -868,6 +868,7 @@ fn unexplored_ways_fade_out() {
             [(SILICA_ITEM_ID, 1)],
         ),
         leads_to: RIGHT_SECTOR,
+        leads_to_name: "Right".into(),
         leads_to_position,
     });
     let mut app = app.build();
