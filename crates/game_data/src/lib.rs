@@ -8,6 +8,7 @@ mod id;
 mod item_data;
 mod loading;
 mod manifest;
+mod planet_climate_data;
 mod price_range;
 mod production_module_data;
 mod recipe_data;
@@ -53,6 +54,10 @@ pub use {
         HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, ItemData, ItemId, ItemManifest, LAB_SUPPLIES_ITEM_ID,
         MEAL_ITEM_ID, METHANE_ITEM_ID, REFINED_METALS_ITEM_ID, SILICA_ITEM_ID, TOOL_ITEM_ID,
         WAFER_ITEM_ID,
+    },
+    planet_climate_data::{
+        COLD_CLIMATE_ID, HOT_CLIMATE_ID, MOLTEN_CLIMATE_ID, PlanetClimateData, PlanetClimateId,
+        PlanetClimateManifest, TEMPERATE_CLIMATE_ID,
     },
     production_module_data::{
         ProductionModuleData, ProductionModuleId, ProductionModuleManifest,
@@ -119,6 +124,7 @@ pub struct GameData<'w> {
     pub storage_modules: Res<'w, StorageModuleManifest>,
     pub docking_modules: Res<'w, DockingModuleManifest>,
     pub asteroids: Res<'w, AsteroidManifest>,
+    pub planet_climates: Res<'w, PlanetClimateManifest>,
 }
 
 impl GameData<'_> {

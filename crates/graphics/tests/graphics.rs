@@ -117,7 +117,7 @@ fn create_app_with_everything() -> App {
             Vec2::ZERO,
         ))
         .with_celestial(SectorCelestialBuilder::new(
-            CelestialKindSaveData::Terrestrial,
+            CelestialKindSaveData::Terrestrial { ores: Vec::new() },
             Vec2::new(100.0, 0.0),
         ))
         .with_celestial(SectorCelestialBuilder::new(
@@ -254,10 +254,18 @@ fn planets_are_lit_by_the_star_of_their_sector() {
     };
     let sector = app.sectors.add(LEFT_SECTOR);
     add(sector, CelestialKindSaveData::Star, 0.0);
-    add(sector, CelestialKindSaveData::Terrestrial, 100.0);
+    add(
+        sector,
+        CelestialKindSaveData::Terrestrial { ores: Vec::new() },
+        100.0,
+    );
     // Its neighbor is too far away
     let sector = app.sectors.add(RIGHT_SECTOR);
-    add(sector, CelestialKindSaveData::Terrestrial, 0.0);
+    add(
+        sector,
+        CelestialKindSaveData::Terrestrial { ores: Vec::new() },
+        0.0,
+    );
     let mut app = app.build();
 
     let star = single::<Star>(&mut app);

@@ -3,7 +3,7 @@
 use bevy::ecs::system::SystemState;
 use bevy::math::FloatPow;
 use bevy::prelude::{Vec2, World};
-use common::components::SelectableEntity;
+use common::components::{Climate, NearbyStar, SelectableEntity};
 use common::constants::{ASTEROID_BELT_WIDTHS, MINIMUM_DISTANCE_BETWEEN_STATIONS};
 use common::simulation_time::SimulationTimestamp;
 use common::types::map_layout::MapLayout;
@@ -37,6 +37,7 @@ const COBALT_ORE_ITEM_ID: ItemId = ItemId::from_name("cobalt_ore_item");
 const COBALT_ASTEROID_ID: AsteroidDataId = AsteroidDataId::from_name("cobalt_asteroid");
 const ICE_ASTEROID_ID: AsteroidDataId = AsteroidDataId::from_name("ice_asteroid");
 const ICE_ITEM_ID: ItemId = ItemId::from_name("ice_item");
+const LITHIUM_ITEM_ID: ItemId = ItemId::from_name("lithium_item");
 const NEW_ASTEROID: AsteroidDataId = AsteroidDataId::from_name("new_asteroid");
 const NEW_ORE: ItemId = ItemId::from_name("new_ore_item");
 const NEW_GAS: ItemId = ItemId::from_name("new_gas_item");
@@ -145,6 +146,52 @@ fn resources_in(sector: &SectorSaveData) -> BTreeSet<ItemId> {
         .chain(ores_in_belt)
         .chain(gases.flatten().copied())
         .collect()
+}
+
+#[test]
+fn ores_on_planets_depend_on_the_climate() {
+    let mut amounts = HashMap::<Climate, HashMap<ItemId, usize>>::new();
+    let mut planets_by_climate = HashMap::<Climate, usize>::new();
+    for_every_map(|map, seed| {
+        for sector in sectors_around(map, Hex::ZERO, 5) {
+            let sector = create_sector(map, sector);
+            let Some(system) = &sector.features.celestials else {
+                continue;
+            };
+            for planet in &system.celestials {
+                let CelestialKindSaveData::Terrestrial { ores } = &planet.kind else {
+                    continue;
+                };
+                assert!((1..=2).contains(&ores.len()), "{seed}: {ores:?}");
+                assert_eq!(ores.len(), HashSet::<&ItemId>::from_iter(ores).len());
+
+                let climate = Climate::new(Some(NearbyStar {
+                    mass: system.center_mass,
+                    distance: planet.local_position.length(),
+                }));
+                *planets_by_climate.entry(climate).or_default() += 1;
+                for ore in ores {
+                    *amounts.entry(climate).or_default().entry(*ore).or_default() += 1;
+                }
+            }
+        }
+    });
+
+    for (climate, planets) in planets_by_climate {
+        assert!(planets > 100, "{climate:?}: {planets}");
+        let share = |ore| amounts[&climate].get(&ore).copied().unwrap_or(0) * 100 / planets;
+        let lithium = share(LITHIUM_ITEM_ID);
+        match climate {
+            Climate::Hot => assert_eq!(100, lithium),
+            Climate::Molten => assert!((20..45).contains(&lithium), "{lithium}"),
+            Climate::Temperate | Climate::Cold => assert_eq!(0, lithium),
+        }
+        for ore in [IRON_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, COPPER_ORE_ITEM_ID] {
+            assert!(share(ore) > 0, "{climate:?}");
+        }
+        // Asteroids are the only place for these
+        assert_eq!(0, share(COBALT_ORE_ITEM_ID) + share(ICE_ITEM_ID));
+    }
 }
 
 #[rstest]

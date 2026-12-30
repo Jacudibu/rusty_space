@@ -139,6 +139,7 @@ fn file_names_are_ids() {
     "iron_ore_item",
     "irno_ore_item"
 )]
+#[case::unknown_ore("planet_climates/hot_climate.ron", "lithium_item", "litihum_item")]
 #[case::missing_field("asteroids/iron_asteroid.ron", "amount:", "amuont:")]
 #[case::misspelled_frequency("asteroids/cobalt_asteroid.ron", "frequency", "frequenzy")]
 #[case::misspelled_optional_field(
@@ -164,6 +165,16 @@ fn mistakes_are_rejected(#[case] file: &str, #[case] from: &str, #[case] to: &st
     let error = load_modified(&test_name, file, from, to).unwrap_err();
     let file_name = file.rsplit('/').next().unwrap();
     assert!(error.to_string().contains(file_name), "{error}");
+}
+
+/// Planets of every climate exist, no matter whether anyone has defined what's on them.
+#[test]
+fn missing_climates_are_rejected() {
+    let directory = copy_game_data("missing_climates");
+    std::fs::remove_file(directory.join("planet_climates/cold_climate.ron")).unwrap();
+
+    let error = load(&directory).unwrap_err();
+    assert!(error.to_string().contains("planet_climates"), "{error}");
 }
 
 #[test]

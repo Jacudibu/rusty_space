@@ -336,7 +336,7 @@ mod test {
             ));
             for radius in orbits {
                 sector.with_celestial(SectorCelestialBuilder::new(
-                    CelestialKindSaveData::Terrestrial,
+                    CelestialKindSaveData::Terrestrial { ores: Vec::new() },
                     Vec2::new(-radius, 0.0),
                 ));
             }

@@ -34,7 +34,7 @@ mod test {
             .sectors
             .add(Hex::ZERO)
             .with_celestial(SectorCelestialBuilder::new(
-                CelestialKindSaveData::Terrestrial,
+                CelestialKindSaveData::Terrestrial { ores: Vec::new() },
                 Vec2::ZERO,
             ));
         let start = Vec2::new(200.0, 0.0);

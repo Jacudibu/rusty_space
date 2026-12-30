@@ -1,9 +1,7 @@
 # Terrestrial Planets
-💡 **Idea**
-
 *Planets which are mainly composed of rock and metal and have at least semi-solid surfaces may serve as a mid- to lategame resource source. They are rarer than asteroids and require a heavy resource investment to exploit them. Similarly to gas giants, they can serve as a near infinite source of materials in the late game.*
 
-So far, all they do is fly in circles around their star.
+So far, all they do is fly in circles around their star. Players can already see which ores there are, but nobody is able to mine them yet.
 
 ## Resources
 🛠️ **Planned:** Planets share some of their resources with asteroids: iron ore, crystal ore, copper ore and ice. But **lithium** and **oil** only exist on planets. Batteries and fusion cores need lithium, so nobody is able to build [T3](../items_and_progression.md#tiers-of-station-modules) without a colony. Everything up to T2 works without planets.
@@ -17,7 +15,7 @@ There are four kinds of planets, depending on how [warm](../artistic_vision.md#p
 | Temperate | Oceans | Endless water, and crops that grow on their own. This is the best place to start | Nothing |
 | Cold | Ice | Endless ice | Composites, as insulation |
 
-On top of that, every planet has one or two kinds of ore, and [mines](#buildings) only work for those. Otherwise, a single one could replace most of the asteroids, and two planets with the same climate would be identical. Which ones they are is random: iron, crystal or copper ore. Lithium counts as one of them. Hot planets always have it, and molten ones sometimes do. But over there, mines only dig it up half as fast as on hot planets.
+✅ **Implemented**, except for mines: On top of that, every planet has one or two kinds of ore, and [mines](#buildings) only work for those. Otherwise, a single one could replace most of the asteroids, and two planets with the same climate would be identical. Which ones they are is random: iron, crystal or copper ore. Lithium counts as one of them. Hot planets always have it, and molten ones sometimes do. But over there, mines only dig it up half as fast as on hot planets.
 
 This is just a first version, playtesting is going to show how it works out. There are no biomes, every planet has the same surface everywhere.
 
@@ -111,10 +109,10 @@ All other buildings need T1 materials, and the first of those come from T0 stati
 With copper on the first planet, there's no need for copper asteroids nearby anymore. They can be hidden behind the first gates instead.
 
 ## Data Files
-🛠️ **Planned:** Two new folders in [`assets/data`](../../../assets/data/README.md). All numbers in here are placeholders.
+Two new folders in [`assets/data`](../../../assets/data/README.md). All numbers in here are placeholders.
 
 ### Buildings
-All of them are in `planet_buildings`, because they share the same rules. `kind` defines what a building does. Without `climates`, it works on every planet.
+🛠️ **Planned:** All of them are in `planet_buildings`, because they share the same rules. `kind` defines what a building does. Without `climates`, it works on every planet.
 
 ```ron
 // oil_refinery.ron
@@ -145,12 +143,11 @@ All of them are in `planet_buildings`, because they share the same rules. `kind`
 Recipes are in the same folder as those of stations. The energy cells a building needs are a part of its recipe.
 
 ### Climates
-`planet_climates` has one file for each of the four climates. It contains everything that's true for the whole planet, so that buildings don't have to repeat it.
+✅ **Implemented** for ores, everything else is planned: `planet_climates` has one file for each of the four climates. It contains everything that's true for the whole planet, so that buildings don't have to repeat it.
 
 ```ron
-// molten.ron
+// molten_climate.ron
 (
-    surface: "Lava",
     additional_materials: [(item: "superalloy_item", amount: 10)],
     guaranteed_ores: [],
     possible_ores: ["iron_ore_item", "crystal_ore_item", "copper_ore_item", "lithium_item"],

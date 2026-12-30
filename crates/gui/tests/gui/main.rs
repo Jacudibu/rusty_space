@@ -45,9 +45,10 @@ use common::types::ship_role::ShipRole;
 use common::types::ship_tasks::Follow;
 use economy::{Inventory, TradeIntent};
 use game_data::{
-    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, ConstructableModules, DOCKING_MODULE_T0_ID,
-    ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID, ItemManifest, ModuleKind, REFINED_METALS_ITEM_ID,
-    SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, WAFER_ITEM_ID,
+    COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, ConstructableModules,
+    DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID, ItemManifest, ModuleKind,
+    REFINED_METALS_ITEM_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID,
+    WAFER_ITEM_ID,
 };
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::{GuiPlugin, PlayerNamePath, QuicksavePath};
@@ -561,8 +562,22 @@ fn planets_and_stars_are_described() {
             let jupiter = CelestialMass::EarthMass(EarthMass::from_earth_mass(318, 0));
             for (name, kind, mass, distance) in [
                 ("Sun", CelestialKindSaveData::Star, sun, 0.0),
-                ("Earth", CelestialKindSaveData::Terrestrial, earth, 240.0),
-                ("Moon", CelestialKindSaveData::Terrestrial, moon, 240.0),
+                (
+                    "Earth",
+                    CelestialKindSaveData::Terrestrial {
+                        ores: vec![IRON_ORE_ITEM_ID, COPPER_ORE_ITEM_ID],
+                    },
+                    earth,
+                    240.0,
+                ),
+                (
+                    "Moon",
+                    CelestialKindSaveData::Terrestrial {
+                        ores: vec![IRON_ORE_ITEM_ID],
+                    },
+                    moon,
+                    240.0,
+                ),
                 ("Jupiter", gas_giant, jupiter, 400.0),
             ] {
                 let mut celestial = SectorCelestialBuilder::new(kind, Vec2::new(distance, 0.0));
@@ -588,6 +603,11 @@ fn planets_and_stars_are_described() {
         // There's no way to build solar panels on a gas giant
         let is_solid = ["Earth", "Moon"].contains(&name);
         assert_eq!(is_solid, is_visible(&app, "Sunlight: 100 %"));
+        assert_eq!(
+            name == "Earth",
+            is_visible(&app, "Ores: Iron Ore, Copper Ore")
+        );
+        assert_eq!(is_solid, is_visible(&app, "Ores: Iron Ore"));
         deselect(&mut app, entity);
     }
 

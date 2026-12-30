@@ -57,9 +57,9 @@ pub fn spawn_celestial(
                 .entity(entity)
                 .insert((Star {}, SelectableEntity::Star));
         }
-        CelestialKindSaveData::Terrestrial => {
+        CelestialKindSaveData::Terrestrial { ores } => {
             commands.entity(entity).insert((
-                Planet {},
+                Planet { ores: ores.clone() },
                 PlanetSurface::of_planet(celestial_data.mass, star),
                 SelectableEntity::Celestial,
             ));

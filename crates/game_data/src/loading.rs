@@ -1,8 +1,9 @@
 use crate::manifest::{Manifest, ManifestEntry};
 use crate::{
-    AsteroidData, ConstructableSiteData, DockingModuleData, Id, ItemData, ItemId,
-    ProductionModuleData, RecipeData, RecipeElement, ShipHullData, ShipWeaponData,
-    ShipyardModuleData, StorageModuleData,
+    AsteroidData, COLD_CLIMATE_ID, ConstructableSiteData, DockingModuleData, HOT_CLIMATE_ID, Id,
+    ItemData, ItemId, MOLTEN_CLIMATE_ID, PlanetClimateData, ProductionModuleData, RecipeData,
+    RecipeElement, ShipHullData, ShipWeaponData, ShipyardModuleData, StorageModuleData,
+    TEMPERATE_CLIMATE_ID,
 };
 use bevy::prelude::World;
 use std::ffi::OsStr;
@@ -98,6 +99,7 @@ pub(crate) struct DataFolders {
     storage_modules: Manifest<StorageModuleData>,
     docking_modules: Manifest<DockingModuleData>,
     asteroids: Manifest<AsteroidData>,
+    planet_climates: Manifest<PlanetClimateData>,
 }
 
 impl DataFolders {
@@ -112,6 +114,7 @@ impl DataFolders {
             storage_modules: Manifest::load(directory)?,
             docking_modules: Manifest::load(directory)?,
             asteroids: Manifest::load(directory)?,
+            planet_climates: Manifest::load(directory)?,
         })
     }
 
@@ -125,6 +128,7 @@ impl DataFolders {
         world.insert_resource(self.storage_modules);
         world.insert_resource(self.docking_modules);
         world.insert_resource(self.asteroids);
+        world.insert_resource(self.planet_climates);
     }
 
     /// Ids are generated from names, so without this typos would only be noticed way later.
@@ -183,7 +187,26 @@ impl DataFolders {
                 self.items.contains(&asteroid.material),
                 "It consists of an item that doesn't exist",
             )
-        })
+        })?;
+
+        self.planet_climates.validate(|climate| {
+            check(
+                climate.ores().all(|x| self.items.contains(x)),
+                "There's an ore that doesn't exist",
+            )?;
+            check(climate.ores().next().is_some(), "There aren't any ores")
+        })?;
+        let climates = [
+            MOLTEN_CLIMATE_ID,
+            HOT_CLIMATE_ID,
+            TEMPERATE_CLIMATE_ID,
+            COLD_CLIMATE_ID,
+        ];
+        check(
+            climates.iter().all(|x| self.planet_climates.contains(x)),
+            "One of the climates is missing",
+        )
+        .map_err(|reason| GameDataError::InvalidEntry(PlanetClimateData::DIRECTORY.into(), reason))
     }
 
     fn check_construction(&self, data: &ConstructableSiteData) -> Result<(), &'static str> {

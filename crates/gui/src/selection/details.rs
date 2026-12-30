@@ -12,7 +12,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Has, Local, Name, Query, Res, ResMut, With};
 use bevy_egui::egui::{Align2, Ui};
 use bevy_egui::{EguiContexts, egui};
-use common::components::celestials::{Celestial, Star};
+use common::components::celestials::{Celestial, Planet, Star};
 use common::components::interaction_queue::InteractionQueue;
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
@@ -51,6 +51,7 @@ pub struct SelectableComponents {
     pub asteroid: Option<&'static Asteroid>,
     pub celestial: Option<&'static Celestial>,
     pub is_star: Has<Star>,
+    pub planet: Option<&'static Planet>,
     pub planet_surface: Option<&'static PlanetSurface>,
     pub sunlight: Option<&'static Sunlight>,
     pub task_queue: Option<&'static TaskQueue>,
@@ -206,6 +207,13 @@ fn draw_details(
     draw_sector(ui, context, item);
     if let Some(celestial) = item.celestial {
         draw_celestial(ui, celestial, item.is_star, item.planet_surface);
+    }
+    if let Some(planet) = item.planet.filter(|x| !x.ores.is_empty()) {
+        let ores = planet.ores.iter();
+        let ores: Vec<_> = ores
+            .map(|x| context.game_data.items[x].name.as_str())
+            .collect();
+        ui.label(format!("Ores: {}", ores.join(", ")));
     }
     if let Some(sunlight) = item.sunlight {
         ui.label(format!("Sunlight: {sunlight}"));

@@ -3,7 +3,7 @@ use bevy::color::ColorToComponents;
 use bevy::ecs::system::SystemParam;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::{Color, Entity, EntityRef, Has, Name, Query, Res, With, World};
-use common::components::celestials::{Celestial, GasGiant, Star};
+use common::components::celestials::{Celestial, GasGiant, Planet};
 use common::components::constant_velocity::ConstantVelocity;
 use common::components::interaction_queue::InteractionQueue;
 use common::components::production_facility::{ProductionFacility, ProductionModule};
@@ -233,7 +233,7 @@ struct SectorParams<'w, 's> {
             Entity,
             &'static Celestial,
             &'static Name,
-            Has<Star>,
+            Option<&'static Planet>,
             Option<&'static GasGiant>,
             Option<&'static InteractionQueue>,
         ),
@@ -359,13 +359,15 @@ impl SectorParams<'_, '_> {
             .into_iter()
             .flat_map(|x| x.iter())
             .filter_map(|x| self.celestials.get(x.into()).ok())
-            .map(|(entity, celestial, name, is_star, gas_giant, queue)| {
-                let kind = match gas_giant {
-                    Some(gas_giant) => CelestialKindSaveData::GasGiant {
+            .map(|(entity, celestial, name, planet, gas_giant, queue)| {
+                let kind = match (planet, gas_giant) {
+                    (Some(planet), _) => CelestialKindSaveData::Terrestrial {
+                        ores: planet.ores.clone(),
+                    },
+                    (None, Some(gas_giant)) => CelestialKindSaveData::GasGiant {
                         resources: gas_giant.resources.clone(),
                     },
-                    None if is_star => CelestialKindSaveData::Star,
-                    None => CelestialKindSaveData::Terrestrial,
+                    (None, None) => CelestialKindSaveData::Star,
                 };
 
                 IndividualSectorCelestialSaveData {

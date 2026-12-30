@@ -22,7 +22,10 @@ pub struct Star {}
 /// This one contains a solid surface.
 #[derive(Component)]
 #[component(immutable)]
-pub struct Planet {}
+pub struct Planet {
+    /// Everything that can be mined over here, forever.
+    pub ores: Vec<ItemId>,
+}
 
 /// Specification component for a [Celestial] Entity.
 /// This one contains harvestable gases.

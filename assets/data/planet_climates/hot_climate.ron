@@ -1,0 +1,4 @@
+(
+    guaranteed_ores: ["lithium_item"],
+    possible_ores: ["iron_ore_item", "crystal_ore_item", "copper_ore_item"],
+)
