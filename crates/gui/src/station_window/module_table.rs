@@ -61,6 +61,7 @@ pub fn draw_modules(ui: &mut Ui, context: &PlanContext, draft: &mut Draft) {
                 ModuleKind::Shipyard => 1,
                 ModuleKind::DockingBay => 2,
                 ModuleKind::Storage => 3,
+                ModuleKind::PlanetBuilding(_) => 4,
             });
             for line in shown {
                 ui.push_id(line.kind, |ui| draw_name(ui, context, line));
@@ -245,7 +246,7 @@ fn draw_output(ui: &mut Ui, context: &PlanContext, line: &ModuleLine, plan: &Mod
     });
     let before = if context.is_new { after } else { before };
     let unit = match line.kind {
-        ModuleKind::Production(_) => "",
+        ModuleKind::Production(_) | ModuleKind::PlanetBuilding(_) => "",
         ModuleKind::Shipyard => " x speed",
         ModuleKind::Storage => " space",
         ModuleKind::DockingBay => " ships",
@@ -270,7 +271,9 @@ fn output_of(
         return ProductionRates::new(data, context.sunlight, modules.iter().copied()).made(&item);
     }
     let capacity = |module: &ConstructableModuleId| match module {
-        ConstructableModuleId::ProductionModule(_) => None,
+        ConstructableModuleId::ProductionModule(_) | ConstructableModuleId::PlanetBuilding(_) => {
+            None
+        }
         ConstructableModuleId::ShipyardModule(id) => {
             data.shipyard_modules.get(id).map(|x| x.build_speed)
         }

@@ -150,6 +150,46 @@ fn every_target_has_its_own_orders(
     assert_eq!(expected, visible_entries(&app, name));
 }
 
+/// Everyone clicks on the planet, but that's where its colony is.
+#[rstest]
+#[case::new_colony(true, "Construct (1 of 2 ships)")]
+#[case::finished_colony(false, "Dock")]
+fn colonies_are_part_of_their_planet(#[case] is_new: bool, #[case] expected: &str) {
+    let mut app = create_app_with(
+        |_| {},
+        |universe, player| {
+            let kind = CelestialKindSaveData::Terrestrial { ores: Vec::new() };
+            let mut planet = SectorCelestialBuilder::new(kind, Vec2::new(200.0, 0.0));
+            planet.name = "Planet".to_string();
+            let id = planet.id;
+            let sector = universe.sectors.add(RIGHT_SECTOR).with_owner(player);
+            sector.with_celestial(planet);
+            let colony = universe.stations.add(right(200.0, 0.0), "Colony", player);
+            match is_new {
+                true => colony.with_new_colony(id),
+                false => colony.with_colony(id),
+            };
+            universe
+                .gate_pairs
+                .add(left(300.0, 0.0), right(-300.0, 0.0));
+            universe.ships.add(
+                MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
+                left(100.0, 100.0),
+                0.0,
+                "Our Builder",
+                ShipBehaviorSaveData::HoldPosition,
+                player,
+            );
+        },
+    );
+    for ship in ["Our Ship", "Our Builder"] {
+        select(&mut app, ship);
+    }
+    open_menu(&mut app, Some("Planet"));
+    let expected = ["Move There", expected, "Exchange Goods", "⏵"];
+    assert_eq!(expected.as_slice(), visible_entries(&app, "Planet"));
+}
+
 #[test]
 fn only_ships_that_are_able_to_do_something_are_told_to_do_it() {
     let mut app = create_universe();

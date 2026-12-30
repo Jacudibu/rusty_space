@@ -1,0 +1,16 @@
+(
+    name: "Spaceport",
+    kind: Spaceport(
+        ship_capacity: 20,
+        simultaneous_interactions: 4,
+        capacity: 50000,
+    ),
+    construction: (
+        required_build_power: 2000,
+        required_materials: [
+            (item: "superalloy_item", amount: 80),
+            (item: "composite_item", amount: 30),
+            (item: "control_unit_item", amount: 20),
+        ],
+    ),
+)

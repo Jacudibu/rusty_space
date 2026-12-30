@@ -50,6 +50,7 @@ impl Plugin for GraphicsPlugin {
                 (
                     sprites::add_sprites_to_selectable_entities,
                     sprites::add_sprites_to_construction_sites,
+                    sprites::add_transforms_to_colonies,
                     station_icons::update_station_icons,
                 ),
                 asteroid_fading::fade_in_new_asteroids,

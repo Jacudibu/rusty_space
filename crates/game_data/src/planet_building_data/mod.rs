@@ -1,0 +1,12 @@
+mod planet_building;
+
+use crate::{Id, Manifest, create_id_constants};
+pub use planet_building::{PlanetBuildingData, PlanetBuildingKind};
+
+pub type PlanetBuildingId = Id<PlanetBuildingData>;
+
+/// Contains all parsed Planet Buildings.
+pub type PlanetBuildingManifest = Manifest<PlanetBuildingData>;
+
+// Every colony starts with one of these
+create_id_constants!(PlanetBuildingId, SPACEPORT);

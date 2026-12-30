@@ -2,12 +2,13 @@ use crate::command::{IssuedPlayerCommand, PlayerCommand, Waypoint};
 use crate::construction_site_position::{
     ConstructionSitePositionError, ConstructionSitePositions, Obstacle,
 };
+use crate::free_planets::{FoundingError, FreePlanets};
 use crate::module_requirements::ModuleRequirements;
 use crate::requested_task::TaskResolver;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{
-    Commands, Entity, MessageReader, MessageWriter, NextState, Query, Res, ResMut, Time, Virtual,
-    With, warn,
+    Commands, Entity, MessageReader, MessageWriter, Name, NextState, Query, Res, ResMut, Time,
+    Virtual, With, warn,
 };
 use common::commands::{
     ChangeModulesCommand, ChangeShipOrdersCommand, ChangeStationIconCommand, DestroyShipCommand,
@@ -18,8 +19,8 @@ use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::{
-    ClosedGate, ConstructionSite, InSector, Owner, SectorWithCelestials, SelectableEntity, Station,
-    StationExtensions, StationIconError,
+    ClosedGate, ConstantOrbit, ConstructionSite, InSector, OnPlanet, Owner, SectorWithCelestials,
+    SelectableEntity, Station, StationExtensions, StationIconError,
 };
 use common::constants::MAX_AMOUNT_OF_A_MODULE;
 use common::events::StationWasPlacedEvent;
@@ -32,7 +33,7 @@ use common::simulation_time::SimulationTime;
 use common::states::SimulationState;
 use common::stock_planner::StockPlanner;
 use common::types::entity_id_map::{
-    AllEntityIdMaps, ConstructionSiteIdMap, SectorIdMap, StationIdMap,
+    AllEntityIdMaps, CelestialIdMap, ConstructionSiteIdMap, SectorIdMap, StationIdMap,
 };
 use common::types::entity_wrappers::{
     GateEntity, GeneratorEntity, ShipEntity, StationEntity, TypedEntity,
@@ -41,18 +42,20 @@ use common::types::local_hex_position::LocalHexPosition;
 use common::types::module_counts::{ModuleCounts, TearDownError};
 use common::types::module_plan::{ModuleChanges, ModulePlan};
 use common::types::persistent_entity_id::{
-    NextPersistentIds, PersistentEntityId, PersistentFactionId, PersistentGateId, PersistentShipId,
-    PersistentStationId,
+    NextPersistentIds, PersistentCelestialId, PersistentEntityId, PersistentFactionId,
+    PersistentGateId, PersistentShipId, PersistentStationId,
 };
+use common::types::sector_position::SectorPosition;
 use common::types::ship_role::DefaultShipRole;
 use common::workforce_demand::WorkforceDemand;
 use economy::{Inventory, TradeIntent};
-use entity_spawners::spawn_station::{StationSpawnData, spawn_station};
+use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
 use game_data::{
     ConstructableModuleId, ConstructableModules, ItemId, ItemManifest, ShipHullManifest,
     ShipWeaponManifest,
 };
 use hexx::Hex;
+use persistence::data::OrbitSaveData;
 use ship_ai::{
     AvailableDefaultRoles, CancelTaskCommand, ChangeRoleCommand, ChangeWaypointCommand,
     WaypointChange,
@@ -78,6 +81,9 @@ pub(crate) enum PlayerCommandError {
     NoName,
     StationIsNotEmpty,
     InvalidPosition(ConstructionSitePositionError),
+    InvalidPlanet(FoundingError),
+    OnlyOnPlanets,
+    ColoniesStayTheSame,
     NoStar,
     TooManyModules,
     ModuleHasToStay(TearDownError),
@@ -106,6 +112,9 @@ impl Display for PlayerCommandError {
             Self::NoName => write!(f, "The name is empty"),
             Self::StationIsNotEmpty => write!(f, "There's already something in the station"),
             Self::InvalidPosition(error) => write!(f, "{error}"),
+            Self::InvalidPlanet(error) => write!(f, "{error}"),
+            Self::OnlyOnPlanets => write!(f, "The building only works on planets"),
+            Self::ColoniesStayTheSame => write!(f, "Colonies can't be changed yet"),
             Self::NoStar => write!(f, "The module only works in sectors with a star"),
             Self::TooManyModules => write!(f, "Nobody needs that many modules"),
             Self::ModuleHasToStay(error) => write!(f, "{error}"),
@@ -145,6 +154,7 @@ pub(crate) struct Permissions<'w, 's> {
     owners: Query<'w, 's, &'static Owner>,
     construction_sites: Query<'w, 's, &'static ConstructionSite>,
     shipyards: Query<'w, 's, (), With<Shipyard>>,
+    colonies: Query<'w, 's, (), With<OnPlanet>>,
     stations: Query<'w, 's, &'static InSector<Station>>,
     #[allow(clippy::type_complexity)]
     modules: Query<
@@ -254,8 +264,14 @@ impl Permissions<'_, '_> {
         station: StationEntity,
         modules: &ConstructableModules,
     ) -> Result<(), PlayerCommandError> {
+        if self.colonies.contains(station.into()) {
+            return Err(PlayerCommandError::ColoniesStayTheSame);
+        }
         for (module, amount) in &changes.amounts {
             check_module(module, modules)?;
+            if matches!(module, ConstructableModuleId::PlanetBuilding(_)) {
+                return Err(PlayerCommandError::OnlyOnPlanets);
+            }
             if *amount > MAX_AMOUNT_OF_A_MODULE {
                 return Err(PlayerCommandError::TooManyModules);
             }
@@ -572,8 +588,10 @@ pub(crate) fn execute_commands(
             PlayerCommand::DestroyShip { ship } => permissions.ship(faction, *ship).map(|ship| {
                 writers.destroy_ship.write(DestroyShipCommand { ship });
             }),
-            // These two have a system of their own
-            PlayerCommand::PlaceStation { .. } | PlayerCommand::SetPaused(_) => Ok(()),
+            // These have a system of their own
+            PlayerCommand::PlaceStation { .. }
+            | PlayerCommand::FoundColony { .. }
+            | PlayerCommand::SetPaused(_) => Ok(()),
         };
 
         if let Err(error) = result {
@@ -694,6 +712,67 @@ pub(crate) fn place_stations(
     }
 }
 
+/// Everyone is allowed to settle on free planets in their own sectors.
+pub(crate) fn found_colonies(
+    mut messages: MessageReader<IssuedPlayerCommand>,
+    free_planets: FreePlanets,
+    planet_ids: Res<CelestialIdMap>,
+    planets: Query<(&Name, &SectorPosition, Option<&ConstantOrbit>)>,
+    mut spawner: StationSpawner,
+) {
+    // Colonies don't exist until this system is done
+    let mut new_colonies = Vec::<PersistentCelestialId>::new();
+
+    for message in messages.read() {
+        let PlayerCommand::FoundColony { planet: id } = &message.command else {
+            continue;
+        };
+        let Some((planet, (name, position, orbit))) = planet_ids
+            .get_entity(id)
+            .and_then(|x| Some((*x, planets.get((*x).into()).ok()?)))
+        else {
+            let error = PlayerCommandError::TargetDoesNotExist((*id).into());
+            warn_about_ignored_command(message, error);
+            continue;
+        };
+        let result = match new_colonies.contains(id) {
+            true => Err(FoundingError::AlreadyTaken),
+            false => free_planets.check(message.faction, planet.into()),
+        };
+        if let Err(error) = result {
+            warn_about_ignored_command(message, PlayerCommandError::InvalidPlanet(error));
+            continue;
+        }
+
+        new_colonies.push(*id);
+        let site = ConstructionSiteSpawnData::for_new_colony(
+            &mut spawner.next_ids,
+            &spawner.modules,
+            &spawner.stock_planner.items,
+        );
+        let id = spawner.next_ids.station();
+        let data = StationSpawnData {
+            planet: Some(planet),
+            orbit: orbit.map(|x| OrbitSaveData {
+                radius: x.radius(),
+                start_angle: x.start_angle(),
+            }),
+            construction_site: Some(site),
+            ..StationSpawnData::new(id, name.as_str(), message.faction, *position)
+        };
+        spawn_station(
+            &mut spawner.commands,
+            &spawner.sectors_with_celestials,
+            &mut spawner.station_ids,
+            &mut spawner.construction_site_ids,
+            &spawner.stock_planner,
+            &spawner.modules,
+            &spawner.simulation_time,
+            data,
+        );
+    }
+}
+
 /// There aren't any ticks whilst the game is paused, so this can't be part of the simulation.
 pub(crate) fn set_paused(
     mut messages: MessageReader<IssuedPlayerCommand>,
@@ -719,11 +798,13 @@ pub(crate) fn set_paused(
 mod test {
     use super::*;
     use crate::{PlayerCommandsPlugin, RequestedTask};
+    use bevy::prelude::Component;
     use bevy::prelude::{App, State, Vec2, With};
     use common::commands::TaskInsertionMode;
+    use common::components::celestials::{Celestial, GasGiant, Planet, Star};
     use common::components::task_kind::TaskKind;
     use common::components::task_queue::TaskQueue;
-    use common::components::{ConstructionSite, Generator, Ship, Station, Workforce};
+    use common::components::{ConstructionSite, Generator, OnPlanet, Ship, Station, Workforce};
     use common::components::{IconImage, IconSign, StationIcon, SubIcon};
     use common::constants;
     use common::session_data::ship_configs::{
@@ -735,6 +816,7 @@ mod test {
     use common::types::persistent_entity_id::ComponentWithPersistentId;
     use common::types::sector_size::SectorSize;
     use common::types::ship_role::ShipRole;
+    use game_data::SPACEPORT_ID;
     use game_data::{
         DOCKING_MODULE_T0_ID, IRON_ORE_ITEM_ID, MEAL_ITEM_ID, ORE_MINING_LASER_ID,
         ProductionModuleId, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID,
@@ -771,6 +853,11 @@ mod test {
     const SMALL_SECTOR: Hex = Hex::new(5, 0);
     const LARGE_SECTOR: Hex = Hex::new(8, 0);
     const LARGE_STAR_SECTOR: Hex = Hex::new(0, 5);
+
+    /// There's nothing in there, apart from a planet and a gas giant.
+    const PLANET_SECTOR: Hex = Hex::new(0, -3);
+    /// Same as [PLANET_SECTOR], but its generator is dormant.
+    const NEUTRAL_PLANET_SECTOR: Hex = Hex::new(0, -6);
 
     /// Within [LEFT_SECTOR].
     const GENERATOR_POSITION: Vec2 = Vec2::new(-300.0, 0.0);
@@ -828,6 +915,20 @@ mod test {
                 .with_owner(owner)
                 .with_size(SectorSize::LARGEST)
                 .with_celestial(star());
+            for (coordinate, is_ours) in [(PLANET_SECTOR, true), (NEUTRAL_PLANET_SECTOR, false)] {
+                let sector = universe.sectors.add(coordinate);
+                if is_ours {
+                    sector.with_owner(owner);
+                }
+                for (kind, distance) in [
+                    (CelestialKindSaveData::Star, 0.0),
+                    (CelestialKindSaveData::Terrestrial { ores: vec![] }, 200.0),
+                    (CelestialKindSaveData::GasGiant { resources: vec![] }, 400.0),
+                ] {
+                    let position = Vec2::new(distance, 0.0);
+                    sector.with_celestial(SectorCelestialBuilder::new(kind, position));
+                }
+            }
             let closed_gates = universe.gate_pairs.add_closed(
                 left(300.0, 0.0),
                 LocalHexPosition::new(NEUTRAL_SECTOR, Vec2::new(-300.0, 0.0)),
@@ -1713,6 +1814,68 @@ mod test {
         assert_eq!(Some(vec!["MoveToPosition"]), universe.planned_tasks());
     }
 
+    fn found_colony<T: Component>(universe: &mut TestUniverse, sector: Hex) -> PlayerCommand {
+        let sector = find_sector(&mut universe.app, sector);
+        let world = universe.app.world_mut();
+        let mut planets = world.query_filtered::<(&Celestial, &SectorPosition), With<T>>();
+        let mut planets = planets.iter(world);
+        let planet = planets.find(|(_, x)| Entity::from(x.sector) == sector);
+        PlayerCommand::FoundColony {
+            planet: planet.unwrap().0.id,
+        }
+    }
+
+    #[test]
+    fn colonies_need_a_free_planet_in_our_own_sector() {
+        let mut universe = TestUniverse::new();
+        let owner = universe.owner;
+        let before = universe.stations_and_modules();
+        for command in [
+            found_colony::<Planet>(&mut universe, NEUTRAL_PLANET_SECTOR),
+            found_colony::<GasGiant>(&mut universe, PLANET_SECTOR),
+            found_colony::<Star>(&mut universe, PLANET_SECTOR),
+        ] {
+            universe.execute(owner, command);
+            assert_eq!(before, universe.stations_and_modules());
+        }
+
+        let command = found_colony::<Planet>(&mut universe, PLANET_SECTOR);
+        universe.execute(PersistentFactionId::next(), command.clone());
+        assert_eq!(before, universe.stations_and_modules());
+        for _ in 0..2 {
+            universe.execute(owner, command.clone());
+            assert_eq!(
+                (before.0 + 1, before.1 + 1),
+                universe.stations_and_modules()
+            );
+        }
+    }
+
+    #[test]
+    fn stations_and_colonies_do_not_have_anything_in_common() {
+        let mut universe = TestUniverse::new();
+        let owner = universe.owner;
+        let spaceport = ConstructableModuleId::PlanetBuilding(SPACEPORT_ID);
+        let before = universe.stations_and_modules();
+        universe.execute(owner, universe.change_modules(&[(spaceport, 1)]));
+        assert_eq!(before, universe.stations_and_modules());
+
+        let command = found_colony::<Planet>(&mut universe, PLANET_SECTOR);
+        universe.execute(owner, command);
+        let colony = single::<OnPlanet>(&mut universe.app);
+        let colony = get::<Station>(&universe.app, colony).id;
+        let before = universe.stations_and_modules();
+        for command in [
+            change_modules(colony, &[(MODULE, 1)]),
+            // Nobody can block a planet without ever building anything there
+            change_modules(colony, &[(spaceport, 0)]),
+            PlayerCommand::RemoveEmptyStation { station: colony },
+        ] {
+            universe.execute(owner, command);
+            assert_eq!(before, universe.stations_and_modules());
+        }
+    }
+
     /// They'll be sent through the network one day.
     #[test]
     fn commands_can_be_serialized() {
@@ -1740,6 +1903,9 @@ mod test {
             update_template(MINER, digger(ShipRole::Trade)),
             delete_template(MINER),
             place_station(left(1.0, 2.0)),
+            PlayerCommand::FoundColony {
+                planet: PersistentCelestialId::next(),
+            },
             PlayerCommand::RenameStation {
                 station: universe.station,
                 name: "Forge".to_string(),

@@ -1,4 +1,5 @@
 use crate::build_orders::{change_modules, tear_down};
+use crate::founding::{abandon_colonies, update_founding_deadlines};
 use crate::stations::{change_station_icons, remove_empty_stations, rename_stations};
 use crate::tear_down::tear_down_modules;
 use crate::workforce::change_supplies;
@@ -55,6 +56,8 @@ impl Plugin for ConstructionSiteUpdaterPlugin {
                     change_supplies,
                     construction_site_updater,
                     construction_site_finisher,
+                    update_founding_deadlines,
+                    abandon_colonies,
                     // Some modules are replaced as soon as others are finished. Nobody would remember that in the next tick
                     tear_down_modules,
                     update_trade_orders,
@@ -354,18 +357,33 @@ fn add_module_to_station(
             let capacity = station.extensions.storage_capacity(modules);
             station.inventory.set_capacity(capacity);
         }
+        ConstructableModuleId::PlanetBuilding(id) => {
+            station.extensions.add_building(id);
+            let capacity = station.extensions.storage_capacity(modules);
+            station.inventory.set_capacity(capacity);
+            add_docking_capacity(commands, station, modules, signal_writer);
+        }
         ConstructableModuleId::DockingModule(id) => {
             station.extensions.add_docking_module(id);
-            let Some(capacity) = station.extensions.docking_capacity(modules) else {
-                error!("Station {entity} was supposed to receive an unknown module: {id:?}");
-                return;
-            };
-            if let Some(docking_bay) = &mut station.docking_bay {
-                docking_bay.set_capacity(capacity, signal_writer);
-            } else {
-                commands.entity(entity).insert(DockingBay::from(capacity));
-            }
+            add_docking_capacity(commands, station, modules, signal_writer);
         }
+    }
+}
+
+fn add_docking_capacity(
+    commands: &mut Commands,
+    station: &mut StationComponentsItem,
+    modules: &ConstructableModules,
+    signal_writer: &mut MessageWriter<SendSignalCommand>,
+) {
+    let Some(capacity) = station.extensions.docking_capacity(modules) else {
+        return;
+    };
+    if let Some(docking_bay) = &mut station.docking_bay {
+        docking_bay.set_capacity(capacity, signal_writer);
+    } else {
+        let entity = station.entity;
+        commands.entity(entity).insert(DockingBay::from(capacity));
     }
 }
 

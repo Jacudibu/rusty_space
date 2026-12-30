@@ -139,6 +139,11 @@ fn file_names_are_ids() {
     "iron_ore_item",
     "irno_ore_item"
 )]
+#[case::useless_spaceport(
+    "planet_buildings/spaceport.ron",
+    "ship_capacity: 20",
+    "ship_capacity: 0"
+)]
 #[case::unknown_ore("planet_climates/hot_climate.ron", "lithium_item", "litihum_item")]
 #[case::missing_field("asteroids/iron_asteroid.ron", "amount:", "amuont:")]
 #[case::misspelled_frequency("asteroids/cobalt_asteroid.ron", "frequency", "frequenzy")]
@@ -167,14 +172,16 @@ fn mistakes_are_rejected(#[case] file: &str, #[case] from: &str, #[case] to: &st
     assert!(error.to_string().contains(file_name), "{error}");
 }
 
-/// Planets of every climate exist, no matter whether anyone has defined what's on them.
-#[test]
-fn missing_climates_are_rejected() {
-    let directory = copy_game_data("missing_climates");
-    std::fs::remove_file(directory.join("planet_climates/cold_climate.ron")).unwrap();
+/// The game relies on these: Planets of every climate exist, and all colonies start with a spaceport.
+#[rstest]
+#[case("planet_climates", "cold_climate.ron")]
+#[case("planet_buildings", "spaceport.ron")]
+fn missing_files_are_rejected(#[case] folder: &str, #[case] file: &str) {
+    let directory = copy_game_data(&format!("missing_{file}"));
+    std::fs::remove_file(directory.join(folder).join(file)).unwrap();
 
     let error = load(&directory).unwrap_err();
-    assert!(error.to_string().contains("planet_climates"), "{error}");
+    assert!(error.to_string().contains(folder), "{error}");
 }
 
 #[test]

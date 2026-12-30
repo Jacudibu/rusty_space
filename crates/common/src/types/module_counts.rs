@@ -19,6 +19,8 @@ pub enum TearDownError {
     LastStorageModule,
     /// Docked ships would be stuck, and nobody could get to the goods anymore.
     LastDockingModule,
+    /// Colonies don't have anything apart from their spaceport yet.
+    PlanetBuilding,
 }
 
 impl Display for TearDownError {
@@ -27,6 +29,7 @@ impl Display for TearDownError {
             Self::DoesNotExist => write!(f, "The station doesn't have a module like that"),
             Self::LastStorageModule => write!(f, "Stations need to keep some storage"),
             Self::LastDockingModule => write!(f, "Stations need to keep a docking bay"),
+            Self::PlanetBuilding => write!(f, "Colonies need to keep their buildings"),
         }
     }
 }
@@ -47,11 +50,14 @@ impl ModuleCounts {
         let storage = storage.map(|(id, x)| (ConstructableModuleId::StorageModule(*id), *x));
         let docking = extensions.docking_modules.iter();
         let docking = docking.map(|(id, x)| (ConstructableModuleId::DockingModule(*id), *x));
+        let buildings = extensions.buildings.iter();
+        let buildings = buildings.map(|(id, x)| (ConstructableModuleId::PlanetBuilding(*id), *x));
 
         production
             .chain(shipyard)
             .chain(storage)
             .chain(docking)
+            .chain(buildings)
             .collect()
     }
 
@@ -90,6 +96,7 @@ impl ModuleCounts {
             {
                 Err(TearDownError::LastDockingModule)
             }
+            ConstructableModuleId::PlanetBuilding(_) => Err(TearDownError::PlanetBuilding),
             _ => Ok(()),
         }
     }

@@ -8,7 +8,8 @@ use common::session_data::ship_configs::ShipTemplateChange;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::module_plan::ModuleChanges;
 use common::types::persistent_entity_id::{
-    PersistentFactionId, PersistentGateId, PersistentShipId, PersistentStationId,
+    PersistentCelestialId, PersistentFactionId, PersistentGateId, PersistentShipId,
+    PersistentStationId,
 };
 use common::types::ship_role::ShipRole;
 use common::types::task_id::TaskId;
@@ -98,6 +99,11 @@ pub enum PlayerCommand {
     PlaceStation {
         position: LocalHexPosition,
         name: String,
+    },
+    /// Settles on a planet that's still free, by placing the construction site for a spaceport.
+    /// That's only possible in our own sectors.
+    FoundColony {
+        planet: PersistentCelestialId,
     },
     RenameStation {
         station: PersistentStationId,

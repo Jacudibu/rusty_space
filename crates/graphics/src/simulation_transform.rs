@@ -126,7 +126,11 @@ pub fn update_simulation_transforms(
 pub fn interpolate_transforms(
     time: Res<Time<Fixed>>,
     simulation_time: Res<SimulationTime>,
-    mut all_transforms: Query<(&SimulationTransform, &mut Transform, &ViewVisibility)>,
+    mut all_transforms: Query<(
+        &SimulationTransform,
+        &mut Transform,
+        Option<&ViewVisibility>,
+    )>,
     mut update_all_next_frame: Local<bool>,
 ) {
     // Entities outside the screen only need to be updated once after every tick, so we notice when they become visible.
@@ -138,7 +142,8 @@ pub fn interpolate_transforms(
     all_transforms
         .par_iter_mut()
         .for_each(|(simulation_transform, mut transform, visibility)| {
-            if update_all || visibility.get() {
+            // Colonies don't have any visibility on their own, but something might be drawn around them.
+            if update_all || visibility.is_none_or(|x| x.get()) {
                 simulation_transform
                     .interpolate(overstep_fraction)
                     .apply_to(&mut transform);

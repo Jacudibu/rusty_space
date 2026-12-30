@@ -11,7 +11,8 @@ use common::components::production_facility::{
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard, ShipyardModule};
 use common::components::{
-    Sector, SectorWithCelestials, SimulationScale, StationExtensions, UnexploredGate, Workforce,
+    FoundingDeadlines, Sector, SectorWithCelestials, SimulationScale, StationExtensions,
+    UnexploredGate, Workforce,
 };
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::SimulationTime;
@@ -254,6 +255,7 @@ pub(crate) struct SpawnStationArgs<'w, 's> {
     constructable_modules: ConstructableModules<'w>,
     simulation_time: Res<'w, SimulationTime>,
 
+    celestial_id_map: Res<'w, CelestialIdMap>,
     station_id_map: ResMut<'w, StationIdMap>,
     construction_site_id_map: ResMut<'w, ConstructionSiteIdMap>,
     pending: ResMut<'w, PendingReferences>,
@@ -298,6 +300,12 @@ pub(crate) fn spawn_station_from_save_data(
         });
     }
 
+    let colony = next.colony;
+    let planet = colony.as_ref().map(|x| {
+        let planet = args.celestial_id_map.get_entity(&x.planet);
+        *planet.expect("All planets should have been spawned before their colonies")
+    });
+
     let next = StationSpawnData {
         id: next.id,
         name: next.name.clone(),
@@ -311,7 +319,9 @@ pub(crate) fn spawn_station_from_save_data(
         extensions: StationExtensions {
             storage_modules: next.storage_modules.into_iter().collect(),
             docking_modules: next.docking_modules.into_iter().collect(),
+            buildings: colony.into_iter().flat_map(|x| x.buildings).collect(),
         },
+        planet,
         inventory: next.inventory.map(|x| x.items),
         shipyard,
         production,
@@ -344,6 +354,11 @@ pub(crate) fn spawn_station_from_save_data(
             };
             ConstructionSiteSpawnData {
                 replaced_modules,
+                founding: x.founding.map(|x| FoundingDeadlines {
+                    delivery: x.delivery,
+                    construction: x.construction,
+                    missing_items: x.missing_items,
+                }),
                 ..site
             }
         }),

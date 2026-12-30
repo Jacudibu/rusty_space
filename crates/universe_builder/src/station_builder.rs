@@ -2,19 +2,19 @@ use bevy::prelude::{Deref, DerefMut};
 use common::session_data::ShipTemplateId;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
-    PersistentConstructionSiteId, PersistentFactionId, PersistentStationId,
+    PersistentCelestialId, PersistentConstructionSiteId, PersistentFactionId, PersistentStationId,
 };
 use common::types::queued_module::{QueuedModule, QueuedModuleId};
 use common::types::ship_order::{ShipOrder, ShipOrderId};
 use game_data::{
     ConstructableModuleId, DOCKING_MODULE_T0_ID, DockingModuleId, ItemId, ProductionModuleId,
-    RecipeId, STORAGE_MODULE_T0_ID, ShipyardModuleId, StorageModuleId,
+    RecipeId, SPACEPORT_ID, STORAGE_MODULE_T0_ID, ShipyardModuleId, StorageModuleId,
 };
 use persistence::data::{
-    ConstructionSiteSaveData, InventorySaveData, ProductionModuleQueueElementSaveData,
-    ProductionModuleSaveData, ProductionSaveData, SaveDataCollection, SerializedBuyOrder,
-    SerializedBuyOrderData, SerializedSellOrder, SerializedSellOrderData, ShipyardModuleSaveData,
-    ShipyardSaveData, StationSaveData,
+    ColonySaveData, ConstructionSiteSaveData, FoundingSaveData, InventorySaveData,
+    ProductionModuleQueueElementSaveData, ProductionModuleSaveData, ProductionSaveData,
+    SaveDataCollection, SerializedBuyOrder, SerializedBuyOrderData, SerializedSellOrder,
+    SerializedSellOrderData, ShipyardModuleSaveData, ShipyardSaveData, StationSaveData,
 };
 use std::num::NonZeroU32;
 
@@ -71,6 +71,7 @@ impl IndividualStationBuilder {
                 inventory: None,
                 docking_bay: Default::default(),
                 construction_site: None,
+                colony: None,
             },
         }
     }
@@ -206,6 +207,34 @@ impl IndividualStationBuilder {
             next_construction_step: None,
             inventory: InventorySaveData::default(),
             docking_bay: Default::default(),
+            founding: None,
+        });
+        self
+    }
+
+    /// Settles on a planet and builds a spaceport there. The station needs to be at the same position as the planet.
+    pub fn with_colony(&mut self, planet: PersistentCelestialId) -> &mut Self {
+        self.colony = Some(ColonySaveData {
+            planet,
+            buildings: vec![(SPACEPORT_ID, 1)],
+        });
+        self
+    }
+
+    /// Same as [Self::with_colony], but nobody has built the spaceport yet.
+    pub fn with_new_colony(&mut self, planet: PersistentCelestialId) -> &mut Self {
+        let spaceport = ConstructableModuleId::PlanetBuilding(SPACEPORT_ID);
+        self.with_construction_site(vec![spaceport], 0.0);
+        if let Some(site) = &mut self.construction_site {
+            site.founding = Some(FoundingSaveData {
+                delivery: None,
+                construction: None,
+                missing_items: 0,
+            });
+        }
+        self.colony = Some(ColonySaveData {
+            planet,
+            buildings: Vec::new(),
         });
         self
     }

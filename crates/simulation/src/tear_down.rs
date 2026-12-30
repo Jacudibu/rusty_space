@@ -78,6 +78,8 @@ pub(crate) fn tear_down_modules(
                 let capacity = station.extensions.storage_capacity(&modules);
                 station.inventory.set_capacity(capacity);
             }
+            // The check above has already refused that
+            ConstructableModuleId::PlanetBuilding(_) => continue,
             ConstructableModuleId::DockingModule(id) => {
                 station.extensions.remove_docking_module(id);
                 if let Some(capacity) = station.extensions.docking_capacity(&modules)
