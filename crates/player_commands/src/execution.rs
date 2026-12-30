@@ -1182,6 +1182,7 @@ mod test {
             changes: ModuleChanges {
                 amounts: amounts.iter().copied().collect(),
                 build_order: Vec::new(),
+                cancelled: Default::default(),
             },
         }
     }

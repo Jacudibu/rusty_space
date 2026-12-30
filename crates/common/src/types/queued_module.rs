@@ -46,7 +46,7 @@ impl QueuedModule {
         }
     }
 
-    /// Whether it has already consumed some materials, so it's too late to cancel it.
+    /// Whether it has already consumed some materials, which are lost if somebody cancels it.
     pub fn is_started(&self) -> bool {
         self.next_step > 0
     }

@@ -102,6 +102,7 @@ impl TestUniverse {
                 changes: ModuleChanges {
                     amounts: [(building, amount)].into(),
                     build_order: Vec::new(),
+                    cancelled: Default::default(),
                 },
             },
         });

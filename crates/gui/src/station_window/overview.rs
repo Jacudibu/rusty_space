@@ -1,6 +1,6 @@
 use crate::station_window::building_table;
 use crate::station_window::draft::{Direction, Draft, PlanContext};
-use crate::station_window::module_table::check_less;
+use crate::station_window::module_table::{LOST_MATERIALS_HINT, check_less};
 use crate::station_window::{DECREASE_COLOR, INCREASE_COLOR, WARNING_COLOR, format_number};
 use bevy_egui::egui::{self, Align, Layout, Ui};
 use common::components::Workforce;
@@ -215,24 +215,34 @@ fn draw_build_order(ui: &mut Ui, context: &PlanContext, draft: &mut Draft, plan:
         ui.push_id(index, |ui| {
             ui.horizontal(|ui| {
                 for (arrow, hint, direction) in [
-                    ("⬆", "Build this earlier", Direction::Earlier),
-                    ("⬇", "Build this later", Direction::Later),
+                    (
+                        "⬆",
+                        "Build this earlier\nCtrl + click to build it first",
+                        Direction::Earlier,
+                    ),
+                    (
+                        "⬇",
+                        "Build this later\nCtrl + click to build it last",
+                        Direction::Later,
+                    ),
                 ] {
                     let can_be_moved = direction.find_target(order, index).is_some();
                     let button = ui.add_enabled(can_be_moved, egui::Button::new(arrow).small());
                     if button.on_hover_text(hint).clicked() {
-                        draft.move_module(context, index, direction);
+                        let is_past_everything = ui.input(|x| x.modifiers.command);
+                        draft.move_module(context, index, direction, is_past_everything);
                     }
                 }
-                let can_be_removed = if queued.is_started() {
-                    Err("It's already under construction".to_string())
-                } else {
-                    check_less(context, draft, plan, &queued.module)
-                };
+                let can_be_removed = check_less(context, draft, plan, &queued.module);
                 let button = egui::Button::new("x").small();
                 let button = ui.add_enabled(can_be_removed.is_ok(), button);
                 if button
-                    .on_hover_text("Don't build this")
+                    .on_hover_ui(|ui| {
+                        ui.label("Don't build this");
+                        if queued.is_started() {
+                            ui.colored_label(WARNING_COLOR, LOST_MATERIALS_HINT);
+                        }
+                    })
                     .on_disabled_hover_text(can_be_removed.err().unwrap_or_default())
                     .clicked()
                 {

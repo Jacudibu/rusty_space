@@ -1,10 +1,10 @@
 use crate::components::ConstructionSite;
 use crate::types::module_counts::{ModuleCounts, TearDownError};
 use crate::types::persistent_entity_id::NextPersistentIds;
-use crate::types::queued_module::QueuedModule;
+use crate::types::queued_module::{QueuedModule, QueuedModuleId};
 use game_data::{ConstructableModuleId, ModuleKind, SPACEPORT_ID};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Everything somebody wants to change about the modules of a station, all at once.
 ///
@@ -17,11 +17,14 @@ pub struct ModuleChanges {
     /// Everything that still has to be built, one after another. The same module may be in here several times.
     /// Whatever isn't in here comes afterwards, in the same order as before.
     pub build_order: Vec<ConstructableModuleId>,
+    /// Modules that are already under construction, but aren't wanted anymore. All the others are cancelled by asking for
+    /// a smaller amount. That starts with the last ones, so these need to be mentioned.
+    pub cancelled: BTreeSet<QueuedModuleId>,
 }
 
 impl ModuleChanges {
     pub fn is_empty(&self) -> bool {
-        self.amounts.is_empty() && self.build_order.is_empty()
+        self.amounts.is_empty() && self.build_order.is_empty() && self.cancelled.is_empty()
     }
 }
 
@@ -69,12 +72,6 @@ impl ModulePlan {
     /// How many buildings there are on this planet right now.
     pub fn buildings(&self) -> u32 {
         self.built.buildings()
-    }
-
-    /// How many of them have already used up some of their materials, so they are going to be finished no matter what.
-    pub fn in_progress(&self, module: &ConstructableModuleId) -> u32 {
-        let in_progress = self.build_order.iter().filter(|x| x.is_started());
-        in_progress.filter(|x| x.module == *module).count() as u32
     }
 
     /// How many of them there are going to be.
@@ -132,6 +129,8 @@ impl ModulePlan {
     }
 
     pub fn apply(&mut self, changes: &ModuleChanges, next_ids: &mut NextPersistentIds) {
+        self.build_order
+            .retain(|x| !x.is_started() || !changes.cancelled.contains(&x.id));
         for (module, amount) in &changes.amounts {
             self.set_amount(*module, *amount, next_ids);
         }
@@ -183,7 +182,7 @@ impl ModulePlan {
         next_ids: &mut NextPersistentIds,
     ) {
         let built = self.built(&module);
-        let queued = amount.saturating_sub(built).max(self.in_progress(&module));
+        let queued = amount.saturating_sub(built);
 
         let mut kept = 0;
         self.build_order.retain(|x| {
@@ -275,6 +274,7 @@ mod test {
             let changes = ModuleChanges {
                 amounts: amounts.iter().copied().collect(),
                 build_order: build_order.to_vec(),
+                cancelled: BTreeSet::new(),
             };
             self.plan.apply(&changes, &mut self.next_ids);
         }
@@ -298,8 +298,9 @@ mod test {
     #[case::replace_with_queued(&[(OLD, 3)], &[NEW], 0, &[(OLD, 2)], &[NEW], &[(OLD, 1)], &[])]
     #[case::cancel_some(&[(OLD, 1)], &[OLD, NEW, OLD], 0, &[(OLD, 2)], &[OLD, NEW], &[], &[])]
     #[case::cancel_all(&[(OLD, 1)], &[OLD, OLD], 0, &[(OLD, 1)], &[], &[], &[])]
-    #[case::keep_in_progress(&[], &[OLD, OLD], 1, &[(OLD, 0)], &[OLD], &[(OLD, 1)], &[])]
-    #[case::finish_first(&[(OLD, 3)], &[OLD], 1, &[(OLD, 2)], &[OLD], &[(OLD, 2)], &[])]
+    #[case::cancel_started(&[], &[OLD, OLD], 1, &[(OLD, 0)], &[], &[], &[])]
+    #[case::cancel_last(&[], &[OLD, OLD], 1, &[(OLD, 1)], &[OLD], &[], &[])]
+    #[case::cancel_and_tear_down(&[(OLD, 3)], &[OLD], 1, &[(OLD, 2)], &[], &[], &[(OLD, 1)])]
     #[case::add_in_progress(&[], &[OLD], 1, &[(OLD, 2)], &[OLD, OLD], &[], &[])]
     #[case::never_been_there(&[], &[], 0, &[(OLD, 0)], &[], &[], &[])]
     fn apply(
@@ -401,8 +402,30 @@ mod test {
         plan.assert(&[STORAGE, OLD, OLD], &[], &[]);
         assert_eq!(started, plan.plan.build_order()[1]);
 
-        // It's still too late to cancel it, no matter where it is
-        plan.change(&[(OLD, 0), (STORAGE, 0)], &[]);
+        // The others are cancelled first
+        plan.change(&[(OLD, 1), (STORAGE, 0)], &[]);
         assert_eq!([started], plan.plan.build_order());
+    }
+
+    #[test]
+    fn started_modules_can_be_cancelled() {
+        let mut plan = TestPlan::new(&[], &[OLD, STORAGE, OLD], 1);
+        let [started, _, other] = plan.plan.build_order() else {
+            panic!("There should be three of them");
+        };
+        let (started, other) = (*started, *other);
+        let mut changes = ModuleChanges {
+            amounts: [(OLD, 1)].into(),
+            build_order: vec![STORAGE, OLD],
+            cancelled: [started.id].into(),
+        };
+        plan.plan.apply(&changes, &mut plan.next_ids);
+        plan.assert(&[STORAGE, OLD], &[], &[]);
+        assert_eq!(other, plan.plan.build_order()[1]);
+
+        // Nothing else happens if it isn't there anymore
+        changes.cancelled.insert(other.id);
+        plan.plan.apply(&changes, &mut plan.next_ids);
+        plan.assert(&[STORAGE, OLD], &[], &[]);
     }
 }

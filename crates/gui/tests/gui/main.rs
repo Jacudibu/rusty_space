@@ -834,6 +834,7 @@ fn change_modules(
         changes: ModuleChanges {
             amounts: amounts.into_iter().collect(),
             build_order: build_order.to_vec(),
+            cancelled: Default::default(),
         },
     }]
 }
@@ -1144,22 +1145,61 @@ fn single_entries_of_the_build_order_can_be_removed() {
     let station = select(&mut app, "Our Station");
     click(&mut app, "Change Modules");
 
-    // It's too late for the first one, no matter how many others of the same type there are
+    // The first one is already under construction, and pressing Undo brings it back
     let first = find_all(&app, "x")[0].center();
     click_at(&mut app, first);
+    assert!(!is_visible(&app, " % done"));
+    assert!(is_visible(&app, "Apply 1 change"));
+    click_in_row(&mut app, "Storage", "Undo", 0);
+    assert!(is_visible(&app, " % done"));
     assert!(!is_visible(&app, "Apply "));
 
-    click_in_row(&mut app, "Docking Bay", "+", 0);
-    let second = find_all(&app, "x")[1].center();
-    click_at(&mut app, second);
-    assert_eq!(3, find_all(&app, "x").len());
+    click_at(&mut app, first);
     let height = |app: &App, text: &str| find_text(app, text).top();
-    assert!(height(&app, "Storage (T0)") < height(&app, "Docking Bay (T0)"));
+    assert!(height(&app, "Docking Bay (T0)") < height(&app, "Storage (T0)"));
+    click(&mut app, "Apply 1 change");
+    let site = get::<Station>(&app, station).construction_site.unwrap();
+    let started = get::<common::components::ConstructionSite>(&app, site.into()).build_order[0].id;
+    let mut expected = change_modules(&app, station, [storage(3)], &[docking_bay, storage(1).0]);
+    if let PlayerCommand::ChangeModules { changes, .. } = &mut expected[0] {
+        changes.cancelled.insert(started);
+    }
+    assert_eq!(expected, take_commands(&mut app));
+}
+
+#[test]
+fn ctrl_moves_modules_to_the_top_and_the_bottom() {
+    let docking_bay = ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID);
+    let shipyard = ConstructableModuleId::ShipyardModule(SHIPYARD_MODULE_T0_ID);
+    let add_modules = |station: &mut IndividualStationBuilder| {
+        station.with_construction_site(vec![storage(1).0, docking_bay, shipyard]);
+    };
+    let mut app = create_app_with(add_modules, |_, _| {});
+    let station = select(&mut app, "Our Station");
+    click(&mut app, "Change Modules");
+    let order = |app: &App| {
+        let mut names = ["Storage (T0)", "Docking Bay (T0)", "Shipyard (T0)"];
+        names.sort_by(|a, b| find_text(app, a).top().total_cmp(&find_text(app, b).top()));
+        names.map(|x| &x[..2]).concat()
+    };
+    assert_eq!("StDoSh", order(&app));
+
+    change_key(
+        &mut app,
+        KeyCode::ControlLeft,
+        Key::Control,
+        ButtonState::Pressed,
+    );
+    let last = find_all(&app, "⬆")[2].center();
+    click_at(&mut app, last);
+    assert_eq!("ShStDo", order(&app));
+    let first = find_all(&app, "⬇")[0].center();
+    click_at(&mut app, first);
+    click_at(&mut app, first);
+    assert_eq!("DoShSt", order(&app));
 
     click(&mut app, "Apply 1 change");
-    let storage = storage(1).0;
-    let order = [storage, storage, docking_bay];
-    let expected = change_modules(&app, station, [], &order);
+    let expected = change_modules(&app, station, [], &[docking_bay, shipyard, storage(1).0]);
     assert_eq!(expected, take_commands(&mut app));
 }
 
@@ -1629,7 +1669,8 @@ fn new_stations_are_set_up_after_choosing_a_position(#[case] is_placed_first: bo
     assert_eq!(
         ModuleChanges {
             amounts: [storage(2)].into(),
-            build_order: vec![storage(2).0, storage(2).0]
+            build_order: vec![storage(2).0, storage(2).0],
+            cancelled: Default::default()
         },
         *changes
     );

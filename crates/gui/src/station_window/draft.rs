@@ -5,12 +5,12 @@ use common::producers::LocalConditions;
 use common::types::entity_wrappers::{CelestialEntity, SectorEntity};
 use common::types::module_plan::{ModuleChanges, ModulePlan};
 use common::types::persistent_entity_id::NextPersistentIds;
-use common::types::queued_module::QueuedModule;
+use common::types::queued_module::{QueuedModule, QueuedModuleId};
 use game_data::{
     BuildingCosts, ConstructableModuleId, ModuleLine, PlanetBuildingError, PlanetBuildingId,
     PlanetClimateId,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Everything the changes in a [Draft] depend on.
 pub struct PlanContext<'a, 'w, 's> {
@@ -27,7 +27,11 @@ pub struct PlanContext<'a, 'w, 's> {
 
 /// What the player wants to change. Nobody else knows about it yet.
 #[derive(Clone, Default)]
-pub struct Draft(ModuleChanges);
+pub struct Draft {
+    changes: ModuleChanges,
+    /// Whether the player has decided about the build order.
+    is_sorted: bool,
+}
 
 /// The simulation chooses other ids for new modules, so they are only valid in here.
 pub fn apply(plan: &mut ModulePlan, changes: &ModuleChanges) {
@@ -135,7 +139,7 @@ impl Draft {
     /// What the station is going to look like after all of these changes.
     pub fn plan(&self, context: &PlanContext) -> ModulePlan {
         let mut result = context.base.clone();
-        apply(&mut result, &self.0);
+        apply(&mut result, &self.changes);
         result
     }
 
@@ -145,42 +149,89 @@ impl Draft {
         module: ConstructableModuleId,
         amount: u32,
     ) {
-        let order = build_order(&self.plan(context));
-        self.0.amounts.insert(module, amount);
+        let plan = self.plan(context);
+        let order = build_order(&plan);
+        // Whoever changes their mind gets back what's already under construction
+        let additional = amount.saturating_sub(plan.amount(&module)) as usize;
+        let cancelled = self.cancelled(context, |x| *x == module);
+        for id in cancelled.into_iter().take(additional) {
+            self.changes.cancelled.remove(&id);
+        }
+        self.changes.amounts.insert(module, amount);
         self.remember_build_order(context, order);
     }
 
     /// Doesn't change anything about the station yet, the player still has to choose a tier.
     pub fn add_row(&mut self, line: &ModuleLine) {
         for module in line.tiers.iter().flatten() {
-            self.0.amounts.entry(*module).or_insert(0);
+            self.changes.amounts.entry(*module).or_insert(0);
         }
     }
 
     /// Whether the player has done anything with this line, even if there isn't a single module in there right now.
     pub fn has_row(&self, line: &ModuleLine) -> bool {
         let mut modules = line.tiers.iter().flatten();
-        modules.any(|x| self.0.amounts.contains_key(x))
+        modules.any(|x| self.changes.amounts.contains_key(x))
+    }
+
+    /// Everything that's under construction, but not for much longer.
+    fn cancelled(
+        &self,
+        context: &PlanContext,
+        filter: impl Fn(&ConstructableModuleId) -> bool,
+    ) -> BTreeSet<QueuedModuleId> {
+        let started = context.base.build_order().iter();
+        let started = started.filter(|x| x.is_started() && filter(&x.module));
+        started
+            .map(|x| x.id)
+            .filter(|x| self.changes.cancelled.contains(x))
+            .collect()
     }
 
     /// Forgets about all changes within this line.
     pub fn undo(&mut self, context: &PlanContext, line: &ModuleLine) {
-        let order = build_order(&self.plan(context));
+        let mut order = build_order(&self.plan(context));
+        if !self.is_sorted {
+            // Whatever has been cancelled goes back to where it was
+            let mut new = order;
+            order = build_order(context.base);
+            for module in &order {
+                if let Some(index) = new.iter().position(|x| x == module) {
+                    new.remove(index);
+                }
+            }
+            order.append(&mut new);
+        }
+        for id in self.cancelled(context, |x| line.tiers.contains(&Some(*x))) {
+            self.changes.cancelled.remove(&id);
+        }
         for module in line.tiers.iter().flatten() {
-            self.0.amounts.remove(module);
+            self.changes.amounts.remove(module);
         }
         self.remember_build_order(context, order);
     }
 
-    /// Moves something inside the build order past the next one that's different.
-    pub fn move_module(&mut self, context: &PlanContext, index: usize, direction: Direction) {
+    /// Moves something inside the build order past the next one that's different, or past all of them.
+    pub fn move_module(
+        &mut self,
+        context: &PlanContext,
+        index: usize,
+        direction: Direction,
+        is_past_everything: bool,
+    ) {
         let plan = self.plan(context);
         let mut order = build_order(&plan);
         if let Some(target) = direction.find_target(plan.build_order(), index) {
+            let target = match direction {
+                _ if !is_past_everything => target,
+                Direction::Earlier => 0,
+                Direction::Later => order.len() - 1,
+            };
             let module = order.remove(index);
             order.insert(target, module);
+            self.is_sorted = true;
         }
-        self.0.build_order = order;
+        self.changes.build_order = order;
     }
 
     /// Cancels exactly this one, everything else inside the build order stays where it is.
@@ -191,8 +242,12 @@ impl Draft {
             return;
         }
         let module = order.remove(index);
+        let queued = plan.build_order()[index];
+        if queued.is_started() {
+            self.changes.cancelled.insert(queued.id);
+        }
         let amount = plan.amount(&module).saturating_sub(1);
-        self.0.amounts.insert(module, amount);
+        self.changes.amounts.insert(module, amount);
         self.remember_build_order(context, order);
     }
 
@@ -203,26 +258,27 @@ impl Draft {
         context: &PlanContext,
         mut order: Vec<ConstructableModuleId>,
     ) {
-        self.0.build_order.clear();
+        self.changes.build_order.clear();
         remove_missing(&mut order, &build_order(&self.plan(context)));
-        self.0.build_order = order;
-        self.0.build_order = build_order(&self.plan(context));
+        self.changes.build_order = order;
+        self.changes.build_order = build_order(&self.plan(context));
     }
 
     /// Everything that has to be sent. Leaves out what's going to happen anyway.
     pub fn changes(&self, context: &PlanContext) -> ModuleChanges {
-        let amounts = self.0.amounts.iter();
+        let amounts = self.changes.amounts.iter();
         let amounts = amounts.filter(|(id, amount)| context.base.amount(id) != **amount);
         ModuleChanges {
             amounts: amounts.map(|(id, amount)| (*id, *amount)).collect(),
-            build_order: self.0.build_order.clone(),
+            build_order: self.changes.build_order.clone(),
+            cancelled: self.cancelled(context, |_| true),
         }
     }
 
     pub fn is_changed(&self, context: &PlanContext, line: &ModuleLine) -> bool {
         let mut modules = line.tiers.iter().flatten();
         modules.any(|x| {
-            let amount = self.0.amounts.get(x);
+            let amount = self.changes.amounts.get(x);
             amount.is_some_and(|amount| *amount != context.base.amount(x))
         })
     }
@@ -232,9 +288,75 @@ impl Draft {
         let lines = context.lines();
         let changed_lines = lines.iter().filter(|x| self.is_changed(context, x)).count();
 
-        let [mut before, mut after] = [context.base, &self.plan(context)].map(build_order);
-        remove_missing(&mut before, &after);
-        remove_missing(&mut after, &before);
-        changed_lines + usize::from(before != after)
+        let [before, after] = [context.base, &self.plan(context)].map(build_order);
+        changed_lines + usize::from(is_order_different(&before, &after))
+    }
+}
+
+/// Whether anything has been moved, no matter what has been added or removed.
+fn is_order_different(
+    mut before: &[ConstructableModuleId],
+    mut after: &[ConstructableModuleId],
+) -> bool {
+    // Usually, only a few of them are different
+    while let ([first, rest @ ..], [other, others @ ..]) = (before, after)
+        && first == other
+    {
+        (before, after) = (rest, others);
+    }
+    while let ([rest @ .., last], [others @ .., other]) = (before, after)
+        && last == other
+    {
+        (before, after) = (rest, others);
+    }
+
+    // If nothing has been moved, everything that's in both of them can still be found in the same order
+    let mut in_both = before.to_vec();
+    remove_missing(&mut in_both, after);
+    let mut longest = vec![0; after.len() + 1];
+    for module in before {
+        let mut diagonal = 0;
+        for (index, other) in after.iter().enumerate() {
+            let above = longest[index + 1];
+            longest[index + 1] = if module == other {
+                diagonal + 1
+            } else {
+                above.max(longest[index])
+            };
+            diagonal = above;
+        }
+    }
+    longest[after.len()] < in_both.len()
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use game_data::{DOCKING_MODULE_T0_ID, SHIPYARD_MODULE_T0_ID, STORAGE_MODULE_T0_ID};
+    use rstest::rstest;
+
+    #[rstest]
+    #[case::nothing("", "", false)]
+    #[case::same("ABA", "ABA", false)]
+    #[case::added_in_between("AB", "ACB", false)]
+    #[case::first_one_removed("ABA", "BA", false)]
+    #[case::last_one_removed("ABA", "AB", false)]
+    #[case::moved("AB", "BA", true)]
+    #[case::moved_and_added("ABC", "CABA", true)]
+    #[case::moved_and_removed("ABCA", "CB", true)]
+    fn only_moved_modules_change_the_order(
+        #[case] before: &str,
+        #[case] after: &str,
+        #[case] expected: bool,
+    ) {
+        let [before, after] = [before, after].map(|x| {
+            let modules = x.chars().map(|x| match x {
+                'A' => ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID),
+                'B' => ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID),
+                _ => ConstructableModuleId::ShipyardModule(SHIPYARD_MODULE_T0_ID),
+            });
+            modules.collect::<Vec<_>>()
+        });
+        assert_eq!(expected, is_order_different(&before, &after));
     }
 }

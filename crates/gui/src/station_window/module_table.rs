@@ -1,5 +1,5 @@
 use crate::station_window::draft::{Draft, PlanContext};
-use crate::station_window::{building_table, change_color, format_number};
+use crate::station_window::{WARNING_COLOR, building_table, change_color, format_number};
 use bevy_egui::egui::{self, Align, Button, Direction, Layout, RichText, Sense, Ui, UiBuilder};
 use common::constants::MAX_AMOUNT_OF_A_MODULE;
 use common::types::module_plan::ModulePlan;
@@ -16,6 +16,8 @@ const OUTPUT_WIDTH: f32 = 160.0;
 /// How many modules are added or removed at once while the player holds down Ctrl.
 const LARGE_STEP: u32 = 5;
 const LARGE_STEP_HINT: &str = "Ctrl + click for 5 at once";
+pub(super) const LOST_MATERIALS_HINT: &str =
+    "It's already under construction, so everything it has used so far is lost";
 
 /// Every station needs these.
 fn is_always_there(kind: ModuleKind) -> bool {
@@ -160,7 +162,13 @@ pub(super) fn draw_amount(
         left_aligned(ui, CELL_WIDTH, |ui| {
             let less = check_less(context, draft, plan, module);
             let button = ui.add_enabled(less.is_ok(), Button::new("−").min_size(BUTTON_SIZE));
-            let button = button.on_hover_text(format!("One less {name}\n{LARGE_STEP_HINT}"));
+            let button = button.on_hover_ui(|ui| {
+                ui.label(format!("One less {name}\n{LARGE_STEP_HINT}"));
+                let queued = plan.build_order().iter().rfind(|x| x.module == *module);
+                if queued.is_some_and(|x| x.is_started()) {
+                    ui.colored_label(WARNING_COLOR, LOST_MATERIALS_HINT);
+                }
+            });
             if button
                 .on_disabled_hover_text(less.err().unwrap_or_default())
                 .clicked()
@@ -226,9 +234,6 @@ pub(super) fn check_less(
     let amount = plan.amount(module);
     if amount == 0 {
         return Err("There are none of these".to_string());
-    }
-    if amount <= plan.in_progress(module) {
-        return Err("It's already under construction".to_string());
     }
     let mut draft = draft.clone();
     draft.set_amount(context, *module, amount - 1);

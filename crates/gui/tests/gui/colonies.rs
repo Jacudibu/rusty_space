@@ -171,6 +171,7 @@ fn buildings_are_changed_all_at_once() {
         changes: ModuleChanges {
             amounts: [(ConstructableModuleId::PlanetBuilding(mine), 1)].into(),
             build_order: vec![ConstructableModuleId::PlanetBuilding(mine)],
+            cancelled: Default::default(),
         },
     };
     assert_eq!(vec![expected], take_commands(&mut app));

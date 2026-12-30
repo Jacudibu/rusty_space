@@ -252,6 +252,7 @@ fn everyone_ends_up_with_the_same_universe(#[case] quality: Quality) {
             )]
             .into(),
             build_order: Vec::new(),
+            cancelled: Default::default(),
         },
     });
     network.run(400 * TICK);

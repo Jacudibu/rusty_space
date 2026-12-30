@@ -88,6 +88,7 @@ fn change_with_order(
         changes: ModuleChanges {
             amounts: amounts.iter().copied().collect(),
             build_order: build_order.to_vec(),
+            cancelled: Default::default(),
         },
     });
     run_ticks(app, 1);
@@ -231,12 +232,26 @@ fn started_modules_can_be_built_later() {
     assert!(continued.progress >= started.progress);
     assert_eq!(requested_before, requested(&app, station, IRON_ORE_ITEM_ID));
 
-    // It's too late to get rid of it, but everything else can still be cancelled
-    change(&mut app, station, &[(METALS, 0), (SILICA, 2)]);
-    assert_eq!(vec![METALS, SILICA], build_order(&app, station));
-    change(&mut app, station, &[(SILICA, 1)]);
-    assert_eq!(vec![METALS], build_order(&app, station));
-    assert_eq!(requested_before, requested(&app, station, IRON_ORE_ITEM_ID));
+    // Somebody has changed their mind, so whatever it was made of is lost
+    let stored_before = stored(&app, station, IRON_ORE_ITEM_ID);
+    app.world_mut().write_message(ChangeModulesCommand {
+        station: station.into(),
+        changes: ModuleChanges {
+            amounts: [(METALS, 2)].into(),
+            build_order: Vec::new(),
+            cancelled: [started.id].into(),
+        },
+    });
+    run_ticks(&mut app, 1);
+    let remaining = queued_modules(&app, station);
+    assert_eq!(1, remaining.len());
+    assert_ne!(started.id, remaining[0].id);
+    assert!(!remaining[0].is_started());
+    assert_eq!(100, requested(&app, station, IRON_ORE_ITEM_ID));
+
+    change(&mut app, station, &[(METALS, 1)]);
+    assert_eq!(None, site(&app, station));
+    assert_eq!(stored_before, stored(&app, station, IRON_ORE_ITEM_ID));
 }
 
 #[test]
