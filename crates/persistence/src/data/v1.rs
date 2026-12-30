@@ -233,7 +233,7 @@ pub struct DockingBaySaveData {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum CelestialKindSaveData {
     Star,
-    Terrestrial,
+    Terrestrial { ores: Vec<ItemId> },
     GasGiant { resources: Vec<ItemId> },
 }
 
@@ -241,7 +241,7 @@ impl Display for CelestialKindSaveData {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         match self {
             CelestialKindSaveData::Star => f.write_str("Star"),
-            CelestialKindSaveData::Terrestrial => f.write_str("Planet"),
+            CelestialKindSaveData::Terrestrial { .. } => f.write_str("Planet"),
             CelestialKindSaveData::GasGiant { .. } => f.write_str("Gas Giant"),
         }
     }

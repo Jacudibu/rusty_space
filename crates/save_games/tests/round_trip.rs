@@ -38,11 +38,11 @@ use common::types::ship_role::{DefaultShipRole, ShipRole};
 use common::types::ship_tasks::{DockAtEntity, ExchangeWares, Follow, MoveToEntity, MoveToSector};
 use economy::{ExchangeWareData, Inventory, PriceSetting};
 use game_data::{
-    ConstructableModuleId, DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID, GADGET_ITEM_ID,
-    GAS_COLLECTOR_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, MEAL_ITEM_ID,
-    ORE_MINING_LASER_ID, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID,
-    REFINED_METALS_RECIPE_T0_ID, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID,
-    STORAGE_MODULE_T0_ID, TOOL_ITEM_ID, WAFER_ITEM_ID,
+    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID,
+    GADGET_ITEM_ID, GAS_COLLECTOR_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID,
+    MEAL_ITEM_ID, ORE_MINING_LASER_ID, REFINED_METALS_ITEM_ID,
+    REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID, SHIP_HULL_MINER_ID,
+    SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, TOOL_ITEM_ID, WAFER_ITEM_ID,
 };
 use hexx::Hex;
 use persistence::data::*;
@@ -201,7 +201,9 @@ fn create_busy_universe() -> App {
                 .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0))),
         )
         .with_celestial(SectorCelestialBuilder::new(
-            CelestialKindSaveData::Terrestrial,
+            CelestialKindSaveData::Terrestrial {
+                ores: vec![IRON_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID],
+            },
             Vec2::new(0.0, -120.0),
         ))
         .with_celestial(SectorCelestialBuilder::new(

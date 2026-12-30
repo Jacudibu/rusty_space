@@ -1,7 +1,7 @@
 use crate::gates::{MIN_ANGLE_BETWEEN_GATES, PlannedGate};
-use crate::resources::{choose_from_ranges, choose_resources};
+use crate::resources::{add_resources, choose_from_ranges, choose_resources};
 use bevy::prelude::Vec2;
-use common::components::{EARTH_DISTANCE, SelectableEntity};
+use common::components::{Climate, EARTH_DISTANCE, NearbyStar, SelectableEntity};
 use common::constants::{ASTEROID_BELT_WIDTHS, MINIMUM_DISTANCE_BETWEEN_STATIONS};
 use common::types::belt_area::BeltArea;
 use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
@@ -9,7 +9,7 @@ use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_size::SectorSize;
 use common::types::spectral_class::SpectralClass;
-use game_data::{AsteroidDataId, ItemId};
+use game_data::{AsteroidDataId, ItemId, PlanetClimateManifest};
 use persistence::data::CelestialKindSaveData;
 use rand::RngExt;
 use rand::prelude::SliceRandom;
@@ -121,6 +121,8 @@ struct Planet {
     mass: EarthMass,
     /// Empty if it isn't a gas giant.
     gases: Vec<ItemId>,
+    /// Empty if it is one.
+    ores: Vec<ItemId>,
 }
 
 impl StarSystem {
@@ -211,6 +213,18 @@ impl StarSystem {
         }
     }
 
+    /// Which ones there are depends on how warm it is.
+    pub fn add_ores(&mut self, rng: &mut ChaCha8Rng, climates: &PlanetClimateManifest) {
+        let mass = CelestialMass::SolarMass(self.mass);
+        for planet in self.planets.iter_mut().filter(|x| x.gases.is_empty()) {
+            let distance = planet.position.length();
+            let climate = Climate::new(Some(NearbyStar { mass, distance }));
+            let climate = &climates[climate.id()];
+            let guaranteed = climate.guaranteed_ores.clone();
+            planet.ores = add_resources(rng, guaranteed, climate.possible_ores.clone(), |_| 1);
+        }
+    }
+
     pub fn class_of_star(&self) -> SpectralClass {
         SpectralClass::new(CelestialMass::SolarMass(self.mass))
     }
@@ -242,7 +256,7 @@ impl StarSystem {
 
         for planet in self.planets {
             let kind = if planet.gases.is_empty() {
-                CelestialKindSaveData::Terrestrial
+                CelestialKindSaveData::Terrestrial { ores: planet.ores }
             } else {
                 CelestialKindSaveData::GasGiant {
                     resources: planet.gases,
@@ -260,6 +274,7 @@ impl Planet {
             position,
             mass: EarthMass::from_earth_mass(rng.random_range(GAS_GIANT_MASSES), 0),
             gases,
+            ores: Vec::new(),
         }
     }
 
@@ -271,6 +286,7 @@ impl Planet {
                 rng.random_range(PLANET_MASSES.1),
             ),
             gases: Vec::new(),
+            ores: Vec::new(),
         }
     }
 }

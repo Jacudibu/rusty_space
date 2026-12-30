@@ -161,6 +161,15 @@ impl MapGenerator<'_> {
     }
 
     pub(crate) fn plan(&self, sector: Hex) -> SectorPlan {
+        let mut result = self.plan_without_ores(sector);
+        if let SectorPlan::StarSystem(system) = &mut result {
+            let mut rng = (self.seed).for_sector(sector, RandomNumbersFor::PlanetOres);
+            system.add_ores(&mut rng, self.planet_climates);
+        }
+        result
+    }
+
+    fn plan_without_ores(&self, sector: Hex) -> SectorPlan {
         let mut rng = self.random_features(sector);
         if let Some(plan) = self.plan_starting_area(sector, &mut rng) {
             return plan;

@@ -8,7 +8,10 @@ use common::types::persistent_entity_id::{PersistentAsteroidId, PersistentFactio
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_size::SectorSize;
 use common::types::universe_seed::UniverseSeed;
-use game_data::{AsteroidManifest, CRYSTAL_ASTEROID_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID};
+use game_data::{
+    AsteroidManifest, COPPER_ORE_ITEM_ID, CRYSTAL_ASTEROID_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID,
+    IRON_ORE_ITEM_ID, ItemId,
+};
 use map_generation::ORBITS;
 use persistence::data::{CelestialKindSaveData, SectorSaveData};
 use universe_builder::celestial_builder::SectorCelestialBuilder;
@@ -38,7 +41,9 @@ pub fn create_test_data(
             .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0))),
         )
         .with_celestial(SectorCelestialBuilder::new(
-            CelestialKindSaveData::Terrestrial,
+            CelestialKindSaveData::Terrestrial {
+                ores: vec![ItemId::from_name("lithium_item")],
+            },
             PolarCoordinates {
                 radial_distance: ORBITS[0],
                 angle: 100.0,
@@ -46,7 +51,9 @@ pub fn create_test_data(
             .to_cartesian(),
         ))
         .with_celestial(SectorCelestialBuilder::new(
-            CelestialKindSaveData::Terrestrial,
+            CelestialKindSaveData::Terrestrial {
+                ores: vec![IRON_ORE_ITEM_ID, COPPER_ORE_ITEM_ID],
+            },
             PolarCoordinates {
                 radial_distance: ORBITS[1],
                 angle: 210.0,

@@ -34,6 +34,8 @@ pub enum RandomNumbersFor {
     GatesBetweenClusters = 7,
     /// Whether there's an asteroid belt around a star, on which orbit, and what it consists of.
     AsteroidBelts = 8,
+    /// What can be mined on the planets around a star.
+    PlanetOres = 9,
 }
 
 impl UniverseSeed {

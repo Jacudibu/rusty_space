@@ -48,7 +48,17 @@ pub(crate) fn choose_from_ranges<const N: usize>(
 /// Empty if there's nothing to choose from.
 pub(crate) fn choose_resources<T: Copy>(
     rng: &mut ChaCha8Rng,
-    mut all: Vec<T>,
+    all: Vec<T>,
+    weight: impl Fn(&T) -> u64,
+) -> Vec<T> {
+    add_resources(rng, Vec::new(), all, weight)
+}
+
+/// Same as [choose_resources], but some of them are always there.
+pub(crate) fn add_resources<T: Copy>(
+    rng: &mut ChaCha8Rng,
+    guaranteed: Vec<T>,
+    mut others: Vec<T>,
     weight: impl Fn(&T) -> u64,
 ) -> Vec<T> {
     let amount = if rng.random_bool(SECOND_RESOURCE_CHANCE) {
@@ -56,11 +66,11 @@ pub(crate) fn choose_resources<T: Copy>(
     } else {
         1
     };
-    let mut result = Vec::with_capacity(amount);
-    for _ in 0..amount {
-        let weights: Vec<_> = all.iter().map(&weight).collect();
+    let mut result = guaranteed;
+    for _ in result.len()..amount {
+        let weights: Vec<_> = others.iter().map(&weight).collect();
         if let Some(index) = choose_index(rng, &weights) {
-            result.push(all.remove(index));
+            result.push(others.remove(index));
         }
     }
     result

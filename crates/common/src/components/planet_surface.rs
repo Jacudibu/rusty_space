@@ -1,6 +1,9 @@
 use crate::types::celestial_mass::CelestialMass;
 use bevy::math::ops;
 use bevy::prelude::Component;
+use game_data::{
+    COLD_CLIMATE_ID, HOT_CLIMATE_ID, MOLTEN_CLIMATE_ID, PlanetClimateId, TEMPERATE_CLIMATE_ID,
+};
 use std::fmt::{Display, Formatter};
 
 /// What's visible when looking at a planet or a gas giant from space.
@@ -17,7 +20,7 @@ pub enum PlanetSurface {
     Gas(Climate),
 }
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Climate {
     /// Hot enough to melt rock
     Molten,
@@ -59,7 +62,17 @@ impl PlanetSurface {
 }
 
 impl Climate {
-    fn new(star: Option<NearbyStar>) -> Self {
+    /// Its entry in the data files.
+    pub fn id(&self) -> PlanetClimateId {
+        match self {
+            Self::Molten => MOLTEN_CLIMATE_ID,
+            Self::Hot => HOT_CLIMATE_ID,
+            Self::Temperate => TEMPERATE_CLIMATE_ID,
+            Self::Cold => COLD_CLIMATE_ID,
+        }
+    }
+
+    pub fn new(star: Option<NearbyStar>) -> Self {
         // It's rather chilly without a star
         let temperature = star.map_or(0.0, |x| x.temperature_of_planet());
         match temperature {

@@ -10,7 +10,7 @@ use std::{fs, io};
 
 /// Needs to be increased whenever something within [crate::data] changes.
 /// There are no migrations yet, so files with any other version are rejected.
-pub const SAVE_FILE_VERSION: u32 = 29;
+pub const SAVE_FILE_VERSION: u32 = 30;
 
 const HEADER: &str = "rusty_space save file, version ";
 

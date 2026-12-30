@@ -334,7 +334,10 @@ mod test {
                 .with_mass(star_mass)
         };
         let planet = || {
-            SectorCelestialBuilder::new(CelestialKindSaveData::Terrestrial, Vec2::new(100.0, 0.0))
+            SectorCelestialBuilder::new(
+                CelestialKindSaveData::Terrestrial { ores: Vec::new() },
+                Vec2::new(100.0, 0.0),
+            )
         };
 
         let mut sectors = SectorBuilder::default();
