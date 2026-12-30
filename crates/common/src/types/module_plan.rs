@@ -1,10 +1,10 @@
 use crate::components::ConstructionSite;
 use crate::types::module_counts::{ModuleCounts, TearDownError};
 use crate::types::persistent_entity_id::NextPersistentIds;
-use crate::types::queued_module::QueuedModule;
+use crate::types::queued_module::{QueuedModule, QueuedModuleId};
 use game_data::{ConstructableModuleId, ModuleKind, SPACEPORT_ID};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Everything somebody wants to change about the modules of a station, all at once.
 ///
@@ -14,13 +14,17 @@ use std::collections::BTreeMap;
 pub struct ModuleChanges {
     /// How many modules there should be once everything is done. All the others stay as they are.
     pub amounts: BTreeMap<ConstructableModuleId, u32>,
-    /// What gets built first. Everything that isn't in here comes afterwards, in the same order as before.
-    pub build_order: Vec<ModuleKind>,
+    /// Everything that still has to be built, one after another. The same module may be in here several times.
+    /// Whatever isn't in here comes afterwards, in the same order as before.
+    pub build_order: Vec<ConstructableModuleId>,
+    /// Modules that are already under construction, but aren't wanted anymore. All the others are cancelled by asking for
+    /// a smaller amount. That starts with the last ones, so these need to be mentioned.
+    pub cancelled: BTreeSet<QueuedModuleId>,
 }
 
 impl ModuleChanges {
     pub fn is_empty(&self) -> bool {
-        self.amounts.is_empty() && self.build_order.is_empty()
+        self.amounts.is_empty() && self.build_order.is_empty() && self.cancelled.is_empty()
     }
 }
 
@@ -31,8 +35,6 @@ impl ModuleChanges {
 pub struct ModulePlan {
     built: ModuleCounts,
     build_order: Vec<QueuedModule>,
-    /// It's too late to change anything about the first few modules within the build order.
-    modules_in_progress: usize,
     /// Everything that's going to be torn down, no matter when.
     removed: BTreeMap<ConstructableModuleId, u32>,
 }
@@ -48,7 +50,6 @@ impl ModulePlan {
         Self {
             built,
             build_order: site.build_order.clone(),
-            modules_in_progress: site.modules_in_progress(),
             removed: site.replaced_modules.clone(),
         }
     }
@@ -71,16 +72,6 @@ impl ModulePlan {
     /// How many buildings there are on this planet right now.
     pub fn buildings(&self) -> u32 {
         self.built.buildings()
-    }
-
-    pub fn modules_in_progress(&self) -> usize {
-        self.modules_in_progress
-    }
-
-    /// How many of them have already used up some of their materials, so they are going to be finished no matter what.
-    pub fn in_progress(&self, module: &ConstructableModuleId) -> u32 {
-        let in_progress = self.build_order.iter().take(self.modules_in_progress);
-        in_progress.filter(|x| x.module == *module).count() as u32
     }
 
     /// How many of them there are going to be.
@@ -137,26 +128,51 @@ impl ModulePlan {
         }
     }
 
-    pub fn apply(
-        &mut self,
-        changes: &ModuleChanges,
-        kind_of: impl Fn(&ConstructableModuleId) -> Option<ModuleKind>,
-        next_ids: &mut NextPersistentIds,
-    ) {
+    pub fn apply(&mut self, changes: &ModuleChanges, next_ids: &mut NextPersistentIds) {
+        self.build_order
+            .retain(|x| !x.is_started() || !changes.cancelled.contains(&x.id));
         for (module, amount) in &changes.amounts {
             self.set_amount(*module, *amount, next_ids);
         }
 
         if !changes.build_order.is_empty() {
-            let queued = self.build_order.get_mut(self.modules_in_progress..);
-            queued.unwrap_or_default().sort_by_cached_key(|x| {
-                let kind = kind_of(&x.module);
-                let mut kinds = changes.build_order.iter();
-                kinds
-                    .position(|x| Some(*x) == kind)
-                    .unwrap_or(changes.build_order.len())
-            });
+            self.sort(&changes.build_order);
         }
+    }
+
+    /// Modules of the same type never overtake each other, so those which have already been started stay ahead of all
+    /// the others.
+    fn sort(&mut self, order: &[ConstructableModuleId]) {
+        let mut queued = BTreeMap::<ConstructableModuleId, VecDeque<usize>>::new();
+        for (index, module) in self.build_order.iter().enumerate() {
+            queued.entry(module.module).or_default().push_back(index);
+        }
+
+        // Some of the first ones might have been finished since somebody has asked for this
+        let mut finished = BTreeMap::<ConstructableModuleId, usize>::new();
+        for module in order {
+            *finished.entry(*module).or_default() += 1;
+        }
+        for (module, amount) in &mut finished {
+            *amount = amount.saturating_sub(queued.get(module).map_or(0, |x| x.len()));
+        }
+
+        // Everything that isn't mentioned is sorted by its previous position
+        let mut positions = vec![(1, 0); self.build_order.len()];
+        for (index, position) in positions.iter_mut().enumerate() {
+            position.1 = index;
+        }
+        for (index, module) in order.iter().enumerate() {
+            if let Some(finished) = finished.get_mut(module).filter(|x| **x > 0) {
+                *finished -= 1;
+            } else if let Some(next) = queued.get_mut(module).and_then(|x| x.pop_front()) {
+                positions[next] = (0, index);
+            }
+        }
+        let modules = self.build_order.iter().zip(positions);
+        let mut modules: Vec<_> = modules.map(|(module, x)| (x, *module)).collect();
+        modules.sort_by_key(|(position, _)| *position);
+        self.build_order = modules.into_iter().map(|(_, module)| module).collect();
     }
 
     fn set_amount(
@@ -166,7 +182,7 @@ impl ModulePlan {
         next_ids: &mut NextPersistentIds,
     ) {
         let built = self.built(&module);
-        let queued = amount.saturating_sub(built).max(self.in_progress(&module));
+        let queued = amount.saturating_sub(built);
 
         let mut kept = 0;
         self.build_order.retain(|x| {
@@ -239,24 +255,28 @@ mod test {
     impl TestPlan {
         fn new(built: Modules, queued: &[ConstructableModuleId], in_progress: usize) -> Self {
             let mut next_ids = NextPersistentIds::default();
-            let build_order = queued.iter().map(|x| next_ids.queued_module(*x)).collect();
+            let build_order = queued.iter().map(|x| next_ids.queued_module(*x));
+            let mut build_order: Vec<_> = build_order.collect();
+            for module in build_order.iter_mut().take(in_progress) {
+                module.next_step = 1;
+            }
             Self {
                 plan: ModulePlan {
                     built: built.iter().copied().collect(),
                     build_order,
-                    modules_in_progress: in_progress,
                     removed: BTreeMap::new(),
                 },
                 next_ids,
             }
         }
 
-        fn change(&mut self, amounts: Modules, build_order: &[ModuleKind]) {
+        fn change(&mut self, amounts: Modules, build_order: &[ConstructableModuleId]) {
             let changes = ModuleChanges {
                 amounts: amounts.iter().copied().collect(),
                 build_order: build_order.to_vec(),
+                cancelled: BTreeSet::new(),
             };
-            self.plan.apply(&changes, kind_of, &mut self.next_ids);
+            self.plan.apply(&changes, &mut self.next_ids);
         }
 
         fn assert(&self, queued: &[ConstructableModuleId], replaced: Modules, torn_down: Modules) {
@@ -278,8 +298,9 @@ mod test {
     #[case::replace_with_queued(&[(OLD, 3)], &[NEW], 0, &[(OLD, 2)], &[NEW], &[(OLD, 1)], &[])]
     #[case::cancel_some(&[(OLD, 1)], &[OLD, NEW, OLD], 0, &[(OLD, 2)], &[OLD, NEW], &[], &[])]
     #[case::cancel_all(&[(OLD, 1)], &[OLD, OLD], 0, &[(OLD, 1)], &[], &[], &[])]
-    #[case::keep_in_progress(&[], &[OLD, OLD], 1, &[(OLD, 0)], &[OLD], &[(OLD, 1)], &[])]
-    #[case::finish_first(&[(OLD, 3)], &[OLD], 1, &[(OLD, 2)], &[OLD], &[(OLD, 2)], &[])]
+    #[case::cancel_started(&[], &[OLD, OLD], 1, &[(OLD, 0)], &[], &[], &[])]
+    #[case::cancel_last(&[], &[OLD, OLD], 1, &[(OLD, 1)], &[OLD], &[], &[])]
+    #[case::cancel_and_tear_down(&[(OLD, 3)], &[OLD], 1, &[(OLD, 2)], &[], &[], &[(OLD, 1)])]
     #[case::add_in_progress(&[], &[OLD], 1, &[(OLD, 2)], &[OLD, OLD], &[], &[])]
     #[case::never_been_there(&[], &[], 0, &[(OLD, 0)], &[], &[], &[])]
     fn apply(
@@ -351,18 +372,60 @@ mod test {
     }
 
     #[rstest]
-    #[case::all(0, &[ModuleKind::DockingBay, SILICA], &[DOCKING, OLD, NEW, STORAGE, NEW_STORAGE])]
-    #[case::in_progress(1, &[ModuleKind::DockingBay, SILICA], &[STORAGE, DOCKING, OLD, NEW, NEW_STORAGE])]
-    #[case::not_queued(0, &[ModuleKind::Shipyard], &[STORAGE, OLD, DOCKING, NEW, NEW_STORAGE])]
-    #[case::same_order(0, &[], &[STORAGE, OLD, DOCKING, NEW, NEW_STORAGE])]
+    #[case::same_order(&[], &[STORAGE, OLD, DOCKING, OLD, NEW])]
+    #[case::everything(&[NEW, OLD, STORAGE, OLD, DOCKING], &[NEW, OLD, STORAGE, OLD, DOCKING])]
+    #[case::some_are_not_mentioned(&[NEW, OLD], &[NEW, OLD, STORAGE, DOCKING, OLD])]
+    #[case::not_queued(&[NEW_STORAGE, DOCKING], &[DOCKING, STORAGE, OLD, OLD, NEW])]
+    // There were three of them, so the first one must be done by now
+    #[case::already_finished(&[OLD, NEW, OLD, DOCKING, OLD], &[NEW, OLD, DOCKING, OLD, STORAGE])]
     fn build_order(
-        #[case] in_progress: usize,
-        #[case] order: &[ModuleKind],
+        #[case] order: &[ConstructableModuleId],
         #[case] expected: &[ConstructableModuleId],
     ) {
-        let queued = [STORAGE, OLD, DOCKING, NEW, NEW_STORAGE];
-        let mut plan = TestPlan::new(&[], &queued, in_progress);
+        let mut plan = TestPlan::new(&[], &[STORAGE, OLD, DOCKING, OLD, NEW], 0);
         plan.change(&[], order);
         plan.assert(expected, &[], &[]);
+    }
+
+    #[test]
+    fn new_modules_can_be_built_in_between() {
+        let mut plan = TestPlan::new(&[(OLD, 1)], &[STORAGE, DOCKING], 0);
+        plan.change(&[(OLD, 3)], &[STORAGE, OLD, DOCKING, OLD]);
+        plan.assert(&[STORAGE, OLD, DOCKING, OLD], &[], &[]);
+    }
+
+    #[test]
+    fn started_modules_can_be_built_later() {
+        let mut plan = TestPlan::new(&[], &[OLD, OLD, STORAGE], 1);
+        let started = plan.plan.build_order()[0];
+        plan.change(&[], &[STORAGE, OLD, OLD]);
+        plan.assert(&[STORAGE, OLD, OLD], &[], &[]);
+        assert_eq!(started, plan.plan.build_order()[1]);
+
+        // The others are cancelled first
+        plan.change(&[(OLD, 1), (STORAGE, 0)], &[]);
+        assert_eq!([started], plan.plan.build_order());
+    }
+
+    #[test]
+    fn started_modules_can_be_cancelled() {
+        let mut plan = TestPlan::new(&[], &[OLD, STORAGE, OLD], 1);
+        let [started, _, other] = plan.plan.build_order() else {
+            panic!("There should be three of them");
+        };
+        let (started, other) = (*started, *other);
+        let mut changes = ModuleChanges {
+            amounts: [(OLD, 1)].into(),
+            build_order: vec![STORAGE, OLD],
+            cancelled: [started.id].into(),
+        };
+        plan.plan.apply(&changes, &mut plan.next_ids);
+        plan.assert(&[STORAGE, OLD], &[], &[]);
+        assert_eq!(other, plan.plan.build_order()[1]);
+
+        // Nothing else happens if it isn't there anymore
+        changes.cancelled.insert(other.id);
+        plan.plan.apply(&changes, &mut plan.next_ids);
+        plan.assert(&[STORAGE, OLD], &[], &[]);
     }
 }

@@ -5,7 +5,7 @@ use bevy::prelude::{
     Reflect, Res, Transform, With,
 };
 use common::components::{
-    ConstructionSite, Faction, FoundingDeadlines, OnPlanet, Owner, SelectableEntity,
+    ConstructionSite, Faction, FoundingDeadline, OnPlanet, Owner, SelectableEntity,
     StationExtensions,
 };
 use common::types::entity_id_map::FactionIdMap;
@@ -68,14 +68,14 @@ fn draw_owners(
 fn draw_new_colonies(
     mut dashed: Gizmos<FoundingGizmos>,
     mut solid: Gizmos<ColonyGizmos>,
-    sites: Query<(&ConstructionSite, &FoundingDeadlines, &Transform)>,
+    sites: Query<(&ConstructionSite, &FoundingDeadline, &Transform)>,
     owners: Query<&Owner>,
     factions: Query<&Faction>,
     faction_ids: Option<Res<FactionIdMap>>,
     modules: ConstructableModules,
 ) {
     let radius = SelectableEntity::Celestial.radius() + DISTANCE_TO_PLANET;
-    for (site, deadlines, transform) in &sites {
+    for (site, deadline, transform) in &sites {
         let owner = owners.get(site.station.into()).ok();
         let faction = owner.zip(faction_ids.as_ref());
         let faction = faction.and_then(|(owner, ids)| ids.get_entity(&owner.faction_id));
@@ -83,7 +83,7 @@ fn draw_new_colonies(
             continue;
         };
 
-        let angle = deadlines.progress(site, &modules) * TAU;
+        let angle = deadline.progress(site, &modules) * TAU;
         let center = transform.translation.truncate();
         let color = faction.faction_color;
         // Arcs go counterclockwise, starting at the top

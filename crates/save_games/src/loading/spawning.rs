@@ -11,7 +11,7 @@ use common::components::production_facility::{
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard, ShipyardModule};
 use common::components::{
-    FoundingDeadlines, PlanetSurface, Sector, SectorWithCelestials, SimulationScale,
+    FoundingDeadline, PlanetSurface, Sector, SectorWithCelestials, SimulationScale,
     StationExtensions, UnexploredGate, Workforce,
 };
 use common::session_data::ShipConfigurationManifest;
@@ -352,29 +352,10 @@ pub(crate) fn spawn_station_from_save_data(
             let modules = &args.constructable_modules;
             let items = &args.stock_planner.items;
             let replaced_modules = x.replaced_modules.into_iter().collect();
-            let site = match x.next_construction_step {
-                None => ConstructionSiteSpawnData::new(
-                    x.id,
-                    x.queue,
-                    x.current_progress,
-                    costs,
-                    modules,
-                    items,
-                ),
-                Some(step) => ConstructionSiteSpawnData::at_construction_step(
-                    x.id,
-                    x.queue,
-                    x.current_progress,
-                    step,
-                    costs,
-                    modules,
-                    items,
-                ),
-            };
+            let site = ConstructionSiteSpawnData::new(x.id, x.queue, costs, modules, items);
             ConstructionSiteSpawnData {
                 replaced_modules,
-                founding: x.founding.map(|x| FoundingDeadlines {
-                    delivery: x.delivery,
+                founding: x.founding.map(|x| FoundingDeadline {
                     construction: x.construction,
                     missing_items: x.missing_items,
                 }),

@@ -47,8 +47,8 @@ use economy::{Inventory, TradeIntent};
 use game_data::{
     COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, ConstructableModules,
     DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID, ItemManifest, ModuleKind,
-    PlanetBuildingId, REFINED_METALS_ITEM_ID, RecipeId, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID,
-    STORAGE_MODULE_T0_ID, WAFER_ITEM_ID,
+    PlanetBuildingId, ProductionModuleId, REFINED_METALS_ITEM_ID, RecipeId, SHIPYARD_MODULE_T0_ID,
+    SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, WAFER_ITEM_ID,
 };
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::{GuiPlugin, PlayerNamePath, QuicksavePath};
@@ -827,13 +827,14 @@ fn change_modules(
     app: &App,
     station: Entity,
     amounts: impl IntoIterator<Item = (ConstructableModuleId, u32)>,
-    build_order: &[ModuleKind],
+    build_order: &[ConstructableModuleId],
 ) -> Vec<PlayerCommand> {
     vec![PlayerCommand::ChangeModules {
         station: get::<Station>(app, station).id,
         changes: ModuleChanges {
             amounts: amounts.into_iter().collect(),
             build_order: build_order.to_vec(),
+            cancelled: Default::default(),
         },
     }]
 }
@@ -857,7 +858,7 @@ fn modules_are_changed_all_at_once() {
     find_in_row(&app, "Storage", "2 ➡ 4", 0);
     click_in_row(&mut app, "Docking Bay", "−", 0);
     find_in_row(&app, "Docking Bay", "2 ➡ 1", 0);
-    assert!(is_visible(&app, "Storage: build 2 x T0"));
+    assert_eq!(2, find_all(&app, "Storage (T0)").len());
     assert!(is_visible(&app, "Docking Bay: 1 x T0"));
     assert!(
         take_commands(&mut app).is_empty(),
@@ -867,7 +868,8 @@ fn modules_are_changed_all_at_once() {
     click(&mut app, "Apply 2 changes");
     let docking_bay = ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID);
     let amounts = [storage(4), (docking_bay, 1)];
-    let expected = change_modules(&app, station, amounts, &[ModuleKind::Storage]);
+    let storage = storage(1).0;
+    let expected = change_modules(&app, station, amounts, &[storage, storage]);
     assert_eq!(expected, take_commands(&mut app));
     find_in_row(&app, "Storage", "2 ➡ 4", 0);
     find_in_row(&app, "Docking Bay", "2 ➡ 1", 0);
@@ -1023,7 +1025,7 @@ fn old_modules_stay_until_the_new_ones_are_done() {
     assert!(is_visible(&app, "Torn Down Right Away"));
     click_in_row(&mut app, "Storage", "+", 1);
     assert!(!is_visible(&app, "Torn Down Right Away"));
-    let text = "Storage: build 1 x T1, then tear down 1 x T0";
+    let text = "Storage (T1), then tear down 1 x T0";
     assert!(is_visible(&app, text));
 
     click(&mut app, "Apply 1 change");
@@ -1033,7 +1035,7 @@ fn old_modules_stay_until_the_new_ones_are_done() {
     let line = lines.iter().find(|x| x.kind == ModuleKind::Storage);
     let better_one = line.unwrap().tiers[1].unwrap();
     let amounts = [storage(1), (better_one, 1)];
-    let expected = change_modules(&app, station, amounts, &[ModuleKind::Storage]);
+    let expected = change_modules(&app, station, amounts, &[better_one]);
     assert_eq!(expected, take_commands(&mut app));
 }
 
@@ -1041,7 +1043,7 @@ fn old_modules_stay_until_the_new_ones_are_done() {
 fn build_orders_can_be_changed() {
     let shipyard = ConstructableModuleId::ShipyardModule(SHIPYARD_MODULE_T0_ID);
     let add_modules = |station: &mut IndividualStationBuilder| {
-        station.with_construction_site(vec![storage(1).0, shipyard], 0.0);
+        station.with_construction_site(vec![storage(1).0, shipyard]);
     };
     let mut app = create_app_with(add_modules, |_, _| {});
     let station = select(&mut app, "Our Station");
@@ -1057,7 +1059,7 @@ fn build_orders_can_be_changed() {
     let second = arrows(&app)[1].center();
     click_at(&mut app, second);
     click(&mut app, "Apply 1 change");
-    let order = [ModuleKind::Shipyard, ModuleKind::Storage];
+    let order = [shipyard, storage(1).0];
     let expected = change_modules(&app, station, [], &order);
     assert_eq!(expected, take_commands(&mut app));
 }
@@ -1067,7 +1069,7 @@ fn modules_can_be_built_later() {
     let shipyard = ConstructableModuleId::ShipyardModule(SHIPYARD_MODULE_T0_ID);
     let docking_bay = ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID);
     let add_modules = |station: &mut IndividualStationBuilder| {
-        station.with_construction_site(vec![storage(1).0, shipyard, docking_bay], 0.0);
+        station.with_construction_site(vec![storage(1).0, shipyard, docking_bay]);
     };
     let mut app = create_app_with(add_modules, |_, _| {});
     let station = select(&mut app, "Our Station");
@@ -1084,12 +1086,148 @@ fn modules_can_be_built_later() {
         click_at(&mut app, next);
     }
     click(&mut app, "Apply 1 change");
-    let order = [
-        ModuleKind::Shipyard,
-        ModuleKind::DockingBay,
-        ModuleKind::Storage,
-    ];
+    let order = [shipyard, docking_bay, storage(1).0];
     let expected = change_modules(&app, station, [], &order);
+    assert_eq!(expected, take_commands(&mut app));
+}
+
+/// Every click is another entry, so there may be something else in between.
+#[test]
+fn the_same_module_may_be_queued_several_times() {
+    let docking_bay = ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID);
+    let mut app = create_app();
+    set_paused(&mut app, true);
+    let station = select(&mut app, "Our Station");
+    click(&mut app, "Change Modules");
+    for module in ["Storage", "Docking Bay", "Storage", "Storage"] {
+        click_in_row(&mut app, module, "+", 0);
+    }
+    assert!(is_visible(&app, "modules now, 4 modules queued"));
+    let rows = |app: &App| {
+        let mut rows: Vec<_> = ["Storage (T0)", "Docking Bay (T0)"]
+            .into_iter()
+            .flat_map(|x| find_all(app, x).into_iter().map(move |y| (y.top(), x)))
+            .collect();
+        rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+        rows.into_iter().map(|(_, x)| &x[..1]).collect::<String>()
+    };
+    assert_eq!("SDSS", rows(&app));
+
+    // Moving something past its own kind wouldn't change anything
+    let last = find_all(&app, "⬆")[3].center();
+    click_at(&mut app, last);
+    assert_eq!("SSDS", rows(&app));
+
+    // One less means that the last one gets cancelled
+    click_in_row(&mut app, "Storage", "−", 0);
+    assert_eq!("SSD", rows(&app));
+    click_in_row(&mut app, "Docking Bay", "+", 0);
+    assert_eq!("SSDD", rows(&app));
+
+    click(&mut app, "Apply 2 changes");
+    let storage_id = storage(1).0;
+    let order = [storage_id, storage_id, docking_bay, docking_bay];
+    let expected = change_modules(&app, station, [storage(4), (docking_bay, 4)], &order);
+    assert_eq!(expected, take_commands(&mut app));
+    assert_eq!("SSDD", rows(&app));
+}
+
+#[test]
+fn single_entries_of_the_build_order_can_be_removed() {
+    let docking_bay = ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID);
+    let add_modules = |station: &mut IndividualStationBuilder| {
+        let storage = storage(1).0;
+        station.with_construction_site(vec![storage, docking_bay, storage]);
+        station.construction_site.as_mut().unwrap().queue[0].next_step = 1;
+    };
+    let mut app = create_app_with(add_modules, |_, _| {});
+    set_paused(&mut app, true);
+    let station = select(&mut app, "Our Station");
+    click(&mut app, "Change Modules");
+
+    // The first one is already under construction, and pressing Undo brings it back
+    let first = find_all(&app, "x")[0].center();
+    click_at(&mut app, first);
+    assert!(!is_visible(&app, " % done"));
+    assert!(is_visible(&app, "Apply 1 change"));
+    click_in_row(&mut app, "Storage", "Undo", 0);
+    assert!(is_visible(&app, " % done"));
+    assert!(!is_visible(&app, "Apply "));
+
+    click_at(&mut app, first);
+    let height = |app: &App, text: &str| find_text(app, text).top();
+    assert!(height(&app, "Docking Bay (T0)") < height(&app, "Storage (T0)"));
+    click(&mut app, "Apply 1 change");
+    let site = get::<Station>(&app, station).construction_site.unwrap();
+    let started = get::<common::components::ConstructionSite>(&app, site.into()).build_order[0].id;
+    let mut expected = change_modules(&app, station, [storage(3)], &[docking_bay, storage(1).0]);
+    if let PlayerCommand::ChangeModules { changes, .. } = &mut expected[0] {
+        changes.cancelled.insert(started);
+    }
+    assert_eq!(expected, take_commands(&mut app));
+}
+
+#[test]
+fn ctrl_moves_modules_to_the_top_and_the_bottom() {
+    let docking_bay = ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID);
+    let shipyard = ConstructableModuleId::ShipyardModule(SHIPYARD_MODULE_T0_ID);
+    let add_modules = |station: &mut IndividualStationBuilder| {
+        station.with_construction_site(vec![storage(1).0, docking_bay, shipyard]);
+    };
+    let mut app = create_app_with(add_modules, |_, _| {});
+    let station = select(&mut app, "Our Station");
+    click(&mut app, "Change Modules");
+    let order = |app: &App| {
+        let mut names = ["Storage (T0)", "Docking Bay (T0)", "Shipyard (T0)"];
+        names.sort_by(|a, b| find_text(app, a).top().total_cmp(&find_text(app, b).top()));
+        names.map(|x| &x[..2]).concat()
+    };
+    assert_eq!("StDoSh", order(&app));
+
+    change_key(
+        &mut app,
+        KeyCode::ControlLeft,
+        Key::Control,
+        ButtonState::Pressed,
+    );
+    let last = find_all(&app, "⬆")[2].center();
+    click_at(&mut app, last);
+    assert_eq!("ShStDo", order(&app));
+    let first = find_all(&app, "⬇")[0].center();
+    click_at(&mut app, first);
+    click_at(&mut app, first);
+    assert_eq!("DoShSt", order(&app));
+
+    click(&mut app, "Apply 1 change");
+    let expected = change_modules(&app, station, [], &[docking_bay, shipyard, storage(1).0]);
+    assert_eq!(expected, take_commands(&mut app));
+}
+
+#[test]
+fn started_modules_can_be_built_later() {
+    let shipyard = ConstructableModuleId::ShipyardModule(SHIPYARD_MODULE_T0_ID);
+    let add_modules = |station: &mut IndividualStationBuilder| {
+        station.with_construction_site(vec![shipyard, storage(1).0]);
+        let site = station.construction_site.as_mut().unwrap();
+        site.queue[0].next_step = 1;
+        site.queue[0].progress = 10.0;
+    };
+    let mut app = create_app_with(add_modules, |_, _| {});
+    set_paused(&mut app, true);
+    let station = select(&mut app, "Our Station");
+    click(&mut app, "Change Modules");
+    let first = find_all(&app, "⬇")[0].center();
+    let is_first = |app: &App, text: &str| {
+        let text = find_text(app, text);
+        (text.center().y - first.y).abs() < 8.0
+    };
+    assert!(is_first(&app, "Shipyard (T0), 1 % done"));
+    click_at(&mut app, first);
+    assert!(is_first(&app, "Storage (T0)"));
+    assert!(is_visible(&app, " % done"));
+
+    click(&mut app, "Apply 1 change");
+    let expected = change_modules(&app, station, [], &[storage(1).0, shipyard]);
     assert_eq!(expected, take_commands(&mut app));
 }
 
@@ -1179,7 +1317,8 @@ fn missing_goods_can_be_made_at_the_same_station() {
     let [PlayerCommand::ChangeModules { changes, .. }] = commands.as_slice() else {
         panic!("{commands:?}");
     };
-    let order = [WAFER_ITEM_ID, SILICA_ITEM_ID].map(ModuleKind::Production);
+    let order = ["wafers_production_module_t0", "silica_production_module_t0"]
+        .map(|x| ConstructableModuleId::ProductionModule(ProductionModuleId::from_name(x)));
     assert_eq!(order.as_slice(), changes.build_order);
     assert_eq!(2, changes.amounts.len());
 }
@@ -1530,7 +1669,8 @@ fn new_stations_are_set_up_after_choosing_a_position(#[case] is_placed_first: bo
     assert_eq!(
         ModuleChanges {
             amounts: [storage(2)].into(),
-            build_order: vec![ModuleKind::Storage]
+            build_order: vec![storage(2).0, storage(2).0],
+            cancelled: Default::default()
         },
         *changes
     );

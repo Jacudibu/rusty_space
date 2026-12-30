@@ -135,12 +135,9 @@ fn create_app_with_everything() -> App {
     app.stations
         .add(right(0.0, 100.0), "Station", faction)
         .with_basic_modules()
-        .with_construction_site(
-            vec![ConstructableModuleId::ProductionModule(
-                REFINED_METALS_PRODUCTION_MODULE_T0_ID,
-            )],
-            0.0,
-        );
+        .with_construction_site(vec![ConstructableModuleId::ProductionModule(
+            REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+        )]);
     app.ships.add(
         MOCK_TRANSPORT_SHIP_CONFIG_ID,
         right(0.0, -100.0),
@@ -390,13 +387,13 @@ fn assert_transform_matches_simulation(app: &App, entity: Entity, z_layer: f32) 
     "sprites/ships/ship_fighter.svg"
 )]
 #[case::planned_modules(
-    |x: &mut Builder| { x.with_construction_site(vec![METAL_PRODUCTION], 0.0); },
+    |x: &mut Builder| { x.with_construction_site(vec![METAL_PRODUCTION]); },
     "sprites/items/refined_metals.svg"
 )]
 #[case::current_sales_are_more_important_than_planned_ones(
     |x: &mut Builder| {
         x.with_sells(vec![IRON_ORE_ITEM_ID])
-            .with_construction_site(vec![METAL_PRODUCTION], 0.0);
+            .with_construction_site(vec![METAL_PRODUCTION]);
     },
     "sprites/items/iron_ore.svg"
 )]

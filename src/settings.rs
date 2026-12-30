@@ -4,7 +4,8 @@ use std::str::FromStr;
 
 pub const USAGE: &str = "Usage: rusty_space [--seed <number>] [--host [port]] [--join <address>]
                    [--name <name>] [--slow-loading]
-                   [--test-universe] [--stress-test] [--<setting> <value>]...
+                   [--test-universe] [--test-colonies] [--stress-test]
+                   [--<setting> <value>]...
 
 Without any of these, the game starts in its main menu.
 
@@ -20,15 +21,18 @@ Multiplayer:
                                         with or without a port.
     --name <name>                       What everyone else calls you. Uses the last one by default.
 
-Test universe:
+Test universes:
     --test-universe                     A small one that's always the same, and already running.
                                         That's also what you get for all of these:
     --trade-ships <amount>
     --mining-ships <amount>             per material
-    --harvesting-ships <amount>
+    --harvesting-ships <amount>         per gas
     --construction-ships <amount>
     --asteroids-per-sector <amount>
     --storage-modules <amount>          per station
+    --test-colonies                     One huge solar system with every kind of planet, and stations
+                                        that produce everything. Good to try out colonies.
+                                        Settings after this one take precedence.
     --stress-test                       Lots of ships, best used with a release build.
                                         Settings after this one take precedence.";
 
@@ -39,9 +43,10 @@ pub enum UniverseKind {
         seed: Option<u64>,
     },
     Test,
+    TestColonies,
 }
 
-/// Everything that can be changed with command line arguments. The amounts are only used by the test universe.
+/// Everything that can be changed with command line arguments. The amounts are only used by the test universes.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct Settings {
     /// What we start with. If it's missing, players choose it in the main menu.
@@ -89,6 +94,15 @@ impl Settings {
         }
     }
 
+    pub fn test_colonies() -> Self {
+        Self {
+            first_universe: Some(UniverseKind::TestColonies),
+            trade_ships: 200,
+            asteroids_per_sector: 1_200,
+            ..Default::default()
+        }
+    }
+
     /// Parses command line arguments.
     ///
     /// # Returns
@@ -100,18 +114,22 @@ impl Settings {
 
         while let Some(name) = arguments.next() {
             let mut parse_value = || {
-                // There are no other settings for any of the amounts
-                result.first_universe = Some(UniverseKind::Test);
+                // There are no other universes with settings for any of the amounts
+                result.first_universe.get_or_insert(UniverseKind::Test);
                 parse_number::<u32>(&name, arguments.next())
             };
 
             match name.as_str() {
-                "--stress-test" => {
+                "--stress-test" | "--test-colonies" => {
+                    let amounts = match name.as_str() {
+                        "--stress-test" => Self::stress_test(),
+                        _ => Self::test_colonies(),
+                    };
                     result = Self {
                         slow_loading: result.slow_loading,
                         multiplayer: result.multiplayer,
                         player_name: result.player_name,
-                        ..Self::stress_test()
+                        ..amounts
                     }
                 }
                 "--test-universe" => result.first_universe = Some(UniverseKind::Test),
@@ -145,7 +163,7 @@ impl Settings {
 
         let needs_universe = matches!(result.multiplayer, Some(MultiplayerCommand::Host { .. }));
         if seed.is_some() && result.first_universe.is_some() {
-            return Err("The test universe is always the same, no matter which --seed".into());
+            return Err("Test universes are always the same, no matter which --seed".into());
         } else if seed.is_some() || (needs_universe && result.first_universe.is_none()) {
             result.first_universe = Some(UniverseKind::Random { seed });
         }
@@ -201,6 +219,13 @@ mod test {
         assert_eq!(test, first_universe(&["--test-universe", "--host"]));
         assert_eq!(test, first_universe(&["--trade-ships", "5"]));
         assert_eq!(test, first_universe(&["--stress-test"]));
+
+        let colonies = Some(UniverseKind::TestColonies);
+        assert_eq!(colonies, first_universe(&["--test-colonies"]));
+        assert_eq!(
+            colonies,
+            first_universe(&["--test-colonies", "--trade-ships", "5"])
+        );
     }
 
     #[test]
@@ -266,6 +291,7 @@ mod test {
         assert!(parse(&["--seed"]).is_err());
         assert!(parse(&["--seed", "-1"]).is_err());
         assert!(parse(&["--seed", "123", "--test-universe"]).is_err());
+        assert!(parse(&["--test-colonies", "--seed", "123"]).is_err());
         assert!(parse(&["--trade-ships", "5", "--seed", "123"]).is_err());
     }
 }

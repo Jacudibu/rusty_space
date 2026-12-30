@@ -7,9 +7,8 @@ use common::types::persistent_entity_id::{
 use common::types::queued_module::{QueuedModule, QueuedModuleId};
 use common::types::ship_order::{ShipOrder, ShipOrderId};
 use game_data::{
-    ConstructableModuleId, DOCKING_MODULE_T0_ID, DockingModuleId, ENERGY_CELLS_RECIPE_SPACEPORT_ID,
-    ItemId, ProducerId, RecipeId, SPACEPORT_ID, STORAGE_MODULE_T0_ID, ShipyardModuleId,
-    StorageModuleId,
+    ConstructableModuleId, DOCKING_MODULE_T0_ID, DockingModuleId, ItemId, ProducerId, RecipeId,
+    SPACEPORT_ID, STORAGE_MODULE_T0_ID, ShipyardModuleId, StorageModuleId,
 };
 use persistence::data::{
     ColonySaveData, ConstructionSiteSaveData, FoundingSaveData, InventorySaveData,
@@ -188,24 +187,15 @@ impl IndividualStationBuilder {
         self
     }
 
-    pub fn with_construction_site(
-        &mut self,
-        queue: Vec<ConstructableModuleId>,
-        current_progress: f32,
-    ) -> &mut Self {
+    pub fn with_construction_site(&mut self, queue: Vec<ConstructableModuleId>) -> &mut Self {
         // There's no need to persist any buy orders, they are derived from whatever still needs to be built.
         self.construction_site = Some(ConstructionSiteSaveData {
             id: PersistentConstructionSiteId::next(),
             queue: queue
                 .into_iter()
-                .map(|module| QueuedModule {
-                    id: QueuedModuleId::next(),
-                    module,
-                })
+                .map(|module| QueuedModule::new(QueuedModuleId::next(), module))
                 .collect(),
             replaced_modules: Vec::new(),
-            current_progress,
-            next_construction_step: None,
             inventory: InventorySaveData::default(),
             docking_bay: Default::default(),
             founding: None,
@@ -219,16 +209,15 @@ impl IndividualStationBuilder {
             planet,
             buildings: vec![(SPACEPORT_ID, 1)],
         });
-        self.with_production(1, SPACEPORT_ID, ENERGY_CELLS_RECIPE_SPACEPORT_ID)
+        self
     }
 
     /// Same as [Self::with_colony], but nobody has built the spaceport yet.
     pub fn with_new_colony(&mut self, planet: PersistentCelestialId) -> &mut Self {
         let spaceport = ConstructableModuleId::PlanetBuilding(SPACEPORT_ID);
-        self.with_construction_site(vec![spaceport], 0.0);
+        self.with_construction_site(vec![spaceport]);
         if let Some(site) = &mut self.construction_site {
             site.founding = Some(FoundingSaveData {
-                delivery: None,
                 construction: None,
                 missing_items: 0,
             });

@@ -1,6 +1,0 @@
-(
-    name: "5 EC",
-    duration: 20000,
-    input: [],
-    output: [(item: "energy_cell_item", amount: 5)],
-)

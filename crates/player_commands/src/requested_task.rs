@@ -305,6 +305,7 @@ mod test {
                         )]
                         .into(),
                         build_order: Vec::new(),
+                        cancelled: Default::default(),
                     },
                 },
             });

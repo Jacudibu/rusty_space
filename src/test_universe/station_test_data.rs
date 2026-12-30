@@ -33,13 +33,10 @@ pub fn create_test_data(
             REFINED_METALS_PRODUCTION_MODULE_T0_ID,
             REFINED_METALS_RECIPE_T0_ID,
         )
-        .with_construction_site(
-            vec![
-                ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
-                ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
-            ],
-            0.0,
-        );
+        .with_construction_site(vec![
+            ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
+            ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
+        ]);
 
     result
         .add(
@@ -50,12 +47,9 @@ pub fn create_test_data(
         .with_storage(settings.storage_modules, STORAGE_MODULE_T0_ID)
         .with_docking(2, DOCKING_MODULE_T0_ID)
         .with_production(1, SILICA_PRODUCTION_MODULE_T0_ID, SILICA_RECIPE_T0_ID)
-        .with_construction_site(
-            vec![ConstructableModuleId::ProductionModule(
-                SILICA_PRODUCTION_MODULE_T0_ID,
-            )],
-            0.0,
-        );
+        .with_construction_site(vec![ConstructableModuleId::ProductionModule(
+            SILICA_PRODUCTION_MODULE_T0_ID,
+        )]);
 
     result
         .add(
@@ -66,15 +60,12 @@ pub fn create_test_data(
         .with_storage(settings.storage_modules, STORAGE_MODULE_T0_ID)
         .with_docking(2, DOCKING_MODULE_T0_ID)
         .with_production(3, WAFERS_PRODUCTION_MODULE_T0_ID, WAFERS_RECIPE_T0_ID)
-        .with_construction_site(
-            vec![
-                ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_T0_ID),
-                ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_T0_ID),
-                ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_T0_ID),
-                ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_T0_ID),
-            ],
-            150.0,
-        );
+        .with_construction_site(vec![
+            ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_T0_ID),
+            ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_T0_ID),
+            ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_T0_ID),
+            ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_T0_ID),
+        ]);
 
     result
         .add(

@@ -85,9 +85,15 @@ pub(crate) fn tear_down_modules(
                 if station.extensions.buildings.contains_key(&id) {
                     station.extensions.remove_building(id);
                     update_capacities(&mut station, &modules, &mut signal_writer);
+                } else {
+                    let id = ProducerId::Building(id);
+                    tear_down_production(
+                        &mut commands,
+                        &mut station,
+                        id,
+                        &mut cancelled_production,
+                    );
                 }
-                let id = ProducerId::Building(id);
-                tear_down_production(&mut commands, &mut station, id, &mut cancelled_production);
                 construction_costs.reduce(&station, &modules);
             }
             ConstructableModuleId::DockingModule(id) => {
@@ -108,7 +114,8 @@ fn update_capacities(
     modules: &ConstructableModules,
     signal_writer: &mut MessageWriter<SendSignalCommand>,
 ) {
-    (station.extensions).update_inventory(&mut station.inventory, modules);
+    let capacity = station.extensions.storage_capacity(modules);
+    station.inventory.set_capacity(capacity);
     if let Some(capacity) = station.extensions.docking_capacity(modules)
         && let Some(docking_bay) = &mut station.docking_bay
     {
@@ -146,7 +153,6 @@ impl ConstructionCosts<'_, '_> {
         costs.existing_buildings = costs.existing_buildings.saturating_sub(1);
         *buy_orders = create_buy_orders_for_remaining_materials(
             &site.build_order,
-            site.next_construction_step,
             site.costs,
             modules,
             &self.items,

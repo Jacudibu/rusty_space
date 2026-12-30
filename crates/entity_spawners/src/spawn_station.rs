@@ -1,12 +1,10 @@
 use crate::orbit::create_orbit;
-use bevy::log::error;
-use bevy::platform::collections::HashMap;
 use bevy::prelude::{Commands, Name, Query};
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::{
     AutomaticTradeOrders, ConstantOrbit, ConstructionSite, ConstructionSiteStatus, DockingBay,
-    FoundingDeadlines, InSector, NearbyStar, OnPlanet, Owner, SectorWithCelestials,
+    FoundingDeadline, InSector, NearbyStar, OnPlanet, Owner, SectorWithCelestials,
     SelectableEntity, SimulationScale, Station, StationExtensions, StationIcon, Sunlight,
     Workforce,
 };
@@ -19,7 +17,7 @@ use common::types::entity_wrappers::{CelestialEntity, ConstructionSiteEntity, St
 use common::types::persistent_entity_id::{
     NextPersistentIds, PersistentConstructionSiteId, PersistentFactionId, PersistentStationId,
 };
-use common::types::queued_module::QueuedModule;
+use common::types::queued_module::{QueuedModule, remaining_materials};
 use common::types::sector_position::SectorPosition;
 use economy::PriceSetting;
 use economy::{BuyOrderData, BuyOrders, Inventory, StockPlan};
@@ -105,53 +103,19 @@ pub struct ConstructionSiteSpawnData {
     pub build_order: Vec<QueuedModule>,
     /// What's going to be torn down once these are done. Defaults to nothing.
     pub replaced_modules: BTreeMap<ConstructableModuleId, u32>,
-    /// The current progress in building this site. Defaults to 0.
-    pub current_progress: f32,
     /// The materials required to build this construction site.
     pub buys: BuyOrders,
-    /// Calculated depending on current_progress.
-    pub next_construction_step: usize,
-    /// Calculated depending on current_progress.
-    pub progress_until_next_step: f32,
     /// Only exists for new colonies. Defaults to None.
-    pub founding: Option<FoundingDeadlines>,
+    pub founding: Option<FoundingDeadline>,
     /// How expensive the first building in the build order is. None if this isn't on a planet.
     pub costs: Option<BuildingCosts>,
 }
 
 impl ConstructionSiteSpawnData {
     /// Validates the provided arguments and returns a new instance of [ConstructionSiteSpawnData].
-    /// The current progress should only be above 0 when loading save games.
     pub fn new(
         id: PersistentConstructionSiteId,
         build_order: Vec<QueuedModule>,
-        current_progress: f32,
-        costs: Option<BuildingCosts>,
-        modules: &ConstructableModules,
-        item_manifest: &ItemManifest,
-    ) -> Self {
-        let next_construction_step = build_order
-            .first()
-            .and_then(|x| modules.get_with_costs(&x.module, costs))
-            .map_or(0, |x| x.next_step_at_progress(current_progress));
-
-        Self::at_construction_step(
-            id,
-            build_order,
-            current_progress,
-            next_construction_step,
-            costs,
-            modules,
-            item_manifest,
-        )
-    }
-
-    /// Same as [Self::new] for construction sites which have already consumed the materials for some steps.
-    pub fn at_construction_step(
-        id: PersistentConstructionSiteId,
-        build_order: Vec<QueuedModule>,
-        current_progress: f32,
-        next_construction_step: usize,
         costs: Option<BuildingCosts>,
         modules: &ConstructableModules,
         item_manifest: &ItemManifest,
@@ -161,29 +125,14 @@ impl ConstructionSiteSpawnData {
             "New ConstructionSite build_order should never be empty!"
         );
 
-        let progress_until_next_step = build_order
-            .first()
-            .and_then(|x| modules.get_with_costs(&x.module, costs))
-            .map_or(0.0, |x| {
-                x.progress_required_for_step(next_construction_step)
-            });
-
-        let buys = create_buy_orders_for_remaining_materials(
-            &build_order,
-            next_construction_step,
-            costs,
-            modules,
-            item_manifest,
-        );
+        let buys =
+            create_buy_orders_for_remaining_materials(&build_order, costs, modules, item_manifest);
 
         Self {
             id,
             build_order,
             replaced_modules: BTreeMap::new(),
-            current_progress,
             buys,
-            next_construction_step,
-            progress_until_next_step,
             founding: None,
             costs,
         }
@@ -203,10 +152,10 @@ impl ConstructionSiteSpawnData {
             climate,
             existing_buildings: 0,
         };
-        let site = Self::new(id, build_order, 0.0, Some(costs), modules, item_manifest);
+        let site = Self::new(id, build_order, Some(costs), modules, item_manifest);
         let missing_items = count_missing_items(&site.buys, &Inventory::new(u32::MAX));
         Self {
-            founding: Some(FoundingDeadlines::new(missing_items)),
+            founding: Some(FoundingDeadline::new(missing_items)),
             ..site
         }
     }
@@ -225,37 +174,12 @@ pub fn count_missing_items(buy_orders: &BuyOrders, inventory: &Inventory) -> u32
 /// Creates orders for everything that's still required to finish the provided modules.
 pub fn create_buy_orders_for_remaining_materials(
     build_order: &[QueuedModule],
-    next_construction_step: usize,
     costs: Option<BuildingCosts>,
     modules: &ConstructableModules,
     item_manifest: &ItemManifest,
 ) -> BuyOrders {
-    let mut remaining_materials = HashMap::<ItemId, u32>::new();
-    for (index, queued_module) in build_order.iter().enumerate() {
-        let costs = costs.map(|x| x.after(index as u32));
-        let Some(module) = modules.get_with_costs(&queued_module.module, costs) else {
-            error!("Unable to find module data for {queued_module:?}!");
-            continue;
-        };
-
-        // Construction always happens in order, so only the first one might already be in progress
-        let consumed_steps = if index == 0 {
-            next_construction_step
-        } else {
-            0
-        };
-        for material in module
-            .required_materials_per_step
-            .iter()
-            .skip(consumed_steps)
-            .flatten()
-        {
-            *remaining_materials.entry(material.item_id).or_default() += material.amount;
-        }
-    }
-
     BuyOrders {
-        orders: remaining_materials
+        orders: remaining_materials(build_order, costs, modules)
             .into_iter()
             .map(|(id, amount)| {
                 let price_setting = PriceSetting::UntilComplete(item_manifest[id].price.max);
@@ -371,9 +295,6 @@ pub fn spawn_station(
         inventory.add_item(item, amount, &stock_planner.items);
     }
 
-    // There's always a reserve for launches from planets
-    data.extensions.update_inventory(&mut inventory, modules);
-
     let (buy_orders, sell_orders) = stock_plan.apply(&mut inventory, &stock_planner.items);
     entity_commands.insert((buy_orders, sell_orders));
     if !has_manual_trades {
@@ -422,12 +343,9 @@ pub fn spawn_construction_site(
         station: station_entity,
         build_order: data.build_order,
         replaced_modules: data.replaced_modules,
-        current_build_progress: data.current_progress,
         total_build_power_of_ships: 0,
         construction_ships: Default::default(),
         status: ConstructionSiteStatus::MissingBuilders,
-        next_construction_step: data.next_construction_step,
-        progress_until_next_step: data.progress_until_next_step,
         // The first spaceport is built by somebody from outside
         build_power_of_colony: match data.costs {
             Some(_) if data.founding.is_none() => constants::COLONY_BUILD_POWER,

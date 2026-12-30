@@ -71,9 +71,8 @@ pub use {
         SOLAR_PANELS_MODULE_T0_ID, WAFERS_PRODUCTION_MODULE_T0_ID,
     },
     recipe_data::{
-        ENERGY_CELLS_RECIPE_SPACEPORT_ID, REFINED_METALS_RECIPE_T0_ID, RecipeData, RecipeElement,
-        RecipeId, RecipeManifest, SILICA_RECIPE_T0_ID, SOLAR_ENERGY_RECIPE_T0_ID,
-        WAFERS_RECIPE_T0_ID,
+        REFINED_METALS_RECIPE_T0_ID, RecipeData, RecipeElement, RecipeId, RecipeManifest,
+        SILICA_RECIPE_T0_ID, SOLAR_ENERGY_RECIPE_T0_ID, WAFERS_RECIPE_T0_ID,
     },
     ship_hull_data::{
         SHIP_HULL_MINER_ID, SHIP_HULL_TRANSPORT_ID, ShipHullData, ShipHullId, ShipHullManifest,

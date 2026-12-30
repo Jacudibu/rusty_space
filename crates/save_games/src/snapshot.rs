@@ -14,7 +14,7 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::{QueuedTask, TaskQueue};
 use common::components::{
     Asteroid, AsteroidBelt, AutomaticTradeOrders, ClosedGate, ConstantOrbit, ConstructionSite,
-    DockingBay, Faction, FoundingDeadlines, Gate, GateConnection, Generator, IsDocked,
+    DockingBay, Faction, FoundingDeadline, Gate, GateConnection, Generator, IsDocked,
     LocalPlayerFaction, OnPlanet, Owner, Player, RespawningAsteroidData, Rotation, Sector,
     SectorContents, SectorWithAsteroids, SectorWithCelestials, Ship, SimulationScale, Station,
     StationExtensions, StationIcon, UnexploredGate, Workforce,
@@ -529,7 +529,7 @@ struct StationParams<'w, 's> {
             &'static ConstructionSite,
             &'static Inventory,
             &'static DockingBay,
-            Option<&'static FoundingDeadlines>,
+            Option<&'static FoundingDeadline>,
         ),
     >,
 }
@@ -591,12 +591,9 @@ impl StationParams<'_, '_> {
                                     .iter()
                                     .map(|(id, amount)| (*id, *amount))
                                     .collect(),
-                                current_progress: site.current_build_progress,
-                                next_construction_step: Some(site.next_construction_step),
                                 inventory: collect_inventory(inventory),
                                 docking_bay: collect_docking_bay(docking_bay, ids),
                                 founding: founding.map(|x| FoundingSaveData {
-                                    delivery: x.delivery,
                                     construction: x.construction,
                                     missing_items: x.missing_items,
                                 }),

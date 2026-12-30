@@ -35,10 +35,7 @@ Colonies never have everything they need. Ships have to bring the rest, and what
 
 That works like building a station: Players select a planet that's still free, and place a spaceport there. That's only possible in [their own sectors](../sector_claiming.md). After that, a dashed circle around it slowly fills up: half of it with the materials that arrive, and the other half while the spaceport is being built. Traders bring the materials, and a construction ship builds the spaceport.
 
-Placing a spaceport reserves the planet, but only for as long as there's some progress. Otherwise, a single player could block all planets forever, without ever building anything. There are two timers of five minutes, and once one of them runs out, the construction site and everything in it disappear, and the planet is free again:
-
-- **Deliveries:** Starts over with every delivery. Only runs until all materials are there.
-- **Construction:** Starts over whenever there's some progress. Only runs while there are enough materials to continue.
+Placing a spaceport reserves the planet, but only for as long as there's some progress. Otherwise, a single player could block all planets forever, without ever building anything. If nobody has built anything for five minutes, the construction site and everything in it disappear, and the planet is free again. Deliveries alone don't count, somebody has to do something with these materials.
 
 The details of the planet show how much time is left. Ships that are still on their way keep their cargo.
 
@@ -64,8 +61,9 @@ Every colony has to keep at least one spaceport. Everything else can be torn dow
 It works like the [one for stations](../stations.md#station-window), with a few differences:
 
 - There's a single − and + for each building, because there are no tiers. Every row shows how many energy cells it needs or makes per minute, and what it produces.
-- The list of new buildings has two categories: resource extraction and production. It always shows all of them. Those that don't work on this planet are disabled, and tell why.
-- At the top, there's a single number for the surplus energy of the colony, or how much of it is missing. The tooltip shows supply and demand.
+- The list of new buildings has two categories: resource extraction and production. It always shows all of them at the same position. Those that don't work on this planet are disabled, and tell why. The same goes for those which are already there, because the + in the table above is meant for that.
+- At the top, there's the sunlight, a single number for the surplus energy of the colony or how much of it is missing, and an icon for each of its ores. The tooltips show supply and demand, and the names of the ores.
+- Renaming a colony also renames its planet.
 - Tooltips on every + and in that list show what the next building costs, and how long it takes.
 - The name of a planet is always visible below it, unless the camera is really far away.
 
@@ -96,10 +94,10 @@ Planets without a forge send their ore into space, where stations or a forge on 
 ### Power
 Buildings run on energy cells, just like better station modules. Colonies make them in power plants, buy them if they need more than that, and sell whatever is left over. So it's up to the players whether a colony takes care of its own energy, or depends on deliveries.
 
-- Spaceports make a few energy cells on their own. They always keep some of them for [launches](#gravity), and buildings can't use those up. That way, ships are able to leave a brand-new colony again.
 - If there aren't enough energy cells, buildings have to wait for them. Power plants don't need any, so everything starts again as soon as there's one of them.
 - Cold planets hardly get any sunlight. They depend on oil, or on energy cells from somewhere else.
 - Oil can only be burned on planets, not on stations. So all energy still comes from solar systems.
+- Launching a ship doesn't cost anything. We tried that, but a queue of ships that's waiting for energy cells was just confusing.
 
 Colonies need some energy cells for the [generator](../sector_claiming.md#generators) of their solar system, because nobody can build solar panels in space before it's running.
 
@@ -147,9 +145,9 @@ There are two folders for planets in [`assets/data`](../../../assets/data/README
 | `Mine(ore: "…", recipe: "…")` | Only works on planets with that ore |
 | `SolarPower(recipe: "…")` | Faster or slower, depending on the [sunlight](../items_and_progression.md#sunlight) |
 | `Storage(capacity: …)` | |
-| `Spaceport(ship_capacity: …, simultaneous_interactions: …, capacity: …, recipe: "…")` | The recipe is for the few energy cells it makes on its own. There are no workers, so it doesn't have any `utilities` |
+| `Spaceport(ship_capacity: …, simultaneous_interactions: …, capacity: …)` | |
 
-Recipes are in the same folder as those of stations. The energy cells a building needs are a part of its recipe. `utilities` are for the workers, so everything with a recipe needs them, except for spaceports.
+Recipes are in the same folder as those of stations. The energy cells a building needs are a part of its recipe. `utilities` are for the workers, so everything with a recipe needs them.
 
 ### Climates
 ✅ **Implemented:** `planet_climates` has one file for each of the four climates. It contains everything that's true for the whole planet, so that buildings don't have to repeat it.
@@ -166,17 +164,6 @@ Recipes are in the same folder as those of stations. The energy cells a building
 ```
 
 `additional_materials` are for every building except for spaceports, because those are the same everywhere. Speeds are percentages.
-
-## Gravity
-✅ **Implemented**
-
-Because of its gravity, launching a ship from a planet costs energy cells. The spaceport takes them out of the storage of its colony, so ships don't need any fuel tanks. If there aren't enough of them, ships have to wait until there are. Landing is free.
-
-That makes up for the endless supply on the ground, and asteroids stay the cheaper source for as long as there are enough of them. Every spaceport makes some of them [on its own](#power), so nobody gets stuck on the ground.
-
-💡 **Ideas**
-- Launches cost more on heavier planets, and with more cargo on board.
-- Later on, [space elevators](asteroids.md#nickel--iron) could get rid of these costs.
 
 ## Open Questions
 - How do [generators](../sector_claiming.md#generators) affect planets? There's no need to decide that yet.

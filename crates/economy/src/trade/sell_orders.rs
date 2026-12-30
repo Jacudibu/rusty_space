@@ -52,15 +52,17 @@ impl OrderData for SellOrderData {
             x.storage_limit.unwrap_or(x.current + remaining_capacity)
         });
 
-        let stored_amount =
-            inventory_element.map_or(0, InventoryElement::available_including_reserve);
-        let available = inventory_element.map_or(0, InventoryElement::available_right_now);
+        let stored_amount = if let Some(inventory_element) = inventory_element {
+            inventory_element.current - inventory_element.planned_selling
+        } else {
+            0
+        };
 
-        if available < self.keep_at_least {
+        if stored_amount < self.keep_at_least {
             self.amount = 0;
             self.price = u32::MAX;
         } else {
-            self.amount = available - self.keep_at_least;
+            self.amount = stored_amount - self.keep_at_least;
             self.price = self
                 .price_setting
                 .calculate_price(stored_amount, item_capacity);

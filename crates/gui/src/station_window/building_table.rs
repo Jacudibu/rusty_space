@@ -4,7 +4,9 @@ use crate::station_window::module_table::{
     right_aligned,
 };
 use crate::station_window::{DECREASE_COLOR, INCREASE_COLOR, change_color, format_number};
+use bevy::color::Color;
 use bevy_egui::egui::{self, Button, RichText, Ui};
+use common::components::IconSign;
 use common::constants::COLONY_BUILD_POWER;
 use common::types::module_plan::ModulePlan;
 use game_data::{
@@ -13,6 +15,7 @@ use game_data::{
 };
 
 const NAME_WIDTH: f32 = 180.0;
+const ENERGY_COLOR: Color = Color::srgb(1.0, 0.85, 0.2);
 const ENERGY_WIDTH: f32 = 110.0;
 const OUTPUT_WIDTH: f32 = 190.0;
 const BUTTONS_PER_ROW: usize = 3;
@@ -57,12 +60,12 @@ pub fn draw_buildings(ui: &mut Ui, context: &PlanContext, draft: &mut Draft) {
         })
         .collect();
     // They are already sorted by their name. Spaceports and storage are the last ones, because they don't belong to either.
-    buildings.sort_by_key(|x| (x.data.kind.is_extension(), x.data.category));
-    let (shown, missing): (Vec<Building>, Vec<Building>) = buildings.into_iter().partition(|x| {
-        is_always_there(x.data)
-            || draft.has_row(x.line)
-            || context.base.built(&x.id) + context.base.amount(&x.id) > 0
-    });
+    buildings.sort_by_key(|x| (x.data.kind.recipe().is_none(), x.data.category));
+    let has_row = |draft: &Draft, building: &Building| {
+        is_always_there(building.data)
+            || draft.has_row(building.line)
+            || context.base.built(&building.id) + context.base.amount(&building.id) > 0
+    };
 
     egui::Grid::new("buildings")
         .striped(true)
@@ -82,7 +85,10 @@ pub fn draw_buildings(ui: &mut Ui, context: &PlanContext, draft: &mut Draft) {
             });
             ui.end_row();
 
-            for building in &shown {
+            for building in &buildings {
+                if !has_row(draft, building) {
+                    continue;
+                }
                 left_aligned(ui, NAME_WIDTH, |ui| {
                     draw_icon(ui, context, building);
                     ui.strong(building.line.name);
@@ -104,7 +110,9 @@ pub fn draw_buildings(ui: &mut Ui, context: &PlanContext, draft: &mut Draft) {
         egui::ScrollArea::vertical()
             .max_height(MISSING_HEIGHT)
             .min_scrolled_height(MISSING_HEIGHT)
-            .show(ui, |ui| draw_missing(ui, context, draft, &plan, &missing));
+            .show(ui, |ui| {
+                draw_all_buildings(ui, context, draft, &plan, &buildings, has_row)
+            });
     });
 }
 
@@ -117,9 +125,7 @@ fn main_product(context: &PlanContext, building: &Building) -> Option<ItemId> {
 
 fn draw_icon(ui: &mut Ui, context: &PlanContext, building: &Building) {
     let icons = &context.context.icons;
-    // Spaceports only make a few energy cells
-    let product = main_product(context, building).filter(|_| !building.data.kind.is_extension());
-    let icon = product.and_then(|x| icons.items.get(&x));
+    let icon = main_product(context, building).and_then(|x| icons.items.get(&x));
     match icon {
         Some(icon) => ui.add(*icon),
         // All names should start at the same position
@@ -181,17 +187,21 @@ fn draw_output(ui: &mut Ui, context: &PlanContext, building: &Building, plan: &M
     };
 }
 
-/// Everything the colony doesn't have yet. Only adds an empty row, so nobody builds anything by accident.
+/// Everything there is, except for spaceports and storage. All of them stay at the same position, no matter how many the
+/// colony already has. Only adds an empty row, so nobody builds anything by accident.
 /// Whatever doesn't work on this planet is also there, because players should get to know what others are good for.
-fn draw_missing(
+fn draw_all_buildings(
     ui: &mut Ui,
     context: &PlanContext,
     draft: &mut Draft,
     plan: &ModulePlan,
-    missing: &[Building],
+    buildings: &[Building],
+    has_row: impl Fn(&Draft, &Building) -> bool,
 ) {
     for category in PlanetBuildingCategory::ALL {
-        let buildings = missing.iter().filter(|x| x.data.category == category);
+        let buildings = buildings
+            .iter()
+            .filter(|x| x.data.category == category && x.data.kind.recipe().is_some());
         let mut buildings: Vec<_> = buildings
             .map(|x| (x, check_more(context, &x.id, 0)))
             .collect();
@@ -204,22 +214,36 @@ fn draw_missing(
         ui.strong(&name);
         egui::Grid::new(name).show(ui, |ui| {
             for (index, (building, result)) in buildings.into_iter().enumerate() {
+                let has_row = has_row(draft, building);
+                let reason = match result {
+                    Err(reason) => Some(reason),
+                    Ok(()) if plan.built(&building.id) > 0 => Some("Already built".to_string()),
+                    Ok(()) if has_row => Some("Already in the table".to_string()),
+                    Ok(()) => None,
+                };
                 ui.vertical(|ui| {
                     ui.horizontal(|ui| {
                         draw_icon(ui, context, building);
                         // Text would be centered without anything on the right side
                         let button = Button::new(building.line.name).right_text("");
                         let button = button.min_size(BUTTON_SIZE);
-                        let button = ui.add_enabled(result.is_ok(), button);
+                        let button = ui.add_enabled(reason.is_none(), button);
                         let button = button.on_hover_ui(|ui| {
                             draw_costs(ui, context, plan, &building.id);
                         });
+                        let button = if has_row {
+                            button.on_disabled_hover_text(
+                                "Use the + in the table above if you want more of them",
+                            )
+                        } else {
+                            button
+                        };
                         if button.clicked() {
                             draft.add_row(building.line);
                             ui.close();
                         }
                     });
-                    if let Err(reason) = result {
+                    if let Some(reason) = reason {
                         ui.horizontal(|ui| {
                             ui.add_space(REASON_INDENTATION);
                             ui.weak(reason);
@@ -271,19 +295,21 @@ pub fn draw_energy_balance(ui: &mut Ui, context: &PlanContext, plan: &ModulePlan
         rates.made(&ENERGY_CELL_ITEM_ID),
         rates.used(&ENERGY_CELL_ITEM_ID),
     );
-    let label = if used > made {
-        let missing = format_number(used - made);
-        let text = format!("Consumes {missing} additional energy per minute");
-        ui.colored_label(DECREASE_COLOR, text)
-    } else {
-        let surplus = format_number(made - used);
-        ui.label(format!("Produces {surplus} surplus energy per minute"))
-    };
-    label.on_hover_ui(|ui| {
+    let explain = |ui: &mut Ui| {
+        ui.strong("Energy per Minute");
         ui.label(format!("Supply: {}", format_number(made)));
         ui.label(format!("Demand: {}", format_number(used)));
         if used > made {
             ui.label("The rest has to be delivered");
         }
-    });
+    };
+    let icon = context.context.icons.signs[&IconSign::Lightning];
+    ui.add(icon.with_color(ENERGY_COLOR)).on_hover_ui(explain);
+    let label = if used > made {
+        let missing = format!("−{}", format_number(used - made));
+        ui.colored_label(DECREASE_COLOR, missing)
+    } else {
+        ui.label(format!("+{}", format_number(made - used)))
+    };
+    label.on_hover_ui(explain);
 }

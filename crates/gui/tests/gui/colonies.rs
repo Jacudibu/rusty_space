@@ -1,7 +1,7 @@
 //! Planets, and whoever has settled on them.
 
 use crate::*;
-use common::components::FoundingDeadlines;
+use common::components::FoundingDeadline;
 use common::components::celestials::Celestial;
 use hexx::Hex;
 
@@ -109,17 +109,15 @@ fn nobody_can_settle_in_neutral_sectors() {
 fn new_colonies_tell_how_much_time_is_left() {
     let mut app = create_universe();
     // There's no simulation in here
-    let site = single::<FoundingDeadlines>(&mut app);
-    app.world_mut().entity_mut(site).insert(FoundingDeadlines {
-        delivery: Some(299_001.into()),
-        construction: None,
+    let site = single::<FoundingDeadline>(&mut app);
+    app.world_mut().entity_mut(site).insert(FoundingDeadline {
+        construction: Some(299_001.into()),
         missing_items: 65,
     });
     let planet = select_planet(&mut app, NEW_COLONY);
     assert!(is_visible(&app, "Colony of"));
     assert!(is_visible(&app, "Under construction (25 %)"));
-    assert!(is_visible(&app, "Next delivery needed within 4:"));
-    assert!(!is_visible(&app, "Construction has to continue within"));
+    assert!(is_visible(&app, "Construction has to continue within 4:"));
     assert!(!is_visible(&app, "Found Colony"));
     assert!(!is_visible(&app, "Change Buildings"));
     deselect(&mut app, planet);
@@ -155,12 +153,11 @@ fn buildings_are_changed_all_at_once() {
     click_in_building_row(&mut app, "Iron Ore Mine", "+");
     find_in_building_row(&app, "Iron Ore Mine", "0 ➡ 1");
     find_in_building_row(&app, "Iron Ore Mine", "−6");
-    assert!(is_visible(&app, "1 x Iron Ore Mine"));
     // 20 % more than usual, because there are already two of them, and it's an ice planet
     assert!(is_visible(&app, "48 x Steel Beams"));
     assert!(is_visible(&app, "12 x Composites"));
     assert!(!is_visible(&app, "The generator needs"));
-    assert!(is_visible(&app, "surplus energy per minute"));
+    assert!(is_visible(&app, "−6"));
     assert!(take_commands(&mut app).is_empty());
 
     click(&mut app, "Apply 1 change");
@@ -173,7 +170,8 @@ fn buildings_are_changed_all_at_once() {
         station: colony.unwrap().1.id,
         changes: ModuleChanges {
             amounts: [(ConstructableModuleId::PlanetBuilding(mine), 1)].into(),
-            build_order: vec![ModuleKind::PlanetBuilding(mine)],
+            build_order: vec![ConstructableModuleId::PlanetBuilding(mine)],
+            cancelled: Default::default(),
         },
     };
     assert_eq!(vec![expected], take_commands(&mut app));
@@ -224,4 +222,45 @@ fn icons_of_planets_can_be_changed() {
     click(&mut app, "Change Icon");
     assert!(is_visible(&app, "Planet Icon"));
     assert!(is_visible(&app, "Automatic: whatever the colony sells"));
+}
+
+#[test]
+fn planets_can_be_renamed() {
+    let mut app = create_universe();
+    set_paused(&mut app, true);
+    change_buildings(&mut app);
+    // There might be other texts with the same name behind the window
+    let amount = find_text(&app, "2 buildings");
+    let mut names = find_all(&app, FINISHED_COLONY).into_iter();
+    let name = names.find(|x| (x.center().y - amount.center().y).abs() < 8.0);
+    click_at(
+        &mut app,
+        name.unwrap().right_center() - egui::vec2(1.0, 0.0),
+    );
+    send_event(&mut app, egui::Event::Text("!".into()));
+    run_ticks(&mut app, 2);
+    click(&mut app, "Apply 1 change");
+    let commands = take_commands(&mut app);
+    let [PlayerCommand::RenameStation { name, .. }] = commands.as_slice() else {
+        panic!("{commands:?}");
+    };
+    assert_eq!("Finished Colony!", name);
+    assert!(!is_visible(&app, "Apply "));
+}
+
+/// Otherwise, everything would move around while somebody adds several of them.
+#[test]
+fn all_buildings_stay_in_the_list() {
+    let mut app = create_universe();
+    change_buildings(&mut app);
+    click(&mut app, "+ Add Building");
+    // The popup itself moves, because it's below the table
+    let position =
+        |app: &App| find_text(app, "Ice Mine").min - find_text(app, "Resource Extraction").min;
+    let before = position(&app);
+    assert!(is_visible(&app, "Solar Power Plant"));
+    click(&mut app, "Iron Ore Mine");
+    click(&mut app, "+ Add Building");
+    assert_eq!(before, position(&app));
+    assert!(is_visible(&app, "Already in the table"));
 }

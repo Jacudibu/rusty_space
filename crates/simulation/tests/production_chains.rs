@@ -77,7 +77,7 @@ fn create_universe(tier: Tier, next_module: ProductionModuleId) -> App {
         .stations
         .add(left(0.0, 0.0), "New Station", faction)
         .with_basic_modules()
-        .with_construction_site(queue, 0.0);
+        .with_construction_site(queue);
 
     universe.add_ship(
         MOCK_CONSTRUCTION_SHIP_CONFIG_ID,

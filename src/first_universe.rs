@@ -1,7 +1,7 @@
 //! Skips the main menu if somebody already knows what they want.
 
 use crate::settings::{Settings, UniverseKind};
-use crate::test_universe;
+use crate::{test_colonies, test_universe};
 use bevy::app::{App, Plugin};
 use bevy::prelude::{Startup, World};
 use new_game::{NewGameSettings, choose_seed, create_random_universe};
@@ -27,6 +27,7 @@ fn start_first_universe(world: &mut World) {
             create_random_universe(world, &settings)
         }
         Some(UniverseKind::Test) => test_universe::create(world, &settings),
+        Some(UniverseKind::TestColonies) => test_colonies::create(world, &settings),
     };
     load_universe(world, universe);
 }

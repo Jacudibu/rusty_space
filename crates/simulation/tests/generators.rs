@@ -223,10 +223,9 @@ fn new_modules_make_generators_store_more() {
         universe
             .stations
             .add(left(150.0, 0.0), "Construction Site", faction)
-            .with_construction_site(
-                vec![ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID)],
-                0.0,
-            );
+            .with_construction_site(vec![ConstructableModuleId::StorageModule(
+                STORAGE_MODULE_T0_ID,
+            )]);
         universe.ships.add(
             MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
             left(100.0, 0.0),
@@ -376,10 +375,12 @@ fn nothing_is_built_without_power() {
         universe
             .stations
             .add(left(150.0, 0.0), "Construction Site", faction)
-            .with_construction_site(
-                vec![ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID); 2],
-                0.0,
-            );
+            .with_construction_site(vec![
+                ConstructableModuleId::StorageModule(
+                    STORAGE_MODULE_T0_ID
+                );
+                2
+            ]);
         universe.ships.add(
             MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
             left(100.0, 0.0),
@@ -405,7 +406,7 @@ fn nothing_is_built_without_power() {
     let status = &get::<ConstructionSite>(&universe.app, site).status;
     assert!(matches!(status, ConstructionSiteStatus::NoPower));
     give(&mut universe.app, site, IRON, 100);
-    let progress = |app: &App| get::<ConstructionSite>(app, site).current_build_progress;
+    let progress = |app: &App| get::<ConstructionSite>(app, site).current_build_progress();
     let before = progress(&universe.app);
     universe.run(500);
     assert_eq!(before, progress(&universe.app));

@@ -1,74 +1,45 @@
 //! Whoever wants to settle on a planet has to get it done, otherwise somebody else gets a chance.
 
 use bevy::prelude::{Commands, Entity, Query, Res, ResMut, With, error};
-use common::components::{ConstructionSite, ConstructionSiteStatus, FoundingDeadlines, Station};
+use common::components::{ConstructionSite, ConstructionSiteStatus, FoundingDeadline, Station};
 use common::constants::COLONY_FOUNDING_TIMEOUT;
-use common::simulation_time::{SimulationTime, SimulationTimestamp};
+use common::simulation_time::SimulationTime;
 use common::types::entity_id_map::{ConstructionSiteIdMap, StationIdMap};
 use economy::{BuyOrders, Inventory};
 use entity_spawners::spawn_station::count_missing_items;
-use game_data::{ConstructableModules, ConstructableSiteData};
 
-/// Every bit of progress starts the matching deadline all over again.
-/// They only exist for as long as it's possible to do something about them.
+/// Building something starts the deadline all over again, and nothing else does. That way, it's not possible to reserve a
+/// planet forever by delivering a tiny bit every now and then, or nothing at all.
 pub(crate) fn update_founding_deadlines(
     time: Res<SimulationTime>,
     mut sites: Query<(
         &ConstructionSite,
         &Inventory,
         &BuyOrders,
-        &mut FoundingDeadlines,
+        &mut FoundingDeadline,
     )>,
-    modules: ConstructableModules,
 ) {
     let next_deadline = time.now().add_milliseconds(COLONY_FOUNDING_TIMEOUT);
-    let update =
-        |deadline: &mut Option<SimulationTimestamp>, is_possible: bool, has_progress: bool| {
-            *deadline = match is_possible {
-                true => Some(deadline.filter(|_| !has_progress).unwrap_or(next_deadline)),
-                false => None,
-            }
-        };
-
-    for (site, inventory, buy_orders, mut deadlines) in &mut sites {
-        // Using up some materials doesn't change this
-        let missing_items = count_missing_items(buy_orders, inventory);
-        let was_delivered = missing_items < deadlines.missing_items;
-        deadlines.missing_items = missing_items;
-        update(&mut deadlines.delivery, missing_items > 0, was_delivered);
-
-        let can_continue = (site.current_module(&modules))
-            .is_some_and(|x| has_enough_materials(site, inventory, &x));
+    for (site, inventory, buy_orders, mut deadline) in &mut sites {
+        deadline.missing_items = count_missing_items(buy_orders, inventory);
         let was_built = matches!(site.status, ConstructionSiteStatus::Ok);
-        update(&mut deadlines.construction, can_continue, was_built);
+        if was_built || deadline.construction.is_none() {
+            deadline.construction = Some(next_deadline);
+        }
     }
-}
-
-/// Whether construction ships would be able to do something right now.
-fn has_enough_materials(
-    site: &ConstructionSite,
-    inventory: &Inventory,
-    data: &ConstructableSiteData,
-) -> bool {
-    if site.current_build_progress < site.progress_until_next_step {
-        return true;
-    }
-    let next_step = (data.required_materials_per_step).get(site.next_construction_step);
-    let mut materials = next_step.into_iter().flatten();
-    materials.all(|x| inventory.available_right_now(&x.item_id) >= x.amount)
 }
 
 /// The planet is free again afterwards, and all the materials are lost. Ships notice on their own that there's nothing left.
 pub(crate) fn abandon_colonies(
     mut commands: Commands,
     time: Res<SimulationTime>,
-    sites: Query<(Entity, &ConstructionSite, &FoundingDeadlines)>,
+    sites: Query<(Entity, &ConstructionSite, &FoundingDeadline)>,
     stations: Query<(), With<Station>>,
     mut construction_site_ids: ResMut<ConstructionSiteIdMap>,
     mut station_ids: ResMut<StationIdMap>,
 ) {
-    for (entity, site, deadlines) in &sites {
-        if !deadlines.have_passed(time.now()) {
+    for (entity, site, deadline) in &sites {
+        if !deadline.has_passed(time.now()) {
             continue;
         }
         construction_site_ids.remove_by_entity(&entity.into());

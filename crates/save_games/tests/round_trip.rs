@@ -250,17 +250,13 @@ fn create_busy_universe() -> App {
         .add(right(-210.0, -210.0), "Colony", faction)
         .with_colony(colony_id)
         .with_production(
-            // They need more energy cells than the spaceport makes, so there are none left for the generator
-            3,
+            2,
             PlanetBuildingId::from_name("iron_ore_mine"),
             RecipeId::from_name("iron_ore_recipe_mine"),
         )
-        .with_construction_site(
-            vec![ConstructableModuleId::PlanetBuilding(
-                PlanetBuildingId::from_name("storage"),
-            )],
-            200.0,
-        );
+        .with_construction_site(vec![ConstructableModuleId::PlanetBuilding(
+            PlanetBuildingId::from_name("storage"),
+        )]);
     let forge = universe
         .stations
         .add(left(0.0, 150.0), "Forge", faction)
@@ -270,15 +266,14 @@ fn create_busy_universe() -> App {
             REFINED_METALS_PRODUCTION_MODULE_T0_ID,
             REFINED_METALS_RECIPE_T0_ID,
         )
-        .with_construction_site(
-            vec![
-                ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
-                ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
-            ],
-            0.0,
-        );
+        .with_construction_site(vec![
+            ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
+            ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
+        ]);
     // One of the old ones isn't needed anymore once the new ones are done
     let site = forge.construction_site.as_mut().unwrap();
+    let started = &mut site.queue[0];
+    (started.progress, started.next_step) = (200.0, 3);
     site.replaced_modules = vec![(
         ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
         1,
@@ -479,7 +474,10 @@ fn collect_encountered_cases(data: &UniverseSaveData, cases: &mut HashSet<String
         add(!station.docking_bay.inbound.is_empty(), "inbound ship");
         add(!station.docking_bay.outbound.is_empty(), "outbound ship");
         if let Some(site) = &station.construction_site {
-            add(site.current_progress > 0.0, "construction progress");
+            add(
+                site.queue.iter().any(|x| x.progress > 0.0),
+                "construction progress",
+            );
             add(!site.inventory.items.is_empty(), "construction materials");
         }
         let workforce = &station.workforce;
@@ -760,12 +758,9 @@ fn create_symmetric_universe() -> App {
             universe
                 .stations
                 .add(position(x, 0.0), "Construction Site", faction)
-                .with_construction_site(
-                    vec![ConstructableModuleId::ProductionModule(
-                        REFINED_METALS_PRODUCTION_MODULE_T0_ID,
-                    )],
-                    0.0,
-                );
+                .with_construction_site(vec![ConstructableModuleId::ProductionModule(
+                    REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+                )]);
         }
         for _ in 0..10 {
             for (config, behavior) in [

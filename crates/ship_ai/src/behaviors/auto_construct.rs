@@ -110,12 +110,9 @@ mod test {
             universe
                 .stations
                 .add(position.clone(), name, faction)
-                .with_construction_site(
-                    vec![ConstructableModuleId::ProductionModule(
-                        REFINED_METALS_PRODUCTION_MODULE_T0_ID,
-                    )],
-                    0.0,
-                );
+                .with_construction_site(vec![ConstructableModuleId::ProductionModule(
+                    REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+                )]);
         }
         add_ships(&mut universe, MOCK_CONSTRUCTION_SHIP_CONFIG_ID, SHIPS);
         for ship in &mut universe.ships.data {

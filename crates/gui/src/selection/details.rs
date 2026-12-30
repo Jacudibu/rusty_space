@@ -19,7 +19,7 @@ use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    Asteroid, ClosedGate, ConstructionSite, DockingBay, FoundingDeadlines, Gate, Generator,
+    Asteroid, ClosedGate, ConstructionSite, DockingBay, FoundingDeadline, Gate, Generator,
     HasColony, OnPlanet, Owner, PlanetSurface, Sector, SectorWithAsteroids, SelectableEntity, Ship,
     Station, StationExtensions, Sunlight, UnexploredGate, Workforce,
 };
@@ -98,7 +98,7 @@ pub struct DetailsContext<'w, 's> {
     /// Players select the planet, so these are part of its details.
     pub colonies: Query<'w, 's, SelectableComponents, With<OnPlanet>>,
     /// Only those which are still waiting for their spaceport.
-    pub new_colonies: Query<'w, 's, (&'static ConstructionSite, &'static FoundingDeadlines)>,
+    pub new_colonies: Query<'w, 's, (&'static ConstructionSite, &'static FoundingDeadline)>,
     pub free_planets: FreePlanets<'w, 's>,
     pub faction_ids: Res<'w, FactionIdMap>,
     pub energy_demand: EnergyDemand<'w, 's>,

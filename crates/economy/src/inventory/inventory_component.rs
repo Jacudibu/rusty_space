@@ -202,9 +202,7 @@ impl Inventory {
 
     /// The amount which may still be sold once all the already planned trades are completed.
     pub fn amount_available_for_sale(&self, item_id: &ItemId) -> u32 {
-        self.inventory
-            .get(item_id)
-            .map_or(0, InventoryElement::available_for_sale)
+        self.inventory.get(item_id).map_or(0, |x| x.total)
     }
 
     /// Defines how much of each item should be stored in here at most. Replaces all previous limits.
@@ -216,12 +214,6 @@ impl Inventory {
         for (item_id, limit) in limits {
             self.inventory.entry(*item_id).or_default().storage_limit = Some(*limit);
         }
-    }
-
-    /// Keeps this much of an item for something special, see [InventoryElement::reserve].
-    /// Trade orders depend on this, so they need to be updated afterwards.
-    pub fn set_reserve(&mut self, item_id: ItemId, amount: u32) {
-        self.inventory.entry(item_id).or_default().reserve = amount;
     }
 
     /// Adds an item to the inventory, creating a new entry if one didn't already exist.

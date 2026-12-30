@@ -138,7 +138,7 @@ pub fn draw_construction_site(ui: &mut Ui, context: &DetailsContext, station: &S
     };
 
     let required_build_power = constructable.required_build_power;
-    let current_build = construction_site.current_build_progress;
+    let current_build = construction_site.current_build_progress();
 
     ui.horizontal(|ui| {
         ui.add(context.icons.construct);
