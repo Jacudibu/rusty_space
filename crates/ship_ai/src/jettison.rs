@@ -2,6 +2,7 @@
 //! Some of it might be reserved for whatever they are about to do, so that has to be cancelled first.
 
 use crate::task_cancellation::cancel_all_tasks;
+use crate::utility::cargo_hatch::CargoHatch;
 use crate::utility::item_exchange::InventoryParams;
 use bevy::prelude::{Commands, MessageReader, MessageWriter, Query, With, Without};
 use common::commands::JettisonCargoCommand;
@@ -9,7 +10,6 @@ use common::components::task_queue::TaskQueue;
 use common::components::{InSector, IsDocked, Ship};
 use common::events::CargoWasDroppedEvent;
 use common::events::task_events::AllTaskCancelledMessageWriters;
-use common::types::sector_position::SectorPosition;
 
 /// There's no space for a crate inside a docking bay or a gate.
 pub type IsAbleToJettison = (With<Ship>, With<InSector<Ship>>, Without<IsDocked>);
@@ -35,13 +35,17 @@ pub(crate) fn cancel_tasks(
 /// If a ship wasn't able to stop right away, it's still transferring something. That part stays on board.
 pub(crate) fn jettison_cargo(
     mut messages: MessageReader<JettisonCargoCommand>,
-    ships: Query<&SectorPosition, IsAbleToJettison>,
+    ships: Query<(), IsAbleToJettison>,
+    hatch: CargoHatch,
     mut inventories: InventoryParams,
     mut drop_writer: MessageWriter<CargoWasDroppedEvent>,
 ) {
     for message in messages.read() {
         let ship = message.ship.into();
-        let Ok(position) = ships.get(ship) else {
+        if !ships.contains(ship) {
+            continue;
+        }
+        let Some(position) = hatch.position_behind(message.ship) else {
             continue;
         };
 
@@ -58,10 +62,7 @@ pub(crate) fn jettison_cargo(
         });
 
         if !items.is_empty() {
-            drop_writer.write(CargoWasDroppedEvent {
-                position: *position,
-                items,
-            });
+            drop_writer.write(CargoWasDroppedEvent { position, items });
         }
     }
 }
@@ -70,9 +71,11 @@ pub(crate) fn jettison_cargo(
 mod test {
     use super::*;
     use crate::test_helpers::*;
-    use bevy::prelude::{App, Entity};
-    use common::components::CargoCrate;
+    use bevy::prelude::{App, Entity, Vec2};
+    use common::components::{CargoCrate, Rotation};
+    use common::constants;
     use common::types::entity_wrappers::TypedEntity;
+    use common::types::sector_position::SectorPosition;
     use common::types::ship_tasks::{ExchangeWares, UseGate};
     use economy::ExchangeWareData;
     use game_data::{IRON_ORE_ITEM_ID as IRON, SILICA_ITEM_ID as SILICA};
@@ -98,7 +101,30 @@ mod test {
             assert_eq!(0, stored(&app, ship, item));
             assert_eq!(amount, stored(&app, cargo_crate, item));
         }
-        assert_eq!(position_of(&app, ship), position_of(&app, cargo_crate));
+        // It's behind the ship, otherwise nobody would see it
+        let offset =
+            position_of(&app, ship).local_position - position_of(&app, cargo_crate).local_position;
+        let forward = get::<Rotation>(&app, ship).forward();
+        let expected = forward * constants::DISTANCE_TO_DROPPED_CARGO;
+        assert!(offset.distance(expected) < 0.1, "{offset}");
+    }
+
+    /// Nobody would be able to pick it up on the other side.
+    #[test]
+    fn crates_stay_within_the_sector() {
+        let (mut app, _, [ship]) = create_app_with_station();
+        give(&mut app, ship, IRON, 3);
+        let border = Vec2::new(constants::SECTOR_INCIRCLE_RADIUS - 1.0, 0.0);
+        let mut ship_position = app.world_mut().get_mut::<SectorPosition>(ship).unwrap();
+        ship_position.local_position = border;
+        let backwards = Rotation::from_radians(std::f32::consts::FRAC_PI_2);
+        let is_facing_the_center = backwards.forward().x < -0.9;
+        assert!(is_facing_the_center, "{:?}", backwards.forward());
+        app.world_mut().entity_mut(ship).insert(backwards);
+
+        jettison(&mut app, ship);
+        let cargo_crate = single::<CargoCrate>(&mut app);
+        assert_eq!(border, position_of(&app, cargo_crate).local_position);
     }
 
     /// Some of it might already be promised to somebody else.

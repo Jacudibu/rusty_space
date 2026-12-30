@@ -82,6 +82,9 @@ pub const DISTANCE_TO_FOLLOWED_SHIP: f32 = 32.0;
 /// them might be moving in the meantime.
 pub const ITEM_TRANSFER_RANGE: f32 = 48.0;
 
+/// How far cargo is away from the center of a ship that has just dropped it. Both are visible that way.
+pub const DISTANCE_TO_DROPPED_CARGO: f32 = 20.0;
+
 /// Cargo ends up in a crate that's already there instead of a new one if it's this close.
 pub const CARGO_CRATE_MERGE_DISTANCE: f32 = 32.0;
 

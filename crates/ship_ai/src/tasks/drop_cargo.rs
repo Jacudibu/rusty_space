@@ -2,6 +2,7 @@ use crate::task_creation::{TaskCreationErrorReason, TaskCreationParams};
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::task_requirements::TaskRequirements;
+use crate::utility::cargo_hatch::CargoHatch;
 use crate::utility::item_exchange::InventoryParams;
 use crate::utility::task_result::TaskResult;
 use bevy::ecs::system::SystemParam;
@@ -19,7 +20,7 @@ use economy::TradeIntent;
 #[derive(SystemParam)]
 pub struct CompletionParams<'w, 's> {
     inventories: InventoryParams<'w, 's>,
-    positions: Query<'w, 's, &'static SectorPosition>,
+    hatch: CargoHatch<'w, 's>,
     drop_writer: MessageWriter<'w, CargoWasDroppedEvent>,
 }
 
@@ -80,7 +81,6 @@ impl TaskLifecycle for DropCargo {
     }
 
     fn on_completed(ship: ShipEntity, task: &Self, params: &mut CompletionParams) -> BevyResult {
-        let position = *params.positions.get(ship.into())?;
         let inventories = &mut params.inventories;
         let (item, amount) = (task.item_id, task.amount);
 
@@ -92,10 +92,12 @@ impl TaskLifecycle for DropCargo {
         inventories.modify(ship.into(), |inventory, item_manifest| {
             inventory.complete_order(item, TradeIntent::Sell, amount, item_manifest)
         });
-        params.drop_writer.write(CargoWasDroppedEvent {
-            position,
-            items: vec![(item, amount)],
-        });
+        if let Some(position) = params.hatch.position_behind(ship) {
+            params.drop_writer.write(CargoWasDroppedEvent {
+                position,
+                items: vec![(item, amount)],
+            });
+        }
         Ok(())
     }
 
@@ -184,7 +186,7 @@ mod test {
         let cargo_crate = single::<CargoCrate>(&mut universe.app);
         assert_eq!(expected, stored(&universe.app, cargo_crate, IRON));
         let target = universe.at(100.0);
-        assert!(distance(&universe.app, cargo_crate, target) < 20.0);
+        assert!(distance(&universe.app, cargo_crate, target) < 40.0);
     }
 
     #[test]
@@ -241,7 +243,7 @@ mod test {
 
         universe.wait();
         let cargo_crate = single::<CargoCrate>(&mut universe.app);
-        assert!(distance(&universe.app, cargo_crate, target) < 20.0);
+        assert!(distance(&universe.app, cargo_crate, target) < 40.0);
     }
 
     #[test]

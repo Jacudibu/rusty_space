@@ -1,5 +1,6 @@
 pub(crate) mod assignments;
 pub(crate) mod broker;
+pub(crate) mod cargo_hatch;
 pub(crate) mod idle_ships;
 pub mod item_exchange;
 pub(crate) mod market;
