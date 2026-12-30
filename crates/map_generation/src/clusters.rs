@@ -184,6 +184,13 @@ impl Clusters {
         }
     }
 
+    /// Which cluster it belongs to, and how many sectors in there come before this one.
+    pub fn place_in_cluster(&self, sector: Hex) -> Option<(ClusterCoordinate, usize)> {
+        let cluster = self.cluster_with(sector)?;
+        let index = (cluster.sectors.iter()).position(|x| x.coordinate == sector)?;
+        Some((cluster.coordinate, index))
+    }
+
     /// How large this sector is, compared to the ones around it. That's its own cluster, and all the ones next to it.
     ///
     /// It's [ALL_ARE_SMALLER] if it's larger than all of them, the same but negative if all of them are larger, and 0 if it's

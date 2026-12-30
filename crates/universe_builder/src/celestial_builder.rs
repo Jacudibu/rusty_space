@@ -32,6 +32,12 @@ impl SectorCelestialBuilder {
         }
     }
 
+    /// It's called after its kind and its id otherwise.
+    pub fn with_name(mut self, name: impl Into<String>) -> Self {
+        self.name = name.into();
+        self
+    }
+
     pub fn with_mass(mut self, mass: CelestialMass) -> Self {
         self.mass = mass;
         self

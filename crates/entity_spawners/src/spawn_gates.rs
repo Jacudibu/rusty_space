@@ -12,10 +12,11 @@ use common::types::entity_wrappers::{GateEntity, SectorEntity};
 use common::types::sector_position::SectorPosition;
 use economy::{BuyOrderData, BuyOrders, Inventory, PriceSetting, TradeOrder};
 use game_data::ItemManifest;
-use hexx::Hex;
 use persistence::data::{ClosedGateSaveData, GateSaveData};
 
 /// Creates a gate without anything on the other side, so it needs to be [connected](connect_gates) afterwards.
+///
+/// It's named after its own sector, and the one on the other side.
 ///
 /// Whatever has already been delivered to a closed gate needs to be added to its [Inventory] as well.
 #[allow(clippy::too_many_arguments)]
@@ -24,18 +25,14 @@ pub fn spawn_gate(
     gate_id_map: &mut GateIdMap,
     items: &ItemManifest,
     data: &GateSaveData,
-    leads_to: Hex,
+    [from, to]: [&str; 2],
     sector: SectorEntity,
     center_mass: Option<&CelestialMass>,
     simulation_time: &SimulationTime,
 ) -> GateEntity {
-    let from = data.position.sector;
     let local_position = data.position.local_position;
     let mut entity_commands = commands.spawn((
-        Name::new(format!(
-            "Gate [{},{}] -> [{},{}]",
-            from.x, from.y, leads_to.x, leads_to.y
-        )),
+        Name::new(format!("Gate {from} -> {to}")),
         Gate::new(data.id),
         InSector::<Gate>::new(sector),
         SelectableEntity::Gate,

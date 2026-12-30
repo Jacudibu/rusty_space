@@ -124,6 +124,7 @@ pub struct GatePairSaveData {
 pub struct UnexploredGateSaveData {
     pub gate: GateSaveData,
     pub leads_to: Hex,
+    pub leads_to_name: String,
     pub leads_to_position: MapPosition,
 }
 
@@ -284,6 +285,7 @@ pub struct SectorFeatureSaveData {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SectorSaveData {
     pub coordinate: Hex,
+    pub name: String,
     pub position: MapPosition,
     pub size: SectorSize,
     pub features: SectorFeatureSaveData,

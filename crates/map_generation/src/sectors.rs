@@ -134,6 +134,7 @@ impl MapGenerator<'_> {
             manifest: self.asteroids,
         };
         let mut builder = IndividualSectorBuilder::new(sector);
+        builder.with_name(self.name_of(sector));
         builder.with_position(self.position_of(sector));
         builder.with_size(size);
         match self.plan(sector) {

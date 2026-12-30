@@ -1,7 +1,7 @@
 # Game Data
 Everything in here is loaded when the game starts, so there's no need to recompile anything after changing these files.
 
-- There's one folder for every kind of thing, and one file for every single thing in there.
+- There's one folder for every kind of thing, and one file for every single thing in there. The only exception is [cluster_names.ron](cluster_names.ron), a list of real stars that [clusters](../../docs/design/map.md#names) are named after. Every name can only be in there once. Changing the list also changes the names of sectors which don't exist yet.
 - The name of a file (without `.ron`) is the id of whatever it defines. Renaming the file changes the id.
 - That's also how entries reference each other: the ingredients of a recipe are the names of files inside [items](items).
 - Everything that shows up in the game uses the `name` inside the file instead, so that one can be changed at any time.

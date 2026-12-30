@@ -1,4 +1,5 @@
 use crate::gates::{MIN_ANGLE_BETWEEN_GATES, PlannedGate};
+use crate::names::name_of_planet;
 use crate::resources::{add_resources, choose_from_ranges, choose_resources};
 use bevy::prelude::Vec2;
 use common::components::{Climate, EARTH_DISTANCE, NearbyStar, SelectableEntity};
@@ -244,17 +245,24 @@ impl StarSystem {
         .chain(planets.map(|x| (x.position, SelectableEntity::Celestial)))
     }
 
-    pub fn add_to(self, builder: &mut IndividualSectorBuilder, ids: &mut NextPersistentIds) {
+    /// Named after the sector, which needs to have its name already.
+    pub fn add_to(mut self, builder: &mut IndividualSectorBuilder, ids: &mut NextPersistentIds) {
+        let sector_name = builder.name.clone();
         let star = SectorCelestialBuilder::with_id(
             ids.celestial(),
             CelestialKindSaveData::Star,
             Vec2::ZERO,
         );
         builder
-            .with_celestial(star.with_mass(CelestialMass::SolarMass(self.mass)))
+            .with_celestial(
+                star.with_name(&sector_name)
+                    .with_mass(CelestialMass::SolarMass(self.mass)),
+            )
             .with_generator_at(self.generator);
 
-        for planet in self.planets {
+        let distance = |x: &Planet| x.position.length();
+        (self.planets).sort_by(|a, b| distance(a).total_cmp(&distance(b)));
+        for (index, planet) in self.planets.into_iter().enumerate() {
             let kind = if planet.gases.is_empty() {
                 CelestialKindSaveData::Terrestrial { ores: planet.ores }
             } else {
@@ -263,7 +271,11 @@ impl StarSystem {
                 }
             };
             let celestial = SectorCelestialBuilder::with_id(ids.celestial(), kind, planet.position);
-            builder.with_celestial(celestial.with_mass(CelestialMass::EarthMass(planet.mass)));
+            builder.with_celestial(
+                celestial
+                    .with_name(name_of_planet(&sector_name, index + 1))
+                    .with_mass(CelestialMass::EarthMass(planet.mass)),
+            );
         }
     }
 }

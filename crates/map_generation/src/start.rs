@@ -155,6 +155,7 @@ impl MapGenerator<'_> {
                     result.unexplored_gates.push(UnexploredGateSaveData {
                         gate: gate.closed(ids, self.settings),
                         leads_to: neighbor,
+                        leads_to_name: self.name_of(neighbor),
                         leads_to_position: self.position_of(neighbor),
                     });
                 } else if !sectors[..i].contains(&neighbor) {
