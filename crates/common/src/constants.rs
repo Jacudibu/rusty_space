@@ -63,8 +63,6 @@ pub const ENERGY_CELLS_PER_SECTOR_AND_MINUTE: u32 = 10;
 pub const ENERGY_CELLS_PER_MODULE_AND_MINUTE: u32 = 2;
 /// How long a generator keeps on running if nobody delivers any more energy cells.
 pub const GENERATOR_STORAGE_IN_MINUTES: u32 = 10;
-/// How much more an empty generator pays for energy cells, compared to a full one.
-pub const EMPTY_GENERATOR_PRICE_FACTOR: u32 = 10;
 
 /// How much of each supply the workers of a single module use up, even if there's nothing to do.
 pub const SUPPLIES_PER_MODULE_AND_MINUTE: u32 = 1;

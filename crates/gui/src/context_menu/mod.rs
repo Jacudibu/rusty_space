@@ -1,4 +1,5 @@
 use crate::icons::UiIcons;
+use crate::selection::role::{name_of_job, remember_role};
 use bevy::app::{App, Plugin};
 use bevy::ecs::system::SystemParam;
 use bevy::platform::collections::HashSet;
@@ -16,6 +17,8 @@ use common::components::task_queue::TaskQueue;
 use common::constants::BevyResult;
 use common::states::ApplicationState;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentShipId};
+use common::types::ship_role::ShipRole;
+use common::types::trade_assignment::{SuppliedBuilding, TradeAssignment, TradeJob};
 use exchange::draw_exchanges;
 use game_data::ItemManifest;
 use orders::{Order, Targets};
@@ -42,6 +45,8 @@ impl Plugin for ContextMenuPlugin {
 enum Choice {
     /// Everyone who isn't part of this just continues with whatever they were doing.
     GiveTasks(Vec<(Vec<PersistentShipId>, RequestedTask)>),
+    /// All selected ships are going to work for this building.
+    Assign(Vec<PersistentShipId>, TradeAssignment),
     RemoveWaypoints,
 }
 
@@ -87,6 +92,17 @@ fn draw_context_menu(
                     task,
                     insertion_mode,
                 });
+            }
+        }
+        Some(Choice::Assign(ships, assignment)) => {
+            for ship in ships {
+                let role = ShipRole::AssignedTrade(assignment);
+                let command = commands.send(PlayerCommand::ChangeRole {
+                    ship,
+                    role,
+                    cancel_tasks: false,
+                });
+                remember_role(context, ship, role, command);
             }
         }
         Some(Choice::RemoveWaypoints) => waypoint_handles.remove(opened.waypoints.iter().copied()),
@@ -150,6 +166,10 @@ impl MenuContent<'_, '_> {
             self.draw_exchanges(ui, names, &supplies, ships.len(), &mut choice);
         }
 
+        if let Some(building) = self.targets.building(menu) {
+            self.draw_assignments(ui, building, &ships, &mut choice);
+        }
+
         if !menu.waypoints.is_empty() {
             let affected_ships: HashSet<_> = menu.waypoints.iter().map(|x| x.ship).collect();
             let text = with_count("Remove Waypoint", affected_ships.len(), ships.len());
@@ -192,6 +212,27 @@ impl MenuContent<'_, '_> {
             *choice = Some(Choice::GiveTasks(vec![(able_ships, order.task)]));
         }
         true
+    }
+
+    /// Lists every job in which ships only trade for this building.
+    fn draw_assignments(
+        &self,
+        ui: &mut Ui,
+        building: SuppliedBuilding,
+        ships: &[PersistentShipId],
+        choice: &mut Option<Choice>,
+    ) {
+        let button = Button::image_and_text(self.icons.assign, "Assign Ships")
+            .right_text(SubMenuButton::RIGHT_ARROW);
+        SubMenuButton::from_button(button).ui(ui, |ui| {
+            for job in TradeJob::ALL {
+                if let Some(assignment) = job.assign_to(building)
+                    && ui.button(name_of_job(job)).clicked()
+                {
+                    *choice = Some(Choice::Assign(ships.to_vec(), assignment));
+                }
+            }
+        });
     }
 
     /// The second name is displayed in case there's nothing to exchange.

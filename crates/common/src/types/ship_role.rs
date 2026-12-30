@@ -2,8 +2,10 @@ use crate::components::ship_behavior::ShipBehavior;
 use crate::types::auto_mine_state::AutoMineState;
 use crate::types::behavior_builder::BehaviorBuilder;
 use crate::types::ship_behaviors::{
-    AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior, AutoTradeBehavior,
+    AssignedTradeBehavior, AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior,
+    AutoTradeBehavior,
 };
+use crate::types::trade_assignment::TradeAssignment;
 use bevy::ecs::query::QueryData;
 use bevy::prelude::Has;
 use game_data::ItemId;
@@ -16,6 +18,8 @@ use serde::{Deserialize, Serialize};
 pub enum ShipRole {
     /// Buy low and sell high.
     Trade,
+    /// Same, but only for a single building.
+    AssignedTrade(TradeAssignment),
     /// Mine asteroids and sell their ore.
     MineAsteroids { ore: ItemId },
     /// Harvest gas giants and sell their gas.
@@ -49,6 +53,7 @@ impl From<ShipRole> for BehaviorBuilder {
         let state = AutoMineState::Mining;
         match role {
             ShipRole::Trade => BehaviorBuilder::AutoTrade,
+            ShipRole::AssignedTrade(assignment) => BehaviorBuilder::AssignedTrade { assignment },
             ShipRole::MineAsteroids { ore } => BehaviorBuilder::AutoMine {
                 mined_ore: ore,
                 state,
@@ -67,6 +72,7 @@ impl From<ShipRole> for BehaviorBuilder {
 #[derive(QueryData)]
 pub struct CurrentShipRole {
     is_trading: Has<ShipBehavior<AutoTradeBehavior>>,
+    assigned_trading: Option<&'static ShipBehavior<AssignedTradeBehavior>>,
     is_constructing: Has<ShipBehavior<AutoConstructBehavior>>,
     mining: Option<&'static ShipBehavior<AutoMineBehavior>>,
     harvesting: Option<&'static ShipBehavior<AutoHarvestBehavior>>,
@@ -76,6 +82,8 @@ impl CurrentShipRoleItem<'_, '_> {
     pub fn get(&self) -> ShipRole {
         if self.is_trading {
             ShipRole::Trade
+        } else if let Some(behavior) = self.assigned_trading {
+            ShipRole::AssignedTrade(behavior.assignment)
         } else if self.is_constructing {
             ShipRole::Construct
         } else if let Some(behavior) = self.mining {

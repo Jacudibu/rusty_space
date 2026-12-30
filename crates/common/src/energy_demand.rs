@@ -2,15 +2,15 @@ use crate::components::production_facility::ProductionFacility;
 use crate::components::shipyard::Shipyard;
 use crate::components::{SectorContents, Station, StationExtensions};
 use crate::constants::{
-    EMPTY_GENERATOR_PRICE_FACTOR, ENERGY_CELLS_PER_MODULE_AND_MINUTE,
-    ENERGY_CELLS_PER_SECTOR_AND_MINUTE, GENERATOR_STORAGE_IN_MINUTES, MILLISECONDS_PER_MINUTE,
+    ENERGY_CELLS_PER_MODULE_AND_MINUTE, ENERGY_CELLS_PER_SECTOR_AND_MINUTE,
+    GENERATOR_STORAGE_IN_MINUTES, MILLISECONDS_PER_MINUTE,
 };
 use crate::simulation_time::Milliseconds;
 use crate::types::entity_wrappers::SectorEntity;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Query, Res};
 use economy::{BuyOrderData, BuyOrders, Inventory, PriceSetting, TradeOrder};
-use game_data::{ENERGY_CELL_ITEM_ID, ItemManifest, PriceRange, ProducerId};
+use game_data::{ENERGY_CELL_ITEM_ID, ItemManifest, ProducerId};
 
 /// Figures out what the generator of a sector needs in order to keep on running.
 #[derive(SystemParam)]
@@ -75,15 +75,9 @@ impl EnergyDemand<'_, '_> {
         let item = &self.items[ENERGY_CELL_ITEM_ID];
 
         inventory.set_capacity(amount * item.size);
-        // Even full generators pay as much as everybody else, otherwise traders would rather wait until they are almost empty.
-        // Those that actually are need to be worth the longer way, as somebody might lose everything in there.
-        let price = PriceRange::new(
-            item.price.max,
-            item.price.max * EMPTY_GENERATOR_PRICE_FACTOR,
-        );
         buy_orders.orders = [(
             ENERGY_CELL_ITEM_ID,
-            BuyOrderData::new(amount, PriceSetting::Dynamic(price)),
+            BuyOrderData::new(amount, PriceSetting::Dynamic(item.price)),
         )]
         .into_iter()
         .collect();

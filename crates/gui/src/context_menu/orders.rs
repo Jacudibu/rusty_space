@@ -14,9 +14,10 @@ use common::types::entity_id_map::SectorIdMap;
 use common::types::entity_wrappers::{GateEntity, GeneratorEntity, SectorEntity, StationEntity};
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentEntityId};
 use common::types::sector_position::SectorPosition;
+use common::types::trade_assignment::SuppliedBuilding;
 use game_data::ItemManifest;
 use player_commands::RequestedTask;
-use player_input::OpenedContextMenu;
+use player_input::{AssignableBuildings, OpenedContextMenu};
 
 /// Something ships could do with whatever the player has clicked on.
 pub struct Order {
@@ -68,6 +69,7 @@ pub struct Targets<'w, 's> {
     sectors: Query<'w, 's, (&'static Sector, &'static Name)>,
     sector_ids: Res<'w, SectorIdMap>,
     ownership: SectorOwnership<'w, 's>,
+    assignable_buildings: AssignableBuildings<'w, 's>,
 }
 
 impl Targets<'_, '_> {
@@ -125,6 +127,11 @@ impl Targets<'_, '_> {
         let belongs_to_someone_else = target.owner.is_some_and(|x| !self.faction.owns(x));
         (target.generator.is_some() && !belongs_to_someone_else)
             .then(|| (target.entity.into(), target.owner.is_none()))
+    }
+
+    /// Returns None if ships can't be assigned to this, see [TradeAssignment](common::types::trade_assignment::TradeAssignment).
+    pub fn building(&self, menu: &OpenedContextMenu) -> Option<SuppliedBuilding> {
+        self.assignable_buildings.get(menu.target?)
     }
 
     /// Returns None if this isn't a closed gate, or if we aren't allowed to open it.

@@ -1,9 +1,16 @@
 use crate::components::ship_behavior::ShipBehavior;
 use crate::types::auto_mine_state::AutoMineState;
+use crate::types::trade_assignment::TradeAssignment;
 use game_data::ItemId;
 
 /// Marker trait to define that a struct may be used as a ShipBehavior during simulation.
 pub trait ShipBehaviorData: Send + Sync {}
+
+/// Ships with this behavior will only trade for a single building.
+pub struct AssignedTradeBehavior {
+    pub assignment: TradeAssignment,
+}
+impl ShipBehaviorData for AssignedTradeBehavior {}
 
 /// Ships with this behavior will automatically search out construction sites and share their build power.
 pub struct AutoConstructBehavior {}
@@ -34,6 +41,7 @@ impl ShipBehaviorData for HoldPositionBehavior {}
 
 /// Every behavior there is. A ship always has exactly one of them, so all others need to be removed before it gets a new one.
 pub type AllShipBehaviors = (
+    ShipBehavior<AssignedTradeBehavior>,
     ShipBehavior<AutoConstructBehavior>,
     ShipBehavior<AutoHarvestBehavior>,
     ShipBehavior<AutoMineBehavior>,

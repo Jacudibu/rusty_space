@@ -2,9 +2,10 @@ use crate::components::ship_behavior::ShipBehavior;
 use crate::simulation_time::SimulationTimestamp;
 use crate::types::auto_mine_state::AutoMineState;
 use crate::types::ship_behaviors::{
-    AllShipBehaviors, AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior,
-    AutoTradeBehavior, HoldPositionBehavior,
+    AllShipBehaviors, AssignedTradeBehavior, AutoConstructBehavior, AutoHarvestBehavior,
+    AutoMineBehavior, AutoTradeBehavior, HoldPositionBehavior,
 };
+use crate::types::trade_assignment::TradeAssignment;
 use bevy::prelude::EntityCommands;
 use game_data::ItemId;
 
@@ -12,6 +13,9 @@ use game_data::ItemId;
 /// Enum representing all ship behaviors.
 pub enum BehaviorBuilder {
     AutoTrade,
+    AssignedTrade {
+        assignment: TradeAssignment,
+    },
     AutoConstruct,
     AutoMine {
         mined_ore: ItemId,
@@ -37,6 +41,12 @@ impl BehaviorBuilder {
         match self {
             BehaviorBuilder::AutoTrade => {
                 entity_commands.insert(ShipBehavior::new(AutoTradeBehavior {}, next_idle_update));
+            }
+            BehaviorBuilder::AssignedTrade { assignment } => {
+                entity_commands.insert(ShipBehavior::new(
+                    AssignedTradeBehavior { assignment },
+                    next_idle_update,
+                ));
             }
             BehaviorBuilder::AutoConstruct => {
                 entity_commands.insert(ShipBehavior::new(

@@ -36,6 +36,7 @@ use common::types::sector_position::SectorPosition;
 use common::types::sector_size::SectorSize;
 use common::types::ship_role::{DefaultShipRole, ShipRole};
 use common::types::ship_tasks::{DockAtEntity, ExchangeWares, Follow, MoveToEntity, MoveToSector};
+use common::types::trade_assignment::{SuppliedBuilding, TradeAssignment};
 use economy::{ExchangeWareData, Inventory, PriceSetting};
 use game_data::{
     CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID,
@@ -278,6 +279,7 @@ fn create_busy_universe() -> App {
         ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
         1,
     )];
+    let station = forge.id;
     forge.icon = StationIcon {
         main_image: Some(IconImage::Item(REFINED_METALS_ITEM_ID)),
         main_position: Vec2::new(0.0, -1.5),
@@ -349,6 +351,39 @@ fn create_busy_universe() -> App {
                 },
             );
         }
+    }
+    for (name, assignment) in [
+        (
+            "Supplier",
+            TradeAssignment::Supplier {
+                building: SuppliedBuilding::Station(station),
+                at_any_price: true,
+            },
+        ),
+        (
+            "Generator Supplier",
+            TradeAssignment::Supplier {
+                building: SuppliedBuilding::Generator(LEFT_SECTOR),
+                at_any_price: false,
+            },
+        ),
+        ("Seller", TradeAssignment::Seller { station }),
+        (
+            "Station Trader",
+            TradeAssignment::StationTrader {
+                station,
+                at_any_price: true,
+            },
+        ),
+    ] {
+        universe.ships.add(
+            MOCK_TRANSPORT_SHIP_CONFIG_ID,
+            left(0.0, 50.0),
+            0.0,
+            name,
+            ShipBehaviorSaveData::AssignedTrade { assignment },
+            faction,
+        );
     }
     for id in [CHANGED_TEMPLATE, DELETED_TEMPLATE] {
         universe.add_ship(

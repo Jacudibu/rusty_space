@@ -134,7 +134,7 @@ fn visible_entries<'a>(app: &'a App, name: &str) -> Vec<&'a str> {
 #[case::our_station(
     Some("Our Station"),
     "Our Station",
-    &["Move There", "Dock", "Construct (1 of 4 ships)", "Exchange Goods", "⏵"]
+    &["Move There", "Dock", "Construct (1 of 4 ships)", "Exchange Goods", "⏵", "Assign Ships", "⏵"]
 )]
 #[case::their_station(Some("Their Station"), "Their Station", &["Move There", "Dock"])]
 fn every_target_has_its_own_orders(
@@ -186,7 +186,14 @@ fn colonies_are_part_of_their_planet(#[case] is_new: bool, #[case] expected: &st
         select(&mut app, ship);
     }
     open_menu(&mut app, Some("Planet"));
-    let expected = ["Move There", expected, "Exchange Goods", "⏵"];
+    let expected = [
+        "Move There",
+        expected,
+        "Exchange Goods",
+        "⏵",
+        "Assign Ships",
+        "⏵",
+    ];
     assert_eq!(expected.as_slice(), visible_entries(&app, "Planet"));
 }
 
@@ -290,6 +297,58 @@ fn only_ships_that_are_able_to_do_something_are_told_to_do_it() {
     }
 }
 
+#[rstest]
+#[case::station(Some("Our Station"), &["Supplier", "Seller", "Station Trader"], "Station Trader")]
+#[case::generator(None, &["Supplier"], "Supplier")]
+fn all_selected_ships_can_be_assigned_to_a_building(
+    #[case] station: Option<&str>,
+    #[case] jobs: &[&str],
+    #[case] picked: &str,
+) {
+    let mut app = create_universe();
+    let ships = ["Our Ship", "Our Miner"];
+    for ship in ships {
+        select(&mut app, ship);
+    }
+    let target = match station {
+        Some(name) => find_by_name(&mut app, name),
+        None => generator_of(&app, RIGHT_SECTOR),
+    };
+    let assignment = match station {
+        Some(_) => TradeAssignment::StationTrader {
+            station: get::<Station>(&app, target).id,
+            at_any_price: true,
+        },
+        None => TradeAssignment::Supplier {
+            building: SuppliedBuilding::Generator(RIGHT_SECTOR),
+            at_any_price: true,
+        },
+    };
+    set_paused(&mut app, true);
+    open_menu_with(&mut app, None, |x| x.target = Some(target));
+    click(&mut app, "Assign Ships");
+    assert_eq!(jobs, visible_entries(&app, "⏵"));
+    click(&mut app, picked);
+    assert!(!is_open(&app));
+
+    let commands = take_commands(&mut app);
+    assert_eq!(ships.len(), commands.len());
+    for ship in ships {
+        let expected = PlayerCommand::ChangeRole {
+            ship: id_of(&mut app, ship),
+            role: ShipRole::AssignedTrade(assignment),
+            cancel_tasks: false,
+        };
+        assert!(commands.contains(&expected), "{commands:?}");
+    }
+
+    // It looks as if that has already happened
+    let miner = find_by_name(&mut app, "Our Miner");
+    deselect(&mut app, miner);
+    run_ticks(&mut app, 5);
+    assert!(is_visible(&app, picked));
+}
+
 /// There's one in the left sector, which is ours, and the right one is dormant.
 #[rstest]
 #[case::ours(
@@ -316,7 +375,7 @@ fn energy_cells_can_be_delivered_to_generators(
     set_storage_space(&mut app, generator, ENERGY_CELLS, 100);
     let open = |app: &mut App| open_menu_with(app, None, |x| x.target = Some(generator));
     open(&mut app);
-    let expected = ["Move There", name, "⏵"];
+    let expected = ["Move There", name, "⏵", "Assign Ships", "⏵"];
     assert_eq!(expected, *visible_entries(&app, GENERATOR));
     click(&mut app, name);
     assert_eq!([hint], *visible_entries(&app, "⏵"));

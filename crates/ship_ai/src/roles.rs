@@ -44,7 +44,17 @@ pub struct AvailableRoles<'w, 's> {
 }
 
 impl AvailableRoles<'_, '_> {
+    /// Whether the ship is equipped for this. Whoever is able to trade can also do that for a single building.
+    fn includes(&self, ship: ShipEntity, role: ShipRole) -> bool {
+        let role = match role {
+            ShipRole::AssignedTrade(_) => ShipRole::Trade,
+            role => role,
+        };
+        self.of(ship).contains(&role)
+    }
+
     /// Everything this ship is equipped for, as long as its ore or gas can be found somewhere in this universe.
+    /// Doesn't list [ShipRole::AssignedTrade], which is possible for everyone who is able to trade.
     pub fn of(&self, ship: ShipEntity) -> Vec<ShipRole> {
         self.resources.find_roles(
             self.equipment.can_construct(ship),
@@ -141,7 +151,7 @@ pub(crate) fn change_roles(
         let Ok((current_role, mut queue)) = ships.get_mut(ship.into()) else {
             continue;
         };
-        if !available_roles.of(ship).contains(&message.role) {
+        if !available_roles.includes(ship, message.role) {
             warn!("{ship} isn't equipped for this role: {:?}", message.role);
             continue;
         }

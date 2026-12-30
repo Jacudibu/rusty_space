@@ -14,7 +14,7 @@ use common::constants::BevyResult;
 use common::simulation_time::SimulationTime;
 use common::states::ApplicationState;
 use multiplayer::MultiplayerStatus;
-use player_input::ContextMenu;
+use player_input::{BuildingPicker, ContextMenu};
 use save_games::{SaveFileStatus, SavedUntil};
 use std::time::Duration;
 
@@ -76,11 +76,13 @@ fn toggle(
     keys: Res<ButtonInput<KeyCode>>,
     context_menu: Res<ContextMenu>,
     station_window: Res<StationWindow>,
+    building_picker: Res<BuildingPicker>,
     mut menu: ResMut<GameMenu>,
 ) {
     // The same key also closes these, and that's enough for now
-    let is_anything_else_open =
-        context_menu.opened().is_some() || station_window.is_icon_editor_open();
+    let is_anything_else_open = context_menu.opened().is_some()
+        || station_window.is_icon_editor_open()
+        || building_picker.is_active();
     if keys.just_pressed(TOGGLE_KEY) && (menu.is_open || !is_anything_else_open) {
         *menu = GameMenu {
             is_open: !menu.is_open,

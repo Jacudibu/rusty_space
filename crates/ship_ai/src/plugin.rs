@@ -36,6 +36,8 @@ impl Plugin for ShipAiPlugin {
                     roles::choose_roles_of_new_ships.run_if(on_message::<ShipWasBuiltEvent>),
                     roles::change_roles.run_if(on_message::<ChangeRoleCommand>),
                     behaviors::auto_construct::handle_idle_ships,
+                    // They have less to choose from than all other traders, so they go first.
+                    behaviors::assigned_trade::handle_idle_ships,
                     behaviors::auto_trade::handle_idle_ships,
                     behaviors::auto_harvest::handle_idle_ships,
                     behaviors::auto_mine::handle_idle_ships,

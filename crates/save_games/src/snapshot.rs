@@ -34,8 +34,8 @@ use common::types::persistent_entity_id::{
 };
 use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::{
-    AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior, AutoTradeBehavior,
-    HoldPositionBehavior,
+    AssignedTradeBehavior, AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior,
+    AutoTradeBehavior, HoldPositionBehavior,
 };
 use common::types::universe_seed::UniverseSeed;
 use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
@@ -812,6 +812,11 @@ fn collect_ship(
 fn collect_behavior(entity: EntityRef) -> Option<(ShipBehaviorSaveData, SimulationTimestamp)> {
     if let Some(x) = entity.get::<ShipBehavior<AutoTradeBehavior>>() {
         return Some((ShipBehaviorSaveData::AutoTrade, x.next_idle_update));
+    }
+    if let Some(x) = entity.get::<ShipBehavior<AssignedTradeBehavior>>() {
+        let assignment = x.assignment;
+        let behavior = ShipBehaviorSaveData::AssignedTrade { assignment };
+        return Some((behavior, x.next_idle_update));
     }
     if let Some(x) = entity.get::<ShipBehavior<AutoConstructBehavior>>() {
         return Some((ShipBehaviorSaveData::AutoConstruct, x.next_idle_update));

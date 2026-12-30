@@ -5,6 +5,7 @@ use common::types::entity_wrappers::TypedEntity;
 use common::types::sector_position::SectorPosition;
 use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
 use game_data::{ItemId, ItemManifest};
+use std::borrow::Cow;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
@@ -34,6 +35,28 @@ struct Offer {
     price: u32,
     /// Always greater than 0.
     amount: u32,
+}
+
+/// What a ship is looking for.
+#[derive(Copy, Clone, Default)]
+pub struct TradeFilter<'a> {
+    /// Nobody else gets anything. None if there's no limit.
+    pub buyers: Option<&'a [Entity]>,
+    /// Nothing is bought anywhere else. None if there's no limit.
+    pub sellers: Option<&'a [Entity]>,
+    /// Compares trade runs by what's delivered, no matter how much that costs.
+    pub ignore_costs: bool,
+}
+
+/// They are still sorted afterwards.
+fn only<'a>(offers: &'a [Offer], entities: Option<&[Entity]>) -> Cow<'a, [Offer]> {
+    match entities {
+        None => Cow::Borrowed(offers),
+        Some(entities) => {
+            let offers = offers.iter().filter(|x| entities.contains(&x.entity));
+            Cow::Owned(offers.copied().collect())
+        }
+    }
 }
 
 impl Market {
@@ -106,6 +129,7 @@ impl Market {
         position: SectorPosition,
         inventory: &Inventory,
         item_manifest: &ItemManifest,
+        filter: TradeFilter,
         may_sell_to: impl Fn(Entity) -> bool,
         mut distance: impl FnMut(SectorPosition, SectorPosition) -> Option<u32>,
     ) -> Option<TradePlan> {
@@ -119,6 +143,7 @@ impl Market {
                 position,
                 space,
                 min_income,
+                filter,
                 &may_sell_to,
                 &mut distance,
             );
@@ -175,26 +200,31 @@ impl ItemOffers {
     ///
     /// The offers with the best prices come first, so we are able to stop as soon as the remaining ones wouldn't be
     /// good enough even if they'd fill up the entire ship and there was no distance to travel.
+    #[allow(clippy::too_many_arguments)]
     fn find_best_trade_run(
         &self,
         item_id: ItemId,
         position: SectorPosition,
         space: u32,
         min_income: Income,
+        filter: TradeFilter,
         may_sell_to: &impl Fn(Entity) -> bool,
         distance: &mut impl FnMut(SectorPosition, SectorPosition) -> Option<u32>,
     ) -> Option<TradePlan> {
         const STOPS: u32 = 2;
         let calculate_income = |buyer: &Offer, seller: &Offer, amount: u32, distance: u32| {
-            let profit = buyer.price.saturating_sub(seller.price) as u64 * amount as u64;
+            let costs = if filter.ignore_costs { 0 } else { seller.price };
+            let profit = buyer.price.saturating_sub(costs) as u64 * amount as u64;
             Income::new(profit, distance, STOPS)
         };
 
-        let highest_bidder = self.buyers.first()?;
+        let buyers = only(&self.buyers, filter.buyers);
+        let sellers = only(&self.sellers, filter.sellers);
+        let highest_bidder = buyers.first()?;
         let mut best_income = min_income;
         let mut best_plan = None;
 
-        for seller in &self.sellers {
+        for seller in sellers.iter() {
             if !calculate_income(highest_bidder, seller, space, 0).is_better_than(&best_income) {
                 break;
             }
@@ -203,7 +233,7 @@ impl ItemOffers {
             };
 
             let max_amount = space.min(seller.amount);
-            for buyer in &self.buyers {
+            for buyer in buyers.iter() {
                 if !calculate_income(buyer, seller, max_amount, distance_to_seller)
                     .is_better_than(&best_income)
                 {
@@ -336,6 +366,7 @@ mod test {
             position_at(0.0),
             space,
             Income::NONE,
+            TradeFilter::default(),
             &|_| true,
             &mut distance,
         )
@@ -420,6 +451,7 @@ mod test {
             ship,
             10,
             Income::NONE,
+            TradeFilter::default(),
             &|_| true,
             &mut distance,
         );
@@ -449,6 +481,7 @@ mod test {
             ship,
             10,
             Income::NONE,
+            TradeFilter::default(),
             &may_sell_to,
             &mut distance,
         );

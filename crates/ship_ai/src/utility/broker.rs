@@ -1,7 +1,8 @@
 use crate::task_creation::TaskCreator;
 use crate::task_lifecycle::warn_about_error;
 use crate::tasks::exchange_wares::InventoryParams;
-use crate::utility::market::Market;
+use crate::utility::market::{Market, TradeFilter};
+use crate::utility::trade_plan::TradePlan;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Or, Query, With};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
@@ -51,6 +52,16 @@ pub(crate) struct Broker<'w, 's> {
     sectors: Query<'w, 's, &'static Sector>,
     task_creator: TaskCreator<'w, 's>,
     pub distances: Distances<'w, 's>,
+}
+
+/// The only one a ship is trading for, see [TradeAssignment](common::types::trade_assignment::TradeAssignment).
+pub(crate) struct AssignedBuilding {
+    /// Everything the ship delivers goods to. That might also be the construction site of a station.
+    pub buyers: Vec<Entity>,
+    /// Whose products are sold by the ship.
+    pub seller: Option<Entity>,
+    /// Whether the ship also delivers something if there's no profit to be made.
+    pub at_any_price: bool,
 }
 
 /// Knows whose traders deliver something to which generators and gates.
@@ -112,23 +123,69 @@ impl Broker<'_, '_> {
 
     /// Makes the ship buy something in order to sell it somewhere else, if there's any profit in doing so.
     pub fn buy_and_sell(&mut self, market: &mut Market, ship: Entity) {
-        let inventories = &self.task_creator.params.inventories;
-        let (Ok(inventory), Some(position)) = (
-            inventories.inventories.get(ship),
-            self.distances.position_of(ship),
-        ) else {
-            return;
+        if let Some(plan) = self.find_trade_run(market, ship, TradeFilter::default()) {
+            self.start_trade_run(market, ship, plan);
+        }
+    }
+
+    /// Same as [Self::buy_and_sell], but only for the building this ship is assigned to.
+    ///
+    /// If there's no profit to be made, the owner decides whether the ship still buys whatever is needed there.
+    /// That's never necessary for selling: The fuller a station gets, the cheaper are its goods.
+    pub fn buy_and_sell_for(
+        &mut self,
+        market: &mut Market,
+        ship: Entity,
+        building: &AssignedBuilding,
+    ) {
+        let supply = TradeFilter {
+            buyers: Some(&building.buyers),
+            ..Default::default()
         };
-        let Some(plan) = market.find_best_trade_run(
+        let sell = TradeFilter {
+            sellers: Some(building.seller.as_slice()),
+            ..Default::default()
+        };
+        let supply_at_any_price = TradeFilter {
+            ignore_costs: true,
+            ..supply
+        };
+
+        let mut plan = self.find_trade_run(market, ship, supply);
+        if let Some(sale) = self.find_trade_run(market, ship, sell)
+            && (plan.as_ref()).is_none_or(|x| sale.income.is_better_than(&x.income))
+        {
+            plan = Some(sale);
+        }
+        if plan.is_none() && building.at_any_price {
+            plan = self.find_trade_run(market, ship, supply_at_any_price);
+        }
+        if let Some(plan) = plan {
+            self.start_trade_run(market, ship, plan);
+        }
+    }
+
+    fn find_trade_run(
+        &mut self,
+        market: &Market,
+        ship: Entity,
+        filter: TradeFilter,
+    ) -> Option<TradePlan> {
+        let inventories = &self.task_creator.params.inventories;
+        let inventory = inventories.inventories.get(ship).ok()?;
+        let position = self.distances.position_of(ship)?;
+        market.find_best_trade_run(
             position,
             inventory,
             &inventories.item_manifest,
-            |buyer| self.suppliers.may_sell_to(ship, buyer),
+            filter,
+            // Whoever assigned a ship to a generator wants to have it supplied, no matter whether other traders do that
+            |buyer| filter.buyers.is_some() || self.suppliers.may_sell_to(ship, buyer),
             |from, to| self.distances.between(from, to),
-        ) else {
-            return;
-        };
+        )
+    }
 
+    fn start_trade_run(&mut self, market: &mut Market, ship: Entity, plan: TradePlan) {
         let buy = ExchangeWareData::Buy(plan.item_id, plan.amount);
         let sell = ExchangeWareData::Sell(plan.item_id, plan.amount);
         let result = self
@@ -145,6 +202,28 @@ impl Broker<'_, '_> {
     /// # Returns
     /// Whether there is someone who wants to have any of it.
     pub fn sell_cargo(&mut self, market: &mut Market, ship: Entity) -> bool {
+        self.sell_cargo_to(market, ship, None)
+    }
+
+    /// Same as [Self::sell_cargo], but the building this ship is assigned to comes first.
+    /// Everyone else only gets what isn't needed there, otherwise the ship would never get rid of it.
+    pub fn sell_cargo_for(
+        &mut self,
+        market: &mut Market,
+        ship: Entity,
+        building: &AssignedBuilding,
+    ) -> bool {
+        self.sell_cargo_to(market, ship, Some(&building.buyers))
+            || self.sell_cargo_to(market, ship, None)
+    }
+
+    /// Nobody else gets anything if there's a list of buyers.
+    fn sell_cargo_to(
+        &mut self,
+        market: &mut Market,
+        ship: Entity,
+        buyers: Option<&[Entity]>,
+    ) -> bool {
         let inventories = &self.task_creator.params.inventories;
         let (Ok(inventory), Some(position)) = (
             inventories.inventories.get(ship),
@@ -156,7 +235,10 @@ impl Broker<'_, '_> {
             ship,
             position,
             inventory,
-            |buyer| self.suppliers.may_sell_to(ship, buyer),
+            |buyer| match buyers {
+                Some(buyers) => buyers.contains(&buyer),
+                None => self.suppliers.may_sell_to(ship, buyer),
+            },
             |from, to| self.distances.between(from, to),
         ) else {
             return false;

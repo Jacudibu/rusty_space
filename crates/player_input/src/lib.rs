@@ -1,5 +1,6 @@
 use bevy::app::{App, Plugin};
 
+mod building_picker;
 mod camera;
 mod caught_clicks;
 mod construction_site_placement;
@@ -10,6 +11,7 @@ mod pausing;
 mod test_helpers;
 mod waypoints;
 
+pub use building_picker::{AssignableBuildings, BuildingPicker};
 pub use camera::{CameraPlugin, CameraSettings, MainCamera};
 pub use caught_clicks::ClickSystems;
 pub use construction_site_placement::{
@@ -27,6 +29,7 @@ pub struct PlayerInputPlugin;
 impl Plugin for PlayerInputPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins((
+            building_picker::BuildingPickerPlugin,
             camera::CameraPlugin,
             caught_clicks::CaughtClicksPlugin,
             construction_site_placement::ConstructionSitePlacementPlugin,

@@ -71,6 +71,11 @@ impl Universe {
             .stations
             .add(left(0.0, 300.0), "Station", faction_id)
             .with_basic_modules();
+        universe.stations.add(
+            left(0.0, -300.0),
+            "Other Station",
+            PersistentFactionId::next(),
+        );
         for (name, owner) in [
             ("Ship 0", faction_id),
             ("Ship 1", faction_id),
