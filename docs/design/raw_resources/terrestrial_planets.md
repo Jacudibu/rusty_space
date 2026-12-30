@@ -33,7 +33,9 @@ Colonies never have everything they need. Ships have to bring the rest, and what
 [Workers](../workforce_and_crew/overview.md) follow the same rules as on stations. They are the running costs of a colony.
 
 ### Founding a Colony
-That works like building a station: Players select a planet that's still free, and place a spaceport there. From then on, the planet is reserved for them, and a dashed circle around it slowly fills up: half of it with the materials that arrive, and the other half while the spaceport is being built. Traders bring the materials, and a construction ship builds the spaceport. Whoever cancels that gives up the planet again.
+That works like building a station: Players select a planet that's still free, and place a spaceport there. After that, a dashed circle around it slowly fills up: half of it with the materials that arrive, and the other half while the spaceport is being built. Traders bring the materials, and a construction ship builds the spaceport.
+
+Placing a spaceport doesn't reserve the planet. Otherwise, a single player could block all of them forever, without ever building anything. Several factions can try to settle on the same planet, and it belongs to whoever completes their spaceport first. After that, all the other construction sites on it are gone, together with the materials that were already delivered, just like on the other side of a [gate](../map.md#gates). Ships that are still on their way keep their cargo. The planet window shows who else is building a spaceport there, and how far they are, so nobody loses that race by surprise.
 
 Planets with a colony have an icon on the map, so they are easy to tell apart from all the others. It's made in the same editor as [the ones of stations](../stations.md#station-icons), but sits right on top of the planet, without a hexagon around it.
 
@@ -90,7 +92,7 @@ Buildings run on energy cells, just like better station modules. Colonies make t
 Colonies need some energy cells for the [generator](../sector_claiming.md#generators) of their solar system, because nobody can build solar panels in space before it's running.
 
 ### Owners
-Only one faction can settle on a planet at the same time, so good ones are worth racing for. Once there's [combat](https://github.com/Jacudibu/rusty_space/issues/29), others are able to bombard them.
+Only one faction can settle on a planet at the same time, so good ones are worth [racing for](#founding-a-colony). Once there's [combat](https://github.com/Jacudibu/rusty_space/issues/29), others are able to bombard them.
 
 💡 **Ideas**
 - Planets could be the only place where nobody needs a powered [generator](../sector_claiming.md#generators) to build something.
