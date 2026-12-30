@@ -1,17 +1,17 @@
 use crate::simulation_time::SimulationTimestamp;
 use bevy::prelude::Component;
-use game_data::{ProductionModuleData, ProductionModuleId, RecipeId};
+use game_data::{ProducerId, RecipeId};
 use std::collections::BTreeMap;
 
 /// Component used for item production/processing facilities.
 #[derive(Component)]
 pub struct ProductionFacility {
-    /// The modules which have been built inside this component, each managing their own production queues.
+    /// The modules and buildings which have been built inside this component, each managing their own production queues.
     /// Sorted, as they compete for materials and storage space.
-    pub modules: BTreeMap<ProductionModuleId, ProductionModule>,
+    pub modules: BTreeMap<ProducerId, ProductionModule>,
 }
 
-/// Represents all production modules with a specific [ProductionModuleId] inside a [ProductionFacility].
+/// Represents all production modules with a specific [ProducerId] inside a [ProductionFacility].
 pub struct ProductionModule {
     /// The amount of modules available
     pub amount: u32,
@@ -27,11 +27,10 @@ pub struct ProductionModule {
 
 impl ProductionModule {
     /// Creates a single module that's going to keep on producing all the recipes it supports.
-    pub fn new(definition: &ProductionModuleData) -> Self {
+    pub fn new(recipes: &[RecipeId]) -> Self {
         Self {
             amount: 1,
-            queued_recipes: definition
-                .available_recipes
+            queued_recipes: recipes
                 .iter()
                 .map(|recipe| ProductionQueueElement {
                     recipe: *recipe,

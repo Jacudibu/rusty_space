@@ -1,7 +1,7 @@
 use crate::components::StationExtensions;
 use crate::components::production_facility::ProductionFacility;
 use crate::components::shipyard::Shipyard;
-use game_data::ConstructableModuleId;
+use game_data::{ConstructableModuleId, SPACEPORT_ID};
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 
@@ -19,8 +19,8 @@ pub enum TearDownError {
     LastStorageModule,
     /// Docked ships would be stuck, and nobody could get to the goods anymore.
     LastDockingModule,
-    /// Colonies don't have anything apart from their spaceport yet.
-    PlanetBuilding,
+    /// Same as for docking modules, and it's also the reason why the planet belongs to somebody.
+    LastSpaceport,
 }
 
 impl Display for TearDownError {
@@ -29,7 +29,7 @@ impl Display for TearDownError {
             Self::DoesNotExist => write!(f, "The station doesn't have a module like that"),
             Self::LastStorageModule => write!(f, "Stations need to keep some storage"),
             Self::LastDockingModule => write!(f, "Stations need to keep a docking bay"),
-            Self::PlanetBuilding => write!(f, "Colonies need to keep their buildings"),
+            Self::LastSpaceport => write!(f, "Colonies need to keep a spaceport"),
         }
     }
 }
@@ -41,8 +41,7 @@ impl ModuleCounts {
         shipyard: Option<&Shipyard>,
     ) -> Self {
         let production = production.into_iter().flat_map(|x| &x.modules);
-        let production =
-            production.map(|(id, x)| (ConstructableModuleId::ProductionModule(*id), x.amount));
+        let production = production.map(|(id, x)| (ConstructableModuleId::from(*id), x.amount));
         let shipyard = shipyard.into_iter().flat_map(|x| &x.modules);
         let shipyard =
             shipyard.map(|(id, x)| (ConstructableModuleId::ShipyardModule(*id), x.amount));
@@ -63,6 +62,12 @@ impl ModuleCounts {
 
     pub fn get(&self, module: &ConstructableModuleId) -> u32 {
         self.0.get(module).copied().unwrap_or(0)
+    }
+
+    /// How many buildings there are on this planet.
+    pub fn buildings(&self) -> u32 {
+        let buildings = self.0.iter().filter(|(id, _)| is_building(id));
+        buildings.map(|(_, amount)| amount).sum()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -96,7 +101,11 @@ impl ModuleCounts {
             {
                 Err(TearDownError::LastDockingModule)
             }
-            ConstructableModuleId::PlanetBuilding(_) => Err(TearDownError::PlanetBuilding),
+            ConstructableModuleId::PlanetBuilding(id)
+                if *id == SPACEPORT_ID && self.get(module) == 1 =>
+            {
+                Err(TearDownError::LastSpaceport)
+            }
             _ => Ok(()),
         }
     }
@@ -111,6 +120,10 @@ impl ModuleCounts {
     }
 }
 
+fn is_building(id: &ConstructableModuleId) -> bool {
+    matches!(id, ConstructableModuleId::PlanetBuilding(_))
+}
+
 impl FromIterator<(ConstructableModuleId, u32)> for ModuleCounts {
     fn from_iter<T: IntoIterator<Item = (ConstructableModuleId, u32)>>(iter: T) -> Self {
         Self(iter.into_iter().collect())
@@ -122,7 +135,7 @@ mod test {
     use super::*;
     use crate::components::shipyard::ShipyardModule;
     use game_data::{
-        DOCKING_MODULE_T0_ID, DockingModuleId, SHIPYARD_MODULE_T0_ID,
+        DOCKING_MODULE_T0_ID, DockingModuleId, PlanetBuildingId, SHIPYARD_MODULE_T0_ID,
         SILICA_PRODUCTION_MODULE_T0_ID, STORAGE_MODULE_T0_ID, StorageModuleId,
     };
     use rstest::rstest;
@@ -140,6 +153,10 @@ mod test {
     const BETTER_DOCKING: ConstructableModuleId =
         ConstructableModuleId::DockingModule(DockingModuleId::from_name("docking_module_t1"));
 
+    const SPACEPORT: ConstructableModuleId = ConstructableModuleId::PlanetBuilding(SPACEPORT_ID);
+    const MINE: ConstructableModuleId =
+        ConstructableModuleId::PlanetBuilding(PlanetBuildingId::from_name("iron_ore_mine"));
+
     #[test]
     fn counts_everything() {
         let extensions = StationExtensions::default().with_modules([STORAGE, STORAGE, DOCKING]);
@@ -151,6 +168,9 @@ mod test {
         let expected = [(STORAGE, 2), (DOCKING, 1), (SHIPYARD, 1)];
         assert_eq!(expected.into_iter().collect::<ModuleCounts>(), counts);
         assert_eq!(0, counts.get(&SILICA));
+        assert_eq!(0, counts.buildings());
+        let counts: ModuleCounts = [(SPACEPORT, 1), (MINE, 2)].into_iter().collect();
+        assert_eq!(3, counts.buildings());
     }
 
     #[rstest]
@@ -165,6 +185,9 @@ mod test {
         &[(STORAGE, 0), (BETTER_STORAGE, 1)], BETTER_STORAGE, Err(TearDownError::LastStorageModule)
     )]
     #[case::replaced_docking(&[(DOCKING, 1), (BETTER_DOCKING, 1)], DOCKING, Ok(()))]
+    #[case::building(&[(SPACEPORT, 1), (MINE, 1)], MINE, Ok(()))]
+    #[case::one_of_two_spaceports(&[(SPACEPORT, 2)], SPACEPORT, Ok(()))]
+    #[case::last_spaceport(&[(SPACEPORT, 1), (MINE, 5)], SPACEPORT, Err(TearDownError::LastSpaceport))]
     #[case::last_docking(&[(DOCKING, 1), (STORAGE, 5)], DOCKING, Err(TearDownError::LastDockingModule))]
     fn tear_down(
         #[case] modules: &[(ConstructableModuleId, u32)],

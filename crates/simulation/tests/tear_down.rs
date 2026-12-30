@@ -104,7 +104,7 @@ fn create_refineries(amount: u32, ore: u32) -> (App, Entity) {
 /// How many refineries there are, and how many of them are busy.
 fn refineries(app: &App, station: Entity) -> Option<(u32, usize)> {
     let production = app.world().get::<ProductionFacility>(station)?;
-    let module = &production.modules[&REFINED_METALS_PRODUCTION_MODULE_T0_ID];
+    let module = &production.modules[&REFINED_METALS_PRODUCTION_MODULE_T0_ID.into()];
     Some((module.amount, module.running_recipes.len()))
 }
 

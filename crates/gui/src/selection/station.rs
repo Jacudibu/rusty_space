@@ -97,8 +97,7 @@ pub fn draw_production(ui: &mut Ui, context: &DetailsContext, production: &Produ
 
     ui.heading("Production");
     for (id, module) in &production.modules {
-        let definition = game_data.production_modules.get(id).unwrap();
-        let name = definition.name_with_tier();
+        let name = context.constructable_modules.name(&(*id).into());
         ui.label(format!("  {}x {name}", module.amount));
         for running in &module.running_recipes {
             let recipe = game_data.item_recipes.get(&running.recipe).unwrap();
@@ -133,10 +132,7 @@ pub fn draw_construction_site(ui: &mut Ui, context: &DetailsContext, station: &S
     else {
         return;
     };
-    let Some(constructable) = construction_site
-        .build_order
-        .first()
-        .and_then(|x| context.constructable_modules.get(&x.module))
+    let Some(constructable) = construction_site.current_module(&context.constructable_modules)
     else {
         return;
     };

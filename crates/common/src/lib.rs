@@ -12,6 +12,7 @@ pub mod energy_demand;
 pub mod events;
 pub mod geometry;
 pub mod interpolation;
+pub mod producers;
 pub mod sector_ownership;
 pub mod session_data;
 pub mod shared_logic;

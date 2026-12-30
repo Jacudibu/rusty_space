@@ -1,6 +1,6 @@
-use common::components::Sunlight;
 use common::constants::MILLISECONDS_PER_MINUTE;
-use game_data::{ConstructableModuleId, GameData, ItemId, RecipeElement};
+use common::producers::{LocalConditions, Producers};
+use game_data::{ConstructableModuleId, GameData, ItemId, ProducerId, RecipeElement};
 use std::collections::BTreeMap;
 
 /// How much of everything is produced and used up per minute, as long as nobody has to wait for anything.
@@ -13,7 +13,8 @@ pub struct ProductionRates {
 impl ProductionRates {
     pub fn new(
         data: &GameData,
-        sunlight: Option<&Sunlight>,
+        producers: &Producers,
+        conditions: LocalConditions,
         modules: impl IntoIterator<Item = (ConstructableModuleId, u32)>,
     ) -> Self {
         let mut result = Self {
@@ -21,14 +22,13 @@ impl ProductionRates {
             used: BTreeMap::new(),
         };
         for (module, amount) in modules {
-            let ConstructableModuleId::ProductionModule(id) = module else {
-                continue;
+            let producer = match module {
+                ConstructableModuleId::ProductionModule(id) => ProducerId::Module(id),
+                ConstructableModuleId::PlanetBuilding(id) => ProducerId::Building(id),
+                _ => continue,
             };
-            let Some(definition) = data.production_modules.get(&id) else {
-                continue;
-            };
-            let speed = Sunlight::speed_of(definition, sunlight) as f32 / 100.0;
-            let recipes = definition.available_recipes.iter();
+            let speed = producers.speed_of(&producer, conditions) as f32 / 100.0;
+            let recipes = producers.recipes_of(&producer).iter();
             let recipes: Vec<_> = recipes.filter_map(|x| data.item_recipes.get(x)).collect();
             // They take turns
             let duration = recipes.iter().map(|x| x.duration).sum::<u64>().max(1);

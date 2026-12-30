@@ -8,6 +8,7 @@ use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::{ConstantOrbit, ConstructionSite, Station, StationExtensions};
 use common::events::InventoryForProductionChangedEvent;
+use common::producers::ColonyClimate;
 use common::types::entity_id_map::ConstructionSiteIdMap;
 use common::types::entity_wrappers::StationEntity;
 use common::types::module_counts::ModuleCounts;
@@ -18,7 +19,7 @@ use economy::{BuyOrders, Inventory, TradeOrder};
 use entity_spawners::spawn_station::{
     ConstructionSiteSpawnData, create_buy_orders_for_remaining_materials, spawn_construction_site,
 };
-use game_data::{ConstructableModuleId, ConstructableModules, ItemManifest};
+use game_data::{BuildingCosts, ConstructableModuleId, ConstructableModules, ItemManifest};
 use std::collections::BTreeMap;
 
 #[derive(QueryData)]
@@ -32,6 +33,7 @@ pub(crate) struct ExpandableStation {
     extensions: &'static StationExtensions,
     production: Option<&'static ProductionFacility>,
     shipyard: Option<&'static Shipyard>,
+    climate: Option<&'static ColonyClimate>,
 }
 
 /// Applies all requested changes to construction sites, which are created and removed as necessary.
@@ -83,6 +85,10 @@ pub(crate) fn change_modules(
             station_entity,
             plan.torn_down_right_away(kind_of),
         );
+        let costs = station.climate.map(|x| BuildingCosts {
+            climate: x.0,
+            existing_buildings: plan.buildings(),
+        });
         let build_order = plan.build_order().to_vec();
         let replaced_modules = plan.replaced(kind_of);
 
@@ -93,6 +99,7 @@ pub(crate) fn change_modules(
                     next_ids.construction_site(),
                     build_order,
                     0.0,
+                    costs,
                     &modules,
                     &items,
                 );
@@ -127,6 +134,7 @@ pub(crate) fn change_modules(
                 **buy_orders = create_buy_orders_for_remaining_materials(
                     &site.build_order,
                     site.next_construction_step,
+                    site.costs,
                     &modules,
                     &items,
                 );

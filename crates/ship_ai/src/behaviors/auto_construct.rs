@@ -54,7 +54,7 @@ pub fn handle_idle_ships(
 }
 
 /// Close construction sites are preferred, but the more builders there are, the less attractive they become.
-/// There's nothing to do at those without any power.
+/// There's nothing to do at those without any power, and colonies don't need any help.
 #[must_use]
 fn find_build_site(
     position: SectorPosition,
@@ -65,7 +65,7 @@ fn find_build_site(
 ) -> Option<ConstructionSiteEntity> {
     all_construction_sites
         .iter()
-        .filter(|(_, site)| ownership.has_power(site.station))
+        .filter(|(_, site)| site.needs_ships() && ownership.has_power(site.station))
         .filter_map(|(entity, site)| {
             let site_position = distances.position_of(entity)?;
             let distance = distances.between(position, site_position)?;

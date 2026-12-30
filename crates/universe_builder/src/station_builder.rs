@@ -7,8 +7,8 @@ use common::types::persistent_entity_id::{
 use common::types::queued_module::{QueuedModule, QueuedModuleId};
 use common::types::ship_order::{ShipOrder, ShipOrderId};
 use game_data::{
-    ConstructableModuleId, DOCKING_MODULE_T0_ID, DockingModuleId, ItemId, ProductionModuleId,
-    RecipeId, SPACEPORT_ID, STORAGE_MODULE_T0_ID, ShipyardModuleId, StorageModuleId,
+    ConstructableModuleId, DOCKING_MODULE_T0_ID, DockingModuleId, ItemId, ProducerId, RecipeId,
+    SPACEPORT_ID, STORAGE_MODULE_T0_ID, ShipyardModuleId, StorageModuleId,
 };
 use persistence::data::{
     ColonySaveData, ConstructionSiteSaveData, FoundingSaveData, InventorySaveData,
@@ -123,7 +123,7 @@ impl IndividualStationBuilder {
     pub fn with_production(
         &mut self,
         amount: u32,
-        module_id: ProductionModuleId,
+        producer: impl Into<ProducerId>,
         recipe: RecipeId,
     ) -> &mut Self {
         if self.production_modules.is_none() {
@@ -135,7 +135,7 @@ impl IndividualStationBuilder {
         if let Some(ref mut production) = self.production_modules {
             production.modules.push(ProductionModuleSaveData {
                 amount,
-                module_id,
+                module_id: producer.into(),
                 queued_recipes: vec![ProductionModuleQueueElementSaveData {
                     recipe,
                     is_repeating: true,

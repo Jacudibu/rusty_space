@@ -37,10 +37,8 @@ pub(crate) fn update_founding_deadlines(
         deadlines.missing_items = missing_items;
         update(&mut deadlines.delivery, missing_items > 0, was_delivered);
 
-        let module = site.build_order.first();
-        let can_continue = module
-            .and_then(|x| modules.get(&x.module))
-            .is_some_and(|x| has_enough_materials(site, inventory, x));
+        let can_continue = (site.current_module(&modules))
+            .is_some_and(|x| has_enough_materials(site, inventory, &x));
         let was_built = matches!(site.status, ConstructionSiteStatus::Ok);
         update(&mut deadlines.construction, can_continue, was_built);
     }

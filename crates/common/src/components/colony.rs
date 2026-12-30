@@ -61,13 +61,14 @@ impl FoundingDeadlines {
     /// From 0 to 1. The first half are all the materials, and the second half is building something out of them.
     pub fn progress(&self, site: &ConstructionSite, modules: &ConstructableModules) -> f32 {
         let queued = site.build_order.iter().map(|x| x.module);
-        let materials: u32 = modules.required_materials(queued).values().sum();
+        let materials: u32 = modules
+            .required_materials(queued, site.costs)
+            .values()
+            .sum();
         let delivered = 1.0 - self.missing_items as f32 / materials.max(1) as f32;
 
-        let module = site.build_order.first();
-        let build_power = module
-            .and_then(|x| modules.get(&x.module))
-            .map_or(1, |x| x.required_build_power);
+        let module = site.current_module(modules);
+        let build_power = module.map_or(1, |x| x.required_build_power);
         let built = site.current_build_progress / build_power as f32;
         ((delivered + built) / 2.0).clamp(0.0, 1.0)
     }

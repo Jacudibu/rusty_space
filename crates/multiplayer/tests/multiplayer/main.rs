@@ -268,7 +268,7 @@ fn everyone_ends_up_with_the_same_universe(#[case] quality: Quality) {
         });
         let forge = find_by_name(&mut client.app, "Forge");
         let production = get::<ProductionFacility>(&client.app, forge);
-        let modules = &production.modules[&REFINED_METALS_PRODUCTION_MODULE_T0_ID];
+        let modules = &production.modules[&REFINED_METALS_PRODUCTION_MODULE_T0_ID.into()];
         assert_eq!(4, modules.amount);
     }
 

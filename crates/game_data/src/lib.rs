@@ -39,6 +39,7 @@ pub use pastey;
 pub type Milliseconds = u64;
 
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::Path;
 #[allow(unused)]
@@ -57,12 +58,12 @@ pub use {
         WAFER_ITEM_ID,
     },
     planet_building_data::{
-        PlanetBuildingData, PlanetBuildingId, PlanetBuildingKind, PlanetBuildingManifest,
-        SPACEPORT_ID,
+        BuildingCosts, PlanetBuildingData, PlanetBuildingError, PlanetBuildingId,
+        PlanetBuildingKind, PlanetBuildingManifest, SPACEPORT_ID,
     },
     planet_climate_data::{
-        COLD_CLIMATE_ID, HOT_CLIMATE_ID, MOLTEN_CLIMATE_ID, PlanetClimateData, PlanetClimateId,
-        PlanetClimateManifest, TEMPERATE_CLIMATE_ID,
+        COLD_CLIMATE_ID, HOT_CLIMATE_ID, MOLTEN_CLIMATE_ID, MiningSpeedOverride, PlanetClimateData,
+        PlanetClimateId, PlanetClimateManifest, TEMPERATE_CLIMATE_ID,
     },
     production_module_data::{
         ProductionModuleData, ProductionModuleId, ProductionModuleManifest,
@@ -97,6 +98,34 @@ pub enum ConstructableModuleId {
     DockingModule(DockingModuleId),
     /// Unlike everything else in here, these can only be built on planets.
     PlanetBuilding(PlanetBuildingId),
+}
+
+/// Everything that turns goods into others, both in space and on planets.
+#[derive(Hash, Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ProducerId {
+    Module(ProductionModuleId),
+    Building(PlanetBuildingId),
+}
+
+impl From<ProductionModuleId> for ProducerId {
+    fn from(value: ProductionModuleId) -> Self {
+        Self::Module(value)
+    }
+}
+
+impl From<PlanetBuildingId> for ProducerId {
+    fn from(value: PlanetBuildingId) -> Self {
+        Self::Building(value)
+    }
+}
+
+impl From<ProducerId> for ConstructableModuleId {
+    fn from(value: ProducerId) -> Self {
+        match value {
+            ProducerId::Module(id) => Self::ProductionModule(id),
+            ProducerId::Building(id) => Self::PlanetBuilding(id),
+        }
+    }
 }
 
 /// What a module is good for, no matter how advanced it is. There's at most one of each kind per [Tier].
@@ -157,6 +186,7 @@ pub struct ConstructableModules<'w> {
     pub storage_modules: Res<'w, StorageModuleManifest>,
     pub docking_modules: Res<'w, DockingModuleManifest>,
     pub planet_buildings: Res<'w, PlanetBuildingManifest>,
+    planet_climates: Res<'w, PlanetClimateManifest>,
 }
 
 impl ConstructableModules<'_> {
@@ -229,27 +259,47 @@ impl ConstructableModules<'_> {
                 .production_modules
                 .get(id)
                 .is_some_and(|x| x.requires_star),
+            ConstructableModuleId::PlanetBuilding(id) => (self.planet_buildings.get(id))
+                .is_some_and(|x| matches!(x.kind, PlanetBuildingKind::SolarPower { .. })),
             ConstructableModuleId::ShipyardModule(_)
             | ConstructableModuleId::StorageModule(_)
-            | ConstructableModuleId::DockingModule(_)
-            | ConstructableModuleId::PlanetBuilding(_) => false,
+            | ConstructableModuleId::DockingModule(_) => false,
         }
     }
 
-    /// All the materials it takes to build the provided modules.
+    /// All the materials it takes to build the provided modules, one after another.
+    /// The costs are the ones of the first building, or None if this isn't about a planet.
     pub fn required_materials(
         &self,
         modules: impl IntoIterator<Item = ConstructableModuleId>,
+        costs: Option<BuildingCosts>,
     ) -> BTreeMap<ItemId, u32> {
         let mut result = BTreeMap::new();
-        for material in modules
-            .into_iter()
-            .filter_map(|x| self.get(&x))
-            .flat_map(|x| &x.required_materials)
-        {
-            *result.entry(material.item_id).or_default() += material.amount;
+        for (index, module) in modules.into_iter().enumerate() {
+            let costs = costs.map(|x| x.after(index as u32));
+            let Some(data) = self.get_with_costs(&module, costs) else {
+                continue;
+            };
+            for material in &data.required_materials {
+                *result.entry(material.item_id).or_default() += material.amount;
+            }
         }
         result
+    }
+
+    /// Same as [Self::get], but with the actual costs of buildings on a specific planet.
+    pub fn get_with_costs(
+        &self,
+        id: &ConstructableModuleId,
+        costs: Option<BuildingCosts>,
+    ) -> Option<Cow<'_, ConstructableSiteData>> {
+        if let ConstructableModuleId::PlanetBuilding(id) = id
+            && let Some(costs) = costs
+        {
+            let building = self.planet_buildings.get(id)?;
+            return Some(Cow::Owned(costs.of(building, &self.planet_climates)));
+        }
+        self.get(id).map(Cow::Borrowed)
     }
 
     pub fn get(&self, id: &ConstructableModuleId) -> Option<&ConstructableSiteData> {
@@ -293,8 +343,8 @@ pub trait Constructable {
     }
 }
 
-/// Contains common data necessary for everything that can be constructed in space.
-#[derive(Deserialize)]
+/// Contains common data necessary for everything that can be constructed.
+#[derive(Deserialize, Clone)]
 #[serde(from = "RawConstructableSiteData")]
 pub struct ConstructableSiteData {
     /// The amount of build power necessary to build this module.

@@ -74,6 +74,12 @@ impl TaskRequirements<'_, '_> {
             .is_ok_and(|x| self.ownership.has_power(x.station))
     }
 
+    /// Colonies construct new buildings on their own.
+    pub fn needs_ships(&self, construction_site: ConstructionSiteEntity) -> bool {
+        let site = self.construction_sites.get(construction_site.into());
+        site.is_ok_and(|x| x.needs_ships())
+    }
+
     pub fn find_docking_bay(
         &self,
         target: TypedEntity,

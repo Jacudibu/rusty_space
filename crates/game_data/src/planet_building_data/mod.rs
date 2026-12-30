@@ -1,7 +1,9 @@
+mod building_costs;
 mod planet_building;
 
 use crate::{Id, Manifest, create_id_constants};
-pub use planet_building::{PlanetBuildingData, PlanetBuildingKind};
+pub use building_costs::BuildingCosts;
+pub use planet_building::{PlanetBuildingData, PlanetBuildingError, PlanetBuildingKind};
 
 pub type PlanetBuildingId = Id<PlanetBuildingData>;
 

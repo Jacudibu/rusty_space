@@ -1,0 +1,14 @@
+(
+    name: "Geothermal Plant",
+    kind: Production(recipe: "energy_cells_recipe_geothermal_plant"),
+    utilities: "tool_item",
+    climates: ["molten_climate"],
+    construction: (
+        required_build_power: 900,
+        required_materials: [
+            (item: "steel_beam_item", amount: 20),
+            (item: "panel_item", amount: 40),
+            (item: "machine_part_item", amount: 10),
+        ],
+    ),
+)

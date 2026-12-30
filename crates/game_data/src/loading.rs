@@ -192,33 +192,25 @@ impl DataFolders {
             )
         })?;
 
-        self.planet_buildings.validate(|building| {
-            self.check_construction(&building.constructable_data)?;
-            match building.kind {
-                PlanetBuildingKind::Spaceport {
-                    ship_capacity,
-                    simultaneous_interactions,
-                    capacity,
-                } => check(
-                    ship_capacity > 0 && simultaneous_interactions > 0 && capacity > 0,
-                    "Ships wouldn't be able to deliver anything to this spaceport",
-                ),
-            }
-        })?;
-        check(
-            self.planet_buildings.contains(&SPACEPORT_ID),
-            "There's no spaceport, so nobody could ever settle on a planet",
-        )
-        .map_err(|reason| {
-            GameDataError::InvalidEntry(PlanetBuildingData::DIRECTORY.into(), reason)
-        })?;
-
+        // Buildings mention these, so typos over there are only their fault if all climates exist
         self.planet_climates.validate(|climate| {
             check(
                 climate.ores().all(|x| self.items.contains(x)),
                 "There's an ore that doesn't exist",
             )?;
-            check(climate.ores().next().is_some(), "There aren't any ores")
+            check(climate.ores().next().is_some(), "There aren't any ores")?;
+            self.check_items(&climate.additional_materials)?;
+            let speeds = climate.mining_speed_overrides.iter();
+            check(
+                speeds
+                    .clone()
+                    .all(|x| climate.ores().any(|ore| *ore == x.ore)),
+                "There's a mining speed for an ore that doesn't exist here",
+            )?;
+            check(
+                climate.mining_speed > 0 && speeds.clone().all(|x| x.speed > 0),
+                "Mines would never get anything done",
+            )
         })?;
         let climates = [
             MOLTEN_CLIMATE_ID,
@@ -230,7 +222,54 @@ impl DataFolders {
             climates.iter().all(|x| self.planet_climates.contains(x)),
             "One of the climates is missing",
         )
-        .map_err(|reason| GameDataError::InvalidEntry(PlanetClimateData::DIRECTORY.into(), reason))
+        .map_err(|reason| {
+            GameDataError::InvalidEntry(PlanetClimateData::DIRECTORY.into(), reason)
+        })?;
+
+        self.planet_buildings.validate(|building| {
+            self.check_construction(&building.constructable_data)?;
+            match building.kind {
+                PlanetBuildingKind::Spaceport {
+                    ship_capacity,
+                    simultaneous_interactions,
+                    capacity,
+                } => check(
+                    ship_capacity > 0 && simultaneous_interactions > 0 && capacity > 0,
+                    "Ships wouldn't be able to deliver anything to this spaceport",
+                )?,
+                PlanetBuildingKind::Storage { capacity } => {
+                    check(capacity > 0, "It doesn't provide any storage space")?;
+                }
+                PlanetBuildingKind::Mine { ore, recipe } => check(
+                    (self.recipes.get(&recipe))
+                        .is_none_or(|x| x.output.iter().any(|x| x.item_id == ore)),
+                    "This mine doesn't produce its ore",
+                )?,
+                PlanetBuildingKind::Production { .. } | PlanetBuildingKind::SolarPower { .. } => {}
+            }
+            if let Some(recipe) = building.kind.recipe() {
+                check(
+                    self.recipes.contains(recipe),
+                    "It uses a recipe that doesn't exist",
+                )?;
+            }
+            check(
+                building.kind.recipe().is_some() == building.utilities.is_some(),
+                "Everything with a recipe has workers who need some utilities, and nothing else does",
+            )?;
+            if let Some(utilities) = &building.utilities {
+                self.check_utilities(utilities)?;
+            }
+            check(
+                (building.climates.iter()).all(|x| self.planet_climates.contains(x)),
+                "It needs a climate that doesn't exist",
+            )
+        })?;
+        check(
+            self.planet_buildings.contains(&SPACEPORT_ID),
+            "There's no spaceport, so nobody could ever settle on a planet",
+        )
+        .map_err(|reason| GameDataError::InvalidEntry(PlanetBuildingData::DIRECTORY.into(), reason))
     }
 
     fn check_construction(&self, data: &ConstructableSiteData) -> Result<(), &'static str> {

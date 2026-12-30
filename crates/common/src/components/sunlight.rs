@@ -1,7 +1,7 @@
 use crate::components::NearbyStar;
 use bevy::math::ops;
 use bevy::prelude::Component;
-use game_data::{Milliseconds, ProductionModuleData};
+use game_data::Milliseconds;
 use std::fmt::{Display, Formatter};
 
 /// How much light there is to make energy cells out of. Everything that orbits around a star has it.
@@ -38,14 +38,6 @@ impl Sunlight {
 
     pub fn percent(&self) -> u32 {
         self.percent
-    }
-
-    /// How fast this module works over there, in percent. Only solar panels care about sunlight.
-    pub fn speed_of(module: &ProductionModuleData, sunlight: Option<&Self>) -> u32 {
-        match sunlight {
-            Some(sunlight) if module.requires_star => sunlight.percent,
-            _ => 100,
-        }
     }
 
     /// How long something takes at a speed in percent.

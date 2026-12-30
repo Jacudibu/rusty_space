@@ -17,7 +17,8 @@ pub struct StationExtensions {
     pub storage_modules: BTreeMap<StorageModuleId, u32>,
     /// How many modules of each kind there are.
     pub docking_modules: BTreeMap<DockingModuleId, u32>,
-    /// How many buildings of each kind there are. Always empty for everything that isn't on a planet.
+    /// How many spaceports and storage buildings there are. Always empty for everything that isn't on a planet.
+    /// All other buildings are part of the [ProductionFacility](super::production_facility::ProductionFacility).
     pub buildings: BTreeMap<PlanetBuildingId, u32>,
 }
 
@@ -37,7 +38,7 @@ impl From<DockingCapacity> for DockingBay {
 }
 
 impl StationExtensions {
-    /// Adds all storage and docking modules and planet buildings, and ignores everything else.
+    /// Adds all storage and docking modules, and ignores everything else.
     pub fn with_modules(
         mut self,
         modules: impl IntoIterator<Item = ConstructableModuleId>,
@@ -46,8 +47,8 @@ impl StationExtensions {
             match module {
                 ConstructableModuleId::StorageModule(id) => self.add_storage_module(id),
                 ConstructableModuleId::DockingModule(id) => self.add_docking_module(id),
-                ConstructableModuleId::PlanetBuilding(id) => self.add_building(id),
                 ConstructableModuleId::ProductionModule(_)
+                | ConstructableModuleId::PlanetBuilding(_)
                 | ConstructableModuleId::ShipyardModule(_) => {}
             }
         }
@@ -76,6 +77,11 @@ impl StationExtensions {
         remove_one(&mut self.docking_modules, id);
     }
 
+    /// Removes a single building, if there is one.
+    pub fn remove_building(&mut self, id: PlanetBuildingId) {
+        remove_one(&mut self.buildings, id);
+    }
+
     /// Doesn't include any buildings, because those aren't connected to the generator of the sector.
     pub fn amount_of_modules(&self) -> u32 {
         let storage: u32 = self.storage_modules.values().sum();
@@ -86,12 +92,14 @@ impl StationExtensions {
     pub fn storage_capacity(&self, modules: &ConstructableModules) -> u32 {
         let storage = self.installed_storage_modules(modules);
         let storage = storage.map(|(amount, module)| (amount, module.capacity));
-        let spaceports = self.installed_buildings(modules);
-        let spaceports = spaceports.map(|(amount, building)| match building.kind {
-            PlanetBuildingKind::Spaceport { capacity, .. } => (amount, capacity),
+        let buildings = self.installed_buildings(modules);
+        let buildings = buildings.filter_map(|(amount, building)| match building.kind {
+            PlanetBuildingKind::Spaceport { capacity, .. }
+            | PlanetBuildingKind::Storage { capacity } => Some((amount, capacity)),
+            _ => None,
         });
         storage
-            .chain(spaceports)
+            .chain(buildings)
             .fold(0u32, |sum, (amount, capacity)| {
                 sum.saturating_add(capacity.saturating_mul(amount))
             })
@@ -105,15 +113,16 @@ impl StationExtensions {
             simultaneous_interactions: module.simultaneous_interactions * amount,
         });
         let spaceports = self.installed_buildings(modules);
-        let spaceports = spaceports.map(|(amount, building)| match building.kind {
+        let spaceports = spaceports.filter_map(|(amount, building)| match building.kind {
             PlanetBuildingKind::Spaceport {
                 ship_capacity,
                 simultaneous_interactions,
                 ..
-            } => DockingCapacity {
+            } => Some(DockingCapacity {
                 ships: ship_capacity * amount,
                 simultaneous_interactions: simultaneous_interactions * amount,
-            },
+            }),
+            _ => None,
         });
         docks.chain(spaceports).reduce(|a, b| DockingCapacity {
             ships: a.ships + b.ships,

@@ -1,0 +1,6 @@
+(
+    name: "LAVA -> 50 EC",
+    duration: 10000,
+    input: [],
+    output: [(item: "energy_cell_item", amount: 50)],
+)

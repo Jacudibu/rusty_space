@@ -19,8 +19,8 @@ use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::{
-    ClosedGate, ConstantOrbit, ConstructionSite, InSector, OnPlanet, Owner, SectorWithCelestials,
-    SelectableEntity, Station, StationExtensions, StationIconError,
+    ClosedGate, ConstantOrbit, ConstructionSite, InSector, OnPlanet, Owner, PlanetSurface,
+    SectorWithCelestials, SelectableEntity, Station, StationExtensions, StationIconError,
 };
 use common::constants::MAX_AMOUNT_OF_A_MODULE;
 use common::events::StationWasPlacedEvent;
@@ -49,10 +49,12 @@ use common::types::sector_position::SectorPosition;
 use common::types::ship_role::DefaultShipRole;
 use common::workforce_demand::WorkforceDemand;
 use economy::{Inventory, TradeIntent};
-use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
+use entity_spawners::spawn_station::{
+    ColonySpawnData, ConstructionSiteSpawnData, StationSpawnData, spawn_station,
+};
 use game_data::{
-    ConstructableModuleId, ConstructableModules, ItemId, ItemManifest, ShipHullManifest,
-    ShipWeaponManifest,
+    ConstructableModuleId, ConstructableModules, ItemId, ItemManifest, PlanetBuildingError,
+    SPACEPORT_ID, ShipHullManifest, ShipWeaponManifest,
 };
 use hexx::Hex;
 use persistence::data::OrbitSaveData;
@@ -83,7 +85,9 @@ pub(crate) enum PlayerCommandError {
     InvalidPosition(ConstructionSitePositionError),
     InvalidPlanet(FoundingError),
     OnlyOnPlanets,
-    ColoniesStayTheSame,
+    OnlyInSpace,
+    NoSpaceport,
+    InvalidBuilding(PlanetBuildingError),
     NoStar,
     TooManyModules,
     ModuleHasToStay(TearDownError),
@@ -114,7 +118,9 @@ impl Display for PlayerCommandError {
             Self::InvalidPosition(error) => write!(f, "{error}"),
             Self::InvalidPlanet(error) => write!(f, "{error}"),
             Self::OnlyOnPlanets => write!(f, "The building only works on planets"),
-            Self::ColoniesStayTheSame => write!(f, "Colonies can't be changed yet"),
+            Self::OnlyInSpace => write!(f, "The module only works in space"),
+            Self::NoSpaceport => write!(f, "The colony needs a spaceport first"),
+            Self::InvalidBuilding(error) => write!(f, "{error}"),
             Self::NoStar => write!(f, "The module only works in sectors with a star"),
             Self::TooManyModules => write!(f, "Nobody needs that many modules"),
             Self::ModuleHasToStay(error) => write!(f, "{error}"),
@@ -154,7 +160,7 @@ pub(crate) struct Permissions<'w, 's> {
     owners: Query<'w, 's, &'static Owner>,
     construction_sites: Query<'w, 's, &'static ConstructionSite>,
     shipyards: Query<'w, 's, (), With<Shipyard>>,
-    colonies: Query<'w, 's, (), With<OnPlanet>>,
+    colonies: Query<'w, 's, &'static OnPlanet>,
     stations: Query<'w, 's, &'static InSector<Station>>,
     #[allow(clippy::type_complexity)]
     modules: Query<
@@ -264,16 +270,22 @@ impl Permissions<'_, '_> {
         station: StationEntity,
         modules: &ConstructableModules,
     ) -> Result<(), PlayerCommandError> {
-        if self.colonies.contains(station.into()) {
-            return Err(PlayerCommandError::ColoniesStayTheSame);
-        }
+        let planet = self.colonies.get(station.into()).ok().map(|x| x.planet());
         for (module, amount) in &changes.amounts {
             check_module(module, modules)?;
-            if matches!(module, ConstructableModuleId::PlanetBuilding(_)) {
-                return Err(PlayerCommandError::OnlyOnPlanets);
-            }
             if *amount > MAX_AMOUNT_OF_A_MODULE {
                 return Err(PlayerCommandError::TooManyModules);
+            }
+            match (module, planet) {
+                (ConstructableModuleId::PlanetBuilding(_), None) => {
+                    return Err(PlayerCommandError::OnlyOnPlanets);
+                }
+                (ConstructableModuleId::PlanetBuilding(building), Some(planet)) if *amount > 0 => {
+                    let result = self.module_requirements.check_planet(building, planet);
+                    result.map_err(PlayerCommandError::InvalidBuilding)?;
+                }
+                (ConstructableModuleId::PlanetBuilding(_), Some(_)) | (_, None) => {}
+                (_, Some(_)) => return Err(PlayerCommandError::OnlyInSpace),
             }
             if *amount > 0 {
                 self.check_requirements(module, station)?;
@@ -285,8 +297,13 @@ impl Permissions<'_, '_> {
             return Ok(());
         };
         let construction_site = station.construction_site;
+        let built = ModuleCounts::new(extensions, production, shipyard);
+        if planet.is_some() && built.get(&ConstructableModuleId::PlanetBuilding(SPACEPORT_ID)) == 0
+        {
+            return Err(PlayerCommandError::NoSpaceport);
+        }
         let mut plan = ModulePlan::new(
-            ModuleCounts::new(extensions, production, shipyard),
+            built,
             construction_site.and_then(|x| self.construction_sites.get(x.into()).ok()),
         );
         // The simulation is going to do the same thing with the actual ids
@@ -717,7 +734,12 @@ pub(crate) fn found_colonies(
     mut messages: MessageReader<IssuedPlayerCommand>,
     free_planets: FreePlanets,
     planet_ids: Res<CelestialIdMap>,
-    planets: Query<(&Name, &SectorPosition, Option<&ConstantOrbit>)>,
+    planets: Query<(
+        &Name,
+        &SectorPosition,
+        Option<&ConstantOrbit>,
+        &PlanetSurface,
+    )>,
     mut spawner: StationSpawner,
 ) {
     // Colonies don't exist until this system is done
@@ -727,7 +749,7 @@ pub(crate) fn found_colonies(
         let PlayerCommand::FoundColony { planet: id } = &message.command else {
             continue;
         };
-        let Some((planet, (name, position, orbit))) = planet_ids
+        let Some((planet, (name, position, orbit, surface))) = planet_ids
             .get_entity(id)
             .and_then(|x| Some((*x, planets.get((*x).into()).ok()?)))
         else {
@@ -745,14 +767,16 @@ pub(crate) fn found_colonies(
         }
 
         new_colonies.push(*id);
+        let climate = surface.climate().id();
         let site = ConstructionSiteSpawnData::for_new_colony(
             &mut spawner.next_ids,
+            climate,
             &spawner.modules,
             &spawner.stock_planner.items,
         );
         let id = spawner.next_ids.station();
         let data = StationSpawnData {
-            planet: Some(planet),
+            colony: Some(ColonySpawnData { planet, climate }),
             orbit: orbit.map(|x| OrbitSaveData {
                 radius: x.radius(),
                 start_angle: x.start_angle(),
@@ -819,7 +843,7 @@ mod test {
     use game_data::SPACEPORT_ID;
     use game_data::{
         DOCKING_MODULE_T0_ID, IRON_ORE_ITEM_ID, MEAL_ITEM_ID, ORE_MINING_LASER_ID,
-        ProductionModuleId, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID,
+        PlanetBuildingId, ProductionModuleId, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID,
         SILICA_PRODUCTION_MODULE_T0_ID, SOLAR_PANELS_MODULE_T0_ID, STORAGE_MODULE_T0_ID,
         ShipHullId, TOOL_ITEM_ID,
     };
@@ -922,7 +946,12 @@ mod test {
                 }
                 for (kind, distance) in [
                     (CelestialKindSaveData::Star, 0.0),
-                    (CelestialKindSaveData::Terrestrial { ores: vec![] }, 200.0),
+                    (
+                        CelestialKindSaveData::Terrestrial {
+                            ores: vec![IRON_ORE_ITEM_ID],
+                        },
+                        200.0,
+                    ),
                     (CelestialKindSaveData::GasGiant { resources: vec![] }, 400.0),
                 ] {
                     let position = Vec2::new(distance, 0.0);
@@ -1874,6 +1903,56 @@ mod test {
             universe.execute(owner, command);
             assert_eq!(before, universe.stations_and_modules());
         }
+    }
+
+    #[test]
+    fn buildings_have_to_match_the_planet() {
+        let mut universe = TestUniverse::new();
+        let owner = universe.owner;
+        let command = found_colony::<Planet>(&mut universe, PLANET_SECTOR);
+        universe.execute(owner, command);
+        let building = |name| {
+            let id = PlanetBuildingId::from_name(name);
+            ConstructableModuleId::PlanetBuilding(id)
+        };
+        let spaceport = ConstructableModuleId::PlanetBuilding(SPACEPORT_ID);
+        let iron_mine = building("iron_ore_mine");
+        let entity = single::<OnPlanet>(&mut universe.app);
+        let colony = get::<Station>(&universe.app, entity).id;
+
+        // Nothing works without a spaceport
+        let before = universe.stations_and_modules();
+        universe.execute(owner, change_modules(colony, &[(iron_mine, 1)]));
+        assert_eq!(before, universe.stations_and_modules());
+
+        let site = single::<ConstructionSite>(&mut universe.app);
+        let world = universe.app.world_mut();
+        world.despawn(site);
+        let mut colony_entity = world.entity_mut(entity);
+        colony_entity
+            .get_mut::<Station>()
+            .unwrap()
+            .construction_site = None;
+        let mut extensions = colony_entity.get_mut::<StationExtensions>().unwrap();
+        extensions.add_building(SPACEPORT_ID);
+        let before = universe.stations_and_modules();
+        for (module, amount) in [
+            (building("copper_ore_mine"), 1),
+            // This one is only for oceans, but there's nothing but ice
+            (building("pump"), 1),
+            (building("unknown"), 1),
+            (iron_mine, MAX_AMOUNT_OF_A_MODULE + 1),
+            (spaceport, 0),
+            (MODULE, 1),
+        ] {
+            universe.execute(owner, change_modules(colony, &[(module, amount)]));
+            assert_eq!(before, universe.stations_and_modules(), "{module:?}");
+        }
+
+        for (module, amount) in [(iron_mine, 2), (building("ice_mine"), 1), (spaceport, 2)] {
+            universe.execute(owner, change_modules(colony, &[(module, amount)]));
+        }
+        assert_eq!((before.0, 4), universe.stations_and_modules());
     }
 
     /// They'll be sent through the network one day.

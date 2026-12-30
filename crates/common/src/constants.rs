@@ -48,6 +48,9 @@ pub const CONSTRUCTION_SITE_SHIP_CAPACITY: u32 = 20;
 /// How long a new colony may go without any deliveries or any construction progress before the planet is free again.
 pub const COLONY_FOUNDING_TIMEOUT: Milliseconds = 5 * MILLISECONDS_PER_MINUTE;
 
+/// How fast colonies are able to construct new buildings on their own. That's as much as a single construction tool.
+pub const COLONY_BUILD_POWER: u32 = 10;
+
 /// How many modules of a single type a station may have. Nobody needs that many, but somebody might ask for billions.
 pub const MAX_AMOUNT_OF_A_MODULE: u32 = 1_000;
 

@@ -3,19 +3,20 @@ use crate::production::production_kind::ProductionKind;
 use crate::production::state::{GlobalProductionState, SingleProductionState};
 use bevy::ecs::system::SystemParam;
 use bevy::log::{error, warn};
-use bevy::prelude::{Commands, MessageReader, MessageWriter, Query, Res, ResMut};
+use bevy::prelude::{Commands, MessageReader, MessageWriter, Query, Res, ResMut, Without};
 use common::commands::{SendSignalCommand, TearDownModuleCommand};
-use common::components::Owner;
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
+use common::components::{ConstructionSite, Owner, Station};
 use common::events::StationModulesChangedEvent;
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::SimulationTime;
 use common::types::module_counts::ModuleCounts;
 use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId};
-use economy::Inventory;
+use economy::{BuyOrders, Inventory, TradeOrder};
+use entity_spawners::spawn_station::create_buy_orders_for_remaining_materials;
 use game_data::{
-    ConstructableModuleId, ConstructableModules, ItemManifest, ProductionModuleId, RecipeElement,
+    ConstructableModuleId, ConstructableModules, ItemManifest, ProducerId, RecipeElement,
     RecipeManifest, ShipyardModuleId,
 };
 use std::num::NonZeroU32;
@@ -35,12 +36,14 @@ pub(crate) struct CancelledProduction<'w> {
 ///
 /// Everything else stays: Goods don't disappear just because there isn't enough space for them anymore, and neither do
 /// docked ships.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn tear_down_modules(
     mut commands: Commands,
     mut messages: MessageReader<TearDownModuleCommand>,
     mut stations: Query<(StationComponents, &Owner)>,
     modules: ConstructableModules,
     mut cancelled_production: CancelledProduction,
+    mut construction_costs: ConstructionCosts,
     mut modules_changed_writer: MessageWriter<StationModulesChangedEvent>,
     mut signal_writer: MessageWriter<SendSignalCommand>,
 ) {
@@ -66,6 +69,7 @@ pub(crate) fn tear_down_modules(
 
         match message.module {
             ConstructableModuleId::ProductionModule(id) => {
+                let id = ProducerId::Module(id);
                 tear_down_production(&mut commands, &mut station, id, &mut cancelled_production);
             }
             ConstructableModuleId::ShipyardModule(id) => {
@@ -75,18 +79,26 @@ pub(crate) fn tear_down_modules(
             }
             ConstructableModuleId::StorageModule(id) => {
                 station.extensions.remove_storage_module(id);
-                let capacity = station.extensions.storage_capacity(&modules);
-                station.inventory.set_capacity(capacity);
+                update_capacities(&mut station, &modules, &mut signal_writer);
             }
-            // The check above has already refused that
-            ConstructableModuleId::PlanetBuilding(_) => continue,
+            ConstructableModuleId::PlanetBuilding(id) => {
+                if station.extensions.buildings.contains_key(&id) {
+                    station.extensions.remove_building(id);
+                    update_capacities(&mut station, &modules, &mut signal_writer);
+                } else {
+                    let id = ProducerId::Building(id);
+                    tear_down_production(
+                        &mut commands,
+                        &mut station,
+                        id,
+                        &mut cancelled_production,
+                    );
+                }
+                construction_costs.reduce(&station, &modules);
+            }
             ConstructableModuleId::DockingModule(id) => {
                 station.extensions.remove_docking_module(id);
-                if let Some(capacity) = station.extensions.docking_capacity(&modules)
-                    && let Some(docking_bay) = &mut station.docking_bay
-                {
-                    docking_bay.set_capacity(capacity, &mut signal_writer);
-                }
+                update_capacities(&mut station, &modules, &mut signal_writer);
             }
         }
 
@@ -96,11 +108,65 @@ pub(crate) fn tear_down_modules(
     }
 }
 
+/// There's nothing to do if they are still the same.
+fn update_capacities(
+    station: &mut StationComponentsItem,
+    modules: &ConstructableModules,
+    signal_writer: &mut MessageWriter<SendSignalCommand>,
+) {
+    let capacity = station.extensions.storage_capacity(modules);
+    station.inventory.set_capacity(capacity);
+    if let Some(capacity) = station.extensions.docking_capacity(modules)
+        && let Some(docking_bay) = &mut station.docking_bay
+    {
+        docking_bay.set_capacity(capacity, signal_writer);
+    }
+}
+
+/// Fewer buildings on a planet make all the others cheaper.
+#[derive(SystemParam)]
+pub(crate) struct ConstructionCosts<'w, 's> {
+    sites: Query<
+        'w,
+        's,
+        (
+            &'static mut ConstructionSite,
+            &'static mut BuyOrders,
+            &'static Inventory,
+        ),
+        Without<Station>,
+    >,
+    items: Res<'w, ItemManifest>,
+}
+
+impl ConstructionCosts<'_, '_> {
+    fn reduce(&mut self, station: &StationComponentsItem, modules: &ConstructableModules) {
+        let site = station.construction_site();
+        let Some((mut site, mut buy_orders, inventory)) =
+            site.and_then(|x| self.sites.get_mut(x.into()).ok())
+        else {
+            return;
+        };
+        let Some(costs) = &mut site.costs else {
+            return;
+        };
+        costs.existing_buildings = costs.existing_buildings.saturating_sub(1);
+        *buy_orders = create_buy_orders_for_remaining_materials(
+            &site.build_order,
+            site.next_construction_step,
+            site.costs,
+            modules,
+            &self.items,
+        );
+        buy_orders.update(inventory, &self.items);
+    }
+}
+
 /// Idle modules go first. If there are none, whatever was started last gets cancelled.
 fn tear_down_production(
     commands: &mut Commands,
     station: &mut StationComponentsItem,
-    id: ProductionModuleId,
+    id: ProducerId,
     cancelled_production: &mut CancelledProduction,
 ) {
     let Some(production) = &mut station.production else {

@@ -20,9 +20,9 @@ use common::types::ship_tasks::{AwaitingSignal, ExchangeWares};
 use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders, TradeOrder};
 use game_data::{
     CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID, IRON_ORE_ITEM_ID, ItemId,
-    ModuleKind, ProductionModuleId, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID,
-    REFINED_METALS_RECIPE_T0_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID,
-    SILICA_PRODUCTION_MODULE_T0_ID, STORAGE_MODULE_T0_ID, StorageModuleId,
+    ModuleKind, ProducerId, ProductionModuleId, REFINED_METALS_ITEM_ID,
+    REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID, SHIPYARD_MODULE_T0_ID,
+    SILICA_ITEM_ID, SILICA_PRODUCTION_MODULE_T0_ID, STORAGE_MODULE_T0_ID, StorageModuleId,
 };
 use helpers::*;
 use persistence::data::{CelestialKindSaveData, InventorySaveData, ShipBehaviorSaveData};
@@ -160,7 +160,7 @@ fn finished_stations_can_be_expanded() {
     let production = get::<ProductionFacility>(&app, station);
     assert_eq!(
         2,
-        production.modules[&REFINED_METALS_PRODUCTION_MODULE_T0_ID].amount
+        production.modules[&REFINED_METALS_PRODUCTION_MODULE_T0_ID.into()].amount
     );
 }
 
@@ -266,7 +266,7 @@ fn changes_without_any_effect_do_not_create_construction_sites() {
 
 fn amount_of(app: &App, station: Entity, module: ProductionModuleId) -> u32 {
     let production = app.world().get::<ProductionFacility>(station);
-    let module = production.and_then(|x| x.modules.get(&module));
+    let module = production.and_then(|x| x.modules.get(&ProducerId::from(module)));
     module.map_or(0, |x| x.amount)
 }
 

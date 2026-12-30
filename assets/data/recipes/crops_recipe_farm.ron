@@ -1,0 +1,6 @@
+(
+    name: "1 EC -> 30 CROP",
+    duration: 20000,
+    input: [(item: "energy_cell_item", amount: 1)],
+    output: [(item: "crop_item", amount: 30)],
+)

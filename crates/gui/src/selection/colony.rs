@@ -29,7 +29,7 @@ pub fn draw_free_planet(
         let items = &context.game_data.items;
         for (item, amount) in context
             .constructable_modules
-            .required_materials([SPACEPORT])
+            .required_materials([SPACEPORT], None)
         {
             ui.label(format!("- {amount} x {}", items[item].name));
         }

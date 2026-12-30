@@ -9,8 +9,8 @@ use common::session_data::ship_configs::{
 };
 use common::types::persistent_entity_id::PersistentFactionId;
 use game_data::{
-    ConstructableModuleId, GameData, ItemId, ProductionModuleId, ProductionModuleManifest,
-    RecipeId, RecipeManifest, Tier,
+    ConstructableModuleId, GameData, ItemId, ProducerId, ProductionModuleId,
+    ProductionModuleManifest, RecipeId, RecipeManifest, Tier,
 };
 use helpers::*;
 use persistence::data::{InventorySaveData, ShipBehaviorSaveData};
@@ -105,6 +105,6 @@ fn every_tier_builds_the_next_one(#[case] tier: Tier, #[case] next_module: &'sta
     let station = find_by_name(&mut app, "New Station");
     run_until(&mut app, 20_000, "the new module", |app| {
         let facility = app.world().get::<ProductionFacility>(station);
-        facility.is_some_and(|x| x.modules.contains_key(&next_module))
+        facility.is_some_and(|x| x.modules.contains_key(&ProducerId::from(next_module)))
     });
 }

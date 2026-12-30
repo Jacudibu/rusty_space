@@ -4,19 +4,19 @@ use crate::components::shipyard::Shipyard;
 use crate::constants::{
     MILLISECONDS_PER_MINUTE, SUPPLIES_PER_MODULE_AND_MINUTE, SUPPLY_STORAGE_IN_MINUTES,
 };
+use crate::producers::Producers;
 use crate::simulation_time::Milliseconds;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::Res;
 use game_data::{
-    ConstructableModuleId, GADGET_ITEM_ID, ItemId, MEAL_ITEM_ID, ProductionModuleManifest,
-    ShipyardModuleManifest,
+    ConstructableModuleId, GADGET_ITEM_ID, ItemId, MEAL_ITEM_ID, ProducerId, ShipyardModuleManifest,
 };
 use std::collections::BTreeMap;
 
 /// Figures out who works on a station, and what they want.
 #[derive(SystemParam)]
 pub struct WorkforceDemand<'w> {
-    production_modules: Res<'w, ProductionModuleManifest>,
+    pub producers: Producers<'w>,
     shipyard_modules: Res<'w, ShipyardModuleManifest>,
 }
 
@@ -28,11 +28,7 @@ impl WorkforceDemand<'_> {
     ) -> Workers {
         let mut result = Workers::default();
         for (id, module) in production.iter().flat_map(|x| &x.modules) {
-            self.add_module(
-                &mut result,
-                ConstructableModuleId::ProductionModule(*id),
-                module.amount,
-            );
+            self.add_module(&mut result, (*id).into(), module.amount);
         }
         for (id, module) in shipyard.iter().flat_map(|x| &x.modules) {
             self.add_module(
@@ -44,18 +40,21 @@ impl WorkforceDemand<'_> {
         result
     }
 
-    /// Storage and docking modules don't have any workers.
+    /// Storage and docking modules don't have any workers, and neither do spaceports.
     pub fn add_module(&self, workers: &mut Workers, module: ConstructableModuleId, amount: u32) {
         let utilities = match module {
             ConstructableModuleId::ProductionModule(id) => {
-                self.production_modules.get(&id).map(|x| x.utilities)
+                self.producers.utilities_of(&ProducerId::Module(id))
             }
             ConstructableModuleId::ShipyardModule(id) => {
                 self.shipyard_modules.get(&id).map(|x| x.utilities)
             }
-            ConstructableModuleId::StorageModule(_)
-            | ConstructableModuleId::DockingModule(_)
-            | ConstructableModuleId::PlanetBuilding(_) => None,
+            ConstructableModuleId::PlanetBuilding(id) => {
+                self.producers.utilities_of(&ProducerId::Building(id))
+            }
+            ConstructableModuleId::StorageModule(_) | ConstructableModuleId::DockingModule(_) => {
+                None
+            }
         };
         if let Some(utilities) = utilities {
             *workers.modules_by_utilities.entry(utilities).or_default() += amount;
@@ -64,10 +63,10 @@ impl WorkforceDemand<'_> {
 
     /// Whether there are any workers at all who might want this.
     pub fn is_supply(&self, item: &ItemId) -> bool {
-        let production = self.production_modules.iter().map(|(_, x)| x.utilities);
-        let shipyards = self.shipyard_modules.iter().map(|(_, x)| x.utilities);
-        let mut utilities = production.chain(shipyards);
-        [MEAL_ITEM_ID, GADGET_ITEM_ID].contains(item) || utilities.any(|x| x == *item)
+        let mut shipyards = self.shipyard_modules.iter().map(|(_, x)| x.utilities);
+        [MEAL_ITEM_ID, GADGET_ITEM_ID].contains(item)
+            || self.producers.is_utility(item)
+            || shipyards.any(|x| x == *item)
     }
 }
 
