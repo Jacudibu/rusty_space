@@ -1132,6 +1132,38 @@ fn the_same_module_may_be_queued_several_times() {
 }
 
 #[test]
+fn single_entries_of_the_build_order_can_be_removed() {
+    let docking_bay = ConstructableModuleId::DockingModule(DOCKING_MODULE_T0_ID);
+    let add_modules = |station: &mut IndividualStationBuilder| {
+        let storage = storage(1).0;
+        station.with_construction_site(vec![storage, docking_bay, storage]);
+        station.construction_site.as_mut().unwrap().queue[0].next_step = 1;
+    };
+    let mut app = create_app_with(add_modules, |_, _| {});
+    set_paused(&mut app, true);
+    let station = select(&mut app, "Our Station");
+    click(&mut app, "Change Modules");
+
+    // It's too late for the first one, no matter how many others of the same type there are
+    let first = find_all(&app, "x")[0].center();
+    click_at(&mut app, first);
+    assert!(!is_visible(&app, "Apply "));
+
+    click_in_row(&mut app, "Docking Bay", "+", 0);
+    let second = find_all(&app, "x")[1].center();
+    click_at(&mut app, second);
+    assert_eq!(3, find_all(&app, "x").len());
+    let height = |app: &App, text: &str| find_text(app, text).top();
+    assert!(height(&app, "Storage (T0)") < height(&app, "Docking Bay (T0)"));
+
+    click(&mut app, "Apply 1 change");
+    let storage = storage(1).0;
+    let order = [storage, storage, docking_bay];
+    let expected = change_modules(&app, station, [], &order);
+    assert_eq!(expected, take_commands(&mut app));
+}
+
+#[test]
 fn started_modules_can_be_built_later() {
     let shipyard = ConstructableModuleId::ShipyardModule(SHIPYARD_MODULE_T0_ID);
     let add_modules = |station: &mut IndividualStationBuilder| {

@@ -1,5 +1,6 @@
 use crate::station_window::building_table;
 use crate::station_window::draft::{Direction, Draft, PlanContext};
+use crate::station_window::module_table::check_less;
 use crate::station_window::{DECREASE_COLOR, INCREASE_COLOR, WARNING_COLOR, format_number};
 use bevy_egui::egui::{self, Align, Layout, Ui};
 use common::components::Workforce;
@@ -222,6 +223,20 @@ fn draw_build_order(ui: &mut Ui, context: &PlanContext, draft: &mut Draft, plan:
                     if button.on_hover_text(hint).clicked() {
                         draft.move_module(context, index, direction);
                     }
+                }
+                let can_be_removed = if queued.is_started() {
+                    Err("It's already under construction".to_string())
+                } else {
+                    check_less(context, draft, plan, &queued.module)
+                };
+                let button = egui::Button::new("x").small();
+                let button = ui.add_enabled(can_be_removed.is_ok(), button);
+                if button
+                    .on_hover_text("Don't build this")
+                    .on_disabled_hover_text(can_be_removed.err().unwrap_or_default())
+                    .clicked()
+                {
+                    draft.remove_module(context, index);
                 }
                 ui.add(egui::Label::new(text).wrap());
             });

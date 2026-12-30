@@ -217,7 +217,7 @@ const MISSING_HEIGHT: f32 = 600.0;
 const BUTTON_SIZE: egui::Vec2 = egui::vec2(20.0, 20.0);
 
 /// Why it isn't possible to have one less of them.
-fn check_less(
+pub(super) fn check_less(
     context: &PlanContext,
     draft: &Draft,
     plan: &ModulePlan,

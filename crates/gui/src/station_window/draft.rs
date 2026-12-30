@@ -183,6 +183,19 @@ impl Draft {
         self.0.build_order = order;
     }
 
+    /// Cancels exactly this one, everything else inside the build order stays where it is.
+    pub fn remove_module(&mut self, context: &PlanContext, index: usize) {
+        let plan = self.plan(context);
+        let mut order = build_order(&plan);
+        if index >= order.len() {
+            return;
+        }
+        let module = order.remove(index);
+        let amount = plan.amount(&module).saturating_sub(1);
+        self.0.amounts.insert(module, amount);
+        self.remember_build_order(context, order);
+    }
+
     /// Everything stays where it was before, new modules are the last ones. If there are fewer of them, the last ones
     /// are cancelled.
     fn remember_build_order(
