@@ -7,9 +7,8 @@ use common::types::persistent_entity_id::{
 use common::types::queued_module::{QueuedModule, QueuedModuleId};
 use common::types::ship_order::{ShipOrder, ShipOrderId};
 use game_data::{
-    ConstructableModuleId, DOCKING_MODULE_T0_ID, DockingModuleId, ENERGY_CELLS_RECIPE_SPACEPORT_ID,
-    ItemId, ProducerId, RecipeId, SPACEPORT_ID, STORAGE_MODULE_T0_ID, ShipyardModuleId,
-    StorageModuleId,
+    ConstructableModuleId, DOCKING_MODULE_T0_ID, DockingModuleId, ItemId, ProducerId, RecipeId,
+    SPACEPORT_ID, STORAGE_MODULE_T0_ID, ShipyardModuleId, StorageModuleId,
 };
 use persistence::data::{
     ColonySaveData, ConstructionSiteSaveData, FoundingSaveData, InventorySaveData,
@@ -219,7 +218,7 @@ impl IndividualStationBuilder {
             planet,
             buildings: vec![(SPACEPORT_ID, 1)],
         });
-        self.with_production(1, SPACEPORT_ID, ENERGY_CELLS_RECIPE_SPACEPORT_ID)
+        self
     }
 
     /// Same as [Self::with_colony], but nobody has built the spaceport yet.

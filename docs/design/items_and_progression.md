@@ -99,7 +99,7 @@ Very bright stars are [rare](map.md#stars), which makes their sectors more valua
 ### Made in T0 Modules
 | Good | Made of | Used for |
 |---|---|---|
-| Energy Cells ✅ | Sunlight | Generators, launches from planets, and most goods that are made in T1 and T2 modules |
+| Energy Cells ✅ | Sunlight | Generators, and most goods that are made in T1 and T2 modules |
 | Refined Metals ✅ | Iron Ore | Steel Beams, Machine Parts, Superalloys, Smart Plating, Ammunition, T1 ships, Gates |
 | Silica ✅ | Crystal Ore | Panels, Wafers, Lab Supplies |
 | Copper Wire ✅ | Copper Ore | Machine Parts, Circuits, Superconductors |

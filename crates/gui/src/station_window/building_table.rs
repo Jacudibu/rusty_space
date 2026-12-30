@@ -57,7 +57,7 @@ pub fn draw_buildings(ui: &mut Ui, context: &PlanContext, draft: &mut Draft) {
         })
         .collect();
     // They are already sorted by their name. Spaceports and storage are the last ones, because they don't belong to either.
-    buildings.sort_by_key(|x| (x.data.kind.is_extension(), x.data.category));
+    buildings.sort_by_key(|x| (x.data.kind.recipe().is_none(), x.data.category));
     let (shown, missing): (Vec<Building>, Vec<Building>) = buildings.into_iter().partition(|x| {
         is_always_there(x.data)
             || draft.has_row(x.line)
@@ -117,9 +117,7 @@ fn main_product(context: &PlanContext, building: &Building) -> Option<ItemId> {
 
 fn draw_icon(ui: &mut Ui, context: &PlanContext, building: &Building) {
     let icons = &context.context.icons;
-    // Spaceports only make a few energy cells
-    let product = main_product(context, building).filter(|_| !building.data.kind.is_extension());
-    let icon = product.and_then(|x| icons.items.get(&x));
+    let icon = main_product(context, building).and_then(|x| icons.items.get(&x));
     match icon {
         Some(icon) => ui.add(*icon),
         // All names should start at the same position

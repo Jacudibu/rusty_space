@@ -1,10 +1,9 @@
 use crate::manifest::{Manifest, ManifestEntry};
 use crate::{
-    AsteroidData, COLD_CLIMATE_ID, ConstructableSiteData, DockingModuleData, ENERGY_CELL_ITEM_ID,
-    HOT_CLIMATE_ID, Id, ItemData, ItemId, MOLTEN_CLIMATE_ID, PlanetBuildingData,
-    PlanetBuildingKind, PlanetClimateData, ProductionModuleData, RecipeData, RecipeElement,
-    SPACEPORT_ID, ShipHullData, ShipWeaponData, ShipyardModuleData, StorageModuleData,
-    TEMPERATE_CLIMATE_ID,
+    AsteroidData, COLD_CLIMATE_ID, ConstructableSiteData, DockingModuleData, HOT_CLIMATE_ID, Id,
+    ItemData, ItemId, MOLTEN_CLIMATE_ID, PlanetBuildingData, PlanetBuildingKind, PlanetClimateData,
+    ProductionModuleData, RecipeData, RecipeElement, SPACEPORT_ID, ShipHullData, ShipWeaponData,
+    ShipyardModuleData, StorageModuleData, TEMPERATE_CLIMATE_ID,
 };
 use bevy::prelude::World;
 use std::ffi::OsStr;
@@ -234,20 +233,10 @@ impl DataFolders {
                     ship_capacity,
                     simultaneous_interactions,
                     capacity,
-                    recipe,
-                } => {
-                    check(
-                        ship_capacity > 0 && simultaneous_interactions > 0 && capacity > 0,
-                        "Ships wouldn't be able to deliver anything to this spaceport",
-                    )?;
-                    check(
-                        (self.recipes.get(&recipe)).is_none_or(|x| {
-                            x.input.is_empty()
-                                && x.output.iter().any(|x| x.item_id == ENERGY_CELL_ITEM_ID)
-                        }),
-                        "Spaceports have to make energy cells out of nothing, or else ships could get stuck",
-                    )?;
-                }
+                } => check(
+                    ship_capacity > 0 && simultaneous_interactions > 0 && capacity > 0,
+                    "Ships wouldn't be able to deliver anything to this spaceport",
+                )?,
                 PlanetBuildingKind::Storage { capacity } => {
                     check(capacity > 0, "It doesn't provide any storage space")?;
                 }
@@ -264,10 +253,9 @@ impl DataFolders {
                     "It uses a recipe that doesn't exist",
                 )?;
             }
-            let has_workers = building.kind.recipe().is_some() && !building.kind.is_extension();
             check(
-                has_workers == building.utilities.is_some(),
-                "Everything with a recipe except for spaceports has workers who need some utilities, and nothing else does",
+                building.kind.recipe().is_some() == building.utilities.is_some(),
+                "Everything with a recipe has workers who need some utilities, and nothing else does",
             )?;
             if let Some(utilities) = &building.utilities {
                 self.check_utilities(utilities)?;

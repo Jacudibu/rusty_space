@@ -68,7 +68,7 @@ pub fn update_station_icons(
 
         let main_image = icon.main_image.unwrap_or_else(|| {
             let sold_items = sell_orders.into_iter().flat_map(|x| x.orders().keys());
-            // Every spaceport sells energy cells, so that isn't anything special
+            // Most colonies sell some energy cells, so everything else says more about them
             let sold_item = sold_items
                 .filter(|x| on_planet.is_none() || **x != ENERGY_CELL_ITEM_ID)
                 .min();

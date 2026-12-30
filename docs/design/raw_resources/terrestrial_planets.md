@@ -93,10 +93,10 @@ Planets without a forge send their ore into space, where stations or a forge on 
 ### Power
 Buildings run on energy cells, just like better station modules. Colonies make them in power plants, buy them if they need more than that, and sell whatever is left over. So it's up to the players whether a colony takes care of its own energy, or depends on deliveries.
 
-- Spaceports make a few energy cells on their own. They always keep some of them for [launches](#gravity), and buildings can't use those up. That way, ships are able to leave a brand-new colony again.
 - If there aren't enough energy cells, buildings have to wait for them. Power plants don't need any, so everything starts again as soon as there's one of them.
 - Cold planets hardly get any sunlight. They depend on oil, or on energy cells from somewhere else.
 - Oil can only be burned on planets, not on stations. So all energy still comes from solar systems.
+- Launching a ship doesn't cost anything. We tried that, but a queue of ships that's waiting for energy cells was just confusing.
 
 Colonies need some energy cells for the [generator](../sector_claiming.md#generators) of their solar system, because nobody can build solar panels in space before it's running.
 
@@ -144,9 +144,9 @@ There are two folders for planets in [`assets/data`](../../../assets/data/README
 | `Mine(ore: "…", recipe: "…")` | Only works on planets with that ore |
 | `SolarPower(recipe: "…")` | Faster or slower, depending on the [sunlight](../items_and_progression.md#sunlight) |
 | `Storage(capacity: …)` | |
-| `Spaceport(ship_capacity: …, simultaneous_interactions: …, capacity: …, recipe: "…")` | The recipe is for the few energy cells it makes on its own. There are no workers, so it doesn't have any `utilities` |
+| `Spaceport(ship_capacity: …, simultaneous_interactions: …, capacity: …)` | |
 
-Recipes are in the same folder as those of stations. The energy cells a building needs are a part of its recipe. `utilities` are for the workers, so everything with a recipe needs them, except for spaceports.
+Recipes are in the same folder as those of stations. The energy cells a building needs are a part of its recipe. `utilities` are for the workers, so everything with a recipe needs them.
 
 ### Climates
 ✅ **Implemented:** `planet_climates` has one file for each of the four climates. It contains everything that's true for the whole planet, so that buildings don't have to repeat it.
@@ -163,17 +163,6 @@ Recipes are in the same folder as those of stations. The energy cells a building
 ```
 
 `additional_materials` are for every building except for spaceports, because those are the same everywhere. Speeds are percentages.
-
-## Gravity
-✅ **Implemented**
-
-Because of its gravity, launching a ship from a planet costs energy cells. The spaceport takes them out of the storage of its colony, so ships don't need any fuel tanks. If there aren't enough of them, ships have to wait until there are. Landing is free.
-
-That makes up for the endless supply on the ground, and asteroids stay the cheaper source for as long as there are enough of them. Every spaceport makes some of them [on its own](#power), so nobody gets stuck on the ground.
-
-💡 **Ideas**
-- Launches cost more on heavier planets, and with more cargo on board.
-- Later on, [space elevators](asteroids.md#nickel--iron) could get rid of these costs.
 
 ## Open Questions
 - How do [generators](../sector_claiming.md#generators) affect planets? There's no need to decide that yet.

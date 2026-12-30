@@ -1,12 +1,12 @@
 use crate::station_window::building_table;
 use crate::station_window::draft::{Draft, PlanContext, build_order};
 use crate::station_window::{DECREASE_COLOR, INCREASE_COLOR, WARNING_COLOR, format_number};
-use bevy_egui::egui::{self, Align, Layout, RichText, Ui};
+use bevy_egui::egui::{self, Align, Layout, Ui};
 use common::components::Workforce;
 use common::constants::ENERGY_CELLS_PER_MODULE_AND_MINUTE;
 use common::types::module_plan::ModulePlan;
 use economy::StockUsage;
-use game_data::{ConstructableModuleId, ItemId, ModuleKind, ModuleLine, SPACEPORT_ID, Tier};
+use game_data::{ConstructableModuleId, ItemId, ModuleKind, ModuleLine, Tier};
 use std::collections::BTreeMap;
 
 const COLUMN_WIDTH: f32 = 330.0;
@@ -105,11 +105,6 @@ fn draw_balance(
     }
 
     draw_other_demand(ui, context, workforce, &amounts, &balance);
-    if !is_station {
-        let text =
-            "The spaceport always keeps some energy cells, because ships need them to launch.";
-        ui.add(egui::Label::new(RichText::new(text).weak()).wrap());
-    }
 }
 
 /// The simplest module which is able to make enough on its own. If there is none, it takes several of the best ones.
@@ -122,8 +117,7 @@ fn find_producer(
     let output = |module: ConstructableModuleId| context.rates([(module, 1)]).made(&item);
     let lines = lines.iter().filter(|x| match x.kind {
         ModuleKind::Production(product) => product == item,
-        // Nobody needs another one just for a few energy cells
-        ModuleKind::PlanetBuilding(id) => id != SPACEPORT_ID,
+        ModuleKind::PlanetBuilding(_) => true,
         ModuleKind::Shipyard | ModuleKind::Storage | ModuleKind::DockingBay => false,
     });
     let available = lines.flat_map(|x| x.tiers.iter().flatten().copied());

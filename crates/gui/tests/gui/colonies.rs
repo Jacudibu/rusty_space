@@ -158,7 +158,7 @@ fn buildings_are_changed_all_at_once() {
     assert!(is_visible(&app, "48 x Steel Beams"));
     assert!(is_visible(&app, "12 x Composites"));
     assert!(!is_visible(&app, "The generator needs"));
-    assert!(is_visible(&app, "surplus energy per minute"));
+    assert!(is_visible(&app, "additional energy per minute"));
     assert!(take_commands(&mut app).is_empty());
 
     click(&mut app, "Apply 1 change");

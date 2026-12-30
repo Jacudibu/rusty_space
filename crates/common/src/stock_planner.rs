@@ -34,14 +34,10 @@ impl StockPlanner<'_> {
     ) -> IconImage {
         let mut has_shipyard = false;
         let mut has_spaceport = false;
-        // Every colony has a spaceport, so that doesn't say anything about it
-        let spaceport = ConstructableModuleId::PlanetBuilding(SPACEPORT_ID);
-        let modules = modules.into_iter().filter(|x| {
-            has_spaceport |= *x == spaceport;
-            *x != spaceport
-        });
-        let modules = modules.inspect(|x| {
-            has_shipyard |= matches!(x, ConstructableModuleId::ShipyardModule(_));
+        let modules = modules.into_iter().inspect(|x| match x {
+            ConstructableModuleId::ShipyardModule(_) => has_shipyard = true,
+            ConstructableModuleId::PlanetBuilding(id) => has_spaceport |= *id == SPACEPORT_ID,
+            _ => {}
         });
         let plan = self.create_plan(None, None, None, LocalConditions::default(), modules);
         let mut items = plan.items();
@@ -82,7 +78,7 @@ impl StockPlanner<'_> {
                 ConstructableModuleId::StorageModule(_)
                 | ConstructableModuleId::DockingModule(_) => continue,
             };
-            // There aren't any recipes for storage
+            // There aren't any recipes for spaceports
             let recipes = self.find_recipes(producers.recipes_of(&producer));
             flows.add_production(&recipes, 1, producers.speed_of(&producer, conditions));
         }
