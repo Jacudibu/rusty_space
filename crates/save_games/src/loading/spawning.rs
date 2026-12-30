@@ -352,25 +352,7 @@ pub(crate) fn spawn_station_from_save_data(
             let modules = &args.constructable_modules;
             let items = &args.stock_planner.items;
             let replaced_modules = x.replaced_modules.into_iter().collect();
-            let site = match x.next_construction_step {
-                None => ConstructionSiteSpawnData::new(
-                    x.id,
-                    x.queue,
-                    x.current_progress,
-                    costs,
-                    modules,
-                    items,
-                ),
-                Some(step) => ConstructionSiteSpawnData::at_construction_step(
-                    x.id,
-                    x.queue,
-                    x.current_progress,
-                    step,
-                    costs,
-                    modules,
-                    items,
-                ),
-            };
+            let site = ConstructionSiteSpawnData::new(x.id, x.queue, costs, modules, items);
             ConstructionSiteSpawnData {
                 replaced_modules,
                 founding: x.founding.map(|x| FoundingDeadline {

@@ -414,13 +414,10 @@ fn construction_sites_build_all_modules_in_order() {
     universe
         .stations
         .add(left(0.0, 100.0), "Station", faction)
-        .with_construction_site(
-            vec![
-                ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
-                ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_T0_ID),
-            ],
-            0.0,
-        );
+        .with_construction_site(vec![
+            ConstructableModuleId::ProductionModule(REFINED_METALS_PRODUCTION_MODULE_T0_ID),
+            ConstructableModuleId::ProductionModule(WAFERS_PRODUCTION_MODULE_T0_ID),
+        ]);
     universe.add_ship(
         MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
         left(0.0, 0.0),

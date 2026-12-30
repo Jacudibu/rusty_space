@@ -403,9 +403,6 @@ pub struct ConstructionSiteSaveData {
     pub queue: Vec<QueuedModule>,
     /// What's going to be torn down once everything of the same kind has been built.
     pub replaced_modules: Vec<(ConstructableModuleId, u32)>,
-    pub current_progress: f32,
-    /// Which materials are going to be consumed next. If it's None, this depends on the progress.
-    pub next_construction_step: Option<usize>,
     pub inventory: InventorySaveData,
     pub docking_bay: DockingBaySaveData,
     /// Only exists if this is going to be the first spaceport on a planet.

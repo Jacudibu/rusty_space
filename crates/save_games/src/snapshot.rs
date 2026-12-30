@@ -591,8 +591,6 @@ impl StationParams<'_, '_> {
                                     .iter()
                                     .map(|(id, amount)| (*id, *amount))
                                     .collect(),
-                                current_progress: site.current_build_progress,
-                                next_construction_step: Some(site.next_construction_step),
                                 inventory: collect_inventory(inventory),
                                 docking_bay: collect_docking_bay(docking_bay, ids),
                                 founding: founding.map(|x| FoundingSaveData {

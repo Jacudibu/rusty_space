@@ -308,7 +308,7 @@ impl Permissions<'_, '_> {
         );
         // The simulation is going to do the same thing with the actual ids
         let mut next_ids = NextPersistentIds::default();
-        plan.apply(changes, |x| modules.kind(x), &mut next_ids);
+        plan.apply(changes, &mut next_ids);
         plan.check().map_err(PlayerCommandError::ModuleHasToStay)
     }
 
@@ -1903,6 +1903,26 @@ mod test {
             universe.execute(owner, command);
             assert_eq!(before, universe.stations_and_modules());
         }
+    }
+
+    #[test]
+    fn colonies_have_the_same_name_as_their_planet() {
+        let mut universe = TestUniverse::new();
+        let owner = universe.owner;
+        let command = found_colony::<Planet>(&mut universe, PLANET_SECTOR);
+        universe.execute(owner, command);
+        let colony = single::<OnPlanet>(&mut universe.app);
+        let planet = get::<OnPlanet>(&universe.app, colony).planet();
+        let rename = PlayerCommand::RenameStation {
+            station: get::<Station>(&universe.app, colony).id,
+            name: "Home".to_string(),
+        };
+        universe.execute(owner, rename);
+        let site = single::<ConstructionSite>(&mut universe.app);
+        let name = |entity| get::<Name>(&universe.app, entity).as_str();
+        assert_eq!("Home", name(colony));
+        assert_eq!("Home", name(planet.into()));
+        assert_eq!("Home (Construction Site)", name(site));
     }
 
     #[test]

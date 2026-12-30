@@ -61,8 +61,9 @@ Every colony has to keep at least one spaceport. Everything else can be torn dow
 It works like the [one for stations](../stations.md#station-window), with a few differences:
 
 - There's a single − and + for each building, because there are no tiers. Every row shows how many energy cells it needs or makes per minute, and what it produces.
-- The list of new buildings has two categories: resource extraction and production. It always shows all of them. Those that don't work on this planet are disabled, and tell why.
-- At the top, there's a single number for the surplus energy of the colony, or how much of it is missing. The tooltip shows supply and demand.
+- The list of new buildings has two categories: resource extraction and production. It always shows all of them at the same position. Those that don't work on this planet are disabled, and tell why. The same goes for those which are already there, because the + in the table above is meant for that.
+- At the top, there's the sunlight, a single number for the surplus energy of the colony or how much of it is missing, and an icon for each of its ores. The tooltips show supply and demand, and the names of the ores.
+- Renaming a colony also renames its planet.
 - Tooltips on every + and in that list show what the next building costs, and how long it takes.
 - The name of a planet is always visible below it, unless the camera is really far away.
 

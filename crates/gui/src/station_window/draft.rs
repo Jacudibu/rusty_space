@@ -5,10 +5,12 @@ use common::producers::LocalConditions;
 use common::types::entity_wrappers::{CelestialEntity, SectorEntity};
 use common::types::module_plan::{ModuleChanges, ModulePlan};
 use common::types::persistent_entity_id::NextPersistentIds;
+use common::types::queued_module::QueuedModule;
 use game_data::{
-    BuildingCosts, ConstructableModuleId, ConstructableModules, ModuleKind, ModuleLine,
-    PlanetBuildingError, PlanetBuildingId, PlanetClimateId,
+    BuildingCosts, ConstructableModuleId, ModuleLine, PlanetBuildingError, PlanetBuildingId,
+    PlanetClimateId,
 };
+use std::collections::BTreeMap;
 
 /// Everything the changes in a [Draft] depend on.
 pub struct PlanContext<'a, 'w, 's> {
@@ -21,8 +23,6 @@ pub struct PlanContext<'a, 'w, 's> {
     /// None if this is a station in space.
     pub planet: Option<CelestialEntity>,
     pub conditions: LocalConditions,
-    /// How much of the first element inside the build order is already done, from 0 to 1.
-    pub progress: f32,
 }
 
 /// What the player wants to change. Nobody else knows about it yet.
@@ -30,22 +30,48 @@ pub struct PlanContext<'a, 'w, 's> {
 pub struct Draft(ModuleChanges);
 
 /// The simulation chooses other ids for new modules, so they are only valid in here.
-pub fn apply(plan: &mut ModulePlan, changes: &ModuleChanges, modules: &ConstructableModules) {
+pub fn apply(plan: &mut ModulePlan, changes: &ModuleChanges) {
     let mut next_ids = NextPersistentIds::default();
-    plan.apply(changes, |x| modules.kind(x), &mut next_ids);
+    plan.apply(changes, &mut next_ids);
 }
 
-/// Everything that still has to be built, without repeating anything.
-pub fn build_order(plan: &ModulePlan, modules: &ConstructableModules) -> Vec<ModuleKind> {
-    let mut result = Vec::new();
-    for module in plan.build_order() {
-        if let Some(kind) = modules.kind(&module.module)
-            && !result.contains(&kind)
-        {
-            result.push(kind);
+/// Everything that still has to be built, one after another.
+fn build_order(plan: &ModulePlan) -> Vec<ConstructableModuleId> {
+    plan.build_order().iter().map(|x| x.module).collect()
+}
+
+/// Forgets about the last modules within an order if there are fewer of them in the other one.
+fn remove_missing(order: &mut Vec<ConstructableModuleId>, other: &[ConstructableModuleId]) {
+    let mut remaining = BTreeMap::<ConstructableModuleId, usize>::new();
+    for module in other {
+        *remaining.entry(*module).or_default() += 1;
+    }
+    order.retain(|x| match remaining.get_mut(x) {
+        Some(amount) if *amount > 0 => {
+            *amount -= 1;
+            true
+        }
+        _ => false,
+    });
+}
+
+/// Where something inside a build order can be moved to.
+#[derive(Copy, Clone)]
+pub enum Direction {
+    Earlier,
+    Later,
+}
+
+impl Direction {
+    /// Changing places with another one of the same type wouldn't change anything, so those are skipped.
+    pub fn find_target(self, build_order: &[QueuedModule], index: usize) -> Option<usize> {
+        let module = build_order.get(index)?.module;
+        let is_different = |x: &usize| build_order[*x].module != module;
+        match self {
+            Self::Earlier => (0..index).rev().find(is_different),
+            Self::Later => (index + 1..build_order.len()).find(is_different),
         }
     }
-    result
 }
 
 impl PlanContext<'_, '_, '_> {
@@ -109,7 +135,7 @@ impl Draft {
     /// What the station is going to look like after all of these changes.
     pub fn plan(&self, context: &PlanContext) -> ModulePlan {
         let mut result = context.base.clone();
-        apply(&mut result, &self.0, &context.context.modules);
+        apply(&mut result, &self.0);
         result
     }
 
@@ -119,8 +145,9 @@ impl Draft {
         module: ConstructableModuleId,
         amount: u32,
     ) {
+        let order = build_order(&self.plan(context));
         self.0.amounts.insert(module, amount);
-        self.remember_build_order(context);
+        self.remember_build_order(context, order);
     }
 
     /// Doesn't change anything about the station yet, the player still has to choose a tier.
@@ -138,24 +165,35 @@ impl Draft {
 
     /// Forgets about all changes within this line.
     pub fn undo(&mut self, context: &PlanContext, line: &ModuleLine) {
+        let order = build_order(&self.plan(context));
         for module in line.tiers.iter().flatten() {
             self.0.amounts.remove(module);
         }
-        self.remember_build_order(context);
+        self.remember_build_order(context, order);
     }
 
-    /// Changes places with whatever is built right before that.
-    pub fn move_forward(&mut self, context: &PlanContext, kind: ModuleKind) {
-        let mut order = build_order(&self.plan(context), &context.context.modules);
-        if let Some(index) = order.iter().position(|x| *x == kind).filter(|x| *x > 0) {
-            order.swap(index, index - 1);
+    /// Moves something inside the build order past the next one that's different.
+    pub fn move_module(&mut self, context: &PlanContext, index: usize, direction: Direction) {
+        let plan = self.plan(context);
+        let mut order = build_order(&plan);
+        if let Some(target) = direction.find_target(plan.build_order(), index) {
+            let module = order.remove(index);
+            order.insert(target, module);
         }
         self.0.build_order = order;
     }
 
-    /// Modules of the same kind should stay together, even if some of them are added later on.
-    fn remember_build_order(&mut self, context: &PlanContext) {
-        self.0.build_order = build_order(&self.plan(context), &context.context.modules);
+    /// Everything stays where it was before, new modules are the last ones. If there are fewer of them, the last ones
+    /// are cancelled.
+    fn remember_build_order(
+        &mut self,
+        context: &PlanContext,
+        mut order: Vec<ConstructableModuleId>,
+    ) {
+        self.0.build_order.clear();
+        remove_missing(&mut order, &build_order(&self.plan(context)));
+        self.0.build_order = order;
+        self.0.build_order = build_order(&self.plan(context));
     }
 
     /// Everything that has to be sent. Leaves out what's going to happen anyway.
@@ -178,14 +216,12 @@ impl Draft {
 
     /// One for each line, and another one if somebody has changed the order.
     pub fn amount_of_changes(&self, context: &PlanContext) -> usize {
-        let modules = &context.context.modules;
         let lines = context.lines();
         let changed_lines = lines.iter().filter(|x| self.is_changed(context, x)).count();
 
-        let [mut before, mut after] =
-            [context.base, &self.plan(context)].map(|x| build_order(x, modules));
-        before.retain(|x| after.contains(x));
-        after.retain(|x| before.contains(x));
+        let [mut before, mut after] = [context.base, &self.plan(context)].map(build_order);
+        remove_missing(&mut before, &after);
+        remove_missing(&mut after, &before);
         changed_lines + usize::from(before != after)
     }
 }

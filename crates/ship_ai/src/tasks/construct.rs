@@ -140,12 +140,9 @@ mod test {
         universe
             .stations
             .add(left(0.0, 100.0), "Station", faction)
-            .with_construction_site(
-                vec![ConstructableModuleId::ProductionModule(
-                    REFINED_METALS_PRODUCTION_MODULE_T0_ID,
-                )],
-                0.0,
-            );
+            .with_construction_site(vec![ConstructableModuleId::ProductionModule(
+                REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+            )]);
         add_ships(&mut universe, config, SHIPS);
 
         let mut app = universe.build();

@@ -1,16 +1,19 @@
 use crate::station_window::building_table;
-use crate::station_window::draft::{Draft, PlanContext, build_order};
+use crate::station_window::draft::{Direction, Draft, PlanContext};
 use crate::station_window::{DECREASE_COLOR, INCREASE_COLOR, WARNING_COLOR, format_number};
 use bevy_egui::egui::{self, Align, Layout, Ui};
 use common::components::Workforce;
 use common::constants::ENERGY_CELLS_PER_MODULE_AND_MINUTE;
 use common::types::module_plan::ModulePlan;
+use common::types::queued_module::remaining_materials;
 use economy::StockUsage;
 use game_data::{ConstructableModuleId, ItemId, ModuleKind, ModuleLine, Tier};
 use std::collections::BTreeMap;
 
 const COLUMN_WIDTH: f32 = 330.0;
 const COLUMN_DISTANCE: f32 = 20.0;
+/// Some stations might want to build hundreds of modules.
+const MAX_ROWS: usize = 100;
 
 /// What the station is going to be capable of once everything has been built, and what it takes to get there.
 /// Without a workforce, new workers get everything they want.
@@ -173,58 +176,59 @@ fn draw_other_demand(
     }
 }
 
-/// Modules of the same kind are always built together, so they only need a single row.
+/// One row for each module, so players are able to build something else in between.
 fn draw_build_order(ui: &mut Ui, context: &PlanContext, draft: &mut Draft, plan: &ModulePlan) {
     let modules = &context.context.modules;
     let lines = context.lines();
-    let find_line = |kind| lines.iter().find(|x| x.kind == kind);
     let replaced = plan.replaced(|x| modules.kind(x));
     let torn_down = plan.torn_down_right_away(|x| modules.kind(x));
 
     ui.strong("Build Order");
-    let order = build_order(plan, modules);
+    let order = plan.build_order();
     if order.is_empty() {
         ui.label("There's nothing to build");
     }
-    for (index, line) in order.iter().filter_map(|x| find_line(*x)).enumerate() {
-        let queued = |id: &_| {
-            let build_order = plan.build_order().iter();
-            build_order.filter(|x| x.module == *id).count() as u32
-        };
-        let mut text = match line.kind {
-            // There are no tiers, so there's nothing to replace either
-            ModuleKind::PlanetBuilding(_) => list_buildings(line, queued),
-            _ => format!("{}: build {}", line.name, list(line, queued)),
-        };
-        let replaced = list(line, |x| replaced.get(x).copied().unwrap_or(0));
-        if !replaced.is_empty() {
-            text += &format!(", then tear down {replaced}");
+    // Old modules are gone once the last one of their kind is done
+    let last_of_kind: BTreeMap<_, _> = order
+        .iter()
+        .enumerate()
+        .map(|(index, x)| (modules.kind(&x.module), index))
+        .collect();
+    for (index, queued) in order.iter().enumerate().take(MAX_ROWS) {
+        let mut text = modules.name(&queued.module);
+        if queued.is_started() {
+            let required = modules.get(&queued.module);
+            let required = required.map_or(0, |x| x.required_build_power).max(1);
+            text += &format!(", {:.0} % done", queued.progress / required as f32 * 100.0);
+        }
+        let kind = modules.kind(&queued.module);
+        if last_of_kind.get(&kind) == Some(&index)
+            && let Some(line) = lines.iter().find(|x| Some(x.kind) == kind)
+        {
+            let replaced = list(line, |x| replaced.get(x).copied().unwrap_or(0));
+            if !replaced.is_empty() {
+                text += &format!(", then tear down {replaced}");
+            }
         }
 
-        ui.push_id(line.kind, |ui| {
+        ui.push_id(index, |ui| {
             ui.horizontal(|ui| {
-                // Nobody is able to overtake what's already under construction
-                let is_in_progress = plan.modules_in_progress() > 0;
-                let first = usize::from(is_in_progress);
-                let next = order.get(index + 1).filter(|_| index >= first);
-                let button = egui::Button::new("⬆").small();
-                let button = ui.add_enabled(index > first, button);
-                if button.on_hover_text("Build this earlier").clicked() {
-                    draft.move_forward(context, line.kind);
-                }
-                let button = egui::Button::new("⬇").small();
-                let button = ui.add_enabled(next.is_some(), button);
-                if button.on_hover_text("Build this later").clicked()
-                    && let Some(next) = next
-                {
-                    draft.move_forward(context, *next);
-                }
-                if index == 0 && is_in_progress {
-                    text += &format!(" ({:.0} % of the first one)", context.progress * 100.0);
+                for (arrow, hint, direction) in [
+                    ("⬆", "Build this earlier", Direction::Earlier),
+                    ("⬇", "Build this later", Direction::Later),
+                ] {
+                    let can_be_moved = direction.find_target(order, index).is_some();
+                    let button = ui.add_enabled(can_be_moved, egui::Button::new(arrow).small());
+                    if button.on_hover_text(hint).clicked() {
+                        draft.move_module(context, index, direction);
+                    }
                 }
                 ui.add(egui::Label::new(text).wrap());
             });
         });
+    }
+    if order.len() > MAX_ROWS {
+        ui.weak(format!("And {} more", order.len() - MAX_ROWS));
     }
 
     if !torn_down.is_empty() {
@@ -262,15 +266,11 @@ fn list(line: &ModuleLine, amount: impl Fn(&ConstructableModuleId) -> u32) -> St
 }
 
 fn draw_required_materials(ui: &mut Ui, context: &PlanContext, plan: &ModulePlan) {
-    // Whatever is under construction already has some of them
-    let missing = plan.build_order().iter().skip(plan.modules_in_progress());
+    let build_order = plan.build_order();
     // Everything else is already there by then, no matter whether somebody wants to tear something down
     let total: u32 = plan.amounts().values().sum();
-    let costs = context.costs_after(total.saturating_sub(missing.len() as u32));
-    let materials = context
-        .context
-        .modules
-        .required_materials(missing.map(|x| x.module), costs);
+    let costs = context.costs_after(total.saturating_sub(build_order.len() as u32));
+    let materials = remaining_materials(build_order, costs, &context.context.modules);
     if materials.is_empty() {
         return;
     }

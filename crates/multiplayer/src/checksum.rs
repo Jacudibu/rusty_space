@@ -66,7 +66,8 @@ impl UniverseChecksum<'_, '_> {
             add(hash(&("station", station.id(), hash_inventory(inventory))));
         }
         for (site, inventory) in &self.construction_sites {
-            let progress = site.current_build_progress.to_bits();
+            let progress = site.build_order.iter();
+            let progress: Vec<_> = progress.map(|x| (x.id, x.progress.to_bits())).collect();
             let inventory = hash_inventory(inventory);
             add(hash(&("construction site", site.id, progress, inventory)));
         }

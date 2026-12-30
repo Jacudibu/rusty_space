@@ -77,7 +77,7 @@ pub(crate) fn change_modules(
             construction_site.as_ref().map(|(_, (site, ..))| &**site),
         );
         for changes in changes {
-            plan.apply(changes, kind_of, &mut next_ids);
+            plan.apply(changes, &mut next_ids);
         }
 
         tear_down(
@@ -98,7 +98,6 @@ pub(crate) fn change_modules(
                 let mut data = ConstructionSiteSpawnData::new(
                     next_ids.construction_site(),
                     build_order,
-                    0.0,
                     costs,
                     &modules,
                     &items,
@@ -133,7 +132,6 @@ pub(crate) fn change_modules(
                 site.replaced_modules = replaced_modules;
                 **buy_orders = create_buy_orders_for_remaining_materials(
                     &site.build_order,
-                    site.next_construction_step,
                     site.costs,
                     &modules,
                     &items,

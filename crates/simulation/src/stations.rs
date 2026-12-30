@@ -1,11 +1,12 @@
 //! Everything players decide about their stations, apart from what they consist of.
 
 use bevy::log::error;
-use bevy::prelude::{Commands, MessageReader, Name, Query, ResMut, Without};
+use bevy::prelude::{Commands, MessageReader, Name, Or, Query, ResMut, With, Without};
 use common::commands::{ChangeStationIconCommand, RemoveEmptyStationCommand, RenameStationCommand};
+use common::components::celestials::Celestial;
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
-use common::components::{ConstructionSite, Station, StationExtensions, StationIcon};
+use common::components::{ConstructionSite, OnPlanet, Station, StationExtensions, StationIcon};
 use common::types::entity_id_map::StationIdMap;
 use common::types::module_counts::ModuleCounts;
 use entity_spawners::spawn_station::construction_site_name;
@@ -22,21 +23,34 @@ pub(crate) fn change_station_icons(
     }
 }
 
+/// Planets always have the same name as their colony.
+#[allow(clippy::type_complexity)]
 pub(crate) fn rename_stations(
     mut messages: MessageReader<RenameStationCommand>,
-    mut stations: Query<(&Station, &mut Name), Without<ConstructionSite>>,
-    mut construction_sites: Query<&mut Name, Without<Station>>,
+    mut stations: Query<(&Station, &mut Name, Option<&OnPlanet>)>,
+    mut others: Query<
+        &mut Name,
+        (
+            Or<(With<ConstructionSite>, With<Celestial>)>,
+            Without<Station>,
+        ),
+    >,
 ) {
     for message in messages.read() {
-        let Ok((station, mut name)) = stations.get_mut(message.station.into()) else {
+        let Ok((station, mut name, on_planet)) = stations.get_mut(message.station.into()) else {
             error!("{:?} doesn't have any name!", message.station);
             continue;
         };
         name.set(message.name.clone());
         if let Some(site) = station.construction_site
-            && let Ok(mut name) = construction_sites.get_mut(site.into())
+            && let Ok(mut name) = others.get_mut(site.into())
         {
             name.set(construction_site_name(&message.name));
+        }
+        if let Some(on_planet) = on_planet
+            && let Ok(mut name) = others.get_mut(on_planet.planet().into())
+        {
+            name.set(message.name.clone());
         }
     }
 }

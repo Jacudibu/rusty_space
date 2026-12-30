@@ -153,7 +153,6 @@ impl ConstructionCosts<'_, '_> {
         costs.existing_buildings = costs.existing_buildings.saturating_sub(1);
         *buy_orders = create_buy_orders_for_remaining_materials(
             &site.build_order,
-            site.next_construction_step,
             site.costs,
             modules,
             &self.items,

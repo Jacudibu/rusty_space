@@ -161,7 +161,7 @@ fn colonies_construct_buildings_on_their_own() {
     );
     assert!(is_idle(&universe.app, builder));
     let site = get::<ConstructionSite>(&universe.app, universe.site().unwrap());
-    assert_eq!(0.0, site.current_build_progress);
+    assert_eq!(0.0, site.current_build_progress());
 
     universe.deliver_everything();
     universe.wait_for_construction();
@@ -287,4 +287,25 @@ fn generators_do_not_care_about_buildings() {
         0,
         universe.app.world_mut().run_system_once(modules).unwrap()
     );
+}
+
+/// It's not a product just because some of it is made here.
+#[test]
+fn missing_ingredients_are_bought_even_if_some_are_made_here() {
+    let solar = (SOLAR, "energy_cells_recipe_solar_power_plant");
+    let electrolyzer = PlanetBuildingId::from_name("electrolyzer");
+    let recipe = "hydrogen_recipe_electrolyzer";
+    let mut universe = TestUniverse::new(TEMPERATE, &[solar, (electrolyzer, recipe)]);
+    let orders = |universe: &TestUniverse| {
+        let buys = get::<BuyOrders>(&universe.app, universe.colony).orders();
+        let sells = get::<SellOrders>(&universe.app, universe.colony).orders();
+        (
+            buys.contains_key(&ENERGY_CELL_ITEM_ID),
+            sells.contains_key(&ENERGY_CELL_ITEM_ID),
+        )
+    };
+    universe.set_amount(electrolyzer, 2);
+    universe.deliver_everything();
+    universe.wait_for_construction();
+    assert_eq!((true, false), orders(&universe));
 }

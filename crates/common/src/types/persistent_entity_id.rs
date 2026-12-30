@@ -155,7 +155,7 @@ macro_rules! impl_next_persistent_ids {
             pub fn queued_module(&mut self, module: ConstructableModuleId) -> QueuedModule {
                 let id = QueuedModuleId(self.queued_module);
                 self.queued_module += 1;
-                QueuedModule { id, module }
+                QueuedModule::new(id, module)
             }
 
             /// Creates an order that can be added to the queue of a shipyard.

@@ -187,24 +187,15 @@ impl IndividualStationBuilder {
         self
     }
 
-    pub fn with_construction_site(
-        &mut self,
-        queue: Vec<ConstructableModuleId>,
-        current_progress: f32,
-    ) -> &mut Self {
+    pub fn with_construction_site(&mut self, queue: Vec<ConstructableModuleId>) -> &mut Self {
         // There's no need to persist any buy orders, they are derived from whatever still needs to be built.
         self.construction_site = Some(ConstructionSiteSaveData {
             id: PersistentConstructionSiteId::next(),
             queue: queue
                 .into_iter()
-                .map(|module| QueuedModule {
-                    id: QueuedModuleId::next(),
-                    module,
-                })
+                .map(|module| QueuedModule::new(QueuedModuleId::next(), module))
                 .collect(),
             replaced_modules: Vec::new(),
-            current_progress,
-            next_construction_step: None,
             inventory: InventorySaveData::default(),
             docking_bay: Default::default(),
             founding: None,
@@ -224,7 +215,7 @@ impl IndividualStationBuilder {
     /// Same as [Self::with_colony], but nobody has built the spaceport yet.
     pub fn with_new_colony(&mut self, planet: PersistentCelestialId) -> &mut Self {
         let spaceport = ConstructableModuleId::PlanetBuilding(SPACEPORT_ID);
-        self.with_construction_site(vec![spaceport], 0.0);
+        self.with_construction_site(vec![spaceport]);
         if let Some(site) = &mut self.construction_site {
             site.founding = Some(FoundingSaveData {
                 construction: None,

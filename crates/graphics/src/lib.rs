@@ -64,6 +64,7 @@ impl Plugin for GraphicsPlugin {
                         .chain(),
                     selection::highlight_selected_entities,
                     planet_names::keep_names_readable,
+                    planet_names::update_names_of_planets,
                     sprites::hide_docked_ships,
                     sprites::light_up_opened_gates,
                     (

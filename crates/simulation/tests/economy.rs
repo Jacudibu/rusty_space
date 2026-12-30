@@ -429,7 +429,7 @@ fn create_construction_economy(additional_modules: Vec<ConstructableModuleId>) -
     universe
         .stations
         .add(left(150.0, 0.0), "New Station", faction)
-        .with_construction_site(modules, 0.0);
+        .with_construction_site(modules);
 
     universe.add_ship(
         MOCK_CONSTRUCTION_SHIP_CONFIG_ID,

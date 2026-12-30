@@ -30,15 +30,6 @@ pub struct ConstructionSite {
     /// None if this isn't on a planet.
     pub costs: Option<BuildingCosts>,
 
-    /// The total amount of build power that's already been applied to the first element inside our [build_order].
-    pub current_build_progress: f32,
-
-    /// Reaching this amount of progress will trigger the next construction step.
-    pub progress_until_next_step: f32,
-
-    /// Used to identify which materials will be consumed once we exceed the progress required for the next step.
-    pub next_construction_step: usize,
-
     /// The Current Status of this Construction Site, indicating why things aren't progressing.
     pub status: ConstructionSiteStatus,
 
@@ -56,13 +47,9 @@ pub struct ConstructionSite {
 }
 
 impl ConstructionSite {
-    /// How many modules at the start of the build order have already consumed some of their materials.
-    pub fn modules_in_progress(&self) -> usize {
-        if self.next_construction_step > 0 {
-            1
-        } else {
-            0
-        }
+    /// How much build power has already been applied to the first element inside our [build_order].
+    pub fn current_build_progress(&self) -> f32 {
+        self.build_order.first().map_or(0.0, |x| x.progress)
     }
 
     /// Whether construction ships are able to help. Colonies don't need them anymore.

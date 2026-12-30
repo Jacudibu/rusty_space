@@ -240,7 +240,7 @@ mod test {
                     .stations
                     .add(left(x, 200.0), name, owner)
                     .with_basic_modules()
-                    .with_construction_site(vec![storage_module], 0.0);
+                    .with_construction_site(vec![storage_module]);
             }
             for name in SHIPS {
                 let (sector, owner) = match name {

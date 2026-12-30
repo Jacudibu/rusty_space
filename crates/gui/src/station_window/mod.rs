@@ -112,8 +112,16 @@ struct Changes {
     modules: Draft,
     /// None if it stays the same.
     icon: Option<StationIcon>,
-    /// Whatever the player has typed so far, which might be nothing at all. Only possible for empty stations.
+    /// Whatever the player has typed so far, which might be nothing at all.
     name: Option<String>,
+}
+
+impl Changes {
+    /// None if it stays the same.
+    fn new_name(&self, current: &str) -> Option<&str> {
+        let name = self.name.as_ref()?.trim();
+        Some(name).filter(|x| !x.is_empty() && *x != current)
+    }
 }
 
 struct SentChange {
@@ -329,8 +337,6 @@ struct CurrentState<'a> {
     workforce: Option<&'a Workforce>,
     /// Nobody knows as long as it doesn't exist yet.
     conditions: LocalConditions,
-    /// How much of the first element inside the build order is already done, from 0 to 1.
-    progress: f32,
     /// None if it's in space.
     planet: Option<CurrentPlanet<'a>>,
 }
@@ -350,12 +356,7 @@ impl CurrentState<'_> {
 
 impl Stations<'_, '_> {
     /// None if it isn't there anymore. Somebody else might also have claimed the sector.
-    fn get(
-        &self,
-        target: &Target,
-        sent: &[SentChange],
-        modules: &ConstructableModules,
-    ) -> Option<CurrentState<'_>> {
+    fn get(&self, target: &Target, sent: &[SentChange]) -> Option<CurrentState<'_>> {
         let id = match target {
             Target::New(new) => {
                 return Some(CurrentState {
@@ -365,7 +366,6 @@ impl Stations<'_, '_> {
                     sector: *self.sector_ids.get_entity(&new.position.sector)?,
                     workforce: None,
                     conditions: LocalConditions::default(),
-                    progress: 0.0,
                     planet: None,
                 });
             }
@@ -402,12 +402,6 @@ impl Stations<'_, '_> {
             sector: sector.sector(),
             workforce: Some(workforce),
             conditions: conditions.get(),
-            progress: construction_site.map_or(0.0, |x| {
-                let required = x
-                    .current_module(modules)
-                    .map_or(0, |x| x.required_build_power);
-                x.current_build_progress / required.max(1) as f32
-            }),
             planet: on_planet.and_then(|x| {
                 let entity = x.planet();
                 let (planet, surface) = self.planets.get(entity.into()).ok()?;
@@ -420,7 +414,7 @@ impl Stations<'_, '_> {
         };
         for sent in sent.iter().filter(|x| x.station == *id) {
             match &sent.change {
-                StationChange::Modules(changes) => draft::apply(&mut result.plan, changes, modules),
+                StationChange::Modules(changes) => draft::apply(&mut result.plan, changes),
                 StationChange::Icon(icon) => result.icon = icon.clone(),
                 StationChange::Name(name) => result.name = name.clone(),
                 StationChange::Remove => return None,
@@ -467,7 +461,7 @@ fn draw_station_window(
     let Some(opened) = &mut window.opened else {
         return Ok(());
     };
-    let Some(current) = stations.get(&opened.target, &window.sent, &context.modules) else {
+    let Some(current) = stations.get(&opened.target, &window.sent) else {
         window.opened = None;
         return Ok(());
     };
@@ -479,7 +473,6 @@ fn draw_station_window(
         sector: current.sector,
         planet: current.planet.as_ref().map(|x| x.entity),
         conditions: current.conditions,
-        progress: current.progress,
     };
 
     let egui = egui.ctx_mut()?;
@@ -509,7 +502,7 @@ fn draw_station_window(
                     overview::draw_overview(ui, &plan_context, current.workforce, draft);
                 });
             ui.separator();
-            let decision = draw_footer(ui, &plan_context, opened);
+            let decision = draw_footer(ui, &plan_context, &current, opened);
             decision.or(is_closed.then_some(Decision::Close))
         });
     draw_icon_editor(egui, &plan_context, &current, opened);
@@ -519,8 +512,7 @@ fn draw_station_window(
             let changes = std::mem::take(&mut opened.changes);
             let modules = changes.modules.changes(&plan_context);
             let is_unchanged = changes.modules.amount_of_changes(&plan_context) == 0;
-            let name = changes.name.map(|x| x.trim().to_string());
-            let name = name.filter(|x| !x.is_empty() && *x != current.name);
+            let name = changes.new_name(&current.name).map(|x| x.to_string());
             let changes = [
                 name.map(StationChange::Name),
                 changes.icon.map(StationChange::Icon),
@@ -576,7 +568,7 @@ fn draw_header(
                     ui.heading("New Station");
                     ui.add(egui::TextEdit::singleline(name).hint_text(&current.name));
                 } else {
-                    ui.heading(&current.name);
+                    draw_name(ui, &current.name, &mut opened.changes.name);
                     ui.weak(describe_amounts(context, &plan));
                 }
             });
@@ -591,21 +583,41 @@ fn draw_header(
                     ui.weak(format!("{sunlight} sunlight"))
                         .on_hover_text("That's how fast solar panels are over here");
                 }
+                if current.planet.is_some() {
+                    building_table::draw_energy_balance(ui, context, &plan);
+                }
                 for ore in current.planet.iter().flat_map(|x| x.ores) {
                     if let Some(icon) = context.context.icons.items.get(ore) {
-                        ui.add(*icon);
+                        let name = &context.context.game_data.items[ore].name;
+                        ui.add(*icon).on_hover_text(name);
                     }
-                    ui.label(&context.context.game_data.items[ore].name);
                 }
             });
-            if current.planet.is_some() {
-                building_table::draw_energy_balance(ui, context, &plan);
-            }
         });
         ui.with_layout(Layout::right_to_left(Align::Min), draw_close_button)
             .inner
     })
     .inner
+}
+
+/// Looks like any other heading until somebody clicks on it.
+fn draw_name(ui: &mut Ui, current: &str, changed: &mut Option<String>) {
+    let mut name = changed.clone().unwrap_or_else(|| current.to_string());
+    let text = egui::TextEdit::singleline(&mut name)
+        .hint_text(current)
+        .font(egui::TextStyle::Heading)
+        .text_color(ui.visuals().text_color())
+        .frame(egui::Frame::NONE)
+        .clip_text(false)
+        .desired_width(0.0);
+    let response = ui.add(text).on_hover_text("Click to rename");
+    if response.changed() {
+        *changed = Some(name);
+    }
+    if response.lost_focus() {
+        // An empty one wouldn't be possible anyway
+        changed.take_if(|x| x.trim().is_empty() || x.trim() == current);
+    }
 }
 
 /// The one in the upper right corner.
@@ -615,10 +627,16 @@ fn draw_close_button(ui: &mut Ui) -> bool {
     ui.add(button).on_hover_text("Close").clicked()
 }
 
-fn draw_footer(ui: &mut Ui, context: &PlanContext, opened: &OpenedStation) -> Option<Decision> {
+fn draw_footer(
+    ui: &mut Ui,
+    context: &PlanContext,
+    current: &CurrentState,
+    opened: &OpenedStation,
+) -> Option<Decision> {
     let changes = &opened.changes;
     let amount_of_modules = changes.modules.amount_of_changes(context);
-    let amount = amount_of_modules + usize::from(changes.icon.is_some());
+    let is_renamed = changes.new_name(&current.name).is_some();
+    let amount = amount_of_modules + usize::from(changes.icon.is_some()) + usize::from(is_renamed);
     let text = match amount {
         _ if context.is_new => "Apply".to_string(),
         0 => "Apply".to_string(),
@@ -687,11 +705,9 @@ fn describe_amounts(context: &PlanContext, plan: &ModulePlan) -> String {
         "modules"
     };
     let now = context.base.amount_built();
-    let then: u32 = plan.amounts().values().sum();
-    if now == then {
-        format!("{now} {name}")
-    } else {
-        format!("{now} {name} now, {then} once everything is built")
+    match plan.build_order().len() {
+        0 => format!("{now} {name}"),
+        queued => format!("{now} {name} now, {queued} {name} queued"),
     }
 }
 

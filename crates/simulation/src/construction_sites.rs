@@ -149,16 +149,15 @@ fn use_own_materials(
     constructable_data: &ConstructableSiteData,
     item_manifest: &ItemManifest,
 ) -> bool {
-    if site.current_build_progress < site.progress_until_next_step {
+    let Some(current) = site.build_order.first() else {
+        return false;
+    };
+    if current.progress < constructable_data.progress_required_for_step(current.next_step) {
         return false;
     }
     let mut has_used_any = false;
     let materials = constructable_data.required_materials_per_step.iter();
-    for material in materials
-        .skip(site.next_construction_step)
-        .take(1)
-        .flatten()
-    {
+    for material in materials.skip(current.next_step).take(1).flatten() {
         let item = material.item_id;
         let missing = (material.amount).saturating_sub(site_inventory.available_right_now(&item));
         let amount = missing.min(storage.available_right_now(&item));
@@ -189,10 +188,14 @@ fn progress_construction(
         return false;
     }
 
-    if site.progress_until_next_step <= site.current_build_progress
+    let build_power = site.total_build_power() as f32 * delta_seconds;
+    let Some(current) = site.build_order.first_mut() else {
+        return false;
+    };
+    if constructable_data.progress_required_for_step(current.next_step) <= current.progress
         && let Some(materials) = constructable_data
             .required_materials_per_step
-            .get(site.next_construction_step)
+            .get(current.next_step)
     {
         let mut missing_materials: Vec<ItemId> = materials
             .iter()
@@ -218,26 +221,13 @@ fn progress_construction(
         }
         buy_orders.update(inventory, item_manifest);
 
-        site.next_construction_step += 1;
-        site.progress_until_next_step =
-            constructable_data.progress_required_for_step(site.next_construction_step);
+        current.next_step += 1;
     }
 
-    let new_progress =
-        site.current_build_progress + site.total_build_power() as f32 * delta_seconds;
-    site.current_build_progress = new_progress.min(site.progress_until_next_step);
+    let limit = constructable_data.progress_required_for_step(current.next_step);
+    current.progress = (current.progress + build_power).min(limit);
     site.status = ConstructionSiteStatus::Ok;
-
-    let required_build_power = constructable_data.required_build_power as f32;
-    if site.current_build_progress < required_build_power {
-        return false;
-    }
-
-    // Excess build power overflows into the next module, which starts from scratch otherwise.
-    site.current_build_progress -= required_build_power;
-    site.next_construction_step = 0;
-    site.progress_until_next_step = 0.0;
-    true
+    current.progress >= constructable_data.required_build_power as f32
 }
 
 /// Everything about a station that may be changed by its modules.
@@ -294,7 +284,14 @@ fn construction_site_finisher(
             );
             continue;
         }
-        let finished_module = construction_site.build_order.remove(0).module;
+        let finished = construction_site.build_order.remove(0);
+        let finished_module = finished.module;
+        // Excess build power overflows into the next module
+        let required = modules.get(&finished_module);
+        let required = required.map_or(finished.progress, |x| x.required_build_power as f32);
+        if let Some(next) = construction_site.build_order.first_mut() {
+            next.progress += finished.progress - required;
+        }
         let station_entity = Entity::from(construction_site.station);
 
         match all_stations.get_mut(station_entity) {

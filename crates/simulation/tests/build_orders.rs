@@ -20,9 +20,9 @@ use common::types::ship_tasks::{AwaitingSignal, ExchangeWares};
 use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders, TradeOrder};
 use game_data::{
     CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID, IRON_ORE_ITEM_ID, ItemId,
-    ModuleKind, ProducerId, ProductionModuleId, REFINED_METALS_ITEM_ID,
-    REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID, SHIPYARD_MODULE_T0_ID,
-    SILICA_ITEM_ID, SILICA_PRODUCTION_MODULE_T0_ID, STORAGE_MODULE_T0_ID, StorageModuleId,
+    ProducerId, ProductionModuleId, REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+    REFINED_METALS_RECIPE_T0_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID,
+    SILICA_PRODUCTION_MODULE_T0_ID, STORAGE_MODULE_T0_ID, StorageModuleId,
 };
 use helpers::*;
 use persistence::data::{CelestialKindSaveData, InventorySaveData, ShipBehaviorSaveData};
@@ -62,7 +62,7 @@ fn create_app_with(
             REFINED_METALS_RECIPE_T0_ID,
         );
     if !build_order.is_empty() {
-        station.with_construction_site(build_order, 0.0);
+        station.with_construction_site(build_order);
     }
     universe.add_ship(
         MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
@@ -81,7 +81,7 @@ fn change_with_order(
     app: &mut App,
     station: Entity,
     amounts: &[(ConstructableModuleId, u32)],
-    build_order: &[ModuleKind],
+    build_order: &[ConstructableModuleId],
 ) {
     app.world_mut().write_message(ChangeModulesCommand {
         station: station.into(),
@@ -199,13 +199,13 @@ fn changes_update_the_required_materials() {
     // Whatever has already been delivered isn't needed anymore
     let construction_site = site(&app, station).unwrap();
     give(&mut app, construction_site, CRYSTAL_ORE_ITEM_ID, 30);
-    change_with_order(&mut app, station, &[], &[ModuleKind::Shipyard]);
+    change_with_order(&mut app, station, &[], &[SHIPYARD]);
     assert_eq!(vec![SHIPYARD, SILICA, SILICA], build_order(&app, station));
     assert_eq!(270, requested(&app, station, CRYSTAL_ORE_ITEM_ID));
 }
 
 #[test]
-fn modules_in_progress_stay_at_the_front() {
+fn started_modules_can_be_built_later() {
     let (mut app, station) = create_app(vec![METALS, SILICA]);
     let construction_site = site(&app, station).unwrap();
     give(&mut app, construction_site, IRON_ORE_ITEM_ID, 20);
@@ -215,12 +215,26 @@ fn modules_in_progress_stay_at_the_front() {
     let requested_before = requested(&app, station, IRON_ORE_ITEM_ID);
     assert_eq!(80, requested_before);
 
-    let silica = [ModuleKind::Production(SILICA_ITEM_ID)];
-    change_with_order(&mut app, station, &[(METALS, 2)], &silica);
-    assert_eq!(vec![METALS, SILICA], build_order(&app, station));
+    // They remember what they've already got while something else is built
+    let started = queued_modules(&app, station)[0];
+    assert!(started.progress > 0.0);
+    change_with_order(&mut app, station, &[], &[SILICA, METALS]);
+    assert_eq!(vec![SILICA, METALS], build_order(&app, station));
+    assert_eq!(requested_before, requested(&app, station, IRON_ORE_ITEM_ID));
+    give(&mut app, construction_site, CRYSTAL_ORE_ITEM_ID, 100);
+    run_until(&mut app, 5000, "the other one to be built", |app| {
+        build_order(app, station) == [METALS]
+    });
+    let continued = queued_modules(&app, station)[0];
+    assert_eq!(started.id, continued.id);
+    assert_eq!(started.next_step, continued.next_step);
+    assert!(continued.progress >= started.progress);
     assert_eq!(requested_before, requested(&app, station, IRON_ORE_ITEM_ID));
 
-    change(&mut app, station, &[(SILICA, 0)]);
+    // It's too late to get rid of it, but everything else can still be cancelled
+    change(&mut app, station, &[(METALS, 0), (SILICA, 2)]);
+    assert_eq!(vec![METALS, SILICA], build_order(&app, station));
+    change(&mut app, station, &[(SILICA, 1)]);
     assert_eq!(vec![METALS], build_order(&app, station));
     assert_eq!(requested_before, requested(&app, station, IRON_ORE_ITEM_ID));
 }
@@ -260,7 +274,7 @@ fn changes_without_any_effect_do_not_create_construction_sites() {
     change(&mut app, station, &[(SILICA, 0)]);
     assert_eq!(None, site(&app, station));
 
-    change_with_order(&mut app, station, &[(METALS, 1)], &[ModuleKind::Shipyard]);
+    change_with_order(&mut app, station, &[(METALS, 1)], &[SHIPYARD]);
     assert_eq!(None, site(&app, station));
 }
 
@@ -315,8 +329,8 @@ fn old_modules_are_replaced_once_the_new_ones_are_done() {
     for (item, amount) in materials {
         give(&mut app, construction_site, item, amount);
     }
-    let kind = ModuleKind::Production(REFINED_METALS_ITEM_ID);
-    change_with_order(&mut app, station, &[], &[kind]);
+    let order = [better_metals, better_metals];
+    change_with_order(&mut app, station, &[], &order);
     run_until(&mut app, 10000, "the first one to be built", |app| {
         new(app) == 1
     });
@@ -396,7 +410,7 @@ fn storage_modules_do_not_change_manual_orders() {
         .with_basic_modules()
         .with_buys(vec![IRON_ORE_ITEM_ID])
         .with_sells(vec![CRYSTAL_ORE_ITEM_ID])
-        .with_construction_site(vec![STORAGE, STORAGE], 0.0);
+        .with_construction_site(vec![STORAGE, STORAGE]);
     universe.add_ship(
         MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
         left(0.0, 0.0),
@@ -439,7 +453,7 @@ fn docking_modules_let_waiting_ships_in() {
         .with_basic_modules()
         .with_buys(vec![SILICA_ITEM_ID])
         .with_sells(vec![IRON_ORE_ITEM_ID])
-        .with_construction_site(vec![DOCKING], 0.0);
+        .with_construction_site(vec![DOCKING]);
     universe.add_ship(
         MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
         left(0.0, 0.0),
@@ -504,7 +518,7 @@ fn stations_without_docking_modules_cannot_be_docked_at() {
         .add(left(100.0, 50.0), "Station", faction)
         .with_storage(1, STORAGE_MODULE_T0_ID)
         .with_sells(vec![IRON_ORE_ITEM_ID])
-        .with_construction_site(vec![DOCKING], 0.0);
+        .with_construction_site(vec![DOCKING]);
     universe
         .stations
         .add(left(-100.0, 50.0), "Buyer", faction)
@@ -591,7 +605,7 @@ fn the_last_materials_are_worth_the_way() {
         .stations
         .add(left(0.0, 150.0), "Station", faction)
         .with_basic_modules()
-        .with_construction_site(vec![SHIPYARD], 0.0);
+        .with_construction_site(vec![SHIPYARD]);
     universe
         .stations
         .add(left(-150.0, 0.0), "Seller", faction)

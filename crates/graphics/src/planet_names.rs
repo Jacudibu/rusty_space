@@ -1,8 +1,8 @@
 use crate::z_layers;
 use bevy::math::Vec3;
 use bevy::prelude::{
-    Added, Commands, Component, DetectChangesMut, Entity, Name, Projection, Query, Text2d,
-    TextFont, Transform, Visibility, With, Without,
+    Added, Changed, Children, Commands, Component, DetectChangesMut, Entity, Name, Projection,
+    Query, Text2d, TextFont, Transform, Visibility, With, Without,
 };
 use bevy::sprite::Anchor;
 use common::components::SelectableEntity;
@@ -37,6 +37,21 @@ pub fn add_names_to_planets(
             Anchor::TOP_CENTER,
             Transform::from_xyz(0.0, -distance, z_layers::PLANET_NAME),
         ));
+    }
+}
+
+/// Whoever owns a planet may rename it.
+#[allow(clippy::type_complexity)]
+pub fn update_names_of_planets(
+    renamed_planets: Query<(&Name, &Children), (Changed<Name>, With<Celestial>)>,
+    mut texts: Query<&mut Text2d, With<PlanetName>>,
+) {
+    for (name, children) in &renamed_planets {
+        for child in children {
+            if let Ok(mut text) = texts.get_mut(*child) {
+                text.0 = name.to_string();
+            }
+        }
     }
 }
 
