@@ -11,6 +11,7 @@ Right now things are still very Work-in-Progressy. I'll be more open to contribu
 `cargo run` opens the main menu. Choose New Game to decide what the map is going to be like, and which ships and stations are already there.
 `cargo run -- --seed 42` skips the menu and always starts on the same map, and `cargo run -- --help` lists everything else that's possible.
 `cargo run -- --test-universe` starts in a small test universe instead, where everything is already up and running. Its size can be configured.
+`cargo run -- --test-colonies` starts in a single huge solar system with every kind of planet, stations that produce everything, and hundreds of ships. That's a good place to try out colonies.
 Use `cargo run --release -- --stress-test` to see how well your machine copes with 200.000 trade ships.
 
 Escape opens the game menu. Press F5 to save, and F9 to load. There's only a single save file for now, which is located at `saves/quicksave.ron`. If you want to keep it before you save another game, rename it. The main menu continues whatever is the latest file in there.

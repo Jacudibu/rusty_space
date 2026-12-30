@@ -18,6 +18,7 @@ use std::time::Duration;
 
 mod first_universe;
 mod settings;
+mod test_colonies;
 mod test_universe;
 
 fn main() -> AppExit {
@@ -205,6 +206,7 @@ mod test {
     #[rstest]
     #[case::random_universe(UniverseKind::Random { seed: Some(42) })]
     #[case::test_universe(UniverseKind::Test)]
+    #[case::test_colonies(UniverseKind::TestColonies)]
     fn the_game_runs(#[case] universe: UniverseKind) {
         let mut app = create_headless_app(Some(universe));
         app.init_resource::<DrawnUiFrames>();
@@ -290,6 +292,7 @@ mod test {
         let test_name = match universe {
             UniverseKind::Random { .. } => "random",
             UniverseKind::Test => "test",
+            UniverseKind::TestColonies => "colonies",
         };
         save_and_load(&mut app, test_name);
     }
