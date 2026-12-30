@@ -51,6 +51,10 @@ impl ProductionRates {
         self.made.get(item).copied().unwrap_or(0.0)
     }
 
+    pub fn used(&self, item: &ItemId) -> f32 {
+        self.used.get(item).copied().unwrap_or(0.0)
+    }
+
     /// How much has to be sold or bought in the end, starting with what's sold the most.
     /// Negative numbers have to be bought.
     pub fn balance(&self) -> Vec<(ItemId, f32)> {

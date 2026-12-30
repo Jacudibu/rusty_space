@@ -7,6 +7,7 @@ mod construction_site_preview;
 mod faction_colors;
 mod gizmos;
 mod highlighted_corners;
+mod planet_names;
 mod selection;
 mod simulation_transform;
 mod sprite_handles;
@@ -52,6 +53,7 @@ impl Plugin for GraphicsPlugin {
                     sprites::add_sprites_to_construction_sites,
                     sprites::add_transforms_to_colonies,
                     station_icons::update_station_icons,
+                    planet_names::add_names_to_planets,
                 ),
                 asteroid_fading::fade_in_new_asteroids,
                 (
@@ -61,6 +63,7 @@ impl Plugin for GraphicsPlugin {
                     )
                         .chain(),
                     selection::highlight_selected_entities,
+                    planet_names::keep_names_readable,
                     sprites::hide_docked_ships,
                     sprites::light_up_opened_gates,
                     (

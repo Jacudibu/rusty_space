@@ -1,16 +1,16 @@
 use crate::station_window::draft::{Draft, PlanContext};
-use crate::station_window::{change_color, format_number};
+use crate::station_window::{building_table, change_color, format_number};
 use bevy_egui::egui::{self, Align, Button, Direction, Layout, RichText, Sense, Ui, UiBuilder};
 use common::constants::MAX_AMOUNT_OF_A_MODULE;
 use common::types::module_plan::ModulePlan;
 use game_data::{ConstructableModuleId, ModuleKind, ModuleLine, Tier};
 
-const ROW_HEIGHT: f32 = 24.0;
+pub(super) const ROW_HEIGHT: f32 = 24.0;
 /// Wide enough for something like "10 ➡ 12", so nothing moves while players change it.
 const AMOUNT_WIDTH: f32 = 56.0;
-const CELL_WIDTH: f32 = AMOUNT_WIDTH + 56.0;
+pub(super) const CELL_WIDTH: f32 = AMOUNT_WIDTH + 56.0;
 const NAME_WIDTH: f32 = 170.0;
-const UNDO_WIDTH: f32 = 56.0;
+pub(super) const UNDO_WIDTH: f32 = 56.0;
 const OUTPUT_WIDTH: f32 = 160.0;
 
 /// How many modules are added or removed at once while the player holds down Ctrl.
@@ -25,7 +25,7 @@ fn is_always_there(kind: ModuleKind) -> bool {
 /// One row for each kind of module the station has or is going to have, and one column for each tier.
 /// Rows stay where they are until the player removes them, even if there aren't any modules left.
 pub fn draw_modules(ui: &mut Ui, context: &PlanContext, draft: &mut Draft) {
-    let lines = context.context.modules.lines();
+    let lines = context.lines();
     let plan = draft.plan(context);
     let (shown, missing): (Vec<&ModuleLine>, Vec<&ModuleLine>) = lines.iter().partition(|line| {
         let mut modules = line.tiers.iter().flatten();
@@ -74,18 +74,7 @@ pub fn draw_modules(ui: &mut Ui, context: &PlanContext, draft: &mut Draft) {
                     }
                 }
                 right_aligned(ui, OUTPUT_WIDTH, |ui| draw_output(ui, context, line, &plan));
-                left_aligned(ui, UNDO_WIDTH, |ui| {
-                    let mut modules = line.tiers.iter().flatten();
-                    let was_there = modules.any(|x| context.base.amount(x) > 0);
-                    let text = if was_there {
-                        draft.is_changed(context, line).then_some("Undo")
-                    } else {
-                        (!is_always_there(line.kind)).then_some("Remove")
-                    };
-                    if text.is_some_and(|x| ui.small_button(x).clicked()) {
-                        draft.undo(context, line);
-                    }
-                });
+                draw_undo(ui, context, draft, line, is_always_there(line.kind));
                 ui.end_row();
             }
         });
@@ -98,22 +87,44 @@ pub fn draw_modules(ui: &mut Ui, context: &PlanContext, draft: &mut Draft) {
     });
 }
 
+/// Gets rid of everything the player has changed about this line, or of the line itself if there's nothing in it.
+pub(super) fn draw_undo(
+    ui: &mut Ui,
+    context: &PlanContext,
+    draft: &mut Draft,
+    line: &ModuleLine,
+    is_always_there: bool,
+) {
+    left_aligned(ui, UNDO_WIDTH, |ui| {
+        let mut modules = line.tiers.iter().flatten();
+        let was_there = modules.any(|x| context.base.amount(x) > 0);
+        let text = if was_there || is_always_there {
+            draft.is_changed(context, line).then_some("Undo")
+        } else {
+            Some("Remove")
+        };
+        if text.is_some_and(|x| ui.small_button(x).clicked()) {
+            draft.undo(context, line);
+        }
+    });
+}
+
 /// Everything has the same height, so all cells of a row are aligned to each other.
 fn draw_cell(ui: &mut Ui, width: f32, layout: Layout, content: impl FnOnce(&mut Ui)) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, ROW_HEIGHT), Sense::hover());
     content(&mut ui.new_child(UiBuilder::new().max_rect(rect).layout(layout)));
 }
 
-fn centered(ui: &mut Ui, width: f32, content: impl FnOnce(&mut Ui)) {
+pub(super) fn centered(ui: &mut Ui, width: f32, content: impl FnOnce(&mut Ui)) {
     let layout = Layout::centered_and_justified(Direction::LeftToRight);
     draw_cell(ui, width, layout, content);
 }
 
-fn right_aligned(ui: &mut Ui, width: f32, content: impl FnOnce(&mut Ui)) {
+pub(super) fn right_aligned(ui: &mut Ui, width: f32, content: impl FnOnce(&mut Ui)) {
     draw_cell(ui, width, Layout::right_to_left(Align::Center), content);
 }
 
-fn left_aligned(ui: &mut Ui, width: f32, content: impl FnOnce(&mut Ui)) {
+pub(super) fn left_aligned(ui: &mut Ui, width: f32, content: impl FnOnce(&mut Ui)) {
     draw_cell(ui, width, Layout::left_to_right(Align::Center), content);
 }
 
@@ -128,7 +139,8 @@ fn draw_name(ui: &mut Ui, context: &PlanContext, line: &ModuleLine) {
     });
 }
 
-fn draw_amount(
+/// How many of these modules there are, in between a button for less and another one for more of them.
+pub(super) fn draw_amount(
     ui: &mut Ui,
     context: &PlanContext,
     draft: &mut Draft,
@@ -177,7 +189,10 @@ fn draw_amount(
 
             let more = check_more(context, module, amount);
             let button = ui.add_enabled(more.is_ok(), Button::new("+").min_size(BUTTON_SIZE));
-            let button = button.on_hover_text(format!("One more {name}\n{LARGE_STEP_HINT}"));
+            let button = button.on_hover_ui(|ui| {
+                ui.label(format!("One more {name}\n{LARGE_STEP_HINT}"));
+                building_table::draw_costs(ui, context, plan, module);
+            });
             if button
                 .on_disabled_hover_text(more.err().unwrap_or_default())
                 .clicked()
@@ -222,15 +237,14 @@ fn check_less(
 }
 
 /// Why it isn't possible to have another one of them.
-fn check_more(
+pub(super) fn check_more(
     context: &PlanContext,
     module: &ConstructableModuleId,
     amount: u32,
-) -> Result<(), &'static str> {
-    if !context.context.is_available(module, context.sector) {
-        Err("Only works in sectors with a star")
-    } else if amount >= MAX_AMOUNT_OF_A_MODULE {
-        Err("Nobody needs that many modules")
+) -> Result<(), String> {
+    context.check(module)?;
+    if amount >= MAX_AMOUNT_OF_A_MODULE {
+        Err("Nobody needs that many of them".to_string())
     } else {
         Ok(())
     }

@@ -37,7 +37,11 @@ fn create_universe() -> App {
                     let station = universe.stations.add(right(x, 0.0), name, player);
                     match name {
                         NEW_COLONY => station.with_new_colony(id),
-                        _ => station.with_colony(id),
+                        _ => station.with_colony(id).with_production(
+                            1,
+                            building("solar_power_plant"),
+                            RecipeId::from_name("energy_cells_recipe_solar_power_plant"),
+                        ),
                     };
                 }
             }
@@ -45,6 +49,29 @@ fn create_universe() -> App {
             neutral.with_celestial(create_planet(NEUTRAL_PLANET, 0.0));
         },
     )
+}
+
+fn building(name: &str) -> PlanetBuildingId {
+    PlanetBuildingId::from_name(name)
+}
+
+fn change_buildings(app: &mut App) {
+    select_planet(app, FINISHED_COLONY);
+    click(app, "Change Buildings");
+}
+
+/// Where something is within the row of a building.
+fn find_in_building_row(app: &App, name: &str, text: &str) -> egui::Pos2 {
+    let row = find_text(app, name).center().y;
+    let mut found = find_all(app, text).into_iter();
+    let found = found.find(|x| (x.center().y - row).abs() < 8.0);
+    let found = found.unwrap_or_else(|| panic!("There's no {text} next to {name}"));
+    found.center()
+}
+
+fn click_in_building_row(app: &mut App, name: &str, text: &str) {
+    let position = find_in_building_row(app, name, text);
+    click_at(app, position);
 }
 
 fn select_planet(app: &mut App, name: &str) -> Entity {
@@ -94,7 +121,7 @@ fn new_colonies_tell_how_much_time_is_left() {
     assert!(is_visible(&app, "Next delivery needed within 4:"));
     assert!(!is_visible(&app, "Construction has to continue within"));
     assert!(!is_visible(&app, "Found Colony"));
-    assert!(!is_visible(&app, "Change Modules"));
+    assert!(!is_visible(&app, "Change Buildings"));
     deselect(&mut app, planet);
 }
 
@@ -112,4 +139,89 @@ fn details_of_planets_include_their_colony() {
     }
     assert!(!is_visible(&app, "Under construction"));
     assert!(!is_visible(&app, "Found Colony"));
+}
+
+#[test]
+fn buildings_are_changed_all_at_once() {
+    let mut app = create_universe();
+    set_paused(&mut app, true);
+    change_buildings(&mut app);
+    assert!(is_visible(&app, "2 buildings"));
+    assert!(is_visible(&app, "Energy / Minute"));
+
+    click(&mut app, "+ Add Building");
+    click(&mut app, "Iron Ore Mine");
+    find_in_building_row(&app, "Iron Ore Mine", "0");
+    click_in_building_row(&mut app, "Iron Ore Mine", "+");
+    find_in_building_row(&app, "Iron Ore Mine", "0 ➡ 1");
+    find_in_building_row(&app, "Iron Ore Mine", "−6");
+    assert!(is_visible(&app, "1 x Iron Ore Mine"));
+    // 20 % more than usual, because there are already two of them, and it's an ice planet
+    assert!(is_visible(&app, "48 x Steel Beams"));
+    assert!(is_visible(&app, "12 x Composites"));
+    assert!(!is_visible(&app, "The generator needs"));
+    assert!(is_visible(&app, "surplus energy per minute"));
+    assert!(take_commands(&mut app).is_empty());
+
+    click(&mut app, "Apply 1 change");
+    let mine = building("iron_ore_mine");
+    let world = app.world_mut();
+    let mut stations = world.query::<(&Name, &Station)>();
+    let mut stations = stations.iter(world);
+    let colony = stations.find(|(name, _)| name.as_str() == FINISHED_COLONY);
+    let expected = PlayerCommand::ChangeModules {
+        station: colony.unwrap().1.id,
+        changes: ModuleChanges {
+            amounts: [(ConstructableModuleId::PlanetBuilding(mine), 1)].into(),
+            build_order: vec![ModuleKind::PlanetBuilding(mine)],
+        },
+    };
+    assert_eq!(vec![expected], take_commands(&mut app));
+}
+
+#[test]
+fn buildings_tell_why_they_do_not_work_here() {
+    let mut app = create_universe();
+    change_buildings(&mut app);
+    click(&mut app, "+ Add Building");
+    for text in ["None of it on this planet", "Only on ocean planets"] {
+        assert!(is_visible(&app, text), "{text}");
+    }
+    let y = |text| find_text(&app, text).center().y;
+    assert!(y("Resource Extraction") < y("Ice Mine"));
+    assert!(y("Ice Mine") < y("Oil Power Plant"));
+    click(&mut app, "Copper Ore Mine");
+    click(&mut app, CLOSE);
+    assert!(take_commands(&mut app).is_empty());
+}
+
+#[test]
+fn colonies_keep_a_spaceport() {
+    let mut app = create_universe();
+    change_buildings(&mut app);
+    click_in_building_row(&mut app, "Spaceport", "−");
+    let button = find_in_building_row(&app, "Spaceport", "−");
+    move_mouse(&mut app, button + egui::vec2(1.0, 0.0));
+    run_ticks(&mut app, 10);
+    assert!(is_visible(&app, "Colonies need to keep a spaceport"));
+}
+
+#[test]
+fn costs_are_shown_before_building_anything() {
+    let mut app = create_universe();
+    change_buildings(&mut app);
+    let button = find_in_building_row(&app, "Storage", "+");
+    move_mouse(&mut app, button + egui::vec2(1.0, 0.0));
+    run_ticks(&mut app, 10);
+    assert!(is_visible(&app, "48 x Steel Beams"));
+    assert!(is_visible(&app, "Takes 1:00"));
+}
+
+#[test]
+fn icons_of_planets_can_be_changed() {
+    let mut app = create_universe();
+    change_buildings(&mut app);
+    click(&mut app, "Change Icon");
+    assert!(is_visible(&app, "Planet Icon"));
+    assert!(is_visible(&app, "Automatic: whatever the colony sells"));
 }

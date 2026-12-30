@@ -1,5 +1,6 @@
 (
     name: "Crystal Ore Mine",
+    category: ResourceExtraction,
     kind: Mine(ore: "crystal_ore_item", recipe: "crystal_ore_recipe_mine"),
     utilities: "tool_item",
     construction: (

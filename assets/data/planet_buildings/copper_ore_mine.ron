@@ -1,5 +1,6 @@
 (
     name: "Copper Ore Mine",
+    category: ResourceExtraction,
     kind: Mine(ore: "copper_ore_item", recipe: "copper_ore_recipe_mine"),
     utilities: "tool_item",
     construction: (

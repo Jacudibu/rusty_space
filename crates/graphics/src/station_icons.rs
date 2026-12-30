@@ -4,7 +4,7 @@ use bevy::math::Vec2;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::{
     Added, Changed, Children, Commands, Component, Entity, MessageReader, Name, Or, Query, Res,
-    Sprite, Transform, With, Without,
+    Sprite, Transform, With,
 };
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
@@ -15,12 +15,14 @@ use common::events::StationModulesChangedEvent;
 use common::stock_planner::StockPlanner;
 use common::types::module_counts::ModuleCounts;
 use economy::{SellOrders, TradeOrder};
+use game_data::ENERGY_CELL_ITEM_ID;
 
 /// Part of the icon on top of a station.
 #[derive(Component)]
 pub struct StationIconSprite;
 
-/// Draws the icons again whenever somebody has changed them.
+/// Draws the icons again whenever somebody has changed them. Colonies have theirs on top of their planet, as soon as
+/// there's a spaceport.
 ///
 /// If the owner hasn't chosen anything, stations display whatever they are selling, or what they are going to sell once
 /// everything has been built. That might be something else as soon as their modules change.
@@ -32,39 +34,44 @@ pub fn update_station_icons(
     construction_sites: Query<&ConstructionSite>,
     mut changed_modules: MessageReader<StationModulesChangedEvent>,
     changed_stations: Query<Entity, Or<(Added<Station>, Changed<Station>, Changed<StationIcon>)>>,
-    stations: Query<
-        (
-            &Name,
-            &Station,
-            &StationIcon,
-            Option<&SellOrders>,
-            &StationExtensions,
-            Option<&ProductionFacility>,
-            Option<&Shipyard>,
-            Option<&Children>,
-        ),
-        // Players look at the planet instead
-        Without<OnPlanet>,
-    >,
+    stations: Query<(
+        &Name,
+        &Station,
+        &StationIcon,
+        Option<&SellOrders>,
+        &StationExtensions,
+        Option<&ProductionFacility>,
+        Option<&Shipyard>,
+        Option<&OnPlanet>,
+    )>,
+    children: Query<&Children>,
     old_sprites: Query<(), With<StationIconSprite>>,
 ) {
     let changed_modules = changed_modules.read().map(|x| x.station.into());
     let changed: HashSet<Entity> = changed_modules.chain(&changed_stations).collect();
 
     for entity in changed {
-        let Ok((name, station, icon, sell_orders, extensions, production, shipyard, children)) =
+        let Ok((name, station, icon, sell_orders, extensions, production, shipyard, on_planet)) =
             stations.get(entity)
         else {
             continue;
         };
-        for child in children.into_iter().flatten() {
-            if old_sprites.contains(*child) {
-                commands.entity(*child).despawn();
+        let parent = on_planet.map_or(entity, |x| x.planet().into());
+        for child in children.iter_descendants(parent) {
+            if old_sprites.contains(child) {
+                commands.entity(child).despawn();
             }
+        }
+        if on_planet.is_some() && !extensions.has_spaceport() {
+            continue;
         }
 
         let main_image = icon.main_image.unwrap_or_else(|| {
-            let sold_item = sell_orders.and_then(|x| x.orders().keys().min());
+            let sold_items = sell_orders.into_iter().flat_map(|x| x.orders().keys());
+            // Every spaceport sells energy cells, so that isn't anything special
+            let sold_item = sold_items
+                .filter(|x| on_planet.is_none() || **x != ENERGY_CELL_ITEM_ID)
+                .min();
             sold_item.map_or_else(
                 || {
                     let site = station.construction_site;
@@ -88,7 +95,7 @@ pub fn update_station_icons(
                 IconImage::Picture(_) | IconImage::Sign(_) => Color::WHITE,
             };
             let layer = z_layers::STATION_ICON + index as f32 * z_layers::DISTANCE_BETWEEN_ICONS;
-            commands.entity(entity).with_child((
+            commands.entity(parent).with_child((
                 Name::new(format!("{name} (Icon)")),
                 StationIconSprite,
                 Sprite {

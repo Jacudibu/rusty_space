@@ -10,6 +10,8 @@ use std::fmt::{Display, Formatter};
 pub struct PlanetBuildingData {
     /// User Facing name thingy
     pub name: String,
+    #[serde(default)]
+    pub category: PlanetBuildingCategory,
     pub kind: PlanetBuildingKind,
     /// What the workers in here need to do their job, on top of what every worker wants. Everything with a recipe needs
     /// some workers, nothing else has any.
@@ -21,6 +23,28 @@ pub struct PlanetBuildingData {
     /// Stuff required to construct this building.
     #[serde(rename = "construction")]
     pub constructable_data: ConstructableSiteData,
+}
+
+/// Players find buildings of the same category next to each other. There's no other difference between them.
+#[derive(Deserialize, Copy, Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum PlanetBuildingCategory {
+    /// Gets something out of the planet that's already there.
+    ResourceExtraction,
+    #[default]
+    Production,
+}
+
+impl PlanetBuildingCategory {
+    pub const ALL: [Self; 2] = [Self::ResourceExtraction, Self::Production];
+}
+
+impl Display for PlanetBuildingCategory {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::ResourceExtraction => "Resource Extraction",
+            Self::Production => "Production",
+        })
+    }
 }
 
 /// What a building does.

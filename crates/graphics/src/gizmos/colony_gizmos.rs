@@ -2,9 +2,12 @@ use bevy::app::{App, Plugin, Update};
 use bevy::math::{Isometry2d, Rot2};
 use bevy::prelude::{
     AppGizmoBuilder, GizmoConfig, GizmoConfigGroup, GizmoLineConfig, GizmoLineStyle, Gizmos, Query,
-    Reflect, Res, Transform,
+    Reflect, Res, Transform, With,
 };
-use common::components::{ConstructionSite, Faction, FoundingDeadlines, Owner, SelectableEntity};
+use common::components::{
+    ConstructionSite, Faction, FoundingDeadlines, OnPlanet, Owner, SelectableEntity,
+    StationExtensions,
+};
 use common::types::entity_id_map::FactionIdMap;
 use game_data::ConstructableModules;
 use std::f32::consts::TAU;
@@ -25,8 +28,8 @@ impl Plugin for ColonyGizmoPlugin {
             line_scale: 3.0,
         };
         app.insert_gizmo_config(FoundingGizmos, line(dashed));
-        app.insert_gizmo_config(FoundingProgressGizmos, line(GizmoLineStyle::Solid));
-        app.add_systems(Update, draw_new_colonies);
+        app.insert_gizmo_config(ColonyGizmos, line(GizmoLineStyle::Solid));
+        app.add_systems(Update, (draw_new_colonies, draw_owners));
     }
 }
 
@@ -34,14 +37,37 @@ impl Plugin for ColonyGizmoPlugin {
 struct FoundingGizmos;
 
 #[derive(Default, Reflect, GizmoConfigGroup)]
-struct FoundingProgressGizmos;
+struct ColonyGizmos;
 
+/// How far away the circle of new colonies is.
 const DISTANCE_TO_PLANET: f32 = 6.0;
+/// How far away the one around finished colonies is.
+const DISTANCE_TO_OWNED_PLANET: f32 = 2.5;
+
+/// Everyone is able to see who has already settled on a planet.
+fn draw_owners(
+    mut gizmos: Gizmos<ColonyGizmos>,
+    colonies: Query<(&StationExtensions, &Owner, &Transform), With<OnPlanet>>,
+    factions: Query<&Faction>,
+    faction_ids: Option<Res<FactionIdMap>>,
+) {
+    let radius = SelectableEntity::Celestial.radius() + DISTANCE_TO_OWNED_PLANET;
+    for (extensions, owner, transform) in &colonies {
+        let faction = faction_ids.as_ref();
+        let faction = faction.and_then(|x| x.get_entity(&owner.faction_id));
+        if let Some(faction) = faction.and_then(|x| factions.get(x.into()).ok())
+            && extensions.has_spaceport()
+        {
+            let center = transform.translation.truncate();
+            gizmos.circle_2d(center, radius, faction.faction_color);
+        }
+    }
+}
 
 /// Whoever is about to settle on a planet draws a dashed circle around it, which fills up clockwise from the top.
 fn draw_new_colonies(
     mut dashed: Gizmos<FoundingGizmos>,
-    mut solid: Gizmos<FoundingProgressGizmos>,
+    mut solid: Gizmos<ColonyGizmos>,
     sites: Query<(&ConstructionSite, &FoundingDeadlines, &Transform)>,
     owners: Query<&Owner>,
     factions: Query<&Faction>,

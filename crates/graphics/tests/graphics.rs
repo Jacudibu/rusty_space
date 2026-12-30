@@ -12,8 +12,8 @@ use bevy::input::{ButtonState, InputPlugin};
 use bevy::mesh::{Mesh, Mesh2d};
 use bevy::prelude::{
     App, AppExtStates, Children, Color, Component, Entity, Fixed, FixedUpdate, Gizmo, Handle,
-    MouseButton, Name, NextState, Query, Sprite, Time, Transform, Vec2, ViewVisibility, Visibility,
-    Window, With, Without,
+    MouseButton, Name, NextState, Query, Sprite, Text2d, Time, Transform, Vec2, ViewVisibility,
+    Visibility, Window, With, Without,
 };
 use bevy::shader::Shader;
 use bevy::sprite_render::MeshMaterial2d;
@@ -251,6 +251,47 @@ fn colonies_do_not_have_any_sprites() {
     }
 }
 
+/// Icons are glued onto the planet, because nobody looks at the colony itself.
+#[test]
+fn planets_show_what_their_colony_is_good_for() {
+    let (mut app, faction) = create_test_app();
+    let kind = CelestialKindSaveData::Terrestrial { ores: Vec::new() };
+    let mut planet = SectorCelestialBuilder::new(kind, Vec2::new(100.0, 0.0));
+    planet.name = "Homestead".to_string();
+    let id = planet.id;
+    app.sectors.add(LEFT_SECTOR).with_celestial(planet);
+    let colony = app.stations.add(left(100.0, 0.0), "Colony", faction);
+    colony.with_colony(id);
+    let mut app = app.build();
+    let planet = find_by_name(&mut app, "Homestead");
+    let colony = find_by_name(&mut app, "Colony");
+
+    let icons = |app: &App| -> Vec<Handle<Image>> {
+        let children = get::<Children>(app, planet).iter();
+        let sprites = children.filter_map(|x| app.world().get::<Sprite>(*x));
+        sprites.map(|x| x.image.clone()).collect()
+    };
+    let image_of = |app: &App, image| {
+        let sprites = app.world().resource::<SpriteHandles>();
+        sprites.get_icon_image(&image).clone()
+    };
+    let flag = image_of(&app, IconImage::Sign(IconSign::Flag));
+    assert_eq!(vec![flag], icons(&app));
+    let names = get::<Children>(&app, planet).iter();
+    let names: Vec<_> = names
+        .filter_map(|x| app.world().get::<Text2d>(*x))
+        .collect();
+    assert_eq!(1, names.len());
+    assert_eq!("Homestead", names[0].as_str());
+
+    let star = IconImage::Sign(IconSign::Star);
+    let mut icon = app.world_mut().get_mut::<StationIcon>(colony).unwrap();
+    icon.main_image = Some(star);
+    run_ticks(&mut app, 2);
+    assert_eq!(vec![image_of(&app, star)], icons(&app));
+    assert!(app.world().get::<Children>(colony).is_none());
+}
+
 fn material_of(app: &App, planet: Entity) -> &PlanetMaterial {
     let material = get::<MeshMaterial2d<PlanetMaterial>>(app, planet);
     let materials = app.world().resource::<Assets<PlanetMaterial>>();
@@ -454,7 +495,9 @@ fn selected_planets_and_stars_are_highlighted() {
     let highlights_of = |app: &App, celestial: Entity| -> Vec<Sprite> {
         let children = app.world().get::<Children>(celestial);
         let children = children.iter().flat_map(|x| x.iter());
-        children.map(|x| get::<Sprite>(app, *x).clone()).collect()
+        // Their name doesn't have any
+        let sprites = children.filter_map(|x| app.world().get::<Sprite>(*x));
+        sprites.cloned().collect()
     };
 
     for (celestial, size) in [

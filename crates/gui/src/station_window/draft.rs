@@ -1,10 +1,14 @@
 use crate::station_window::WindowContext;
 use crate::station_window::production_rates::ProductionRates;
+use common::components::Climate;
 use common::producers::LocalConditions;
-use common::types::entity_wrappers::SectorEntity;
+use common::types::entity_wrappers::{CelestialEntity, SectorEntity};
 use common::types::module_plan::{ModuleChanges, ModulePlan};
 use common::types::persistent_entity_id::NextPersistentIds;
-use game_data::{ConstructableModuleId, ConstructableModules, ModuleKind, ModuleLine};
+use game_data::{
+    BuildingCosts, ConstructableModuleId, ConstructableModules, ModuleKind, ModuleLine,
+    PlanetBuildingError, PlanetBuildingId, PlanetClimateId,
+};
 
 /// Everything the changes in a [Draft] depend on.
 pub struct PlanContext<'a, 'w, 's> {
@@ -14,7 +18,11 @@ pub struct PlanContext<'a, 'w, 's> {
     /// Whether there's nothing in there yet.
     pub is_new: bool,
     pub sector: SectorEntity,
+    /// None if this is a station in space.
+    pub planet: Option<CelestialEntity>,
     pub conditions: LocalConditions,
+    /// How much of the first element inside the build order is already done, from 0 to 1.
+    pub progress: f32,
 }
 
 /// What the player wants to change. Nobody else knows about it yet.
@@ -41,6 +49,51 @@ pub fn build_order(plan: &ModulePlan, modules: &ConstructableModules) -> Vec<Mod
 }
 
 impl PlanContext<'_, '_, '_> {
+    /// Everything that could be built over here, and a couple of buildings which only work on other planets.
+    pub fn lines(&self) -> Vec<ModuleLine<'_>> {
+        let modules = &self.context.modules;
+        match self.planet {
+            Some(_) => modules.building_lines(),
+            None => modules.lines(),
+        }
+    }
+
+    /// Why this doesn't work over here.
+    pub fn check(&self, module: &ConstructableModuleId) -> Result<(), String> {
+        if let ConstructableModuleId::PlanetBuilding(id) = module
+            && let Some(planet) = self.planet
+            && let Err(error) = self.context.requirements.check_planet(id, planet)
+        {
+            return Err(match error {
+                PlanetBuildingError::WrongClimate => self.describe_climates(id),
+                PlanetBuildingError::MissingOre => "None of it on this planet".to_string(),
+            });
+        }
+        if !self.context.requirements.are_met(module, self.sector) {
+            return Err("Only works in sectors with a star".to_string());
+        }
+        Ok(())
+    }
+
+    fn describe_climates(&self, building: &PlanetBuildingId) -> String {
+        let building = self.context.game_data.planet_buildings.get(building);
+        let climates = building.into_iter().flat_map(|x| &x.climates);
+        let climates = climates.filter_map(|x| Climate::ALL.into_iter().find(|y| y.id() == *x));
+        let names: Vec<_> = climates.map(|x| x.kind_of_planet()).collect();
+        format!("Only on {} planets", names.join(" and "))
+    }
+
+    /// How expensive the next building is going to be if there already are that many. None if this isn't on a planet.
+    pub fn costs_after(&self, existing_buildings: u32) -> Option<BuildingCosts> {
+        self.conditions
+            .climate
+            .filter(|_| self.planet.is_some())
+            .map(|climate: PlanetClimateId| BuildingCosts {
+                climate,
+                existing_buildings,
+            })
+    }
+
     /// What these modules are doing over there.
     pub fn rates(
         &self,
@@ -126,7 +179,7 @@ impl Draft {
     /// One for each line, and another one if somebody has changed the order.
     pub fn amount_of_changes(&self, context: &PlanContext) -> usize {
         let modules = &context.context.modules;
-        let lines = modules.lines();
+        let lines = context.lines();
         let changed_lines = lines.iter().filter(|x| self.is_changed(context, x)).count();
 
         let [mut before, mut after] =

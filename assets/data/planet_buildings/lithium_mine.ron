@@ -1,5 +1,6 @@
 (
     name: "Lithium Mine",
+    category: ResourceExtraction,
     kind: Mine(ore: "lithium_item", recipe: "lithium_recipe_mine"),
     utilities: "tool_item",
     construction: (
