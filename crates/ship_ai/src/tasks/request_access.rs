@@ -1,4 +1,5 @@
 use crate::task_lifecycle::TaskLifecycle;
+use crate::utility::launch_costs::LaunchCosts;
 use crate::utility::task_result::TaskResult;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Query, ResMut};
@@ -25,6 +26,7 @@ pub struct UpdateParams<'w, 's> {
     >,
     interaction_queues: Query<'w, 's, &'static mut InteractionQueue>,
     docking_bays: Query<'w, 's, &'static mut DockingBay>,
+    launch_costs: LaunchCosts<'w, 's>,
     next_ids: ResMut<'w, NextPersistentIds>,
 }
 
@@ -48,6 +50,11 @@ impl TaskLifecycle for RequestAccess {
         for (entity, _, task, mut task_queue) in ships {
             let ship = ShipEntity::from(entity);
             let target = task.target.into();
+
+            if task.goal == RequestAccessGoal::Undocking && !params.launch_costs.try_pay(target) {
+                // Maybe there are enough energy cells during the next tick
+                continue;
+            }
 
             let access = match task.goal {
                 RequestAccessGoal::Docking => params

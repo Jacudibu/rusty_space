@@ -34,6 +34,9 @@ pub enum PlanetBuildingKind {
         simultaneous_interactions: u32,
         /// The additional storage space provided by this building.
         capacity: u32,
+        /// For the energy cells which are needed to launch.
+        #[serde(deserialize_with = "id_from_name")]
+        recipe: RecipeId,
     },
     Storage {
         /// The additional storage space provided by this building.
@@ -75,13 +78,19 @@ impl Display for PlanetBuildingError {
 }
 
 impl PlanetBuildingKind {
+    /// Whether it provides storage space or room for ships, no matter what else it does.
+    pub fn is_extension(&self) -> bool {
+        matches!(self, Self::Spaceport { .. } | Self::Storage { .. })
+    }
+
     /// None if it doesn't produce anything.
     pub fn recipe(&self) -> Option<&RecipeId> {
         match self {
             Self::Production { recipe }
             | Self::Mine { recipe, .. }
-            | Self::SolarPower { recipe } => Some(recipe),
-            Self::Spaceport { .. } | Self::Storage { .. } => None,
+            | Self::SolarPower { recipe }
+            | Self::Spaceport { recipe, .. } => Some(recipe),
+            Self::Storage { .. } => None,
         }
     }
 }

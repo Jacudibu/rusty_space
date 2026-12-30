@@ -1,4 +1,5 @@
 use crate::task_lifecycle::TaskLifecycle;
+use crate::utility::launch_costs::LaunchCosts;
 use crate::utility::task_result::TaskResult;
 use bevy::ecs::entity::EntityHashSet;
 use bevy::ecs::system::SystemParam;
@@ -27,6 +28,7 @@ pub struct CancellationParams<'w, 's> {
     interaction_queues: Query<'w, 's, &'static mut InteractionQueue>,
     docking_bays: Query<'w, 's, &'static mut DockingBay>,
     signal_writer: MessageWriter<'w, SendSignalCommand>,
+    launch_costs: LaunchCosts<'w, 's>,
 }
 
 impl TaskLifecycle for AwaitingSignal {
@@ -77,6 +79,11 @@ impl TaskLifecycle for AwaitingSignal {
         if state == CancelledTaskState::Queued {
             // This is only ever queued right before it becomes active
             return Ok(());
+        }
+
+        if task.goal == RequestAccessGoal::Undocking {
+            // It's going to pay again if it tries that another time
+            params.launch_costs.refund(task.from.into());
         }
 
         // We might have been granted access already without having noticed, so this isn't just about leaving the queue.

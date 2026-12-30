@@ -396,19 +396,21 @@ fn add_module_to_station(
         }
         ConstructableModuleId::StorageModule(id) => {
             station.extensions.add_storage_module(id);
-            let capacity = station.extensions.storage_capacity(modules);
-            station.inventory.set_capacity(capacity);
-        }
-        ConstructableModuleId::PlanetBuilding(id)
-            if !producers.recipes_of(&ProducerId::Building(id)).is_empty() =>
-        {
-            add_producer(commands, station, ProducerId::Building(id), producers);
+            (station.extensions).update_inventory(&mut station.inventory, modules);
         }
         ConstructableModuleId::PlanetBuilding(id) => {
-            station.extensions.add_building(id);
-            let capacity = station.extensions.storage_capacity(modules);
-            station.inventory.set_capacity(capacity);
-            add_docking_capacity(commands, station, modules, signal_writer);
+            let Some(building) = modules.planet_buildings.get(&id) else {
+                error!("Station {entity} was supposed to receive an unknown building: {id:?}");
+                return;
+            };
+            if building.kind.is_extension() {
+                station.extensions.add_building(id);
+                (station.extensions).update_inventory(&mut station.inventory, modules);
+                add_docking_capacity(commands, station, modules, signal_writer);
+            }
+            if building.kind.recipe().is_some() {
+                add_producer(commands, station, ProducerId::Building(id), producers);
+            }
         }
         ConstructableModuleId::DockingModule(id) => {
             station.extensions.add_docking_module(id);

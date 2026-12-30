@@ -144,6 +144,11 @@ fn file_names_are_ids() {
     "ship_capacity: 20",
     "ship_capacity: 0"
 )]
+#[case::spaceport_without_energy_cells(
+    "planet_buildings/spaceport.ron",
+    "energy_cells_recipe_spaceport",
+    "energy_cells_recipe_oil_power_plant"
+)]
 #[case::unknown_ore("planet_climates/hot_climate.ron", "lithium_item", "litihum_item")]
 #[case::unknown_additional_material(
     "planet_climates/cold_climate.ron",

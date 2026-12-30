@@ -51,6 +51,11 @@ pub const COLONY_FOUNDING_TIMEOUT: Milliseconds = 5 * MILLISECONDS_PER_MINUTE;
 /// How fast colonies are able to construct new buildings on their own. That's as much as a single construction tool.
 pub const COLONY_BUILD_POWER: u32 = 10;
 
+/// What it takes to get a ship away from a planet.
+pub const ENERGY_CELLS_PER_LAUNCH: u32 = 5;
+/// Every spaceport keeps enough energy cells for this many launches, nothing else may use them.
+pub const LAUNCHES_IN_RESERVE: u32 = 10;
+
 /// How many modules of a single type a station may have. Nobody needs that many, but somebody might ask for billions.
 pub const MAX_AMOUNT_OF_A_MODULE: u32 = 1_000;
 

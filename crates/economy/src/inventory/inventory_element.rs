@@ -14,6 +14,9 @@ pub struct InventoryElement {
     /// The maximum amount of this item that should be stored in here, so it doesn't block the space for everything else.
     pub storage_limit: Option<u32>,
 
+    /// This much is kept for something special, so it's not available for anything else. It may be more than there is.
+    pub reserve: u32,
+
     /// Current + Buying + Selling + Producing
     pub total: u32,
 }
@@ -51,7 +54,20 @@ impl InventoryElement {
     /// The amount of unreserved goods currently available in this inventory
     #[inline]
     pub fn available_right_now(&self) -> u32 {
+        self.available_including_reserve()
+            .saturating_sub(self.reserve)
+    }
+
+    /// Same as [Self::available_right_now], but only meant for whatever the [reserve](Self::reserve) is there for.
+    #[inline]
+    pub fn available_including_reserve(&self) -> u32 {
         self.current - self.planned_selling
+    }
+
+    /// The amount which may still be sold once all the already planned trades are completed.
+    #[inline]
+    pub fn available_for_sale(&self) -> u32 {
+        self.total.saturating_sub(self.reserve)
     }
 
     /// The amount of storage space (in items) that's used by this item, including everything that's on its way.
@@ -80,6 +96,20 @@ mod test {
         assert_eq!(0, element.planned_incoming);
         assert_eq!(0, element.planned_selling);
         assert_eq!(None, element.storage_limit);
+    }
+
+    #[test]
+    fn reserves_are_not_available() {
+        let mut element = InventoryElement::new(10);
+        element.reserve = 4;
+        assert_eq!(6, element.available_right_now());
+        assert_eq!(6, element.available_for_sale());
+        assert_eq!(10, element.available_including_reserve());
+
+        element.reserve = 20;
+        assert_eq!(0, element.available_right_now());
+        assert_eq!(0, element.available_for_sale());
+        assert_eq!(10, element.available_including_reserve());
     }
 
     #[test]

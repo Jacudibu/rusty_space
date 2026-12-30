@@ -148,7 +148,8 @@ impl ShipTaskData for MoveToSector {}
 
 /// Intermediate task to reserve a spot inside an [`InteractionQueue`] attached to the [`target`].
 ///
-/// Will always be immediately completed on execution, with two possible results depending on the queue's state:
+/// Ships on planets have to wait until there are enough energy cells to launch. Other than that, it's
+/// always completed immediately, with two possible results depending on the queue's state:
 ///  - free: proceeding with the next task in this entity's local [`TaskQueue`]
 ///  - busy: spawning an [`AwaitingSignal`] Task
 #[derive(Clone, Debug)]

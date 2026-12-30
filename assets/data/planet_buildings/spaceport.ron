@@ -4,6 +4,7 @@
         ship_capacity: 20,
         simultaneous_interactions: 4,
         capacity: 50000,
+        recipe: "energy_cells_recipe_spaceport",
     ),
     construction: (
         required_build_power: 2000,
