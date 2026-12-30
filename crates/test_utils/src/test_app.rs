@@ -101,7 +101,7 @@ impl TestApp {
         self
     }
 
-    /// Replaces all sectors and gates with a random map. This faction owns the first two sectors.
+    /// Replaces all sectors and gates with a random map. This faction owns the first sector.
     pub fn with_random_map(mut self, seed: u64, owner: PersistentFactionId) -> Self {
         self.insert_resource(UniverseSeed::from_seed(seed));
         self.with_setup(move |app| {

@@ -133,6 +133,14 @@ struct Planet {
     ores: Vec<ItemId>,
 }
 
+/// All of them if there isn't any belt.
+fn orbits_next_to(asteroid_belt: Option<&PlannedAsteroidBelt>, size: SectorSize) -> Vec<f32> {
+    match asteroid_belt {
+        Some(belt) => orbits_around(belt.area, size),
+        None => orbits_in(size).to_vec(),
+    }
+}
+
 impl StarSystem {
     /// The more orbits there are, the more planets are on them.
     pub fn random(
@@ -141,21 +149,24 @@ impl StarSystem {
         size: SectorSize,
         asteroid_belt: Option<PlannedAsteroidBelt>,
     ) -> Self {
-        let orbits = match &asteroid_belt {
-            Some(belt) => orbits_around(belt.area, size),
-            None => orbits_in(size).to_vec(),
-        };
+        let orbits = orbits_next_to(asteroid_belt.as_ref(), size);
         let max_amount = orbits.len();
         let min_amount = max_amount.saturating_sub(2).max(1);
         let amount = rng.random_range(min_amount as u32..=max_amount as u32);
         Self::with_planets(rng, gases, orbits, amount as usize, asteroid_belt)
     }
 
-    /// There's always a gas giant with all of these gases, and another planet, but never an asteroid belt.
+    /// There's always a gas giant with all of these gases, and another planet.
     ///
     /// The star is as bright as the sun, and there's space for a station that gets about as much sunlight as earth.
-    pub fn for_start(rng: &mut ChaCha8Rng, gases: &[ItemId], size: SectorSize) -> Self {
-        let mut result = Self::with_planets(rng, gases, orbits_in(size).to_vec(), 2, None);
+    pub fn for_start(
+        rng: &mut ChaCha8Rng,
+        gases: &[ItemId],
+        size: SectorSize,
+        asteroid_belt: Option<PlannedAsteroidBelt>,
+    ) -> Self {
+        let orbits = orbits_next_to(asteroid_belt.as_ref(), size);
+        let mut result = Self::with_planets(rng, gases, orbits, 2, asteroid_belt);
         result.mass = star_mass(rng.random_range(STARTING_STELLAR_MASS));
         if let Some(planet) = result.planets.first_mut() {
             *planet = Planet::random_gas_giant(rng, planet.position, gases.to_vec());

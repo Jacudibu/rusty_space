@@ -20,7 +20,7 @@ use universe_builder::sector_builder::{
 };
 
 /// Before the [density](common::types::map_settings::OreSettings::density) and the size of the sector are taken into account.
-pub(crate) const ASTEROIDS_PER_FIELD: RangeInclusive<u32> = 100..=400;
+const ASTEROIDS_PER_FIELD: RangeInclusive<u32> = 100..=400;
 const ASTEROID_SPEED: RangeInclusive<f32> = 1.0..=2.0;
 /// How wide a belt is, compared to its distance to the star. The main belt between Mars and Jupiter has about 0.4, and the
 /// Kuiper belt a bit less.
@@ -73,8 +73,7 @@ pub(crate) struct AsteroidField {
 impl MapGenerator<'_> {
     /// Also works for sectors that don't exist yet.
     pub fn kind_of(&self, sector: Hex) -> SectorKind {
-        let kind_at_start = self.starting_area.kind_of(sector);
-        kind_at_start.unwrap_or_else(|| self.choose_kind(sector, &mut self.random_features(sector)))
+        self.choose_kind(sector, &mut self.random_features(sector))
     }
 
     /// Also works for sectors that don't exist yet.
@@ -172,8 +171,8 @@ impl MapGenerator<'_> {
 
     pub(crate) fn plan_without_ores(&self, sector: Hex) -> SectorPlan {
         let mut rng = self.random_features(sector);
-        if let Some(plan) = self.plan_starting_area(sector, &mut rng) {
-            return plan;
+        if sector == self.starting_area().home {
+            return SectorPlan::StarSystem(self.plan_home(&mut rng));
         }
 
         match self.choose_kind(sector, &mut rng) {
@@ -236,14 +235,24 @@ impl MapGenerator<'_> {
     fn plan_asteroid_belt(&self, sector: Hex) -> Option<PlannedAsteroidBelt> {
         let mut rng = (self.seed).for_sector(sector, RandomNumbersFor::AsteroidBelts);
         // Always takes the same amount of random numbers, so the frequency never changes what a belt looks like
-        if rng.random::<f64>() >= self.settings.belt_frequency.chance() {
-            return None;
+        if rng.random::<f64>() < self.settings.belt_frequency.chance() {
+            self.create_asteroid_belt(sector, Vec::new(), &mut rng)
+        } else {
+            None
         }
+    }
 
-        let area = choose_belt_area(&mut rng, RELATIVE_BELT_WIDTH, self.size_of(sector))?;
+    /// Returns None if there isn't enough space, but there is in all sectors with a normal size.
+    pub(crate) fn create_asteroid_belt(
+        &self,
+        sector: Hex,
+        guaranteed: Vec<AsteroidDataId>,
+        rng: &mut ChaCha8Rng,
+    ) -> Option<PlannedAsteroidBelt> {
+        let area = choose_belt_area(rng, RELATIVE_BELT_WIDTH, self.size_of(sector))?;
         let surface = std::f32::consts::TAU * area.orbit_radius * area.width;
         let total = (surface / rng.random_range(SPACE_PER_ASTEROID_IN_BELT)) as u32;
-        let mut amounts = self.choose_asteroids(&mut rng, Vec::new(), total);
+        let mut amounts = self.choose_asteroids(rng, guaranteed, total);
         for (id, amount) in &mut amounts {
             *amount = self.settings.ore(self.ore_of(*id)).density.of(*amount);
         }
@@ -257,7 +266,7 @@ impl MapGenerator<'_> {
         self.create_field(rng, amounts, size)
     }
 
-    /// Starts with the one there's most of, which is always the guaranteed one if there is any.
+    /// Starts with the one there's most of, which is always the first guaranteed one if there is any.
     pub(crate) fn choose_asteroids(
         &self,
         rng: &mut ChaCha8Rng,

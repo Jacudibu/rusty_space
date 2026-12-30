@@ -1,11 +1,15 @@
 use crate::starting_base::{StartingShip, StartingStation};
 use common::types::map_settings::MapSettings;
+use serde::{Deserialize, Serialize};
 
 /// There's always enough space for all of them, no matter what the map looks like.
-pub const MAX_STATIONS_PER_KIND: u32 = 5;
+pub const MAX_STATIONS_PER_KIND: u32 = 2;
+
+/// More than enough to find out how many of them your computer is able to handle.
+pub const MAX_SHIPS_PER_KIND: u32 = 1000;
 
 /// Everything players are able to decide before a game starts. Nothing in here can be changed later on.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct NewGameSettings {
     /// The same number always leads to the same map, at least for as long as the settings are the same as well.
     pub seed: u64,
@@ -14,8 +18,9 @@ pub struct NewGameSettings {
 }
 
 /// What's already there when the game starts.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct StartingBase {
+    /// Up to [MAX_SHIPS_PER_KIND] of each.
     pub ships: Vec<(StartingShip, u32)>,
     /// Up to [MAX_STATIONS_PER_KIND] of each.
     pub stations: Vec<(StartingStation, u32)>,

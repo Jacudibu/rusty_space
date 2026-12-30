@@ -203,7 +203,6 @@ fn every_start_has_all_we_need(#[case] min_size: u32, #[case] max_size: u32) {
     for_every_map_with(&with_clusters(min_size, max_size), |map, seed| {
         let start = create_start(map);
 
-        let resources: BTreeSet<_> = start.sectors.iter().flat_map(resources_in).collect();
         let required = [
             IRON_ORE_ITEM_ID,
             CRYSTAL_ORE_ITEM_ID,
@@ -211,27 +210,20 @@ fn every_start_has_all_we_need(#[case] min_size: u32, #[case] max_size: u32) {
             HYDROGEN_ITEM_ID,
             METHANE_ITEM_ID,
         ];
-        assert!(resources.is_superset(&BTreeSet::from(required)), "{seed}");
-
-        let area = map.starting_area();
-        let sector = |x| start.sectors.iter().find(|y| y.coordinate == x).unwrap();
-        assert_eq!(SectorKind::Empty, kind_of(sector(area.home)));
-        assert_eq!(SectorKind::StarSystem, kind_of(sector(area.star_system)));
-        assert!(gates_of(area.home, map).contains(&area.star_system));
-        for ore in [IRON_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, COPPER_ORE_ITEM_ID] {
-            let fields = start
-                .sectors
-                .iter()
-                .filter_map(|x| x.features.asteroids.as_ref());
-            let mut amounts = fields.map(|x| {
-                let ores = x.live_asteroids.iter().filter(|x| x.ore_item_id == ore);
-                ores.count()
-            });
-            assert!(amounts.any(|x| x >= 50), "{seed}");
-        }
+        let home = map.starting_area().home;
+        let home = start.sectors.iter().find(|x| x.coordinate == home).unwrap();
+        assert_eq!(SectorKind::StarSystem, kind_of(home));
+        assert!(
+            resources_in(home).is_superset(&BTreeSet::from(required)),
+            "{seed}"
+        );
+        assert!(start.sectors.iter().all(|x| x.size <= home.size));
         assert!(start.sectors.iter().all(|x| map.has_sector(x.coordinate)));
-        // There has to be enough space for the first stations
-        assert!(sector(area.home).size >= SectorSize::NORMAL);
+        let belt = belt_in(home).unwrap();
+        for ore in [IRON_ASTEROID_ID, CRYSTAL_ASTEROID_ID, COPPER_ASTEROID_ID] {
+            let asteroids = belt.asteroids.iter().filter(|x| x.manifest_id == ore);
+            assert!(asteroids.count() >= 5, "{seed}");
+        }
     });
 }
 
@@ -266,31 +258,21 @@ fn has_ore(map: &MapGenerator, sector: Hex, ore: ItemId) -> bool {
     resources_in(&create_sector(map, sector)).contains(&ore)
 }
 
-/// Small clusters don't have enough space for everything players need.
 #[rstest]
-#[case::small(2, 2, 4)]
-#[case::normal(3, 6, 1)]
-#[case::large(8, 8, 1)]
-fn the_start_is_a_single_cluster(
-    #[case] min_size: u32,
-    #[case] max_size: u32,
-    #[case] max_clusters: usize,
-) {
-    let mut amounts = HashSet::new();
+#[case::small(2, 2)]
+#[case::normal(3, 6)]
+#[case::large(8, 8)]
+fn the_start_is_a_single_cluster(#[case] min_size: u32, #[case] max_size: u32) {
+    let mut sizes = HashSet::new();
     for_every_map_with(&with_clusters(min_size, max_size), |map, seed| {
         let start = create_start(map);
-        let sectors: BTreeSet<_> = (start.sectors.iter())
-            .map(|x| x.coordinate.to_array())
-            .collect();
-        assert_eq!(start.sectors.len(), sectors.len(), "{seed}");
-        let clusters: BTreeSet<_> = (start.sectors.iter())
-            .map(|x| map.cluster_of(x.coordinate))
-            .map(|x| x.into_iter().map(|x| x.to_array()).collect::<Vec<_>>())
-            .collect();
-        assert!(clusters.iter().flatten().all(|x| sectors.contains(x)));
-        amounts.insert(clusters.len());
+        let sectors: Vec<_> = start.sectors.iter().map(|x| x.coordinate).collect();
+        let cluster = map.cluster_of(Hex::ZERO);
+        assert_eq!(cluster.len(), sectors.len(), "{seed}");
+        assert!(cluster.iter().all(|x| sectors.contains(x)), "{seed}");
+        sizes.insert(sectors.len() as u32);
     });
-    assert_eq!(Some(&max_clusters), amounts.iter().max());
+    assert_eq!(HashSet::from_iter(min_size..=max_size), sizes);
 }
 
 #[rstest]
@@ -693,7 +675,10 @@ fn there_is_more_in_larger_sectors() {
     assert!(average_planets.is_sorted(), "{average_planets:?}");
     assert!((1.8..2.2).contains(&average_planets[1]));
     // Some of them have an asteroid belt instead of a couple of planets
-    assert!((5.0..6.0).contains(&average_planets[5]));
+    assert!(
+        (4.7..6.0).contains(&average_planets[5]),
+        "{average_planets:?}"
+    );
 }
 
 /// These settings might come from someone else, so nobody knows what's in there.
@@ -705,7 +690,7 @@ fn weird_clusters_are_limited(#[case] min_size: u32, #[case] max_size: u32) {
     let settings = with_clusters(min_size, max_size);
     for_every_map_with(&settings, |map, _| {
         assert!(map.has_sector(Hex::ZERO));
-        assert!(create_start(map).sectors.len() >= 5);
+        assert!(create_start(map).sectors.len() >= 2);
     });
 }
 
@@ -1030,6 +1015,7 @@ fn summaries_are_right() {
     });
 }
 
+/// It's always the case where players start, so that one doesn't count.
 #[test]
 fn some_stars_have_an_asteroid_belt() {
     let mut belts = 0;
@@ -1039,15 +1025,15 @@ fn some_stars_have_an_asteroid_belt() {
     for_every_map(|map, seed| {
         for coordinate in sectors_around(map, Hex::ZERO, 7) {
             let sector = create_sector(map, coordinate);
-            let is_start = coordinate == map.starting_area().star_system;
+            let is_start = coordinate == map.starting_area().home;
             let orbits = orbits_in(sector.size);
             let is_large = kind_of(&sector) == SectorKind::StarSystem && orbits.len() > 2;
             large_systems += usize::from(is_large && !is_start);
             let Some(belt) = belt_in(&sector) else {
                 continue;
             };
-            belts += 1;
-            assert!(is_large && !is_start, "{seed}");
+            belts += usize::from(!is_start);
+            assert!(is_large, "{seed}");
             let [inner_border, outer_border] = belt.area.borders();
             assert!(orbits[0] < inner_border && outer_border < orbits[orbits.len() - 1]);
 
@@ -1107,14 +1093,15 @@ fn belt_frequency_only_adds_more_belts() {
         let maps = settings.each_ref().map(|x| resources.generator(seed, x));
         for coordinate in sectors_around(&maps[0], Hex::ZERO, 8) {
             let sectors = maps.each_ref().map(|x| create_sector(x, coordinate));
-            let is_start = coordinate == maps[0].starting_area().star_system;
+            let is_start = coordinate == maps[0].starting_area().home;
             let is_star_system = kind_of(&sectors[0]) == SectorKind::StarSystem;
             let has_space = is_star_system && orbits_in(sectors[0].size).len() > 2;
             large_systems += usize::from(has_space && !is_start);
 
             let found = sectors.each_ref().map(belt_in);
             for (amount, belt) in belts.iter_mut().zip(&found) {
-                *amount += usize::from(belt.is_some());
+                // Players always start next to one
+                *amount += usize::from(belt.is_some() && !is_start);
             }
             for belts in found.windows(2) {
                 if let Some(belt) = &belts[0] {
@@ -1257,37 +1244,30 @@ fn seeds_always_lead_to_the_same_map() {
         })
         .collect();
     let expected = [
-        "o3:100 o1:075 ...... ...... ...... ...... ...... ...... ...... ...... ......",
+        "...... ...... ...... ...... ...... ...... -4:100 ...... ...... ...... ......",
+        "...... *4:180 ...... ...... ...... ...... ...... ...... *2:130 ...... ......",
+        "...... ...... o1:100 ...... ...... ...... ...... ...... ...... ...... ......",
+        "...... ...... o3:100 o1:075 ...... ...... ...... ...... ...... ...... ......",
         "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
-        "...... ...... ...... ...... ...... ...... ...... ...... ...... *2:177 ......",
-        "...... ...... ...... o2:100 ...... ...... ...... ...... ...... ...... ......",
-        "...... ...... o2:100 ...... *3:100 o2:090 ...... -3:100 o2:081 ...... ......",
-        "...... ...... ...... o2:100 ...... -2:100 ...... ...... -3:105 ...... ......",
+        "o3:100 ...... ...... ...... ...... *2:139 ...... ...... ...... ...... ......",
+        "...... o2:130 ...... ...... ...... ...... ...... -3:100 ...... ...... ......",
+        "...... ...... ...... ...... o1:090 ...... -3:100 ...... ...... -3:100 o2:081",
+        "o3:100 ...... ...... ...... ...... ...... ...... ...... ...... ...... o3:105",
+        "...... ...... ...... ...... ...... o2:124 ...... ...... ...... ...... ......",
         "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
-        "...... ...... ...... ...... ...... ...... ...... ...... ...... ...... ......",
-        "...... ...... ...... ...... ...... o3:100 ...... ...... ...... ...... ......",
-        "...... *3:115 ...... ...... -2:100 o4:100 ...... ...... ...... ...... *2:152",
-        "o3:100 ...... ...... ...... ...... o1:100 ...... ...... ...... ...... ......",
     ];
     assert_eq!(expected.as_slice(), rows);
 
     let start = map.starting_area().sectors();
     let positions: Vec<_> = start.iter().map(|x| map.position_of(*x)).collect();
-    let expected = [
-        (-200, 100),
-        (0, 0),
-        (-100, 190),
-        (-100, -100),
-        (-300, 0),
-        (-400, 200),
-    ];
+    let expected = [(239, -120), (0, 0), (158, -229), (372, -344), (159, 80)];
     assert_eq!(
         expected.map(|(x, y)| MapPosition::new(x, y)).as_slice(),
         positions
     );
 
     let gate = map.gates_of(Hex::ZERO).swap_remove(0);
-    let expected = Vec2::new(-141.34087, 329.2119);
+    let expected = Vec2::new(203.98955, -478.31815);
     assert_eq!(expected, gate.position.local_position);
 }
 

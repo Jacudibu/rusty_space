@@ -10,8 +10,8 @@ use common::types::map_settings::{
 use game_data::{AsteroidManifest, ItemId, ItemManifest};
 use map_generation::goods_to_open_a_gate;
 use new_game::{
-    InvalidExchangeString, MAX_STATIONS_PER_KIND, MapPreset, NewGameSettings, StartNewGameCommand,
-    choose_seed, export_map, import_map,
+    InvalidExchangeString, MAX_SHIPS_PER_KIND, MAX_STATIONS_PER_KIND, MapPreset, NewGameSettings,
+    StartNewGameCommand, choose_seed, export_settings, import_settings,
 };
 use std::ops::RangeInclusive;
 
@@ -19,9 +19,6 @@ const SETTINGS_WIDTH: f32 = 570.0;
 const MIN_PREVIEW_SIZE: Vec2 = vec2(200.0, 200.0);
 /// More than enough to get an idea of the map, while still being reasonably fast to draw.
 const MAX_PREVIEW_SIZE: Vec2 = vec2(1000.0, 1000.0);
-
-/// More than enough to find out how many of them your computer is able to handle.
-const MAX_SHIPS_PER_KIND: u32 = 1000;
 
 /// All of these fit into a number, no matter which digits they consist of.
 const MAX_SEED_LENGTH: usize = 19;
@@ -114,7 +111,7 @@ impl NewGameMenu<'_> {
             let map_size = size - vec2(0.0, SPACE_FOR_TEXT);
             (self.preview).draw(ui, map_size, settings.seed, &settings.map);
             ui.label(
-                "You start in the green sectors. Green gates are always open, all the others need some goods first.",
+                "You start in the green sector. Green gates are always open, all the others need some goods first.",
             );
         });
     }
@@ -183,21 +180,21 @@ impl NewGameMenu<'_> {
         });
     }
 
-    /// Players share their map with these. They use whatever is in there as soon as it's complete.
+    /// Players share their settings with these. They use whatever is in there as soon as it's complete.
     fn draw_exchange_string(&mut self, ui: &mut Ui) {
         let draft = &mut *self.draft;
         ui.horizontal(|ui| {
             draw_label(
                 ui,
                 "Exchange string",
-                "Contains the seed and all settings of this map, but not your ships and stations.",
+                "Contains everything in here: the seed, all settings of the map, and your ships and stations.",
             );
             if ui
                 .button("Copy")
                 .on_hover_text("Copies it, so you're able to paste it somewhere else.")
                 .clicked()
             {
-                let text = export_map(draft.settings.seed, &draft.settings.map);
+                let text = export_settings(&draft.settings);
                 ui.ctx().copy_text(text);
             }
             let text = TextEdit::singleline(&mut draft.exchange_string)
@@ -206,12 +203,11 @@ impl NewGameMenu<'_> {
             if ui.add(text).changed() {
                 let is_empty = draft.exchange_string.trim().is_empty();
                 let import =
-                    (!is_empty).then(|| import_map(&draft.exchange_string, &self.asteroids));
+                    (!is_empty).then(|| import_settings(&draft.exchange_string, &self.asteroids));
                 draft.last_import = import.map(|result| {
-                    result.map(|(seed, map)| {
-                        draft.settings.seed = seed;
-                        draft.seed = seed.to_string();
-                        draft.settings.map = map;
+                    result.map(|settings| {
+                        draft.seed = settings.seed.to_string();
+                        draft.settings = settings;
                         draft.last_changed_share = None;
                         draft.exchange_string.clear();
                     })
@@ -241,7 +237,7 @@ impl NewGameMenu<'_> {
                 ui,
                 "Asteroid belts",
                 "How many star systems have a ring of asteroids around their star.\n\
-                There isn't enough space for one in the smallest sectors, and you never start next to one.",
+                There isn't enough space for one in the smallest sectors. You always start next to one.",
             );
             let frequency = &mut map.belt_frequency;
             ui.add(Slider::new(&mut frequency.0.0, 0..=100).suffix(" %"));

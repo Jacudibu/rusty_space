@@ -3,7 +3,7 @@ use bevy::prelude::World;
 use common::components::{NearbyStar, SelectableEntity, Sunlight};
 use common::constants::MINIMUM_DISTANCE_BETWEEN_STATIONS;
 use common::types::map_layout::MapLayout;
-use common::types::map_settings::{GateFrequency, MapSettings, Percentage};
+use common::types::map_settings::{ClusterSettings, GateFrequency, MapSettings, Percentage};
 use common::types::universe_seed::UniverseSeed;
 use game_data::{AsteroidManifest, GameData};
 use map_generation::MapResources;
@@ -70,7 +70,7 @@ fn default_base_has_everything_to_build_more_ships() {
 fn players_choose_what_they_start_with() {
     let base = StartingBase {
         ships: vec![(StartingShip::Trader, 200), (StartingShip::Builder, 0)],
-        stations: vec![(StartingStation::Forge, 3), (StartingStation::SolarFarm, 2)],
+        stations: vec![(StartingStation::Forge, 2), (StartingStation::SolarFarm, 1)],
     };
     let settings = NewGameSettings {
         base,
@@ -78,7 +78,7 @@ fn players_choose_what_they_start_with() {
     };
     let universe = create_random_universe(&mut create_world(), &settings);
     assert_eq!(BTreeMap::from([("Trader", 200)]), count_ships(&universe));
-    let stations = BTreeMap::from([("Forge", 3), ("Solar Farm", 2)]);
+    let stations = BTreeMap::from([("Forge", 2), ("Solar Farm", 1)]);
     assert_eq!(stations, count_stations(&universe));
 }
 
@@ -96,14 +96,20 @@ fn it_is_possible_to_start_with_nothing() {
     assert!(universe.stations.is_empty());
 }
 
-/// Gates are what takes up most of the space, so that's the worst case.
+/// Gates take up most of the space, and the largest sector of a small cluster often isn't that large, so having both is the
+/// worst case.
 #[rstest]
-#[case::normal(25)]
-#[case::as_many_gates_as_possible(100)]
-fn there_is_always_enough_space_for_all_stations(#[case] gate_frequency: u32) {
+#[case::normal(25, ClusterSettings::default())]
+#[case::as_many_gates_as_possible(100, ClusterSettings::default())]
+#[case::worst_case(100, ClusterSettings { min_size: 2, max_size: 2 })]
+fn there_is_always_enough_space_for_all_stations(
+    #[case] gate_frequency: u32,
+    #[case] clusters: ClusterSettings,
+) {
     let mut world = create_world();
     let mut settings = NewGameSettings::default();
     settings.map.gate_frequency = GateFrequency(Percentage(gate_frequency));
+    settings.map.clusters = clusters;
     // Nobody is going to look at them
     for (_, amount) in &mut settings.base.ships {
         *amount = 0;
@@ -112,7 +118,6 @@ fn there_is_always_enough_space_for_all_stations(#[case] gate_frequency: u32) {
         *amount = MAX_STATIONS_PER_KIND;
     }
 
-    let mut has_used_all_sectors = false;
     for seed in 0..100 {
         settings.seed = seed;
         let universe = create_random_universe(&mut world, &settings);
@@ -122,29 +127,19 @@ fn there_is_always_enough_space_for_all_stations(#[case] gate_frequency: u32) {
         let mut state = SystemState::<MapResources>::new(&mut world);
         let resources = state.get(&world).unwrap();
         let map = resources.generator(UniverseSeed::from_seed(seed), &settings.map);
-        let area = map.starting_area();
+        let home = map.starting_area().home;
         for (i, station) in universe.stations.iter().enumerate() {
-            let sector = station.position.sector;
-            if station.name.starts_with("Solar Farm") {
-                assert_eq!(area.star_system, sector);
-            } else {
-                has_used_all_sectors |= sector == area.star_system;
-                assert!([area.home, area.star_system].contains(&sector));
-            }
+            assert_eq!(home, station.position.sector);
             for other in &universe.stations[..i] {
-                if other.position.sector == sector {
-                    let distance = station
-                        .position
-                        .local_position
-                        .distance(other.position.local_position);
-                    let radius = SelectableEntity::Station.radius();
-                    assert!(distance >= MINIMUM_DISTANCE_BETWEEN_STATIONS + radius);
-                }
+                let distance = station
+                    .position
+                    .local_position
+                    .distance(other.position.local_position);
+                let radius = SelectableEntity::Station.radius();
+                assert!(distance >= MINIMUM_DISTANCE_BETWEEN_STATIONS + radius);
             }
         }
     }
-    // Otherwise, there'd be no need for the second one
-    assert!(has_used_all_sectors || gate_frequency < 100);
 }
 
 /// Otherwise, it could take forever until the first generators have enough energy cells.

@@ -20,9 +20,9 @@ The closer an asteroid is to the star, the faster it moves, so there's never a g
 
 The further away a belt is from its star, the wider it is: usually 20 to 55 % of that distance. That's inspired by the main belt between Mars and Jupiter, which goes from about 2.2 to 3.2 astronomical units (almost 40 %). Belts around other stars vary a lot, and many of them are even wider. The widest belts are three times as wide as the narrowest ones. They take the place of more than one orbit, so they only fit into larger sectors, and the ones in normal sectors are always narrow. The number of asteroids depends on the area of a belt, so wide ones have a lot more of them. It's also a bit random, and depends on the [map settings](../map.md#map-settings).
 
-There's no belt in the smallest sectors, because they only have two orbits, and a belt has to be in between two of the remaining ones. The star system players start with doesn't have one either.
+There's no belt in the smallest sectors, because they only have two orbits, and a belt has to be in between two of the remaining ones. The star system players start in is always large enough, and always has one with iron, crystals and copper.
 
-💡 **Idea:** A belt in the first star system, together with gates that are still closed. Opening them could be a part of a tutorial.
+💡 **Idea:** All gates of the first star system are closed at first, even the ones that lead to its own cluster. Opening them could be a part of a tutorial.
 
 ## Stations
 ✅ **Implemented**

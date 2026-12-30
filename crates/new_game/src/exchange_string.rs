@@ -1,5 +1,6 @@
-//! Turns the seed and all settings of a map into a short text, so that players are able to share it with each other.
+//! Turns everything players decide before a game starts into a short text, so that they are able to share it with each other.
 
+use crate::settings::{MAX_SHIPS_PER_KIND, MAX_STATIONS_PER_KIND, NewGameSettings, StartingBase};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use common::types::map_settings::{
@@ -7,26 +8,18 @@ use common::types::map_settings::{
     SectorShares,
 };
 use game_data::{AsteroidManifest, ItemId};
-use serde::{Deserialize, Serialize};
 use std::fmt::{Display, Formatter};
 use std::ops::RangeInclusive;
 
 /// Makes it easy to recognize them, and to notice if a part of it is missing.
 const START: &str = ">>>";
 const END: &str = "<<<";
-/// Has to change whenever [Content] or anything inside of it does. Everything that comes after it might look different.
+/// Has to change whenever [NewGameSettings] or anything inside of it does, including the order of its fields. Everything that comes after it might look different.
 const VERSION: u8 = 1;
 const CHECKSUM_LENGTH: usize = 2;
 
 /// All percentages of a map have to be in one of these ranges.
 const CHANCE: RangeInclusive<u32> = 0..=100;
-
-/// The order of all fields is a part of the format, and so is the one inside of [MapSettings].
-#[derive(Serialize, Deserialize)]
-struct Content {
-    seed: u64,
-    map: MapSettings,
-}
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum InvalidExchangeString {
@@ -49,27 +42,23 @@ impl Display for InvalidExchangeString {
 
 impl std::error::Error for InvalidExchangeString {}
 
-/// The same map always leads to the same text.
-pub fn export_map(seed: u64, map: &MapSettings) -> String {
-    let content = Content {
-        seed,
-        map: map.clone(),
-    };
+/// The same settings always lead to the same text.
+pub fn export_settings(settings: &NewGameSettings) -> String {
     let mut bytes = vec![VERSION];
-    let content = postcard::to_stdvec(&content);
+    let content = postcard::to_stdvec(settings);
     bytes.extend(content.expect("These are only numbers, so there's nothing that could fail"));
     bytes.extend(checksum(&bytes));
     format!("{START}{}{END}", STANDARD_NO_PAD.encode(bytes))
 }
 
-/// Returns the seed and the settings. Whitespace doesn't matter, because some chats add line breaks to long words.
+/// Whitespace doesn't matter, because some chats add line breaks to long words.
 ///
 /// It might come from somebody else, so everything is limited to what players are able to choose on their own. The result
-/// contains exactly the ores we know, even if the other one has different data files.
-pub fn import_map(
+/// contains exactly the ores, ships and stations we know, even if the other one has different data files.
+pub fn import_settings(
     text: &str,
     asteroids: &AsteroidManifest,
-) -> Result<(u64, MapSettings), InvalidExchangeString> {
+) -> Result<NewGameSettings, InvalidExchangeString> {
     let text: String = text.split_whitespace().collect();
     let text = text.strip_prefix(START).and_then(|x| x.strip_suffix(END));
     let text = text.ok_or(InvalidExchangeString::Incomplete)?;
@@ -84,15 +73,19 @@ pub fn import_map(
     let Some((&VERSION, content)) = bytes.split_first() else {
         return Err(InvalidExchangeString::OtherVersion);
     };
-    let Ok((Content { seed, map }, [])) = postcard::take_from_bytes(content) else {
+    let Ok((NewGameSettings { seed, map, base }, [])) = postcard::take_from_bytes(content) else {
         return Err(InvalidExchangeString::Damaged);
     };
     let ores = asteroids.iter().map(|(_, x)| x.material);
-    Ok((seed, limit(map, ores)))
+    Ok(NewGameSettings {
+        seed,
+        map: limit_map(map, ores),
+        base: limit_base(base),
+    })
 }
 
 /// Without any `..`, so nobody forgets about new settings.
-fn limit(map: MapSettings, known_ores: impl Iterator<Item = ItemId>) -> MapSettings {
+fn limit_map(map: MapSettings, known_ores: impl Iterator<Item = ItemId>) -> MapSettings {
     let clamp = |x: Percentage, range: RangeInclusive<u32>| {
         Percentage(x.0.clamp(*range.start(), *range.end()))
     };
@@ -127,6 +120,29 @@ fn limit(map: MapSettings, known_ores: impl Iterator<Item = ItemId>) -> MapSetti
     }
 }
 
+/// There's one slider for each kind, always in the same order.
+fn limit_base(base: StartingBase) -> StartingBase {
+    let StartingBase { ships, stations } = StartingBase::default();
+    StartingBase {
+        ships: limit_amounts(ships, &base.ships, MAX_SHIPS_PER_KIND),
+        stations: limit_amounts(stations, &base.stations, MAX_STATIONS_PER_KIND),
+    }
+}
+
+/// Whatever is missing stays missing, so there are zero of it.
+fn limit_amounts<T: Copy + PartialEq>(
+    known: Vec<(T, u32)>,
+    amounts: &[(T, u32)],
+    max: u32,
+) -> Vec<(T, u32)> {
+    let amount_of = |kind| {
+        let amount = amounts.iter().find(|x| x.0 == kind);
+        amount.map_or(0, |x| x.1.min(max))
+    };
+    let known = known.into_iter();
+    known.map(|(kind, _)| (kind, amount_of(kind))).collect()
+}
+
 /// The sliders only work if they add up.
 fn limit_shares(shares: SectorShares) -> SectorShares {
     let total = [shares.asteroid_fields, shares.star_systems, shares.empty]
@@ -151,13 +167,14 @@ fn checksum(bytes: &[u8]) -> [u8; CHECKSUM_LENGTH] {
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::{StartingShip, StartingStation};
     use game_data::{
         AsteroidData, COPPER_ASTEROID_ID, COPPER_ORE_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID,
     };
     use rstest::rstest;
     use std::path::PathBuf;
 
-    const EXAMPLE: &str = ">>>ASoUHjIMBQcitwQC97bChdTayvk8tAG1AbYB8pv/nc3qzqyTASgpKroW<<<";
+    const EXAMPLE: &str = ">>>ASoUHjIMBQcitwQC97bChdTayvk8tAG1AbYB8pv/nc3qzqyTASgpKgUAZAFlAmYDZwRoBQAAAQECAgMABAFaIw<<<";
 
     fn asteroids() -> AsteroidManifest {
         let asteroid = |material| AsteroidData {
@@ -197,35 +214,53 @@ mod test {
         }
     }
 
+    fn unusual_settings(seed: u64) -> NewGameSettings {
+        let mut base = StartingBase::default();
+        for (i, (_, amount)) in base.ships.iter_mut().enumerate() {
+            *amount = 100 + i as u32;
+        }
+        for (i, (_, amount)) in base.stations.iter_mut().enumerate() {
+            *amount = i as u32 % 3;
+        }
+        NewGameSettings {
+            seed,
+            map: unusual_map(),
+            base,
+        }
+    }
+
     #[rstest]
     #[case::small(0)]
     #[case::large(u64::MAX)]
     fn nothing_gets_lost(#[case] seed: u64) {
-        let map = unusual_map();
-        let text = export_map(seed, &map);
-        assert_eq!(Ok((seed, map)), import_map(&text, &asteroids()));
+        let settings = unusual_settings(seed);
+        let text = export_settings(&settings);
+        assert_eq!(Ok(settings), import_settings(&text, &asteroids()));
     }
 
     /// Players keep these, so they have to work for as long as the version stays the same. If this fails, increase
     /// [VERSION] and replace the example.
     #[test]
     fn the_format_never_changes_without_a_new_version() {
-        assert_eq!(EXAMPLE, export_map(42, &unusual_map()));
+        assert_eq!(EXAMPLE, export_settings(&unusual_settings(42)));
         assert_eq!(1, VERSION);
     }
 
     #[test]
     fn whitespace_does_not_matter() {
-        let text = export_map(42, &unusual_map());
+        let text = export_settings(&unusual_settings(42));
         let (start, end) = text.split_at(20);
         let text = format!(" {start}\r\n{end}\n");
-        assert_eq!(Ok((42, unusual_map())), import_map(&text, &asteroids()));
+        assert_eq!(
+            Ok(unusual_settings(42)),
+            import_settings(&text, &asteroids())
+        );
     }
 
     #[test]
     fn mistakes_are_noticed() {
-        let text = export_map(42, &unusual_map());
-        let import = |text: &str| import_map(text, &asteroids());
+        let text = export_settings(&unusual_settings(42));
+        let import = |text: &str| import_settings(text, &asteroids());
         for text in [
             "",
             "42",
@@ -256,7 +291,7 @@ mod test {
         let mut bytes = vec![VERSION + 1, 1, 2, 3];
         bytes.extend(checksum(&bytes));
         let text = format!("{START}{}{END}", STANDARD_NO_PAD.encode(bytes));
-        let result = import_map(&text, &asteroids());
+        let result = import_settings(&text, &asteroids());
         assert_eq!(Err(InvalidExchangeString::OtherVersion), result);
     }
 
@@ -290,6 +325,13 @@ mod test {
             density: Percentage(25),
             richness: Percentage(200),
         };
+        let base = StartingBase {
+            ships: vec![(StartingShip::Trader, u32::MAX)],
+            stations: vec![
+                (StartingStation::Shipyard, 1),
+                (StartingStation::Forge, u32::MAX),
+            ],
+        };
         let expected = MapSettings {
             sectors: SectorShares::default(),
             belt_frequency: BeltFrequency(Percentage(100)),
@@ -305,7 +347,22 @@ mod test {
             ]
             .into(),
         };
-        let text = export_map(42, &map);
-        assert_eq!(Ok((42, expected)), import_map(&text, &asteroids()));
+        let settings = NewGameSettings {
+            seed: 42,
+            map,
+            base,
+        };
+        let imported = import_settings(&export_settings(&settings), &asteroids()).unwrap();
+        assert_eq!((42, expected), (imported.seed, imported.map));
+
+        let StartingBase { ships, stations } = imported.base;
+        let kinds = StartingBase::default();
+        assert_eq!(kinds.ships.len(), ships.len());
+        assert_eq!(kinds.stations.len(), stations.len());
+        let amounts = |x: &[u32]| x.iter().copied().filter(|x| *x > 0).collect::<Vec<_>>();
+        let ships: Vec<_> = ships.iter().map(|x| x.1).collect();
+        let stations: Vec<_> = stations.iter().map(|x| x.1).collect();
+        assert_eq!(vec![MAX_SHIPS_PER_KIND], amounts(&ships));
+        assert_eq!(vec![MAX_STATIONS_PER_KIND, 1], amounts(&stations));
     }
 }

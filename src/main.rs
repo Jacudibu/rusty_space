@@ -333,7 +333,7 @@ mod test {
             );
             let [ships, stations, sectors, _, _] = count_everything(&mut app);
             assert_eq!([12 + 1, 5 + 1], [ships, stations]);
-            assert!(sectors >= 4);
+            assert!(sectors >= 3);
 
             // Something the player hasn't finished before they've left
             let mut mode = app

@@ -16,14 +16,15 @@ use map_generation::MapGenerator;
 use persistence::data::{
     AutoMineStateSaveData, InventorySaveData, ShipBehaviorSaveData, ShipSaveData, StationSaveData,
 };
+use serde::{Deserialize, Serialize};
 use universe_builder::ship_builder::ShipBuilder;
 use universe_builder::station_builder::{IndividualStationBuilder, StationBuilder};
 
-/// How far ships are away from the generator when the game starts.
+/// How far ships are away from the star when the game starts.
 const SHIP_CIRCLE: f32 = 60.0;
 
 /// The ships players may start with. All of them use the templates everyone has, and already know what to do.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum StartingShip {
     Trader,
     IronMiner,
@@ -71,7 +72,7 @@ impl StartingShip {
 }
 
 /// The stations players may start with. All of them have some goods to start with.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum StartingStation {
     Forge,
     CrystalProcessor,
@@ -133,28 +134,19 @@ impl StartingStation {
     }
 }
 
-/// Most stations are in the first sector. If there isn't enough space, the remaining ones end up next to the star.
+/// All of them are in the first sector, next to its star.
 pub(crate) fn create_stations(
     map: &MapGenerator,
     base: &StartingBase,
     owner: PersistentFactionId,
 ) -> Vec<StationSaveData> {
-    let area = map.starting_area();
-    let mut at_home = map.free_positions(area.home).into_iter();
-    let mut at_star = map.free_positions(area.star_system).into_iter();
-    let amount_of = |station| {
-        let amounts = base.stations.iter();
-        let mut amounts = amounts.filter(|(kind, _)| *kind == station);
-        amounts.next().map_or(0, |(_, amount)| *amount)
-    };
-
-    // The best positions next to the star are reserved for whoever isn't able to go anywhere else
-    let reserved = amount_of(StartingStation::SolarFarm).min(MAX_STATIONS_PER_KIND) as usize;
-    let mut for_solar_farms = at_star
-        .by_ref()
-        .take(reserved)
-        .collect::<Vec<_>>()
-        .into_iter();
+    let mut positions = map.free_positions(map.starting_area().home).into_iter();
+    // The best positions are reserved for whoever needs the light of the star
+    let is_solar_farm = |x: &&(StartingStation, u32)| x.0 == StartingStation::SolarFarm;
+    let solar_farms = base.stations.iter().find(is_solar_farm);
+    let solar_farms = solar_farms.map_or(0, |x| x.1.min(MAX_STATIONS_PER_KIND));
+    let for_solar_farms: Vec<_> = positions.by_ref().take(solar_farms as usize).collect();
+    let mut for_solar_farms = for_solar_farms.into_iter();
 
     let mut result = StationBuilder::default();
     // One of each before there's a second one, so that the most important ones always get the best positions
@@ -162,7 +154,7 @@ pub(crate) fn create_stations(
         for (kind, amount) in base.stations.iter().filter(|(_, amount)| i <= *amount) {
             let position = match kind {
                 StartingStation::SolarFarm => for_solar_farms.next(),
-                _ => at_home.next().or_else(|| at_star.next()),
+                _ => positions.next(),
             };
             let Some(position) = position else {
                 warn!("There's no space left for another {}", kind.name());
@@ -179,7 +171,7 @@ pub(crate) fn create_stations(
     result.build().data
 }
 
-/// All of them start in a circle around the generator.
+/// All of them start in a circle around the star.
 pub(crate) fn create_ships(
     map: &MapGenerator,
     base: &StartingBase,

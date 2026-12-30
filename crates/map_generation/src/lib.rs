@@ -18,9 +18,8 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::Res;
 use common::types::map_layout::MapLayout;
 use common::types::map_settings::MapSettings;
-use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
+use common::types::universe_seed::UniverseSeed;
 use game_data::{AsteroidManifest, ClusterNames, ItemManifest, PlanetClimateManifest};
-use hexx::Hex;
 
 pub use gates::{PlannedGate, goods_to_open_a_gate};
 pub use sectors::{SectorKind, SectorSummary};
@@ -72,8 +71,7 @@ impl MapResources<'_> {
         seed: UniverseSeed,
         settings: &'a MapSettings,
     ) -> MapGenerator<'a> {
-        let mut rng = seed.for_sector(Hex::ZERO, RandomNumbersFor::Start);
-        let clusters = Clusters::new(seed, settings, &mut rng);
+        let clusters = Clusters::new(seed, settings);
         MapGenerator {
             seed,
             settings,
@@ -82,7 +80,7 @@ impl MapResources<'_> {
             items: &self.items,
             planet_climates: &self.planet_climates,
             cluster_names: &self.cluster_names,
-            starting_area: StartingArea::new(&clusters, &mut rng),
+            starting_area: StartingArea::new(&clusters),
             clusters,
         }
     }

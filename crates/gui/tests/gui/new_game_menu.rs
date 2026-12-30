@@ -9,14 +9,14 @@ use common::types::map_settings::MapSettings;
 use game_data::{AsteroidManifest, IRON_ORE_ITEM_ID};
 use new_game::{
     MAX_STATIONS_PER_KIND, MapPreset, NewGameSettings, StartNewGameCommand, StartingBase,
-    StartingShip, StartingStation, export_map,
+    StartingShip, StartingStation, export_settings,
 };
 use rstest::rstest;
 use std::ops::RangeInclusive;
 use test_utils::helpers::{leave_universe, run_ticks};
 
 /// All sectors of the map are inside of this.
-const PREVIEW_TEXT: &str = "You start in the green sectors.";
+const PREVIEW_TEXT: &str = "You start in the green sector.";
 
 fn open_menu() -> App {
     let mut app = create_app();
@@ -246,11 +246,17 @@ fn paste(app: &mut App, text: &str) {
 }
 
 #[test]
-fn maps_can_be_shared() {
+fn settings_can_be_shared() {
     let mut app = open_menu();
     let asteroids = app.world().resource::<AsteroidManifest>();
-    let expected = MapPreset::Sparse.settings(asteroids);
-    let text = export_map(1234, &expected);
+    let mut expected = NewGameSettings {
+        seed: 1234,
+        map: MapPreset::Sparse.settings(asteroids),
+        ..Default::default()
+    };
+    expected.base.ships[0].1 = 123;
+    expected.base.stations[0].1 = 0;
+    let text = export_settings(&expected);
     let before = start(&mut app);
 
     click(&mut app, "Paste another one here");
@@ -267,9 +273,7 @@ fn maps_can_be_shared() {
     paste(&mut app, &text[20..]);
     assert!(is_visible(&app, "Imported"));
     assert!(is_visible(&app, "1234"));
-    let after = start(&mut app);
-    assert_eq!((1234, expected), (after.seed, after.map));
-    assert_eq!(before.base, after.base);
+    assert_eq!(expected, start(&mut app));
 
     // And back again
     click(&mut app, "Copy");

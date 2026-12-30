@@ -26,8 +26,6 @@ pub enum RandomNumbersFor {
     GatePositions = 3,
     /// What kind of sector it is, and everything inside except for the asteroids themselves.
     SectorFeatures = 4,
-    /// Where players start, and the surroundings of that sector.
-    Start = 5,
     /// Where a cluster is, and which sectors belong to it. All clusters have coordinates of their own.
     Clusters = 6,
     /// The same as [Self::Gates], but for the ways from one cluster to another.
