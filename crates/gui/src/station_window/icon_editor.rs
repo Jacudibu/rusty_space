@@ -1,4 +1,4 @@
-use crate::icons::UiIcons;
+use crate::icons::{Icon, UiIcons};
 use bevy::math::Vec2;
 use bevy_egui::egui::{
     self, Align, Button, Color32, CursorIcon, Image, Key, Layout, Rect, Sense, Shape, Stroke, Ui,
@@ -86,8 +86,10 @@ enum Action {
 #[derive(Copy, Clone)]
 pub struct IconStyle<'a> {
     pub icons: &'a UiIcons,
-    /// The color of whoever owns the station
-    pub color: Color32,
+    /// Whatever the icon is glued onto, in the right color.
+    pub background: Icon,
+    /// Planets look a bit different, but their icons work the same way.
+    pub is_planet: bool,
     /// What the main icon is going to be as long as nobody has decided about it.
     pub automatic_image: IconImage,
 }
@@ -108,7 +110,11 @@ impl IconEditor {
             let spacing = 2.0 * ui.spacing().item_spacing.x;
             ui.set_width(CANVAS_SIZE + COLUMN_DISTANCE + PALETTE_WIDTH + spacing);
             ui.horizontal(|ui| {
-                ui.heading("Station Icon");
+                ui.heading(if style.is_planet {
+                    "Planet Icon"
+                } else {
+                    "Station Icon"
+                });
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                     is_done |= super::draw_close_button(ui);
                 });
@@ -356,7 +362,11 @@ impl IconEditor {
         let signs = IconSign::ALL.map(|x| (IconImage::Sign(x), x.name()));
 
         // Nothing should move when somebody switches to the other tab
-        let automatic = Button::new("Automatic: whatever the station sells");
+        let automatic = Button::new(if style.is_planet {
+            "Automatic: whatever the colony sells"
+        } else {
+            "Automatic: whatever the station sells"
+        });
         let automatic = automatic.selected(icon.main_image.is_none());
         if ui.add_visible(self.tab == Tab::Main, automatic).clicked() {
             icon.main_image = None;
@@ -477,8 +487,7 @@ impl Canvas {
 
     /// The part that's leaving is about to be removed, so it's already half gone.
     fn draw(&self, ui: &Ui, style: IconStyle, icon: &StationIcon, leaving: Option<Part>) {
-        let station = Image::from(style.icons.station).tint(style.color);
-        station.paint_at(ui, self.rect);
+        Image::from(style.background).paint_at(ui, self.rect);
 
         let main_image = icon.main_image.unwrap_or(style.automatic_image);
         let sub_icons = icon.sub_icons.iter().enumerate();

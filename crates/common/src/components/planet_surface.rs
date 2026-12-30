@@ -68,6 +68,18 @@ impl PlanetSurface {
 }
 
 impl Climate {
+    pub const ALL: [Self; 4] = [Self::Molten, Self::Hot, Self::Temperate, Self::Cold];
+
+    /// What players call planets like that, as in "ocean planet".
+    pub fn kind_of_planet(&self) -> &'static str {
+        match self {
+            Self::Molten => "lava",
+            Self::Hot => "desert",
+            Self::Temperate => "ocean",
+            Self::Cold => "ice",
+        }
+    }
+
     /// Its entry in the data files.
     pub fn id(&self) -> PlanetClimateId {
         match self {

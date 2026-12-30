@@ -1,7 +1,7 @@
 # Terrestrial Planets
 *Planets which are mainly composed of rock and metal and have at least semi-solid surfaces may serve as a mid- to lategame resource source. They are rarer than asteroids and require a heavy resource investment to exploit them. Similarly to gas giants, they can serve as a near infinite source of materials in the late game.*
 
-So far, all they do is fly in circles around their star. Players can see which ores there are, and settle on them. The game already knows how all of the buildings work, but there's no [window](#planet-window) for them yet. So far, colonies don't have anything apart from a spaceport.
+So far, all they do is fly in circles around their star. Players can see which ores there are, and settle on them. Colonies start with a spaceport, and players decide about everything else in the [window](#planet-window) of the planet.
 
 ## Resources
 ✅ **Implemented:** Planets share some of their resources with asteroids: iron ore, crystal ore, copper ore and ice. But **lithium** and **oil** only exist on planets. 🛠️ **Planned:** Batteries and fusion cores need lithium, so nobody is able to build [T3](../items_and_progression.md#tiers-of-station-modules) without a colony. Everything up to T2 works without planets.
@@ -20,7 +20,7 @@ On top of that, every planet has one or two kinds of ore, and [mines](#buildings
 This is just a first version, playtesting is going to show how it works out. There are no biomes, every planet has the same surface everywhere.
 
 ## Colonies
-✅ **Implemented**, except for the [window](#planet-window) and [starting on a planet](#starting-on-a-planet) ([#21](https://github.com/Jacudibu/rusty_space/issues/21))
+✅ **Implemented**, except for [starting on a planet](#starting-on-a-planet) ([#21](https://github.com/Jacudibu/rusty_space/issues/21))
 
 Players can settle on planets. That works just like building a station, but its modules are called buildings here. Resources on planets never run out.
 
@@ -44,7 +44,7 @@ The details of the planet show how much time is left. Ships that are still on th
 
 The colony has the same name as its planet, and is always right on top of it. That's why players click on the planet if they want to know something about the colony, or if ships should fly there.
 
-🛠️ **Planned:** Planets with a colony have an icon on the map, so they are easy to tell apart from all the others. It's made in the same editor as [the ones of stations](../stations.md#station-icons), but sits right on top of the planet, without a hexagon around it.
+✅ **Implemented:** As soon as the spaceport is finished, planets have an icon on the map and a circle in the color of their owner, so they are easy to tell apart from all the others. Without an icon of their own, they show something the colony sells, or a flag if there's nothing but a spaceport. It's made in the same editor as [the ones of stations](../stations.md#station-icons), but sits right on top of the planet, without a hexagon around it.
 
 ### Constructing Buildings
 Players queue up buildings, and the colony builds them on its own, one after another. It doesn't need any construction ships. Traders bring the materials, just like for stations. If there already are some in its storage, the colony uses those first.
@@ -59,14 +59,14 @@ Buildings are a [data type of their own](#data-files). Each of them defines whic
 Every colony has to keep at least one spaceport. Everything else can be torn down, but nobody gets the materials back. All buildings after that are cheaper again.
 
 ### Planet Window
-🛠️ **Planned**
+✅ **Implemented**
 
 It works like the [one for stations](../stations.md#station-window), with a few differences:
 
 - There's a single − and + for each building, because there are no tiers. Every row shows how many energy cells it needs or makes per minute, and what it produces.
 - The list of new buildings always shows all of them. Those that don't work on this planet are disabled, and tell why.
 - Tooltips on every + and in that list show what the next building costs, and how long it takes.
-- The name of a planet is always visible below it.
+- The name of a planet is always visible below it, unless the camera is really far away.
 
 ### Buildings
 Planets do their own thing. They don't have the same modules as stations, but buildings that make use of whatever is special about them:

@@ -47,8 +47,8 @@ use economy::{Inventory, TradeIntent};
 use game_data::{
     COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, ConstructableModules,
     DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID, ItemManifest, ModuleKind,
-    REFINED_METALS_ITEM_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID,
-    WAFER_ITEM_ID,
+    PlanetBuildingId, REFINED_METALS_ITEM_ID, RecipeId, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID,
+    STORAGE_MODULE_T0_ID, WAFER_ITEM_ID,
 };
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::{GuiPlugin, PlayerNamePath, QuicksavePath};

@@ -1,6 +1,6 @@
 use crate::components::production_facility::ProductionFacility;
 use crate::components::shipyard::Shipyard;
-use crate::components::{IconImage, IconPicture, Workforce};
+use crate::components::{IconImage, IconPicture, IconSign, Workforce};
 use crate::producers::{LocalConditions, Producers};
 use crate::workforce_demand::WorkforceDemand;
 use bevy::ecs::system::SystemParam;
@@ -33,9 +33,13 @@ impl StockPlanner<'_> {
         modules: impl IntoIterator<Item = ConstructableModuleId>,
     ) -> IconImage {
         let mut has_shipyard = false;
+        let mut has_spaceport = false;
         // Every colony has a spaceport, so that doesn't say anything about it
         let spaceport = ConstructableModuleId::PlanetBuilding(SPACEPORT_ID);
-        let modules = modules.into_iter().filter(|x| *x != spaceport);
+        let modules = modules.into_iter().filter(|x| {
+            has_spaceport |= *x == spaceport;
+            *x != spaceport
+        });
         let modules = modules.inspect(|x| {
             has_shipyard |= matches!(x, ConstructableModuleId::ShipyardModule(_));
         });
@@ -44,6 +48,8 @@ impl StockPlanner<'_> {
         match items.find(|(_, x)| matches!(x, StockUsage::Sell | StockUsage::SellSurplus)) {
             Some((item, _)) => IconImage::Item(item),
             None if has_shipyard => IconImage::Picture(IconPicture::Fighter),
+            // There are no other buildings yet
+            None if has_spaceport => IconImage::Sign(IconSign::Flag),
             None => IconImage::Picture(IconPicture::Unknown),
         }
     }

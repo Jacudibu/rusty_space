@@ -146,7 +146,7 @@ pub enum ModuleKind {
 pub struct ModuleLine<'a> {
     pub kind: ModuleKind,
     pub name: &'a str,
-    /// One for each [Tier], if there is any.
+    /// One for each [Tier], if there is any. There's only one version of every building, which is the first one in here.
     pub tiers: [Option<ConstructableModuleId>; Tier::ALL.len()],
 }
 
@@ -228,6 +228,24 @@ impl ConstructableModules<'_> {
             }
         }
         let mut result: Vec<_> = result.into_values().collect();
+        result.sort_by_key(|x| x.name);
+        result
+    }
+
+    /// Everything that can be built on planets, in alphabetical order. Some of it doesn't work everywhere.
+    pub fn building_lines(&self) -> Vec<ModuleLine<'_>> {
+        let buildings = self.planet_buildings.iter();
+        let mut result: Vec<_> = buildings
+            .map(|(id, building)| {
+                let mut tiers = [None; Tier::ALL.len()];
+                tiers[0] = Some(ConstructableModuleId::PlanetBuilding(*id));
+                ModuleLine {
+                    kind: ModuleKind::PlanetBuilding(*id),
+                    name: &building.name,
+                    tiers,
+                }
+            })
+            .collect();
         result.sort_by_key(|x| x.name);
         result
     }

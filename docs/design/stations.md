@@ -10,7 +10,7 @@ A new station starts on the map: players choose its position first, and an empty
 
 - **Modules:** A table with one row for everything a station could make, plus storage, docking bays and shipyards. Every tier has its own column with a − and a +, and Ctrl changes five modules at once. Storage and docking bays are always at the bottom. Everything else can be added as an empty row, which stays there until players remove it or press Apply. Each row also tells how much it makes per minute, now and once everything is built.
 - **Balance:** Everything the station is going to sell and buy per minute, without the bonus from [happy workers](workforce_and_crew/overview.md). If the station could make something on its own instead of buying it, there's a button for that.
-- **Build order:** One entry for each row of the table that's going to change. Players move them up and down to choose what gets built first.
+- **Build order:** One entry for each row of the table that's going to change. Players move them up and down to choose what gets built first. It also shows how much of the current module is already done.
 - **Materials** for all of that, and how many energy cells the [generator](sector_claiming.md#generators) is going to need.
 
 Nothing happens until players press Apply, and then all changes are requested at once.

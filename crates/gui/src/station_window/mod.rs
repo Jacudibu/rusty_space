@@ -1,5 +1,6 @@
 //! The window in which players decide which modules a station consists of.
 
+mod building_table;
 mod draft;
 mod icon_editor;
 mod module_table;
@@ -10,6 +11,7 @@ use crate::icons::UiIcons;
 use crate::station_window::draft::{Draft, PlanContext};
 use crate::station_window::icon_editor::{IconEditor, IconStyle, draw_station_icon};
 use bevy::app::{App, Plugin};
+use bevy::color::Color;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{
     Commands, Entity, IntoScheduleConfigs, MessageReader, Name, OnEnter, OnExit, Query, Res,
@@ -17,11 +19,12 @@ use bevy::prelude::{
 };
 use bevy_egui::egui::{self, Align, Align2, Color32, Layout, RichText, Ui};
 use bevy_egui::{EguiContexts, EguiPrimaryContextPass};
+use common::components::celestials::Planet;
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::{
-    ConstructionSite, Faction, InSector, LocalPlayerFaction, Owner, Station, StationExtensions,
-    StationIcon, Workforce,
+    Climate, ConstructionSite, Faction, InSector, LocalPlayerFaction, OnPlanet, Owner,
+    PlanetSurface, Station, StationExtensions, StationIcon, Workforce,
 };
 use common::constants::{BevyResult, NEUTRAL_COLOR};
 use common::events::StationWasPlacedEvent;
@@ -29,11 +32,11 @@ use common::producers::{LocalConditions, LocalConditionsQuery};
 use common::states::ApplicationState;
 use common::stock_planner::StockPlanner;
 use common::types::entity_id_map::{FactionIdMap, SectorIdMap, StationIdMap};
-use common::types::entity_wrappers::SectorEntity;
+use common::types::entity_wrappers::{CelestialEntity, SectorEntity};
 use common::types::module_counts::ModuleCounts;
 use common::types::module_plan::{ModuleChanges, ModulePlan};
 use common::types::persistent_entity_id::PersistentStationId;
-use game_data::{ConstructableModuleId, ConstructableModules, GameData};
+use game_data::{ConstructableModules, GameData, ItemId};
 use player_commands::{ModuleRequirements, PlayerCommand, PlayerCommandWriter, SentCommand};
 use player_input::{ConstructionMode, ConstructionSiteTarget, PlacedStation};
 
@@ -262,19 +265,29 @@ struct WindowContext<'w, 's> {
 
 impl WindowContext<'_, '_> {
     /// What the icon of a station with these modules is based on. Players only ever change their own stations.
-    fn icon_style(&self, plan: &ModulePlan) -> IconStyle<'_> {
+    fn icon_style(&self, plan: &ModulePlan, surface: Option<PlanetSurface>) -> IconStyle<'_> {
         let faction = self.faction_ids.get_entity(&self.faction.faction_id);
         let faction = faction.and_then(|x| self.factions.get(x.into()).ok());
         let color = faction.map_or(NEUTRAL_COLOR, |x| x.faction_color);
         IconStyle {
             icons: &self.icons,
-            color: self.icons.station.with_color(color).color,
+            background: match surface {
+                Some(surface) => self.icons.planet.with_color(color_of(surface)),
+                None => self.icons.station.with_color(color),
+            },
+            is_planet: surface.is_some(),
             automatic_image: self.stock_planner.choose_icon(plan.amounts().into_keys()),
         }
     }
+}
 
-    fn is_available(&self, module: &ConstructableModuleId, sector: SectorEntity) -> bool {
-        self.requirements.are_met(module, sector)
+/// The most common color of a planet with this surface.
+fn color_of(surface: PlanetSurface) -> Color {
+    match surface.climate() {
+        Climate::Molten => Color::srgb_u8(0x8a, 0x3e, 0x30),
+        Climate::Hot => Color::srgb_u8(0xc9, 0x8f, 0x58),
+        Climate::Temperate => Color::srgb_u8(0x36, 0x81, 0xb4),
+        Climate::Cold => Color::srgb_u8(0x8f, 0xb8, 0xd4),
     }
 }
 
@@ -296,8 +309,10 @@ struct Stations<'w, 's> {
             Option<&'static Shipyard>,
             &'static Workforce,
             LocalConditionsQuery,
+            Option<&'static OnPlanet>,
         ),
     >,
+    planets: Query<'w, 's, (&'static Planet, &'static PlanetSurface)>,
     construction_sites: Query<'w, 's, &'static ConstructionSite>,
     station_ids: Res<'w, StationIdMap>,
     sector_ids: Res<'w, SectorIdMap>,
@@ -314,6 +329,23 @@ struct CurrentState<'a> {
     workforce: Option<&'a Workforce>,
     /// Nobody knows as long as it doesn't exist yet.
     conditions: LocalConditions,
+    /// How much of the first element inside the build order is already done, from 0 to 1.
+    progress: f32,
+    /// None if it's in space.
+    planet: Option<CurrentPlanet<'a>>,
+}
+
+/// The one a colony belongs to.
+struct CurrentPlanet<'a> {
+    entity: CelestialEntity,
+    ores: &'a [ItemId],
+    surface: PlanetSurface,
+}
+
+impl CurrentState<'_> {
+    fn surface(&self) -> Option<PlanetSurface> {
+        self.planet.as_ref().map(|x| x.surface)
+    }
 }
 
 impl Stations<'_, '_> {
@@ -333,6 +365,8 @@ impl Stations<'_, '_> {
                     sector: *self.sector_ids.get_entity(&new.position.sector)?,
                     workforce: None,
                     conditions: LocalConditions::default(),
+                    progress: 0.0,
+                    planet: None,
                 });
             }
             Target::Station(id) => id,
@@ -350,6 +384,7 @@ impl Stations<'_, '_> {
             shipyard,
             workforce,
             conditions,
+            on_planet,
         ) = self.stations.get(entity).ok()?;
         if !self.faction.owns(owner) {
             return None;
@@ -367,6 +402,21 @@ impl Stations<'_, '_> {
             sector: sector.sector(),
             workforce: Some(workforce),
             conditions: conditions.get(),
+            progress: construction_site.map_or(0.0, |x| {
+                let required = x
+                    .current_module(modules)
+                    .map_or(0, |x| x.required_build_power);
+                x.current_build_progress / required.max(1) as f32
+            }),
+            planet: on_planet.and_then(|x| {
+                let entity = x.planet();
+                let (planet, surface) = self.planets.get(entity.into()).ok()?;
+                Some(CurrentPlanet {
+                    entity,
+                    ores: &planet.ores,
+                    surface: *surface,
+                })
+            }),
         };
         for sent in sent.iter().filter(|x| x.station == *id) {
             match &sent.change {
@@ -427,7 +477,9 @@ fn draw_station_window(
         base: &current.plan,
         is_new: opened.is_empty,
         sector: current.sector,
+        planet: current.planet.as_ref().map(|x| x.entity),
         conditions: current.conditions,
+        progress: current.progress,
     };
 
     let egui = egui.ctx_mut()?;
@@ -448,7 +500,11 @@ fn draw_station_window(
                 .auto_shrink(false)
                 .show(ui, |ui| {
                     let draft = &mut opened.changes.modules;
-                    module_table::draw_modules(ui, &plan_context, draft);
+                    if current.planet.is_some() {
+                        building_table::draw_buildings(ui, &plan_context, draft);
+                    } else {
+                        module_table::draw_modules(ui, &plan_context, draft);
+                    }
                     ui.separator();
                     overview::draw_overview(ui, &plan_context, current.workforce, draft);
                 });
@@ -504,7 +560,12 @@ fn draw_header(
     let plan = opened.changes.modules.plan(context);
     let icon = opened.changes.icon.as_ref().unwrap_or(&current.icon);
     ui.horizontal(|ui| {
-        draw_station_icon(ui, context.context.icon_style(&plan), icon, ICON_SIZE);
+        draw_station_icon(
+            ui,
+            context.context.icon_style(&plan, current.surface()),
+            icon,
+            ICON_SIZE,
+        );
         ui.vertical(|ui| {
             // Both rows and the space in between are as high as the icon
             ui.add_space(4.0);
@@ -516,18 +577,30 @@ fn draw_header(
                     ui.add(egui::TextEdit::singleline(name).hint_text(&current.name));
                 } else {
                     ui.heading(&current.name);
-                    ui.weak(describe_amounts(context.base, &plan));
+                    ui.weak(describe_amounts(context, &plan));
                 }
             });
             ui.horizontal(|ui| {
                 if ui.button("Change Icon").clicked() {
                     opened.icon_editor.is_open = true;
                 }
+                if let Some(planet) = &current.planet {
+                    ui.weak(planet.surface.to_string());
+                }
                 if let Some(sunlight) = context.conditions.sunlight {
                     ui.weak(format!("{sunlight} sunlight"))
                         .on_hover_text("That's how fast solar panels are over here");
                 }
+                for ore in current.planet.iter().flat_map(|x| x.ores) {
+                    if let Some(icon) = context.context.icons.items.get(ore) {
+                        ui.add(*icon);
+                    }
+                    ui.label(&context.context.game_data.items[ore].name);
+                }
             });
+            if current.planet.is_some() {
+                building_table::draw_energy_balance(ui, context, &plan);
+            }
         });
         ui.with_layout(Layout::right_to_left(Align::Min), draw_close_button)
             .inner
@@ -595,7 +668,7 @@ fn draw_icon_editor(
     let mut icon = icon.unwrap_or_else(|| current.icon.clone());
     let style = context
         .context
-        .icon_style(&opened.changes.modules.plan(context));
+        .icon_style(&opened.changes.modules.plan(context), current.surface());
     let items = &context.context.game_data.items;
     let popup = egui::Modal::new(egui::Id::new("Station Icon")).show(egui, |ui| {
         let editor = &mut opened.icon_editor;
@@ -607,13 +680,18 @@ fn draw_icon_editor(
     opened.changes.icon = Some(icon).filter(|x| *x != current.icon);
 }
 
-fn describe_amounts(base: &ModulePlan, plan: &ModulePlan) -> String {
-    let now = base.amount_built();
+fn describe_amounts(context: &PlanContext, plan: &ModulePlan) -> String {
+    let name = if context.planet.is_some() {
+        "buildings"
+    } else {
+        "modules"
+    };
+    let now = context.base.amount_built();
     let then: u32 = plan.amounts().values().sum();
     if now == then {
-        format!("{now} modules")
+        format!("{now} {name}")
     } else {
-        format!("{now} modules now, {then} once everything is built")
+        format!("{now} {name} now, {then} once everything is built")
     }
 }
 

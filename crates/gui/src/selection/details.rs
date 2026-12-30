@@ -240,9 +240,16 @@ fn draw_details(
     }
     if let Some(station) = item.station {
         station::draw_power(ui, context, item);
-        if is_ours && !item.on_planet {
+        // There's nothing to decide about a colony before it has a spaceport
+        let is_new_colony = item.on_planet && item.extensions.is_none_or(|x| !x.has_spaceport());
+        if is_ours && !is_new_colony {
             let is_open = windows.station.is_open(station.id);
-            let button = egui::Button::new("Change Modules").selected(is_open);
+            let text = if item.on_planet {
+                "Change Buildings"
+            } else {
+                "Change Modules"
+            };
+            let button = egui::Button::new(text).selected(is_open);
             if ui.add(button).clicked() {
                 windows.station.toggle(station.id);
             }

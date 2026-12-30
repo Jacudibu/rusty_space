@@ -1,11 +1,12 @@
+use crate::station_window::building_table;
 use crate::station_window::draft::{Draft, PlanContext, build_order};
 use crate::station_window::{DECREASE_COLOR, INCREASE_COLOR, WARNING_COLOR, format_number};
-use bevy_egui::egui::{self, Align, Layout, Ui};
+use bevy_egui::egui::{self, Align, Layout, RichText, Ui};
 use common::components::Workforce;
 use common::constants::ENERGY_CELLS_PER_MODULE_AND_MINUTE;
 use common::types::module_plan::ModulePlan;
 use economy::StockUsage;
-use game_data::{ConstructableModuleId, ItemId, ModuleKind, ModuleLine, Tier};
+use game_data::{ConstructableModuleId, ItemId, ModuleKind, ModuleLine, SPACEPORT_ID, Tier};
 use std::collections::BTreeMap;
 
 const COLUMN_WIDTH: f32 = 330.0;
@@ -30,7 +31,10 @@ pub fn draw_overview(
             ui.set_width(COLUMN_WIDTH);
             draw_build_order(ui, context, draft, &plan);
             draw_required_materials(ui, context, &plan);
-            draw_energy(ui, &plan);
+            // Generators don't care about buildings
+            if context.planet.is_none() {
+                draw_energy(ui, &plan);
+            }
         });
     });
 }
@@ -48,18 +52,19 @@ fn draw_balance(
         .on_hover_text("Happy workers are faster than that");
 
     let has = |is_same_kind: fn(&ConstructableModuleId) -> bool| amounts.keys().any(is_same_kind);
-    if !has(|x| matches!(x, ConstructableModuleId::StorageModule(_))) {
+    let is_station = context.planet.is_none();
+    if is_station && !has(|x| matches!(x, ConstructableModuleId::StorageModule(_))) {
         ui.colored_label(
             WARNING_COLOR,
             "No storage, so it can't produce or trade anything",
         );
     }
-    if !has(|x| matches!(x, ConstructableModuleId::DockingModule(_))) {
+    if is_station && !has(|x| matches!(x, ConstructableModuleId::DockingModule(_))) {
         ui.colored_label(WARNING_COLOR, "No docking bay, so ships can't trade here");
     }
 
     let balance = context.rates(amounts.clone()).balance();
-    let lines = context.context.modules.lines();
+    let lines = context.lines();
     for (item, amount) in &balance {
         ui.push_id(item, |ui| {
             ui.horizontal(|ui| {
@@ -79,9 +84,20 @@ fn draw_balance(
                     if !is_sold
                         && let Some((module, amount)) =
                             find_producer(context, &lines, *item, -amount)
-                        && ui.small_button("Make it here").clicked()
                     {
-                        draft.set_amount(context, module, plan.amount(&module) + amount);
+                        let button = ui.small_button("Make it here");
+                        let button = if is_station {
+                            button
+                        } else {
+                            button.on_hover_ui(|ui| {
+                                let name = context.context.modules.name(&module);
+                                ui.label(format!("{amount} x {name}, the first one costs:"));
+                                building_table::draw_costs(ui, context, plan, &module);
+                            })
+                        };
+                        if button.clicked() {
+                            draft.set_amount(context, module, plan.amount(&module) + amount);
+                        }
                     }
                 });
             });
@@ -89,6 +105,11 @@ fn draw_balance(
     }
 
     draw_other_demand(ui, context, workforce, &amounts, &balance);
+    if !is_station {
+        let text =
+            "The spaceport always keeps some energy cells, because ships need them to launch.";
+        ui.add(egui::Label::new(RichText::new(text).weak()).wrap());
+    }
 }
 
 /// The simplest module which is able to make enough on its own. If there is none, it takes several of the best ones.
@@ -98,13 +119,20 @@ fn find_producer(
     item: ItemId,
     required: f32,
 ) -> Option<(ConstructableModuleId, u32)> {
-    let line = lines
-        .iter()
-        .find(|x| x.kind == ModuleKind::Production(item))?;
     let output = |module: ConstructableModuleId| context.rates([(module, 1)]).made(&item);
-    let available = line.tiers.iter().flatten().copied();
+    let lines = lines.iter().filter(|x| match x.kind {
+        ModuleKind::Production(product) => product == item,
+        // Nobody needs another one just for a few energy cells
+        ModuleKind::PlanetBuilding(id) => id != SPACEPORT_ID,
+        ModuleKind::Shipyard | ModuleKind::Storage | ModuleKind::DockingBay => false,
+    });
+    let available = lines.flat_map(|x| x.tiers.iter().flatten().copied());
+    let mut available: Vec<_> = available
+        .filter(|x| context.check(x).is_ok() && output(*x) > 0.0)
+        .collect();
+    available.sort_by(|a, b| output(*a).total_cmp(&output(*b)));
     let mut available = available
-        .filter(|x| context.context.is_available(x, context.sector))
+        .into_iter()
         .map(|x| (x, (required / output(x)).ceil().max(1.0) as u32))
         .collect::<Vec<_>>()
         .into_iter();
@@ -154,7 +182,7 @@ fn draw_other_demand(
 /// Modules of the same kind are always built together, so they only need a single row.
 fn draw_build_order(ui: &mut Ui, context: &PlanContext, draft: &mut Draft, plan: &ModulePlan) {
     let modules = &context.context.modules;
-    let lines = modules.lines();
+    let lines = context.lines();
     let find_line = |kind| lines.iter().find(|x| x.kind == kind);
     let replaced = plan.replaced(|x| modules.kind(x));
     let torn_down = plan.torn_down_right_away(|x| modules.kind(x));
@@ -169,7 +197,11 @@ fn draw_build_order(ui: &mut Ui, context: &PlanContext, draft: &mut Draft, plan:
             let build_order = plan.build_order().iter();
             build_order.filter(|x| x.module == *id).count() as u32
         };
-        let mut text = format!("{}: build {}", line.name, list(line, queued));
+        let mut text = match line.kind {
+            // There are no tiers, so there's nothing to replace either
+            ModuleKind::PlanetBuilding(_) => list_buildings(line, queued),
+            _ => format!("{}: build {}", line.name, list(line, queued)),
+        };
         let replaced = list(line, |x| replaced.get(x).copied().unwrap_or(0));
         if !replaced.is_empty() {
             text += &format!(", then tear down {replaced}");
@@ -193,6 +225,9 @@ fn draw_build_order(ui: &mut Ui, context: &PlanContext, draft: &mut Draft, plan:
                 {
                     draft.move_forward(context, *next);
                 }
+                if index == 0 && is_in_progress {
+                    text += &format!(" ({:.0} % of the first one)", context.progress * 100.0);
+                }
                 ui.add(egui::Label::new(text).wrap());
             });
         });
@@ -202,12 +237,23 @@ fn draw_build_order(ui: &mut Ui, context: &PlanContext, draft: &mut Draft, plan:
         ui.strong("Torn Down Right Away")
             .on_hover_text("Everything they were made of is lost. Goods and docked ships stay.");
         for line in &lines {
-            let text = list(line, |x| torn_down.get(x).copied().unwrap_or(0));
-            if !text.is_empty() {
-                ui.label(format!("{}: {text}", line.name));
+            let amount = |x: &_| torn_down.get(x).copied().unwrap_or(0);
+            let text = list(line, amount);
+            if text.is_empty() {
+                continue;
             }
+            ui.label(match line.kind {
+                ModuleKind::PlanetBuilding(_) => list_buildings(line, amount),
+                _ => format!("{}: {text}", line.name),
+            });
         }
     }
+}
+
+/// Something like "2 x Farm".
+fn list_buildings(line: &ModuleLine, amount: impl Fn(&ConstructableModuleId) -> u32) -> String {
+    let amount: u32 = line.tiers.iter().flatten().map(amount).sum();
+    format!("{amount} x {}", line.name)
 }
 
 /// Something like "2 x T0 and 1 x T1", or nothing at all.
@@ -223,11 +269,14 @@ fn list(line: &ModuleLine, amount: impl Fn(&ConstructableModuleId) -> u32) -> St
 
 fn draw_required_materials(ui: &mut Ui, context: &PlanContext, plan: &ModulePlan) {
     // Whatever is under construction already has some of them
-    let build_order = plan.build_order().iter().skip(plan.modules_in_progress());
+    let missing = plan.build_order().iter().skip(plan.modules_in_progress());
+    // Everything else is already there by then, no matter whether somebody wants to tear something down
+    let total: u32 = plan.amounts().values().sum();
+    let costs = context.costs_after(total.saturating_sub(missing.len() as u32));
     let materials = context
         .context
         .modules
-        .required_materials(build_order.map(|x| x.module), None);
+        .required_materials(missing.map(|x| x.module), costs);
     if materials.is_empty() {
         return;
     }
