@@ -53,9 +53,9 @@ That happens right away, and nobody has to be there for it. It also works withou
 ## Goods
 🛠️ **Planned**
 
-These are 42 goods, plus sunlight. Names and recipes may still change while we're building them, and the amounts are completely open. Prices and balance come last, once all of this exists.
+These are 44 goods, plus sunlight. Names and recipes may still change while we're building them, and the amounts are completely open. Prices and balance come last, once all of this exists.
 
-There's no need for energy cells in T0 modules. Most of the better ones can't work without them. That's also the case for better versions of T0 modules, except for solar panels. [Colonies on planets](raw_resources/terrestrial_planets.md#power) never do, because they have power plants instead.
+There's no need for energy cells in T0 modules. Most of the better ones can't work without them. That's also the case for better versions of T0 modules, except for solar panels. The same goes for buildings on [planets](raw_resources/terrestrial_planets.md#power).
 
 ### Raw Resources
 | Raw resource | Where it comes from | Used for |
@@ -64,17 +64,37 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 | Iron Ore ✅ | Asteroids, Planets | Refined Metals, T0 modules |
 | Crystal Ore ✅ | Asteroids, Planets | Silica, T0 modules |
 | Copper Ore ✅ | Asteroids, Planets | Copper Wire |
-| Ice ✅ | Asteroids, Planets | Water |
+| Ice ✅ | Asteroids, Planets | Water, Ammonia |
 | Cobalt Ore ✅ | Asteroids (uncommon) | Superalloys, Batteries |
 | Rare Earths | Asteroids (rare) | Superconductors |
-| Lithium | Planets | Batteries, Fusion Cores |
+| Lithium | Planets (hot, sometimes molten) | Batteries, Fusion Cores |
+| Oil | Planets (hot) | Polymers, Energy Cells |
 | Hydrogen ✅ | Gas Giants | Polymers, Wafers, Fusion Cores |
 | Methane ✅ | Gas Giants | Graphite, Polymers, Ammunition |
 | Helium | Gas Giants (uncommon) | Coolant, Carbon Nanotubes |
 
 ✅ **Implemented:** Nobody owns these, every ship with the right tool is able to get them. There's a page for each kind of source: [asteroids](raw_resources/asteroids.md), [gas giants](raw_resources/gas_giants.md), [planets](raw_resources/terrestrial_planets.md).
 
-💡 **Idea:** Hydrogen can also be made out of water and energy cells (or [power](raw_resources/terrestrial_planets.md#power) on planets), for everyone who doesn't have a gas giant yet. Together with a T0 module for wafers, a single planet is enough to build the first ships, which matters if that's where [players start](../README.md#start).
+🛠️ **Planned:** Some [planets](raw_resources/terrestrial_planets.md#buildings) have other ways to make a couple of goods. That's how hydrogen can be made out of water, and polymers out of oil or crops. Others get more out of the same ingredients than any station.
+
+### Sunlight
+🛠️ **Planned** ([#20](https://github.com/Jacudibu/rusty_space/issues/20))
+
+How much sunlight there is depends on the distance to the star, and on how bright that star is. It makes solar panels on stations and solar power plants on planets faster or slower. A planet like Earth gets 100 %. The closest orbits around bright stars get a lot more, and cold planets only a fraction of that. So it's worth it to think about where to put solar panels, and to bring energy cells to everything far away.
+
+Reality is too extreme for that: with the stars and orbits we have, it would be anything from less than 1 % up to 16,000 %. So the differences are smaller, and always stay between 1 % and 800 %. A possible formula for that is `(mass of the star ^ 3.5) * (240 / distance)²`, with the result to the power of 0.7 if it's below 1, and 0.4 if it's above. These numbers still need some balancing, but this is what they'd look like on the three orbits of a regular sector:
+
+| Mass of the star, compared to the sun | Inner orbit | Middle orbit | Outer orbit |
+|---|---|---|---|
+| 0.2 | 5 % | 2 % | 1 % |
+| 0.6 | 68 % | 26 % | 15 % |
+| 1 | 163 % | 89 % | 51 % |
+| 2 | 431 % | 248 % | 179 % |
+| 3 | 760 % | 437 % | 316 % |
+
+Solar power is almost useless around the dimmest stars, no matter how close it is, so everything over there depends on energy cells from somewhere else.
+
+Very bright stars are [rare](map.md#stars), which makes their sectors more valuable: another kind of regional scarcity, besides ores and planets. The star of the first system always provides about 100 %, so that everyone has a fair start.
 
 ### Made in T0 Modules
 | Good | Made of | Used for |
@@ -83,26 +103,29 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 | Refined Metals ✅ | Iron Ore | Steel Beams, Machine Parts, Superalloys, Smart Plating, Ammunition, T1 ships, Gates |
 | Silica ✅ | Crystal Ore | Panels, Wafers, Lab Supplies |
 | Copper Wire ✅ | Copper Ore | Machine Parts, Circuits, Superconductors |
-| Water ✅ | Ice | Crops, Meals, Lab Supplies |
+| Water ✅ | Ice | Crops, Meals, Lab Supplies, Hydrogen (on planets) |
 | Graphite ✅ | Methane | Steel Beams, Graphene, Batteries |
 | Polymers ✅ | Methane, Hydrogen | Panels, Composites, Tools, Gadgets |
 | Steel Beams ✅ | Refined Metals, Graphite | Weapon Parts, T1 modules |
 | Panels ✅ | Silica, Polymers | T1 modules |
 | Machine Parts ✅ | Refined Metals, Copper Wire | Control Units, Engine Parts, Tools, T1 modules, Generator upgrades |
 | Wafers ✅ | Silica, Hydrogen | Circuits, T1 ships, Gates |
-| Crops ✅ | Water | Meals |
+| Crops ✅ | Water | Meals, Polymers (on planets) |
 | Meals ✅ | Crops, Water | Workers |
 
 ✅ **Implemented:** Energy cells come from solar panels, a station module that doesn't need any goods, but can only be built in sectors with a star. All [generators](sector_claiming.md#generators) need them.
 
-🛠️ **Planned:** Colonies on planets make them out of [spare power](raw_resources/terrestrial_planets.md#power). So all energy comes from solar systems, and everyone else depends on deliveries.
+🛠️ **Planned:** Planets with oceans have [pumps](raw_resources/terrestrial_planets.md#buildings) for water, which don't need any ice. But they can't replace it: Ice in space contains a bit of ammonia, which is a great coolant. The [ISS](https://ntrs.nasa.gov/citations/20110023292) uses it as well.
+
+🛠️ **Planned:** Colonies on planets make energy cells in [power plants](raw_resources/terrestrial_planets.md#power). So all energy comes from solar systems, and everyone else depends on deliveries.
 
 💡 **Idea** for the future: A reactor turns rare earths into energy cells. It would work without a star, so that empty sectors get a purpose as well.
 
 ### Made in T1 Modules
 | Good | Made of | Used for |
 |---|---|---|
-| Coolant | Helium, Energy Cells | Superconductors, Shield Emitters, Generator upgrades |
+| Ammonia | Ice, Energy Cells | Coolant |
+| Coolant | Ammonia, Helium, Energy Cells | Superconductors, Shield Emitters, Generator upgrades |
 | Graphene ✅ | Graphite, Energy Cells | Composites, Carbon Nanotubes |
 | Superalloys ✅ | Refined Metals, Cobalt Ore, Energy Cells | Engine Parts, T2 modules |
 | Circuits ✅ | Wafers, Copper Wire, Energy Cells | Control Units, Advanced Circuits, Shield Emitters, Weapon Parts, Gadgets, T2 ships |

@@ -53,7 +53,7 @@ The rules are always the same. What kind of game it's going to be only depends o
 ## What's next?
 🛠️ **Planned.** The economy comes first, the order of everything else isn't decided yet:
 
-- The rest of the [economy](design/items_and_progression.md) with 42 goods, one more tier of station modules, and [upgrades](design/sector_claiming.md#upgrades) for generators
+- The rest of the [economy](design/items_and_progression.md) with 44 goods, one more tier of station modules, and [upgrades](design/sector_claiming.md#upgrades) for generators
 - [Colonies](design/raw_resources/terrestrial_planets.md#colonies) on planets
 - More for [co-op](design/co_op.md). Friends are already able to join each other
 - [AI factions](design/factions.md#ai-factions) that use the same commands as players

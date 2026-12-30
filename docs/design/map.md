@@ -58,6 +58,22 @@ In a normal sector, there's only enough space for three orbits, so new stations 
 
 The space between orbits is a minimum. An [asteroid belt](raw_resources/asteroids.md#asteroid-belts) takes the place of at least one orbit, and all the others have to be far enough away from its innermost and outermost asteroid. So there's more space in between two orbits if there's a belt.
 
+### Stars
+✅ **Implemented**
+
+Stars have between 0.2 and 3 times the mass of our sun. Their [class and color](artistic_vision.md#planets-and-stars) follow from that:
+
+| Class | Mass, compared to the sun | Chance |
+|---|---|---|
+| M (red) | 0.2 to 0.44 | 25 % |
+| K (orange) | 0.45 to 0.79 | 34 % |
+| G (yellow) | 0.8 to 1.03 | 11 % |
+| F (pale yellow) | 1.04 to 1.39 | 15 % |
+| A (white) | 1.4 to 2.09 | 9 % |
+| B (light blue) | 2.1 to 3 | 6 % |
+
+In reality, about three out of four stars are red. But the gate network is artificial, so it doesn't have to follow the same odds: the ancients decided which stars they connected. There are no O stars (blue), because those burn out after a few million years, and the ancients have been gone for a lot longer than that.
+
 ### Sector Sizes
 ✅ **Implemented**
 
