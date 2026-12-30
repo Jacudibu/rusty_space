@@ -47,6 +47,7 @@ The rules are always the same. What kind of game it's going to be only depends o
 - [Colonies](design/raw_resources/terrestrial_planets.md#colonies) on planets, with mines, farms, power plants and other buildings that don't exist in space
 - Ancient [generators](design/sector_claiming.md#generators) that need energy cells all the time. Whoever delivers them owns the sector, and all the stations inside
 - Closed [gates](design/map.md#gates) that open once somebody has delivered enough goods, and can't be closed again. The map grows whenever that happens
+- [Cargo crates](design/map.md#cargo-crates) with everything that's been dropped, or that's left of a destroyed ship. Everyone may take it
 - A main menu to start a new game, to continue the latest one, or to join somebody else
 - Saving and loading
 - Playing together with friends, a first version of [co-op](design/co_op.md)

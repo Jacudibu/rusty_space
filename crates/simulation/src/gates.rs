@@ -9,7 +9,7 @@ use bevy::prelude::{
     on_message,
 };
 use common::commands::{OpenGateCommand, SupplyGateCommand};
-use common::components::{ClosedGate, DockingBay, GateExit};
+use common::components::{ClosedGate, GateExit};
 use common::events::GateWasOpenedEvent;
 use common::system_sets::SimulationSystems;
 use economy::{BuyOrders, Inventory};
@@ -50,7 +50,7 @@ fn change_suppliers(
     }
 }
 
-/// There's nothing left to dock at afterwards. Ships notice that on their own, no matter which side they are on.
+/// There's nothing left to deliver afterwards. Ships notice that on their own, no matter which side they are on.
 fn open_gates(
     mut commands: Commands,
     mut messages: MessageReader<OpenGateCommand>,
@@ -72,7 +72,7 @@ fn open_gates(
             already_opened.insert(entity);
             commands
                 .entity(entity)
-                .remove::<(ClosedGate, Inventory, BuyOrders, DockingBay)>();
+                .remove::<(ClosedGate, Inventory, BuyOrders)>();
         }
         events.write(GateWasOpenedEvent {
             gate: message.gate,

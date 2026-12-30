@@ -11,12 +11,17 @@ use common::states::ApplicationState;
 use common::types::entity_id_map::{FactionIdMap, PlayerIdMap};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_settings::MapSettings;
-use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId};
+use common::types::persistent_entity_id::{
+    NextPersistentIds, PersistentCargoCrateId, PersistentFactionId,
+};
 use common::types::precomputed_orbit_directions::PrecomputedOrbitDirections;
 use common::types::universe_seed::UniverseSeed;
-use game_data::GameData;
+use game_data::{GameData, ItemId};
 use map_generation::CurrentMap;
-use persistence::data::{SaveDataCollection, ShipBehaviorSaveData, UnexploredGateSaveData};
+use persistence::data::{
+    CargoCrateSaveData, InventorySaveData, SaveDataCollection, ShipBehaviorSaveData,
+    UnexploredGateSaveData,
+};
 use save_games::SaveGamesPlugin;
 use std::path::Path;
 use std::time::Duration;
@@ -40,6 +45,7 @@ pub struct TestApp {
     pub unexplored_gates: Vec<UnexploredGateSaveData>,
     pub stations: StationBuilder,
     pub ships: ShipBuilder,
+    pub cargo_crates: Vec<CargoCrateSaveData>,
     setups: Vec<AppSetup>,
     is_multi_threaded: bool,
 }
@@ -140,6 +146,14 @@ impl TestApp {
         self
     }
 
+    pub fn add_cargo_crate(&mut self, position: LocalHexPosition, items: Vec<(ItemId, u32)>) {
+        self.cargo_crates.push(CargoCrateSaveData {
+            id: PersistentCargoCrateId::next(),
+            position,
+            inventory: InventorySaveData { items },
+        });
+    }
+
     /// Transforms the TestApp into a Bevy app, including the minimal set of resources and plugins necessary to run logic.
     pub fn build(mut self) -> App {
         self.app.init_resource::<PrecomputedOrbitDirections>();
@@ -163,6 +177,9 @@ impl TestApp {
         });
         self.app.insert_resource(self.stations.build());
         self.app.insert_resource(self.ships.build());
+        self.app.insert_resource(SaveDataCollection {
+            data: self.cargo_crates,
+        });
 
         self.app.add_plugins(SaveGamesPlugin);
         for setup in self.setups {

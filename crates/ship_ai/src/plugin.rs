@@ -2,12 +2,11 @@ use crate::roles::ChangeRoleCommand;
 use crate::task_cancellation::{AbortTasksCommand, CancelTaskCommand};
 use crate::utility::stop_idle_ships;
 use crate::waypoints::ChangeWaypointCommand;
-use crate::{behaviors, roles, ship_destruction, task_cancellation, task_lifecycle};
+use crate::{behaviors, jettison, roles, ship_destruction, task_cancellation, task_lifecycle};
 use bevy::app::App;
 use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, Plugin, on_message};
-use common::commands::DestroyShipCommand;
-use common::commands::SendSignalCommand;
-use common::events::{GateWasOpenedEvent, ShipWasBuiltEvent};
+use common::commands::{DestroyShipCommand, JettisonCargoCommand, SendSignalCommand};
+use common::events::{CargoWasDroppedEvent, ShipWasBuiltEvent};
 use common::system_sets::{SimulationSystems, SimulationSystemsPlugin};
 use navigation::DistancesPlugin;
 
@@ -24,7 +23,8 @@ impl Plugin for ShipAiPlugin {
         app.add_message::<ChangeWaypointCommand>();
         app.add_message::<ChangeRoleCommand>();
         app.add_message::<ShipWasBuiltEvent>();
-        app.add_message::<GateWasOpenedEvent>();
+        app.add_message::<JettisonCargoCommand>();
+        app.add_message::<CargoWasDroppedEvent>();
 
         task_lifecycle::register_all_tasks(app);
 
@@ -41,8 +41,6 @@ impl Plugin for ShipAiPlugin {
                     behaviors::auto_trade::handle_idle_ships,
                     behaviors::auto_harvest::handle_idle_ships,
                     behaviors::auto_mine::handle_idle_ships,
-                    behaviors::leave_opened_gates::leave_opened_gates
-                        .run_if(on_message::<GateWasOpenedEvent>),
                     stop_idle_ships::stop_idle_ships,
                 )
                     .chain()
@@ -50,11 +48,16 @@ impl Plugin for ShipAiPlugin {
                 (
                     task_cancellation::abort_tasks,
                     task_cancellation::cancel_requested_tasks,
+                    jettison::cancel_tasks,
                     ship_destruction::cancel_tasks_of_destroyed_ships,
                 )
                     .chain()
                     .in_set(SimulationSystems::TaskCancellationCommands),
-                ship_destruction::despawn_destroyed_ships
+                (
+                    jettison::jettison_cargo,
+                    ship_destruction::despawn_destroyed_ships,
+                )
+                    .chain()
                     .in_set(SimulationSystems::ShipDestruction),
             ),
         );

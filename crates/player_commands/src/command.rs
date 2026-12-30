@@ -113,7 +113,12 @@ pub enum PlayerCommand {
     RemoveEmptyStation {
         station: PersistentStationId,
     },
-    /// The ship is gone afterwards, together with all of its cargo.
+    /// The ship drops all of its cargo right where it is right now, and forgets about everything it was about to do.
+    /// Not possible inside a station or a gate.
+    JettisonCargo {
+        ship: PersistentShipId,
+    },
+    /// The ship is gone afterwards, together with most of its cargo.
     DestroyShip {
         ship: PersistentShipId,
     },

@@ -1,9 +1,9 @@
-use crate::InventoryElement;
 use crate::PriceSetting;
+use crate::{Inventory, InventoryElement};
 use crate::{OrderData, TradeOrder};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::Component;
-use game_data::ItemId;
+use game_data::{ItemId, ItemManifest};
 
 /// A component for any entity that actively tries to sell things.
 #[derive(Component, Default)]
@@ -28,6 +28,18 @@ impl SellOrderData {
             keep_at_least,
             price_setting,
         }
+    }
+}
+
+impl SellOrders {
+    /// Offers everything that's inside the inventory for free. Needs to be called again after every change.
+    pub fn give_away(&mut self, inventory: &Inventory, item_manifest: &ItemManifest) {
+        self.orders.retain(|item, _| inventory.get(item).is_some());
+        for item in inventory.inventory().keys() {
+            let order = SellOrderData::new(0, PriceSetting::Fixed(0));
+            self.orders.entry(*item).or_insert(order);
+        }
+        self.update(inventory, item_manifest);
     }
 }
 

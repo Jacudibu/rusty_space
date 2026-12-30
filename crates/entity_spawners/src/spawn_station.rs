@@ -363,11 +363,6 @@ pub fn spawn_construction_site(
             SimulationScale::default(),
             Inventory::new(u32::MAX),
             data.buys,
-            // TODO: We don't really want to "dock" at construction sites, so this is not truly necessary
-            DockingBay::new(
-                constants::CONSTRUCTION_SITE_SHIP_CAPACITY,
-                constants::SIMULTANEOUS_CONSTRUCTION_SITE_INTERACTIONS,
-            ),
         ))
         .id();
 

@@ -8,10 +8,9 @@ use common::commands::{OpenGateCommand, TaskInsertionMode};
 use common::components::celestials::Celestial;
 use common::components::production_facility::ProductionFacility;
 use common::components::{
-    Asteroid, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, IconImage, IconSign,
-    InSector, LocalPlayerFaction, Sector, Ship, Station, StationIcon, SubIcon,
+    Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, IconImage,
+    IconSign, InSector, LocalPlayerFaction, Sector, Ship, Station, StationIcon, SubIcon,
 };
-use common::constants;
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
     MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipDesign, Version,
@@ -35,7 +34,9 @@ use common::types::persistent_entity_id::{
 use common::types::sector_position::SectorPosition;
 use common::types::sector_size::SectorSize;
 use common::types::ship_role::{DefaultShipRole, ShipRole};
-use common::types::ship_tasks::{DockAtEntity, ExchangeWares, Follow, MoveToEntity, MoveToSector};
+use common::types::ship_tasks::{
+    DockAtEntity, DropCargo, Follow, MoveToEntity, MoveToSector, TransferItems,
+};
 use common::types::trade_assignment::{SuppliedBuilding, TradeAssignment};
 use economy::{ExchangeWareData, Inventory, PriceSetting};
 use game_data::{
@@ -66,8 +67,7 @@ use universe_builder::sector_builder::SectorAsteroidBuilder;
 
 const CHANGED_TEMPLATE: ShipTemplateId = ShipTemplateId::from_name("changed");
 const DELETED_TEMPLATE: ShipTemplateId = ShipTemplateId::from_name("deleted");
-/// Not all of them are able to dock at a closed gate at the same time.
-const COURIERS: u32 = constants::CLOSED_GATE_SHIP_CAPACITY + 5;
+const COURIERS: u32 = 5;
 
 /// What the universe looked like before its first tick.
 #[derive(Resource)]
@@ -435,10 +435,11 @@ fn create_busy_universe() -> App {
     give(&mut app, forge, MEAL_ITEM_ID, 50);
     follow(&mut app, "Escort", "Trader 0");
     deliver_to_closed_gate(&mut app);
+    drop_cargo(&mut app);
     app
 }
 
-/// All of them arrive at the same time, so they have to queue up.
+/// All of them arrive at the same time, and none of them has to wait.
 fn deliver_to_closed_gate(app: &mut App) {
     let world = app.world_mut();
     let mut gates = world.query_filtered::<(Entity, &ClosedGate), With<Gate>>();
@@ -451,7 +452,7 @@ fn deliver_to_closed_gate(app: &mut App) {
         let ship = find_by_name(app, &format!("Courier {i}"));
         give(app, ship, IRON_ORE_ITEM_ID, 10);
         let data = ExchangeWareData::Sell(IRON_ORE_ITEM_ID, 10);
-        let task = ExchangeWares::new(GateEntity::from(gate).into(), data);
+        let task = TransferItems::new(GateEntity::from(gate).into(), data);
         command(app, ship, task, TaskInsertionMode::Append);
         let sector = find_sector(app, RIGHT_SECTOR).into();
         command(
@@ -460,6 +461,21 @@ fn deliver_to_closed_gate(app: &mut App) {
             MoveToSector { sector },
             TaskInsertionMode::Append,
         );
+    }
+}
+
+/// Some of it is useful for the others, but nobody ever takes the rest.
+fn drop_cargo(app: &mut App) {
+    let ship = find_by_name(app, "Idler");
+    let sector = find_sector(app, RIGHT_SECTOR).into();
+    for item in [REFINED_METALS_ITEM_ID, ENERGY_CELL_ITEM_ID] {
+        give(app, ship, item, 10);
+    }
+    for i in 0..8 {
+        let item = [REFINED_METALS_ITEM_ID, ENERGY_CELL_ITEM_ID][i % 2];
+        let position = Vec2::new((i % 2) as f32 * 100.0, -230.0);
+        let task = DropCargo::new(SectorPosition::new(sector, position), item, 2);
+        command(app, ship, task, TaskInsertionMode::Append);
     }
 }
 
@@ -531,12 +547,10 @@ fn collect_encountered_cases(data: &UniverseSaveData, cases: &mut HashSet<String
         }
     }
     for gate in closed_gates(data) {
-        let docking_bay = &gate.docking_bay;
         add(!gate.delivered_goods.items.is_empty(), "goods for a gate");
         add(!gate.suppliers.is_empty(), "supplied gate");
-        add(!docking_bay.dock_queue.is_empty(), "dock queue at a gate");
-        add(!docking_bay.outbound.is_empty(), "ship leaving a gate");
     }
+    add(!data.cargo_crates.is_empty(), "cargo crate");
     for sector in &data.sectors {
         add(sector.size != SectorSize::NORMAL, "large sector");
         add(sector.owner.is_none(), "neutral sector");
@@ -585,6 +599,7 @@ fn assert_sectors_match_positions(app: &mut App) {
     }
 
     check::<Asteroid>(app);
+    check::<CargoCrate>(app);
     check::<Celestial>(app);
     check::<ConstructionSite>(app);
     check::<Gate>(app);
@@ -618,20 +633,22 @@ fn nothing_changes_by_saving_and_loading() {
         "active AwaitingSignal",
         "active Construct",
         "active DockAtEntity",
+        "active DropCargo",
         "active ExchangeWares",
         "active Follow",
         "active HarvestGas",
         "active MineAsteroid",
         "active MoveToEntity",
         "active RequestAccess",
+        "active TransferItems",
         "active Undock",
         "active UseGate",
         "cargo",
+        "cargo crate",
         "construction materials",
         "construction progress",
         "declined supplies",
         "dock queue",
-        "dock queue at a gate",
         "docked ship",
         "goods for a gate",
         "happy workers",
@@ -645,7 +662,6 @@ fn nothing_changes_by_saving_and_loading() {
         "running recipe",
         "sector with an owner",
         "ship in between two gates",
-        "ship leaving a gate",
         "ship under construction",
         "supplied gate",
         "supplied workers",
@@ -1106,12 +1122,7 @@ fn ships_with_pending_signals(data: &UniverseSaveData) -> usize {
     let docking_bays = data
         .stations
         .iter()
-        .flat_map(|x| {
-            let site = x.construction_site.as_ref().map(|x| &x.docking_bay);
-            [Some(&x.docking_bay), site]
-        })
-        .flatten()
-        .chain(closed_gates(data).map(|x| &x.docking_bay))
+        .map(|x| &x.docking_bay)
         .flat_map(|x| x.dock_queue.iter().chain(&x.undock_queue));
     let gas_giants = data
         .sectors

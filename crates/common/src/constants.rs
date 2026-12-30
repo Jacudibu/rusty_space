@@ -42,9 +42,6 @@ pub const ASTEROID_BELT_WIDTHS: RangeInclusive<f32> = 56.0..=168.0;
 /// Basically a multiplier for orbit speeds
 pub const GRAVITATIONAL_CONSTANT: f32 = 0.066743;
 
-pub const SIMULTANEOUS_CONSTRUCTION_SITE_INTERACTIONS: u32 = 4;
-pub const CONSTRUCTION_SITE_SHIP_CAPACITY: u32 = 20;
-
 /// How long a new colony may go without any construction progress before the planet is free again.
 pub const COLONY_FOUNDING_TIMEOUT: Milliseconds = 5 * MILLISECONDS_PER_MINUTE;
 
@@ -54,9 +51,6 @@ pub const COLONY_BUILD_POWER: u32 = 10;
 /// How many modules of a single type a station may have. Nobody needs that many, but somebody might ask for billions.
 pub const MAX_AMOUNT_OF_A_MODULE: u32 = 1_000;
 
-/// How many ships may dock at a generator at once.
-pub const GENERATOR_SHIP_CAPACITY: u32 = 20;
-pub const SIMULTANEOUS_GENERATOR_INTERACTIONS: u32 = 4;
 /// What it takes to own a sector, even if there's nothing inside.
 pub const ENERGY_CELLS_PER_SECTOR_AND_MINUTE: u32 = 10;
 /// What every single module inside a sector adds on top of that.
@@ -72,9 +66,6 @@ pub const SUPPLY_STORAGE_IN_MINUTES: u32 = 60;
 /// It takes a bit more than 8 minutes until unhappy workers are completely happy.
 pub const HAPPINESS_CHANGE_PER_SECOND: u32 = 2;
 
-/// How many ships may dock at a closed gate at once.
-pub const CLOSED_GATE_SHIP_CAPACITY: u32 = 20;
-pub const SIMULTANEOUS_CLOSED_GATE_INTERACTIONS: u32 = 4;
 /// What it takes to open a gate, unless the universe says something else for that one.
 pub const GOODS_TO_OPEN_A_GATE: [(ItemId, u32); 2] =
     [(REFINED_METALS_ITEM_ID, 400), (WAFER_ITEM_ID, 50)];
@@ -86,6 +77,13 @@ pub const DOCKING_DISTANCE_TO_STATION_SQUARED: f32 =
 
 /// How close ships get to the one they are following.
 pub const DISTANCE_TO_FOLLOWED_SHIP: f32 = 32.0;
+
+/// How close ships have to be in order to transfer items without docking. They stop a lot closer than that, but both of
+/// them might be moving in the meantime.
+pub const ITEM_TRANSFER_RANGE: f32 = 48.0;
+
+/// Cargo ends up in a crate that's already there instead of a new one if it's this close.
+pub const CARGO_CRATE_MERGE_DISTANCE: f32 = 32.0;
 
 pub const SECONDS_BETWEEN_SHIP_BEHAVIOR_IDLE_UPDATES: u64 = 2;
 

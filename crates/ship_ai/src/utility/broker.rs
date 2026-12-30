@@ -1,20 +1,21 @@
 use crate::task_creation::TaskCreator;
 use crate::task_lifecycle::warn_about_error;
-use crate::tasks::exchange_wares::InventoryParams;
+use crate::utility::item_exchange::InventoryParams;
 use crate::utility::market::{Market, TradeFilter};
 use crate::utility::trade_plan::TradePlan;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Entity, Or, Query, With};
+use bevy::prelude::{Entity, Or, Query, With, Without};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    ClosedGate, ConstructionSite, DockingBay, Gate, Generator, InSector, Owner, Sector, Station,
+    CargoCrate, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, InSector, Owner, Sector,
+    Station,
 };
 use common::constants::BevyResult;
 use common::sector_ownership::SectorOwnership;
 use common::types::entity_wrappers::TypedEntity;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
-use common::types::ship_tasks::ExchangeWares;
+use common::types::ship_tasks::{ExchangeWares, TransferItems};
 use economy::{BuyOrders, ExchangeWareData, SellOrders};
 use navigation::Distances;
 
@@ -26,7 +27,7 @@ use navigation::Distances;
 #[derive(SystemParam)]
 #[allow(clippy::type_complexity)]
 pub(crate) struct Broker<'w, 's> {
-    /// There's no way to trade with someone if we can't dock there.
+    /// There's no way to trade with a station if we can't dock there.
     traders: Query<
         'w,
         's,
@@ -36,6 +37,7 @@ pub(crate) struct Broker<'w, 's> {
             Option<&'static ConstructionSite>,
             Option<&'static InSector<Generator>>,
             Option<&'static Gate>,
+            Option<&'static CargoCrate>,
         ),
         (
             Or<(
@@ -43,8 +45,9 @@ pub(crate) struct Broker<'w, 's> {
                 With<InSector<ConstructionSite>>,
                 With<InSector<Generator>>,
                 With<InSector<Gate>>,
+                With<InSector<CargoCrate>>,
             )>,
-            With<DockingBay>,
+            Or<(With<DockingBay>, Without<Station>)>,
             Or<(With<BuyOrders>, With<SellOrders>)>,
         ),
     >,
@@ -101,13 +104,14 @@ impl Broker<'_, '_> {
         let mut traders: Vec<_> = self
             .traders
             .iter()
-            .map(|(entity, station, site, generator, gate)| {
+            .map(|(entity, station, site, generator, gate, cargo_crate)| {
                 let sector = generator.and_then(|x| self.sectors.get(x.sector().into()).ok());
                 let id = (
                     station.map(|x| x.id()),
                     site.map(|x| x.id),
                     sector.map(|x| (x.coordinate.x, x.coordinate.y)),
                     gate.map(|x| x.id()),
+                    cargo_crate.map(|x| x.id()),
                 );
                 (id, entity)
             })
@@ -266,9 +270,14 @@ impl Broker<'_, '_> {
         target: TypedEntity,
         exchange_data: ExchangeWareData,
     ) -> BevyResult {
+        let is_station = (self.traders.get(target.into())).is_ok_and(|x| x.1.is_some());
+        let task = match is_station {
+            true => ExchangeWares::new(target, exchange_data).into(),
+            false => TransferItems::new(target, exchange_data).into(),
+        };
         self.task_creator.execute(&InsertTaskIntoQueueCommand {
             entity: ship,
-            task: ExchangeWares::new(target, exchange_data).into(),
+            task,
             insertion_mode: TaskInsertionMode::Append,
         })
     }
@@ -282,7 +291,7 @@ impl Broker<'_, '_> {
         result: BevyResult,
     ) {
         if let Err(error) = result {
-            warn_about_error("creating", "ExchangeWares", ship, error);
+            warn_about_error("planning", "a trade", ship, error);
         }
 
         for entity in trading_partners {
@@ -311,10 +320,11 @@ impl Broker<'_, '_> {
 mod test {
     use super::*;
     use crate::test_helpers::*;
-    use bevy::prelude::App;
+    use bevy::prelude::{App, With};
+    use common::components::CargoCrate;
     use common::session_data::ShipConfigId;
     use common::session_data::ship_configs::{
-        MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
+        MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
     };
     use common::types::persistent_entity_id::PersistentFactionId;
     use economy::{Inventory, TradeOrder};
@@ -433,5 +443,47 @@ mod test {
             .count() as u32;
         assert!(busy_ships >= deliveries.div_ceil(CARGO));
         assert!(busy_ships < SHIPS as u32);
+    }
+
+    /// Miners are the only ones who sell something they already have on board, everyone else has to buy it first.
+    #[test]
+    fn traders_pick_up_whatever_somebody_has_dropped() {
+        let mut universe = create_test_app();
+        let owner = PersistentFactionId::next();
+        universe.sectors.add(LEFT_SECTOR);
+        let station = universe.stations.add(left(100.0, 0.0), "Buyer", owner);
+        station
+            .with_storage(1, STORAGE_MODULE_T0_ID)
+            .with_docking(1, DOCKING_MODULE_T0_ID)
+            .with_buys(vec![IRON_ORE_ITEM_ID]);
+        station.inventory = Some(InventorySaveData::default());
+        universe.add_cargo_crate(left(-100.0, 0.0), vec![(IRON_ORE_ITEM_ID, CARGO)]);
+        universe.add_ship(
+            MOCK_TRANSPORT_SHIP_CONFIG_ID,
+            left(0.0, 0.0),
+            "Trader",
+            ShipBehaviorSaveData::AutoTrade,
+        );
+
+        let mut app = universe.build();
+        let trader = find_by_name(&mut app, "Trader");
+        run_until(&mut app, 100, "the trader to notice it", |app| {
+            !is_idle(app, trader)
+        });
+        let expected = [
+            "MoveToEntity",
+            "TransferItems",
+            "MoveToEntity",
+            "RequestAccess",
+            "DockAtEntity",
+            "ExchangeWares",
+        ];
+        assert_eq!(expected.as_slice(), planned_tasks(&app, trader));
+
+        let buyer = find_by_name(&mut app, "Buyer");
+        run_until(&mut app, 2000, "the goods to be delivered", |app| {
+            stored(app, buyer, IRON_ORE_ITEM_ID) == CARGO
+        });
+        assert_eq!(0, count::<With<CargoCrate>>(&mut app));
     }
 }

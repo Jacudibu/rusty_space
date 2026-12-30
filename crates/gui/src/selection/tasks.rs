@@ -75,6 +75,20 @@ fn draw_task(ui: &mut Ui, context: &DetailsContext, task: &TaskKind) {
                 format!("Sell {amount}x{}", items.get(&item_id).unwrap().name)
             }
         },
+        TaskKind::TransferItems { data } => {
+            let target = context.name_of(data.target);
+            match data.exchange_data {
+                ExchangeWareData::Buy(item_id, amount) => {
+                    format!("Load {amount}x{} from {target}", items[item_id].name)
+                }
+                ExchangeWareData::Sell(item_id, amount) => {
+                    format!("Unload {amount}x{} at {target}", items[item_id].name)
+                }
+            }
+        }
+        TaskKind::DropCargo { data } => {
+            format!("Drop {}x{}", data.amount, items[data.item_id].name)
+        }
         TaskKind::MineAsteroid { data } => {
             format!("Mining {}", context.name_of(data.target))
         }

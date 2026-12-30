@@ -18,7 +18,7 @@ use common::types::celestial_mass::{CelestialMass, SolarMass};
 use common::types::entity_id_map::{ConstructionSiteIdMap, StationIdMap};
 use common::types::entity_wrappers::{ConstructionSiteEntity, StationEntity};
 use common::types::persistent_entity_id::PersistentFactionId;
-use common::types::ship_tasks::{Construct, ExchangeWares};
+use common::types::ship_tasks::{Construct, ExchangeWares, TransferItems};
 use economy::{BuyOrders, ExchangeWareData, Inventory, TradeOrder};
 use game_data::{IRON_ORE_ITEM_ID, ItemId, SPACEPORT_ID};
 use helpers::*;
@@ -238,7 +238,7 @@ fn ships_keep_their_cargo_if_the_construction_site_disappears() {
     run_ticks(&mut universe.app, TIMEOUT - 20);
 
     give(&mut universe.app, transporter, SUPERALLOY, 5);
-    let task = ExchangeWares::new(site.into(), ExchangeWareData::Sell(SUPERALLOY, 5));
+    let task = TransferItems::new(site.into(), ExchangeWareData::Sell(SUPERALLOY, 5));
     command(
         &mut universe.app,
         transporter,

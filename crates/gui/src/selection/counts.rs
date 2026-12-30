@@ -12,6 +12,7 @@ use player_input::EntityIsSelected;
 
 struct SelectableCount {
     pub asteroids: HashMap<AsteroidDataId, u32>,
+    pub cargo_crates: u32,
     pub gates: u32,
     pub generators: u32,
     pub stations: u32,
@@ -26,6 +27,7 @@ impl SelectableCount {
     pub fn new(asteroid_manifest: &AsteroidManifest, icons: &UiIcons) -> Self {
         Self {
             asteroids: asteroid_manifest.iter().map(|(id, _)| (*id, 0)).collect(),
+            cargo_crates: 0,
             gates: 0,
             generators: 0,
             ships: icons.ship_hulls.keys().map(|id| (*id, 0)).collect(),
@@ -43,6 +45,7 @@ impl SelectableCount {
             + self.asteroids.values().sum::<u32>()
             + self.stars
             + self.planets
+            + self.cargo_crates
     }
 
     pub fn add(
@@ -52,6 +55,7 @@ impl SelectableCount {
     ) -> Self {
         match selectable_entity {
             SelectableEntity::Asteroid(id) => *self.asteroids.get_mut(id).unwrap() += 1,
+            SelectableEntity::CargoCrate => self.cargo_crates += 1,
             SelectableEntity::Gate => self.gates += 1,
             SelectableEntity::Generator => self.generators += 1,
             SelectableEntity::Celestial => self.planets += 1,
@@ -127,6 +131,10 @@ pub fn draw_selection_counts(
 
                     ui.add(images.asteroids[id]);
                     ui.label(format!("x {}", count));
+                }
+                if counts.cargo_crates > 0 {
+                    ui.add(images.cargo_crate);
+                    ui.label(format!("x {}", counts.cargo_crates));
                 }
             });
         });

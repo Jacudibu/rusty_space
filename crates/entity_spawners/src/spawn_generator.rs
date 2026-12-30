@@ -1,7 +1,6 @@
 use crate::orbit::create_orbit;
 use bevy::prelude::{Commands, Name};
-use common::components::{DockingBay, Generator, InSector, SelectableEntity, SimulationScale};
-use common::constants;
+use common::components::{Generator, InSector, SelectableEntity, SimulationScale};
 use common::simulation_time::SimulationTime;
 use common::types::celestial_mass::CelestialMass;
 use common::types::entity_wrappers::{GeneratorEntity, SectorEntity};
@@ -30,10 +29,6 @@ pub(crate) fn spawn_generator(
         SimulationScale::default(),
         Inventory::new(0),
         BuyOrders::default(),
-        DockingBay::new(
-            constants::GENERATOR_SHIP_CAPACITY,
-            constants::SIMULTANEOUS_GENERATOR_INTERACTIONS,
-        ),
     ));
 
     if let Some(center_mass) = center_mass {

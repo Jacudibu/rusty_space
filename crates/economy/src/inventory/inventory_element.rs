@@ -13,16 +13,12 @@ pub struct InventoryElement {
 
     /// The maximum amount of this item that should be stored in here, so it doesn't block the space for everything else.
     pub storage_limit: Option<u32>,
-
-    /// Current + Buying + Selling + Producing
-    pub total: u32,
 }
 
 impl InventoryElement {
     pub fn new(amount: u32) -> Self {
         Self {
             current: amount,
-            total: amount,
             ..default()
         }
     }
@@ -31,27 +27,34 @@ impl InventoryElement {
     #[inline]
     pub fn add(&mut self, amount: u32) {
         self.current += amount;
-        self.total += amount;
     }
 
     /// Removes the given amount of items from this inventory.
     #[inline]
     pub fn remove(&mut self, amount: u32) {
         self.current -= amount;
-        self.total -= amount;
     }
 
     /// Reserves the specified amount as incoming.
     #[inline]
     pub fn add_incoming(&mut self, amount: u32) {
         self.planned_incoming += amount;
-        self.total += amount;
     }
 
-    /// The amount of unreserved goods currently available in this inventory
+    /// The amount that's left once all planned trades are completed.
+    ///
+    /// If a ship plans to sell something it still has to pick up, both might be cancelled during the same tick.
+    /// It's not always the sale that's reverted first, so there might temporarily be more sales than goods.
+    #[inline]
+    pub fn total(&self) -> u32 {
+        (self.current + self.planned_incoming).saturating_sub(self.planned_selling)
+    }
+
+    /// The amount of unreserved goods currently available in this inventory.
+    /// Ships might have already promised something they still have to pick up first.
     #[inline]
     pub fn available_right_now(&self) -> u32 {
-        self.current - self.planned_selling
+        self.current.saturating_sub(self.planned_selling)
     }
 
     /// The amount of storage space (in items) that's used by this item, including everything that's on its way.
@@ -73,10 +76,23 @@ mod test {
     use super::*;
 
     #[test]
+    fn total_includes_everything_that_is_planned() {
+        let mut element = InventoryElement::new(10);
+        element.add_incoming(5);
+        element.planned_selling = 12;
+        assert_eq!(3, element.total());
+        assert_eq!(0, element.available_right_now());
+
+        // The sale is going to be cancelled right afterwards
+        element.planned_incoming = 0;
+        assert_eq!(0, element.total());
+    }
+
+    #[test]
     fn new() {
         let element = InventoryElement::new(10);
         assert_eq!(10, element.current);
-        assert_eq!(10, element.total);
+        assert_eq!(10, element.total());
         assert_eq!(0, element.planned_incoming);
         assert_eq!(0, element.planned_selling);
         assert_eq!(None, element.storage_limit);
@@ -88,7 +104,7 @@ mod test {
         element.add(5);
         element.add(3);
         assert_eq!(8, element.current);
-        assert_eq!(8, element.total);
+        assert_eq!(8, element.total());
         assert_eq!(0, element.planned_incoming);
         assert_eq!(0, element.planned_selling);
         assert_eq!(None, element.storage_limit);
@@ -100,7 +116,7 @@ mod test {
         element.remove(5);
         element.remove(3);
         assert_eq!(2, element.current);
-        assert_eq!(2, element.total);
+        assert_eq!(2, element.total());
         assert_eq!(0, element.planned_incoming);
         assert_eq!(0, element.planned_selling);
         assert_eq!(None, element.storage_limit);

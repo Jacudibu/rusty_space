@@ -1,9 +1,11 @@
 use crate::components::ship_task::ShipTask;
 use crate::types::ship_tasks::{
-    AwaitingSignal, Construct, DockAtEntity, ExchangeWares, Follow, HarvestGas, MineAsteroid,
-    MoveToEntity, MoveToPosition, MoveToSector, RequestAccess, Undock, UseGate,
+    AwaitingSignal, Construct, DockAtEntity, DropCargo, ExchangeWares, Follow, HarvestGas,
+    MineAsteroid, MoveToEntity, MoveToPosition, MoveToSector, RequestAccess, TransferItems, Undock,
+    UseGate,
 };
 use bevy::prelude::{EntityCommands, EntityRef};
+use economy::ExchangeWareData;
 
 /// Enum to differentiate between the different ship tasks.
 ///
@@ -28,8 +30,16 @@ pub enum TaskKind {
     Undock {
         data: Undock,
     },
+    /// Only possible at stations, and only while the ship is docked there.
     ExchangeWares {
         data: ExchangeWares,
+    },
+    /// The same for everything that isn't a station. Being close to each other is enough.
+    TransferItems {
+        data: TransferItems,
+    },
+    DropCargo {
+        data: DropCargo,
     },
     /// Unlike all the others, this never ends on its own. Ships stop following as soon as there's something else to do.
     Follow {
@@ -66,6 +76,7 @@ macro_rules! impl_all_task_kinds {
             (AwaitingSignal, awaiting_signal),
             (Construct, construct),
             (DockAtEntity, dock_at_entity),
+            (DropCargo, drop_cargo),
             (ExchangeWares, exchange_wares),
             (Follow, follow),
             (HarvestGas, harvest_gas),
@@ -74,6 +85,7 @@ macro_rules! impl_all_task_kinds {
             (MoveToPosition, move_to_position),
             (MoveToSector, move_to_sector),
             (RequestAccess, request_access),
+            (TransferItems, transfer_items),
             (Undock, undock),
             (UseGate, use_gate)
         }
@@ -81,6 +93,18 @@ macro_rules! impl_all_task_kinds {
 }
 
 pub use impl_all_task_kinds;
+
+impl TaskKind {
+    /// What the ship is going to have more or less of once it's done with this. All of it has already been reserved.
+    pub fn planned_exchange(&self) -> Option<ExchangeWareData> {
+        match self {
+            TaskKind::ExchangeWares { data } => Some(data.exchange_data),
+            TaskKind::TransferItems { data } => Some(data.exchange_data),
+            TaskKind::DropCargo { data } => Some(ExchangeWareData::Sell(data.item_id, data.amount)),
+            _ => None,
+        }
+    }
+}
 
 macro_rules! impl_from_task_data {
     ($(($variant:ident, $snake_case_variant:ident)),*) => {

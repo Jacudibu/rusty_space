@@ -17,7 +17,7 @@ use common::types::entity_id_map::GeneratorIdMap;
 use common::types::entity_wrappers::GeneratorEntity;
 use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::ship_behaviors::AutoTradeBehavior;
-use common::types::ship_tasks::ExchangeWares;
+use common::types::ship_tasks::TransferItems;
 use common::types::trade_assignment::{SuppliedBuilding, TradeAssignment};
 use economy::{BuyOrders, ExchangeWareData, TradeOrder};
 use game_data::{
@@ -159,7 +159,7 @@ impl TestUniverse {
         let ship = self.find(ship);
         let generator = GeneratorEntity::from(self.generator(LEFT_SECTOR));
         let data = ExchangeWareData::Sell(ENERGY_CELLS, CARGO);
-        let task = ExchangeWares::new(generator.into(), data);
+        let task = TransferItems::new(generator.into(), data);
         command(&mut self.app, ship, task, TaskInsertionMode::Append);
         self.run(1);
         assert!(!is_idle(&self.app, ship));

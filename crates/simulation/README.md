@@ -8,6 +8,9 @@ It has no idea how any of this looks, that's up to the `graphics` crate.
 ### asteroids
 Updates Asteroids: Movement and (re-/de-)spawning them. Those in a [belt](../../docs/design/raw_resources/asteroids.md#asteroid-belts) never respawn, and once all of them are gone, so is the `AsteroidBelt` of their sector.
 
+### cargo_crates
+Puts everything that has been dropped into a [cargo crate](../../docs/design/map.md#cargo-crates), or adds it to one that's already nearby. Removes them once they are empty.
+
 ### build_orders
 Changes the [modules](../../docs/design/stations.md#station-window) of a station whenever somebody asks for it. `ModulePlan` (common) knows what's going to be built, what's torn down right away, and what has to stay until its replacement is done. `construction_sites` takes care of the building part, and then hands over everything that isn't needed anymore to `tear_down`.
 

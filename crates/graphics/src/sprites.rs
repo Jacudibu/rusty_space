@@ -24,6 +24,7 @@ const CLOSED_GATE_COLOR: Color = Color::srgb(0.45, 0.45, 0.45);
 fn z_layer(entity: &SelectableEntity) -> f32 {
     match entity {
         SelectableEntity::Asteroid(_) => z_layers::ASTEROID,
+        SelectableEntity::CargoCrate => z_layers::CARGO_CRATE,
         SelectableEntity::Gate => z_layers::GATE,
         SelectableEntity::Generator => z_layers::GENERATOR,
         SelectableEntity::Celestial | SelectableEntity::Star => z_layers::PLANET_AND_STARS,

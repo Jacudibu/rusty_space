@@ -23,8 +23,8 @@ use common::components::shipyard::Shipyard;
 use common::components::task_queue::TaskQueue;
 use common::components::{
     AsteroidMiner, ClosedGate, Faction, Gate, Generator, IconImage, IconPicture, IconSign,
-    LocalPlayerFaction, Owner, Sector, SectorWithAsteroids, Ship, Station, StationIcon, SubIcon,
-    UnexploredGate,
+    IsDocked, LocalPlayerFaction, Owner, Sector, SectorWithAsteroids, Ship, Station, StationIcon,
+    SubIcon, UnexploredGate,
 };
 use common::constants;
 use common::events::StationWasPlacedEvent;
@@ -35,6 +35,7 @@ use common::session_data::ship_configs::{
 use common::states::{ApplicationState, MouseCursorOverUiState, SimulationState};
 use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
 use common::types::entity_id_map::FactionIdMap;
+use common::types::entity_wrappers::TypedEntity;
 use common::types::module_plan::ModuleChanges;
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, NextPersistentIds, PersistentFactionId, PersistentGateId,
@@ -2154,4 +2155,48 @@ fn shortcuts_are_ignored_while_typing() {
     click(&mut app, "New Station");
     press_key(&mut app, KeyCode::KeyV, Key::Character("v".into()));
     assert!(is_visible(&app, "Click on the map to place it"));
+}
+
+#[test]
+fn ships_drop_everything_with_a_single_click() {
+    let mut app = create_app();
+    let ship = select(&mut app, "Our Ship");
+    click(&mut app, "Drop All Cargo");
+    assert!(take_commands(&mut app).is_empty());
+
+    give(&mut app, ship, IRON_ORE_ITEM_ID, 3);
+    run_ticks(&mut app, 5);
+    click(&mut app, "Drop All Cargo");
+    let id = get::<Ship>(&app, ship).id();
+    let expected = PlayerCommand::JettisonCargo { ship: id };
+    assert_eq!(vec![expected], take_commands(&mut app));
+
+    // There's no space for it
+    let station = find_by_name(&mut app, "Our Station");
+    let station = TypedEntity::Station(station.into());
+    app.world_mut()
+        .entity_mut(ship)
+        .insert(IsDocked::new(station));
+    run_ticks(&mut app, 5);
+    click(&mut app, "Drop All Cargo");
+    assert!(take_commands(&mut app).is_empty());
+
+    deselect(&mut app, ship);
+    select(&mut app, "Their Ship");
+    assert!(!is_visible(&app, "Drop All Cargo"));
+}
+
+#[test]
+fn everyone_sees_what_is_inside_a_crate() {
+    let content = vec![(IRON_ORE_ITEM_ID, 5), (SILICA_ITEM_ID, 0)];
+    let mut app = create_app_with(
+        |_| {},
+        |universe, _| universe.add_cargo_crate(left(50.0, 0.0), content),
+    );
+    select(&mut app, "Cargo Crate");
+    assert!(is_visible(&app, "Content"));
+    assert!(is_visible(&app, "Iron Ore x 5"));
+    assert!(!is_visible(&app, "Silica"));
+    // It's not for sale, everybody just takes it
+    assert!(!is_visible(&app, "Sell"));
 }

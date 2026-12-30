@@ -5,14 +5,19 @@ use bevy::prelude::{Entity, Has, Name, Query, Res, With};
 use bevy_egui::egui::Ui;
 use common::components::celestials::{Celestial, GasGiant};
 use common::components::{
-    Asteroid, ClosedGate, ConstructionSite, DockingBay, Gate, GateExit, Generator, HasColony,
-    InSector, LocalPlayerFaction, Owner, Sector, SelectableEntity, Ship, Station,
+    Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, Gate, GateExit, Generator,
+    HasColony, InSector, LocalPlayerFaction, Owner, Sector, SelectableEntity, Ship, Station,
 };
 use common::sector_ownership::SectorOwnership;
 use common::session_data::ShipConfigurationManifest;
 use common::types::entity_id_map::SectorIdMap;
-use common::types::entity_wrappers::{GateEntity, GeneratorEntity, SectorEntity, StationEntity};
-use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentEntityId};
+use common::types::entity_wrappers::{
+    CargoCrateEntity, GateEntity, GeneratorEntity, SectorEntity, ShipEntity, StationEntity,
+};
+use common::types::local_hex_position::LocalHexPosition;
+use common::types::persistent_entity_id::{
+    ComponentWithPersistentId, PersistentEntityId, PersistentShipId,
+};
 use common::types::sector_position::SectorPosition;
 use common::types::trade_assignment::SuppliedBuilding;
 use game_data::ItemManifest;
@@ -43,6 +48,7 @@ pub struct TargetComponents {
     selectable: &'static SelectableEntity,
     owner: Option<&'static Owner>,
     asteroid: Option<&'static Asteroid>,
+    cargo_crate: Option<&'static CargoCrate>,
     celestial: Option<&'static Celestial>,
     gas_giant: Option<&'static GasGiant>,
     gate: Option<&'static Gate>,
@@ -120,6 +126,25 @@ impl Targets<'_, '_> {
         self.faction.owns(owner).then(|| entity.into())
     }
 
+    /// Returns None if this isn't a ship, or if it belongs to someone else.
+    pub fn our_ship(&self, menu: &OpenedContextMenu) -> Option<(ShipEntity, PersistentShipId)> {
+        let target = self.get(menu)?;
+        let is_ours = target.owner.is_some_and(|x| self.faction.owns(x));
+        let ship = target.ship.filter(|_| is_ours)?;
+        Some((target.entity.into(), ship.id()))
+    }
+
+    pub fn cargo_crate(&self, menu: &OpenedContextMenu) -> Option<CargoCrateEntity> {
+        let target = self.get(menu)?;
+        target.cargo_crate.map(|_| target.entity.into())
+    }
+
+    /// Returns None if there's something else.
+    pub fn empty_space<'a>(&self, menu: &'a OpenedContextMenu) -> Option<&'a LocalHexPosition> {
+        let position = menu.position.as_ref();
+        position.filter(|_| self.get(menu).is_none())
+    }
+
     /// Returns None if this isn't a generator, or if it belongs to someone else.
     /// Also tells whether it's dormant.
     pub fn generator(&self, menu: &OpenedContextMenu) -> Option<(GeneratorEntity, bool)> {
@@ -156,6 +181,7 @@ impl Targets<'_, '_> {
 
     fn id_of(&self, target: &TargetComponentsItem) -> Option<PersistentEntityId> {
         let asteroid = target.asteroid.map(|x| x.id().into());
+        let cargo_crate = target.cargo_crate.map(|x| x.id().into());
         let celestial = target.celestial.map(|x| x.id.into());
         let gate = target.gate.map(|x| x.id().into());
         let generator = target
@@ -165,6 +191,7 @@ impl Targets<'_, '_> {
         let ship = target.ship.map(|x| x.id().into());
         let station = target.station.map(|x| x.id.into());
         asteroid
+            .or(cargo_crate)
             .or(celestial)
             .or(gate)
             .or(generator)

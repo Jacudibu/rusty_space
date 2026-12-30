@@ -129,7 +129,6 @@ impl Inventory {
             TradeIntent::Buy => element.add_incoming(amount),
             TradeIntent::Sell => {
                 element.planned_selling += amount;
-                element.total -= amount;
             }
         });
     }
@@ -150,11 +149,9 @@ impl Inventory {
         self.modify(item_id, item_manifest, |element| match intent {
             TradeIntent::Buy => {
                 element.planned_incoming -= amount;
-                element.total -= amount;
             }
             TradeIntent::Sell => {
                 element.planned_selling -= amount;
-                element.total += amount;
             }
         });
     }
@@ -202,7 +199,9 @@ impl Inventory {
 
     /// The amount which may still be sold once all the already planned trades are completed.
     pub fn amount_available_for_sale(&self, item_id: &ItemId) -> u32 {
-        self.inventory.get(item_id).map_or(0, |x| x.total)
+        self.inventory
+            .get(item_id)
+            .map_or(0, InventoryElement::total)
     }
 
     /// Defines how much of each item should be stored in here at most. Replaces all previous limits.
@@ -397,7 +396,7 @@ mod test {
         inventory.cancel_order(ITEM_WITH_SIZE_2_ID, intent, 3, item_manifest);
         let element = inventory.get(&ITEM_WITH_SIZE_2_ID).unwrap();
         assert_eq!(5, element.current);
-        assert_eq!(5, element.total);
+        assert_eq!(5, element.total());
         assert_eq!(0, element.planned_incoming);
         assert_eq!(0, element.planned_selling);
         assert_eq!(10, inventory.total_used_space());

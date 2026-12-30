@@ -44,7 +44,7 @@ Every station has a `Workforce`, which knows how happy they are, what they have 
 ## Which gates are closed
 Two gates always belong together, and `GateExit` leads from one to the other. If the sector on the other side doesn't exist yet, there's only one of them, with an `UnexploredGate` instead of a `GateExit`.
 
-As long as they are closed, all of them have a `ClosedGate` component, which knows what's required and who supplies it. They also have an `Inventory`, `BuyOrders` and a `DockingBay`, so ships deliver goods to them just like they would to a construction site. All of that is gone once they are open.
+As long as they are closed, all of them have a `ClosedGate` component, which knows what's required and who supplies it. They also have an `Inventory` and `BuyOrders`, so ships deliver goods to them just like they would to a construction site. All of that is gone once they are open.
 
 - `SectorOwnership::may_open` knows who is allowed to supply and open a gate.
 - To react to it, wait for the `GateWasOpenedEvent`. There's only one for both sides. If it was an unexplored gate, the new sector gets created within the same tick.

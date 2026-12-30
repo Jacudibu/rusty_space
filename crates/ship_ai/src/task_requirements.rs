@@ -2,18 +2,19 @@
 
 use crate::task_creation::TaskCreationErrorReason;
 use crate::task_kind_extension::TaskKindExtInternal;
-use crate::tasks::exchange_wares::ExchangeLimits;
+use crate::utility::item_exchange::ExchangeLimits;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Has, Query, Res, With, Without};
 use common::components::celestials::GasGiant;
 use common::components::task_kind::TaskKind;
 use common::components::{
-    AsteroidMiner, ConstructionSite, DespawningAsteroid, DockingBay, GasHarvester, Ship,
+    AsteroidMiner, ConstructionSite, DespawningAsteroid, DockingBay, GasHarvester, Ship, Station,
 };
 use common::sector_ownership::SectorOwnership;
 use common::session_data::ShipConfigurationManifest;
 use common::types::entity_wrappers::{ConstructionSiteEntity, ShipEntity, TypedEntity};
 use common::types::sector_position::SectorPosition;
+use economy::{Inventory, TradeIntent};
 use navigation::Distances;
 
 /// Tells what ships are able to do before anyone asks them to do it.
@@ -31,9 +32,20 @@ impl ShipAbilities<'_, '_> {
         let Ok(destination) = task.check(ship, &self.requirements) else {
             return false;
         };
-        if let TaskKind::ExchangeWares { data } = task
-            && self.exchange_limits.possible_amount(ship, data) == 0
-        {
+        let limits = &self.exchange_limits;
+        let has_something_to_exchange = match task {
+            TaskKind::ExchangeWares { data } => {
+                limits.possible_amount(ship, data.target, &data.exchange_data) > 0
+            }
+            TaskKind::TransferItems { data } => {
+                limits.possible_amount(ship, data.target, &data.exchange_data) > 0
+            }
+            TaskKind::DropCargo { data } => {
+                data.amount > 0 && limits.of_ship(ship, TradeIntent::Sell, data.item_id) > 0
+            }
+            _ => true,
+        };
+        if !has_something_to_exchange {
             return false;
         }
         // Gates work in both directions, so ships are always able to go back to where they are right now.
@@ -50,6 +62,7 @@ pub(crate) struct TaskRequirements<'w, 's> {
     pub equipment: ShipEquipment<'w, 's>,
     pub gas_giants: Query<'w, 's, &'static GasGiant>,
     docking_bays: Query<'w, 's, (), With<DockingBay>>,
+    transfer_partners: Query<'w, 's, (), (With<Inventory>, Without<Station>)>,
     construction_sites: Query<'w, 's, &'static ConstructionSite>,
     ownership: SectorOwnership<'w, 's>,
     /// Asteroids which are fading out are still there, but nobody should fly to them anymore.
@@ -88,6 +101,20 @@ impl TaskRequirements<'_, '_> {
             self.find(target)
         } else {
             Err(TaskCreationErrorReason::TargetHasNoDockingBay)
+        }
+    }
+
+    /// Everything with an inventory except for stations, they only trade with ships which are docked.
+    pub fn find_transfer_partner(
+        &self,
+        ship: ShipEntity,
+        target: TypedEntity,
+    ) -> Result<SectorPosition, TaskCreationErrorReason> {
+        let target = Entity::from(target);
+        if target != Entity::from(ship) && self.transfer_partners.contains(target) {
+            self.find(target)
+        } else {
+            Err(TaskCreationErrorReason::TargetDoesNotTransferItems)
         }
     }
 }

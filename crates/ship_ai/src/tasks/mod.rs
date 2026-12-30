@@ -1,7 +1,8 @@
 mod awaiting_signal;
 mod construct;
 mod dock_at_entity;
-pub(crate) mod exchange_wares;
+mod drop_cargo;
+mod exchange_wares;
 mod follow;
 mod harvest_gas;
 mod mine_asteroid;
@@ -9,6 +10,7 @@ mod move_to_entity;
 mod move_to_position;
 mod move_to_sector;
 mod request_access;
+mod transfer_items;
 mod undock;
 mod use_gate;
 

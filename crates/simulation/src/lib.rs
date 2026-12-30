@@ -1,5 +1,6 @@
 mod asteroids;
 mod build_orders;
+mod cargo_crates;
 mod construction_sites;
 mod founding;
 mod gates;

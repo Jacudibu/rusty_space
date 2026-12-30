@@ -79,5 +79,6 @@ pub fn create_random_universe(world: &mut World, settings: &NewGameSettings) -> 
         unexplored_gates: start.unexplored_gates,
         stations,
         ships,
+        cargo_crates: Vec::new(),
     }
 }

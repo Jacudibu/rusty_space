@@ -1,5 +1,6 @@
 mod behaviors;
 mod detours;
+mod jettison;
 mod plugin;
 mod roles;
 mod ship_destruction;
@@ -16,10 +17,11 @@ mod utility;
 mod waypoints;
 
 pub use detours::{PlannedTask, has_tasks_to_finish};
+pub use jettison::IsAbleToJettison;
 pub use plugin::ShipAiPlugin;
 pub use roles::{AvailableDefaultRoles, AvailableRoles, ChangeRoleCommand};
 pub use task_cancellation::CancelTaskCommand;
 pub use task_kind_extension::TaskKindExt;
 pub use task_requirements::ShipAbilities;
-pub use tasks::exchange_wares::ExchangeLimits;
+pub use utility::item_exchange::ExchangeLimits;
 pub use waypoints::{ChangeWaypointCommand, WaypointChange, WaypointPlanner};

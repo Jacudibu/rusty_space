@@ -14,8 +14,8 @@ use common::types::persistent_entity_id::{
 };
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::{
-    Construct, DockAtEntity, ExchangeWares, Follow, HarvestGas, MineAsteroid, MoveToEntity,
-    MoveToPosition, MoveToSector,
+    Construct, DockAtEntity, DropCargo, ExchangeWares, Follow, HarvestGas, MineAsteroid,
+    MoveToEntity, MoveToPosition, MoveToSector, TransferItems,
 };
 use economy::ExchangeWareData;
 use game_data::{ItemId, ItemManifest};
@@ -34,6 +34,13 @@ pub enum RequestedTask {
     DockAtEntity {
         target: PersistentEntityId,
     },
+    /// Flies to the position, and leaves some of its cargo there.
+    DropCargo {
+        position: LocalHexPosition,
+        item: ItemId,
+        amount: u32,
+    },
+    /// Ships only have to dock for that if the target is a station.
     ExchangeWares {
         target: PersistentEntityId,
         /// From the ship's point of view.
@@ -85,9 +92,20 @@ impl TaskResolver<'_, '_> {
                 target: self.target(target)?,
             }
             .into(),
+            RequestedTask::DropCargo {
+                position,
+                item,
+                amount,
+            } => {
+                self.check_item(*item)?;
+                DropCargo::new(self.position(position)?, *item, *amount).into()
+            }
             RequestedTask::ExchangeWares { target, data } => {
                 self.check_item(data.item_id())?;
-                ExchangeWares::new(self.target(target)?, *data).into()
+                match self.target(target)? {
+                    target @ TypedEntity::Station(_) => ExchangeWares::new(target, *data).into(),
+                    target => TransferItems::new(target, *data).into(),
+                }
             }
             RequestedTask::Follow { target } => Follow {
                 target: found(self.ids.ships.get_entity(target), target)?,
@@ -168,7 +186,7 @@ mod test {
     use common::commands::TaskInsertionMode;
     use common::components::celestials::{Celestial, GasGiant, Star};
     use common::components::{
-        Asteroid, ConstructionSite, LocalPlayerFaction, Owner, Ship, Station,
+        Asteroid, CargoCrate, ConstructionSite, LocalPlayerFaction, Owner, Ship, Station,
     };
     use common::session_data::ship_configs::{
         MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID,
@@ -178,7 +196,8 @@ mod test {
     use common::types::entity_id_map::{GateIdMap, GeneratorIdMap, SectorIdMap};
     use common::types::module_plan::ModuleChanges;
     use common::types::persistent_entity_id::{
-        ComponentWithPersistentId, PersistentFactionId, PersistentGateId, PersistentStationId,
+        ComponentWithPersistentId, PersistentCargoCrateId, PersistentFactionId, PersistentGateId,
+        PersistentStationId,
     };
     use economy::ExchangeWareData::{Buy, Sell};
     use game_data::{
@@ -206,6 +225,7 @@ mod test {
         app: App,
         owner: PersistentFactionId,
         asteroid: PersistentAsteroidId,
+        cargo_crate: PersistentCargoCrateId,
         /// Within our own sector, and on the other side.
         closed_gates: [PersistentGateId; 2],
         construction_site: PersistentConstructionSiteId,
@@ -214,6 +234,8 @@ mod test {
         station: PersistentStationId,
         /// Belongs to someone else.
         other_station: PersistentStationId,
+        /// Belongs to someone else as well.
+        other_ship: PersistentShipId,
         transporter: PersistentShipId,
     }
 
@@ -279,6 +301,16 @@ mod test {
                     .add(config, position, 0.0, name, behavior, owner);
             }
 
+            universe.ships.add(
+                MOCK_TRANSPORT_SHIP_CONFIG_ID,
+                left(0.0, 50.0),
+                0.0,
+                "Other Ship",
+                ShipBehaviorSaveData::HoldPosition,
+                PersistentFactionId::next(),
+            );
+            universe.add_cargo_crate(left(0.0, -50.0), vec![(IRON, 100)]);
+
             let mut app = universe.build();
             app.insert_resource(LocalPlayerFaction { faction_id: owner });
             let [station, other_station] = ["Station", "Other Station"].map(|x| {
@@ -286,14 +318,16 @@ mod test {
                 give(&mut app, station, IRON, 100);
                 get::<Station>(&app, station).id()
             });
-            for ship in EVERYONE {
+            for ship in EVERYONE.into_iter().chain(["Other Ship"]) {
                 let ship = find_by_name(&mut app, ship);
                 give(&mut app, ship, IRON, 1);
                 give(&mut app, ship, SILICA, 1);
                 give(&mut app, ship, ENERGY_CELLS, 1);
             }
 
-            let transporter = find_by_name(&mut app, TRANSPORTER);
+            let [transporter, other_ship] =
+                [TRANSPORTER, "Other Ship"].map(|x| find_by_name(&mut app, x));
+            let cargo_crate = single::<CargoCrate>(&mut app);
             app.world_mut().write_message(IssuedPlayerCommand {
                 faction: owner,
                 command: PlayerCommand::ChangeModules {
@@ -326,6 +360,8 @@ mod test {
                 star: get::<Celestial>(&app, star).id,
                 station,
                 other_station,
+                other_ship: get::<Ship>(&app, other_ship).id(),
+                cargo_crate: get::<CargoCrate>(&app, cargo_crate).id(),
                 transporter: get::<Ship>(&app, transporter).id(),
                 app,
             }
@@ -379,6 +415,14 @@ mod test {
         RequestedTask::ExchangeWares { target, data }
     }
 
+    fn drop(position: LocalHexPosition, item: ItemId, amount: u32) -> RequestedTask {
+        RequestedTask::DropCargo {
+            position,
+            item,
+            amount,
+        }
+    }
+
     /// The left one is ours, and the right one is dormant.
     fn generator(sector: Hex) -> PersistentEntityId {
         PersistentEntityId::Generator(sector)
@@ -403,6 +447,11 @@ mod test {
     #[case::supply_our_generator(|_: &TestUniverse| exchange(generator(LEFT_SECTOR), Sell(ENERGY_CELLS, 1)), &EVERYONE)]
     #[case::claim_a_sector(|_: &TestUniverse| exchange(generator(RIGHT_SECTOR), Sell(ENERGY_CELLS, 1)), &EVERYONE)]
     #[case::supply_a_gate(|x: &TestUniverse| exchange(x.closed_gates[0], Sell(IRON, 1)), &EVERYONE)]
+    #[case::load_from_a_crate(|x: &TestUniverse| exchange(x.cargo_crate, Buy(IRON, 1)), &EVERYONE)]
+    #[case::unload_into_a_crate(|x: &TestUniverse| exchange(x.cargo_crate, Sell(SILICA, 1)), &EVERYONE)]
+    #[case::unload_onto_our_ship(|x: &TestUniverse| exchange(x.transporter, Sell(IRON, 1)), &[MINER, HARVESTER, BUILDER])]
+    #[case::drop_cargo(|_: &TestUniverse| drop(left(50.0, 0.0), IRON, 1), &EVERYONE)]
+    #[case::drop_cargo_elsewhere(|_: &TestUniverse| drop(right(50.0, 0.0), IRON, 1), &EVERYONE)]
     #[case::move_to_entity(|x: &TestUniverse| RequestedTask::MoveToEntity { target: x.star.into() }, &EVERYONE)]
     #[case::move_to_position(|_: &TestUniverse| move_to_position(right(100.0, 0.0)), &EVERYONE)]
     #[case::move_to_sector(|_: &TestUniverse| RequestedTask::MoveToSector { sector: RIGHT_SECTOR }, &EVERYONE)]
@@ -444,6 +493,14 @@ mod test {
     #[case::selling_the_wrong_goods_to_a_gate(|x: &TestUniverse| exchange(x.closed_gates[0], Sell(SILICA, 1)))]
     #[case::other_side_of_a_closed_gate(|x: &TestUniverse| exchange(x.closed_gates[1], Sell(IRON, 1)))]
     #[case::missing_gate(|_: &TestUniverse| exchange(PersistentGateId::next(), Sell(IRON, 1)))]
+    #[case::taking_from_the_ship_of_someone_else(|x: &TestUniverse| exchange(x.other_ship, Buy(IRON, 1)))]
+    #[case::giving_to_the_ship_of_someone_else(|x: &TestUniverse| exchange(x.other_ship, Sell(IRON, 1)))]
+    #[case::missing_crate(|_: &TestUniverse| exchange(PersistentCargoCrateId::next(), Buy(IRON, 1)))]
+    #[case::taking_something_that_is_not_in_the_crate(|x: &TestUniverse| exchange(x.cargo_crate, Buy(SILICA, 1)))]
+    #[case::dropping_nothing(|_: &TestUniverse| drop(left(50.0, 0.0), IRON, 0))]
+    #[case::dropping_something_that_is_not_there(|_: &TestUniverse| drop(left(50.0, 0.0), HYDROGEN, 1))]
+    #[case::dropping_an_unknown_item(|_: &TestUniverse| drop(left(50.0, 0.0), ItemId::from_name("unknown"), 1))]
+    #[case::dropping_too_far_away(|_: &TestUniverse| drop(left(100_000.0, 0.0), IRON, 1))]
     #[case::no_way_to_get_there(|_: &TestUniverse| RequestedTask::MoveToSector { sector: ISOLATED_SECTOR })]
     #[case::too_far_away(|_: &TestUniverse| move_to_position(left(100_000.0, 0.0)))]
     #[case::infinitely_far_away(|_: &TestUniverse| move_to_position(left(0.0, f32::INFINITY)))]

@@ -1,7 +1,8 @@
 use self::references::PendingReferences;
 use self::spawning::{
-    CurrentStep, spawn_all, spawn_gates_from_save_data, spawn_sector_from_save_data,
-    spawn_ship_from_save_data, spawn_station_from_save_data, spawn_unexplored_gate_from_save_data,
+    CurrentStep, spawn_all, spawn_cargo_crate_from_save_data, spawn_gates_from_save_data,
+    spawn_sector_from_save_data, spawn_ship_from_save_data, spawn_station_from_save_data,
+    spawn_unexplored_gate_from_save_data,
 };
 use bevy::app::{App, Plugin, Update};
 use bevy::prelude::{
@@ -13,12 +14,12 @@ use common::commands::SendSignalCommand;
 use common::session_data::ShipConfigurationManifest;
 use common::states::ApplicationState;
 use common::types::entity_id_map::{
-    AsteroidIdMap, CelestialIdMap, ConstructionSiteIdMap, FactionIdMap, GateIdMap, GeneratorIdMap,
-    PlayerIdMap, SectorIdMap, ShipIdMap, StationIdMap,
+    AsteroidIdMap, CargoCrateIdMap, CelestialIdMap, ConstructionSiteIdMap, FactionIdMap, GateIdMap,
+    GeneratorIdMap, PlayerIdMap, SectorIdMap, ShipIdMap, StationIdMap,
 };
 use persistence::data::{
-    GatePairSaveData, SaveDataCollection, SectorSaveData, ShipSaveData, StationSaveData,
-    UnexploredGateSaveData,
+    CargoCrateSaveData, GatePairSaveData, SaveDataCollection, SectorSaveData, ShipSaveData,
+    StationSaveData, UnexploredGateSaveData,
 };
 
 mod references;
@@ -38,6 +39,7 @@ pub enum LoadingState {
     UnexploredGates,
     Stations,
     Ships,
+    CargoCrates,
     References,
     Done,
 }
@@ -51,7 +53,8 @@ impl LoadingState {
             LoadingState::Gates => LoadingState::UnexploredGates,
             LoadingState::UnexploredGates => LoadingState::Stations,
             LoadingState::Stations => LoadingState::Ships,
-            LoadingState::Ships => LoadingState::References,
+            LoadingState::Ships => LoadingState::CargoCrates,
+            LoadingState::CargoCrates => LoadingState::References,
             LoadingState::References => LoadingState::Done,
             LoadingState::Done => panic!("We are already done, there is no next state!"),
         }
@@ -88,6 +91,8 @@ impl Plugin for LoadingPlugin {
                     .run_if(in_state(LoadingState::UnexploredGates)),
                 spawn_all(spawn_station_from_save_data).run_if(in_state(LoadingState::Stations)),
                 spawn_all(spawn_ship_from_save_data).run_if(in_state(LoadingState::Ships)),
+                spawn_all(spawn_cargo_crate_from_save_data)
+                    .run_if(in_state(LoadingState::CargoCrates)),
                 references::restore_references
                     .run_if(in_state(LoadingState::References))
                     .run_if(CurrentStep::has_taken_long_enough),
@@ -134,6 +139,7 @@ fn init(
     unexplored_gates: Res<SaveDataCollection<UnexploredGateSaveData>>,
     stations: Res<SaveDataCollection<StationSaveData>>,
     ships: Res<SaveDataCollection<ShipSaveData>>,
+    cargo_crates: Res<SaveDataCollection<CargoCrateSaveData>>,
 ) {
     commands.insert_resource(SectorIdMap::default());
     commands.insert_resource(AsteroidIdMap::default());
@@ -143,6 +149,7 @@ fn init(
     commands.insert_resource(StationIdMap::default());
     commands.insert_resource(ConstructionSiteIdMap::default());
     commands.insert_resource(ShipIdMap::default());
+    commands.insert_resource(CargoCrateIdMap::default());
 
     commands.insert_resource(PendingReferences::default());
 
@@ -152,7 +159,8 @@ fn init(
             + gates.data.len()
             + unexplored_gates.data.len()
             + stations.data.len()
-            + ships.data.len(),
+            + ships.data.len()
+            + cargo_crates.data.len(),
     });
 
     next_state.set(state.next());
@@ -168,6 +176,7 @@ fn done(mut commands: Commands, mut next_state: ResMut<NextState<ApplicationStat
     commands.remove_resource::<SaveDataCollection<UnexploredGateSaveData>>();
     commands.remove_resource::<SaveDataCollection<StationSaveData>>();
     commands.remove_resource::<SaveDataCollection<ShipSaveData>>();
+    commands.remove_resource::<SaveDataCollection<CargoCrateSaveData>>();
 
     next_state.set(ApplicationState::InGame);
 }

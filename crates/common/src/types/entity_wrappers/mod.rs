@@ -1,6 +1,6 @@
 use crate::components::celestials::Celestial;
 use crate::components::{
-    Asteroid, ConstructionSite, Faction, Gate, Generator, Player, Sector, Ship, Station,
+    Asteroid, CargoCrate, ConstructionSite, Faction, Gate, Generator, Player, Sector, Ship, Station,
 };
 
 mod typed_entity;
@@ -13,6 +13,7 @@ pub type SectorEntity = TypedEntityWrapper<Sector>;
 pub type GateEntity = TypedEntityWrapper<Gate>;
 pub type GeneratorEntity = TypedEntityWrapper<Generator>;
 pub type CelestialEntity = TypedEntityWrapper<Celestial>;
+pub type CargoCrateEntity = TypedEntityWrapper<CargoCrate>;
 pub type ShipEntity = TypedEntityWrapper<Ship>;
 pub type StationEntity = TypedEntityWrapper<Station>;
 pub type ConstructionSiteEntity = TypedEntityWrapper<ConstructionSite>;

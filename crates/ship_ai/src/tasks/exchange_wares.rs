@@ -2,154 +2,24 @@ use crate::task_creation::{TaskCreationErrorReason, TaskCreationParams};
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::task_requirements::TaskRequirements;
+use crate::utility::item_exchange::InventoryParams;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Entity, MessageWriter, Or, Query, Res, With};
+use bevy::prelude::{Entity, MessageWriter, Query, Res, With};
+use common::components::IsDocked;
 use common::components::ship_task::ShipTask;
-use common::components::{ClosedGate, ConstructionSite, Generator, IsDocked, Owner};
 use common::constants::BevyResult;
+use common::events::InventoryForProductionChangedEvent;
 use common::events::task_events::CancelledTaskState;
-use common::events::{GeneratorWasSuppliedEvent, InventoryForProductionChangedEvent};
-use common::sector_ownership::SectorOwnership;
 use common::simulation_time::SimulationTime;
-use common::types::entity_wrappers::{ShipEntity, TypedEntity};
+use common::types::entity_wrappers::ShipEntity;
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::ExchangeWares;
-use economy::ExchangeWareData;
-use economy::TradeIntent;
-use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
-use game_data::{ItemId, ItemManifest};
-
-/// These don't want anything that isn't part of their [BuyOrders].
-type OnlyAcceptsDemand = Or<(With<ConstructionSite>, With<Generator>, With<ClosedGate>)>;
-
-/// Tells how much could be loaded and unloaded before anyone asks a ship to do it.
-///
-/// It's always about what the ship wants to do: `Buy` means that it gets something from its target.
-#[derive(SystemParam)]
-pub struct ExchangeLimits<'w, 's> {
-    item_manifest: Res<'w, ItemManifest>,
-    inventories: Query<'w, 's, &'static Inventory>,
-    demands: Query<'w, 's, &'static BuyOrders, OnlyAcceptsDemand>,
-}
-
-impl ExchangeLimits<'_, '_> {
-    /// Everything that might be inside of the inventory, in no particular order.
-    pub fn items_of(&self, entity: impl Into<Entity>) -> impl Iterator<Item = ItemId> {
-        let inventory = self.inventories.get(entity.into()).ok();
-        inventory
-            .into_iter()
-            .flat_map(|x| x.inventory().keys().copied())
-    }
-
-    /// How much the ship is able to take in or to hand over after everything it has already planned.
-    pub fn of_ship(&self, ship: ShipEntity, intent: TradeIntent, item_id: ItemId) -> u32 {
-        let Ok(inventory) = self.inventories.get(ship.into()) else {
-            return 0;
-        };
-        match intent {
-            TradeIntent::Buy => inventory.remaining_space_for(&item_id, &self.item_manifest),
-            TradeIntent::Sell => inventory.amount_available_for_sale(&item_id),
-        }
-    }
-
-    /// How much is there for the ship to load, or how much space is left for its cargo.
-    pub fn of_target(&self, target: TypedEntity, intent: TradeIntent, item_id: ItemId) -> u32 {
-        let Ok(inventory) = self.inventories.get(target.into()) else {
-            return 0;
-        };
-        let demand = self.demands.get(target.into()).ok();
-        limit_of_target(inventory, demand, intent, item_id, &self.item_manifest)
-    }
-
-    /// How much of the requested amount would actually be exchanged.
-    pub(crate) fn possible_amount(&self, ship: ShipEntity, task: &ExchangeWares) -> u32 {
-        let data = &task.exchange_data;
-        let (intent, item_id) = (data.intent(), data.item_id());
-        data.amount()
-            .min(self.of_ship(ship, intent, item_id))
-            .min(self.of_target(task.target, intent, item_id))
-    }
-}
-
-/// See [ExchangeLimits::of_target].
-///
-/// Construction sites have an infinite amount of space, but whatever they don't need would be lost as soon as they're done.
-/// Generators aren't interested in anything else than energy cells, and gates only want whatever opens them.
-/// That's why these also have a `demand`, and don't accept anything else.
-fn limit_of_target(
-    inventory: &Inventory,
-    demand: Option<&BuyOrders>,
-    intent: TradeIntent,
-    item_id: ItemId,
-    item_manifest: &ItemManifest,
-) -> u32 {
-    match intent {
-        // We can't rely on whatever our trading partner is going to produce or purchase in the future.
-        TradeIntent::Buy => inventory
-            .get(&item_id)
-            .map_or(0, |x| x.available_right_now()),
-        TradeIntent::Sell => {
-            let demand = demand.map_or(u32::MAX, |x| {
-                x.orders().get(&item_id).map_or(0, |x| x.amount)
-            });
-            inventory
-                .remaining_space_for(&item_id, item_manifest)
-                .min(demand)
-        }
-    }
-}
-
-/// Everything that's needed to keep inventories and the orders depending on them in sync.
-#[derive(SystemParam)]
-pub struct InventoryParams<'w, 's> {
-    pub item_manifest: Res<'w, ItemManifest>,
-    pub inventories: Query<'w, 's, &'static mut Inventory>,
-    pub buy_orders: Query<'w, 's, &'static mut BuyOrders>,
-    pub sell_orders: Query<'w, 's, &'static mut SellOrders>,
-    demanding: Query<'w, 's, (), OnlyAcceptsDemand>,
-}
-
-impl InventoryParams<'_, '_> {
-    /// Applies the provided change to the inventories of both trading partners, as long as they still exist.
-    fn modify_both(
-        &mut self,
-        ship: ShipEntity,
-        task: &ExchangeWares,
-        modification: impl Fn(&mut Inventory, TradeIntent, &ItemManifest),
-    ) {
-        let intent = task.exchange_data.intent();
-        for (entity, intent) in [
-            (Entity::from(ship), intent),
-            (Entity::from(task.target), intent.inverted()),
-        ] {
-            let Ok(mut inventory) = self.inventories.get_mut(entity) else {
-                continue;
-            };
-
-            modification(&mut inventory, intent, &self.item_manifest);
-
-            if let Ok(mut buy_orders) = self.buy_orders.get_mut(entity) {
-                buy_orders.update(&inventory, &self.item_manifest);
-            }
-            if let Ok(mut sell_orders) = self.sell_orders.get_mut(entity) {
-                sell_orders.update(&inventory, &self.item_manifest);
-            }
-        }
-    }
-
-    fn cancel_orders(&mut self, ship: ShipEntity, task: &ExchangeWares) {
-        let data = &task.exchange_data;
-        self.modify_both(ship, task, |inventory, intent, item_manifest| {
-            inventory.cancel_order(data.item_id(), intent, data.amount(), item_manifest)
-        });
-    }
-}
+use economy::Inventory;
 
 #[derive(SystemParam)]
 pub struct UpdateParams<'w, 's> {
     simulation_time: Res<'w, SimulationTime>,
-    #[allow(clippy::type_complexity)]
     ships: Query<
         'w,
         's,
@@ -157,12 +27,8 @@ pub struct UpdateParams<'w, 's> {
             Entity,
             &'static ShipTask<ExchangeWares>,
             Option<&'static IsDocked>,
-            Option<&'static Owner>,
         ),
     >,
-    generators: Query<'w, 's, &'static Owner, With<Generator>>,
-    closed_gates: Query<'w, 's, (), With<ClosedGate>>,
-    ownership: SectorOwnership<'w, 's>,
     inventories: Query<'w, 's, (), With<Inventory>>,
 }
 
@@ -170,9 +36,6 @@ pub struct UpdateParams<'w, 's> {
 pub struct CompletionParams<'w, 's> {
     inventories: InventoryParams<'w, 's>,
     inventory_update_writer: MessageWriter<'w, InventoryForProductionChangedEvent>,
-    generators: Query<'w, 's, (), With<Generator>>,
-    owners: Query<'w, 's, &'static Owner>,
-    generator_supply_writer: MessageWriter<'w, GeneratorWasSuppliedEvent>,
 }
 
 impl TaskLifecycle for ExchangeWares {
@@ -190,51 +53,12 @@ impl TaskLifecycle for ExchangeWares {
     }
 
     fn create_tasks(mut self, plan: &mut TaskPlan, params: &mut TaskCreationParams) -> BevyResult {
-        let params = &mut params.inventories;
-        let item_id = self.exchange_data.item_id();
-        let intent = self.exchange_data.intent();
-
-        // Someone else might have been faster, so we need to verify that this trade is still possible.
-        let amount = {
-            let ship = params
-                .inventories
-                .get(plan.ship().into())
-                .map_err(|_| plan.error(TaskCreationErrorReason::OwnEntityNotFound))?;
-            let target = params
-                .inventories
-                .get(self.target.into())
-                .map_err(|_| plan.error(TaskCreationErrorReason::TargetNotFound))?;
-
-            let limit_of_ship = match intent {
-                TradeIntent::Buy => ship.remaining_space_for(&item_id, &params.item_manifest),
-                // Previous tasks within our own queue might have to pick these up first.
-                TradeIntent::Sell => plan.amount_available_for_sale(ship, item_id),
-            };
-            let demand = params
-                .buy_orders
-                .get(self.target.into())
-                .ok()
-                .filter(|_| params.demanding.contains(self.target.into()));
-            let limit_of_target =
-                limit_of_target(target, demand, intent, item_id, &params.item_manifest);
-
-            self.exchange_data
-                .amount()
-                .min(limit_of_ship)
-                .min(limit_of_target)
-        };
-
-        if amount == 0 {
-            return Err(plan.error(TaskCreationErrorReason::NothingToExchange));
-        }
-        self.exchange_data = ExchangeWareData::new(intent, item_id, amount);
-
+        let inventories = &mut params.inventories;
+        self.exchange_data = inventories.limit_exchange(plan, self.target, &self.exchange_data)?;
         plan.dock_at(self.target)?;
 
         // Nothing may fail beyond this point
-        params.modify_both(plan.ship(), &self, |inventory, intent, item_manifest| {
-            inventory.create_order(item_id, intent, amount, item_manifest)
-        });
+        inventories.create_orders(plan.ship(), self.target, &self.exchange_data);
         plan.push(self);
 
         Ok(())
@@ -253,77 +77,30 @@ impl TaskLifecycle for ExchangeWares {
         let now = params.simulation_time.now();
         let results = ParallelTaskResults::default();
 
-        params
-            .ships
-            .par_iter()
-            .for_each(|(entity, task, docked, owner)| {
-                let target = Entity::from(task.target);
-                let is_docked_at_target = docked.is_some_and(|x| Entity::from(x.at) == target);
+        params.ships.par_iter().for_each(|(entity, task, docked)| {
+            let target = Entity::from(task.target);
+            let is_docked_at_target = docked.is_some_and(|x| Entity::from(x.at) == target);
 
-                // Someone else might have claimed the sector in the meantime, and there's no need to help them
-                let belongs_to_someone_else = params
-                    .generators
-                    .get(target)
-                    .is_ok_and(|x| owner.is_none_or(|owner| owner.faction_id != x.faction_id))
-                    || (params.closed_gates.contains(target)
-                        && owner.is_none_or(|owner| {
-                            !params.ownership.may_open(owner.faction_id, target.into())
-                        }));
-
-                if !is_docked_at_target
-                    || !params.inventories.contains(target)
-                    || belongs_to_someone_else
-                {
-                    results.add(entity, TaskResult::Aborted);
-                } else if now.has_passed(task.finishes_at) {
-                    results.add(entity, TaskResult::Finished);
-                }
-            });
+            if !is_docked_at_target || !params.inventories.contains(target) {
+                results.add(entity, TaskResult::Aborted);
+            } else if now.has_passed(task.finishes_at) {
+                results.add(entity, TaskResult::Finished);
+            }
+        });
 
         results.into_vec()
     }
 
     fn on_completed(ship: ShipEntity, task: &Self, params: &mut CompletionParams) -> BevyResult {
-        let data = &task.exchange_data;
-        let intent = data.intent();
-
-        let is_possible = params
-            .inventories
-            .inventories
-            .get_many([ship.into(), task.target.into()])
-            .is_ok_and(|[this, other]| {
-                this.can_complete_order(&data.item_id(), intent, data.amount())
-                    && other.can_complete_order(&data.item_id(), intent.inverted(), data.amount())
-            });
-
-        if !is_possible {
-            return Err("The items for this trade are not available".into());
-        }
-
         params
             .inventories
-            .modify_both(ship, task, |inventory, intent, item_manifest| {
-                inventory.complete_order(data.item_id(), intent, data.amount(), item_manifest)
-            });
+            .complete_orders(ship, task.target, &task.exchange_data)?;
 
         for entity in [ship.into(), task.target.into()] {
             params
                 .inventory_update_writer
                 .write(InventoryForProductionChangedEvent::new(entity));
         }
-
-        if intent == TradeIntent::Sell
-            && params.generators.contains(task.target.into())
-            && let Ok(owner) = params.owners.get(ship.into())
-        {
-            params
-                .generator_supply_writer
-                .write(GeneratorWasSuppliedEvent {
-                    generator: Entity::from(task.target).into(),
-                    faction: owner.faction_id,
-                });
-        }
-
         Ok(())
     }
 
@@ -333,7 +110,7 @@ impl TaskLifecycle for ExchangeWares {
         _state: CancelledTaskState,
         params: &mut InventoryParams,
     ) -> BevyResult {
-        params.cancel_orders(ship, task);
+        params.cancel_orders(ship, task.target, &task.exchange_data);
         Ok(())
     }
 }
@@ -348,7 +125,8 @@ mod test {
     use common::components::task_kind::TaskKind;
     use common::components::task_queue::TaskQueue;
     use common::types::entity_wrappers::TypedEntity;
-    use economy::ExchangeWareData::{Buy, Sell};
+    use economy::ExchangeWareData::{self, Buy, Sell};
+    use economy::TradeIntent;
     use game_data::IRON_ORE_ITEM_ID as IRON;
     use rstest::rstest;
 

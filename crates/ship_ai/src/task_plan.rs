@@ -89,10 +89,12 @@ impl TaskPlanner<'_, '_> {
                 // The ship doesn't move whilst doing any of these.
                 TaskKind::AwaitingSignal { .. }
                 | TaskKind::Construct { .. }
+                | TaskKind::DropCargo { .. }
                 | TaskKind::ExchangeWares { .. }
                 | TaskKind::HarvestGas { .. }
                 | TaskKind::MineAsteroid { .. }
-                | TaskKind::RequestAccess { .. } => {}
+                | TaskKind::RequestAccess { .. }
+                | TaskKind::TransferItems { .. } => {}
             }
         }
 
@@ -139,10 +141,7 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
     pub fn followed_by<'t>(mut self, later_tasks: impl IntoIterator<Item = &'t TaskKind>) -> Self {
         self.later_trades = later_tasks
             .into_iter()
-            .filter_map(|task| match task {
-                TaskKind::ExchangeWares { data } => Some(data.exchange_data),
-                _ => None,
-            })
+            .filter_map(TaskKind::planned_exchange)
             .collect();
         self
     }

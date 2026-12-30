@@ -152,6 +152,26 @@ impl MenuContent<'_, '_> {
             let names = ("Exchange Goods", "Nothing to load or unload");
             self.draw_exchanges(ui, names, &exchanges, ships.len(), &mut choice);
         }
+        if let Some((ship, id)) = self.targets.our_ship(menu)
+            && ships.iter().any(|x| *x != id)
+        {
+            let exchanges = self.possible_orders.transfers(ship, &ships);
+            let names = ("Exchange Goods", "Nothing to load or unload");
+            self.draw_exchanges(ui, names, &exchanges, ships.len(), &mut choice);
+        }
+        if let Some(cargo_crate) = self.targets.cargo_crate(menu) {
+            let exchanges = self.possible_orders.transfers(cargo_crate, &ships);
+            let names = ("Exchange Goods", "No space left, and nothing to unload");
+            self.draw_exchanges(ui, names, &exchanges, ships.len(), &mut choice);
+        }
+        if let Some(position) = self.targets.empty_space(menu) {
+            let drops = self.possible_orders.drops(position, &ships);
+            // Most clicks are only about where to go
+            if !drops.is_empty() {
+                let names = ("Drop Cargo", "Nothing on board");
+                self.draw_exchanges(ui, names, &drops, ships.len(), &mut choice);
+            }
+        }
         if let Some((generator, is_dormant)) = self.targets.generator(menu) {
             let supplies = self.possible_orders.supplies(generator, &ships);
             let names = match is_dormant {

@@ -4,10 +4,12 @@ use crate::requested_task::TaskResolver;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Query, Res};
 use common::components::{LocalPlayerFaction, Station};
+use common::constants;
 use common::types::entity_id_map::AllEntityIdMaps;
 use common::types::entity_wrappers::{ShipEntity, StationEntity, TypedEntity};
+use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{PersistentEntityId, PersistentShipId};
-use common::types::ship_tasks::DockAtEntity;
+use common::types::ship_tasks::{DockAtEntity, MoveToEntity};
 use economy::{ExchangeWareData, TradeIntent};
 use game_data::ItemId;
 use ship_ai::ShipAbilities;
@@ -58,7 +60,7 @@ impl PossibleOrders<'_, '_> {
     }
 
     /// Returns everything these ships could load or unload at a station, in no particular order.
-    /// If it isn't finished yet, that includes the missing materials.
+    /// If it isn't finished yet, that includes its construction site.
     pub fn exchanges(
         &mut self,
         station: StationEntity,
@@ -69,10 +71,44 @@ impl PossibleOrders<'_, '_> {
 
         let station = self.stations.get(station.into());
         if let Some(construction_site) = station.ok().and_then(|x| x.construction_site) {
-            let only_unload = [TradeIntent::Sell];
-            result.extend(self.exchanges_with(construction_site.into(), &only_unload, ships));
+            result.extend(self.exchanges_with(construction_site.into(), &everything, ships));
         }
         result
+    }
+
+    /// Returns everything these ships could take from a cargo crate or another ship, or hand over to it.
+    pub fn transfers(
+        &mut self,
+        target: impl Into<TypedEntity>,
+        ships: &[PersistentShipId],
+    ) -> Vec<PossibleExchange> {
+        let everything = [TradeIntent::Buy, TradeIntent::Sell];
+        self.exchanges_with(target.into(), &everything, ships)
+    }
+
+    /// Returns everything these ships could leave behind somewhere in space.
+    pub fn drops(
+        &mut self,
+        position: &LocalHexPosition,
+        ships: &[PersistentShipId],
+    ) -> Vec<PossibleExchange> {
+        let task = RequestedTask::MoveToPosition {
+            position: position.clone(),
+        };
+        let ships = self.who_is_able_to(&task, ships);
+        let faction = self.faction.faction_id;
+        let ships: Vec<_> = (ships.into_iter())
+            .filter_map(|id| Some((id, self.permissions.ship(faction, id).ok()?)))
+            .collect();
+
+        let intent = TradeIntent::Sell;
+        let items = (self.limits_of(&ships, intent, None).into_iter()).filter_map(
+            |(item, limits_of_ships)| {
+                let partner = ExchangePartner::Space(position.clone());
+                PossibleExchange::new(partner, intent, item, u32::MAX, limits_of_ships)
+            },
+        );
+        items.collect()
     }
 
     fn exchanges_with(
@@ -85,15 +121,24 @@ impl PossibleOrders<'_, '_> {
         let Some(target_id) = self.ids.get_id(&target) else {
             return Vec::new();
         };
-        // Ships have to dock in order to exchange something
-        let dock = DockAtEntity { target }.into();
+        let get_there = match target {
+            TypedEntity::Station(_) => DockAtEntity { target }.into(),
+            // Everyone else doesn't care about that
+            _ => MoveToEntity {
+                target,
+                stop_at_target: true,
+                desired_distance_to_target: constants::DOCKING_DISTANCE_TO_STATION,
+            }
+            .into(),
+        };
         let ships: Vec<(PersistentShipId, ShipEntity)> = ships
             .iter()
             .filter_map(|id| Some((*id, self.permissions.ship(faction, *id).ok()?)))
-            .filter(|(_, ship)| self.abilities.is_able_to(*ship, &dock))
+            // Ships don't have to do anything in order to give something to themselves
+            .filter(|(_, ship)| Entity::from(*ship) != Entity::from(target))
+            .filter(|(_, ship)| self.abilities.is_able_to(*ship, &get_there))
             .collect();
 
-        let limits = &self.abilities.exchange_limits;
         let mut result = Vec::new();
         for intent in intents.iter().copied() {
             let permission = self.permissions.check_exchange(faction, target, intent);
@@ -101,32 +146,54 @@ impl PossibleOrders<'_, '_> {
                 continue;
             }
 
-            let mut limits_of_ships = BTreeMap::<ItemId, Vec<(PersistentShipId, u32)>>::new();
-            for (id, ship) in &ships {
-                let stored_in: Entity = match intent {
-                    TradeIntent::Buy => target.into(),
-                    TradeIntent::Sell => (*ship).into(),
-                };
-                for item in limits.items_of(stored_in) {
-                    let limit = limits.of_ship(*ship, intent, item);
-                    if limit > 0 {
-                        limits_of_ships.entry(item).or_default().push((*id, limit));
-                    }
-                }
-            }
+            let limits_of_ships = self.limits_of(&ships, intent, Some(target));
+            let limits = &self.abilities.exchange_limits;
             result.extend(limits_of_ships.into_iter().filter_map(|(item, ships)| {
                 let limit_of_target = limits.of_target(target, intent, item);
-                PossibleExchange::new(target_id.clone(), intent, item, limit_of_target, ships)
+                let partner = ExchangePartner::Entity(target_id.clone());
+                PossibleExchange::new(partner, intent, item, limit_of_target, ships)
             }));
+        }
+        result
+    }
+
+    /// How much each of the ships is able to load from the target, or to unload somewhere.
+    fn limits_of(
+        &self,
+        ships: &[(PersistentShipId, ShipEntity)],
+        intent: TradeIntent,
+        target: Option<TypedEntity>,
+    ) -> BTreeMap<ItemId, Vec<(PersistentShipId, u32)>> {
+        let limits = &self.abilities.exchange_limits;
+        let mut result = BTreeMap::<ItemId, Vec<_>>::new();
+        for (id, ship) in ships {
+            let stored_in = match (intent, target) {
+                (TradeIntent::Buy, Some(target)) => target.into(),
+                _ => Entity::from(*ship),
+            };
+            for item in limits.items_of(stored_in) {
+                let limit = limits.of_ship(*ship, intent, item);
+                if limit > 0 {
+                    result.entry(item).or_default().push((*id, limit));
+                }
+            }
         }
         result
     }
 }
 
+/// Where the goods come from, or where they end up.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ExchangePartner {
+    Entity(PersistentEntityId),
+    /// They are going to end up inside a cargo crate.
+    Space(LocalHexPosition),
+}
+
 /// Something that could be loaded or unloaded.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PossibleExchange {
-    pub target: PersistentEntityId,
+    pub partner: ExchangePartner,
     /// From the point of view of the ships, so `Buy` means that they are going to load something.
     pub intent: TradeIntent,
     pub item: ItemId,
@@ -139,7 +206,7 @@ pub struct PossibleExchange {
 impl PossibleExchange {
     /// Returns None if there's nothing to exchange.
     fn new(
-        target: PersistentEntityId,
+        partner: ExchangePartner,
         intent: TradeIntent,
         item: ItemId,
         limit_of_target: u32,
@@ -151,7 +218,7 @@ impl PossibleExchange {
             .fold(0u32, |sum, (_, limit)| sum.saturating_add(*limit));
         let maximum = limit_of_target.min(limit_of_ships);
         (maximum > 0).then_some(Self {
-            target,
+            partner,
             intent,
             item,
             maximum,
@@ -175,9 +242,16 @@ impl PossibleExchange {
                 break;
             }
             remaining -= amount;
-            let task = RequestedTask::ExchangeWares {
-                target: self.target.clone(),
-                data: ExchangeWareData::new(self.intent, self.item, amount),
+            let task = match &self.partner {
+                ExchangePartner::Entity(target) => RequestedTask::ExchangeWares {
+                    target: target.clone(),
+                    data: ExchangeWareData::new(self.intent, self.item, amount),
+                },
+                ExchangePartner::Space(position) => RequestedTask::DropCargo {
+                    position: position.clone(),
+                    item: self.item,
+                    amount,
+                },
             };
             result.push((*ship, task));
         }
@@ -192,11 +266,13 @@ mod test {
     use bevy::ecs::system::RunSystemOnce;
     use bevy::prelude::{App, Vec2};
     use common::commands::TaskInsertionMode;
-    use common::components::Ship;
+    use common::components::{CargoCrate, Ship};
+    use common::events::CargoWasDroppedEvent;
     use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
     use common::types::entity_id_map::GeneratorIdMap;
     use common::types::local_hex_position::LocalHexPosition;
     use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentFactionId};
+    use common::types::sector_position::SectorPosition;
     use economy::TradeIntent::{Buy, Sell};
     use game_data::{
         ConstructableModuleId, ENERGY_CELL_ITEM_ID as ENERGY_CELLS, IRON_ORE_ITEM_ID as IRON,
@@ -287,12 +363,25 @@ mod test {
                 .unwrap()
         }
 
+        /// What could be moved between all of the ships and this one, and how much of it.
+        fn transfers(&mut self, target: TypedEntity) -> Vec<(TradeIntent, ItemId, u32)> {
+            let ships = self.ids();
+            let world = self.app.world_mut();
+            let exchanges = world
+                .run_system_once(move |mut orders: PossibleOrders| orders.transfers(target, &ships))
+                .unwrap();
+            let exchanges = exchanges.into_iter();
+            exchanges.map(|x| (x.intent, x.item, x.maximum)).collect()
+        }
+
         /// The target, what's going to happen, and how much all ships could exchange at most.
         fn summary(&mut self, station: &str) -> Vec<(&'static str, TradeIntent, ItemId, u32)> {
             let exchanges = self.exchanges_with(station).into_iter().map(|x| {
-                let target = match x.target {
-                    PersistentEntityId::Station(_) => "Station",
-                    PersistentEntityId::ConstructionSite(_) => "Construction Site",
+                let target = match x.partner {
+                    ExchangePartner::Entity(PersistentEntityId::Station(_)) => "Station",
+                    ExchangePartner::Entity(PersistentEntityId::ConstructionSite(_)) => {
+                        "Construction Site"
+                    }
                     _ => "Something else",
                 };
                 (target, x.intent, x.item, x.maximum)
@@ -385,20 +474,24 @@ mod test {
         let [exchange] = supplies.as_slice() else {
             panic!("Expected a single one: {supplies:?}");
         };
-        assert_eq!(PersistentEntityId::Generator(LEFT_SECTOR), exchange.target);
+        let generator = PersistentEntityId::Generator(LEFT_SECTOR);
+        assert_eq!(ExchangePartner::Entity(generator), exchange.partner);
         assert_eq!((Sell, ENERGY_CELLS), (exchange.intent, exchange.item));
         // Two for each of the ships that are ours and able to get there
         assert_eq!(6, exchange.maximum);
     }
 
     #[test]
-    fn whatever_has_been_delivered_to_a_construction_site_stays_there() {
+    fn materials_can_be_taken_out_of_our_construction_sites() {
         let mut universe = Universe::new();
         let station = universe.find(STATION);
         let station = get::<Station>(&universe.app, station);
         let construction_site = station.construction_site.unwrap().into();
         give(&mut universe.app, construction_site, IRON, 10);
-        assert!(universe.summary(STATION).is_empty());
+        assert_eq!(
+            vec![("Construction Site", Buy, IRON, 10)],
+            universe.summary(STATION)
+        );
     }
 
     #[test]
@@ -453,5 +546,82 @@ mod test {
             ships.map(|x| stored(app, x, IRON)) == [5, 50, 0, 0, 0]
         });
         assert_eq!(945, stored(&universe.app, station, IRON));
+    }
+
+    #[test]
+    fn crates_are_there_for_everyone() {
+        let mut universe = Universe::new();
+        let position = SectorPosition::new(
+            find_sector(&mut universe.app, LEFT_SECTOR).into(),
+            Vec2::new(50.0, 0.0),
+        );
+        universe
+            .app
+            .world_mut()
+            .write_message(CargoWasDroppedEvent {
+                position,
+                items: vec![(IRON, 100)],
+            });
+        universe.app.update();
+        for ship in universe.ships {
+            give(&mut universe.app, ship, SILICA, 1);
+        }
+
+        let cargo_crate = single::<CargoCrate>(&mut universe.app);
+        let exchanges = universe.transfers(TypedEntity::CargoCrate(cargo_crate.into()));
+        // Three of the ships are able to get there. Silica needs some space as well.
+        assert_eq!(vec![(Buy, IRON, 27), (Sell, SILICA, 3)], exchanges);
+    }
+
+    #[test]
+    fn our_ships_share_their_cargo() {
+        let mut universe = Universe::new();
+        let [ship, _, other, ship_of_someone_else, _] = universe.ships;
+        for ship in [ship, ship_of_someone_else] {
+            give(&mut universe.app, ship, IRON, 6);
+        }
+        give(&mut universe.app, other, IRON, 2);
+        let mut transfers = |x: Entity| universe.transfers(TypedEntity::Ship(x.into()));
+        // It can't give anything to itself, and there's only space for another four.
+        assert_eq!(vec![(Buy, IRON, 6), (Sell, IRON, 2)], transfers(ship));
+        assert!(transfers(ship_of_someone_else).is_empty());
+    }
+
+    #[test]
+    fn cargo_can_be_dropped_wherever_ships_are_able_to_go() {
+        let mut universe = Universe::new();
+        for ship in universe.ships {
+            give(&mut universe.app, ship, IRON, 4);
+        }
+        let mut drops = |position: LocalHexPosition| {
+            let ships = universe.ids();
+            let world = universe.app.world_mut();
+            world
+                .run_system_once(move |mut orders: PossibleOrders| orders.drops(&position, &ships))
+                .unwrap()
+        };
+        let position = left(50.0, 0.0);
+        let possible = drops(position.clone());
+        let [exchange] = possible.as_slice() else {
+            panic!("Expected a single one: {possible:?}");
+        };
+        assert_eq!(
+            (Sell, IRON, 12),
+            (exchange.intent, exchange.item, exchange.maximum)
+        );
+        assert_eq!(ExchangePartner::Space(position.clone()), exchange.partner);
+        let amounts = exchange.split(5).into_iter().map(|(_, task)| match task {
+            RequestedTask::DropCargo {
+                position: x,
+                item,
+                amount,
+            } => {
+                assert_eq!((&position, IRON), (&x, item));
+                amount
+            }
+            _ => panic!("Unexpected task: {task:?}"),
+        });
+        assert_eq!(vec![4, 1], amounts.collect::<Vec<_>>());
+        assert!(drops(left(100_000.0, 0.0)).is_empty());
     }
 }

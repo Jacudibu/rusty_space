@@ -7,9 +7,7 @@ use common::commands::TaskInsertionMode;
 use common::components::ship_behavior::ShipBehavior;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
-use common::components::{
-    ClosedGate, DockingBay, Gate, IsDocked, Owner, SectorContents, SimulationScale,
-};
+use common::components::{ClosedGate, Gate, IsDocked, Owner, SectorContents, SimulationScale};
 use common::events::GateWasOpenedEvent;
 use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
 use common::simulation_time::SimulationTimestamp;
@@ -19,7 +17,7 @@ use common::types::persistent_entity_id::{
     ComponentWithPersistentId, PersistentFactionId, PersistentGateId,
 };
 use common::types::ship_behaviors::AutoTradeBehavior;
-use common::types::ship_tasks::{DockAtEntity, ExchangeWares, MoveToSector};
+use common::types::ship_tasks::{DockAtEntity, MoveToSector, TransferItems};
 use economy::{ExchangeWareData, Inventory};
 use game_data::{
     DOCKING_MODULE_T0_ID, IRON_ORE_ITEM_ID as IRON, REFINED_METALS_ITEM_ID as METALS,
@@ -163,14 +161,10 @@ impl TestUniverse {
         let ship = self.find(ship);
         give(&mut self.app, ship, METALS, amount);
         let data = ExchangeWareData::Sell(METALS, amount);
-        let task = ExchangeWares::new(GateEntity::from(gate).into(), data);
+        let task = TransferItems::new(GateEntity::from(gate).into(), data);
         command(&mut self.app, ship, task, TaskInsertionMode::Append);
         self.run(1);
         ship
-    }
-
-    fn is_docked(&self, ship: Entity) -> bool {
-        self.app.world().get::<IsDocked>(ship).is_some()
     }
 
     /// Tells the ship to fly to the other sector, and returns whether there's a way to get there.
@@ -253,7 +247,6 @@ fn both_sides_are_opened_at_once_and_only_once() {
         for gate in gates {
             assert!(!universe.is_closed(gate));
             assert!(universe.app.world().get::<Inventory>(gate).is_none());
-            assert!(universe.app.world().get::<DockingBay>(gate).is_none());
         }
         let opened = &universe.app.world().resource::<OpenedGates>().0;
         assert_eq!(vec![(gate.into(), us)], *opened);
@@ -408,62 +401,27 @@ fn deliveries_to_the_other_side_are_cancelled(
     run_until(&mut universe.app, 1000, "the ship to arrive", |app| {
         distance(app, ship, sector_position) < 20.0
     });
-    assert!(!universe.is_docked(ship));
     let scale = get::<SimulationScale>(&universe.app, ship).scale;
     assert_eq!(1.0, scale);
 }
 
-/// They would be invisible otherwise, and there's no list of them anywhere.
 #[test]
-fn everyone_leaves_an_opened_gate() {
+fn nobody_docks_at_a_gate() {
     let mut universe = TestUniverse::new();
-    let us = universe.us;
     let gate = universe.gate(LEFT_SECTOR);
+    let ship = universe.find("Left Ship");
     let target = TypedEntity::Gate(gate.into());
-    let ships = ["Left Ship", "Other Left Ship"].map(|x| universe.find(x));
-    for ship in ships {
-        let task = DockAtEntity { target };
-        command(&mut universe.app, ship, task, TaskInsertionMode::Append);
-    }
-    run_until(&mut universe.app, 1000, "everyone to dock", |app| {
-        let is_docked = |x: &Entity| app.world().get::<IsDocked>(*x).is_some();
-        ships.iter().all(is_docked)
-    });
+    let task = DockAtEntity { target };
+    command(&mut universe.app, ship, task, TaskInsertionMode::Append);
+    universe.run(1);
+    assert!(is_idle(&universe.app, ship));
 
-    universe.fill(gate);
-    universe.open(us, gate);
-    run_until(&mut universe.app, 300, "everyone to leave", |app| {
-        ships.iter().all(|x| is_idle(app, *x))
-    });
-    assert!(!ships.iter().any(|x| universe.is_docked(*x)));
-    for ship in ships {
-        let distance = distance(&universe.app, ship, position_of(&universe.app, gate));
-        assert!(distance < 100.0, "{distance}");
-    }
-}
-
-/// There's nobody left who could send them a signal.
-#[test]
-fn nobody_waits_for_an_opened_gate() {
-    let mut universe = TestUniverse::new();
-    let us = universe.us;
-    let gate = universe.gate(LEFT_SECTOR);
-    let mut entity = universe.app.world_mut().entity_mut(gate);
-    entity.insert(DockingBay::new(1, 1));
-    let first = universe.deliver("Left Ship", gate, 10);
-    let second = universe.deliver("Other Left Ship", gate, 10);
-    run_until(&mut universe.app, 1000, "one of them to wait", |app| {
-        get::<DockingBay>(app, gate).dock_queue().next().is_some()
-    });
-
-    let mut gate_inventory = universe.app.world_mut().entity_mut(gate);
-    let mut gate_inventory = gate_inventory.get_mut::<Inventory>().unwrap();
-    gate_inventory.set_capacity(100_000);
-    universe.fill(gate);
-    universe.open(us, gate);
-    assert!(!universe.is_closed(gate));
-    run_until(&mut universe.app, 300, "nobody to wait", |app| {
-        is_idle(app, first) && is_idle(app, second)
+    // Nobody has to wait for anyone else, so they're done at the same time
+    let ships = ["Left Ship", "Other Left Ship"].map(|x| universe.deliver(x, gate, 10));
+    run_until(&mut universe.app, 1000, "the deliveries", |app| {
+        let is_docked = |x: Entity| app.world().get::<IsDocked>(x).is_some();
+        assert!(!ships.into_iter().any(is_docked));
+        stored(app, gate, METALS) == 20
     });
 }
 
@@ -474,7 +432,7 @@ fn unwanted_goods_are_not_accepted() {
     let ship = universe.find("Left Ship");
     give(&mut universe.app, ship, IRON, 10);
     let data = ExchangeWareData::Sell(IRON, 10);
-    let task = ExchangeWares::new(GateEntity::from(gate).into(), data);
+    let task = TransferItems::new(GateEntity::from(gate).into(), data);
     command(&mut universe.app, ship, task, TaskInsertionMode::Append);
     universe.run(1);
     assert!(is_idle(&universe.app, ship));

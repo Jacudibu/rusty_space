@@ -164,7 +164,12 @@ fn draw_gizmos_for_task(
             draw_line_to_entity(data.target.into());
             None
         }
+        TaskKind::TransferItems { data } => {
+            draw_line_to_entity(data.target.into());
+            None
+        }
         TaskKind::AwaitingSignal { .. }
+        | TaskKind::DropCargo { .. }
         | TaskKind::ExchangeWares { .. }
         | TaskKind::MoveToSector { .. }
         | TaskKind::RequestAccess { .. }

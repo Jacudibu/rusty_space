@@ -2,12 +2,12 @@ use crate::task_lifecycle::TaskLifecycle;
 use crate::utility::task_result::TaskResult;
 use bevy::ecs::entity::EntityHashSet;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Entity, MessageReader, MessageWriter, Query, With, Without};
+use bevy::prelude::{Entity, MessageReader, MessageWriter, Query};
 use common::commands::SendSignalCommand;
+use common::components::DockingBay;
 use common::components::interaction_queue::InteractionQueue;
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
-use common::components::{DockingBay, Gate};
 use common::constants;
 use common::constants::BevyResult;
 use common::events::task_events::CancelledTaskState;
@@ -19,7 +19,6 @@ pub struct UpdateParams<'w, 's> {
     signal_reader: MessageReader<'w, 's, SendSignalCommand>,
     waiting_ships: Query<'w, 's, (Entity, &'static ShipTask<AwaitingSignal>)>,
     all_entities: Query<'w, 's, ()>,
-    opened_gates: Query<'w, 's, (), (With<Gate>, Without<DockingBay>)>,
 }
 
 #[derive(SystemParam)]
@@ -51,8 +50,7 @@ impl TaskLifecycle for AwaitingSignal {
                 let from = Entity::from(task.from);
                 let result = if signals.contains(&ship) {
                     TaskResult::Finished
-                } else if params.all_entities.contains(from) && !params.opened_gates.contains(from)
-                {
+                } else if params.all_entities.contains(from) {
                     return None;
                 } else {
                     // Nobody is left to send us a signal
