@@ -33,7 +33,7 @@ Colonies never have everything they need. Ships have to bring the rest, and what
 [Workers](../workforce_and_crew/overview.md) follow the same rules as on stations. They are the running costs of a colony.
 
 ### Founding a Colony
-That works like building a station: Players select a planet that's still free, and place a spaceport there. From then on, the planet is reserved for them. Traders bring the materials, and a construction ship builds the spaceport. Whoever cancels that gives up the planet again.
+That works like building a station: Players select a planet that's still free, and place a spaceport there. From then on, the planet is reserved for them, and a dashed circle around it slowly fills up: half of it with the materials that arrive, and the other half while the spaceport is being built. Traders bring the materials, and a construction ship builds the spaceport. Whoever cancels that gives up the planet again.
 
 Planets with a colony have an icon on the map, so they are easy to tell apart from all the others. It's made in the same editor as [the ones of stations](../stations.md#station-icons), but sits right on top of the planet, without a hexagon around it.
 
@@ -47,19 +47,27 @@ Players queue up buildings, and the colony builds them on its own, one after ano
 
 Buildings are a data type of their own. Each of them defines which kinds of planets it can be built on.
 
+### Planet Window
+It works like the [one for stations](../stations.md#station-window), with a few differences:
+
+- There's a single − and + for each building, because there are no tiers. Every row shows how many energy cells it needs or makes per minute, and what it produces.
+- The list of new buildings always shows all of them. Those that don't work on this planet are disabled, and tell why.
+- Tooltips on every + and in that list show what the next building costs, and how long it takes.
+- The name of a planet is always visible below it.
+
 ### Buildings
 Planets do their own thing. They don't have the same modules as stations, but buildings that make use of whatever is special about them:
 
 | Where | Building | What it does |
 |---|---|---|
 | Everywhere | **Spaceport** | Ships land here instead of at a docking bay. [Launching](#gravity) them costs energy cells |
-| | **Power plant** | Makes [energy cells](#power) out of wind or sunlight |
+| | **Solar power plant** | Makes [energy cells](#power) out of [sunlight](../items_and_progression.md#sunlight). That's great close to a star, but not on cold planets |
+| | **Oil power plant** | Burns oil, and makes a lot more energy cells than a solar power plant. Planets without oil have to buy it, and the game tells players that before they build one |
 | | **Storage** | Same as on stations |
 | | **Mine** | Digs up one of the ores of the planet forever, without any ships. That's faster on molten planets, except for lithium |
 | Molten | **Forge** | Refined metals, silica or copper wire. It gets more out of the same ore than any station, and hardly needs any energy cells, because the lava does the melting |
-| | **Geothermal plant** | Makes energy cells out of lava, a lot more than a regular power plant |
+| | **Geothermal plant** | Makes energy cells out of lava, a lot more than a solar power plant |
 | Hot | **Oil well** | Endless oil |
-| | **Oil power plant** | Burns oil, and makes a lot more energy cells than a regular power plant |
 | | **Oil refinery** | Turns oil into polymers, without any methane or hydrogen |
 | Temperate | **Pump** | Endless water |
 | | **Farm** | Crops, without any water |
@@ -75,8 +83,9 @@ Planets without a forge send their ore into space, where stations or a forge on 
 Buildings run on energy cells, just like better station modules. Colonies make them in power plants, buy them if they need more than that, and sell whatever is left over. So it's up to the players whether a colony takes care of its own energy, or depends on deliveries.
 
 - Spaceports make a few energy cells on their own. They always keep some of them for [launches](#gravity), and buildings can't use those up. That way, ships are able to leave a brand-new colony again.
-- If there aren't enough energy cells, buildings have to wait for them. Power plants don't need any, so everything starts again sooner or later.
-- Oil can only be burned on the planet it comes from. Everyone else buys the energy cells instead, so all energy still comes from solar systems.
+- If there aren't enough energy cells, buildings have to wait for them. Spaceports and power plants don't need any, so everything starts again sooner or later.
+- Cold planets hardly get any sunlight. They depend on oil, or on energy cells from somewhere else.
+- Oil can only be burned on planets, not on stations. So all energy still comes from solar systems.
 
 Colonies need some energy cells for the [generator](../sector_claiming.md#generators) of their solar system, because nobody can build solar panels in space before it's running.
 
@@ -88,7 +97,7 @@ Only one faction can settle on a planet at the same time, so good ones are worth
 - Colonies stay with their owner, even if somebody else claims the sector around them. That way, there's always a home to start over from.
 
 ### Starting on a Planet
-🛠️ **Planned**, but only for later: Players [start](../../README.md#start) on a planet, instead of somewhere in space with a random assembly of stations. It's always a temperate one with iron and copper ore. A spaceport, a power plant, a copper mine and everything it takes to make food (a pump, a farm and a meal factory) are already there. In order to expand, they have to power the generator of their solar system.
+🛠️ **Planned**, but only for later: Players [start](../../README.md#start) on a planet, instead of somewhere in space with a random assembly of stations. It's always a temperate one with iron and copper ore. A spaceport, a solar power plant, a copper mine and everything it takes to make food (a pump, a farm and a meal factory) are already there. In order to expand, they have to power the generator of their solar system.
 
 All other buildings need T1 materials, and the first of those come from T0 stations in space. So players also need a couple of ships at the start.
 

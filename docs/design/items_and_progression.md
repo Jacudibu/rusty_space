@@ -77,6 +77,13 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 
 🛠️ **Planned:** Some [planets](raw_resources/terrestrial_planets.md#buildings) have other ways to make a couple of goods. That's how hydrogen can be made out of water, and polymers out of oil or crops. Others get more out of the same ingredients than any station.
 
+### Sunlight
+🛠️ **Planned** ([#20](https://github.com/Jacudibu/rusty_space/issues/20))
+
+How much sunlight there is depends on the distance to the star, and on how bright that star is. It makes solar panels on stations and solar power plants on planets faster or slower. A planet like Earth gets 100 %. The closest orbits around bright stars get a lot more, and cold planets only a fraction of that. So it's worth it to think about where to put solar panels, and to bring energy cells to everything far away.
+
+Reality is too extreme for that: with the stars and orbits we have, it would be anything from less than 1 % up to 16,000 %. So the differences have to be a lot smaller, with a lower and an upper limit. The precise numbers are still open. Most stars are small and dim, so the first star system also needs one that's bright enough to get started.
+
 ### Made in T0 Modules
 | Good | Made of | Used for |
 |---|---|---|
