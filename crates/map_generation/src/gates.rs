@@ -1,6 +1,5 @@
 use crate::MapGenerator;
-use crate::sectors::SectorKind;
-use crate::star_systems::orbits_in;
+use crate::sectors::SectorPlan;
 use common::constants::{GOODS_TO_OPEN_A_GATE, SECTOR_INCIRCLE_RADIUS};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_position::MapPosition;
@@ -21,7 +20,8 @@ const DISTANCE_TO_CENTER: Range<f32> = 340.0..380.0;
 /// They are usually where the next sector is, give or take some degrees.
 const ANGLE_VARIATION: Range<f32> = -15.0..15.0;
 /// Together with their [distance to the center](DISTANCE_TO_CENTER), this leaves enough space to build something in between.
-pub(crate) const MIN_ANGLE_BETWEEN_GATES: f32 = 30.0;
+/// Only counts if they don't orbit around it.
+const MIN_ANGLE_BETWEEN_GATES: f32 = 30.0;
 
 /// A gate that belongs into a sector, no matter whether it's already there.
 #[derive(Clone, Debug, PartialEq)]
@@ -131,16 +131,17 @@ impl MapGenerator<'_> {
         gates.sort_by(|(_, a), (_, b)| a.angle.total_cmp(&b.angle));
         push_apart(gates.iter_mut().map(|(_, x)| &mut x.angle).collect());
 
-        let is_orbiting = self.kind_of(sector) == SectorKind::StarSystem;
-        let outermost_orbit = orbits_in(size).last().filter(|_| is_orbiting);
-        let gates = gates.into_iter().map(|(leads_to, mut position)| {
-            if let Some(orbit) = outermost_orbit {
-                position.radial_distance = *orbit;
+        if let SectorPlan::StarSystem(system) = self.plan_without_ores(sector) {
+            // They'd start to move right away, so it's fine if they don't exactly face the next sector
+            let angles = gates.iter().map(|(_, x)| x.angle);
+            let positions = system.places_for_gates(angles, &mut rng);
+            for ((_, position), new_position) in gates.iter_mut().zip(positions) {
+                *position = new_position;
             }
-            PlannedGate {
-                position: LocalHexPosition::from_polar(sector, position),
-                leads_to,
-            }
+        }
+        let gates = gates.into_iter().map(|(leads_to, position)| PlannedGate {
+            position: LocalHexPosition::from_polar(sector, position),
+            leads_to,
         });
         gates.collect()
     }

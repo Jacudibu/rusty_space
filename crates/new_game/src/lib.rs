@@ -1,10 +1,12 @@
 //! Creates the universe players have asked for.
 
+mod exchange_string;
 mod presets;
 mod session;
 mod settings;
 mod starting_base;
 
+pub use exchange_string::{InvalidExchangeString, export_map, import_map};
 pub use presets::MapPreset;
 pub use session::create_session;
 pub use settings::{MAX_STATIONS_PER_KIND, NewGameSettings, StartingBase};

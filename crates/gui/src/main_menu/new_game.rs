@@ -4,11 +4,14 @@ use crate::multiplayer_menu::WARNING_COLOR;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{FromWorld, MessageWriter, Res, ResMut, Resource, World};
 use bevy_egui::egui::{Button, Grid, Response, ScrollArea, Slider, TextEdit, Ui, Vec2, vec2};
-use common::types::map_settings::{ClusterSettings, MapSettings, Percentage, SectorShares};
+use common::types::map_settings::{
+    ClusterSettings, MapSettings, OreSettings, Percentage, SectorShares,
+};
 use game_data::{AsteroidManifest, ItemId, ItemManifest};
 use map_generation::goods_to_open_a_gate;
 use new_game::{
-    MAX_STATIONS_PER_KIND, MapPreset, NewGameSettings, StartNewGameCommand, choose_seed,
+    InvalidExchangeString, MAX_STATIONS_PER_KIND, MapPreset, NewGameSettings, StartNewGameCommand,
+    choose_seed, export_map, import_map,
 };
 use std::ops::RangeInclusive;
 
@@ -17,9 +20,6 @@ const MIN_PREVIEW_SIZE: Vec2 = vec2(200.0, 200.0);
 /// More than enough to get an idea of the map, while still being reasonably fast to draw.
 const MAX_PREVIEW_SIZE: Vec2 = vec2(1000.0, 1000.0);
 
-/// How much richer or poorer than usual something might be. What's normal is right in the middle.
-const ORE_RANGE: RangeInclusive<u32> = 25..=400;
-const GATE_COST_RANGE: RangeInclusive<u32> = 10..=1000;
 /// More than enough to find out how many of them your computer is able to handle.
 const MAX_SHIPS_PER_KIND: u32 = 1000;
 
@@ -32,6 +32,9 @@ pub struct NewGameDraft {
     settings: NewGameSettings,
     /// Whatever the player has typed in so far.
     seed: String,
+    /// Whatever the player has pasted, but only if it's not possible to use it.
+    exchange_string: String,
+    last_import: Option<Result<(), InvalidExchangeString>>,
     is_preview_visible: bool,
     last_changed_share: Option<ChangedShare>,
 }
@@ -52,6 +55,8 @@ impl FromWorld for NewGameDraft {
         Self {
             settings,
             seed: String::new(),
+            exchange_string: String::new(),
+            last_import: None,
             is_preview_visible: false,
             last_changed_share: None,
         }
@@ -61,6 +66,7 @@ impl FromWorld for NewGameDraft {
 impl NewGameDraft {
     /// Whoever returns to the main menu probably wants to see something new.
     pub fn choose_another_seed(mut draft: ResMut<Self>) {
+        draft.last_import = None;
         draft.randomize_seed();
     }
 
@@ -122,6 +128,7 @@ impl NewGameMenu<'_> {
             ui.add_space(4.0);
             self.draw_presets(ui);
             self.draw_seed(ui);
+            self.draw_exchange_string(ui);
             ui.separator();
             self.draw_map_settings(ui);
             ui.separator();
@@ -176,6 +183,52 @@ impl NewGameMenu<'_> {
         });
     }
 
+    /// Players share their map with these. They use whatever is in there as soon as it's complete.
+    fn draw_exchange_string(&mut self, ui: &mut Ui) {
+        let draft = &mut *self.draft;
+        ui.horizontal(|ui| {
+            draw_label(
+                ui,
+                "Exchange string",
+                "Contains the seed and all settings of this map, but not your ships and stations.",
+            );
+            if ui
+                .button("Copy")
+                .on_hover_text("Copies it, so you're able to paste it somewhere else.")
+                .clicked()
+            {
+                let text = export_map(draft.settings.seed, &draft.settings.map);
+                ui.ctx().copy_text(text);
+            }
+            let text = TextEdit::singleline(&mut draft.exchange_string)
+                .hint_text("Paste another one here")
+                .desired_width(160.0);
+            if ui.add(text).changed() {
+                let is_empty = draft.exchange_string.trim().is_empty();
+                let import =
+                    (!is_empty).then(|| import_map(&draft.exchange_string, &self.asteroids));
+                draft.last_import = import.map(|result| {
+                    result.map(|(seed, map)| {
+                        draft.settings.seed = seed;
+                        draft.seed = seed.to_string();
+                        draft.settings.map = map;
+                        draft.last_changed_share = None;
+                        draft.exchange_string.clear();
+                    })
+                });
+            }
+            match draft.last_import {
+                Some(Ok(())) => {
+                    ui.weak("Imported");
+                }
+                Some(Err(error)) => {
+                    ui.colored_label(WARNING_COLOR, error.to_string());
+                }
+                None => {}
+            }
+        });
+    }
+
     fn draw_map_settings(&mut self, ui: &mut Ui) {
         let draft = &mut *self.draft;
         let NewGameSettings { seed, map, .. } = &mut draft.settings;
@@ -214,7 +267,7 @@ impl NewGameMenu<'_> {
                 "Gate cost",
                 "How many goods it takes to open a gate. That's what limits how fast you're able to expand.",
             );
-            draw_percentage(ui, &mut map.gate_cost, GATE_COST_RANGE);
+            draw_percentage(ui, &mut map.gate_cost, MapSettings::GATE_COSTS);
             let goods = goods_to_open_a_gate(map);
             let goods = goods.map(|(item, amount)| format!("{amount} {}", self.items[item].name));
             ui.weak(goods.join(", "));
@@ -252,7 +305,7 @@ impl NewGameMenu<'_> {
                     &mut settings.density,
                     &mut settings.richness,
                 ] {
-                    draw_percentage(ui, value, ORE_RANGE);
+                    draw_percentage(ui, value, OreSettings::RANGE);
                 }
                 ui.end_row();
             }
@@ -331,7 +384,8 @@ fn draw_sector_shares(
         ),
         (
             "Star systems",
-            "Solar panels only work next to a star, and gas giants are the only source of hydrogen.",
+            "The largest sector of every cluster always is a star system, and this adds more of them.\n\
+            Solar panels only work next to a star, and gas giants are the only source of hydrogen.",
         ),
         (
             "Empty sectors",
@@ -344,7 +398,11 @@ fn draw_sector_shares(
         draw_label(ui, name, description);
         let mut share = shares[kind];
         ui.add(Slider::new(&mut share, 0..=100).suffix(" %"));
-        ui.weak("of all sectors");
+        ui.weak(if kind == 1 {
+            "on top of one per cluster"
+        } else {
+            "of all other sectors"
+        });
         ui.end_row();
 
         if share != shares[kind] {
@@ -375,33 +433,39 @@ fn change_share(before: Shares, kind: usize, share: u32) -> Shares {
     result
 }
 
+/// Moving one of them past the other one takes that one along.
 fn draw_clusters(ui: &mut Ui, clusters: &mut ClusterSettings) {
+    let ClusterSettings { min_size, max_size } = clusters;
     draw_label(
         ui,
-        "Cluster size",
-        "How many sectors are right next to each other, on average.\n\
+        "Minimum cluster size",
+        "How many sectors are right next to each other. Every cluster has a random size in between the minimum and the maximum.\n\
         There's no way to get to the empty space in between, but it makes it easier to recognize where you are.",
     );
-    ui.add(Slider::new(&mut clusters.size, ClusterSettings::SIZES));
-    // The minimum is never larger than the average
-    *clusters = clusters.clamped();
-    ui.weak(match (clusters.min_size, clusters.max_size()) {
-        (_, 1) => "All sectors are on their own".to_string(),
-        (min, max) if min == max => format!("Always {max} sectors"),
-        (min, max) => format!("{min} to {max} sectors"),
-    });
+    if ui
+        .add(Slider::new(min_size, ClusterSettings::SIZES))
+        .changed()
+    {
+        *max_size = (*max_size).max(*min_size);
+    }
     ui.end_row();
 
     draw_label(
         ui,
-        "Minimum cluster size",
-        "None of the clusters have fewer sectors than that. The average stays the same, so the largest ones also get smaller.",
+        "Maximum cluster size",
+        "None of the clusters have more sectors than that. The larger they are, the more there is to find behind a single closed gate.",
     );
-    let sizes = *ClusterSettings::SIZES.start()..=clusters.size;
-    ui.add(Slider::new(&mut clusters.min_size, sizes));
-    if clusters.min_size == 1 && clusters.size > 1 {
-        ui.weak("Some sectors are on their own");
+    if ui
+        .add(Slider::new(max_size, ClusterSettings::SIZES))
+        .changed()
+    {
+        *min_size = (*min_size).min(*max_size);
     }
+    ui.weak(if min_size == max_size {
+        format!("Always {max_size} sectors")
+    } else {
+        format!("{min_size} to {max_size} sectors")
+    });
     ui.end_row();
 }
 
@@ -410,7 +474,7 @@ fn draw_label(ui: &mut Ui, name: &str, description: &str) -> Response {
 }
 
 fn draw_percentage(ui: &mut Ui, value: &mut Percentage, range: RangeInclusive<u32>) {
-    // This way, half as much is as far away from the middle as twice as much
+    // This way, twice as much always takes the same distance
     let slider = Slider::new(&mut value.0, range).logarithmic(true);
     ui.add(slider.suffix(" %"));
 }

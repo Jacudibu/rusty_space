@@ -1,6 +1,6 @@
 use crate::{
-    VisibleBubbles, click, click_at, create_app, find_all, find_text, is_visible, move_mouse,
-    press_escape, press_mouse_button, send_event, take_sent, visible_text,
+    CopiedText, VisibleBubbles, click, click_at, create_app, find_all, find_text, is_visible,
+    move_mouse, press_escape, press_mouse_button, send_event, take_sent, visible_text,
 };
 use bevy::prelude::{App, NextState};
 use bevy_egui::{EguiInput, egui};
@@ -9,7 +9,7 @@ use common::types::map_settings::MapSettings;
 use game_data::{AsteroidManifest, IRON_ORE_ITEM_ID};
 use new_game::{
     MAX_STATIONS_PER_KIND, MapPreset, NewGameSettings, StartNewGameCommand, StartingBase,
-    StartingShip, StartingStation,
+    StartingShip, StartingStation, export_map,
 };
 use rstest::rstest;
 use std::ops::RangeInclusive;
@@ -179,13 +179,11 @@ fn stations(settings: &NewGameSettings, kind: StartingStation) -> u32 {
 
 #[rstest]
 #[case("Asteroid belts", 0, |x: &NewGameSettings| x.map.belt_frequency.0.0, [0, 100])]
-#[case("Cluster size", 0, |x: &NewGameSettings| x.map.clusters.size, [1, 10])]
-#[case("Minimum cluster size", 0, |x: &NewGameSettings| x.map.clusters.min_size, [1, 4])]
 #[case("Gate frequency", 0, |x: &NewGameSettings| x.map.gate_frequency.0.0, [0, 100])]
 #[case("Gate cost", 0, |x: &NewGameSettings| x.map.gate_cost.0, [10, 1000])]
-#[case("Iron Ore", 0, |x: &NewGameSettings| x.map.ore(IRON_ORE_ITEM_ID).frequency.0, [25, 400])]
-#[case("Iron Ore", 1, |x: &NewGameSettings| x.map.ore(IRON_ORE_ITEM_ID).density.0, [25, 400])]
-#[case("Iron Ore", 2, |x: &NewGameSettings| x.map.ore(IRON_ORE_ITEM_ID).richness.0, [25, 400])]
+#[case("Iron Ore", 0, |x: &NewGameSettings| x.map.ore(IRON_ORE_ITEM_ID).frequency.0, [25, 200])]
+#[case("Iron Ore", 1, |x: &NewGameSettings| x.map.ore(IRON_ORE_ITEM_ID).density.0, [25, 200])]
+#[case("Iron Ore", 2, |x: &NewGameSettings| x.map.ore(IRON_ORE_ITEM_ID).richness.0, [25, 200])]
 #[case("Trader", 0, |x: &NewGameSettings| ships(x, StartingShip::Trader), [0, 1000])]
 #[case("Builder", 0, |x: &NewGameSettings| ships(x, StartingShip::Builder), [0, 1000])]
 #[case("Solar Farm", 0, |x: &NewGameSettings| stations(x, StartingStation::SolarFarm), [0, MAX_STATIONS_PER_KIND])]
@@ -222,19 +220,61 @@ fn every_slider_changes_a_single_setting(
 #[test]
 fn clusters_never_get_smaller_than_their_minimum() {
     let mut app = open_menu();
-    assert!(is_visible(&app, "1 to 7 sectors"));
-    assert!(is_visible(&app, "Some sectors are on their own"));
+    let sizes = |app: &mut App| {
+        let clusters = start(app).map.clusters;
+        (clusters.min_size, clusters.max_size)
+    };
+    assert_eq!((3, 6), sizes(&mut app));
+    assert!(is_visible(&app, "3 to 6 sectors"));
 
-    click_slider(&mut app, "Minimum cluster size", 0, 1.0);
-    assert!(is_visible(&app, "Always 4 sectors"));
-    assert!(!is_visible(&app, "Some sectors are on their own"));
+    click_slider(&mut app, "Minimum cluster size", 0, 0.0);
+    assert_eq!((2, 6), sizes(&mut app));
+    click_slider(&mut app, "Maximum cluster size", 0, 1.0);
+    assert_eq!((2, 8), sizes(&mut app));
 
     // The other one follows if there's no other way
-    click_slider(&mut app, "Cluster size", 0, 1.0);
-    assert!(is_visible(&app, "4 to 16 sectors"));
-    click_slider(&mut app, "Cluster size", 0, 0.0);
-    assert!(is_visible(&app, "All sectors are on their own"));
-    assert_eq!(1, start(&mut app).map.clusters.min_size);
+    click_slider(&mut app, "Minimum cluster size", 0, 1.0);
+    assert_eq!((8, 8), sizes(&mut app));
+    assert!(is_visible(&app, "Always 8 sectors"));
+    click_slider(&mut app, "Maximum cluster size", 0, 0.0);
+    assert_eq!((2, 2), sizes(&mut app));
+}
+
+fn paste(app: &mut App, text: &str) {
+    send_event(app, egui::Event::Paste(text.into()));
+    run_ticks(app, 5);
+}
+
+#[test]
+fn maps_can_be_shared() {
+    let mut app = open_menu();
+    let asteroids = app.world().resource::<AsteroidManifest>();
+    let expected = MapPreset::Sparse.settings(asteroids);
+    let text = export_map(1234, &expected);
+    let before = start(&mut app);
+
+    click(&mut app, "Paste another one here");
+    paste(&mut app, &text[..20]);
+    assert!(is_visible(
+        &app,
+        "It has to start with >>> and end with <<<"
+    ));
+    assert_eq!(before, start(&mut app));
+
+    // It's fine to paste the rest of it later on
+    click(&mut app, &text[..20]);
+    press_key_with(&mut app, egui::Key::End, egui::Modifiers::NONE);
+    paste(&mut app, &text[20..]);
+    assert!(is_visible(&app, "Imported"));
+    assert!(is_visible(&app, "1234"));
+    let after = start(&mut app);
+    assert_eq!((1234, expected), (after.seed, after.map));
+    assert_eq!(before.base, after.base);
+
+    // And back again
+    click(&mut app, "Copy");
+    let copied = &app.world().resource::<CopiedText>().0;
+    assert_eq!(Some(&text), copied.as_ref());
 }
 
 /// Asteroid fields, star systems and empty sectors.
@@ -246,21 +286,23 @@ fn sector_shares(app: &mut App) -> [u32; 3] {
 #[test]
 fn kinds_of_sectors_always_add_up() {
     let mut app = open_menu();
-    assert_eq!([45, 40, 15], sector_shares(&mut app));
+    assert_eq!([60, 0, 40], sector_shares(&mut app));
+    click_slider(&mut app, "Star systems", 0, 1.0);
+    assert_eq!([0, 100, 0], sector_shares(&mut app));
     click_slider(&mut app, "Star systems", 0, 0.0);
-    assert_eq!([65, 0, 35], sector_shares(&mut app));
+    assert_eq!([60, 0, 40], sector_shares(&mut app));
     click_slider(&mut app, "Empty sectors", 0, 1.0);
     assert_eq!([0, 0, 100], sector_shares(&mut app));
 
     // As long as it's still the same slider, nobody forgets that there used to be a lot more asteroid fields
     click_slider(&mut app, "Empty sectors", 0, 0.0);
-    assert_eq!([82, 18, 0], sector_shares(&mut app));
+    assert_eq!([80, 20, 0], sector_shares(&mut app));
 
     // Another preset doesn't have anything to do with what somebody changed before
     click(&mut app, "Rich");
-    assert_eq!([50, 45, 5], sector_shares(&mut app));
+    assert_eq!([80, 10, 10], sector_shares(&mut app));
     click_slider(&mut app, "Empty sectors", 0, 0.0);
-    assert_eq!([52, 48, 0], sector_shares(&mut app));
+    assert_eq!([85, 15, 0], sector_shares(&mut app));
 }
 
 /// All sectors that are a part of the preview, but not those in the background.
@@ -324,25 +366,36 @@ fn the_preview_follows_the_settings() {
     let all = ["Asteroid fields", "Star systems", "Empty sectors"];
     // As close as possible to the corner of the preview, because that's far away from the start
     let corner = find_preview_text(&app).unwrap().left_top() + egui::vec2(40.0, -40.0);
-    let sectors = sectors_in_preview(&app).into_iter();
-    let position = sectors.min_by(|a, b| a.distance(corner).total_cmp(&b.distance(corner)));
+    let mut sectors = sectors_in_preview(&app);
+    sectors.sort_by(|a, b| a.distance(corner).total_cmp(&b.distance(corner)));
+    // The largest sector of every cluster is always a star system, no matter what
+    let mut sectors = sectors.into_iter();
+    let position = sectors.find(|x| !tooltip_at(&mut app, *x).starts_with("Star system"));
     let position = position.unwrap();
     for (row, expected) in all
         .iter()
         .zip(["Asteroid field", "Star system", "Empty sector"])
     {
         click_slider(&mut app, row, 0, 1.0);
-        move_mouse(&mut app, position);
-        // Tooltips only appear if the mouse doesn't move
-        run_ticks(&mut app, 20);
-        let text = visible_text(&app);
-        let mut tooltips = text
-            .iter()
-            .filter(|x| x.contains("gate") && x.contains('\n'));
-        let tooltip = tooltips.next().unwrap();
+        let tooltip = tooltip_at(&mut app, position);
         assert!(tooltip.starts_with(expected), "{tooltip}");
-        assert_eq!(row == &all[0], tooltip.contains("asteroids with"));
+        // Star systems might have an asteroid belt
+        if row != &all[1] {
+            assert_eq!(row == &all[0], tooltip.contains("asteroids with"));
+        }
     }
+}
+
+/// Describes a sector of the preview.
+fn tooltip_at(app: &mut App, position: egui::Pos2) -> String {
+    move_mouse(app, position);
+    // Tooltips only appear if the mouse doesn't move
+    run_ticks(app, 20);
+    let text = visible_text(app);
+    let mut tooltips = text
+        .iter()
+        .filter(|x| x.contains("gate") && x.contains('\n'));
+    tooltips.next().unwrap().to_string()
 }
 
 /// Otherwise, there'd be no way to start the game.

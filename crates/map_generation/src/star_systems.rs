@@ -1,5 +1,5 @@
-use crate::gates::{MIN_ANGLE_BETWEEN_GATES, PlannedGate};
 use crate::resources::{add_resources, choose_from_ranges, choose_resources};
+use bevy::math::ops;
 use bevy::prelude::Vec2;
 use common::components::{Climate, EARTH_DISTANCE, NearbyStar, SelectableEntity};
 use common::constants::{ASTEROID_BELT_WIDTHS, MINIMUM_DISTANCE_BETWEEN_STATIONS};
@@ -12,7 +12,7 @@ use common::types::spectral_class::SpectralClass;
 use game_data::{AsteroidDataId, ItemId, PlanetClimateManifest};
 use persistence::data::CelestialKindSaveData;
 use rand::RngExt;
-use rand::prelude::SliceRandom;
+use rand::prelude::{IteratorRandom, SliceRandom};
 use rand::rngs::ChaCha8Rng;
 use std::ops::RangeInclusive;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
@@ -34,8 +34,13 @@ pub fn orbits_in(size: SectorSize) -> &'static [f32] {
 /// bit more, so that it doesn't depend on rounding.
 const DISTANCE_TO_BELT: f32 = MINIMUM_DISTANCE_BETWEEN_STATIONS + 2.0;
 
-/// All orbits in a sector with this size and an asteroid belt. The outermost one stays where it is, because that's where the
-/// gates are. All the others are as close to it or to the star as possible, wherever the belt leaves enough space.
+/// How much space there has to be between everything on the same orbit. Stations are as large as
+/// planets, gates and the generator. It's a tiny bit more than required, so that it doesn't depend on rounding.
+const SPACE_ON_ORBIT: f32 =
+    MINIMUM_DISTANCE_BETWEEN_STATIONS + SelectableEntity::Station.radius() + 2.0;
+
+/// All orbits in a sector with this size and an asteroid belt. That's everywhere the belt leaves enough space, which always
+/// includes the innermost and the outermost one.
 fn orbits_around(belt: BeltArea, size: SectorSize) -> Vec<f32> {
     let [inner_border, outer_border] = belt.borders();
     let is_inside = |x: &f32| *x <= inner_border - DISTANCE_TO_BELT;
@@ -94,13 +99,15 @@ const PLANET_MASSES: (RangeInclusive<u16>, RangeInclusive<u16>) = (0..=3, 5_000.
 /// Compared to earth, which goes from Uranus to something a bit heavier than Jupiter.
 const GAS_GIANT_MASSES: RangeInclusive<u16> = 15..=400;
 
-/// A star, everything that orbits around it, and the place that's left for the generator.
+/// A star, everything that orbits around it, and the place that's left for the generator. Doesn't know anything about the
+/// gates, those use the [space that's left](Self::places_for_gates).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct StarSystem {
     mass: SolarMass,
     planets: Vec<Planet>,
     generator: Vec2,
-    /// There's nothing next to it on the same orbit, so that's a good place for a station.
+    /// Gets about as much sunlight as earth, and there's nothing next to it on the same orbit. So that's a good place for a
+    /// station.
     pub free_position: Vec2,
     pub asteroid_belt: Option<PlannedAsteroidBelt>,
     /// Everything except for the belt is on one of these, starting with the one that's closest to the star.
@@ -130,7 +137,6 @@ impl StarSystem {
     pub fn random(
         rng: &mut ChaCha8Rng,
         gases: &[ItemId],
-        gates: &[PlannedGate],
         size: SectorSize,
         asteroid_belt: Option<PlannedAsteroidBelt>,
     ) -> Self {
@@ -140,36 +146,15 @@ impl StarSystem {
         };
         let max_amount = orbits.len();
         let min_amount = max_amount.saturating_sub(2).max(1);
-        // The outermost one belongs to the gates
-        let free_orbit = max_amount.saturating_sub(2);
         let amount = rng.random_range(min_amount as u32..=max_amount as u32);
-        Self::with_planets(
-            rng,
-            gases,
-            gates,
-            orbits,
-            free_orbit,
-            amount as usize,
-            asteroid_belt,
-        )
+        Self::with_planets(rng, gases, orbits, amount as usize, asteroid_belt)
     }
 
     /// There's always a gas giant with all of these gases, and another planet, but never an asteroid belt.
     ///
     /// The star is as bright as the sun, and there's space for a station that gets about as much sunlight as earth.
-    pub fn for_start(
-        rng: &mut ChaCha8Rng,
-        gases: &[ItemId],
-        gates: &[PlannedGate],
-        size: SectorSize,
-    ) -> Self {
-        let orbits = orbits_in(size);
-        let distance_to_earth = |i: &usize| (orbits[*i] - EARTH_DISTANCE).abs();
-        let free_orbit = (0..orbits.len().saturating_sub(1))
-            .min_by(|a, b| distance_to_earth(a).total_cmp(&distance_to_earth(b)))
-            .unwrap_or(0);
-        let mut result =
-            Self::with_planets(rng, gases, gates, orbits.to_vec(), free_orbit, 2, None);
+    pub fn for_start(rng: &mut ChaCha8Rng, gases: &[ItemId], size: SectorSize) -> Self {
+        let mut result = Self::with_planets(rng, gases, orbits_in(size).to_vec(), 2, None);
         result.mass = star_mass(rng.random_range(STARTING_STELLAR_MASS));
         if let Some(planet) = result.planets.first_mut() {
             *planet = Planet::random_gas_giant(rng, planet.position, gases.to_vec());
@@ -180,14 +165,12 @@ impl StarSystem {
     fn with_planets(
         rng: &mut ChaCha8Rng,
         gases: &[ItemId],
-        gates: &[PlannedGate],
         orbits: Vec<f32>,
-        free_orbit: usize,
         amount: usize,
         asteroid_belt: Option<PlannedAsteroidBelt>,
     ) -> Self {
         let mass = random_star_mass(rng);
-        let (free_position, positions) = choose_positions(rng, gates, &orbits, free_orbit);
+        let (free_position, positions) = choose_positions(rng, &orbits);
         let mut positions = positions.into_iter();
         let generator = positions.next().expect("Every star has an orbit");
         let planets = positions
@@ -231,6 +214,43 @@ impl StarSystem {
 
     pub fn gases(&self) -> impl Iterator<Item = ItemId> {
         self.planets.iter().flat_map(|x| x.gases.iter().copied())
+    }
+
+    /// Every gate gets a random orbit, no matter which one, and is as close as possible to the angle it's supposed to have.
+    ///
+    /// They keep the usual distance to each other and to everything else.
+    pub fn places_for_gates(
+        &self,
+        angles: impl Iterator<Item = f32>,
+        rng: &mut ChaCha8Rng,
+    ) -> Vec<PolarCoordinates> {
+        let obstacles = self.obstacles().map(|(position, _)| position);
+        let obstacles = obstacles.chain([self.free_position]);
+        let obstacles = obstacles.map(|x| PolarCoordinates::from_cartesian(&x));
+        let obstacles: Vec<_> = obstacles.collect();
+        let orbits = self.orbits.iter().map(|radius| Orbit {
+            radius: *radius,
+            taken: (obstacles.iter())
+                .filter(|x| (x.radial_distance - radius).abs() < 1.0)
+                .map(|x| x.angle)
+                .collect(),
+        });
+        let mut orbits: Vec<_> = orbits.collect();
+
+        let places = angles.map(|angle| {
+            let candidates = orbits.iter().enumerate();
+            let candidates =
+                candidates.filter_map(|(i, x)| Some((i, x.closest_free_angle(angle)?)));
+            let (index, angle) = candidates.choose(rng).unwrap_or_else(|| {
+                // That's more than anyone would expect, but the gate has to be somewhere
+                let outermost = orbits.len() - 1;
+                (outermost, orbits[outermost].angle_with_most_space())
+            });
+            let orbit = &mut orbits[index];
+            orbit.taken.push(angle);
+            PolarCoordinates::new(orbit.radius, angle)
+        });
+        places.collect()
     }
 
     /// Everything that's big enough to be in the way of a station.
@@ -302,50 +322,106 @@ fn star_mass(mass: u32) -> SolarMass {
 
 /// Returns one that has to stay free, and the ones for everything else in random order.
 ///
-/// All of these either stay as far away from each other as they are now, or they are on different orbits.
-fn choose_positions(
-    rng: &mut ChaCha8Rng,
-    gates: &[PlannedGate],
-    orbits: &[f32],
-    free_orbit: usize,
-) -> (Vec2, Vec<Vec2>) {
+/// All of these either stay as far away from each other as they are now, or they are on different orbits. There are two of
+/// them on every orbit, so there's always enough space left for some gates.
+fn choose_positions(rng: &mut ChaCha8Rng, orbits: &[f32]) -> (Vec2, Vec<Vec2>) {
+    let distance_to_earth = |i: &usize| (orbits[*i] - EARTH_DISTANCE).abs();
+    let free_orbit =
+        (0..orbits.len()).min_by(|a, b| distance_to_earth(a).total_cmp(&distance_to_earth(b)));
     let mut free_position = Vec2::ZERO;
     let mut positions = Vec::new();
     for (i, orbit) in orbits.iter().enumerate() {
         let position_at = |angle| PolarCoordinates::new(*orbit, angle).to_cartesian();
-        if i + 1 == orbits.len() {
-            positions.push(position_at(choose_angle_between(gates, rng)));
-        } else {
-            let angle = rng.random_range(0.0..360.0);
-            positions.extend([angle, angle + 180.0].map(position_at));
-            if i == free_orbit {
-                free_position = position_at(angle + 90.0);
-            }
+        let angle = rng.random_range(0.0..360.0);
+        positions.extend([angle, angle + 180.0].map(position_at));
+        if Some(i) == free_orbit {
+            free_position = position_at(angle + 90.0);
         }
     }
     positions.shuffle(rng);
     (free_position, positions)
 }
 
-/// Gates are using the last orbit as well. This is somewhere in between two of them, with enough space on both sides.
-fn choose_angle_between(gates: &[PlannedGate], rng: &mut ChaCha8Rng) -> f32 {
-    let mut angles: Vec<_> = (gates.iter())
-        .map(|x| PolarCoordinates::from_cartesian(&x.position.local_position).angle)
-        .collect();
-    angles.sort_by(f32::total_cmp);
-    let Some(first) = angles.first() else {
-        return rng.random_range(0.0..360.0);
-    };
-    angles.push(first + 360.0);
+/// A single orbit, and the angles of everything that's already on it.
+struct Orbit {
+    radius: f32,
+    taken: Vec<f32>,
+}
 
-    let gaps = angles.array_windows().map(|[from, to]| (*from, to - from));
-    let mut gaps: Vec<_> = gaps.collect();
-    gaps.sort_by(|(_, a), (_, b)| b.total_cmp(a));
-    let is_large_enough = |(_, size): &&(f32, f32)| *size >= 2.0 * MIN_ANGLE_BETWEEN_GATES;
-    let large_gaps = gaps.iter().take_while(is_large_enough).count();
-    // There might be so many gates that none of them are, but the largest one still has more space than required
-    let (start, size) = gaps[rng.random_range(0..large_gaps.max(1))];
-    let remaining_space = (size - 2.0 * MIN_ANGLE_BETWEEN_GATES).max(0.0);
-    let from_center = (rng.random_range(0.0..=1.0) - 0.5) * remaining_space;
-    start + size / 2.0 + from_center
+impl Orbit {
+    /// Two things on the same orbit need at least this angle between them, no matter what they are.
+    fn min_angle(&self) -> f32 {
+        // That's the straight line between both of them
+        let sine = (SPACE_ON_ORBIT / 2.0 / self.radius).min(1.0);
+        2.0 * ops::asin(sine).to_degrees()
+    }
+
+    fn is_free(&self, angle: f32) -> bool {
+        // Whatever is right next to something else shouldn't depend on rounding
+        let min_angle = self.min_angle() - 0.01;
+        let mut taken = self.taken.iter();
+        taken.all(|x| angle_between(*x, angle) >= min_angle)
+    }
+
+    /// The angle that's as close as possible to the desired one. None if there's no space left.
+    fn closest_free_angle(&self, desired: f32) -> Option<f32> {
+        // If there's already something, the best place is right next to that, or to anything else
+        let min_angle = self.min_angle();
+        let next_to_others = (self.taken.iter()).flat_map(|x| [x - min_angle, x + min_angle]);
+        let candidates = std::iter::once(desired).chain(next_to_others);
+        candidates
+            .filter(|x| self.is_free(*x))
+            .min_by(|a, b| angle_between(*a, desired).total_cmp(&angle_between(*b, desired)))
+    }
+
+    /// As far away from everything else as possible, but that might not be enough.
+    fn angle_with_most_space(&self) -> f32 {
+        let mut taken: Vec<_> = self.taken.iter().map(|x| x.rem_euclid(360.0)).collect();
+        taken.sort_by(f32::total_cmp);
+        taken.extend(taken.first().map(|x| x + 360.0));
+        let gaps = taken.array_windows().map(|[from, to]| (*from, to - from));
+        let largest_gap = gaps.max_by(|(_, a), (_, b)| a.total_cmp(b));
+        largest_gap.map_or(0.0, |(from, size)| from + size / 2.0)
+    }
+}
+
+/// The shorter one of both ways around, from 0 to 180.
+fn angle_between(a: f32, b: f32) -> f32 {
+    let difference = (a - b).rem_euclid(360.0);
+    difference.min(360.0 - difference)
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn things_on_the_same_orbit_keep_their_distance() {
+        let mut orbit = Orbit {
+            radius: ORBITS[0],
+            taken: vec![350.0],
+        };
+        assert_eq!(Some(200.0), orbit.closest_free_angle(200.0));
+        while let Some(angle) = orbit.closest_free_angle(10.0) {
+            orbit.taken.push(angle);
+        }
+        let position = |angle: &f32| PolarCoordinates::new(orbit.radius, *angle).to_cartesian();
+        for (i, angle) in orbit.taken.iter().enumerate() {
+            for other in &orbit.taken[..i] {
+                let distance = position(angle).distance(position(other));
+                assert!(distance >= SPACE_ON_ORBIT - 0.1, "{distance}");
+            }
+        }
+        assert_eq!(6, orbit.taken.len());
+    }
+
+    #[test]
+    fn a_full_orbit_uses_the_largest_gap() {
+        let orbit = Orbit {
+            radius: ORBITS[0],
+            taken: vec![-20.0, 45.0, 90.0, 180.0, 260.0],
+        };
+        assert_eq!(None, orbit.closest_free_angle(100.0));
+        assert_eq!(135.0, orbit.angle_with_most_space());
+    }
 }

@@ -187,16 +187,14 @@ impl MapPreviewParams<'_> {
         /// Spreads any amount of points evenly, which is also how sunflowers arrange their seeds.
         const GOLDEN_ANGLE: f32 = 2.399_963;
 
-        let icons: Vec<_> = asteroids
-            .iter()
-            .flat_map(|(id, amount)| {
-                let ore = self.asteroids[*id].material;
-                let richness = settings.ore(ore).richness.0 as f32 / 100.0;
-                let size = 7.0 * ops::powf(richness, 0.35);
-                let amount = amount.div_ceil(ASTEROIDS_PER_ICON) as usize;
-                std::iter::repeat_n((self.icons.asteroids[id], size), amount)
-            })
-            .collect();
+        let icons = asteroids.iter().map(|(id, amount)| {
+            let ore = self.asteroids[*id].material;
+            let richness = settings.ore(ore).richness.0 as f32 / 100.0;
+            let size = 7.0 * ops::powf(richness, 0.35);
+            let amount = amount.div_ceil(ASTEROIDS_PER_ICON);
+            ((self.icons.asteroids[id], size), amount)
+        });
+        let icons = mix(icons);
         for (i, (icon, size)) in icons.iter().enumerate() {
             let distance = radius * ((i as f32 + 0.5) / icons.len() as f32).sqrt();
             let direction = egui::Vec2::angled(i as f32 * GOLDEN_ANGLE);
@@ -212,23 +210,17 @@ impl MapPreviewParams<'_> {
         radius: f32,
         asteroids: &[(AsteroidDataId, u32)],
     ) {
-        const ICONS: usize = 16;
-        /// If there's a second kind of asteroids, every fourth one belongs to it.
-        const ICONS_PER_KIND: usize = 4;
+        const ICONS: u32 = 16;
 
-        let Some((main, _)) = asteroids.last() else {
-            return;
-        };
-        for i in 0..ICONS {
-            let is_other = i % ICONS_PER_KIND == 0;
-            let kind = if is_other { &asteroids[0].0 } else { main };
-            let direction = egui::Vec2::angled(TAU * i as f32 / ICONS as f32);
-            draw_icon(
-                painter,
-                self.icons.asteroids[kind],
-                center + radius * direction,
-                4.0,
-            );
+        let total: u32 = asteroids.iter().map(|(_, amount)| amount).sum();
+        let icons = asteroids.iter().map(|(id, amount)| {
+            let amount = (ICONS * amount + total / 2) / total.max(1);
+            (self.icons.asteroids[id], amount.max(1))
+        });
+        let icons = mix(icons);
+        for (i, icon) in icons.iter().enumerate() {
+            let direction = egui::Vec2::angled(TAU * i as f32 / icons.len() as f32);
+            draw_icon(painter, *icon, center + radius * direction, 4.0);
         }
     }
 
@@ -263,6 +255,15 @@ impl MapPreviewParams<'_> {
         result += &format!("\n{gates} gate{plural}");
         result
     }
+}
+
+/// Repeats each of them that often, and spreads them evenly in between all the others.
+fn mix<T: Copy>(amounts: impl Iterator<Item = (T, u32)>) -> Vec<T> {
+    let mut result: Vec<_> = amounts
+        .flat_map(|(x, amount)| (0..amount).map(move |i| ((i as f32 + 0.5) / amount as f32, x)))
+        .collect();
+    result.sort_by(|(a, _), (b, _)| a.total_cmp(b));
+    result.into_iter().map(|(_, x)| x).collect()
 }
 
 fn draw_icon(painter: &Painter, icon: Icon, center: Pos2, size: f32) {
@@ -320,5 +321,16 @@ impl View {
                 Stroke::new(width, color),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn different_kinds_are_spread_evenly() {
+        let mixed = mix([('a', 4), ('b', 2), ('c', 0)].into_iter());
+        assert_eq!(vec!['a', 'b', 'a', 'a', 'b', 'a'], mixed);
     }
 }

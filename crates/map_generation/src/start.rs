@@ -31,7 +31,7 @@ pub(crate) const SECTORS_TO_START_WITH: usize = 2 + STARTING_ASTEROIDS.len();
 pub struct StartingArea {
     /// There's nothing but space for stations in here.
     pub home: Hex,
-    /// Has a gas giant, and one of the gates in the first sector leads there.
+    /// Has a gas giant, and one of the gates in the first sector leads there. It's the largest sector of the first cluster.
     pub star_system: Hex,
     asteroid_fields: [Hex; STARTING_ASTEROIDS.len()],
     /// All of them, including those without anything special.
@@ -47,22 +47,31 @@ pub struct StartingMap {
 
 impl StartingArea {
     pub(crate) fn new(clusters: &Clusters, rng: &mut ChaCha8Rng) -> Self {
-        let mut special_sectors = vec![Hex::ZERO];
         let mut sectors = clusters.sectors_around(Hex::ZERO);
-        let mut add_sector = || {
-            let sector = choose_next_sector(clusters, &special_sectors, &sectors, rng);
-            let sector = sector.expect("The map has no end");
-            if !sectors.contains(&sector) {
-                sectors.extend(clusters.sectors_around(sector));
+        let star_system = sectors.iter().copied();
+        let star_system = star_system.filter(|x| clusters.is_largest_in_cluster(*x));
+        let star_system = star_system.last().expect("There's one in every cluster");
+        // Everything players know how to get to
+        let mut known_sectors = vec![Hex::ZERO, star_system];
+        let mut add_field = || {
+            loop {
+                let sector = choose_next_sector(clusters, &known_sectors, &sectors, rng);
+                let sector = sector.expect("The map has no end");
+                if !sectors.contains(&sector) {
+                    sectors.extend(clusters.sectors_around(sector));
+                }
+                known_sectors.push(sector);
+                // Those always have a star, so the asteroids have to be somewhere behind it
+                if !clusters.is_largest_in_cluster(sector) {
+                    return sector;
+                }
             }
-            special_sectors.push(sector);
-            sector
         };
 
         Self {
             home: Hex::ZERO,
-            star_system: add_sector(),
-            asteroid_fields: STARTING_ASTEROIDS.map(|_| add_sector()),
+            star_system,
+            asteroid_fields: STARTING_ASTEROIDS.map(|_| add_field()),
             sectors,
         }
     }
@@ -85,17 +94,17 @@ impl StartingArea {
     }
 }
 
-/// Follows one of the gates that lead from the special sectors to any other one. Only leaves the ones that are already open
+/// Follows one of the gates that lead from the known sectors to any other one. Only leaves the ones that are already open
 /// if there's nothing left in there.
 fn choose_next_sector(
     clusters: &Clusters,
-    special_sectors: &[Hex],
+    known_sectors: &[Hex],
     open_sectors: &[Hex],
     rng: &mut ChaCha8Rng,
 ) -> Option<Hex> {
-    let next_sectors = special_sectors.iter();
+    let next_sectors = known_sectors.iter();
     let next_sectors = next_sectors.flat_map(|x| clusters.required_connections(*x));
-    let next_sectors = next_sectors.filter(|x| !special_sectors.contains(x));
+    let next_sectors = next_sectors.filter(|x| !known_sectors.contains(x));
     let (open, closed): (Vec<_>, Vec<_>) = next_sectors.partition(|x| open_sectors.contains(x));
     let next_sectors = if open.is_empty() { closed } else { open };
     next_sectors.choose(rng).copied()
@@ -116,13 +125,13 @@ impl MapGenerator<'_> {
         Some(match area.kind_of(sector)? {
             SectorKind::Empty => SectorPlan::Empty,
             SectorKind::StarSystem => {
-                let gates = self.gates_of(sector);
                 let size = self.size_of(sector);
-                SectorPlan::StarSystem(StarSystem::for_start(rng, &STARTING_GASES, &gates, size))
+                SectorPlan::StarSystem(StarSystem::for_start(rng, &STARTING_GASES, size))
             }
             SectorKind::AsteroidField => {
                 let index = area.asteroid_fields.iter().position(|x| *x == sector)?;
-                let amounts = vec![(STARTING_ASTEROIDS[index], *ASTEROIDS_PER_FIELD.end())];
+                let guaranteed = vec![STARTING_ASTEROIDS[index]];
+                let amounts = self.choose_asteroids(rng, guaranteed, *ASTEROIDS_PER_FIELD.end());
                 SectorPlan::AsteroidField(self.create_field(rng, amounts, self.size_of(sector)))
             }
         })

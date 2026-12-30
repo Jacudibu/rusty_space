@@ -98,7 +98,7 @@ fn it_is_possible_to_start_with_nothing() {
 
 /// Gates are what takes up most of the space, so that's the worst case.
 #[rstest]
-#[case::normal(10)]
+#[case::normal(25)]
 #[case::as_many_gates_as_possible(100)]
 fn there_is_always_enough_space_for_all_stations(#[case] gate_frequency: u32) {
     let mut world = create_world();

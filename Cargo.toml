@@ -7,6 +7,7 @@ edition = "2024"
 members = ["crates/*"]
 
 [workspace.dependencies]
+base64 = "0.22"
 # The default features also contain everything related to 3D, UI and audio, none of which we are using.
 # `libm` makes sure that every system calculates the same numbers, see docs/technical/networking.md#determinism
 bevy = { version = "0.20", default-features = false, features = ["2d", "trace", "libm"] }

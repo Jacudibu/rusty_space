@@ -111,6 +111,20 @@ struct VisibleText(Vec<(String, egui::Rect)>);
 #[derive(Resource, Default)]
 struct VisibleBubbles(Vec<egui::Pos2>);
 
+/// What would be inside of the clipboard now.
+#[derive(Resource, Default)]
+struct CopiedText(Option<String>);
+
+fn remember_copied_text(outputs: Query<&EguiFullOutput>, mut copied: ResMut<CopiedText>) {
+    for output in outputs.iter().filter_map(|x| x.0.as_ref()) {
+        for command in &output.platform_output.commands {
+            if let egui::OutputCommand::CopyText(text) = command {
+                copied.0 = Some(text.clone());
+            }
+        }
+    }
+}
+
 fn read_visible_shapes(
     outputs: Query<&EguiFullOutput>,
     mut texts: ResMut<VisibleText>,
@@ -234,9 +248,10 @@ fn create_app_with(
             );
             app.init_resource::<VisibleText>();
             app.init_resource::<VisibleBubbles>();
+            app.init_resource::<CopiedText>();
             app.add_systems(
                 PostUpdate,
-                read_visible_shapes
+                (read_visible_shapes, remember_copied_text)
                     .after(EguiPostUpdateSet::EndPass)
                     .before(EguiPostUpdateSet::ProcessOutput),
             );

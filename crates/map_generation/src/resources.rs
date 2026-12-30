@@ -3,8 +3,12 @@ use rand::RngExt;
 use rand::rngs::ChaCha8Rng;
 use std::ops::RangeInclusive;
 
-/// The chance to find a second resource next to the first one.
+/// The chance to find a second resource on the same planet.
 const SECOND_RESOURCE_CHANCE: f64 = 0.25;
+/// How common it is to have that many kinds of asteroids next to each other, in percent.
+const KINDS_OF_ASTEROIDS: [(u32, RangeInclusive<u32>); 3] = [(60, 2..=2), (30, 3..=3), (10, 4..=4)];
+/// How many asteroids there are of each kind, compared to the other ones next to them.
+const RATIO_OF_ASTEROIDS: RangeInclusive<u32> = 20..=100;
 
 /// Everything that fits, always in the same order.
 pub(crate) fn sorted_ids<T>(manifest: &Manifest<T>, filter: impl Fn(&T) -> bool) -> Vec<Id<T>> {
@@ -42,7 +46,7 @@ pub(crate) fn choose_from_ranges<const N: usize>(
     rng.random_range(ranges[index].1.clone())
 }
 
-/// Most places only have a single resource, so there's always a reason to look for other ones.
+/// Most planets only have a single resource, so there's always a reason to look for other ones.
 /// The first one is what there's most of.
 ///
 /// Empty if there's nothing to choose from.
@@ -58,7 +62,7 @@ pub(crate) fn choose_resources<T: Copy>(
 pub(crate) fn add_resources<T: Copy>(
     rng: &mut ChaCha8Rng,
     guaranteed: Vec<T>,
-    mut others: Vec<T>,
+    others: Vec<T>,
     weight: impl Fn(&T) -> u64,
 ) -> Vec<T> {
     let amount = if rng.random_bool(SECOND_RESOURCE_CHANCE) {
@@ -66,12 +70,52 @@ pub(crate) fn add_resources<T: Copy>(
     } else {
         1
     };
-    let mut result = guaranteed;
+    add_until(rng, amount, guaranteed, others, weight)
+}
+
+/// There are always at least two kinds of asteroids, unless there's nothing else to choose from.
+pub(crate) fn choose_kinds_of_asteroids<T: Copy>(
+    rng: &mut ChaCha8Rng,
+    guaranteed: Vec<T>,
+    others: Vec<T>,
+    weight: impl Fn(&T) -> u64,
+) -> Vec<T> {
+    let amount = choose_from_ranges(rng, &KINDS_OF_ASTEROIDS) as usize;
+    add_until(rng, amount, guaranteed, others, weight)
+}
+
+fn add_until<T: Copy>(
+    rng: &mut ChaCha8Rng,
+    amount: usize,
+    mut result: Vec<T>,
+    mut others: Vec<T>,
+    weight: impl Fn(&T) -> u64,
+) -> Vec<T> {
     for _ in result.len()..amount {
         let weights: Vec<_> = others.iter().map(&weight).collect();
         if let Some(index) = choose_index(rng, &weights) {
             result.push(others.remove(index));
         }
+    }
+    result
+}
+
+/// Everything gets a random share of the total. The first one always has the largest one.
+pub(crate) fn share_between<T: Copy>(
+    rng: &mut ChaCha8Rng,
+    kinds: &[T],
+    total: u32,
+) -> Vec<(T, u32)> {
+    let ratios = kinds.iter().map(|_| rng.random_range(RATIO_OF_ASTEROIDS));
+    let mut ratios: Vec<_> = ratios.collect();
+    ratios.sort_unstable_by(|a, b| b.cmp(a));
+    let sum: u32 = ratios.iter().sum();
+
+    let amounts = ratios.iter().map(|x| total * x / sum.max(1));
+    let mut result: Vec<_> = kinds.iter().copied().zip(amounts).collect();
+    let remaining = total - result.iter().map(|(_, amount)| amount).sum::<u32>();
+    if let Some((_, amount)) = result.first_mut() {
+        *amount += remaining;
     }
     result
 }
@@ -108,5 +152,42 @@ mod test {
         }
         assert_eq!(0, amounts[0]);
         assert!((200..300).contains(&amounts[2]), "{amounts:?}");
+    }
+
+    #[test]
+    fn asteroids_are_never_alone() {
+        let mut rng = ChaCha8Rng::seed_from_u64(42);
+        let mut amounts = [0; 5];
+        for _ in 0..1000 {
+            let kinds =
+                choose_kinds_of_asteroids(&mut rng, vec!['a'], vec!['b', 'c', 'd', 'e'], |_| 1);
+            assert_eq!('a', kinds[0]);
+            amounts[kinds.len()] += 1;
+        }
+        assert_eq!([0, 0], amounts[..2]);
+        assert!(amounts[2] > amounts[3] && amounts[3] > amounts[4] && amounts[4] > 50);
+
+        // There's no other way if everything else is turned off
+        let kinds =
+            choose_kinds_of_asteroids(&mut rng, vec![], vec!['a', 'b'], |x| u64::from(*x == 'a'));
+        assert_eq!(vec!['a'], kinds);
+    }
+
+    #[test]
+    fn everything_belongs_to_somebody() {
+        let mut rng = ChaCha8Rng::seed_from_u64(42);
+        let mut shares = Vec::new();
+        for total in 100..400 {
+            let amounts = share_between(&mut rng, &['a', 'b'], total);
+            let [(_, first), (_, second)] = amounts[..] else {
+                panic!("Something is missing");
+            };
+            assert_eq!(total, first + second);
+            assert!(first >= second && second > 0);
+            shares.push(second * 100 / total);
+        }
+        assert!(shares.iter().min().unwrap() < &20);
+        assert!(shares.iter().max().unwrap() > &45);
+        assert!(share_between(&mut rng, &[] as &[char], 100).is_empty());
     }
 }

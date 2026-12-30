@@ -1,6 +1,6 @@
 use crate::MapGenerator;
 use crate::clusters::ALL_ARE_SMALLER;
-use crate::resources::{choose_index, choose_resources, sorted_ids};
+use crate::resources::{choose_index, choose_kinds_of_asteroids, share_between, sorted_ids};
 use crate::star_systems::{PlannedAsteroidBelt, StarSystem, choose_belt_area};
 use bevy::prelude::Vec2;
 use common::simulation_time::SimulationTimestamp;
@@ -48,7 +48,7 @@ pub enum SectorKind {
 pub struct SectorSummary {
     pub kind: SectorKind,
     pub size: SectorSize,
-    /// How many there are of every kind. If this is a star system, all of them are part of its asteroid belt.
+    /// How many there are of every kind, starting with the most common one. If this is a star system, all of them are part of its asteroid belt.
     pub asteroids: Vec<(AsteroidDataId, u32)>,
     /// What the gas giants are made of. Might contain the same one more than once.
     pub gases: Vec<ItemId>,
@@ -169,7 +169,7 @@ impl MapGenerator<'_> {
         result
     }
 
-    fn plan_without_ores(&self, sector: Hex) -> SectorPlan {
+    pub(crate) fn plan_without_ores(&self, sector: Hex) -> SectorPlan {
         let mut rng = self.random_features(sector);
         if let Some(plan) = self.plan_starting_area(sector, &mut rng) {
             return plan;
@@ -182,11 +182,9 @@ impl MapGenerator<'_> {
             }
             SectorKind::StarSystem => {
                 let gases = sorted_ids(self.items, |x| x.is_gas);
-                let gates = self.gates_of(sector);
                 SectorPlan::StarSystem(StarSystem::random(
                     &mut rng,
                     &gases,
-                    &gates,
                     self.size_of(sector),
                     self.plan_asteroid_belt(sector),
                 ))
@@ -198,13 +196,18 @@ impl MapGenerator<'_> {
         (self.seed).for_sector(sector, RandomNumbersFor::SectorFeatures)
     }
 
-    /// Large sectors have enough space for lots of planets, so that's where most of the stars are. Small ones are more likely
-    /// to be an asteroid field instead.
+    /// Large sectors have enough space for lots of planets, so the largest one of every cluster always has a star. If players
+    /// have asked for more of them, that's also where most of the others are. Small ones are more likely to be an asteroid
+    /// field instead.
     ///
-    /// That only decides who gets what. There are always as many of each kind on the entire map as players have asked for.
+    /// That only decides who gets what. Except for the first star of every cluster, there are always as many of each kind on
+    /// the entire map as players have asked for.
     fn choose_kind(&self, sector: Hex, rng: &mut ChaCha8Rng) -> SectorKind {
         const SCALE: i64 = 100 * ALL_ARE_SMALLER as i64;
 
+        if self.clusters.is_largest_in_cluster(sector) {
+            return SectorKind::StarSystem;
+        }
         let shares = &self.settings.sectors;
         let [empty, asteroid_fields, star_systems] =
             [shares.empty, shares.asteroid_fields, shares.star_systems].map(i64::from);
@@ -239,7 +242,7 @@ impl MapGenerator<'_> {
         let area = choose_belt_area(&mut rng, RELATIVE_BELT_WIDTH, self.size_of(sector))?;
         let surface = std::f32::consts::TAU * area.orbit_radius * area.width;
         let total = (surface / rng.random_range(SPACE_PER_ASTEROID_IN_BELT)) as u32;
-        let mut amounts = share_between(&self.choose_asteroids(&mut rng), total);
+        let mut amounts = self.choose_asteroids(&mut rng, Vec::new(), total);
         for (id, amount) in &mut amounts {
             *amount = self.settings.ore(self.ore_of(*id)).density.of(*amount);
         }
@@ -248,19 +251,26 @@ impl MapGenerator<'_> {
     }
 
     fn create_random_field(&self, rng: &mut ChaCha8Rng, size: SectorSize) -> AsteroidField {
-        let kinds = self.choose_asteroids(rng);
         let total = rng.random_range(ASTEROIDS_PER_FIELD);
-        self.create_field(rng, share_between(&kinds, total), size)
+        let amounts = self.choose_asteroids(rng, Vec::new(), total);
+        self.create_field(rng, amounts, size)
     }
 
-    /// Starts with the one there should be most of.
-    fn choose_asteroids(&self, rng: &mut ChaCha8Rng) -> Vec<AsteroidDataId> {
-        let all = sorted_ids(self.asteroids, |_| true);
-        choose_resources(rng, all, |id| {
+    /// Starts with the one there's most of, which is always the guaranteed one if there is any.
+    pub(crate) fn choose_asteroids(
+        &self,
+        rng: &mut ChaCha8Rng,
+        guaranteed: Vec<AsteroidDataId>,
+        total: u32,
+    ) -> Vec<(AsteroidDataId, u32)> {
+        let others = sorted_ids(self.asteroids, |_| true).into_iter();
+        let others = others.filter(|x| !guaranteed.contains(x)).collect();
+        let kinds = choose_kinds_of_asteroids(rng, guaranteed, others, |id| {
             let asteroid = &self.asteroids[id];
             let frequency = self.settings.ore(asteroid.material).frequency.0;
             u64::from(frequency) * u64::from(asteroid.frequency)
-        })
+        });
+        share_between(rng, &kinds, total)
     }
 
     /// The amounts are what there would be in a sector with a normal size and density.
@@ -285,13 +295,4 @@ impl MapGenerator<'_> {
     fn ore_of(&self, asteroid: AsteroidDataId) -> ItemId {
         self.asteroids[asteroid].material
     }
-}
-
-/// Most of the asteroids belong to the first kind.
-fn share_between(kinds: &[AsteroidDataId], total: u32) -> Vec<(AsteroidDataId, u32)> {
-    let others = kinds.iter().skip(1).map(|x| (*x, total / 4));
-    let mut amounts: Vec<_> = others.collect();
-    let remaining = total - amounts.iter().map(|(_, amount)| amount).sum::<u32>();
-    amounts.extend(kinds.first().map(|x| (*x, remaining)));
-    amounts
 }
