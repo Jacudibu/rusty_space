@@ -1,6 +1,6 @@
 //! Turns everything players decide before a game starts into a short text, so that they are able to share it with each other.
 
-use crate::settings::{MAX_SHIPS_PER_KIND, MAX_STATIONS_PER_KIND, NewGameSettings, StartingBase};
+use crate::settings::{MAX_SHIPS_PER_KIND, MAX_STATION_SIZE, NewGameSettings, StartingBase};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use common::types::map_settings::{
@@ -125,7 +125,7 @@ fn limit_base(base: StartingBase) -> StartingBase {
     let StartingBase { ships, stations } = StartingBase::default();
     StartingBase {
         ships: limit_amounts(ships, &base.ships, MAX_SHIPS_PER_KIND),
-        stations: limit_amounts(stations, &base.stations, MAX_STATIONS_PER_KIND),
+        stations: limit_amounts(stations, &base.stations, MAX_STATION_SIZE),
     }
 }
 
@@ -363,6 +363,6 @@ mod test {
         let ships: Vec<_> = ships.iter().map(|x| x.1).collect();
         let stations: Vec<_> = stations.iter().map(|x| x.1).collect();
         assert_eq!(vec![MAX_SHIPS_PER_KIND], amounts(&ships));
-        assert_eq!(vec![MAX_STATIONS_PER_KIND, 1], amounts(&stations));
+        assert_eq!(vec![MAX_STATION_SIZE, 1], amounts(&stations));
     }
 }

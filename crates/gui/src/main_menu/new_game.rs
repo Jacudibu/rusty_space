@@ -10,7 +10,7 @@ use common::types::map_settings::{
 use game_data::{AsteroidManifest, ItemId, ItemManifest};
 use map_generation::goods_to_open_a_gate;
 use new_game::{
-    InvalidExchangeString, MAX_SHIPS_PER_KIND, MAX_STATIONS_PER_KIND, MapPreset, NewGameSettings,
+    InvalidExchangeString, MAX_SHIPS_PER_KIND, MAX_STATION_SIZE, MapPreset, NewGameSettings,
     StartNewGameCommand, choose_seed, export_settings, import_settings,
 };
 use std::ops::RangeInclusive;
@@ -323,11 +323,11 @@ impl NewGameMenu<'_> {
                     ui.end_row();
                 }
             });
-            right.strong("Your Stations");
+            right.strong("Size of Your Stations");
             Grid::new("Stations").num_columns(2).show(right, |ui| {
-                for (station, amount) in &mut base.stations {
-                    ui.label(station.name());
-                    ui.add(Slider::new(amount, 0..=MAX_STATIONS_PER_KIND));
+                for (station, size) in &mut base.stations {
+                    draw_label(ui, station.name(), &station.description());
+                    ui.add(Slider::new(size, 0..=MAX_STATION_SIZE));
                     ui.end_row();
                 }
             });

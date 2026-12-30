@@ -1,4 +1,4 @@
-use crate::settings::{MAX_STATIONS_PER_KIND, StartingBase};
+use crate::settings::StartingBase;
 use bevy::log::warn;
 use common::session_data::{ShipConfigId, StartingTemplates};
 use common::types::local_hex_position::LocalHexPosition;
@@ -22,6 +22,8 @@ use universe_builder::station_builder::{IndividualStationBuilder, StationBuilder
 
 /// How far ships are away from the star when the game starts.
 const SHIP_CIRCLE: f32 = 60.0;
+/// In a solar farm with the smallest size, which is more than enough to power all other stations of that size.
+const SOLAR_PANELS: u32 = 4;
 
 /// The ships players may start with. All of them use the templates everyone has, and already know what to do.
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq, Hash)]
@@ -93,22 +95,35 @@ impl StartingStation {
         }
     }
 
-    fn equip(&self, station: &mut IndividualStationBuilder) {
+    /// What it means to choose more than one of them.
+    pub fn description(&self) -> String {
+        let modules = match self {
+            Self::SolarFarm => format!("{SOLAR_PANELS} solar panels"),
+            Self::Shipyard => "one shipyard module".to_string(),
+            _ => "one production module".to_string(),
+        };
+        format!(
+            "You start with a single one. The number is its size: each step adds {modules}, one storage and one docking bay."
+        )
+    }
+
+    /// The larger it is, the more it has of everything, including storage and the goods to start with.
+    fn equip(&self, station: &mut IndividualStationBuilder, size: u32) {
         let stock: &[(ItemId, u32)] = match self {
             Self::Forge => {
                 station.with_production(
-                    1,
+                    size,
                     REFINED_METALS_PRODUCTION_MODULE_T0_ID,
                     REFINED_METALS_RECIPE_T0_ID,
                 );
                 &[(IRON_ORE_ITEM_ID, 50), (REFINED_METALS_ITEM_ID, 200)]
             }
             Self::CrystalProcessor => {
-                station.with_production(1, SILICA_PRODUCTION_MODULE_T0_ID, SILICA_RECIPE_T0_ID);
+                station.with_production(size, SILICA_PRODUCTION_MODULE_T0_ID, SILICA_RECIPE_T0_ID);
                 &[(CRYSTAL_ORE_ITEM_ID, 50), (SILICA_ITEM_ID, 200)]
             }
             Self::WaferFab => {
-                station.with_production(1, WAFERS_PRODUCTION_MODULE_T0_ID, WAFERS_RECIPE_T0_ID);
+                station.with_production(size, WAFERS_PRODUCTION_MODULE_T0_ID, WAFERS_RECIPE_T0_ID);
                 &[
                     (SILICA_ITEM_ID, 50),
                     (HYDROGEN_ITEM_ID, 50),
@@ -116,57 +131,45 @@ impl StartingStation {
                 ]
             }
             Self::Shipyard => {
-                station.with_shipyard(1, SHIPYARD_MODULE_T0_ID);
+                station.with_shipyard(size, SHIPYARD_MODULE_T0_ID);
                 &[]
             }
-            // More than enough to power everything else
             Self::SolarFarm => {
-                station.with_production(4, SOLAR_PANELS_MODULE_T0_ID, SOLAR_ENERGY_RECIPE_T0_ID);
+                station.with_production(
+                    SOLAR_PANELS * size,
+                    SOLAR_PANELS_MODULE_T0_ID,
+                    SOLAR_ENERGY_RECIPE_T0_ID,
+                );
                 &[(ENERGY_CELL_ITEM_ID, 200)]
             }
         };
         station
-            .with_storage(1, STORAGE_MODULE_T0_ID)
-            .with_docking(1, DOCKING_MODULE_T0_ID);
+            .with_storage(size, STORAGE_MODULE_T0_ID)
+            .with_docking(size, DOCKING_MODULE_T0_ID);
         station.inventory = Some(InventorySaveData {
-            items: stock.into(),
+            items: stock.iter().map(|(id, x)| (*id, x * size)).collect(),
         });
     }
 }
 
-/// All of them are in the first sector, next to its star.
+/// One of each kind. All of them are in the first sector, next to its star.
 pub(crate) fn create_stations(
     map: &MapGenerator,
     base: &StartingBase,
     owner: PersistentFactionId,
 ) -> Vec<StationSaveData> {
-    let mut positions = map.free_positions(map.starting_area().home).into_iter();
-    // The best positions are reserved for whoever needs the light of the star
-    let is_solar_farm = |x: &&(StartingStation, u32)| x.0 == StartingStation::SolarFarm;
-    let solar_farms = base.stations.iter().find(is_solar_farm);
-    let solar_farms = solar_farms.map_or(0, |x| x.1.min(MAX_STATIONS_PER_KIND));
-    let for_solar_farms: Vec<_> = positions.by_ref().take(solar_farms as usize).collect();
-    let mut for_solar_farms = for_solar_farms.into_iter();
+    let mut stations: Vec<_> = base.stations.iter().filter(|(_, size)| *size > 0).collect();
+    // The best position is reserved for whoever needs the light of the star
+    stations.sort_by_key(|(kind, _)| *kind != StartingStation::SolarFarm);
 
+    let mut positions = map.free_positions(map.starting_area().home).into_iter();
     let mut result = StationBuilder::default();
-    // One of each before there's a second one, so that the most important ones always get the best positions
-    for i in 1..=MAX_STATIONS_PER_KIND {
-        for (kind, amount) in base.stations.iter().filter(|(_, amount)| i <= *amount) {
-            let position = match kind {
-                StartingStation::SolarFarm => for_solar_farms.next(),
-                _ => positions.next(),
-            };
-            let Some(position) = position else {
-                warn!("There's no space left for another {}", kind.name());
-                continue;
-            };
-            let name = if *amount == 1 {
-                kind.name().to_string()
-            } else {
-                format!("{} {i}", kind.name())
-            };
-            kind.equip(result.add(position, name, owner));
-        }
+    for (kind, size) in stations {
+        let Some(position) = positions.next() else {
+            warn!("There's no space left for a {}", kind.name());
+            continue;
+        };
+        kind.equip(result.add(position, kind.name(), owner), *size);
     }
     result.build().data
 }

@@ -8,7 +8,7 @@ use common::types::universe_seed::UniverseSeed;
 use game_data::{AsteroidManifest, GameData};
 use map_generation::MapResources;
 use new_game::{
-    MAX_STATIONS_PER_KIND, MapPreset, NewGameSettings, StartingBase, StartingShip, StartingStation,
+    MAX_STATION_SIZE, MapPreset, NewGameSettings, StartingBase, StartingShip, StartingStation,
     create_random_universe,
 };
 use persistence::data::UniverseSaveData;
@@ -70,7 +70,11 @@ fn default_base_has_everything_to_build_more_ships() {
 fn players_choose_what_they_start_with() {
     let base = StartingBase {
         ships: vec![(StartingShip::Trader, 200), (StartingShip::Builder, 0)],
-        stations: vec![(StartingStation::Forge, 2), (StartingStation::SolarFarm, 1)],
+        stations: vec![
+            (StartingStation::Forge, 3),
+            (StartingStation::SolarFarm, 2),
+            (StartingStation::Shipyard, 0),
+        ],
     };
     let settings = NewGameSettings {
         base,
@@ -78,8 +82,22 @@ fn players_choose_what_they_start_with() {
     };
     let universe = create_random_universe(&mut create_world(), &settings);
     assert_eq!(BTreeMap::from([("Trader", 200)]), count_ships(&universe));
-    let stations = BTreeMap::from([("Forge", 2), ("Solar Farm", 1)]);
+    let stations = BTreeMap::from([("Forge", 1), ("Solar Farm", 1)]);
     assert_eq!(stations, count_stations(&universe));
+
+    // They have more of everything instead
+    for station in &universe.stations {
+        let (size, modules, goods) = match station.name.as_str() {
+            "Forge" => (3, 3, 3 * 250),
+            _ => (2, 2 * 4, 2 * 200),
+        };
+        let production = station.production_modules.as_ref().unwrap();
+        assert_eq!(modules, production.modules[0].amount);
+        assert_eq!(size, station.storage_modules[0].1);
+        assert_eq!(size, station.docking_modules[0].1);
+        let items = &station.inventory.as_ref().unwrap().items;
+        assert_eq!(goods, items.iter().map(|(_, amount)| amount).sum::<u32>());
+    }
 }
 
 #[test]
@@ -115,14 +133,17 @@ fn there_is_always_enough_space_for_all_stations(
         *amount = 0;
     }
     for (_, amount) in &mut settings.base.stations {
-        *amount = MAX_STATIONS_PER_KIND;
+        *amount = MAX_STATION_SIZE;
     }
 
     for seed in 0..100 {
         settings.seed = seed;
         let universe = create_random_universe(&mut world, &settings);
-        let expected: u32 = settings.base.stations.iter().map(|(_, x)| x).sum();
-        assert_eq!(expected as usize, universe.stations.len(), "{seed}");
+        assert_eq!(
+            settings.base.stations.len(),
+            universe.stations.len(),
+            "{seed}"
+        );
 
         let mut state = SystemState::<MapResources>::new(&mut world);
         let resources = state.get(&world).unwrap();

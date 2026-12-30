@@ -9,7 +9,7 @@ mod starting_base;
 pub use exchange_string::{InvalidExchangeString, export_settings, import_settings};
 pub use presets::MapPreset;
 pub use session::create_session;
-pub use settings::{MAX_SHIPS_PER_KIND, MAX_STATIONS_PER_KIND, NewGameSettings, StartingBase};
+pub use settings::{MAX_SHIPS_PER_KIND, MAX_STATION_SIZE, NewGameSettings, StartingBase};
 pub use starting_base::{StartingShip, StartingStation};
 
 use bevy::app::{App, Last, Plugin};

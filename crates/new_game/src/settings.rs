@@ -2,8 +2,8 @@ use crate::starting_base::{StartingShip, StartingStation};
 use common::types::map_settings::MapSettings;
 use serde::{Deserialize, Serialize};
 
-/// There's always enough space for all of them, no matter what the map looks like.
-pub const MAX_STATIONS_PER_KIND: u32 = 2;
+/// How many times a station might contain all of [its modules](StartingStation).
+pub const MAX_STATION_SIZE: u32 = 10;
 
 /// More than enough to find out how many of them your computer is able to handle.
 pub const MAX_SHIPS_PER_KIND: u32 = 1000;
@@ -22,7 +22,8 @@ pub struct NewGameSettings {
 pub struct StartingBase {
     /// Up to [MAX_SHIPS_PER_KIND] of each.
     pub ships: Vec<(StartingShip, u32)>,
-    /// Up to [MAX_STATIONS_PER_KIND] of each.
+    /// There's only one of each kind, with this many times the usual modules. Up to [MAX_STATION_SIZE], and there's none if
+    /// it's 0.
     pub stations: Vec<(StartingStation, u32)>,
 }
 

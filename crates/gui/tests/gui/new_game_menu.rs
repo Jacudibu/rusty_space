@@ -8,8 +8,8 @@ use common::states::ApplicationState;
 use common::types::map_settings::MapSettings;
 use game_data::{AsteroidManifest, IRON_ORE_ITEM_ID};
 use new_game::{
-    MAX_STATIONS_PER_KIND, MapPreset, NewGameSettings, StartNewGameCommand, StartingBase,
-    StartingShip, StartingStation, export_settings,
+    MAX_STATION_SIZE, MapPreset, NewGameSettings, StartNewGameCommand, StartingBase, StartingShip,
+    StartingStation, export_settings,
 };
 use rstest::rstest;
 use std::ops::RangeInclusive;
@@ -186,7 +186,7 @@ fn stations(settings: &NewGameSettings, kind: StartingStation) -> u32 {
 #[case("Iron Ore", 2, |x: &NewGameSettings| x.map.ore(IRON_ORE_ITEM_ID).richness.0, [25, 200])]
 #[case("Trader", 0, |x: &NewGameSettings| ships(x, StartingShip::Trader), [0, 1000])]
 #[case("Builder", 0, |x: &NewGameSettings| ships(x, StartingShip::Builder), [0, 1000])]
-#[case("Solar Farm", 0, |x: &NewGameSettings| stations(x, StartingStation::SolarFarm), [0, MAX_STATIONS_PER_KIND])]
+#[case("Solar Farm", 0, |x: &NewGameSettings| stations(x, StartingStation::SolarFarm), [0, MAX_STATION_SIZE])]
 fn every_slider_changes_a_single_setting(
     #[case] row: &str,
     #[case] column: usize,

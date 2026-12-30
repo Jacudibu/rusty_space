@@ -56,7 +56,7 @@ Players decide what their map is going to be like before they start a new game. 
 - **Gate cost:** How many goods it takes to open a [gate](#gates) to another cluster.
 - **Ores:** Every single one of them has its own frequency (how likely it is to find a field or a belt with it), density (how many asteroids there are in a field or a belt) and richness (how much ore there is in every asteroid, which also makes them larger). Some ores are harder to find than others, even if all of them are at 100 %. The highest possible value is 200 %.
 
-- **Ships and stations:** How many of each kind players start with. There are up to 1000 ships and two stations of every kind, because all of them have to fit into the first sector.
+- **Ships and stations:** What players start with. There are up to 1000 ships of every kind, but only one station, so all of them always fit into the first sector. Instead, players choose the size of each station from 1 to 10, or 0 to start without it: a larger one has more modules, storage, docking bays and goods.
 - **Exchange string:** A short text that contains the seed and everything above, including the ships and stations. Copy it to share a start with somebody else, or paste one to get exactly the same. It looks like `>>>AbCd...<<<`, just like in Factorio. Strings from older versions stop working when there are new settings.
 
 The gate frequency only adds gates. What's inside of a sector always stays the same. There's no setting for the space between clusters. On average, it's a bit wider than a normal sector, and anything beyond that looked too far away.
