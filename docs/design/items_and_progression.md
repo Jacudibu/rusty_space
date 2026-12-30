@@ -67,7 +67,7 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 | Ice ✅ | Asteroids, Planets | Water, Ammonia |
 | Cobalt Ore ✅ | Asteroids (uncommon) | Superalloys, Batteries |
 | Rare Earths | Asteroids (rare) | Superconductors |
-| Lithium | Planets (hot) | Batteries, Fusion Cores |
+| Lithium | Planets (hot, sometimes molten) | Batteries, Fusion Cores |
 | Oil | Planets (hot) | Polymers, Energy Cells |
 | Hydrogen ✅ | Gas Giants | Polymers, Wafers, Fusion Cores |
 | Methane ✅ | Gas Giants | Graphite, Polymers, Ammunition |

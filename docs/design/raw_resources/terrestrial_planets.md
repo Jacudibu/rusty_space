@@ -12,12 +12,12 @@ There are four kinds of planets, depending on how [warm](../artistic_vision.md#p
 
 | Climate | Surface | Always there | Every building also needs |
 |---|---|---|---|
-| Molten | Lava | Endless heat, and richer ores than anywhere else | Superalloys, because they stay strong when it's extremely hot |
-| Hot | Desert | Oil, left behind by whatever lived in the oceans that have dried up | Coolant |
+| Molten | Lava | Endless heat, and richer ores than anywhere else (except for lithium) | Superalloys, because they stay strong when it's extremely hot |
+| Hot | Desert | Lithium and oil, both left behind by oceans that have dried up | Coolant |
 | Temperate | Oceans | Endless water, and crops that grow on their own. This is the best place to start | Nothing |
 | Cold | Ice | Endless ice | Composites, as insulation |
 
-On top of that, every planet has one or two kinds of ore, and [mines](#buildings) only work for those. Otherwise, a single one could replace most of the asteroids, and two planets with the same climate would be identical. Which ones they are is random: iron, crystal or copper ore, or lithium on hot planets.
+On top of that, every planet has one or two kinds of ore, and [mines](#buildings) only work for those. Otherwise, a single one could replace most of the asteroids, and two planets with the same climate would be identical. Which ones they are is random: iron, crystal or copper ore. Lithium counts as one of them. Hot planets always have it, and molten ones sometimes do. But over there, mines only dig it up half as fast as on hot planets.
 
 This is just a first version, playtesting is going to show how it works out. There are no biomes, every planet has the same surface everywhere.
 
@@ -55,7 +55,7 @@ Planets do their own thing. They don't have the same modules as stations, but bu
 | Everywhere | **Spaceport** | Ships land here instead of at a docking bay. [Launching](#gravity) them costs energy cells |
 | | **Power plant** | Makes [energy cells](#power) out of wind or sunlight |
 | | **Storage** | Same as on stations |
-| | **Mine** | Digs up one of the ores of the planet forever, without any ships. That's faster on molten planets |
+| | **Mine** | Digs up one of the ores of the planet forever, without any ships. That's faster on molten planets, except for lithium |
 | Molten | **Forge** | Refined metals, silica or copper wire. It gets more out of the same ore than any station, and hardly needs any energy cells, because the lava does the melting |
 | | **Geothermal plant** | Makes energy cells out of lava, a lot more than a regular power plant |
 | Hot | **Oil well** | Endless oil |
