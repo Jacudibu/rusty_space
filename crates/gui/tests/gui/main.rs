@@ -10,9 +10,9 @@ use bevy::input::mouse::MouseButtonInput;
 use bevy::input::{ButtonState, InputPlugin};
 use bevy::mesh::Mesh;
 use bevy::prelude::{
-    App, AppExit, Color, Entity, IntoScheduleConfigs, KeyCode, Message, MessageReader, MouseButton,
-    Mut, Name, NextState, PostUpdate, Query, ResMut, Resource, State, Time, Vec2, Virtual, Window,
-    With,
+    App, AppExit, Color, Entity, GlobalTransform, InheritedVisibility, IntoScheduleConfigs,
+    KeyCode, Message, MessageReader, MouseButton, Mut, Name, NextState, PostUpdate, Query, ResMut,
+    Resource, State, Time, Transform, Vec2, Virtual, Window, With,
 };
 use bevy::shader::Shader;
 use bevy::time::{Fixed, TimeUpdateStrategy};
@@ -65,8 +65,8 @@ use player_commands::{
     CommandOutbox, CommandQueuePlugin, IssuedPlayerCommand, PendingCommands, PlayerCommand,
 };
 use player_input::{
-    ConstructionMode, EntityIsSelected, MainCamera, MouseCursor, MouseSectorPosition,
-    PlayerInputPlugin,
+    BuildingPicker, ConstructionMode, EntityIsSelected, MainCamera, MouseCursor,
+    MouseSectorPosition, PlayerInputPlugin,
 };
 use rstest::rstest;
 use save_games::{
@@ -764,6 +764,82 @@ fn ships_can_be_assigned_to_a_building() {
     click(&mut app, "Seller");
     assert!(take_commands(&mut app).is_empty());
     assert!(is_visible(&app, "Choose one"));
+}
+
+const PICK: &str = "Pick station";
+const PICKER_HINT: &str = "Click on a station";
+
+fn click_on_map(app: &mut App, sector: Hex, position: Vec2) {
+    // There aren't any windows over there
+    move_mouse(app, egui::pos2(1000.0, 500.0));
+    point_at(app, sector, position);
+    let window = single::<Window>(app);
+    for state in [ButtonState::Pressed, ButtonState::Released] {
+        app.world_mut().write_message(MouseButtonInput {
+            button: MouseButton::Left,
+            state,
+            window,
+        });
+        app.update();
+    }
+    run_ticks(app, 5);
+}
+
+#[test]
+fn stations_can_be_picked_on_the_map() {
+    let mut app = create_app();
+    let ship = select(&mut app, "Our Ship");
+    set_paused(&mut app, true);
+    run_ticks(&mut app, 5);
+    assert!(!is_visible(&app, PICK));
+    click(&mut app, "Hold Position");
+    click(&mut app, "Seller");
+
+    click(&mut app, PICK);
+    // Nobody is going to find a station inside this window
+    assert!(!is_visible(&app, PICKER_HINT));
+    move_mouse(&mut app, egui::pos2(1000.0, 500.0));
+    run_ticks(&mut app, 3);
+    assert!(is_visible(&app, PICKER_HINT));
+
+    let station = find_by_name(&mut app, "Our Station");
+    // Nothing is ever drawn in here, so this wouldn't happen on its own
+    let transform = GlobalTransform::from(*get::<Transform>(&app, station));
+    let mut entity = app.world_mut().entity_mut(station);
+    entity.insert((transform, InheritedVisibility::VISIBLE));
+    let station = get::<Station>(&app, station).id;
+    click_on_map(&mut app, LEFT_SECTOR, Vec2::new(0.0, 100.0));
+    let expected = assign(&app, ship, TradeAssignment::Seller { station });
+    assert_eq!(expected, take_commands(&mut app));
+    assert!(!is_visible(&app, PICKER_HINT));
+    assert!(is_visible(&app, "Our Station"));
+}
+
+#[rstest]
+#[case::escape(press_escape)]
+#[case::click_on_nothing(|x: &mut App| click_on_map(x, LEFT_SECTOR, Vec2::new(300.0, 0.0)))]
+#[case::same_button(|x: &mut App| click(x, PICK))]
+#[case::other_role(|x: &mut App| {
+    click(x, "Seller");
+    click(x, "Hold Position");
+})]
+fn picking_a_station_can_be_cancelled(#[case] cancel: fn(&mut App)) {
+    let mut app = create_app();
+    let ship = select(&mut app, "Our Ship");
+    click(&mut app, "Hold Position");
+    click(&mut app, "Seller");
+    click(&mut app, PICK);
+    assert!(app.world().resource::<BuildingPicker>().is_active());
+    cancel(&mut app);
+    assert!(!app.world().resource::<BuildingPicker>().is_active());
+    assert!(!is_visible(&app, PICKER_HINT));
+
+    assert!(app.world().get::<EntityIsSelected>(ship).is_some());
+    assert!(!is_visible(&app, "Continue (Esc)"));
+    assert!(take_commands(&mut app).is_empty());
+    // The next one opens the menu again
+    press_escape(&mut app);
+    assert!(is_visible(&app, "Continue (Esc)"));
 }
 
 /// The ship is on its way to somewhere, and we've just picked another role for it.
@@ -1662,17 +1738,7 @@ fn create_app_with_new_station() -> App {
     assert!(is_visible(&app, "Click on the map to place it"));
     assert!(!is_visible(&app, "Apply"));
 
-    point_at(&mut app, LEFT_SECTOR, NEW_STATION_POSITION);
-    let window = single::<Window>(&mut app);
-    for state in [ButtonState::Pressed, ButtonState::Released] {
-        app.world_mut().write_message(MouseButtonInput {
-            button: MouseButton::Left,
-            state,
-            window,
-        });
-        app.update();
-    }
-    run_ticks(&mut app, 5);
+    click_on_map(&mut app, LEFT_SECTOR, NEW_STATION_POSITION);
     let expected = PlayerCommand::PlaceStation {
         position: left(NEW_STATION_POSITION.x, NEW_STATION_POSITION.y),
         name: "Fancy Station".into(),

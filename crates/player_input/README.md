@@ -6,10 +6,11 @@ Everything through which the player interacts with the game world using mouse an
 - `construction_site_placement`: Finds a place for the next station, and creates an empty one over there. `graphics` displays a preview of that. As soon as it's placed, `PlacedStation` tells `gui` to open a window, where players decide what it consists of.
 - `pausing`: Pauses the game.
 - `context_menu`: Opens and closes the menu for right clicks on the map, and remembers what was below the mouse. `gui` decides what's inside.
+- `building_picker`: While this is active, the next click picks the building a ship should work for, without changing the selection. A click on nothing cancels it. `gui` starts it, changes the cursor, and uses whatever has been picked. `AssignableBuildings` knows which buildings are possible.
 - `waypoints`: Every position our selected ships were told to fly to has a handle, which can be dragged around, or removed through the context menu. `graphics` displays them, together with the way the ships would take.
 - `caught_clicks`: Makes sure that a click is only meant for one of these.
 
-Whoever reacts to clicks belongs into one of the `ClickSystems`. Whatever is in front of everything else comes first: windows, the context menu, waypoints, and finally everything else on the map. Check `CaughtClicks` before you react to a click, and catch it if nobody else should.
+Whoever reacts to clicks belongs into one of the `ClickSystems`. Whatever is in front of everything else comes first: windows, the context menu, the building picker, waypoints, and finally everything else on the map. Check `CaughtClicks` before you react to a click, and catch it if nobody else should.
 
 It takes a while until a command is executed if the game is paused, or if it has to get to the host and back first. That's why the handles remember which changes are still [on their way](../player_commands/README.md#until-it-happens).
 

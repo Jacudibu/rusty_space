@@ -34,6 +34,7 @@ pub struct SpriteHandles {
 
 /// What a ship is doing, or wants to do. These are only used by the UI, which expects premultiplied colors.
 pub struct TaskIcons {
+    pub assign: Handle<Image>,
     pub awaiting_signal: Handle<Image>,
     pub buy: Handle<Image>,
     pub cancel: Handle<Image>,
@@ -258,6 +259,7 @@ impl SpriteHandles {
                 ImageLoader::load,
             ),
             tasks: TaskIcons {
+                assign: loader.load_task_icon("assign"),
                 awaiting_signal: loader.load_task_icon("awaiting_signal"),
                 buy: loader.load_task_icon("buy"),
                 cancel: loader.load_task_icon("cancel"),

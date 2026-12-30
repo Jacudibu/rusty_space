@@ -67,6 +67,7 @@ pub struct UiIcons {
     pub pictures: HashMap<IconPicture, Icon>,
     pub signs: HashMap<IconSign, Icon>,
 
+    pub assign: Icon,
     pub awaiting_signal: Icon,
     pub cancel: Icon,
     pub construct: Icon,
@@ -169,6 +170,7 @@ fn load_icons(
             .map(|x| (x, icon(&sprites.pictures[&x])))
             .into(),
         signs: IconSign::ALL.map(|x| (x, icon(&sprites.signs[&x]))).into(),
+        assign: icon(&sprites.tasks.assign),
         awaiting_signal: icon(&sprites.tasks.awaiting_signal),
         cancel: icon(&sprites.tasks.cancel),
         exchange: icon(&sprites.tasks.exchange),

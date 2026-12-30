@@ -222,7 +222,7 @@ impl MenuContent<'_, '_> {
         ships: &[PersistentShipId],
         choice: &mut Option<Choice>,
     ) {
-        let button = Button::image_and_text(self.icons.exchange, "Assign Ships")
+        let button = Button::image_and_text(self.icons.assign, "Assign Ships")
             .right_text(SubMenuButton::RIGHT_ARROW);
         SubMenuButton::from_button(button).ui(ui, |ui| {
             for job in TradeJob::ALL {

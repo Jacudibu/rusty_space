@@ -3,6 +3,7 @@ use bevy::prelude::{IntoScheduleConfigs, in_state};
 use bevy_egui::EguiPrimaryContextPass;
 use common::states::ApplicationState;
 
+mod building_picker;
 mod colony;
 mod counts;
 mod details;
@@ -26,6 +27,7 @@ impl Plugin for SelectionPlugin {
             (
                 counts::draw_selection_counts,
                 details::draw_selection_details,
+                building_picker::draw_building_picker,
             )
                 .run_if(in_state(ApplicationState::InGame)),
         );

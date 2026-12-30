@@ -1,10 +1,11 @@
 use crate::selection::details::{DetailsContext, SelectableComponentsItem};
-use bevy_egui::egui::{ComboBox, Context, Id, Ui};
+use bevy_egui::egui::{Button, ComboBox, Context, Id, Ui};
 use common::types::persistent_entity_id::PersistentShipId;
 use common::types::ship_role::{DefaultShipRole, ShipRole};
 use common::types::trade_assignment::{TradeAssignment, TradeJob};
 use game_data::ItemManifest;
 use player_commands::{PlayerCommand, PlayerCommandWriter, SentCommand};
+use player_input::BuildingPicker;
 use ship_ai::has_tasks_to_finish;
 
 /// What the player has picked, but the ship doesn't know about yet.
@@ -67,6 +68,7 @@ pub fn draw_role(
     item: &SelectableComponentsItem,
     our_ship: Option<PersistentShipId>,
     player_commands: &mut PlayerCommandWriter,
+    building_picker: &mut BuildingPicker,
 ) {
     let Some(ship) = our_ship else {
         let role = name_of_role(&context.game_data.items, item.role.get());
@@ -103,7 +105,7 @@ pub fn draw_role(
         .filter(|(_, drawn_at)| drawn_at + 1 >= current_pass)
         .map(|(job, _)| job);
     draw_dropdown(ui, context, item, &mut role, &mut job);
-    draw_building(ui, context, &mut role, &mut job);
+    draw_building(ui, context, item, &mut role, &mut job, building_picker);
     picked.job = job.map(|x| (x, current_pass));
 
     if role != current_role {
@@ -192,19 +194,28 @@ fn assign_to_same_building(role: ShipRole, job: TradeJob) -> Option<TradeAssignm
 fn draw_building(
     ui: &mut Ui,
     context: &DetailsContext,
+    item: &SelectableComponentsItem,
     role: &mut ShipRole,
     new_job: &mut Option<TradeJob>,
+    picker: &mut BuildingPicker,
 ) {
     let assignment = match role {
         ShipRole::AssignedTrade(assignment) if new_job.is_none() => Some(*assignment),
         _ => None,
     };
     let Some(job) = new_job.or(assignment.map(|x| x.job())) else {
+        if picker.is_active_for(item.entity) {
+            picker.cancel();
+        }
         return;
     };
+    if picker.is_active_for(item.entity) && picker.job() != Some(job) {
+        // The player has changed their mind about the job, but they still need a building
+        picker.start(item.entity, job);
+    }
 
     let previous = assignment.map(|x| x.building());
-    let mut selected = previous;
+    let mut selected = picker.take_picked(item.entity).or(previous);
     let name = previous.map_or("Choose one".to_string(), |x| {
         context.our_buildings.name_of(x)
     });
@@ -221,6 +232,19 @@ fn draw_building(
                     ui.selectable_value(&mut selected, Some(building), name);
                 }
             });
+        // These lists get long, and players usually know where it is
+        let is_picking = picker.is_active_for(item.entity);
+        let button = Button::new("Pick station").selected(is_picking);
+        let response = ui.add(button).on_hover_text(match job {
+            TradeJob::Supplier => "Click on a station or generator on the map",
+            TradeJob::Seller | TradeJob::StationTrader => "Click on a station on the map",
+        });
+        if response.clicked() {
+            match is_picking {
+                true => picker.cancel(),
+                false => picker.start(item.entity, job),
+            }
+        }
     });
     let mut assignment = match selected.filter(|_| selected != previous) {
         Some(building) => match assignment {

@@ -14,6 +14,7 @@ impl Plugin for CaughtClicksPlugin {
             (
                 ClickSystems::Windows,
                 ClickSystems::ContextMenu,
+                ClickSystems::BuildingPicker,
                 ClickSystems::Waypoints,
                 ClickSystems::Map,
             )
@@ -31,6 +32,7 @@ impl Plugin for CaughtClicksPlugin {
 pub enum ClickSystems {
     Windows,
     ContextMenu,
+    BuildingPicker,
     Waypoints,
     Map,
 }

@@ -17,7 +17,7 @@ use common::types::sector_position::SectorPosition;
 use common::types::trade_assignment::SuppliedBuilding;
 use game_data::ItemManifest;
 use player_commands::RequestedTask;
-use player_input::OpenedContextMenu;
+use player_input::{AssignableBuildings, OpenedContextMenu};
 
 /// Something ships could do with whatever the player has clicked on.
 pub struct Order {
@@ -69,6 +69,7 @@ pub struct Targets<'w, 's> {
     sectors: Query<'w, 's, (&'static Sector, &'static Name)>,
     sector_ids: Res<'w, SectorIdMap>,
     ownership: SectorOwnership<'w, 's>,
+    assignable_buildings: AssignableBuildings<'w, 's>,
 }
 
 impl Targets<'_, '_> {
@@ -130,14 +131,7 @@ impl Targets<'_, '_> {
 
     /// Returns None if ships can't be assigned to this, see [TradeAssignment](common::types::trade_assignment::TradeAssignment).
     pub fn building(&self, menu: &OpenedContextMenu) -> Option<SuppliedBuilding> {
-        if let Some(station) = self.our_station(menu) {
-            let (station, _) = self.stations.get(station.into()).ok()?;
-            return Some(SuppliedBuilding::Station(station.id));
-        }
-        self.generator(menu)?;
-        let sector = self.get(menu)?.generator?.sector();
-        let (sector, _) = self.sector(sector)?;
-        Some(SuppliedBuilding::Generator(sector.coordinate))
+        self.assignable_buildings.get(menu.target?)
     }
 
     /// Returns None if this isn't a closed gate, or if we aren't allowed to open it.

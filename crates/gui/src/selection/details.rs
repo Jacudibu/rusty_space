@@ -41,7 +41,7 @@ use economy::{BuyOrders, Inventory, SellOrders};
 use game_data::{ConstructableModules, GameData};
 use map_generation::CurrentMap;
 use player_commands::{FreePlanets, PendingCommands, PlayerCommand, PlayerCommandWriter};
-use player_input::{EntityIsSelected, Selection};
+use player_input::{BuildingPicker, EntityIsSelected, Selection};
 use ship_ai::AvailableRoles;
 
 #[derive(QueryData)]
@@ -134,11 +134,12 @@ impl DetailsContext<'_, '_> {
     }
 }
 
-/// These can be opened from here.
+/// These can be opened from here, or started in case of the picker.
 #[derive(SystemParam)]
 pub struct OtherWindows<'w> {
     ship_templates: ResMut<'w, ShipTemplateWindow>,
     station: ResMut<'w, StationWindow>,
+    building_picker: ResMut<'w, BuildingPicker>,
 }
 
 /// What the window is showing right now.
@@ -232,7 +233,8 @@ fn draw_details(
         ui.label(format!("Sunlight: {sunlight}"));
     }
     if item.ship.is_some() {
-        role::draw_role(ui, context, item, our_ship, player_commands);
+        let picker = &mut windows.building_picker;
+        role::draw_role(ui, context, item, our_ship, player_commands, picker);
     }
     if let Some(generator) = item.generator {
         generator::draw_generator(ui, context, item, generator, player_commands);
