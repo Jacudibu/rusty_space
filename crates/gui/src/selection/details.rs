@@ -3,6 +3,7 @@ use crate::scroll_area::create_scroll_area;
 use crate::selection::entity_list::{
     SummaryComponents, draw_entity_list, draw_ordered_entity_list, draw_summary,
 };
+use crate::selection::our_buildings::OurBuildings;
 use crate::selection::{colony, gate, generator, role, shipyard, station, tasks, workforce};
 use crate::ship_stats::draw_ship_stats;
 use crate::ship_templates::{ShipTemplateWindow, ShipTemplates};
@@ -86,6 +87,7 @@ pub struct DetailsContext<'w, 's> {
     pub icons: Res<'w, UiIcons>,
     pub constructable_modules: ConstructableModules<'w>,
     pub available_roles: AvailableRoles<'w, 's>,
+    pub our_buildings: OurBuildings<'w, 's>,
     pub construction_sites: Query<
         'w,
         's,

@@ -422,6 +422,9 @@ pub(crate) fn spawn_ship_from_save_data(In(next): In<ShipSaveData>, mut args: Sp
 pub fn convert_behavior_save_data_to_builder_data(value: ShipBehaviorSaveData) -> BehaviorBuilder {
     match value {
         ShipBehaviorSaveData::AutoTrade => BehaviorBuilder::AutoTrade,
+        ShipBehaviorSaveData::AssignedTrade { assignment } => {
+            BehaviorBuilder::AssignedTrade { assignment }
+        }
         ShipBehaviorSaveData::AutoConstruct => BehaviorBuilder::AutoConstruct,
         ShipBehaviorSaveData::AutoMine { mined_ore, state } => BehaviorBuilder::AutoMine {
             mined_ore,

@@ -18,10 +18,11 @@ use common::types::entity_wrappers::GeneratorEntity;
 use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::ship_behaviors::AutoTradeBehavior;
 use common::types::ship_tasks::ExchangeWares;
+use common::types::trade_assignment::{SuppliedBuilding, TradeAssignment};
 use economy::{BuyOrders, ExchangeWareData, TradeOrder};
 use game_data::{
     ConstructableModuleId, ENERGY_CELL_ITEM_ID as ENERGY_CELLS, IRON_ORE_ITEM_ID as IRON,
-    REFINED_METALS_ITEM_ID as METALS, REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+    ItemManifest, REFINED_METALS_ITEM_ID as METALS, REFINED_METALS_PRODUCTION_MODULE_T0_ID,
     REFINED_METALS_RECIPE_T0_ID, SHIPYARD_MODULE_T0_ID, SOLAR_ENERGY_RECIPE_T0_ID,
     SOLAR_PANELS_MODULE_T0_ID, STORAGE_MODULE_T0_ID, WAFER_ITEM_ID as WAFERS,
 };
@@ -460,7 +461,26 @@ fn players_decide_whether_traders_supply_a_generator() {
     assert_eq!(vec![universe.them], universe.suppliers());
 }
 
-/// There's nothing else to do for the traders, they just need to make sure that nobody runs out of energy cells.
+/// They pay the same prices as everybody else.
+#[test]
+fn emptier_generators_pay_more() {
+    let universe = |energy_cells| {
+        let mut universe = TestUniverse::new(energy_cells);
+        universe.run(1);
+        let generator = universe.generator(LEFT_SECTOR);
+        let price = get::<BuyOrders>(&universe.app, generator).orders()[&ENERGY_CELLS].price;
+        let items = universe.app.world().resource::<ItemManifest>();
+        (price, items[ENERGY_CELLS].price)
+    };
+    let (price, range) = universe(0);
+    assert_eq!(range.max, price);
+    // The first one is used up right away
+    let (price, range) = universe(201);
+    assert_eq!(range.min, price);
+}
+
+/// The solar farm is nearly empty, so its energy cells are too expensive for regular traders. But generators with a ship of
+/// their own never run out of them.
 #[test]
 fn solar_panels_keep_sectors_running() {
     let mut universe = create_test_app();
@@ -487,13 +507,17 @@ fn solar_panels_keep_sectors_running() {
         .with_basic_modules()
         .with_production(3, SOLAR_PANELS_MODULE_T0_ID, SOLAR_ENERGY_RECIPE_T0_ID)
         .inventory = Some(InventorySaveData { items: Vec::new() });
-    for i in 0..3 {
+    for sector in [LEFT_SECTOR, RIGHT_SECTOR] {
+        let assignment = TradeAssignment::Supplier {
+            building: SuppliedBuilding::Generator(sector),
+            at_any_price: true,
+        };
         universe.ships.add(
             MOCK_TRANSPORT_SHIP_CONFIG_ID,
-            left(i as f32 * 10.0, 50.0),
+            left(0.0, 50.0),
             0.0,
-            format!("Trader {i}"),
-            ShipBehaviorSaveData::AutoTrade,
+            "Supplier",
+            ShipBehaviorSaveData::AssignedTrade { assignment },
             faction,
         );
     }

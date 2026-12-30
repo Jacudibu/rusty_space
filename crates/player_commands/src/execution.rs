@@ -46,7 +46,8 @@ use common::types::persistent_entity_id::{
     PersistentGateId, PersistentShipId, PersistentStationId,
 };
 use common::types::sector_position::SectorPosition;
-use common::types::ship_role::DefaultShipRole;
+use common::types::ship_role::{DefaultShipRole, ShipRole};
+use common::types::trade_assignment::{SuppliedBuilding, TradeAssignment};
 use common::workforce_demand::WorkforceDemand;
 use economy::{Inventory, TradeIntent};
 use entity_spawners::spawn_station::{
@@ -225,6 +226,18 @@ impl Permissions<'_, '_> {
             self.check_owner(faction, entity.into())?;
         }
         Ok(entity)
+    }
+
+    /// Ships only work for our own buildings. Just like above, dormant generators are there for everyone.
+    fn check_assignment(
+        &self,
+        faction: PersistentFactionId,
+        assignment: TradeAssignment,
+    ) -> Result<(), PlayerCommandError> {
+        match assignment.building() {
+            SuppliedBuilding::Station(id) => self.station(faction, id).map(|_| ()),
+            SuppliedBuilding::Generator(sector) => self.generator(faction, sector).map(|_| ()),
+        }
     }
 
     /// Everyone may supply and open gates, unless their sector belongs to someone else.
@@ -503,12 +516,16 @@ pub(crate) fn execute_commands(
                 ship,
                 role,
                 cancel_tasks,
-            } => permissions.ship(faction, *ship).map(|entity| {
+            } => permissions.ship(faction, *ship).and_then(|entity| {
+                if let ShipRole::AssignedTrade(assignment) = role {
+                    permissions.check_assignment(faction, *assignment)?;
+                }
                 writers.change_role.write(ChangeRoleCommand {
                     entity,
                     role: *role,
                     cancel_tasks: *cancel_tasks,
                 });
+                Ok(())
             }),
             PlayerCommand::ChangeModules { station, changes } => {
                 permissions.station(faction, *station).and_then(|station| {
@@ -1226,6 +1243,7 @@ mod test {
         waypoints: vec![x.waypoint(1)],
     })]
     #[case::change_role(|x: &TestUniverse| x.change_role(ShipRole::Trade))]
+    #[case::assign_ship(|x: &TestUniverse| x.change_role(sell_for(x.station)))]
     #[case::build_module(|x: &TestUniverse| x.change_modules(&[(MODULE, 1)]))]
     #[case::tear_down_module(|x: &TestUniverse| x.change_modules(&[(SHIPYARD, 0)]))]
     #[case::order_ships(|x: &TestUniverse| x.order_ships(MINER))]
@@ -1314,6 +1332,64 @@ mod test {
         let command = move_waypoints(vec![universe.waypoint(0)], position);
         universe.execute(universe.owner, command);
         assert_eq!(before, universe.waypoint_positions());
+    }
+
+    fn sell_for(station: PersistentStationId) -> ShipRole {
+        ShipRole::AssignedTrade(TradeAssignment::Seller { station })
+    }
+
+    fn supply_generator(sector: Hex) -> ShipRole {
+        ShipRole::AssignedTrade(TradeAssignment::Supplier {
+            building: SuppliedBuilding::Generator(sector),
+            at_any_price: true,
+        })
+    }
+
+    #[test]
+    fn ships_only_work_for_our_own_buildings() {
+        let mut universe = TestUniverse::new();
+        let us = universe.owner;
+        let assign = |universe: &mut TestUniverse, role: ShipRole| {
+            universe.execute(us, universe.change_role(ShipRole::HoldPosition));
+            universe.execute(us, universe.change_role(role));
+            universe.role() == Some(role)
+        };
+        let station = sell_for(universe.station);
+        let [generator, dormant] = [LEFT_SECTOR, NEUTRAL_SECTOR].map(supply_generator);
+        for role in [station, generator, dormant] {
+            assert!(assign(&mut universe, role), "{role:?}");
+        }
+        for role in [
+            sell_for(PersistentStationId::next()),
+            supply_generator(Hex::new(50, 50)),
+        ] {
+            assert!(!assign(&mut universe, role), "{role:?}");
+        }
+
+        // Somebody else is faster
+        let faction_id = PersistentFactionId::next();
+        let world = universe.app.world_mut();
+        let station_entity = *world
+            .resource::<StationIdMap>()
+            .get_entity(&universe.station)
+            .unwrap();
+        let generator_entity = *world
+            .resource::<GeneratorIdMap>()
+            .get_entity(&NEUTRAL_SECTOR)
+            .unwrap();
+        for entity in [Entity::from(station_entity), generator_entity.into()] {
+            world.entity_mut(entity).insert(Owner { faction_id });
+        }
+        // Otherwise, it's going to be dormant again right away
+        give(
+            &mut universe.app,
+            generator_entity.into(),
+            game_data::ENERGY_CELL_ITEM_ID,
+            10,
+        );
+        for role in [station, dormant] {
+            assert!(!assign(&mut universe, role), "{role:?}");
+        }
     }
 
     /// It would be a transporter without any mining equipment.

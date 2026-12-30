@@ -2,6 +2,7 @@ use crate::selection::details::{DetailsContext, SelectableComponentsItem};
 use bevy_egui::egui::{ComboBox, Id, Ui};
 use common::types::persistent_entity_id::PersistentShipId;
 use common::types::ship_role::{DefaultShipRole, ShipRole};
+use common::types::trade_assignment::{TradeAssignment, TradeJob};
 use game_data::ItemManifest;
 use player_commands::{PlayerCommand, PlayerCommandWriter, SentCommand};
 use ship_ai::has_tasks_to_finish;
@@ -13,6 +14,25 @@ struct PickedRole {
     sent: Option<(ShipRole, SentCommand)>,
     /// The new role, and when it was drawn. The player still has to decide what happens to the open tasks of the ship.
     undecided: Option<(ShipRole, u64)>,
+    /// A job that still needs a building, and when it was drawn. The ship doesn't change its role before that.
+    job: Option<(TradeJob, u64)>,
+}
+
+/// One of the entries inside the dropdown.
+#[derive(Copy, Clone, PartialEq)]
+enum RoleOption {
+    Role(ShipRole),
+    /// There's another dropdown for the building.
+    Job(TradeJob),
+}
+
+impl From<ShipRole> for RoleOption {
+    fn from(role: ShipRole) -> Self {
+        match role {
+            ShipRole::AssignedTrade(assignment) => Self::Job(assignment.job()),
+            role => Self::Role(role),
+        }
+    }
 }
 
 /// What happens to the open tasks of a ship once it gets another role.
@@ -33,6 +53,10 @@ pub fn draw_role(
     let Some(ship) = our_ship else {
         let role = name_of_role(&context.game_data.items, item.role.get());
         ui.label(format!("Role: {role}"));
+        if let ShipRole::AssignedTrade(assignment) = item.role.get() {
+            let building = context.our_buildings.name_of(assignment.building());
+            ui.label(format!("Building: {building}"));
+        }
         return;
     };
 
@@ -49,16 +73,24 @@ pub fn draw_role(
         .sent
         .map_or_else(|| item.role.get(), |(role, _)| role);
 
-    // The question is gone as soon as the player looks at something else
+    // Both questions are gone as soon as the player looks at something else
     let mut role = picked
         .undecided
         .take()
         .filter(|(_, drawn_at)| drawn_at + 1 >= current_pass)
         .map_or(current_role, |(role, _)| role);
-    draw_dropdown(ui, context, item, &mut role);
+    let mut job = picked
+        .job
+        .take()
+        .filter(|(_, drawn_at)| drawn_at + 1 >= current_pass)
+        .map(|(job, _)| job);
+    draw_dropdown(ui, context, item, &mut role, &mut job);
+    draw_building(ui, context, &mut role, &mut job);
+    picked.job = job.map(|x| (x, current_pass));
 
     if role != current_role {
-        let decision = if item.task_queue.is_some_and(has_tasks_to_finish) {
+        let has_tasks = item.task_queue.is_some_and(has_tasks_to_finish);
+        let decision = if has_tasks && !is_same_job(role, current_role) {
             draw_question(ui)
         } else {
             Some(Decision::Finish)
@@ -79,31 +111,131 @@ pub fn draw_role(
     ui.data_mut(|x| x.insert_temp(id, picked));
 }
 
-/// Lists everything that makes sense for this ship.
+/// The ship keeps on doing the same thing, so there's no reason to drop anything.
+fn is_same_job(a: ShipRole, b: ShipRole) -> bool {
+    match (a, b) {
+        (ShipRole::AssignedTrade(a), ShipRole::AssignedTrade(b)) => {
+            a.job() == b.job() && a.building() == b.building()
+        }
+        _ => a == b,
+    }
+}
+
+/// Lists everything that makes sense for this ship. If the new job works for the same building, it's just a new role.
 fn draw_dropdown(
     ui: &mut Ui,
     context: &DetailsContext,
     item: &SelectableComponentsItem,
     role: &mut ShipRole,
+    job: &mut Option<TradeJob>,
 ) {
     let items = &context.game_data.items;
+    let previous = job.map_or(RoleOption::from(*role), RoleOption::Job);
+    let mut selected = previous;
     ui.horizontal(|ui| {
         ui.label("Role:");
         ComboBox::from_id_salt("role")
-            .selected_text(name_of_role(items, *role))
+            .selected_text(name_of_option(items, previous))
             .show_ui(ui, |ui| {
-                let mut options: Vec<_> = context
-                    .available_roles
-                    .of(item.entity.into())
-                    .into_iter()
-                    .map(|x| (name_of_role(items, x), x))
+                let roles = context.available_roles.of(item.entity.into());
+                let jobs = roles.contains(&ShipRole::Trade).then_some(TradeJob::ALL);
+                let mut options: Vec<_> = (roles.into_iter().map(RoleOption::Role))
+                    .chain(jobs.into_iter().flatten().map(RoleOption::Job))
+                    .map(|x| (name_of_option(items, x), x))
                     .collect();
                 options.sort_by(|(a, _), (b, _)| a.cmp(b));
                 for (name, option) in options {
-                    ui.selectable_value(role, option, name);
+                    ui.selectable_value(&mut selected, option, name);
                 }
             });
     });
+    if selected == previous {
+        return;
+    }
+
+    *job = None;
+    match selected {
+        RoleOption::Role(selected) => *role = selected,
+        RoleOption::Job(selected) => match assign_to_same_building(*role, selected) {
+            Some(assignment) => *role = ShipRole::AssignedTrade(assignment),
+            None => *job = Some(selected),
+        },
+    }
+}
+
+fn assign_to_same_building(role: ShipRole, job: TradeJob) -> Option<TradeAssignment> {
+    match role {
+        ShipRole::AssignedTrade(assignment) => assignment.change_to(job, assignment.building()),
+        _ => None,
+    }
+}
+
+/// Some jobs are all about a single building, and the player gets to choose which one.
+fn draw_building(
+    ui: &mut Ui,
+    context: &DetailsContext,
+    role: &mut ShipRole,
+    new_job: &mut Option<TradeJob>,
+) {
+    let assignment = match role {
+        ShipRole::AssignedTrade(assignment) if new_job.is_none() => Some(*assignment),
+        _ => None,
+    };
+    let Some(job) = new_job.or(assignment.map(|x| x.job())) else {
+        return;
+    };
+
+    let previous = assignment.map(|x| x.building());
+    let mut selected = previous;
+    let name = previous.map_or("Choose one".to_string(), |x| {
+        context.our_buildings.name_of(x)
+    });
+    ui.horizontal(|ui| {
+        ui.label("Building:");
+        ComboBox::from_id_salt("building")
+            .selected_text(name)
+            .show_ui(ui, |ui| {
+                let buildings = context.our_buildings.for_job(job);
+                if buildings.is_empty() {
+                    ui.label("There aren't any");
+                }
+                for (name, building) in buildings {
+                    ui.selectable_value(&mut selected, Some(building), name);
+                }
+            });
+    });
+    let mut assignment = match selected.filter(|_| selected != previous) {
+        Some(building) => match assignment {
+            Some(assignment) => assignment.change_to(job, building),
+            None => job.assign_to(building),
+        },
+        None => assignment,
+    };
+    if let Some(at_any_price) = assignment.as_mut().and_then(|x| x.at_any_price()) {
+        ui.checkbox(at_any_price, "Deliver without profit")
+            .on_hover_text(
+                "Trades with a profit always come first. If there aren't any, the ship either delivers whatever is needed anyway, or waits.",
+            );
+    }
+    if let Some(assignment) = assignment {
+        *role = ShipRole::AssignedTrade(assignment);
+        *new_job = None;
+    }
+}
+
+fn name_of_option(items: &ItemManifest, option: RoleOption) -> String {
+    match option {
+        RoleOption::Role(role) => name_of_role(items, role),
+        RoleOption::Job(job) => name_of_job(job).to_string(),
+    }
+}
+
+pub fn name_of_job(job: TradeJob) -> &'static str {
+    match job {
+        TradeJob::Supplier => "Supplier",
+        TradeJob::Seller => "Seller",
+        TradeJob::StationTrader => "Station Trader",
+    }
 }
 
 fn draw_question(ui: &mut Ui) -> Option<Decision> {
@@ -134,6 +266,7 @@ pub fn name_of_default_role(items: &ItemManifest, role: DefaultShipRole) -> Stri
 fn name_of_role(items: &ItemManifest, role: ShipRole) -> String {
     match role {
         ShipRole::Trade => "Trade".to_string(),
+        ShipRole::AssignedTrade(assignment) => name_of_job(assignment.job()).to_string(),
         ShipRole::MineAsteroids { ore } => format!("Mine {}", items[ore].name),
         ShipRole::HarvestGas { gas } => format!("Harvest {}", items[gas].name),
         ShipRole::Construct => "Construct".to_string(),

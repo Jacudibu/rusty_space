@@ -1,3 +1,4 @@
+pub(crate) mod assigned_trade;
 pub(crate) mod auto_construct;
 pub(crate) mod auto_harvest;
 pub(crate) mod auto_mine;

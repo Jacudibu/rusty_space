@@ -17,6 +17,7 @@ use common::types::queued_module::QueuedModule;
 use common::types::sector_size::SectorSize;
 use common::types::ship_order::ShipOrder;
 use common::types::task_id::TaskId;
+use common::types::trade_assignment::TradeAssignment;
 use common::types::universe_seed::UniverseSeed;
 use economy::PriceSetting;
 use game_data::{
@@ -334,6 +335,9 @@ pub enum AutoMineStateSaveData {
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]
 pub enum ShipBehaviorSaveData {
     AutoTrade,
+    AssignedTrade {
+        assignment: TradeAssignment,
+    },
     AutoConstruct,
     AutoMine {
         mined_ore: ItemId,

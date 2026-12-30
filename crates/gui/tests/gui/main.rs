@@ -43,6 +43,7 @@ use common::types::persistent_entity_id::{
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::ShipRole;
 use common::types::ship_tasks::Follow;
+use common::types::trade_assignment::{SuppliedBuilding, TradeAssignment};
 use economy::{Inventory, TradeIntent};
 use game_data::{
     COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, ConstructableModules,
@@ -677,6 +678,9 @@ fn owners_choose_the_role_of_their_ships() {
         "Hold Position",
         "Mine Crystal Ore",
         "Mine Iron Ore",
+        "Seller",
+        "Station Trader",
+        "Supplier",
         "Trade",
     ];
     let text = visible_text(&app);
@@ -693,6 +697,73 @@ fn owners_choose_the_role_of_their_ships() {
     select(&mut app, "Their Ship");
     click(&mut app, "Role: Hold Position");
     assert!(!is_visible(&app, "Trade"));
+}
+
+fn assign(app: &App, ship: Entity, assignment: TradeAssignment) -> Vec<PlayerCommand> {
+    let role = ShipRole::AssignedTrade(assignment);
+    vec![change_role(app, ship, role, false)]
+}
+
+fn is_ticked(assignment: &mut TradeAssignment) -> &mut bool {
+    assignment.at_any_price().unwrap()
+}
+
+/// Nothing executes commands in here, so the UI only remembers them for as long as the game is paused.
+#[test]
+fn ships_can_be_assigned_to_a_building() {
+    let mut app = create_app();
+    let station = find_by_name(&mut app, "Our Station");
+    let station = get::<Station>(&app, station).id;
+    let ship = select(&mut app, "Our Ship");
+    // It has to stay the same job, so nobody needs to decide what happens to its tasks
+    set_paused(&mut app, true);
+    run_ticks(&mut app, 5);
+
+    click(&mut app, "Hold Position");
+    click(&mut app, "Seller");
+    assert!(take_commands(&mut app).is_empty());
+    click(&mut app, "Choose one");
+    assert!(!is_visible(&app, "Generator of"));
+    assert!(!is_visible(&app, "Their Station"));
+    click(&mut app, "Our Station");
+    let expected = assign(&app, ship, TradeAssignment::Seller { station });
+    assert_eq!(expected, take_commands(&mut app));
+    assert!(!is_visible(&app, "Deliver without profit"));
+
+    // It continues to work for the same station
+    click(&mut app, "Seller");
+    click(&mut app, "Station Trader");
+    let mut trader = TradeAssignment::StationTrader {
+        station,
+        at_any_price: true,
+    };
+    assert_eq!(assign(&app, ship, trader), take_commands(&mut app));
+
+    click(&mut app, "Deliver without profit");
+    *is_ticked(&mut trader) = false;
+    assert_eq!(assign(&app, ship, trader), take_commands(&mut app));
+
+    click(&mut app, "Station Trader");
+    click(&mut app, "Supplier");
+    let mut supplier = TradeAssignment::Supplier {
+        building: SuppliedBuilding::Station(station),
+        at_any_price: false,
+    };
+    assert_eq!(assign(&app, ship, supplier), take_commands(&mut app));
+
+    click(&mut app, "Our Station");
+    click(&mut app, "Generator of [0,0]");
+    if let TradeAssignment::Supplier { building, .. } = &mut supplier {
+        *building = SuppliedBuilding::Generator(LEFT_SECTOR);
+    }
+    assert_eq!(assign(&app, ship, supplier), take_commands(&mut app));
+    assert!(is_visible(&app, "Generator of [0,0]"));
+
+    // Generators don't sell anything
+    click(&mut app, "Supplier");
+    click(&mut app, "Seller");
+    assert!(take_commands(&mut app).is_empty());
+    assert!(is_visible(&app, "Choose one"));
 }
 
 /// The ship is on its way to somewhere, and we've just picked another role for it.

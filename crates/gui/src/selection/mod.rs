@@ -9,6 +9,7 @@ mod details;
 mod entity_list;
 mod gate;
 mod generator;
+mod our_buildings;
 pub mod role;
 mod shipyard;
 mod station;
