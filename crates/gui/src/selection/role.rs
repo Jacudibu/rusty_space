@@ -1,5 +1,5 @@
 use crate::selection::details::{DetailsContext, SelectableComponentsItem};
-use bevy_egui::egui::{ComboBox, Id, Ui};
+use bevy_egui::egui::{ComboBox, Context, Id, Ui};
 use common::types::persistent_entity_id::PersistentShipId;
 use common::types::ship_role::{DefaultShipRole, ShipRole};
 use common::types::trade_assignment::{TradeAssignment, TradeJob};
@@ -42,6 +42,24 @@ enum Decision {
     NeverMind,
 }
 
+fn id_of(ship: PersistentShipId) -> Id {
+    Id::new(("picked role", ship))
+}
+
+/// Needs to be called if the role was changed somewhere else, so that the window of the ship already knows about it.
+pub fn remember_role(
+    context: &Context,
+    ship: PersistentShipId,
+    role: ShipRole,
+    command: SentCommand,
+) {
+    let picked = PickedRole {
+        sent: Some((role, command)),
+        ..Default::default()
+    };
+    context.data_mut(|x| x.insert_temp(id_of(ship), picked));
+}
+
 /// Shows what a ship does on its own. Players may pick something else for their own ships.
 pub fn draw_role(
     ui: &mut Ui,
@@ -60,7 +78,7 @@ pub fn draw_role(
         return;
     };
 
-    let id = Id::new(("picked role", ship));
+    let id = id_of(ship);
     let current_pass = ui.ctx().cumulative_pass_nr();
     let mut picked = ui
         .data(|x| x.get_temp::<PickedRole>(id))

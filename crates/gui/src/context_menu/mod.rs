@@ -1,5 +1,5 @@
 use crate::icons::UiIcons;
-use crate::selection::role::name_of_job;
+use crate::selection::role::{name_of_job, remember_role};
 use bevy::app::{App, Plugin};
 use bevy::ecs::system::SystemParam;
 use bevy::platform::collections::HashSet;
@@ -96,11 +96,13 @@ fn draw_context_menu(
         }
         Some(Choice::Assign(ships, assignment)) => {
             for ship in ships {
-                commands.send(PlayerCommand::ChangeRole {
+                let role = ShipRole::AssignedTrade(assignment);
+                let command = commands.send(PlayerCommand::ChangeRole {
                     ship,
-                    role: ShipRole::AssignedTrade(assignment),
+                    role,
                     cancel_tasks: false,
                 });
+                remember_role(context, ship, role, command);
             }
         }
         Some(Choice::RemoveWaypoints) => waypoint_handles.remove(opened.waypoints.iter().copied()),

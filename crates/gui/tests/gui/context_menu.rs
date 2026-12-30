@@ -324,6 +324,7 @@ fn all_selected_ships_can_be_assigned_to_a_building(
             at_any_price: true,
         },
     };
+    set_paused(&mut app, true);
     open_menu_with(&mut app, None, |x| x.target = Some(target));
     click(&mut app, "Assign Ships");
     assert_eq!(jobs, visible_entries(&app, "⏵"));
@@ -340,6 +341,12 @@ fn all_selected_ships_can_be_assigned_to_a_building(
         };
         assert!(commands.contains(&expected), "{commands:?}");
     }
+
+    // It looks as if that has already happened
+    let miner = find_by_name(&mut app, "Our Miner");
+    deselect(&mut app, miner);
+    run_ticks(&mut app, 5);
+    assert!(is_visible(&app, picked));
 }
 
 /// There's one in the left sector, which is ours, and the right one is dormant.
