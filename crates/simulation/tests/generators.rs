@@ -7,7 +7,7 @@ use common::commands::TaskInsertionMode;
 use common::components::production_facility::ProductionFacility;
 use common::components::ship_behavior::ShipBehavior;
 use common::components::shipyard::Shipyard;
-use common::components::{ConstructionSite, ConstructionSiteStatus, Generator, Owner};
+use common::components::{ConstructionSite, ConstructionSiteStatus, Generator, Owner, Sunlight};
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
@@ -505,5 +505,36 @@ fn solar_panels_keep_sectors_running() {
         for sector in sectors {
             assert_eq!(faction, get::<Owner>(&app, sector).faction_id);
         }
+    }
+}
+
+#[test]
+fn solar_panels_depend_on_the_distance_to_the_star() {
+    let mut universe = create_test_app();
+    let faction = PersistentFactionId::next();
+    let star = SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
+        .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0)));
+    universe
+        .sectors
+        .add(LEFT_SECTOR)
+        .with_owner(faction)
+        .with_energy_cells(100)
+        .with_celestial(star);
+    for (name, distance) in [("Close", 130.0), ("Far Away", 390.0)] {
+        universe
+            .stations
+            .add(left(0.0, distance), name, faction)
+            .with_basic_modules()
+            .with_production(1, SOLAR_PANELS_MODULE_T0_ID, SOLAR_ENERGY_RECIPE_T0_ID)
+            .inventory = Some(InventorySaveData { items: Vec::new() });
+    }
+
+    let mut app = universe.build();
+    // Enough for two runs with as much sunlight as on earth
+    run_ticks(&mut app, 610);
+    for (name, percent, expected) in [("Close", 163, 30), ("Far Away", 51, 10)] {
+        let station = find_by_name(&mut app, name);
+        assert_eq!(percent, get::<Sunlight>(&app, station).percent());
+        assert_eq!(expected, stored(&app, station, ENERGY_CELLS), "{name}");
     }
 }

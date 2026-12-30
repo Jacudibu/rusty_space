@@ -169,10 +169,12 @@ impl ItemFlows {
     const MILLISECONDS_PER_MINUTE: u64 = 60_000;
 
     /// Adds production lines which are working on all the provided recipes, one after another.
-    pub fn add_production(&mut self, recipes: &[&RecipeData], production_lines: u32) {
+    /// The speed is a percentage.
+    pub fn add_production(&mut self, recipes: &[&RecipeData], production_lines: u32, speed: u32) {
         let duration: u64 = recipes.iter().map(|x| x.duration).sum();
         let rate = |element: &RecipeElement| {
-            element.amount as u64 * production_lines as u64 * Self::RATE_PRECISION / duration.max(1)
+            let amount = u64::from(element.amount) * u64::from(production_lines);
+            amount * u64::from(speed) * Self::RATE_PRECISION / (duration * 100).max(1)
         };
 
         for recipe in recipes {
@@ -262,7 +264,7 @@ mod test {
             &[(ITEM_WITH_SIZE_1_ID, 5)],
             &[(ITEM_WITH_SIZE_2_ID, 1)],
         );
-        flows.add_production(&[&recipe], 1);
+        flows.add_production(&[&recipe], 1, 100);
 
         let plan = StockPlan::from(flows);
         assert_eq!(Some(StockUsage::Buy), plan.get(&ITEM_WITH_SIZE_1_ID));
@@ -284,11 +286,26 @@ mod test {
         flows.add_production(
             &[&recipe(3000, &[], &[(ITEM_WITH_SIZE_2_ID, 9)])],
             producers,
+            100,
         );
         flows.add_production(
             &[&recipe(1000, &[(ITEM_WITH_SIZE_2_ID, 3)], &[])],
             consumers,
+            100,
         );
+
+        let plan = StockPlan::from(flows);
+        assert_eq!(Some(expected), plan.get(&ITEM_WITH_SIZE_2_ID));
+    }
+
+    #[rstest]
+    #[case::slow(50, StockUsage::BuyMissing)]
+    #[case::normal(100, StockUsage::Internal)]
+    #[case::fast(200, StockUsage::SellSurplus)]
+    fn intermediate_products_depend_on_the_speed(#[case] speed: u32, #[case] expected: StockUsage) {
+        let mut flows = ItemFlows::default();
+        flows.add_production(&[&recipe(1000, &[], &[(ITEM_WITH_SIZE_2_ID, 3)])], 1, speed);
+        flows.add_production(&[&recipe(1000, &[(ITEM_WITH_SIZE_2_ID, 3)], &[])], 1, 100);
 
         let plan = StockPlan::from(flows);
         assert_eq!(Some(expected), plan.get(&ITEM_WITH_SIZE_2_ID));
@@ -304,8 +321,9 @@ mod test {
                 &recipe(1000, &[], &[(ITEM_WITH_SIZE_1_ID, 1)]),
             ],
             1,
+            100,
         );
-        flows.add_production(&[&recipe(1000, &[(ITEM_WITH_SIZE_2_ID, 2)], &[])], 1);
+        flows.add_production(&[&recipe(1000, &[(ITEM_WITH_SIZE_2_ID, 2)], &[])], 1, 100);
 
         assert_eq!(
             Some(StockUsage::BuyMissing),
@@ -329,7 +347,11 @@ mod test {
 
         let mut flows = ItemFlows::default();
         flows.add_occasional_demand(&[material]);
-        flows.add_production(&[&recipe(100_000, &[], &[(ITEM_WITH_SIZE_2_ID, 1)])], 1);
+        flows.add_production(
+            &[&recipe(100_000, &[], &[(ITEM_WITH_SIZE_2_ID, 1)])],
+            1,
+            100,
+        );
         assert_eq!(
             Some(StockUsage::SellSurplus),
             StockPlan::from(flows).get(&ITEM_WITH_SIZE_2_ID)
@@ -340,7 +362,7 @@ mod test {
     fn plan_with_supplies(amount_in_stock: u32) -> StockPlan {
         let mut flows = ItemFlows::default();
         let output = [(ITEM_WITH_SIZE_2_ID, 1), (ITEM_WITH_SIZE_25_ID, 1)];
-        flows.add_production(&[&recipe(1000, &[], &output)], 1);
+        flows.add_production(&[&recipe(1000, &[], &output)], 1, 100);
         flows.add_supply(ITEM_WITH_SIZE_1_ID, 1, amount_in_stock);
         flows.into()
     }
@@ -378,7 +400,7 @@ mod test {
         #[case] expected_to_sell: Option<u32>,
     ) {
         let mut flows = ItemFlows::default();
-        flows.add_production(&[&recipe(1000, &[], &[(ITEM_WITH_SIZE_1_ID, 1)])], 1);
+        flows.add_production(&[&recipe(1000, &[], &[(ITEM_WITH_SIZE_1_ID, 1)])], 1, 100);
         flows.add_supply(ITEM_WITH_SIZE_1_ID, consumed_per_minute, 20);
         let plan = StockPlan::from(flows);
 
@@ -405,7 +427,7 @@ mod test {
         #[case] expected: StockUsage,
     ) {
         let mut flows = ItemFlows::default();
-        flows.add_production(&[&recipe(1000, input, output)], 1);
+        flows.add_production(&[&recipe(1000, input, output)], 1, 100);
         let item = input.iter().chain(output).next().unwrap().0;
         let per_minute = if expected == StockUsage::BuyMissing {
             100

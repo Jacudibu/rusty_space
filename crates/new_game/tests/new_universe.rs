@@ -1,6 +1,6 @@
 use bevy::ecs::system::SystemState;
 use bevy::prelude::World;
-use common::components::SelectableEntity;
+use common::components::{NearbyStar, SelectableEntity, Sunlight};
 use common::constants::MINIMUM_DISTANCE_BETWEEN_STATIONS;
 use common::types::map_layout::MapLayout;
 use common::types::map_settings::{GateFrequency, MapSettings, Percentage};
@@ -145,6 +145,31 @@ fn there_is_always_enough_space_for_all_stations(#[case] gate_frequency: u32) {
     }
     // Otherwise, there'd be no need for the second one
     assert!(has_used_all_sectors || gate_frequency < 100);
+}
+
+/// Otherwise, it could take forever until the first generators have enough energy cells.
+#[test]
+fn the_first_solar_farm_always_has_enough_sunlight() {
+    let mut world = create_world();
+    let mut settings = NewGameSettings::default();
+    for seed in 0..100 {
+        settings.seed = seed;
+        let universe = create_random_universe(&mut world, &settings);
+        let mut stations = universe.stations.iter();
+        let farm = stations.find(|x| x.name == "Solar Farm").unwrap();
+        let mut sectors = universe.sectors.iter();
+        let sector = sectors.find(|x| x.coordinate == farm.position.sector);
+        let celestials = sector.and_then(|x| x.features.celestials.as_ref());
+        let sunlight = Sunlight::new(NearbyStar {
+            mass: celestials.unwrap().center_mass,
+            distance: farm.position.local_position.length(),
+        });
+        // Small sectors only have space on the innermost orbit, which gets even more
+        assert!(
+            (85..200).contains(&sunlight.percent()),
+            "{seed}: {sunlight}"
+        );
+    }
 }
 
 /// The settings are required for as long as somebody is able to open a gate, so they have to be a part of the save file.

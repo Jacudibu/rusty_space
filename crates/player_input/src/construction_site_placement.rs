@@ -8,7 +8,8 @@ use bevy::prelude::{
     Vec2, in_state,
 };
 use common::components::{
-    ConstantOrbit, LocalPlayerFaction, Sector, SectorWithCelestials, SelectableEntity,
+    ConstantOrbit, LocalPlayerFaction, NearbyStar, Sector, SectorWithCelestials, SelectableEntity,
+    Sunlight,
 };
 use common::constants;
 use common::states::ApplicationState;
@@ -103,6 +104,8 @@ pub struct ConstructionSiteTarget {
     pub sector_pos: Option<LocalHexPosition>,
     /// The distance to the center of the sector. None if there's nothing to orbit around.
     pub orbit_radius: Option<f32>,
+    /// How fast solar panels would be over here. None if there's no star.
+    pub sunlight: Option<Sunlight>,
     validity: Result<(), ConstructionSitePositionError>,
 }
 
@@ -112,6 +115,7 @@ impl Default for ConstructionSiteTarget {
             world_pos: None,
             sector_pos: None,
             orbit_radius: None,
+            sunlight: None,
             validity: Err(ConstructionSitePositionError::NotWithinSector),
         }
     }
@@ -205,7 +209,7 @@ fn update_target(
         .get(sector_entity.into())
         .expect("Sector Position within mouse sector pos should always be valid!");
 
-    let local_target_pos = if sector_with_celestials.is_some() {
+    let local_target_pos = if let Some(celestials) = sector_with_celestials {
         let polar = calculate_snapped_polar_coordinates(
             orbiting_objects
                 .iter()
@@ -216,6 +220,10 @@ fn update_target(
             sector_pos.sector_position.local_position,
         );
         target.orbit_radius = Some(polar.radial_distance);
+        target.sunlight = Some(Sunlight::new(NearbyStar {
+            mass: celestials.center_mass,
+            distance: polar.radial_distance,
+        }));
         polar.to_cartesian()
     } else {
         sector_pos.sector_position.local_position

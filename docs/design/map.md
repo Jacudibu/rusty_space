@@ -72,7 +72,7 @@ Stars have between 0.2 and 3 times the mass of our sun. Their [class and color](
 | A (white) | 1.4 to 2.09 | 9 % |
 | B (light blue) | 2.1 to 3 | 6 % |
 
-In reality, about three out of four stars are red. But the gate network is artificial, so it doesn't have to follow the same odds: the ancients decided which stars they connected. There are no O stars (blue), because those burn out after a few million years, and the ancients have been gone for a lot longer than that.
+In reality, about three out of four stars are red. But the gate network is artificial, so it doesn't have to follow the same odds: the ancients decided which stars they connected. Only the [first one](#random-maps) is always similar to our sun. There are no O stars (blue), because those burn out after a few million years, and the ancients have been gone for a lot longer than that.
 
 ### Sector Sizes
 ✅ **Implemented**

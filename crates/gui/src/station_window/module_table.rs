@@ -267,7 +267,7 @@ fn output_of(
 ) -> f32 {
     let data = &context.context.game_data;
     if let ModuleKind::Production(item) = kind {
-        return ProductionRates::new(data, modules.iter().copied()).made(&item);
+        return ProductionRates::new(data, context.sunlight, modules.iter().copied()).made(&item);
     }
     let capacity = |module: &ConstructableModuleId| match module {
         ConstructableModuleId::ProductionModule(_) => None,

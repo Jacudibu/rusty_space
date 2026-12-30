@@ -59,7 +59,7 @@ fn draw_balance(
         ui.colored_label(WARNING_COLOR, "No docking bay, so ships can't trade here");
     }
 
-    let balance = ProductionRates::new(data, amounts.clone()).balance();
+    let balance = ProductionRates::new(data, context.sunlight, amounts.clone()).balance();
     let lines = context.context.modules.lines();
     for (item, amount) in &balance {
         ui.push_id(item, |ui| {
@@ -103,7 +103,8 @@ fn find_producer(
         .iter()
         .find(|x| x.kind == ModuleKind::Production(item))?;
     let output = |module: ConstructableModuleId| {
-        ProductionRates::new(&context.context.game_data, [(module, 1)]).made(&item)
+        ProductionRates::new(&context.context.game_data, context.sunlight, [(module, 1)])
+            .made(&item)
     };
     let available = line.tiers.iter().flatten().copied();
     let mut available = available
@@ -126,13 +127,14 @@ fn draw_other_demand(
     amounts: &BTreeMap<ConstructableModuleId, u32>,
     balance: &[(ItemId, f32)],
 ) {
+    let sunlight = context.sunlight;
     let context = context.context;
     let modules = amounts
         .iter()
         .flat_map(|(module, amount)| std::iter::repeat_n(*module, *amount as usize));
     let plan = context
         .stock_planner
-        .create_plan(None, None, workforce, modules);
+        .create_plan(None, None, workforce, sunlight, modules);
 
     let names = |is_supply: bool| {
         let items = plan.items().filter(|(item, usage)| {

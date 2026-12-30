@@ -2,7 +2,9 @@ use crate::orbit::create_orbit;
 use bevy::prelude::{Commands, Name};
 use common::components::celestials::{Celestial, GasGiant, Planet, Star};
 use common::components::interaction_queue::InteractionQueue;
-use common::components::{InSector, NearbyStar, PlanetSurface, SelectableEntity, SimulationScale};
+use common::components::{
+    InSector, NearbyStar, PlanetSurface, SelectableEntity, SimulationScale, Sunlight,
+};
 use common::constants;
 use common::simulation_time::SimulationTime;
 use common::types::celestial_mass::CelestialMass;
@@ -61,6 +63,9 @@ pub fn spawn_celestial(
                 PlanetSurface::of_planet(celestial_data.mass, star),
                 SelectableEntity::Celestial,
             ));
+            if let Some(star) = star {
+                commands.entity(entity).insert(Sunlight::new(star));
+            }
         }
         CelestialKindSaveData::GasGiant { resources } => {
             commands.entity(entity).insert((

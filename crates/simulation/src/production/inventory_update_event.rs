@@ -5,9 +5,9 @@ use bevy::ecs::entity::EntityHashSet;
 use bevy::log::error;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{Added, Entity, MessageReader, MessageWriter, Or, Query, Res, With};
-use common::components::Workforce;
 use common::components::production_facility::{ProductionFacility, RunningProductionQueueElement};
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard};
+use common::components::{Sunlight, Workforce};
 use common::events::InventoryForProductionChangedEvent;
 use common::sector_ownership::SectorOwnership;
 use common::session_data::ShipConfigurationManifest;
@@ -46,6 +46,7 @@ pub fn handle_inventory_updates(
             Option<&mut BuyOrders>,
             Option<&mut SellOrders>,
             &Workforce,
+            Option<&Sunlight>,
         ),
         Or<(With<ProductionFacility>, With<Shipyard>)>,
     >,
@@ -63,7 +64,7 @@ pub fn handle_inventory_updates(
         }
 
         let has_power = ownership.has_power(event.entity.into());
-        let Ok((production, shipyard, mut inventory, buy_orders, sell_orders, workforce)) =
+        let Ok((production, shipyard, mut inventory, buy_orders, sell_orders, workforce, sunlight)) =
             query.get_mut(event.entity)
         else {
             continue;
@@ -88,6 +89,7 @@ pub fn handle_inventory_updates(
                         &item_manifest,
                         &production_modules,
                         workforce,
+                        sunlight,
                         now,
                         &mut production_start_event_writer,
                     );
@@ -150,6 +152,7 @@ fn store_finished_yields(
 /// advanced modules go first, since they get more out of it.
 ///
 /// How happy the workers are only makes a difference at the start, nobody gets faster or slower later on.
+/// Sunlight never changes.
 ///
 /// # Returns
 /// Whether anything has been started.
@@ -162,6 +165,7 @@ fn start_item_production(
     item_manifest: &ItemManifest,
     definitions: &ProductionModuleManifest,
     workforce: &Workforce,
+    sunlight: Option<&Sunlight>,
     now: CurrentSimulationTimestamp,
     production_start_event_writer: &mut MessageWriter<ProductionStartedEvent>,
 ) -> bool {
@@ -169,6 +173,9 @@ fn start_item_production(
     let mut modules: Vec<_> = production.modules.iter_mut().collect();
     modules.sort_by_key(|(id, _)| Reverse(definitions.get(id).map(|x| x.tier)));
     for (id, module) in modules {
+        let speed = definitions
+            .get(id)
+            .map_or(100, |x| Sunlight::speed_of(x, sunlight));
         while module.running_recipes.len() < module.amount as usize {
             let Some(next_queue_element) = module.queued_recipes.first() else {
                 break;
@@ -186,7 +193,10 @@ fn start_item_production(
 
             remove_materials(inventory, &recipe.input, item_manifest);
 
-            let finished_at = now.add_milliseconds(workforce.speed_up(recipe.duration));
+            let finished_at = now.add_milliseconds(Sunlight::duration_at(
+                speed,
+                workforce.speed_up(recipe.duration),
+            ));
             module.running_recipes.push(RunningProductionQueueElement {
                 recipe: next_queue_element.recipe,
                 finished_at,

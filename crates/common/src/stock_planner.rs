@@ -1,13 +1,13 @@
 use crate::components::production_facility::ProductionFacility;
 use crate::components::shipyard::Shipyard;
-use crate::components::{IconImage, IconPicture, Workforce};
+use crate::components::{IconImage, IconPicture, Sunlight, Workforce};
 use crate::workforce_demand::WorkforceDemand;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::Res;
 use economy::{ItemFlows, StockPlan, StockUsage};
 use game_data::{
-    ConstructableModuleId, ItemManifest, ProductionModuleManifest, RecipeManifest,
-    ShipHullManifest, ShipWeaponManifest,
+    ConstructableModuleId, ItemManifest, ProductionModuleId, ProductionModuleManifest,
+    RecipeManifest, ShipHullManifest, ShipWeaponManifest,
 };
 
 /// Figures out what stations need to store and trade in order to keep all their modules running, and everyone inside happy.
@@ -32,7 +32,7 @@ impl StockPlanner<'_> {
         let modules = modules.into_iter().inspect(|x| {
             has_shipyard |= matches!(x, ConstructableModuleId::ShipyardModule(_));
         });
-        let plan = self.create_plan(None, None, None, modules);
+        let plan = self.create_plan(None, None, None, None, modules);
         let mut items = plan.items();
         match items.find(|(_, x)| matches!(x, StockUsage::Sell | StockUsage::SellSurplus)) {
             Some((item, _)) => IconImage::Item(item),
@@ -48,6 +48,7 @@ impl StockPlanner<'_> {
         production: Option<&ProductionFacility>,
         shipyard: Option<&Shipyard>,
         workforce: Option<&Workforce>,
+        sunlight: Option<&Sunlight>,
         planned_modules: impl IntoIterator<Item = ConstructableModuleId>,
     ) -> StockPlan {
         let mut flows = ItemFlows::default();
@@ -65,7 +66,7 @@ impl StockPlanner<'_> {
                         .flat_map(|x| &x.available_recipes)
                         .filter_map(|x| self.recipes.get(x))
                         .collect();
-                    flows.add_production(&recipes, 1);
+                    flows.add_production(&recipes, 1, self.speed_of(&id, sunlight));
                 }
                 ConstructableModuleId::ShipyardModule(_) => has_shipyard = true,
                 // These don't need anything to work
@@ -74,13 +75,13 @@ impl StockPlanner<'_> {
             }
         }
 
-        for module in production.iter().flat_map(|x| x.modules.values()) {
+        for (id, module) in production.iter().flat_map(|x| &x.modules) {
             let recipes: Vec<_> = module
                 .queued_recipes
                 .iter()
                 .filter_map(|x| self.recipes.get(&x.recipe))
                 .collect();
-            flows.add_production(&recipes, module.amount);
+            flows.add_production(&recipes, module.amount, self.speed_of(id, sunlight));
         }
 
         if has_shipyard {
@@ -105,5 +106,10 @@ impl StockPlanner<'_> {
         }
 
         flows.into()
+    }
+
+    fn speed_of(&self, module: &ProductionModuleId, sunlight: Option<&Sunlight>) -> u32 {
+        let module = self.production_modules.get(module);
+        module.map_or(100, |x| Sunlight::speed_of(x, sunlight))
     }
 }

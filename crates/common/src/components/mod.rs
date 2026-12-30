@@ -28,6 +28,7 @@ mod simulation_scale;
 mod station;
 mod station_extensions;
 mod station_icon;
+mod sunlight;
 pub mod task_kind;
 pub mod task_queue;
 mod workforce;
@@ -37,5 +38,5 @@ pub use {
     construction_site::*, docking_bay::*, engine::Engine, gate::*, gate_connection::*,
     generator::*, is_docked::*, owner::*, planet_surface::*, rotation::*, sector::*,
     selectable_entity::*, ship::*, ship_subcomponents::*, simulation_scale::*, station::*,
-    station_extensions::*, station_icon::*, workforce::*,
+    station_extensions::*, station_icon::*, sunlight::*, workforce::*,
 };

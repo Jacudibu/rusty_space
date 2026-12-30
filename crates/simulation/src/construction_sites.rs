@@ -16,7 +16,7 @@ use common::components::production_facility::{ProductionFacility, ProductionModu
 use common::components::shipyard::{Shipyard, ShipyardModule};
 use common::components::{
     AutomaticTradeOrders, ConstructionSite, ConstructionSiteStatus, DockingBay, Station,
-    StationExtensions, Workforce,
+    StationExtensions, Sunlight, Workforce,
 };
 use common::events::{InventoryForProductionChangedEvent, StationModulesChangedEvent};
 use common::sector_ownership::SectorOwnership;
@@ -378,6 +378,7 @@ fn update_trade_orders(
         Option<&ProductionFacility>,
         Option<&Shipyard>,
         &Workforce,
+        Option<&Sunlight>,
         &mut Inventory,
         &mut BuyOrders,
         &mut SellOrders,
@@ -395,6 +396,7 @@ fn update_trade_orders(
             production,
             shipyard,
             workforce,
+            sunlight,
             mut inventory,
             mut buys,
             mut sells,
@@ -404,7 +406,7 @@ fn update_trade_orders(
             let items = &stock_planner.items;
             if is_automatic {
                 (*buys, *sells) = stock_planner
-                    .create_plan(production, shipyard, Some(workforce), [])
+                    .create_plan(production, shipyard, Some(workforce), sunlight, [])
                     .apply(&mut inventory, items);
             } else {
                 // Someone decided what should be traded, so this may only change how much space there is for it.
