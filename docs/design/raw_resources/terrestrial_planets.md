@@ -45,7 +45,7 @@ Players queue up buildings, and the colony builds them on its own, one after ano
 - **Build power:** Every building needs a certain amount of it, which decides how long it takes. All planets have the same build power for now. 💡 **Idea:** Upgrades for it.
 - **No tiers:** Unlike station modules, there's only one version of every building. All it takes to unlock them is getting the materials.
 
-Buildings are a data type of their own. Each of them defines which kinds of planets it can be built on.
+Buildings are a [data type of their own](#data-files). Each of them defines which kinds of planets it can be built on.
 
 ### Planet Window
 It works like the [one for stations](../stations.md#station-window), with a few differences:
@@ -62,7 +62,7 @@ Planets do their own thing. They don't have the same modules as stations, but bu
 |---|---|---|
 | Everywhere | **Spaceport** | Ships land here instead of at a docking bay. [Launching](#gravity) them costs energy cells |
 | | **Solar power plant** | Makes [energy cells](#power) out of [sunlight](../items_and_progression.md#sunlight). That's great close to a star, but not on cold planets |
-| | **Oil power plant** | Burns oil, and makes a lot more energy cells than a solar power plant. Planets without oil have to buy it, and the game tells players that before they build one |
+| | **Oil power plant** | Burns oil, and makes a lot more energy cells than a solar power plant. Planets without oil have to buy it |
 | | **Storage** | Same as on stations |
 | | **Mine** | Digs up one of the ores of the planet forever, without any ships. That's faster on molten planets, except for lithium |
 | Molten | **Forge** | Refined metals, silica or copper wire. It gets more out of the same ore than any station, and hardly needs any energy cells, because the lava does the melting |
@@ -102,6 +102,57 @@ Only one faction can settle on a planet at the same time, so good ones are worth
 All other buildings need T1 materials, and the first of those come from T0 stations in space. So players also need a couple of ships at the start.
 
 With copper on the first planet, there's no need for copper asteroids nearby anymore. They can be hidden behind the first gates instead.
+
+## Data Files
+🛠️ **Planned:** Two new folders in [`assets/data`](../../../assets/data/README.md). All numbers in here are placeholders.
+
+### Buildings
+All of them are in `planet_buildings`, because they share the same rules. `kind` defines what a building does. Without `climates`, it works on every planet.
+
+```ron
+// oil_refinery.ron
+(
+    name: "Oil Refinery",
+    kind: Production(recipe: "polymers_recipe_oil_refinery"),
+    utilities: "tool_item",
+    climates: [Hot],
+    construction: (
+        required_build_power: 1000,
+        required_materials: [
+            (item: "steel_beam_item", amount: 40),
+            (item: "panel_item", amount: 20),
+            (item: "machine_part_item", amount: 20),
+        ],
+    ),
+)
+```
+
+| Kind | What's special about it |
+|---|---|
+| `Production(recipe: "…")` | Everything that turns goods into others, but also oil wells, pumps and the oil power plant. There's one building for every product, so there are three forges and two cold fabs |
+| `Mine(ore: "…", recipe: "…")` | Only works on planets with that ore |
+| `SolarPower(recipe: "…")` | Faster or slower, depending on the [sunlight](../items_and_progression.md#sunlight) |
+| `Storage(capacity: …)` | |
+| `Spaceport(ship_capacity: …, simultaneous_interactions: …, capacity: …, recipe: "…")` | The recipe is for the few energy cells it makes on its own |
+
+Recipes are in the same folder as those of stations. The energy cells a building needs are a part of its recipe.
+
+### Climates
+`planet_climates` has one file for each of the four climates. It contains everything that's true for the whole planet, so that buildings don't have to repeat it.
+
+```ron
+// molten.ron
+(
+    surface: "Lava",
+    additional_materials: [(item: "superalloy_item", amount: 10)],
+    guaranteed_ores: [],
+    possible_ores: ["iron_ore_item", "crystal_ore_item", "copper_ore_item", "lithium_item"],
+    mining_speed: 200,
+    mining_speed_overrides: [(ore: "lithium_item", speed: 50)],
+)
+```
+
+`additional_materials` are for every building. Speeds are percentages.
 
 ## Gravity
 🛠️ **Planned**
