@@ -82,7 +82,9 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 
 How much sunlight there is depends on the distance to the star, and on how bright that star is. It makes solar panels on stations and solar power plants on planets faster or slower. A planet like Earth gets 100 %. The closest orbits around bright stars get a lot more, and cold planets only a fraction of that. So it's worth it to think about where to put solar panels, and to bring energy cells to everything far away.
 
-Reality is too extreme for that: with the stars and orbits we have, it would be anything from less than 1 % up to 16,000 %. So the differences have to be a lot smaller, with a lower and an upper limit. The precise numbers are still open. Most stars are small and dim, so the first star system also needs one that's bright enough to get started.
+Reality is too extreme for that: with the stars and orbits we have, it would be anything from less than 1 % up to 16,000 %. So the differences are a lot smaller, and always stay between about 20 % and 500 %. These numbers still need some balancing.
+
+Very bright stars are rare, which makes their sectors more valuable: another kind of regional scarcity, besides ores and planets. The star of the first system always provides about 100 %, so that everyone has a fair start.
 
 ### Made in T0 Modules
 | Good | Made of | Used for |
