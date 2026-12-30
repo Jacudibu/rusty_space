@@ -20,7 +20,7 @@ On top of that, every planet has one or two kinds of ore, and [mines](#buildings
 This is just a first version, playtesting is going to show how it works out. There are no biomes, every planet has the same surface everywhere.
 
 ## Colonies
-✅ **Implemented**, except for the [window](#planet-window), [launches](#gravity), and [starting on a planet](#starting-on-a-planet) ([#21](https://github.com/Jacudibu/rusty_space/issues/21))
+✅ **Implemented**, except for the [window](#planet-window) and [starting on a planet](#starting-on-a-planet) ([#21](https://github.com/Jacudibu/rusty_space/issues/21))
 
 Players can settle on planets. That works just like building a station, but its modules are called buildings here. Resources on planets never run out.
 
@@ -95,7 +95,7 @@ Planets without a forge send their ore into space, where stations or a forge on 
 ### Power
 Buildings run on energy cells, just like better station modules. Colonies make them in power plants, buy them if they need more than that, and sell whatever is left over. So it's up to the players whether a colony takes care of its own energy, or depends on deliveries.
 
-- 🛠️ **Planned:** Spaceports make a few energy cells on their own. They always keep some of them for [launches](#gravity), and buildings can't use those up. That way, ships are able to leave a brand-new colony again.
+- Spaceports make a few energy cells on their own. They always keep some of them for [launches](#gravity), and buildings can't use those up. That way, ships are able to leave a brand-new colony again.
 - If there aren't enough energy cells, buildings have to wait for them. Power plants don't need any, so everything starts again as soon as there's one of them.
 - Cold planets hardly get any sunlight. They depend on oil, or on energy cells from somewhere else.
 - Oil can only be burned on planets, not on stations. So all energy still comes from solar systems.
@@ -120,7 +120,7 @@ With copper on the first planet, there's no need for copper asteroids nearby any
 There are two folders for planets in [`assets/data`](../../../assets/data/README.md). All numbers in here are placeholders.
 
 ### Buildings
-✅ **Implemented**, except for the recipe of spaceports: All of them are in `planet_buildings`, because they share the same rules. `kind` defines what a building does. Without `climates`, it works on every planet.
+✅ **Implemented:** All of them are in `planet_buildings`, because they share the same rules. `kind` defines what a building does. Without `climates`, it works on every planet.
 
 ```ron
 // oil_refinery.ron
@@ -146,9 +146,9 @@ There are two folders for planets in [`assets/data`](../../../assets/data/README
 | `Mine(ore: "…", recipe: "…")` | Only works on planets with that ore |
 | `SolarPower(recipe: "…")` | Faster or slower, depending on the [sunlight](../items_and_progression.md#sunlight) |
 | `Storage(capacity: …)` | |
-| `Spaceport(ship_capacity: …, simultaneous_interactions: …, capacity: …)` | 🛠️ Also gets a recipe, for the few energy cells it makes on its own |
+| `Spaceport(ship_capacity: …, simultaneous_interactions: …, capacity: …, recipe: "…")` | The recipe is for the few energy cells it makes on its own. There are no workers, so it doesn't have any `utilities` |
 
-Recipes are in the same folder as those of stations. The energy cells a building needs are a part of its recipe. `utilities` are for the workers, so everything with a recipe needs them.
+Recipes are in the same folder as those of stations. The energy cells a building needs are a part of its recipe. `utilities` are for the workers, so everything with a recipe needs them, except for spaceports.
 
 ### Climates
 ✅ **Implemented:** `planet_climates` has one file for each of the four climates. It contains everything that's true for the whole planet, so that buildings don't have to repeat it.
@@ -167,9 +167,9 @@ Recipes are in the same folder as those of stations. The energy cells a building
 `additional_materials` are for every building except for spaceports, because those are the same everywhere. Speeds are percentages.
 
 ## Gravity
-🛠️ **Planned**
+✅ **Implemented**
 
-Because of its gravity, launching a ship from a planet costs energy cells. The spaceport takes them out of the storage of its colony, so ships don't need any fuel tanks. Landing is free.
+Because of its gravity, launching a ship from a planet costs energy cells. The spaceport takes them out of the storage of its colony, so ships don't need any fuel tanks. If there aren't enough of them, ships have to wait until there are. Landing is free.
 
 That makes up for the endless supply on the ground, and asteroids stay the cheaper source for as long as there are enough of them. Every spaceport makes some of them [on its own](#power), so nobody gets stuck on the ground.
 

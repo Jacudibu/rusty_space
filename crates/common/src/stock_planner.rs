@@ -8,7 +8,7 @@ use bevy::prelude::Res;
 use economy::{ItemFlows, StockPlan, StockUsage};
 use game_data::{
     ConstructableModuleId, ItemManifest, ProducerId, RecipeData, RecipeId, RecipeManifest,
-    ShipHullManifest, ShipWeaponManifest,
+    SPACEPORT_ID, ShipHullManifest, ShipWeaponManifest,
 };
 
 /// Figures out what stations need to store and trade in order to keep all their modules running, and everyone inside happy.
@@ -33,7 +33,10 @@ impl StockPlanner<'_> {
         modules: impl IntoIterator<Item = ConstructableModuleId>,
     ) -> IconImage {
         let mut has_shipyard = false;
-        let modules = modules.into_iter().inspect(|x| {
+        // Every colony has a spaceport, so that doesn't say anything about it
+        let spaceport = ConstructableModuleId::PlanetBuilding(SPACEPORT_ID);
+        let modules = modules.into_iter().filter(|x| *x != spaceport);
+        let modules = modules.inspect(|x| {
             has_shipyard |= matches!(x, ConstructableModuleId::ShipyardModule(_));
         });
         let plan = self.create_plan(None, None, None, LocalConditions::default(), modules);
@@ -73,7 +76,7 @@ impl StockPlanner<'_> {
                 ConstructableModuleId::StorageModule(_)
                 | ConstructableModuleId::DockingModule(_) => continue,
             };
-            // There aren't any recipes for spaceports
+            // There aren't any recipes for storage
             let recipes = self.find_recipes(producers.recipes_of(&producer));
             flows.add_production(&recipes, 1, producers.speed_of(&producer, conditions));
         }

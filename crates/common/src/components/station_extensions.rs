@@ -1,8 +1,11 @@
 use crate::components::DockingBay;
+use crate::constants::{ENERGY_CELLS_PER_LAUNCH, LAUNCHES_IN_RESERVE};
 use bevy::prelude::Component;
+use economy::Inventory;
 use game_data::{
     ConstructableModuleId, ConstructableModules, DockingModuleData, DockingModuleId,
-    PlanetBuildingData, PlanetBuildingId, PlanetBuildingKind, StorageModuleData, StorageModuleId,
+    ENERGY_CELL_ITEM_ID, PlanetBuildingData, PlanetBuildingId, PlanetBuildingKind, SPACEPORT_ID,
+    StorageModuleData, StorageModuleId,
 };
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -18,7 +21,8 @@ pub struct StationExtensions {
     /// How many modules of each kind there are.
     pub docking_modules: BTreeMap<DockingModuleId, u32>,
     /// How many spaceports and storage buildings there are. Always empty for everything that isn't on a planet.
-    /// All other buildings are part of the [ProductionFacility](super::production_facility::ProductionFacility).
+    /// Everything that produces something is part of the [ProductionFacility](super::production_facility::ProductionFacility),
+    /// and spaceports are in both of them.
     pub buildings: BTreeMap<PlanetBuildingId, u32>,
 }
 
@@ -103,6 +107,20 @@ impl StationExtensions {
             .fold(0u32, |sum, (amount, capacity)| {
                 sum.saturating_add(capacity.saturating_mul(amount))
             })
+    }
+
+    /// Whether launching from here costs any energy cells. Nobody gets stuck in a colony that isn't finished yet.
+    pub fn has_spaceport(&self) -> bool {
+        self.buildings.contains_key(&SPACEPORT_ID)
+    }
+
+    /// Needs to be called whenever there are more or fewer of them.
+    pub fn update_inventory(&self, inventory: &mut Inventory, modules: &ConstructableModules) {
+        inventory.set_capacity(self.storage_capacity(modules));
+        if let Some(spaceports) = self.buildings.get(&SPACEPORT_ID) {
+            let reserve = spaceports * LAUNCHES_IN_RESERVE * ENERGY_CELLS_PER_LAUNCH;
+            inventory.set_reserve(ENERGY_CELL_ITEM_ID, reserve);
+        }
     }
 
     /// Returns None if ships aren't able to dock at all.

@@ -250,7 +250,8 @@ fn create_busy_universe() -> App {
         .add(right(-210.0, -210.0), "Colony", faction)
         .with_colony(colony_id)
         .with_production(
-            2,
+            // They need more energy cells than the spaceport makes, so there are none left for the generator
+            3,
             PlanetBuildingId::from_name("iron_ore_mine"),
             RecipeId::from_name("iron_ore_recipe_mine"),
         )
