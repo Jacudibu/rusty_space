@@ -21,7 +21,7 @@ use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::{
     ConstructionSite, Faction, InSector, LocalPlayerFaction, Owner, Station, StationExtensions,
-    StationIcon, Workforce,
+    StationIcon, Sunlight, Workforce,
 };
 use common::constants::{BevyResult, NEUTRAL_COLOR};
 use common::events::StationWasPlacedEvent;
@@ -294,6 +294,7 @@ struct Stations<'w, 's> {
             Option<&'static ProductionFacility>,
             Option<&'static Shipyard>,
             &'static Workforce,
+            Option<&'static Sunlight>,
         ),
     >,
     construction_sites: Query<'w, 's, &'static ConstructionSite>,
@@ -310,6 +311,8 @@ struct CurrentState<'a> {
     sector: SectorEntity,
     /// None if it doesn't exist yet.
     workforce: Option<&'a Workforce>,
+    /// None if there's no star, or if nobody knows yet.
+    sunlight: Option<&'a Sunlight>,
 }
 
 impl Stations<'_, '_> {
@@ -328,14 +331,25 @@ impl Stations<'_, '_> {
                     plan: ModulePlan::default(),
                     sector: *self.sector_ids.get_entity(&new.position.sector)?,
                     workforce: None,
+                    sunlight: None,
                 });
             }
             Target::Station(id) => id,
         };
 
         let entity = Entity::from(*self.station_ids.get_entity(id)?);
-        let (name, station, owner, sector, icon, extensions, production, shipyard, workforce) =
-            self.stations.get(entity).ok()?;
+        let (
+            name,
+            station,
+            owner,
+            sector,
+            icon,
+            extensions,
+            production,
+            shipyard,
+            workforce,
+            sunlight,
+        ) = self.stations.get(entity).ok()?;
         if !self.faction.owns(owner) {
             return None;
         }
@@ -351,6 +365,7 @@ impl Stations<'_, '_> {
             ),
             sector: sector.sector(),
             workforce: Some(workforce),
+            sunlight,
         };
         for sent in sent.iter().filter(|x| x.station == *id) {
             match &sent.change {
@@ -379,6 +394,8 @@ fn draw_placement_hint(
                 ui.label("Click on the map to place it, press V to cancel.");
                 // It's always there, otherwise the window would change its size all the time
                 let target = target.as_ref().filter(|x| x.sector_pos.is_some());
+                let sunlight = target.and_then(|x| x.sunlight);
+                ui.label(sunlight.map_or_else(String::new, |x| format!("Sunlight: {x}")));
                 let problem = target.and_then(|x| x.problem());
                 ui.colored_label(
                     WARNING_COLOR,
@@ -409,6 +426,7 @@ fn draw_station_window(
         base: &current.plan,
         is_new: opened.is_empty,
         sector: current.sector,
+        sunlight: current.sunlight,
     };
 
     let egui = egui.ctx_mut()?;
@@ -500,9 +518,15 @@ fn draw_header(
                     ui.weak(describe_amounts(context.base, &plan));
                 }
             });
-            if ui.button("Change Icon").clicked() {
-                opened.icon_editor.is_open = true;
-            }
+            ui.horizontal(|ui| {
+                if ui.button("Change Icon").clicked() {
+                    opened.icon_editor.is_open = true;
+                }
+                if let Some(sunlight) = context.sunlight {
+                    ui.weak(format!("{sunlight} sunlight"))
+                        .on_hover_text("That's how fast solar panels are over here");
+                }
+            });
         });
         ui.with_layout(Layout::right_to_left(Align::Min), draw_close_button)
             .inner

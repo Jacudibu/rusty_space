@@ -1,7 +1,7 @@
 use crate::gates::{MIN_ANGLE_BETWEEN_GATES, PlannedGate};
 use crate::resources::{choose_from_ranges, choose_resources};
 use bevy::prelude::Vec2;
-use common::components::SelectableEntity;
+use common::components::{EARTH_DISTANCE, SelectableEntity};
 use common::constants::{ASTEROID_BELT_WIDTHS, MINIMUM_DISTANCE_BETWEEN_STATIONS};
 use common::types::belt_area::BeltArea;
 use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
@@ -87,6 +87,8 @@ const GAS_GIANT_CHANCE: f64 = 0.4;
 /// The sun has 100 of these. The lighter a star is, the more of them there are.
 const STELLAR_MASSES: [(u32, RangeInclusive<u32>); 3] =
     [(60, 20..=80), (30, 80..=150), (10, 150..=300)];
+/// The first solar panels should work as well as anyone would expect.
+const STARTING_STELLAR_MASS: RangeInclusive<u32> = 100..=110;
 /// Compared to earth, and with 100,000th of it on top. Some are too light for an atmosphere, others are super-earths.
 const PLANET_MASSES: (RangeInclusive<u16>, RangeInclusive<u16>) = (0..=3, 5_000..=60_000);
 /// Compared to earth, which goes from Uranus to something a bit heavier than Jupiter.
@@ -136,18 +138,37 @@ impl StarSystem {
         };
         let max_amount = orbits.len();
         let min_amount = max_amount.saturating_sub(2).max(1);
+        // The outermost one belongs to the gates
+        let free_orbit = max_amount.saturating_sub(2);
         let amount = rng.random_range(min_amount as u32..=max_amount as u32);
-        Self::with_planets(rng, gases, gates, orbits, amount as usize, asteroid_belt)
+        Self::with_planets(
+            rng,
+            gases,
+            gates,
+            orbits,
+            free_orbit,
+            amount as usize,
+            asteroid_belt,
+        )
     }
 
     /// There's always a gas giant with all of these gases, and another planet, but never an asteroid belt.
+    ///
+    /// The star is as bright as the sun, and there's space for a station that gets about as much sunlight as earth.
     pub fn for_start(
         rng: &mut ChaCha8Rng,
         gases: &[ItemId],
         gates: &[PlannedGate],
         size: SectorSize,
     ) -> Self {
-        let mut result = Self::with_planets(rng, gases, gates, orbits_in(size).to_vec(), 2, None);
+        let orbits = orbits_in(size);
+        let distance_to_earth = |i: &usize| (orbits[*i] - EARTH_DISTANCE).abs();
+        let free_orbit = (0..orbits.len().saturating_sub(1))
+            .min_by(|a, b| distance_to_earth(a).total_cmp(&distance_to_earth(b)))
+            .unwrap_or(0);
+        let mut result =
+            Self::with_planets(rng, gases, gates, orbits.to_vec(), free_orbit, 2, None);
+        result.mass = star_mass(rng.random_range(STARTING_STELLAR_MASS));
         if let Some(planet) = result.planets.first_mut() {
             *planet = Planet::random_gas_giant(rng, planet.position, gases.to_vec());
         }
@@ -159,11 +180,12 @@ impl StarSystem {
         gases: &[ItemId],
         gates: &[PlannedGate],
         orbits: Vec<f32>,
+        free_orbit: usize,
         amount: usize,
         asteroid_belt: Option<PlannedAsteroidBelt>,
     ) -> Self {
         let mass = random_star_mass(rng);
-        let (free_position, positions) = choose_positions(rng, gates, &orbits);
+        let (free_position, positions) = choose_positions(rng, gates, &orbits, free_orbit);
         let mut positions = positions.into_iter();
         let generator = positions.next().expect("Every star has an orbit");
         let planets = positions
@@ -254,7 +276,11 @@ impl Planet {
 }
 
 fn random_star_mass(rng: &mut ChaCha8Rng) -> SolarMass {
-    let mass = choose_from_ranges(rng, &STELLAR_MASSES);
+    star_mass(choose_from_ranges(rng, &STELLAR_MASSES))
+}
+
+/// The sun has 100 of these.
+fn star_mass(mass: u32) -> SolarMass {
     SolarMass::from_solar_mass(mass / 100, (mass % 100) as u8)
 }
 
@@ -265,6 +291,7 @@ fn choose_positions(
     rng: &mut ChaCha8Rng,
     gates: &[PlannedGate],
     orbits: &[f32],
+    free_orbit: usize,
 ) -> (Vec2, Vec<Vec2>) {
     let mut free_position = Vec2::ZERO;
     let mut positions = Vec::new();
@@ -275,7 +302,9 @@ fn choose_positions(
         } else {
             let angle = rng.random_range(0.0..360.0);
             positions.extend([angle, angle + 180.0].map(position_at));
-            free_position = position_at(angle + 90.0);
+            if i == free_orbit {
+                free_position = position_at(angle + 90.0);
+            }
         }
     }
     positions.shuffle(rng);

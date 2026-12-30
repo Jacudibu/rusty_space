@@ -585,6 +585,9 @@ fn planets_and_stars_are_described() {
         let is_star = name == "Sun";
         assert_eq!(is_star, is_visible(&app, "Class:"));
         assert_eq!(!is_star, is_visible(&app, "Surface:"));
+        // There's no way to build solar panels on a gas giant
+        let is_solid = ["Earth", "Moon"].contains(&name);
+        assert_eq!(is_solid, is_visible(&app, "Sunlight: 100 %"));
         deselect(&mut app, entity);
     }
 

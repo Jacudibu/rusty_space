@@ -29,7 +29,7 @@ pub enum Climate {
     Cold,
 }
 
-/// The star a planet orbits around.
+/// The star something orbits around.
 #[derive(Copy, Clone, Debug)]
 pub struct NearbyStar {
     pub mass: CelestialMass,
@@ -37,7 +37,7 @@ pub struct NearbyStar {
 }
 
 /// The distance at which a planet is as warm as earth, if its star is as heavy as the sun.
-const EARTH_DISTANCE: f32 = 240.0;
+pub const EARTH_DISTANCE: f32 = 240.0;
 /// How warm earth would be without its atmosphere, in Kelvin.
 const EARTH_TEMPERATURE: f32 = 278.0;
 /// Lighter planets can't hold on to an atmosphere. Mars is right at the edge, it only has a very thin one.
@@ -74,11 +74,25 @@ impl Climate {
 impl NearbyStar {
     /// In Kelvin.
     fn temperature_of_planet(&self) -> f32 {
+        EARTH_TEMPERATURE * ops::powf(self.brightness(), 0.25) / self.relative_distance().sqrt()
+    }
+
+    /// Compared to earth, and as extreme as in reality.
+    pub(crate) fn sunlight(&self) -> f32 {
+        let distance = self.relative_distance();
+        self.brightness() / (distance * distance)
+    }
+
+    /// Compared to the sun.
+    fn brightness(&self) -> f32 {
         let solar_masses = self.mass.as_stellar_mass() * 0.01;
         // Stars get a lot brighter the heavier they are
-        let brightness = ops::powf(solar_masses, 3.5);
-        let distance = self.distance.max(1.0) / EARTH_DISTANCE;
-        EARTH_TEMPERATURE * ops::powf(brightness, 0.25) / distance.sqrt()
+        ops::powf(solar_masses, 3.5)
+    }
+
+    /// Compared to earth.
+    fn relative_distance(&self) -> f32 {
+        self.distance.max(1.0) / EARTH_DISTANCE
     }
 }
 

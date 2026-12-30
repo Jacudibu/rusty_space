@@ -20,7 +20,7 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
     Asteroid, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, Owner, PlanetSurface,
-    Sector, SectorWithAsteroids, SelectableEntity, Ship, Station, StationExtensions,
+    Sector, SectorWithAsteroids, SelectableEntity, Ship, Station, StationExtensions, Sunlight,
     UnexploredGate, Workforce,
 };
 use common::constants::BevyResult;
@@ -52,6 +52,7 @@ pub struct SelectableComponents {
     pub celestial: Option<&'static Celestial>,
     pub is_star: Has<Star>,
     pub planet_surface: Option<&'static PlanetSurface>,
+    pub sunlight: Option<&'static Sunlight>,
     pub task_queue: Option<&'static TaskQueue>,
     pub buy_orders: Option<&'static BuyOrders>,
     pub sell_orders: Option<&'static SellOrders>,
@@ -205,6 +206,9 @@ fn draw_details(
     draw_sector(ui, context, item);
     if let Some(celestial) = item.celestial {
         draw_celestial(ui, celestial, item.is_star, item.planet_surface);
+    }
+    if let Some(sunlight) = item.sunlight {
+        ui.label(format!("Sunlight: {sunlight}"));
     }
     if item.ship.is_some() {
         role::draw_role(ui, context, item, our_ship, player_commands);

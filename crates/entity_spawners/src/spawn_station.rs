@@ -6,8 +6,8 @@ use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::{
     AutomaticTradeOrders, ConstantOrbit, ConstructionSite, ConstructionSiteStatus, DockingBay,
-    InSector, Owner, SectorWithCelestials, SelectableEntity, SimulationScale, Station,
-    StationExtensions, StationIcon, Workforce,
+    InSector, NearbyStar, Owner, SectorWithCelestials, SelectableEntity, SimulationScale, Station,
+    StationExtensions, StationIcon, Sunlight, Workforce,
 };
 use common::constants;
 use common::simulation_time::SimulationTime;
@@ -228,17 +228,23 @@ pub fn spawn_station(
     simulation_time: &SimulationTime,
     data: StationSpawnData,
 ) -> StationEntity {
-    let orbit = sectors
-        .get(data.sector_position.sector.into())
-        .ok()
-        .map(|celestials| {
-            create_orbit(
-                data.orbit,
-                data.sector_position.local_position,
-                &celestials.center_mass,
-                simulation_time,
-            )
-        });
+    let center_mass = sectors.get(data.sector_position.sector.into());
+    let center_mass = center_mass.ok().map(|x| x.center_mass);
+    let orbit = center_mass.map(|center_mass| {
+        create_orbit(
+            data.orbit,
+            data.sector_position.local_position,
+            &center_mass,
+            simulation_time,
+        )
+    });
+    // The distance never changes, so this is still the same after loading a save file
+    let sunlight = center_mass.zip(orbit).map(|(mass, orbit)| {
+        Sunlight::new(NearbyStar {
+            mass,
+            distance: orbit.radius(),
+        })
+    });
 
     let has_manual_trades = data.manual_trades.is_some();
     let stock_plan = data.manual_trades.unwrap_or_else(|| {
@@ -246,6 +252,7 @@ pub fn spawn_station(
             data.production.as_ref(),
             data.shipyard.as_ref(),
             Some(&data.workforce),
+            sunlight.as_ref(),
             [],
         )
     });
@@ -307,6 +314,10 @@ pub fn spawn_station(
 
     if let Some(shipyard) = data.shipyard {
         entity_commands.insert(shipyard);
+    }
+
+    if let Some(sunlight) = sunlight {
+        entity_commands.insert(sunlight);
     }
 
     if let Some(orbit) = orbit {

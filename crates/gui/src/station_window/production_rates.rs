@@ -1,3 +1,4 @@
+use common::components::Sunlight;
 use common::constants::MILLISECONDS_PER_MINUTE;
 use game_data::{ConstructableModuleId, GameData, ItemId, RecipeElement};
 use std::collections::BTreeMap;
@@ -12,6 +13,7 @@ pub struct ProductionRates {
 impl ProductionRates {
     pub fn new(
         data: &GameData,
+        sunlight: Option<&Sunlight>,
         modules: impl IntoIterator<Item = (ConstructableModuleId, u32)>,
     ) -> Self {
         let mut result = Self {
@@ -22,12 +24,15 @@ impl ProductionRates {
             let ConstructableModuleId::ProductionModule(id) = module else {
                 continue;
             };
-            let recipes = data.production_modules.get(&id).into_iter();
-            let recipes = recipes.flat_map(|x| &x.available_recipes);
+            let Some(definition) = data.production_modules.get(&id) else {
+                continue;
+            };
+            let speed = Sunlight::speed_of(definition, sunlight) as f32 / 100.0;
+            let recipes = definition.available_recipes.iter();
             let recipes: Vec<_> = recipes.filter_map(|x| data.item_recipes.get(x)).collect();
             // They take turns
             let duration = recipes.iter().map(|x| x.duration).sum::<u64>().max(1);
-            let runs = amount as f32 * MILLISECONDS_PER_MINUTE as f32 / duration as f32;
+            let runs = amount as f32 * speed * MILLISECONDS_PER_MINUTE as f32 / duration as f32;
 
             let add = |rates: &mut BTreeMap<ItemId, f32>, elements: &[RecipeElement]| {
                 for element in elements {

@@ -1,4 +1,5 @@
 use crate::station_window::WindowContext;
+use common::components::Sunlight;
 use common::types::entity_wrappers::SectorEntity;
 use common::types::module_plan::{ModuleChanges, ModulePlan};
 use common::types::persistent_entity_id::NextPersistentIds;
@@ -12,6 +13,8 @@ pub struct PlanContext<'a, 'w, 's> {
     /// Whether there's nothing in there yet.
     pub is_new: bool,
     pub sector: SectorEntity,
+    /// None if there's no star.
+    pub sunlight: Option<&'a Sunlight>,
 }
 
 /// What the player wants to change. Nobody else knows about it yet.

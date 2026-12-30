@@ -44,7 +44,10 @@ impl MapGenerator<'_> {
                 let mut candidates = vec![first];
                 // All gates are on the outermost orbit, so that's not where the best positions are
                 if let Some((outermost, inner)) = system.orbits.split_last() {
-                    let orbits = inner.iter().rev().chain([outermost]);
+                    let mut inner = inner.to_vec();
+                    let distance_to_first = |x: &f32| (x - first.length()).abs();
+                    inner.sort_by(|a, b| distance_to_first(a).total_cmp(&distance_to_first(b)));
+                    let orbits = inner.iter().chain([outermost]);
                     candidates.extend(orbits.flat_map(|x| circle(*x, first_angle)));
                 }
                 candidates
