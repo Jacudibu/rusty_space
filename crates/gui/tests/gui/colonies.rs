@@ -160,6 +160,7 @@ fn buildings_are_changed_all_at_once() {
     assert!(is_visible(&app, "48 x Steel Beams"));
     assert!(is_visible(&app, "12 x Composites"));
     assert!(!is_visible(&app, "The generator needs"));
+    assert!(is_visible(&app, "surplus energy per minute"));
     assert!(take_commands(&mut app).is_empty());
 
     click(&mut app, "Apply 1 change");
@@ -186,6 +187,9 @@ fn buildings_tell_why_they_do_not_work_here() {
     for text in ["None of it on this planet", "Only on ocean planets"] {
         assert!(is_visible(&app, text), "{text}");
     }
+    let y = |text| find_text(&app, text).center().y;
+    assert!(y("Resource Extraction") < y("Ice Mine"));
+    assert!(y("Ice Mine") < y("Oil Power Plant"));
     click(&mut app, "Copper Ore Mine");
     click(&mut app, CLOSE);
     assert!(take_commands(&mut app).is_empty());

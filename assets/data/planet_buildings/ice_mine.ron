@@ -1,5 +1,6 @@
 (
     name: "Ice Mine",
+    category: ResourceExtraction,
     kind: Production(recipe: "ice_recipe_ice_mine"),
     utilities: "tool_item",
     climates: ["cold_climate"],

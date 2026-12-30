@@ -1,5 +1,6 @@
 (
     name: "Pump",
+    category: ResourceExtraction,
     kind: Production(recipe: "water_recipe_pump"),
     utilities: "tool_item",
     climates: ["temperate_climate"],

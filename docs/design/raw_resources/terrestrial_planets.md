@@ -64,7 +64,8 @@ Every colony has to keep at least one spaceport. Everything else can be torn dow
 It works like the [one for stations](../stations.md#station-window), with a few differences:
 
 - There's a single − and + for each building, because there are no tiers. Every row shows how many energy cells it needs or makes per minute, and what it produces.
-- The list of new buildings always shows all of them. Those that don't work on this planet are disabled, and tell why.
+- The list of new buildings has two categories: resource extraction and production. It always shows all of them. Those that don't work on this planet are disabled, and tell why.
+- At the top, there's a single number for the surplus energy of the colony, or how much of it is missing. The tooltip shows supply and demand.
 - Tooltips on every + and in that list show what the next building costs, and how long it takes.
 - The name of a planet is always visible below it, unless the camera is really far away.
 
@@ -120,7 +121,7 @@ With copper on the first planet, there's no need for copper asteroids nearby any
 There are two folders for planets in [`assets/data`](../../../assets/data/README.md). All numbers in here are placeholders.
 
 ### Buildings
-✅ **Implemented:** All of them are in `planet_buildings`, because they share the same rules. `kind` defines what a building does. Without `climates`, it works on every planet.
+✅ **Implemented:** All of them are in `planet_buildings`, because they share the same rules. `kind` defines what a building does. Without `climates`, it works on every planet. `category` only decides where it's listed inside the window, that's either `ResourceExtraction` or `Production`, which is the default.
 
 ```ron
 // oil_refinery.ron

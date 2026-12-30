@@ -1,5 +1,6 @@
 (
     name: "Oil Well",
+    category: ResourceExtraction,
     kind: Production(recipe: "oil_recipe_oil_well"),
     utilities: "tool_item",
     climates: ["hot_climate"],

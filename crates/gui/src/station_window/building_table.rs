@@ -8,8 +8,8 @@ use bevy_egui::egui::{self, Button, RichText, Ui};
 use common::constants::COLONY_BUILD_POWER;
 use common::types::module_plan::ModulePlan;
 use game_data::{
-    ConstructableModuleId, ENERGY_CELL_ITEM_ID, ItemId, ModuleKind, ModuleLine, PlanetBuildingData,
-    PlanetBuildingKind,
+    ConstructableModuleId, ENERGY_CELL_ITEM_ID, ItemId, ModuleKind, ModuleLine,
+    PlanetBuildingCategory, PlanetBuildingData, PlanetBuildingKind,
 };
 
 const NAME_WIDTH: f32 = 180.0;
@@ -21,34 +21,6 @@ const BUTTON_SIZE: egui::Vec2 = egui::vec2(210.0, 24.0);
 const REASON_INDENTATION: f32 = 28.0;
 /// It's a popup, so it shouldn't be larger than the window.
 const MISSING_HEIGHT: f32 = 420.0;
-
-/// Buildings with something in common are next to each other.
-#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
-enum Group {
-    Mines,
-    Special,
-    Everywhere,
-}
-
-impl Group {
-    const ALL: [Self; 3] = [Self::Mines, Self::Special, Self::Everywhere];
-
-    fn of(building: &PlanetBuildingData) -> Self {
-        match building.kind {
-            PlanetBuildingKind::Mine { .. } => Self::Mines,
-            _ if building.climates.is_empty() => Self::Everywhere,
-            _ => Self::Special,
-        }
-    }
-
-    fn name(&self) -> &'static str {
-        match self {
-            Self::Mines => "Mines",
-            Self::Special => "Special Buildings",
-            Self::Everywhere => "Everything Else",
-        }
-    }
-}
 
 /// Almost every colony needs some of these.
 fn is_always_there(building: &PlanetBuildingData) -> bool {
@@ -84,8 +56,8 @@ pub fn draw_buildings(ui: &mut Ui, context: &PlanContext, draft: &mut Draft) {
             })
         })
         .collect();
-    // They are already sorted by their name
-    buildings.sort_by_key(|x| Group::of(x.data));
+    // They are already sorted by their name. Spaceports and storage are the last ones, because they don't belong to either.
+    buildings.sort_by_key(|x| (x.data.kind.is_extension(), x.data.category));
     let (shown, missing): (Vec<Building>, Vec<Building>) = buildings.into_iter().partition(|x| {
         is_always_there(x.data)
             || draft.has_row(x.line)
@@ -218,8 +190,8 @@ fn draw_missing(
     plan: &ModulePlan,
     missing: &[Building],
 ) {
-    for group in Group::ALL {
-        let buildings = missing.iter().filter(|x| Group::of(x.data) == group);
+    for category in PlanetBuildingCategory::ALL {
+        let buildings = missing.iter().filter(|x| x.data.category == category);
         let mut buildings: Vec<_> = buildings
             .map(|x| (x, check_more(context, &x.id, 0)))
             .collect();
@@ -228,8 +200,9 @@ fn draw_missing(
         }
         buildings.sort_by_key(|(_, result)| result.is_err());
 
-        ui.strong(group.name());
-        egui::Grid::new(group.name()).show(ui, |ui| {
+        let name = category.to_string();
+        ui.strong(&name);
+        egui::Grid::new(name).show(ui, |ui| {
             for (index, (building, result)) in buildings.into_iter().enumerate() {
                 ui.vertical(|ui| {
                     ui.horizontal(|ui| {
@@ -298,15 +271,19 @@ pub fn draw_energy_balance(ui: &mut Ui, context: &PlanContext, plan: &ModulePlan
         rates.made(&ENERGY_CELL_ITEM_ID),
         rates.used(&ENERGY_CELL_ITEM_ID),
     );
-    let text = format!(
-        "Energy: makes {}, needs {} per minute",
-        format_number(made),
-        format_number(used)
-    );
-    if used > made {
+    let label = if used > made {
+        let missing = format_number(used - made);
+        let text = format!("Consumes {missing} additional energy per minute");
         ui.colored_label(DECREASE_COLOR, text)
-            .on_hover_text("The rest has to be delivered");
     } else {
-        ui.label(text);
-    }
+        let surplus = format_number(made - used);
+        ui.label(format!("Produces {surplus} surplus energy per minute"))
+    };
+    label.on_hover_ui(|ui| {
+        ui.label(format!("Supply: {}", format_number(made)));
+        ui.label(format!("Demand: {}", format_number(used)));
+        if used > made {
+            ui.label("The rest has to be delivered");
+        }
+    });
 }

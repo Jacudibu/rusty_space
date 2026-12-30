@@ -58,8 +58,8 @@ pub use {
         WAFER_ITEM_ID,
     },
     planet_building_data::{
-        BuildingCosts, PlanetBuildingData, PlanetBuildingError, PlanetBuildingId,
-        PlanetBuildingKind, PlanetBuildingManifest, SPACEPORT_ID,
+        BuildingCosts, PlanetBuildingCategory, PlanetBuildingData, PlanetBuildingError,
+        PlanetBuildingId, PlanetBuildingKind, PlanetBuildingManifest, SPACEPORT_ID,
     },
     planet_climate_data::{
         COLD_CLIMATE_ID, HOT_CLIMATE_ID, MOLTEN_CLIMATE_ID, MiningSpeedOverride, PlanetClimateData,
