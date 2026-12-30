@@ -44,6 +44,7 @@ The rules are always the same. What kind of game it's going to be only depends o
 - [Production chains](design/items_and_progression.md) that start with raw resources, and lead to better station modules. There are three tiers of these so far
 - A [workforce](design/workforce_and_crew/overview.md) in every station with production or shipyard modules. The happier they are, the faster they work
 - [Random maps](design/map.md#random-maps) with asteroids, stars, planets and gas giants. They consist of small clusters, all of them connected by gates
+- [Colonies](design/raw_resources/terrestrial_planets.md#colonies) on planets, with mines, farms, power plants and other buildings that don't exist in space
 - Ancient [generators](design/sector_claiming.md#generators) that need energy cells all the time. Whoever delivers them owns the sector, and all the stations inside
 - Closed [gates](design/map.md#gates) that open once somebody has delivered enough goods, and can't be closed again. The map grows whenever that happens
 - A main menu to start a new game, to continue the latest one, or to join somebody else
@@ -54,7 +55,7 @@ The rules are always the same. What kind of game it's going to be only depends o
 🛠️ **Planned.** The economy comes first, the order of everything else isn't decided yet:
 
 - The rest of the [economy](design/items_and_progression.md) with 44 goods, one more tier of station modules, and [upgrades](design/sector_claiming.md#upgrades) for generators
-- [Colonies](design/raw_resources/terrestrial_planets.md#colonies) on planets
+- [Starting on a planet](design/raw_resources/terrestrial_planets.md#starting-on-a-planet)
 - More for [co-op](design/co_op.md). Friends are already able to join each other
 - [AI factions](design/factions.md#ai-factions) that use the same commands as players
 
