@@ -50,9 +50,9 @@ impl MapPreset {
             },
             Self::Rich => MapSettings {
                 sectors: SectorShares {
-                    asteroid_fields: 50,
-                    star_systems: 45,
-                    empty: 5,
+                    asteroid_fields: 80,
+                    star_systems: 10,
+                    empty: 10,
                 },
                 gate_cost: Percentage(50),
                 ores: for_all_ores(150, 200),
@@ -60,13 +60,13 @@ impl MapPreset {
             },
             Self::Sparse => MapSettings {
                 sectors: SectorShares {
-                    asteroid_fields: 30,
-                    star_systems: 25,
-                    empty: 45,
+                    asteroid_fields: 35,
+                    star_systems: 0,
+                    empty: 65,
                 },
                 clusters: ClusterSettings {
-                    size: 3,
-                    min_size: 1,
+                    min_size: 2,
+                    max_size: 4,
                 },
                 ores: for_all_ores(50, 50),
                 ..Default::default()

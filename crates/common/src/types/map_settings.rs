@@ -21,6 +21,9 @@ pub struct MapSettings {
 }
 
 impl MapSettings {
+    /// What players may choose for [Self::gate_cost].
+    pub const GATE_COSTS: RangeInclusive<u32> = 10..=1000;
+
     pub fn ore(&self, ore: ItemId) -> OreSettings {
         self.ores.get(&ore).copied().unwrap_or_default()
     }
@@ -28,11 +31,14 @@ impl MapSettings {
 
 /// How often every kind of sector shows up, in percent.
 ///
+/// The largest sector of every cluster always is a star system, so this only counts for all the others.
+///
 /// The menu makes sure that they always add up to 100. It also works if they don't, because all that matters is how they
 /// compare to each other.
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
 pub struct SectorShares {
     pub asteroid_fields: u32,
+    /// On top of the one that's part of every cluster.
     pub star_systems: u32,
     pub empty: u32,
 }
@@ -40,9 +46,9 @@ pub struct SectorShares {
 impl Default for SectorShares {
     fn default() -> Self {
         Self {
-            asteroid_fields: 45,
-            star_systems: 40,
-            empty: 15,
+            asteroid_fields: 60,
+            star_systems: 0,
+            empty: 40,
         }
     }
 }
@@ -64,39 +70,35 @@ impl BeltFrequency {
     }
 }
 
-/// Sectors come in small groups, with nothing but empty space in between.
+/// Sectors come in small groups, with nothing but empty space in between. How many there are in each of them is random, and
+/// every size in between these two is just as likely as all the others.
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
 pub struct ClusterSettings {
-    /// How many sectors there are in every cluster. That's the average, some are smaller and others are larger.
-    pub size: u32,
-    /// None of the clusters have fewer sectors than that. It's never larger than [Self::size].
+    /// None of the clusters have fewer sectors than that.
     pub min_size: u32,
+    /// Never smaller than [Self::min_size].
+    pub max_size: u32,
 }
 
 impl Default for ClusterSettings {
     fn default() -> Self {
         Self {
-            size: 4,
-            min_size: 1,
+            min_size: 3,
+            max_size: 6,
         }
     }
 }
 
 impl ClusterSettings {
-    pub const SIZES: RangeInclusive<u32> = 1..=10;
-
-    /// As far away from the average as [Self::min_size], just in the other direction.
-    pub fn max_size(&self) -> u32 {
-        2 * self.size - self.min_size
-    }
+    pub const SIZES: RangeInclusive<u32> = 2..=8;
 
     /// These settings might come from a file or from somebody else, so there could be anything in them.
     pub fn clamped(self) -> Self {
-        let clamp = |x: u32, range: RangeInclusive<u32>| x.clamp(*range.start(), *range.end());
-        let size = clamp(self.size, Self::SIZES);
+        let clamp = |x: u32| x.clamp(*Self::SIZES.start(), *Self::SIZES.end());
+        let min_size = clamp(self.min_size);
         Self {
-            size,
-            min_size: clamp(self.min_size, *Self::SIZES.start()..=size),
+            min_size,
+            max_size: clamp(self.max_size).max(min_size),
         }
     }
 }
@@ -110,7 +112,7 @@ pub struct GateFrequency(pub Percentage);
 
 impl Default for GateFrequency {
     fn default() -> Self {
-        Self(Percentage(10))
+        Self(Percentage(25))
     }
 }
 
@@ -129,6 +131,11 @@ pub struct OreSettings {
     pub density: Percentage,
     /// How much every asteroid contains.
     pub richness: Percentage,
+}
+
+impl OreSettings {
+    /// What players may choose for each of them.
+    pub const RANGE: RangeInclusive<u32> = 25..=200;
 }
 
 /// Compared to what's normal, so nothing changes with 100 %.

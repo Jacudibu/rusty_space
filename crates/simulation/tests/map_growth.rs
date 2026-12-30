@@ -12,13 +12,12 @@ use common::components::{
 use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
 use common::types::entity_id_map::{GateIdMap, GeneratorIdMap, SectorIdMap};
 use common::types::entity_wrappers::GateEntity;
-use common::types::map_settings::{
-    ClusterSettings, GateFrequency, MapSettings, Percentage, SectorShares,
-};
+use common::types::map_settings::{GateFrequency, MapSettings, Percentage, SectorShares};
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, PersistentAsteroidId, PersistentFactionId, PersistentGateId,
 };
 use common::types::ship_tasks::{ExchangeWares, MoveToSector};
+use common::types::universe_seed::UniverseSeed;
 use economy::{BuyOrders, ExchangeWareData, Inventory, TradeOrder};
 use game_data::{
     COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID, ItemId,
@@ -35,18 +34,14 @@ use universe_builder::gate_builder::closed_gate;
 /// Next to [LEFT_SECTOR] and [RIGHT_SECTOR], both of which have a gate that leads there.
 const TOP_SECTOR: Hex = Hex::new(0, 1);
 const REQUIRED: u32 = 120;
+/// There's nothing but empty space around [TOP_SECTOR] on this map, so it doesn't belong to a cluster. Otherwise, the other
+/// sectors of that one would show up as well.
+const SEED_WITHOUT_TOP_SECTOR: u64 = 1;
 
 /// Creates two connected sectors with a transporter in each of them, and returns their unexplored gates as well.
-/// There's only a single sector in every cluster, so nothing else shows up together with [TOP_SECTOR].
 fn create_universe() -> (App, [Entity; 2]) {
     let mut universe = create_test_app();
-    universe.insert_resource(MapSettings {
-        clusters: ClusterSettings {
-            size: 1,
-            min_size: 1,
-        },
-        ..Default::default()
-    });
+    universe.insert_resource(UniverseSeed::from_seed(SEED_WITHOUT_TOP_SECTOR));
     universe.sectors.add(LEFT_SECTOR);
     universe.sectors.add(RIGHT_SECTOR);
     let gate_pairs = &mut universe.gate_pairs;
@@ -124,6 +119,13 @@ fn cluster_of(app: &mut App, sector: Hex) -> Vec<Hex> {
     map.generator().cluster_of(sector)
 }
 
+fn kind_of(app: &mut App, sector: Hex) -> SectorKind {
+    let world = app.world_mut();
+    let mut map = SystemState::<CurrentMap>::new(world);
+    let map = map.get(world).unwrap();
+    map.generator().kind_of(sector)
+}
+
 fn fly_to(app: &mut App, ship: Entity, sector: Hex) {
     let sector = find_sector(app, sector);
     let task = MoveToSector {
@@ -140,6 +142,7 @@ fn opening_a_gate_creates_the_sector_behind_it() {
     let (mut app, [gate, _]) = create_universe();
     run_ticks(&mut app, 10);
     assert_eq!(2, count::<With<Sector>>(&mut app));
+    assert_eq!(vec![TOP_SECTOR], cluster_of(&mut app, TOP_SECTOR));
 
     open(&mut app, &[gate]);
     assert_eq!(3, count::<With<Sector>>(&mut app));
@@ -297,7 +300,11 @@ fn new_sectors_follow_the_settings() {
     for _ in 0..5 {
         let (_, (gate, coordinate)) = all_unexplored_gates(&mut app).pop_last().unwrap();
         open(&mut app, &[gate]);
-        let sector = find_sector(&mut app, coordinate);
+        // There's always a star in the largest one
+        let cluster = cluster_of(&mut app, coordinate).into_iter();
+        let fields = cluster.filter(|x| kind_of(&mut app, *x) == SectorKind::AsteroidField);
+        let field = fields.last().unwrap();
+        let sector = find_sector(&mut app, field);
         let asteroids = get::<SectorContents<Asteroid>>(&app, sector);
         assert!(asteroids.iter().count() >= 100);
         for asteroid in asteroids.iter() {
@@ -306,6 +313,7 @@ fn new_sectors_follow_the_settings() {
             assert!(asteroid.ore_max >= 300);
         }
 
+        let sector = find_sector(&mut app, coordinate);
         for gate in gates_in(&app, sector) {
             if let Some(gate) = app.world().get::<ClosedGate>(gate) {
                 for (item, amount) in expected_goods {
@@ -320,12 +328,7 @@ fn new_sectors_follow_the_settings() {
 fn open_gate_to(app: &mut App, kind: SectorKind) -> Entity {
     for _ in 0..20 {
         let (_, (gate, coordinate)) = all_unexplored_gates(app).pop_first().unwrap();
-        let world = app.world_mut();
-        let mut map = SystemState::<CurrentMap>::new(world);
-        let is_right_kind = {
-            let map = map.get(world).unwrap();
-            map.generator().kind_of(coordinate) == kind
-        };
+        let is_right_kind = kind_of(app, coordinate) == kind;
         open(app, &[gate]);
         if is_right_kind {
             return find_sector(app, coordinate);
@@ -337,7 +340,7 @@ fn open_gate_to(app: &mut App, kind: SectorKind) -> Entity {
 /// No matter in which order gates are opened, the result has to be the map that belongs to this seed.
 #[rstest]
 #[case::as_few_gates_as_possible(0)]
-#[case::normal(10)]
+#[case::normal(25)]
 #[case::as_many_gates_as_possible(100)]
 fn the_map_never_ends(#[case] gate_frequency: u32, #[values(1, 2, 3)] seed: u64) {
     let mut universe = create_test_app().with_random_map(seed, PersistentFactionId::next());
@@ -348,7 +351,7 @@ fn the_map_never_ends(#[case] gate_frequency: u32, #[values(1, 2, 3)] seed: u64)
     let mut app = universe.build();
 
     let mut has_opened_several_at_once = false;
-    for i in 0..15 {
+    for i in 0..20 {
         let gates: Vec<_> = all_unexplored_gates(&mut app).into_values().collect();
         assert!(!gates.is_empty());
         let (_, coordinate) = gates[i * 7 % gates.len()];
@@ -366,7 +369,7 @@ fn the_map_never_ends(#[case] gate_frequency: u32, #[values(1, 2, 3)] seed: u64)
 
     let mut map = SystemState::<CurrentMap>::new(app.world_mut());
     let sectors = app.world().resource::<SectorIdMap>().id_to_entity().clone();
-    assert!(sectors.len() > 4 + 15);
+    assert!(sectors.len() > 4 + 20);
     for (coordinate, sector) in &sectors {
         let cluster = cluster_of(&mut app, *coordinate);
         assert!(cluster.iter().all(|x| sectors.contains_key(x)));

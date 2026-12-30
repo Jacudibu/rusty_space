@@ -28,7 +28,7 @@ impl SelectableEntity {
     pub const ASTEROID_RADIUS: f32 = 8.0;
 
     /// How large this is, no matter whether somebody wants to look at it, click on it or build something next to it.
-    pub fn radius(&self) -> f32 {
+    pub const fn radius(&self) -> f32 {
         match self {
             SelectableEntity::Asteroid(_) => Self::ASTEROID_RADIUS,
             SelectableEntity::Gate => RADIUS_GATE,

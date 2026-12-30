@@ -14,15 +14,15 @@ asteroids / minerals available per sector is limited, which should become notice
 ## Asteroid Belts
 ✅ **Implemented**
 
-Some solar systems have an asteroid belt (every third one, unless the [map settings](../map.md#map-settings) say something else): a full ring of asteroids around the star, in between two of the [orbits](../map.md#orbits). They stay there until somebody mines them, and never respawn. That makes a belt a great source of ore at first, but it's gone at some point. Most of them only have a single kind of asteroids, some have a few of another one.
+Some solar systems have an asteroid belt (every third one, unless the [map settings](../map.md#map-settings) say something else): a full ring of asteroids around the star, in between two of the [orbits](../map.md#orbits). They stay there until somebody mines them, and never respawn. That makes a belt a great source of ore at first, but it's gone at some point. Just like in every other sector with asteroids, there are always at least two different kinds of them.
 
 The closer an asteroid is to the star, the faster it moves, so there's never a gap that stays in the same place. That's why nobody is able to build stations in a belt until its very last asteroid is mined. They also have to keep the same distance to its innermost and outermost asteroid as to everything else. After that, there's space for new orbits. The existing orbits next to a belt are always far enough away, so building something over there is possible right from the start.
 
 The further away a belt is from its star, the wider it is: usually 20 to 55 % of that distance. That's inspired by the main belt between Mars and Jupiter, which goes from about 2.2 to 3.2 astronomical units (almost 40 %). Belts around other stars vary a lot, and many of them are even wider. The widest belts are three times as wide as the narrowest ones. They take the place of more than one orbit, so they only fit into larger sectors, and the ones in normal sectors are always narrow. The number of asteroids depends on the area of a belt, so wide ones have a lot more of them. It's also a bit random, and depends on the [map settings](../map.md#map-settings).
 
-There's no belt in the smallest sectors, because they only have two orbits, and the outermost one belongs to the gates. The star system players start with doesn't have one either.
+There's no belt in the smallest sectors, because they only have two orbits, and a belt has to be in between two of the remaining ones. The star system players start in is always large enough, and always has one with iron, crystals and copper.
 
-💡 **Idea:** A belt in the first star system, together with gates that are still closed. Opening them could be a part of a tutorial.
+💡 **Idea:** All gates of the first star system are closed at first, even the ones that lead to its own cluster. Opening them could be a part of a tutorial.
 
 ## Stations
 ✅ **Implemented**

@@ -1,7 +1,6 @@
 //! Sectors come in small groups, with nothing but empty space in between. That makes it easier to recognize where you are.
 
 use crate::resources::choose_from_ranges;
-use crate::start::SECTORS_TO_START_WITH;
 use bevy::platform::collections::HashMap;
 use common::types::map_position::MapPosition;
 use common::types::map_settings::{ClusterSettings, MapSettings};
@@ -37,12 +36,12 @@ const FIRST_CLUSTER: ClusterCoordinate = Hex::ZERO;
 const SAMPLE_CLUSTERS: ClusterCoordinate = Hex::new(20, -10);
 
 /// The size of the cells in the grid for clusters, measured from their center to one of the edges. There's one for every
-/// [size of a cluster](ClusterSettings::SIZES).
+/// average [size of a cluster](ClusterSettings::SIZES), starting with a single sector.
 ///
 /// There's about the same amount of space between two clusters with all of these, and always enough in there for that many
 /// sectors. At least as long as they are small.
 const CLUSTER_RADII: [i32; *ClusterSettings::SIZES.end() as usize] =
-    [250, 300, 325, 375, 425, 450, 475, 500, 525, 550];
+    [250, 300, 325, 375, 425, 450, 475, 525];
 /// The centers of two clusters are never closer to each other than twice as much.
 const MIN_CLUSTER_RADIUS: i32 = 200;
 /// How much empty space there has to be between two clusters. They'd look like a single one otherwise.
@@ -108,6 +107,17 @@ struct Cluster {
 }
 
 impl Cluster {
+    /// There's always a star in this one. If several of them have the same size, it's the one the cluster has grown around.
+    fn largest_sector(&self) -> &PlacedSector {
+        let (first, others) = self.sectors.split_first().expect("No cluster is empty");
+        others.iter().fold(
+            first,
+            |largest, x| {
+                if x.size > largest.size { x } else { largest }
+            },
+        )
+    }
+
     fn sector(&self, coordinate: Hex) -> Option<&PlacedSector> {
         self.sectors.iter().find(|x| x.coordinate == coordinate)
     }
@@ -140,28 +150,25 @@ struct ClusterOrigin {
 }
 
 impl Clusters {
-    pub fn new(seed: UniverseSeed, settings: &MapSettings, rng: &mut ChaCha8Rng) -> Self {
+    pub fn new(seed: UniverseSeed, settings: &MapSettings) -> Self {
         let clusters = settings.clusters.clamped();
+        let average_size = (clusters.min_size + clusters.max_size).div_ceil(2);
         let result = Self {
             seed,
             settings: clusters,
             chance_for_additional_gates: settings.gate_frequency.chance(),
-            radius: CLUSTER_RADII[clusters.size as usize - 1],
+            radius: CLUSTER_RADII[average_size as usize - 1],
             offset: Default::default(),
             origins: Default::default(),
             clusters: Default::default(),
             connections: Default::default(),
         };
 
-        // Any of them could be the first one, as long as there's enough space in there. The center always has enough, and it
-        // usually has more neighbors than the others
-        let candidates = &result.cluster(FIRST_CLUSTER).sectors;
-        let candidates = candidates.iter().filter(|x| x.size >= SectorSize::NORMAL);
-        let first_sector = candidates.choose(rng);
-        let first_sector = first_sector.map(|x| (x.coordinate, x.position));
+        // Players start next to the first star
+        let first_sector = *result.cluster(FIRST_CLUSTER).largest_sector();
         // All sectors we know so far are still in the wrong place
         Self {
-            offset: first_sector.unwrap_or_default(),
+            offset: (first_sector.coordinate, first_sector.position),
             clusters: Default::default(),
             ..result
         }
@@ -191,7 +198,14 @@ impl Clusters {
         Some((cluster.coordinate, index))
     }
 
-    /// How large this sector is, compared to the ones around it. That's its own cluster, and all the ones next to it.
+    /// Whether this is the sector that always has a star, because it's the largest one of its cluster.
+    pub fn is_largest_in_cluster(&self, coordinate: Hex) -> bool {
+        let cluster = self.cluster_with(coordinate);
+        cluster.is_some_and(|x| x.largest_sector().coordinate == coordinate)
+    }
+
+    /// How large this sector is, compared to the ones around it. That's its own cluster, and all the ones next to it, but
+    /// without the [largest one](Self::is_largest_in_cluster) of each. There's nothing to decide about those.
     ///
     /// It's [ALL_ARE_SMALLER] if it's larger than all of them, the same but negative if all of them are larger, and 0 if it's
     /// right in the middle. That's also what it is on average, no matter how common every size is: Whenever a sector is
@@ -205,7 +219,9 @@ impl Clusters {
         };
         let (mut result, mut amount) = (0, 0);
         for cluster in cluster.coordinate.range(1).map(|x| self.cluster(x)) {
-            for other in cluster.sectors.iter().filter(|x| *x != sector) {
+            let largest = cluster.largest_sector();
+            let others = cluster.sectors.iter().filter(|x| *x != largest);
+            for other in others.filter(|x| *x != sector) {
                 // 1 if the other one is smaller, and -1 if it's larger
                 result += sector.size.cmp(&other.size) as i32;
                 amount += 1;
@@ -228,24 +244,11 @@ impl Clusters {
     ///
     /// These are either right next to it, or somewhere in the next cluster.
     pub fn connected_sectors(&self, coordinate: Hex) -> Vec<Hex> {
-        self.find_connected_sectors(coordinate, |_| true)
-    }
-
-    /// Leaves out all additional gates, but these are still enough to get to every other sector.
-    pub fn required_connections(&self, coordinate: Hex) -> Vec<Hex> {
-        self.find_connected_sectors(coordinate, |x| x.is_required)
-    }
-
-    fn find_connected_sectors(
-        &self,
-        coordinate: Hex,
-        filter: impl Fn(&Connection) -> bool,
-    ) -> Vec<Hex> {
         let Some(cluster) = self.cluster_with(coordinate) else {
             return Vec::new();
         };
         let connections = self.connections_of(&cluster);
-        let connections = (connections.iter()).filter(|x| x.from == coordinate && filter(x));
+        let connections = connections.iter().filter(|x| x.from == coordinate);
         connections.map(|x| x.to).collect()
     }
 
@@ -286,17 +289,12 @@ impl Clusters {
             (to_closest_other - position.distance_to(center) - MIN_SPACE) / 2
         };
 
-        let max_size = self.settings.max_size() as usize;
-        let mut min_size = self.settings.min_size as usize;
-        if coordinate == FIRST_CLUSTER {
-            // There should be everything players need, without having to go anywhere else
-            min_size = min_size.max(SECTORS_TO_START_WITH).min(max_size);
-        }
-        let amount = rng.random_range(min_size..=max_size);
+        let ClusterSettings { min_size, max_size } = self.settings;
+        let amount = rng.random_range(min_size..=max_size) as usize;
         let mut grow = |largest: SectorSize| {
             let mut size = random_size(&mut rng).min(largest);
             if coordinate == FIRST_CLUSTER {
-                // The first stations need enough space
+                // Players always start next to an asteroid belt, which doesn't fit into anything smaller than that
                 size = size.max(SectorSize::NORMAL);
             }
             // Clusters are always far enough away from each other for a normal one
@@ -313,10 +311,14 @@ impl Clusters {
             growing
         };
 
-        // Large sectors might take away the space for all the others. If they do, try it again without them
+        // Large sectors might take away the space for all the others. If they do it more than once, try it without them
         let mut cluster = grow(SectorSize::LARGEST);
-        for largest in [SectorSize::NORMAL, SectorSize::SMALLEST] {
-            if cluster.sectors.len() < min_size {
+        for largest in [
+            SectorSize::LARGEST,
+            SectorSize::NORMAL,
+            SectorSize::SMALLEST,
+        ] {
+            if cluster.sectors.len() < amount {
                 cluster = grow(largest);
             }
         }
@@ -645,7 +647,7 @@ fn closest_sectors(from: &Cluster, to: &Cluster) -> Option<(Hex, Hex)> {
 mod test {
     use super::*;
     use rstest::rstest;
-    use std::collections::{BTreeSet, HashSet};
+    use std::collections::{BTreeMap, HashSet};
 
     const SEEDS: u64 = 15;
 
@@ -657,34 +659,41 @@ mod test {
         };
         for seed in 0..SEEDS {
             let seed = UniverseSeed::from_seed(seed);
-            let mut rng = seed.for_sector(Hex::ZERO, RandomNumbersFor::Start);
-            check(&Clusters::new(seed, &settings, &mut rng));
+            check(&Clusters::new(seed, &settings));
         }
     }
 
+    fn between(min_size: u32, max_size: u32) -> ClusterSettings {
+        ClusterSettings { min_size, max_size }
+    }
+
     #[rstest]
-    fn clusters_have_the_right_size(#[values(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)] size: u32) {
-        for min_size in BTreeSet::from([1, size.div_ceil(2), size]) {
-            let settings = ClusterSettings { size, min_size };
-            let mut amounts = Vec::new();
-            for_every_map(settings, |clusters| {
-                let clusters = FIRST_CLUSTER.range(3).map(|x| clusters.cluster(x));
-                amounts.extend(clusters.map(|x| x.sectors.len() as u32));
+    fn clusters_have_the_right_size(#[values(2, 3, 4, 5, 6, 7, 8)] max_size: u32) {
+        for min_size in 2..=max_size {
+            let mut amounts = BTreeMap::<u32, u32>::new();
+            for_every_map(between(min_size, max_size), |clusters| {
+                for cluster in FIRST_CLUSTER.range(4).map(|x| clusters.cluster(x)) {
+                    *amounts.entry(cluster.sectors.len() as u32).or_default() += 1;
+                }
             });
 
-            assert_eq!(Some(&min_size), amounts.iter().min());
-            assert!(amounts.iter().all(|x| *x <= settings.max_size()));
-            // There isn't always enough space for the largest ones
-            let average = amounts.iter().sum::<u32>() as f32 / amounts.len() as f32;
-            let share = average / size as f32;
-            assert!((0.8..1.1).contains(&share), "{min_size} {average}");
+            assert_eq!(min_size, *amounts.first_key_value().unwrap().0);
+            assert_eq!(max_size, *amounts.last_key_value().unwrap().0);
+            let total: u32 = amounts.values().sum();
+            let expected = total as f32 / (max_size - min_size + 1) as f32;
+            for amount in amounts.values() {
+                let share = *amount as f32 / expected;
+                assert!((0.75..1.25).contains(&share), "{min_size} {amounts:?}");
+            }
         }
     }
 
     /// Together, they should look like a single large piece of space.
     #[rstest]
-    fn there_are_no_gaps_in_clusters(#[values(2, 4, 7, 10)] size: u32) {
-        let settings = ClusterSettings { size, min_size: 1 };
+    fn there_are_no_gaps_in_clusters(
+        #[values(between(2, 2), between(3, 6), between(2, 8), between(8, 8))]
+        settings: ClusterSettings,
+    ) {
         for_every_map(settings, |clusters| {
             for cluster in FIRST_CLUSTER.range(3).map(|x| clusters.cluster(x)) {
                 for (from, to) in &cluster.connections {
@@ -705,8 +714,10 @@ mod test {
     }
 
     #[rstest]
-    fn there_is_space_between_clusters(#[values(1, 2, 4, 7, 10)] size: u32) {
-        let settings = ClusterSettings { size, min_size: 1 };
+    fn there_is_space_between_clusters(
+        #[values(between(2, 2), between(3, 6), between(2, 8), between(8, 8))]
+        settings: ClusterSettings,
+    ) {
         let mut spaces = Vec::new();
         for_every_map(settings, |clusters| {
             for cluster in FIRST_CLUSTER.range(2).map(|x| clusters.cluster(x)) {
@@ -731,8 +742,10 @@ mod test {
 
     /// The coordinates of a sector don't say exactly where it is, so it's not that obvious which cluster it belongs to.
     #[rstest]
-    fn finds_every_sector(#[values(1, 4, 10)] size: u32) {
-        let settings = ClusterSettings { size, min_size: 1 };
+    fn finds_every_sector(
+        #[values(between(2, 2), between(3, 6), between(2, 8), between(8, 8))]
+        settings: ClusterSettings,
+    ) {
         for_every_map(settings, |clusters| {
             let first_sector = clusters.sector(Hex::ZERO).unwrap();
             assert_eq!(MapPosition::default(), first_sector.position);
@@ -745,8 +758,10 @@ mod test {
     }
 
     #[rstest]
-    fn finds_everything_around_the_start(#[values(1, 4, 10)] size: u32) {
-        let settings = ClusterSettings { size, min_size: 1 };
+    fn finds_everything_around_the_start(
+        #[values(between(2, 2), between(3, 6), between(2, 8), between(8, 8))]
+        settings: ClusterSettings,
+    ) {
         for_every_map(settings, |clusters| {
             let sectors = FIRST_CLUSTER.range(8).map(|x| clusters.cluster(x));
             let sectors: Vec<_> = sectors.flat_map(|x| x.sectors.clone()).collect();
