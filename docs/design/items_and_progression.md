@@ -94,7 +94,7 @@ Reality is too extreme for that: with the stars and orbits we have, it would be 
 
 Solar power is almost useless around the dimmest stars, no matter how close it is, so everything over there depends on energy cells from somewhere else.
 
-Very bright stars are rare, which makes their sectors more valuable: another kind of regional scarcity, besides ores and planets. The star of the first system always provides about 100 %, so that everyone has a fair start.
+Very bright stars are [rare](map.md#stars), which makes their sectors more valuable: another kind of regional scarcity, besides ores and planets. The star of the first system always provides about 100 %, so that everyone has a fair start.
 
 ### Made in T0 Modules
 | Good | Made of | Used for |
