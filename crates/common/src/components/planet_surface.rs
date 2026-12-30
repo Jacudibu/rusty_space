@@ -56,6 +56,12 @@ impl PlanetSurface {
         }
     }
 
+    pub fn climate(&self) -> Climate {
+        match self {
+            Self::WithAtmosphere(x) | Self::WithoutAtmosphere(x) | Self::Gas(x) => *x,
+        }
+    }
+
     pub fn of_gas_giant(star: Option<NearbyStar>) -> Self {
         Self::Gas(Climate::new(star))
     }

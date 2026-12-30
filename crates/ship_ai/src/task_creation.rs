@@ -45,6 +45,7 @@ pub(crate) enum TaskCreationErrorReason {
     TargetNotFound,
     TargetHasNoDockingBay,
     TargetHasNoPower,
+    TargetNeedsNoShips,
     NoPathToTarget,
     NothingToExchange,
     ShipCanNotFollowItself,

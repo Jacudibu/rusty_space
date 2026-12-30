@@ -1,0 +1,13 @@
+(
+    name: "Solar Power Plant",
+    kind: SolarPower(recipe: "energy_cells_recipe_solar_power_plant"),
+    utilities: "lab_supplies_item",
+    construction: (
+        required_build_power: 600,
+        required_materials: [
+            (item: "steel_beam_item", amount: 20),
+            (item: "panel_item", amount: 40),
+            (item: "machine_part_item", amount: 10),
+        ],
+    ),
+)

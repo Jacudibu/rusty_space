@@ -67,18 +67,18 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 | Ice ✅ | Asteroids, Planets | Water, Ammonia |
 | Cobalt Ore ✅ | Asteroids (uncommon) | Superalloys, Batteries |
 | Rare Earths | Asteroids (rare) | Superconductors |
-| Lithium | Planets (hot, sometimes molten) | Batteries, Fusion Cores |
-| Oil | Planets (hot) | Polymers, Energy Cells |
+| Lithium ✅ | Planets (hot, sometimes molten) | Batteries, Fusion Cores |
+| Oil ✅ | Planets (hot) | Polymers, Energy Cells |
 | Hydrogen ✅ | Gas Giants | Polymers, Wafers, Fusion Cores |
 | Methane ✅ | Gas Giants | Graphite, Polymers, Ammunition |
 | Helium | Gas Giants (uncommon) | Coolant, Carbon Nanotubes |
 
 ✅ **Implemented:** Nobody owns these, every ship with the right tool is able to get them. There's a page for each kind of source: [asteroids](raw_resources/asteroids.md), [gas giants](raw_resources/gas_giants.md), [planets](raw_resources/terrestrial_planets.md).
 
-🛠️ **Planned:** Some [planets](raw_resources/terrestrial_planets.md#buildings) have other ways to make a couple of goods. That's how hydrogen can be made out of water, and polymers out of oil or crops. Others get more out of the same ingredients than any station.
+✅ **Implemented:** Some [planets](raw_resources/terrestrial_planets.md#buildings) have other ways to make a couple of goods. That's how hydrogen can be made out of water, and polymers out of oil or crops. Others get more out of the same ingredients than any station.
 
 ### Sunlight
-✅ **Implemented** for solar panels, 🛠️ **planned** for solar power plants on planets.
+✅ **Implemented**
 
 How much sunlight there is depends on the distance to the star, and on how bright that star is. It makes solar panels on stations and solar power plants on planets faster or slower. A planet like Earth gets 100 %. The closest orbits around bright stars get a lot more, and cold planets only a fraction of that. So it's worth it to think about where to put solar panels, and to bring energy cells to everything far away. Players see how much there is while they're looking for a place for a new station, and in the details of planets and stations.
 
@@ -115,9 +115,9 @@ Very bright stars are [rare](map.md#stars), which makes their sectors more valua
 
 ✅ **Implemented:** Energy cells come from solar panels, a station module that doesn't need any goods, but can only be built in sectors with a star. All [generators](sector_claiming.md#generators) need them.
 
-🛠️ **Planned:** Planets with oceans have [pumps](raw_resources/terrestrial_planets.md#buildings) for water, which don't need any ice. But they can't replace it: Ice in space contains a bit of ammonia, which is a great coolant. The [ISS](https://ntrs.nasa.gov/citations/20110023292) uses it as well.
+✅ **Implemented:** Planets with oceans have [pumps](raw_resources/terrestrial_planets.md#buildings) for water, which don't need any ice. 🛠️ **Planned:** But they can't replace it. Ice in space contains a bit of ammonia, which is a great coolant. The [ISS](https://ntrs.nasa.gov/citations/20110023292) uses it as well.
 
-🛠️ **Planned:** Colonies on planets make energy cells in [power plants](raw_resources/terrestrial_planets.md#power). So all energy comes from solar systems, and everyone else depends on deliveries.
+✅ **Implemented:** Colonies on planets make energy cells in [power plants](raw_resources/terrestrial_planets.md#power). So all energy comes from solar systems, and everyone else depends on deliveries.
 
 💡 **Idea** for the future: A reactor turns rare earths into energy cells. It would work without a star, so that empty sectors get a purpose as well.
 

@@ -1,0 +1,6 @@
+(
+    name: "SUN -> 15 EC",
+    duration: 15000,
+    input: [],
+    output: [(item: "energy_cell_item", amount: 15)],
+)

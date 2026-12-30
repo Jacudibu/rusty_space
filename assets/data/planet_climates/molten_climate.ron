@@ -1,4 +1,7 @@
 (
+    additional_materials: [(item: "superalloy_item", amount: 10)],
     guaranteed_ores: [],
     possible_ores: ["iron_ore_item", "crystal_ore_item", "copper_ore_item", "lithium_item"],
+    mining_speed: 200,
+    mining_speed_overrides: [(ore: "lithium_item", speed: 50)],
 )

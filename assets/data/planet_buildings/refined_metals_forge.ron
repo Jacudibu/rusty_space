@@ -1,0 +1,14 @@
+(
+    name: "Forge: Refined Metals",
+    kind: Production(recipe: "refined_metals_recipe_forge"),
+    utilities: "tool_item",
+    climates: ["molten_climate"],
+    construction: (
+        required_build_power: 900,
+        required_materials: [
+            (item: "steel_beam_item", amount: 40),
+            (item: "panel_item", amount: 20),
+            (item: "machine_part_item", amount: 20),
+        ],
+    ),
+)

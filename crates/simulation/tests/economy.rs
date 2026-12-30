@@ -321,7 +321,7 @@ fn better_modules_are_the_first_to_get_scarce_materials() {
     let running = |app: &App| {
         [REFINED_METALS_PRODUCTION_MODULE_T0_ID, MODULE_T1].map(|x| {
             let modules = &get::<ProductionFacility>(app, forge).modules;
-            modules[&x].running_recipes.len()
+            modules[&x.into()].running_recipes.len()
         })
     };
     run_ticks(&mut app, 1);
@@ -351,7 +351,8 @@ fn finished_production_runs_wait_for_storage_space() {
     let mut app = universe.build();
     let forge = find_by_name(&mut app, "Forge");
     let running = |app: &App| {
-        get::<ProductionFacility>(app, forge).modules[&REFINED_METALS_PRODUCTION_MODULE_T0_ID]
+        get::<ProductionFacility>(app, forge).modules
+            [&REFINED_METALS_PRODUCTION_MODULE_T0_ID.into()]
             .running_recipes
             .len()
     };

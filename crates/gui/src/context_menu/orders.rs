@@ -1,12 +1,12 @@
 use crate::icons::{Icon, UiIcons};
 use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Entity, Has, Name, Query, Res};
+use bevy::prelude::{Entity, Has, Name, Query, Res, With};
 use bevy_egui::egui::Ui;
 use common::components::celestials::{Celestial, GasGiant};
 use common::components::{
-    Asteroid, ClosedGate, ConstructionSite, Gate, GateExit, Generator, HasColony, InSector,
-    LocalPlayerFaction, Owner, Sector, SelectableEntity, Ship, Station,
+    Asteroid, ClosedGate, ConstructionSite, DockingBay, Gate, GateExit, Generator, HasColony,
+    InSector, LocalPlayerFaction, Owner, Sector, SelectableEntity, Ship, Station,
 };
 use common::sector_ownership::SectorOwnership;
 use common::session_data::ShipConfigurationManifest;
@@ -63,6 +63,7 @@ pub struct Targets<'w, 's> {
     targets: Query<'w, 's, TargetComponents>,
     stations: Query<'w, 's, (&'static Station, &'static Owner)>,
     construction_sites: Query<'w, 's, &'static ConstructionSite>,
+    docking_bays: Query<'w, 's, (), With<DockingBay>>,
     positions: Query<'w, 's, &'static SectorPosition>,
     sectors: Query<'w, 's, (&'static Sector, &'static Name)>,
     sector_ids: Res<'w, SectorIdMap>,
@@ -202,9 +203,9 @@ impl Targets<'_, '_> {
             };
             orders.push(Order::new(icons.gate, format!("Travel to {name}"), task));
         }
-        if let Some((_, station, _)) = self.station_of(&target) {
-            // There's nowhere to land before the spaceport is finished
-            if target.station.is_some() || station.construction_site.is_none() {
+        if let Some((entity, station, _)) = self.station_of(&target) {
+            // There's nowhere to land before the first spaceport is finished
+            if self.docking_bays.contains(entity) || target.station.is_some() {
                 let task = RequestedTask::DockAtEntity {
                     target: station.id.into(),
                 };
@@ -214,7 +215,7 @@ impl Targets<'_, '_> {
             let construction_site = station.construction_site;
             let construction_site =
                 construction_site.and_then(|x| self.construction_sites.get(x.into()).ok());
-            if let Some(construction_site) = construction_site {
+            if let Some(construction_site) = construction_site.filter(|x| x.needs_ships()) {
                 let task = RequestedTask::Construct {
                     target: construction_site.id,
                 };

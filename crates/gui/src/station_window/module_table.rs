@@ -1,5 +1,4 @@
 use crate::station_window::draft::{Draft, PlanContext};
-use crate::station_window::production_rates::ProductionRates;
 use crate::station_window::{change_color, format_number};
 use bevy_egui::egui::{self, Align, Button, Direction, Layout, RichText, Sense, Ui, UiBuilder};
 use common::constants::MAX_AMOUNT_OF_A_MODULE;
@@ -268,7 +267,7 @@ fn output_of(
 ) -> f32 {
     let data = &context.context.game_data;
     if let ModuleKind::Production(item) = kind {
-        return ProductionRates::new(data, context.sunlight, modules.iter().copied()).made(&item);
+        return context.rates(modules.iter().copied()).made(&item);
     }
     let capacity = |module: &ConstructableModuleId| match module {
         ConstructableModuleId::ProductionModule(_) | ConstructableModuleId::PlanetBuilding(_) => {

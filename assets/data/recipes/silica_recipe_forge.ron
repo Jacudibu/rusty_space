@@ -1,0 +1,9 @@
+(
+    name: "20 CRY + 1 EC -> 84 SIL",
+    duration: 20000,
+    input: [
+        (item: "crystal_ore_item", amount: 20),
+        (item: "energy_cell_item", amount: 1),
+    ],
+    output: [(item: "silica_item", amount: 84)],
+)

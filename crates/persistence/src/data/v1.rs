@@ -20,8 +20,8 @@ use common::types::task_id::TaskId;
 use common::types::universe_seed::UniverseSeed;
 use economy::PriceSetting;
 use game_data::{
-    AsteroidDataId, ConstructableModuleId, DockingModuleId, ItemId, PlanetBuildingId,
-    ProductionModuleId, RecipeId, ShipyardModuleId, StorageModuleId,
+    AsteroidDataId, ConstructableModuleId, DockingModuleId, ItemId, PlanetBuildingId, ProducerId,
+    RecipeId, ShipyardModuleId, StorageModuleId,
 };
 use hexx::Hex;
 use serde::{Deserialize, Serialize};
@@ -353,7 +353,7 @@ pub struct ProductionSaveData {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ProductionModuleSaveData {
-    pub module_id: ProductionModuleId,
+    pub module_id: ProducerId,
     pub amount: u32,
     pub running_recipes: Vec<RunningProductionModuleQueueElementSaveData>,
     pub queued_recipes: Vec<ProductionModuleQueueElementSaveData>,
@@ -424,7 +424,7 @@ pub struct FoundingSaveData {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ColonySaveData {
     pub planet: PersistentCelestialId,
-    /// The amount of buildings for each kind.
+    /// The amount of spaceports and storage buildings. Everything else is a part of the production modules.
     pub buildings: Vec<(PlanetBuildingId, u32)>,
 }
 

@@ -1,6 +1,8 @@
 use crate::manifest::ManifestEntry;
-use crate::{Constructable, ConstructableSiteData, Tier};
+use crate::serde_ids::{id_from_name, ids_from_names, optional_id_from_name};
+use crate::{Constructable, ConstructableSiteData, ItemId, PlanetClimateId, RecipeId, Tier};
 use serde::Deserialize;
+use std::fmt::{Display, Formatter};
 
 /// Defines the costs and capabilities of something that can only be built on planets.
 #[derive(Deserialize)]
@@ -9,6 +11,13 @@ pub struct PlanetBuildingData {
     /// User Facing name thingy
     pub name: String,
     pub kind: PlanetBuildingKind,
+    /// What the workers in here need to do their job, on top of what every worker wants. Everything with a recipe needs
+    /// some workers, nothing else has any.
+    #[serde(default, deserialize_with = "optional_id_from_name")]
+    pub utilities: Option<ItemId>,
+    /// The climates of all planets where this can be built. It works everywhere if there are none.
+    #[serde(default, deserialize_with = "ids_from_names")]
+    pub climates: Vec<PlanetClimateId>,
     /// Stuff required to construct this building.
     #[serde(rename = "construction")]
     pub constructable_data: ConstructableSiteData,
@@ -26,6 +35,74 @@ pub enum PlanetBuildingKind {
         /// The additional storage space provided by this building.
         capacity: u32,
     },
+    Storage {
+        /// The additional storage space provided by this building.
+        capacity: u32,
+    },
+    /// Turns goods into others, or creates them out of thin air.
+    Production {
+        #[serde(deserialize_with = "id_from_name")]
+        recipe: RecipeId,
+    },
+    /// Only works on planets with this ore. How fast it is depends on their climate.
+    Mine {
+        #[serde(deserialize_with = "id_from_name")]
+        ore: ItemId,
+        #[serde(deserialize_with = "id_from_name")]
+        recipe: RecipeId,
+    },
+    /// How fast it is depends on the sunlight.
+    SolarPower {
+        #[serde(deserialize_with = "id_from_name")]
+        recipe: RecipeId,
+    },
+}
+
+/// Why something can't be built on a planet.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum PlanetBuildingError {
+    WrongClimate,
+    MissingOre,
+}
+
+impl Display for PlanetBuildingError {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::WrongClimate => write!(f, "The building doesn't work on this kind of planet"),
+            Self::MissingOre => write!(f, "There's none of this ore on the planet"),
+        }
+    }
+}
+
+impl PlanetBuildingKind {
+    /// None if it doesn't produce anything.
+    pub fn recipe(&self) -> Option<&RecipeId> {
+        match self {
+            Self::Production { recipe }
+            | Self::Mine { recipe, .. }
+            | Self::SolarPower { recipe } => Some(recipe),
+            Self::Spaceport { .. } | Self::Storage { .. } => None,
+        }
+    }
+}
+
+impl PlanetBuildingData {
+    /// Whether this can be built on a planet with this climate and these ores.
+    pub fn check(
+        &self,
+        climate: &PlanetClimateId,
+        ores: &[ItemId],
+    ) -> Result<(), PlanetBuildingError> {
+        if !self.climates.is_empty() && !self.climates.contains(climate) {
+            return Err(PlanetBuildingError::WrongClimate);
+        }
+        match &self.kind {
+            PlanetBuildingKind::Mine { ore, .. } if !ores.contains(ore) => {
+                Err(PlanetBuildingError::MissingOre)
+            }
+            _ => Ok(()),
+        }
+    }
 }
 
 impl ManifestEntry for PlanetBuildingData {

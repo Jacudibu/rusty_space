@@ -1,7 +1,7 @@
-use game_data::{ProductionModuleId, ShipyardModuleId};
+use game_data::{ProducerId, ShipyardModuleId};
 
 #[derive(Eq, PartialEq, Ord, PartialOrd, Copy, Clone)]
 pub enum ProductionKind {
-    Item(ProductionModuleId),
+    Item(ProducerId),
     Shipyard(ShipyardModuleId),
 }

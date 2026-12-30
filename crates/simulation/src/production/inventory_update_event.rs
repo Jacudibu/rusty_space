@@ -9,13 +9,14 @@ use common::components::production_facility::{ProductionFacility, RunningProduct
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard};
 use common::components::{Sunlight, Workforce};
 use common::events::InventoryForProductionChangedEvent;
+use common::producers::{LocalConditions, LocalConditionsQuery, Producers};
 use common::sector_ownership::SectorOwnership;
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
 use economy::{BuyOrders, Inventory, SellOrders};
 use game_data::{
-    ItemId, ItemManifest, Milliseconds, ProductionModuleManifest, RecipeElement, RecipeManifest,
-    ShipyardModuleId, ShipyardModuleManifest,
+    ItemId, ItemManifest, Milliseconds, RecipeElement, RecipeManifest, ShipyardModuleId,
+    ShipyardModuleManifest,
 };
 use std::cmp::Reverse;
 use std::num::NonZeroU32;
@@ -46,12 +47,12 @@ pub fn handle_inventory_updates(
             Option<&mut BuyOrders>,
             Option<&mut SellOrders>,
             &Workforce,
-            Option<&Sunlight>,
+            LocalConditionsQuery,
         ),
         Or<(With<ProductionFacility>, With<Shipyard>)>,
     >,
     item_manifest: Res<ItemManifest>,
-    production_modules: Res<ProductionModuleManifest>,
+    producers: Producers,
     shipyard_modules: Res<ShipyardModuleManifest>,
     ownership: SectorOwnership,
 ) {
@@ -64,8 +65,15 @@ pub fn handle_inventory_updates(
         }
 
         let has_power = ownership.has_power(event.entity.into());
-        let Ok((production, shipyard, mut inventory, buy_orders, sell_orders, workforce, sunlight)) =
-            query.get_mut(event.entity)
+        let Ok((
+            production,
+            shipyard,
+            mut inventory,
+            buy_orders,
+            sell_orders,
+            workforce,
+            conditions,
+        )) = query.get_mut(event.entity)
         else {
             continue;
         };
@@ -87,9 +95,9 @@ pub fn handle_inventory_updates(
                         &mut inventory,
                         &recipes,
                         &item_manifest,
-                        &production_modules,
+                        &producers,
                         workforce,
-                        sunlight,
+                        conditions.get(),
                         now,
                         &mut production_start_event_writer,
                     );
@@ -163,19 +171,17 @@ fn start_item_production(
     inventory: &mut Inventory,
     recipes: &RecipeManifest,
     item_manifest: &ItemManifest,
-    definitions: &ProductionModuleManifest,
+    producers: &Producers,
     workforce: &Workforce,
-    sunlight: Option<&Sunlight>,
+    conditions: LocalConditions,
     now: CurrentSimulationTimestamp,
     production_start_event_writer: &mut MessageWriter<ProductionStartedEvent>,
 ) -> bool {
     let mut has_started_anything = false;
     let mut modules: Vec<_> = production.modules.iter_mut().collect();
-    modules.sort_by_key(|(id, _)| Reverse(definitions.get(id).map(|x| x.tier)));
+    modules.sort_by_key(|(id, _)| Reverse(producers.tier_of(id)));
     for (id, module) in modules {
-        let speed = definitions
-            .get(id)
-            .map_or(100, |x| Sunlight::speed_of(x, sunlight));
+        let speed = producers.speed_of(id, conditions);
         while module.running_recipes.len() < module.amount as usize {
             let Some(next_queue_element) = module.queued_recipes.first() else {
                 break;

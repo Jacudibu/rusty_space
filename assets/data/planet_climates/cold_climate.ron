@@ -1,4 +1,7 @@
 (
+    additional_materials: [(item: "composite_item", amount: 10)],
     guaranteed_ores: [],
     possible_ores: ["iron_ore_item", "crystal_ore_item", "copper_ore_item"],
+    mining_speed: 100,
+    mining_speed_overrides: [],
 )

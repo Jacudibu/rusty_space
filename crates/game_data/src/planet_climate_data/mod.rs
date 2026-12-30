@@ -1,7 +1,7 @@
 mod planet_climate;
 
 use crate::{Id, Manifest, create_id_constants};
-pub use planet_climate::PlanetClimateData;
+pub use planet_climate::{MiningSpeedOverride, PlanetClimateData};
 
 pub type PlanetClimateId = Id<PlanetClimateData>;
 

@@ -145,6 +145,30 @@ fn file_names_are_ids() {
     "ship_capacity: 0"
 )]
 #[case::unknown_ore("planet_climates/hot_climate.ron", "lithium_item", "litihum_item")]
+#[case::unknown_additional_material(
+    "planet_climates/cold_climate.ron",
+    "composite_item",
+    "compsite_item"
+)]
+#[case::no_mining(
+    "planet_climates/cold_climate.ron",
+    "mining_speed: 100",
+    "mining_speed: 0"
+)]
+#[case::mining_speed_of_missing_ore(
+    "planet_climates/molten_climate.ron",
+    "(ore: \"lithium_item\"",
+    "(ore: \"ice_item\""
+)]
+#[case::unknown_climate("planet_buildings/pump.ron", "temperate_climate", "temperat_climate")]
+#[case::unknown_recipe_of_building("planet_buildings/pump.ron", "water_recipe", "watr_recipe")]
+#[case::wrong_recipe_of_mine(
+    "planet_buildings/iron_ore_mine.ron",
+    "iron_ore_recipe_mine",
+    "copper_ore_recipe_mine"
+)]
+#[case::missing_utilities("planet_buildings/pump.ron", "utilities: \"tool_item\",", "")]
+#[case::no_space_in_building("planet_buildings/storage.ron", "capacity: 50000", "capacity: 0")]
 #[case::missing_field("asteroids/iron_asteroid.ron", "amount:", "amuont:")]
 #[case::misspelled_frequency("asteroids/cobalt_asteroid.ron", "frequency", "frequenzy")]
 #[case::misspelled_optional_field(

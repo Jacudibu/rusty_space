@@ -1,0 +1,9 @@
+(
+    name: "10 CROP + 3 EC -> 15 POL",
+    duration: 15000,
+    input: [
+        (item: "crop_item", amount: 10),
+        (item: "energy_cell_item", amount: 3),
+    ],
+    output: [(item: "polymer_item", amount: 15)],
+)

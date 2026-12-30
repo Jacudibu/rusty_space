@@ -2,7 +2,7 @@ use crate::components::ConstructionSite;
 use crate::types::module_counts::{ModuleCounts, TearDownError};
 use crate::types::persistent_entity_id::NextPersistentIds;
 use crate::types::queued_module::QueuedModule;
-use game_data::{ConstructableModuleId, ModuleKind};
+use game_data::{ConstructableModuleId, ModuleKind, SPACEPORT_ID};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -68,6 +68,11 @@ impl ModulePlan {
         self.built.iter().map(|(_, amount)| amount).sum()
     }
 
+    /// How many buildings there are on this planet right now.
+    pub fn buildings(&self) -> u32 {
+        self.built.buildings()
+    }
+
     pub fn modules_in_progress(&self) -> usize {
         self.modules_in_progress
     }
@@ -125,6 +130,8 @@ impl ModulePlan {
             Err(TearDownError::LastStorageModule)
         } else if is_losing_all(|x| matches!(x, ConstructableModuleId::DockingModule(_))) {
             Err(TearDownError::LastDockingModule)
+        } else if is_losing_all(|x| *x == ConstructableModuleId::PlanetBuilding(SPACEPORT_ID)) {
+            Err(TearDownError::LastSpaceport)
         } else {
             Ok(())
         }

@@ -51,6 +51,9 @@ impl TaskLifecycle for Construct {
         if !requirements.has_power(self.target) {
             return Err(TaskCreationErrorReason::TargetHasNoPower);
         }
+        if !requirements.needs_ships(self.target) {
+            return Err(TaskCreationErrorReason::TargetNeedsNoShips);
+        }
         Ok(position)
     }
 

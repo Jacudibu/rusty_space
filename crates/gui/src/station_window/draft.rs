@@ -1,5 +1,6 @@
 use crate::station_window::WindowContext;
-use common::components::Sunlight;
+use crate::station_window::production_rates::ProductionRates;
+use common::producers::LocalConditions;
 use common::types::entity_wrappers::SectorEntity;
 use common::types::module_plan::{ModuleChanges, ModulePlan};
 use common::types::persistent_entity_id::NextPersistentIds;
@@ -13,8 +14,7 @@ pub struct PlanContext<'a, 'w, 's> {
     /// Whether there's nothing in there yet.
     pub is_new: bool,
     pub sector: SectorEntity,
-    /// None if there's no star.
-    pub sunlight: Option<&'a Sunlight>,
+    pub conditions: LocalConditions,
 }
 
 /// What the player wants to change. Nobody else knows about it yet.
@@ -38,6 +38,18 @@ pub fn build_order(plan: &ModulePlan, modules: &ConstructableModules) -> Vec<Mod
         }
     }
     result
+}
+
+impl PlanContext<'_, '_, '_> {
+    /// What these modules are doing over there.
+    pub fn rates(
+        &self,
+        modules: impl IntoIterator<Item = (ConstructableModuleId, u32)>,
+    ) -> ProductionRates {
+        let context = self.context;
+        let producers = context.stock_planner.producers();
+        ProductionRates::new(&context.game_data, producers, self.conditions, modules)
+    }
 }
 
 impl Draft {

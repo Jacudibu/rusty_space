@@ -1,0 +1,13 @@
+(
+    name: "Crystal Ore Mine",
+    kind: Mine(ore: "crystal_ore_item", recipe: "crystal_ore_recipe_mine"),
+    utilities: "tool_item",
+    construction: (
+        required_build_power: 600,
+        required_materials: [
+            (item: "steel_beam_item", amount: 40),
+            (item: "panel_item", amount: 20),
+            (item: "machine_part_item", amount: 20),
+        ],
+    ),
+)

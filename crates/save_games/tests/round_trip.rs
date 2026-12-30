@@ -40,9 +40,10 @@ use economy::{ExchangeWareData, Inventory, PriceSetting};
 use game_data::{
     CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID,
     GADGET_ITEM_ID, GAS_COLLECTOR_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID,
-    MEAL_ITEM_ID, ORE_MINING_LASER_ID, REFINED_METALS_ITEM_ID,
-    REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID, SHIP_HULL_MINER_ID,
-    SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, TOOL_ITEM_ID, WAFER_ITEM_ID,
+    MEAL_ITEM_ID, ORE_MINING_LASER_ID, PlanetBuildingId, REFINED_METALS_ITEM_ID,
+    REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID, RecipeId,
+    SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, TOOL_ITEM_ID,
+    WAFER_ITEM_ID,
 };
 use hexx::Hex;
 use persistence::data::*;
@@ -247,7 +248,18 @@ fn create_busy_universe() -> App {
     universe
         .stations
         .add(right(-210.0, -210.0), "Colony", faction)
-        .with_colony(colony_id);
+        .with_colony(colony_id)
+        .with_production(
+            2,
+            PlanetBuildingId::from_name("iron_ore_mine"),
+            RecipeId::from_name("iron_ore_recipe_mine"),
+        )
+        .with_construction_site(
+            vec![ConstructableModuleId::PlanetBuilding(
+                PlanetBuildingId::from_name("storage"),
+            )],
+            200.0,
+        );
     let forge = universe
         .stations
         .add(left(0.0, 150.0), "Forge", faction)

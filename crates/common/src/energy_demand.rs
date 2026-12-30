@@ -10,7 +10,7 @@ use crate::types::entity_wrappers::SectorEntity;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Query, Res};
 use economy::{BuyOrderData, BuyOrders, Inventory, PriceSetting, TradeOrder};
-use game_data::{ENERGY_CELL_ITEM_ID, ItemManifest, PriceRange};
+use game_data::{ENERGY_CELL_ITEM_ID, ItemManifest, PriceRange, ProducerId};
 
 /// Figures out what the generator of a sector needs in order to keep on running.
 #[derive(SystemParam)]
@@ -31,6 +31,7 @@ pub struct EnergyDemand<'w, 's> {
 
 impl EnergyDemand<'_, '_> {
     /// How many modules have been built inside this sector, no matter who owns them and what they are doing.
+    /// Buildings on planets aren't connected to the generator.
     pub fn modules_in(&self, sector: SectorEntity) -> u32 {
         self.sectors
             .get(sector.into())
@@ -38,8 +39,9 @@ impl EnergyDemand<'_, '_> {
             .flat_map(|x| x.iter())
             .filter_map(|x| self.stations.get(x.into()).ok())
             .map(|(extensions, production, shipyard)| {
-                let production =
-                    production.map_or(0, |x| x.modules.values().map(|x| x.amount).sum());
+                let production = production.into_iter().flat_map(|x| &x.modules);
+                let production = production.filter(|(id, _)| matches!(id, ProducerId::Module(_)));
+                let production: u32 = production.map(|(_, x)| x.amount).sum();
                 let shipyard = shipyard.map_or(0, |x| x.modules.values().map(|x| x.amount).sum());
                 extensions.amount_of_modules() + production + shipyard
             })

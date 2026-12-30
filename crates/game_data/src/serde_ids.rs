@@ -8,6 +8,12 @@ pub fn id_from_name<'de, D: Deserializer<'de>, T>(deserializer: D) -> Result<Id<
     Ok(Id::from_name(&name))
 }
 
+pub fn optional_id_from_name<'de, D: Deserializer<'de>, T>(
+    deserializer: D,
+) -> Result<Option<Id<T>>, D::Error> {
+    id_from_name(deserializer).map(Some)
+}
+
 pub fn ids_from_names<'de, D: Deserializer<'de>, T>(
     deserializer: D,
 ) -> Result<Vec<Id<T>>, D::Error> {

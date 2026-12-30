@@ -7,7 +7,7 @@ use bevy::ecs::query::QueryData;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::{
     App, Commands, Entity, FixedUpdate, Has, IntoScheduleConfigs, Message, MessageReader,
-    MessageWriter, Plugin, Query, Res, ResMut, Time, Without, error,
+    MessageWriter, Plugin, Query, Res, ResMut, Time, With, Without, error,
 };
 use common::commands::{
     ChangeModulesCommand, ChangeStationIconCommand, RemoveEmptyStationCommand,
@@ -17,9 +17,10 @@ use common::components::production_facility::{ProductionFacility, ProductionModu
 use common::components::shipyard::{Shipyard, ShipyardModule};
 use common::components::{
     AutomaticTradeOrders, ConstructionSite, ConstructionSiteStatus, DockingBay, Station,
-    StationExtensions, Sunlight, Workforce,
+    StationExtensions, Workforce,
 };
 use common::events::{InventoryForProductionChangedEvent, StationModulesChangedEvent};
+use common::producers::{LocalConditionsQuery, Producers};
 use common::sector_ownership::SectorOwnership;
 use common::stock_planner::StockPlanner;
 use common::system_sets::SimulationSystems;
@@ -29,7 +30,7 @@ use common::types::module_plan::is_any_queued;
 use economy::{BuyOrders, Inventory, SellOrders, StockPlan, TradeOrder};
 use game_data::{
     ConstructableModuleId, ConstructableModules, ConstructableSiteData, ItemId, ItemManifest,
-    ProductionModuleManifest,
+    ProducerId,
 };
 
 pub struct ConstructionSiteUpdaterPlugin;
@@ -74,6 +75,7 @@ pub struct ConstructionFinishedEvent {
     pub entity: ConstructionSiteEntity,
 }
 
+#[allow(clippy::too_many_arguments)]
 fn construction_site_updater(
     time: Res<Time>,
     mut all_construction_sites: Query<(
@@ -82,10 +84,12 @@ fn construction_site_updater(
         &mut Inventory,
         &mut BuyOrders,
     )>,
+    mut station_inventories: Query<&mut Inventory, (With<Station>, Without<ConstructionSite>)>,
     modules: ConstructableModules,
     item_manifest: Res<ItemManifest>,
     ownership: SectorOwnership,
     mut event_writer: MessageWriter<ConstructionFinishedEvent>,
+    mut inventory_update_writer: MessageWriter<InventoryForProductionChangedEvent>,
 ) {
     let delta = time.delta_secs();
 
@@ -95,20 +99,33 @@ fn construction_site_updater(
             continue;
         }
 
-        let Some(constructable_data) = site
-            .build_order
-            .first()
-            .and_then(|x| modules.get(&x.module))
-        else {
+        let Some(constructable_data) = site.current_module(&modules) else {
             error!("Construction Site {entity:?} doesn't have anything valid to build!");
             continue;
         };
+
+        if !site.needs_ships()
+            && let Ok(mut storage) = station_inventories.get_mut(site.station.into())
+        {
+            let has_used_any = use_own_materials(
+                &site,
+                &mut inventory,
+                &mut storage,
+                &constructable_data,
+                &item_manifest,
+            );
+            if has_used_any {
+                // It might also trade them
+                let station = site.station.into();
+                inventory_update_writer.write(InventoryForProductionChangedEvent::new(station));
+            }
+        }
 
         let is_finished = progress_construction(
             &mut site,
             &mut inventory,
             &mut buy_orders,
-            constructable_data,
+            &constructable_data,
             &item_manifest,
             delta,
         );
@@ -119,6 +136,39 @@ fn construction_site_updater(
             });
         }
     }
+}
+
+/// Colonies might already have some of the materials for the next step, so nobody needs to deliver them.
+///
+/// # Returns
+/// Whether there were any.
+fn use_own_materials(
+    site: &ConstructionSite,
+    site_inventory: &mut Inventory,
+    storage: &mut Inventory,
+    constructable_data: &ConstructableSiteData,
+    item_manifest: &ItemManifest,
+) -> bool {
+    if site.current_build_progress < site.progress_until_next_step {
+        return false;
+    }
+    let mut has_used_any = false;
+    let materials = constructable_data.required_materials_per_step.iter();
+    for material in materials
+        .skip(site.next_construction_step)
+        .take(1)
+        .flatten()
+    {
+        let item = material.item_id;
+        let missing = (material.amount).saturating_sub(site_inventory.available_right_now(&item));
+        let amount = missing.min(storage.available_right_now(&item));
+        if amount > 0 {
+            storage.remove_item(item, amount, item_manifest);
+            site_inventory.add_item(item, amount, item_manifest);
+            has_used_any = true;
+        }
+    }
+    has_used_any
 }
 
 /// Consumes materials and applies build power.
@@ -133,7 +183,7 @@ fn progress_construction(
     item_manifest: &ItemManifest,
     delta_seconds: f32,
 ) -> bool {
-    if site.construction_ships.is_empty() {
+    if site.needs_ships() && site.construction_ships.is_empty() {
         // There's no need to consume any materials for as long as nobody is there to use them.
         site.status = ConstructionSiteStatus::MissingBuilders;
         return false;
@@ -174,7 +224,7 @@ fn progress_construction(
     }
 
     let new_progress =
-        site.current_build_progress + site.total_build_power_of_ships as f32 * delta_seconds;
+        site.current_build_progress + site.total_build_power() as f32 * delta_seconds;
     site.current_build_progress = new_progress.min(site.progress_until_next_step);
     site.status = ConstructionSiteStatus::Ok;
 
@@ -203,6 +253,12 @@ pub(crate) struct StationComponents {
     pub shipyard: Option<&'static mut Shipyard>,
 }
 
+impl StationComponentsItem<'_, '_> {
+    pub fn construction_site(&self) -> Option<ConstructionSiteEntity> {
+        self.station.construction_site
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn construction_site_finisher(
     mut commands: Commands,
@@ -213,7 +269,7 @@ fn construction_site_finisher(
     mut modules_changed_writer: MessageWriter<StationModulesChangedEvent>,
     mut tear_down_writer: MessageWriter<TearDownModuleCommand>,
     mut signal_writer: MessageWriter<SendSignalCommand>,
-    production_modules: Res<ProductionModuleManifest>,
+    producers: Producers,
     modules: ConstructableModules,
     item_manifest: Res<ItemManifest>,
 ) {
@@ -247,7 +303,7 @@ fn construction_site_finisher(
                     &mut commands,
                     &mut station,
                     finished_module,
-                    &production_modules,
+                    &producers,
                     &modules,
                     &mut signal_writer,
                 );
@@ -256,6 +312,7 @@ fn construction_site_finisher(
                 });
 
                 let site = &mut *construction_site;
+                site.costs = site.costs.map(|x| x.after(1));
                 let still_needed = |module: &ConstructableModuleId| {
                     is_any_queued(&site.build_order, module, |x| modules.kind(x))
                 };
@@ -314,29 +371,14 @@ fn add_module_to_station(
     commands: &mut Commands,
     station: &mut StationComponentsItem,
     module: ConstructableModuleId,
-    production_modules: &ProductionModuleManifest,
+    producers: &Producers,
     modules: &ConstructableModules,
     signal_writer: &mut MessageWriter<SendSignalCommand>,
 ) {
     let entity = station.entity;
     match module {
         ConstructableModuleId::ProductionModule(id) => {
-            let Some(definition) = production_modules.get(&id) else {
-                error!("Station {entity} was supposed to receive an unknown module: {id:?}");
-                return;
-            };
-
-            if let Some(production) = &mut station.production {
-                production
-                    .modules
-                    .entry(id)
-                    .and_modify(|x| x.amount += 1)
-                    .or_insert_with(|| ProductionModule::new(definition));
-            } else {
-                commands.entity(entity).insert(ProductionFacility {
-                    modules: [(id, ProductionModule::new(definition))].into(),
-                });
-            }
+            add_producer(commands, station, ProducerId::Module(id), producers);
         }
         ConstructableModuleId::ShipyardModule(id) => {
             if let Some(shipyard) = &mut station.shipyard {
@@ -357,6 +399,11 @@ fn add_module_to_station(
             let capacity = station.extensions.storage_capacity(modules);
             station.inventory.set_capacity(capacity);
         }
+        ConstructableModuleId::PlanetBuilding(id)
+            if !producers.recipes_of(&ProducerId::Building(id)).is_empty() =>
+        {
+            add_producer(commands, station, ProducerId::Building(id), producers);
+        }
         ConstructableModuleId::PlanetBuilding(id) => {
             station.extensions.add_building(id);
             let capacity = station.extensions.storage_capacity(modules);
@@ -367,6 +414,32 @@ fn add_module_to_station(
             station.extensions.add_docking_module(id);
             add_docking_capacity(commands, station, modules, signal_writer);
         }
+    }
+}
+
+fn add_producer(
+    commands: &mut Commands,
+    station: &mut StationComponentsItem,
+    id: ProducerId,
+    producers: &Producers,
+) {
+    let entity = station.entity;
+    let recipes = producers.recipes_of(&id);
+    if recipes.is_empty() {
+        error!("Station {entity} was supposed to receive an unknown module: {id:?}");
+        return;
+    }
+
+    if let Some(production) = &mut station.production {
+        production
+            .modules
+            .entry(id)
+            .and_modify(|x| x.amount += 1)
+            .or_insert_with(|| ProductionModule::new(recipes));
+    } else {
+        commands.entity(entity).insert(ProductionFacility {
+            modules: [(id, ProductionModule::new(recipes))].into(),
+        });
     }
 }
 
@@ -396,7 +469,7 @@ fn update_trade_orders(
         Option<&ProductionFacility>,
         Option<&Shipyard>,
         &Workforce,
-        Option<&Sunlight>,
+        LocalConditionsQuery,
         &mut Inventory,
         &mut BuyOrders,
         &mut SellOrders,
@@ -414,7 +487,7 @@ fn update_trade_orders(
             production,
             shipyard,
             workforce,
-            sunlight,
+            conditions,
             mut inventory,
             mut buys,
             mut sells,
@@ -424,7 +497,7 @@ fn update_trade_orders(
             let items = &stock_planner.items;
             if is_automatic {
                 (*buys, *sells) = stock_planner
-                    .create_plan(production, shipyard, Some(workforce), sunlight, [])
+                    .create_plan(production, shipyard, Some(workforce), conditions.get(), [])
                     .apply(&mut inventory, items);
             } else {
                 // Someone decided what should be traded, so this may only change how much space there is for it.

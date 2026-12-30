@@ -1,30 +1,30 @@
 # Terrestrial Planets
 *Planets which are mainly composed of rock and metal and have at least semi-solid surfaces may serve as a mid- to lategame resource source. They are rarer than asteroids and require a heavy resource investment to exploit them. Similarly to gas giants, they can serve as a near infinite source of materials in the late game.*
 
-So far, all they do is fly in circles around their star. Players can see which ores there are, and settle on them. But so far, colonies don't have anything apart from a spaceport.
+So far, all they do is fly in circles around their star. Players can see which ores there are, and settle on them. The game already knows how all of the buildings work, but there's no [window](#planet-window) for them yet. So far, colonies don't have anything apart from a spaceport.
 
 ## Resources
-🛠️ **Planned:** Planets share some of their resources with asteroids: iron ore, crystal ore, copper ore and ice. But **lithium** and **oil** only exist on planets. Batteries and fusion cores need lithium, so nobody is able to build [T3](../items_and_progression.md#tiers-of-station-modules) without a colony. Everything up to T2 works without planets.
+✅ **Implemented:** Planets share some of their resources with asteroids: iron ore, crystal ore, copper ore and ice. But **lithium** and **oil** only exist on planets. 🛠️ **Planned:** Batteries and fusion cores need lithium, so nobody is able to build [T3](../items_and_progression.md#tiers-of-station-modules) without a colony. Everything up to T2 works without planets.
 
 There are four kinds of planets, depending on how [warm](../artistic_vision.md#planets-and-stars) they are. Each of them has something that's always there, [buildings](#buildings) that don't work anywhere else, and needs another material for everything that gets built on it. All of these materials contain something from asteroids or gas giants, so no planet can make them on its own:
 
 | Climate | Surface | Always there | Every building also needs |
 |---|---|---|---|
 | Molten | Lava | Endless heat, and richer ores than anywhere else (except for lithium) | Superalloys, because they stay strong when it's extremely hot |
-| Hot | Desert | Lithium and oil, both left behind by oceans that have dried up | Coolant |
+| Hot | Desert | Lithium and oil, both left behind by oceans that have dried up | 🛠️ Coolant, but nobody is able to make that yet. Until then, they don't need anything |
 | Temperate | Oceans | Endless water, and crops that grow on their own. This is the best place to start | Nothing |
 | Cold | Ice | Endless ice | Composites, as insulation |
 
-✅ **Implemented**, except for mines: On top of that, every planet has one or two kinds of ore, and [mines](#buildings) only work for those. Otherwise, a single one could replace most of the asteroids, and two planets with the same climate would be identical. Which ones they are is random: iron, crystal or copper ore. Lithium counts as one of them. Hot planets always have it, and molten ones sometimes do. But over there, mines only dig it up half as fast as on hot planets.
+On top of that, every planet has one or two kinds of ore, and [mines](#buildings) only work for those. Otherwise, a single one could replace most of the asteroids, and two planets with the same climate would be identical. Which ones they are is random: iron, crystal or copper ore. Lithium counts as one of them. Hot planets always have it, and molten ones sometimes do. But over there, mines only dig it up half as fast as on hot planets.
 
 This is just a first version, playtesting is going to show how it works out. There are no biomes, every planet has the same surface everywhere.
 
 ## Colonies
-🛠️ **Planned** ([#21](https://github.com/Jacudibu/rusty_space/issues/21)), except for [founding them](#founding-a-colony)
+✅ **Implemented**, except for the [window](#planet-window), [launches](#gravity), and [starting on a planet](#starting-on-a-planet) ([#21](https://github.com/Jacudibu/rusty_space/issues/21))
 
 Players can settle on planets. That works just like building a station, but its modules are called buildings here. Resources on planets never run out.
 
-The first building of every colony is a spaceport. The one on the planet where players [start](#starting-on-a-planet) already exists. All others need the same materials as [T2 modules](../items_and_progression.md#tiers-of-station-modules), including the first one on another planet.
+The first building of every colony is a spaceport. The one on the planet where players [start](#starting-on-a-planet) is going to exist right from the beginning. All others need the same materials as [T2 modules](../items_and_progression.md#tiers-of-station-modules), including the first one on another planet.
 
 Colonies never have everything they need. Ships have to bring the rest, and what that is depends on the planet.
 
@@ -47,16 +47,20 @@ The colony has the same name as its planet, and is always right on top of it. Th
 🛠️ **Planned:** Planets with a colony have an icon on the map, so they are easy to tell apart from all the others. It's made in the same editor as [the ones of stations](../stations.md#station-icons), but sits right on top of the planet, without a hexagon around it.
 
 ### Constructing Buildings
-Players queue up buildings, and the colony builds them on its own, one after another. It takes the materials out of its storage, and doesn't need any construction ships.
+Players queue up buildings, and the colony builds them on its own, one after another. It doesn't need any construction ships. Traders bring the materials, just like for stations. If there already are some in its storage, the colony uses those first.
 
 - **Materials:** All buildings need at least the materials of [T1 modules](../items_and_progression.md#tiers-of-station-modules).
-- **Rising costs:** There's no limit for the number of buildings, but the more of them there are, the more of every material the next one needs. So it's up to the players how many they want to afford. Every planet counts its own buildings, so it's always worth it to settle on another one.
-- **Build power:** Every building needs a certain amount of it, which decides how long it takes. All planets have the same build power for now. 💡 **Idea:** Upgrades for it.
+- **Rising costs:** There's no limit for the number of buildings, but every one of them makes the next one 10 % more expensive, compared to its original costs. That's the case for all of its materials, and the spaceport counts as well. So it's up to the players how many they want to afford. Every planet counts its own buildings, so it's always worth it to settle on another one.
+- **Build power:** Every building needs a certain amount of it, which decides how long it takes. All planets have the same build power for now, as much as a single construction tool. 💡 **Idea:** Upgrades for it.
 - **No tiers:** Unlike station modules, there's only one version of every building. All it takes to unlock them is getting the materials.
 
 Buildings are a [data type of their own](#data-files). Each of them defines which kinds of planets it can be built on.
 
+Every colony has to keep at least one spaceport. Everything else can be torn down, but nobody gets the materials back. All buildings after that are cheaper again.
+
 ### Planet Window
+🛠️ **Planned**
+
 It works like the [one for stations](../stations.md#station-window), with a few differences:
 
 - There's a single − and + for each building, because there are no tiers. Every row shows how many energy cells it needs or makes per minute, and what it produces.
@@ -69,7 +73,7 @@ Planets do their own thing. They don't have the same modules as stations, but bu
 
 | Where | Building | What it does |
 |---|---|---|
-| Everywhere | **Spaceport** | Ships land here instead of at a docking bay. [Launching](#gravity) them costs energy cells |
+| Everywhere | **Spaceport** | Ships land here instead of at a docking bay. It also has some storage |
 | | **Solar power plant** | Makes [energy cells](#power) out of [sunlight](../items_and_progression.md#sunlight). That's great close to a star, but not on cold planets |
 | | **Oil power plant** | Burns oil, and makes a lot more energy cells than a solar power plant. Planets without oil have to buy it |
 | | **Storage** | Same as on stations |
@@ -91,8 +95,8 @@ Planets without a forge send their ore into space, where stations or a forge on 
 ### Power
 Buildings run on energy cells, just like better station modules. Colonies make them in power plants, buy them if they need more than that, and sell whatever is left over. So it's up to the players whether a colony takes care of its own energy, or depends on deliveries.
 
-- Spaceports make a few energy cells on their own. They always keep some of them for [launches](#gravity), and buildings can't use those up. That way, ships are able to leave a brand-new colony again.
-- If there aren't enough energy cells, buildings have to wait for them. Spaceports and power plants don't need any, so everything starts again sooner or later.
+- 🛠️ **Planned:** Spaceports make a few energy cells on their own. They always keep some of them for [launches](#gravity), and buildings can't use those up. That way, ships are able to leave a brand-new colony again.
+- If there aren't enough energy cells, buildings have to wait for them. Power plants don't need any, so everything starts again as soon as there's one of them.
 - Cold planets hardly get any sunlight. They depend on oil, or on energy cells from somewhere else.
 - Oil can only be burned on planets, not on stations. So all energy still comes from solar systems.
 
@@ -113,10 +117,10 @@ All other buildings need T1 materials, and the first of those come from T0 stati
 With copper on the first planet, there's no need for copper asteroids nearby anymore. They can be hidden behind the first gates instead.
 
 ## Data Files
-Two new folders in [`assets/data`](../../../assets/data/README.md). All numbers in here are placeholders.
+There are two folders for planets in [`assets/data`](../../../assets/data/README.md). All numbers in here are placeholders.
 
 ### Buildings
-🛠️ **Planned**, except for spaceports without a recipe: All of them are in `planet_buildings`, because they share the same rules. `kind` defines what a building does. Without `climates`, it works on every planet.
+✅ **Implemented**, except for the recipe of spaceports: All of them are in `planet_buildings`, because they share the same rules. `kind` defines what a building does. Without `climates`, it works on every planet.
 
 ```ron
 // oil_refinery.ron
@@ -124,9 +128,9 @@ Two new folders in [`assets/data`](../../../assets/data/README.md). All numbers 
     name: "Oil Refinery",
     kind: Production(recipe: "polymers_recipe_oil_refinery"),
     utilities: "tool_item",
-    climates: [Hot],
+    climates: ["hot_climate"],
     construction: (
-        required_build_power: 1000,
+        required_build_power: 900,
         required_materials: [
             (item: "steel_beam_item", amount: 40),
             (item: "panel_item", amount: 20),
@@ -142,12 +146,12 @@ Two new folders in [`assets/data`](../../../assets/data/README.md). All numbers 
 | `Mine(ore: "…", recipe: "…")` | Only works on planets with that ore |
 | `SolarPower(recipe: "…")` | Faster or slower, depending on the [sunlight](../items_and_progression.md#sunlight) |
 | `Storage(capacity: …)` | |
-| `Spaceport(ship_capacity: …, simultaneous_interactions: …, capacity: …, recipe: "…")` | The recipe is for the few energy cells it makes on its own |
+| `Spaceport(ship_capacity: …, simultaneous_interactions: …, capacity: …)` | 🛠️ Also gets a recipe, for the few energy cells it makes on its own |
 
-Recipes are in the same folder as those of stations. The energy cells a building needs are a part of its recipe.
+Recipes are in the same folder as those of stations. The energy cells a building needs are a part of its recipe. `utilities` are for the workers, so everything with a recipe needs them.
 
 ### Climates
-✅ **Implemented** for ores, everything else is planned: `planet_climates` has one file for each of the four climates. It contains everything that's true for the whole planet, so that buildings don't have to repeat it.
+✅ **Implemented:** `planet_climates` has one file for each of the four climates. It contains everything that's true for the whole planet, so that buildings don't have to repeat it.
 
 ```ron
 // molten_climate.ron
@@ -160,7 +164,7 @@ Recipes are in the same folder as those of stations. The energy cells a building
 )
 ```
 
-`additional_materials` are for every building. Speeds are percentages.
+`additional_materials` are for every building except for spaceports, because those are the same everywhere. Speeds are percentages.
 
 ## Gravity
 🛠️ **Planned**

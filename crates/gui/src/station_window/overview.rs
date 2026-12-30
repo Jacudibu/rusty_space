@@ -1,5 +1,4 @@
 use crate::station_window::draft::{Draft, PlanContext, build_order};
-use crate::station_window::production_rates::ProductionRates;
 use crate::station_window::{DECREASE_COLOR, INCREASE_COLOR, WARNING_COLOR, format_number};
 use bevy_egui::egui::{self, Align, Layout, Ui};
 use common::components::Workforce;
@@ -59,7 +58,7 @@ fn draw_balance(
         ui.colored_label(WARNING_COLOR, "No docking bay, so ships can't trade here");
     }
 
-    let balance = ProductionRates::new(data, context.sunlight, amounts.clone()).balance();
+    let balance = context.rates(amounts.clone()).balance();
     let lines = context.context.modules.lines();
     for (item, amount) in &balance {
         ui.push_id(item, |ui| {
@@ -102,10 +101,7 @@ fn find_producer(
     let line = lines
         .iter()
         .find(|x| x.kind == ModuleKind::Production(item))?;
-    let output = |module: ConstructableModuleId| {
-        ProductionRates::new(&context.context.game_data, context.sunlight, [(module, 1)])
-            .made(&item)
-    };
+    let output = |module: ConstructableModuleId| context.rates([(module, 1)]).made(&item);
     let available = line.tiers.iter().flatten().copied();
     let mut available = available
         .filter(|x| context.context.is_available(x, context.sector))
@@ -127,14 +123,14 @@ fn draw_other_demand(
     amounts: &BTreeMap<ConstructableModuleId, u32>,
     balance: &[(ItemId, f32)],
 ) {
-    let sunlight = context.sunlight;
+    let conditions = context.conditions;
     let context = context.context;
     let modules = amounts
         .iter()
         .flat_map(|(module, amount)| std::iter::repeat_n(*module, *amount as usize));
     let plan = context
         .stock_planner
-        .create_plan(None, None, workforce, sunlight, modules);
+        .create_plan(None, None, workforce, conditions, modules);
 
     let names = |is_supply: bool| {
         let items = plan.items().filter(|(item, usage)| {
@@ -231,7 +227,7 @@ fn draw_required_materials(ui: &mut Ui, context: &PlanContext, plan: &ModulePlan
     let materials = context
         .context
         .modules
-        .required_materials(build_order.map(|x| x.module));
+        .required_materials(build_order.map(|x| x.module), None);
     if materials.is_empty() {
         return;
     }

@@ -1,13 +1,14 @@
 use crate::components::production_facility::ProductionFacility;
 use crate::components::shipyard::Shipyard;
-use crate::components::{IconImage, IconPicture, Sunlight, Workforce};
+use crate::components::{IconImage, IconPicture, Workforce};
+use crate::producers::{LocalConditions, Producers};
 use crate::workforce_demand::WorkforceDemand;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::Res;
 use economy::{ItemFlows, StockPlan, StockUsage};
 use game_data::{
-    ConstructableModuleId, ItemManifest, ProductionModuleId, ProductionModuleManifest,
-    RecipeManifest, ShipHullManifest, ShipWeaponManifest,
+    ConstructableModuleId, ItemManifest, ProducerId, RecipeData, RecipeId, RecipeManifest,
+    ShipHullManifest, ShipWeaponManifest,
 };
 
 /// Figures out what stations need to store and trade in order to keep all their modules running, and everyone inside happy.
@@ -15,13 +16,16 @@ use game_data::{
 pub struct StockPlanner<'w> {
     pub items: Res<'w, ItemManifest>,
     recipes: Res<'w, RecipeManifest>,
-    production_modules: Res<'w, ProductionModuleManifest>,
     ship_hulls: Res<'w, ShipHullManifest>,
     ship_weapons: Res<'w, ShipWeaponManifest>,
     workforce_demand: WorkforceDemand<'w>,
 }
 
 impl StockPlanner<'_> {
+    pub fn producers(&self) -> &Producers<'_> {
+        &self.workforce_demand.producers
+    }
+
     /// What stations look like as long as nobody has decided about it.
     /// Shows something these modules are selling, or a ship if there's nothing but a shipyard.
     pub fn choose_icon(
@@ -32,7 +36,7 @@ impl StockPlanner<'_> {
         let modules = modules.into_iter().inspect(|x| {
             has_shipyard |= matches!(x, ConstructableModuleId::ShipyardModule(_));
         });
-        let plan = self.create_plan(None, None, None, None, modules);
+        let plan = self.create_plan(None, None, None, LocalConditions::default(), modules);
         let mut items = plan.items();
         match items.find(|(_, x)| matches!(x, StockUsage::Sell | StockUsage::SellSurplus)) {
             Some((item, _)) => IconImage::Item(item),
@@ -48,41 +52,36 @@ impl StockPlanner<'_> {
         production: Option<&ProductionFacility>,
         shipyard: Option<&Shipyard>,
         workforce: Option<&Workforce>,
-        sunlight: Option<&Sunlight>,
+        conditions: LocalConditions,
         planned_modules: impl IntoIterator<Item = ConstructableModuleId>,
     ) -> StockPlan {
+        let producers = &self.workforce_demand.producers;
         let mut flows = ItemFlows::default();
         let mut has_shipyard = shipyard.is_some_and(|x| !x.modules.is_empty());
         let mut workers = self.workforce_demand.workers_of(production, shipyard);
 
         for module in planned_modules {
             self.workforce_demand.add_module(&mut workers, module, 1);
-            match module {
-                ConstructableModuleId::ProductionModule(id) => {
-                    let recipes: Vec<_> = self
-                        .production_modules
-                        .get(&id)
-                        .iter()
-                        .flat_map(|x| &x.available_recipes)
-                        .filter_map(|x| self.recipes.get(x))
-                        .collect();
-                    flows.add_production(&recipes, 1, self.speed_of(&id, sunlight));
+            let producer = match module {
+                ConstructableModuleId::ProductionModule(id) => ProducerId::Module(id),
+                ConstructableModuleId::PlanetBuilding(id) => ProducerId::Building(id),
+                ConstructableModuleId::ShipyardModule(_) => {
+                    has_shipyard = true;
+                    continue;
                 }
-                ConstructableModuleId::ShipyardModule(_) => has_shipyard = true,
                 // These don't need anything to work
                 ConstructableModuleId::StorageModule(_)
-                | ConstructableModuleId::DockingModule(_)
-                | ConstructableModuleId::PlanetBuilding(_) => {}
-            }
+                | ConstructableModuleId::DockingModule(_) => continue,
+            };
+            // There aren't any recipes for spaceports
+            let recipes = self.find_recipes(producers.recipes_of(&producer));
+            flows.add_production(&recipes, 1, producers.speed_of(&producer, conditions));
         }
 
         for (id, module) in production.iter().flat_map(|x| &x.modules) {
-            let recipes: Vec<_> = module
-                .queued_recipes
-                .iter()
-                .filter_map(|x| self.recipes.get(&x.recipe))
-                .collect();
-            flows.add_production(&recipes, module.amount, self.speed_of(id, sunlight));
+            let recipes = self.find_recipes(module.queued_recipes.iter().map(|x| &x.recipe));
+            let speed = producers.speed_of(id, conditions);
+            flows.add_production(&recipes, module.amount, speed);
         }
 
         if has_shipyard {
@@ -109,8 +108,11 @@ impl StockPlanner<'_> {
         flows.into()
     }
 
-    fn speed_of(&self, module: &ProductionModuleId, sunlight: Option<&Sunlight>) -> u32 {
-        let module = self.production_modules.get(module);
-        module.map_or(100, |x| Sunlight::speed_of(x, sunlight))
+    fn find_recipes<'a>(
+        &self,
+        recipes: impl IntoIterator<Item = &'a RecipeId>,
+    ) -> Vec<&RecipeData> {
+        let recipes = recipes.into_iter();
+        recipes.filter_map(|x| self.recipes.get(x)).collect()
     }
 }

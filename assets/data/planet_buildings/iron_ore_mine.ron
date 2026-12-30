@@ -1,0 +1,13 @@
+(
+    name: "Iron Ore Mine",
+    kind: Mine(ore: "iron_ore_item", recipe: "iron_ore_recipe_mine"),
+    utilities: "tool_item",
+    construction: (
+        required_build_power: 600,
+        required_materials: [
+            (item: "steel_beam_item", amount: 40),
+            (item: "panel_item", amount: 20),
+            (item: "machine_part_item", amount: 20),
+        ],
+    ),
+)

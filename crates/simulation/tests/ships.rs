@@ -33,7 +33,7 @@ use common::types::ship_tasks::{
 use economy::ExchangeWareData;
 use economy::{BuyOrders, TradeOrder};
 use game_data::{
-    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID,
+    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, ProducerId,
     REFINED_METALS_PRODUCTION_MODULE_T0_ID, WAFERS_PRODUCTION_MODULE_T0_ID,
 };
 use helpers::*;
@@ -457,8 +457,8 @@ fn construction_sites_build_all_modules_in_order() {
         app.world().get::<ProductionFacility>(station).is_some()
     });
     let modules = &get::<ProductionFacility>(&app, station).modules;
-    assert!(modules.contains_key(&REFINED_METALS_PRODUCTION_MODULE_T0_ID));
-    assert!(!modules.contains_key(&WAFERS_PRODUCTION_MODULE_T0_ID));
+    assert!(modules.contains_key(&ProducerId::from(REFINED_METALS_PRODUCTION_MODULE_T0_ID)));
+    assert!(!modules.contains_key(&ProducerId::from(WAFERS_PRODUCTION_MODULE_T0_ID)));
     assert_eq!(100, stored(&app, site, IRON_ORE_ITEM_ID));
     assert_eq!(0, requested(&app, IRON_ORE_ITEM_ID));
 
@@ -473,7 +473,7 @@ fn construction_sites_build_all_modules_in_order() {
     assert!(
         get::<ProductionFacility>(&app, station)
             .modules
-            .contains_key(&WAFERS_PRODUCTION_MODULE_T0_ID)
+            .contains_key(&ProducerId::from(WAFERS_PRODUCTION_MODULE_T0_ID))
     );
     assert!(get::<Station>(&app, station).construction_site.is_none());
     assert!(is_idle(&app, builder));

@@ -21,10 +21,11 @@ use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::{
     ConstructionSite, Faction, InSector, LocalPlayerFaction, Owner, Station, StationExtensions,
-    StationIcon, Sunlight, Workforce,
+    StationIcon, Workforce,
 };
 use common::constants::{BevyResult, NEUTRAL_COLOR};
 use common::events::StationWasPlacedEvent;
+use common::producers::{LocalConditions, LocalConditionsQuery};
 use common::states::ApplicationState;
 use common::stock_planner::StockPlanner;
 use common::types::entity_id_map::{FactionIdMap, SectorIdMap, StationIdMap};
@@ -294,7 +295,7 @@ struct Stations<'w, 's> {
             Option<&'static ProductionFacility>,
             Option<&'static Shipyard>,
             &'static Workforce,
-            Option<&'static Sunlight>,
+            LocalConditionsQuery,
         ),
     >,
     construction_sites: Query<'w, 's, &'static ConstructionSite>,
@@ -311,8 +312,8 @@ struct CurrentState<'a> {
     sector: SectorEntity,
     /// None if it doesn't exist yet.
     workforce: Option<&'a Workforce>,
-    /// None if there's no star, or if nobody knows yet.
-    sunlight: Option<&'a Sunlight>,
+    /// Nobody knows as long as it doesn't exist yet.
+    conditions: LocalConditions,
 }
 
 impl Stations<'_, '_> {
@@ -331,7 +332,7 @@ impl Stations<'_, '_> {
                     plan: ModulePlan::default(),
                     sector: *self.sector_ids.get_entity(&new.position.sector)?,
                     workforce: None,
-                    sunlight: None,
+                    conditions: LocalConditions::default(),
                 });
             }
             Target::Station(id) => id,
@@ -348,7 +349,7 @@ impl Stations<'_, '_> {
             production,
             shipyard,
             workforce,
-            sunlight,
+            conditions,
         ) = self.stations.get(entity).ok()?;
         if !self.faction.owns(owner) {
             return None;
@@ -365,7 +366,7 @@ impl Stations<'_, '_> {
             ),
             sector: sector.sector(),
             workforce: Some(workforce),
-            sunlight,
+            conditions: conditions.get(),
         };
         for sent in sent.iter().filter(|x| x.station == *id) {
             match &sent.change {
@@ -426,7 +427,7 @@ fn draw_station_window(
         base: &current.plan,
         is_new: opened.is_empty,
         sector: current.sector,
-        sunlight: current.sunlight,
+        conditions: current.conditions,
     };
 
     let egui = egui.ctx_mut()?;
@@ -522,7 +523,7 @@ fn draw_header(
                 if ui.button("Change Icon").clicked() {
                     opened.icon_editor.is_open = true;
                 }
-                if let Some(sunlight) = context.sunlight {
+                if let Some(sunlight) = context.conditions.sunlight {
                     ui.weak(format!("{sunlight} sunlight"))
                         .on_hover_text("That's how fast solar panels are over here");
                 }

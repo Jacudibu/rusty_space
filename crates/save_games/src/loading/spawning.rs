@@ -11,8 +11,8 @@ use common::components::production_facility::{
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard, ShipyardModule};
 use common::components::{
-    FoundingDeadlines, Sector, SectorWithCelestials, SimulationScale, StationExtensions,
-    UnexploredGate, Workforce,
+    FoundingDeadlines, PlanetSurface, Sector, SectorWithCelestials, SimulationScale,
+    StationExtensions, UnexploredGate, Workforce,
 };
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::SimulationTime;
@@ -24,15 +24,19 @@ use common::types::entity_id_map::{
     ShipIdMap, StationIdMap,
 };
 use common::types::map_layout::MapLayout;
+use common::types::module_counts::ModuleCounts;
 use common::types::persistent_entity_id::PersistentEntityId;
 use common::types::sector_position::SectorPosition;
 use economy::StockPlan;
 use entity_spawners::spawn_gates::{UnconnectedGate, connect_gates, spawn_gate};
 use entity_spawners::spawn_sector::spawn_sector;
 use entity_spawners::spawn_ship::spawn_ship;
-use entity_spawners::spawn_station::{ConstructionSiteSpawnData, StationSpawnData, spawn_station};
+use entity_spawners::spawn_station::{
+    ColonySpawnData, ConstructionSiteSpawnData, StationSpawnData, spawn_station,
+};
 use game_data::{
-    AsteroidManifest, ConstructableModules, ItemManifest, ProductionModuleId, ShipyardModuleId,
+    AsteroidManifest, BuildingCosts, ConstructableModules, ItemManifest, ProducerId,
+    ShipyardModuleId,
 };
 use hexx::Hex;
 use persistence::data::{
@@ -256,6 +260,7 @@ pub(crate) struct SpawnStationArgs<'w, 's> {
     simulation_time: Res<'w, SimulationTime>,
 
     celestial_id_map: Res<'w, CelestialIdMap>,
+    planet_surfaces: Query<'w, 's, &'static PlanetSurface>,
     station_id_map: ResMut<'w, StationIdMap>,
     construction_site_id_map: ResMut<'w, ConstructionSiteIdMap>,
     pending: ResMut<'w, PendingReferences>,
@@ -301,9 +306,25 @@ pub(crate) fn spawn_station_from_save_data(
     }
 
     let colony = next.colony;
-    let planet = colony.as_ref().map(|x| {
+    let colony_spawn_data = colony.as_ref().map(|x| {
         let planet = args.celestial_id_map.get_entity(&x.planet);
-        *planet.expect("All planets should have been spawned before their colonies")
+        let planet = *planet.expect("All planets should have been spawned before their colonies");
+        let surface = args.planet_surfaces.get(planet.into());
+        let surface = surface.expect("Colonies should only be on planets");
+        ColonySpawnData {
+            planet,
+            climate: surface.climate().id(),
+        }
+    });
+    let extensions = StationExtensions {
+        storage_modules: next.storage_modules.into_iter().collect(),
+        docking_modules: next.docking_modules.into_iter().collect(),
+        buildings: colony.into_iter().flat_map(|x| x.buildings).collect(),
+    };
+    let built = ModuleCounts::new(&extensions, production.as_ref(), None);
+    let costs = colony_spawn_data.map(|x| BuildingCosts {
+        climate: x.climate,
+        existing_buildings: built.buildings(),
     });
 
     let next = StationSpawnData {
@@ -316,12 +337,8 @@ pub(crate) fn spawn_station_from_save_data(
             local_position: next.position.local_position,
         },
         orbit: next.orbit,
-        extensions: StationExtensions {
-            storage_modules: next.storage_modules.into_iter().collect(),
-            docking_modules: next.docking_modules.into_iter().collect(),
-            buildings: colony.into_iter().flat_map(|x| x.buildings).collect(),
-        },
-        planet,
+        extensions,
+        colony: colony_spawn_data,
         inventory: next.inventory.map(|x| x.items),
         shipyard,
         production,
@@ -340,6 +357,7 @@ pub(crate) fn spawn_station_from_save_data(
                     x.id,
                     x.queue,
                     x.current_progress,
+                    costs,
                     modules,
                     items,
                 ),
@@ -348,6 +366,7 @@ pub(crate) fn spawn_station_from_save_data(
                     x.queue,
                     x.current_progress,
                     step,
+                    costs,
                     modules,
                     items,
                 ),
@@ -468,7 +487,7 @@ pub fn parse_shipyard_save_data(data: ShipyardSaveData) -> Shipyard {
 
 fn parse_production_module_save_data(
     data: &ProductionModuleSaveData,
-) -> (ProductionModuleId, ProductionModule) {
+) -> (ProducerId, ProductionModule) {
     (
         data.module_id,
         ProductionModule {
