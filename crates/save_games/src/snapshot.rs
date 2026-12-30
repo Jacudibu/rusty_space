@@ -208,6 +208,7 @@ struct SectorParams<'w, 's> {
         (
             Entity,
             &'static Sector,
+            &'static Name,
             Option<&'static Owner>,
             Option<&'static SectorWithAsteroids>,
             Option<&'static SectorWithCelestials>,
@@ -257,8 +258,9 @@ impl SectorParams<'_, '_> {
             .sectors
             .iter()
             .map(
-                |(entity, sector, owner, asteroids, celestials, belt)| SectorSaveData {
+                |(entity, sector, name, owner, asteroids, celestials, belt)| SectorSaveData {
                     coordinate: sector.coordinate,
+                    name: name.to_string(),
                     position: sector.position,
                     size: sector.size,
                     owner: owner.map(|x| x.faction_id),
@@ -454,6 +456,7 @@ impl SectorParams<'_, '_> {
             .map(|(entity, gate)| UnexploredGateSaveData {
                 gate: self.collect_gate(entity.into(), positions, ids),
                 leads_to: gate.leads_to,
+                leads_to_name: gate.leads_to_name.clone(),
                 leads_to_position: gate.leads_to_position,
             })
             .collect();

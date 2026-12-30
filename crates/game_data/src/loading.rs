@@ -1,9 +1,10 @@
 use crate::manifest::{Manifest, ManifestEntry};
 use crate::{
-    AsteroidData, COLD_CLIMATE_ID, ConstructableSiteData, DockingModuleData, HOT_CLIMATE_ID, Id,
-    ItemData, ItemId, MOLTEN_CLIMATE_ID, PlanetBuildingData, PlanetBuildingKind, PlanetClimateData,
-    ProductionModuleData, RecipeData, RecipeElement, SPACEPORT_ID, ShipHullData, ShipWeaponData,
-    ShipyardModuleData, StorageModuleData, TEMPERATE_CLIMATE_ID,
+    AsteroidData, COLD_CLIMATE_ID, ClusterNames, ConstructableSiteData, DockingModuleData,
+    HOT_CLIMATE_ID, Id, ItemData, ItemId, MOLTEN_CLIMATE_ID, PlanetBuildingData,
+    PlanetBuildingKind, PlanetClimateData, ProductionModuleData, RecipeData, RecipeElement,
+    SPACEPORT_ID, ShipHullData, ShipWeaponData, ShipyardModuleData, StorageModuleData,
+    TEMPERATE_CLIMATE_ID,
 };
 use bevy::prelude::World;
 use std::ffi::OsStr;
@@ -72,6 +73,20 @@ impl<T: ManifestEntry> Manifest<T> {
     }
 }
 
+impl ClusterNames {
+    fn load(data_directory: &Path) -> Result<Self, GameDataError> {
+        let path = data_directory.join(Self::FILE);
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(error) => return Err(GameDataError::UnableToRead(path, error)),
+        };
+        match ron::from_str(&text) {
+            Ok(names) => Ok(names),
+            Err(error) => Err(GameDataError::UnableToParse(path, error.to_string())),
+        }
+    }
+}
+
 /// Anything that isn't a data file gets ignored, as some editors and operating systems leave their own files behind.
 fn find_data_files(directory: &Path) -> Result<Vec<PathBuf>, GameDataError> {
     let mut result = std::fs::read_dir(directory)
@@ -101,6 +116,7 @@ pub(crate) struct DataFolders {
     asteroids: Manifest<AsteroidData>,
     planet_buildings: Manifest<PlanetBuildingData>,
     planet_climates: Manifest<PlanetClimateData>,
+    cluster_names: ClusterNames,
 }
 
 impl DataFolders {
@@ -117,6 +133,7 @@ impl DataFolders {
             asteroids: Manifest::load(directory)?,
             planet_buildings: Manifest::load(directory)?,
             planet_climates: Manifest::load(directory)?,
+            cluster_names: ClusterNames::load(directory)?,
         })
     }
 
@@ -132,10 +149,14 @@ impl DataFolders {
         world.insert_resource(self.asteroids);
         world.insert_resource(self.planet_buildings);
         world.insert_resource(self.planet_climates);
+        world.insert_resource(self.cluster_names);
     }
 
     /// Ids are generated from names, so without this typos would only be noticed way later.
     pub fn validate(&self) -> Result<(), GameDataError> {
+        (self.cluster_names.validate())
+            .map_err(|reason| GameDataError::InvalidEntry(ClusterNames::FILE.into(), reason))?;
+
         self.items.validate(|item| {
             check(
                 item.size > 0 && item.price.min <= item.price.max,

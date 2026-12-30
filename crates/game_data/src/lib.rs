@@ -1,6 +1,7 @@
 //! Definitions for everything that never changes whilst playing, all of which are loaded from files on startup.
 
 mod asteroid_data;
+mod cluster_names;
 mod color;
 mod create_id_constants;
 mod docking_module_data;
@@ -24,6 +25,7 @@ mod tier;
 use crate::loading::DataFolders;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Res, World};
+pub use cluster_names::ClusterNames;
 pub use id::Id;
 pub use loading::GameDataError;
 pub use manifest::{Manifest, ManifestEntry};

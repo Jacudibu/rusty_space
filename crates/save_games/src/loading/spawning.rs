@@ -3,7 +3,7 @@ use super::{LoadingProgress, LoadingState};
 use bevy::ecs::system::SystemParam;
 use bevy::platform::time::Instant;
 use bevy::prelude::{
-    Commands, In, IntoSystem, NextState, Query, Res, ResMut, Resource, Result, State, World,
+    Commands, In, IntoSystem, Name, NextState, Query, Res, ResMut, Resource, Result, State, World,
 };
 use common::components::production_facility::{
     ProductionFacility, ProductionModule, ProductionQueueElement, RunningProductionQueueElement,
@@ -188,7 +188,15 @@ pub(crate) fn spawn_sector_from_save_data(In(next): In<SectorSaveData>, mut args
 #[derive(SystemParam)]
 pub(crate) struct SpawnGatesArgs<'w, 's> {
     commands: Commands<'w, 's>,
-    sectors: Query<'w, 's, (&'static Sector, Option<&'static SectorWithCelestials>)>,
+    sectors: Query<
+        'w,
+        's,
+        (
+            &'static Sector,
+            &'static Name,
+            Option<&'static SectorWithCelestials>,
+        ),
+    >,
     simulation_time: Res<'w, SimulationTime>,
 
     sector_id_map: Res<'w, SectorIdMap>,
@@ -199,16 +207,21 @@ pub(crate) struct SpawnGatesArgs<'w, 's> {
 }
 
 impl SpawnGatesArgs<'_, '_> {
-    fn spawn(&mut self, data: GateSaveData, leads_to: Hex) -> UnconnectedGate {
+    fn name_of(&self, sector: Hex) -> String {
+        let sector = self.sector_id_map.id_to_entity()[&sector];
+        self.sectors.get(sector.into()).unwrap().1.to_string()
+    }
+
+    fn spawn(&mut self, data: GateSaveData, leads_to: &str) -> UnconnectedGate {
         let sector_entity = self.sector_id_map.id_to_entity()[&data.position.sector];
-        let (sector, celestials) = self.sectors.get(sector_entity.into()).unwrap();
+        let (sector, name, celestials) = self.sectors.get(sector_entity.into()).unwrap();
 
         let entity = spawn_gate(
             &mut self.commands,
             &mut self.gate_id_map,
             &self.items,
             &data,
-            leads_to,
+            [name.as_str(), leads_to],
             sector_entity,
             celestials.map(|x| &x.center_mass),
             &self.simulation_time,
@@ -232,9 +245,9 @@ impl SpawnGatesArgs<'_, '_> {
 }
 
 pub(crate) fn spawn_gates_from_save_data(In(next): In<GatePairSaveData>, mut args: SpawnGatesArgs) {
-    let [from_sector, to_sector] = [&next.from, &next.to].map(|x| x.position.sector);
-    let from = args.spawn(next.from, to_sector);
-    let to = args.spawn(next.to, from_sector);
+    let [from_sector, to_sector] = [&next.from, &next.to].map(|x| args.name_of(x.position.sector));
+    let from = args.spawn(next.from, &to_sector);
+    let to = args.spawn(next.to, &from_sector);
     connect_gates(&mut args.commands, &from, &to);
 }
 
@@ -242,10 +255,11 @@ pub(crate) fn spawn_unexplored_gate_from_save_data(
     In(next): In<UnexploredGateSaveData>,
     mut args: SpawnGatesArgs,
 ) {
-    let gate = args.spawn(next.gate, next.leads_to).entity;
+    let gate = args.spawn(next.gate, &next.leads_to_name).entity;
     let mut commands = args.commands.entity(gate.into());
     commands.insert(UnexploredGate {
         leads_to: next.leads_to,
+        leads_to_name: next.leads_to_name,
         leads_to_position: next.leads_to_position,
     });
 }

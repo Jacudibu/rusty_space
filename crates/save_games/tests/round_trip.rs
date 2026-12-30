@@ -239,6 +239,7 @@ fn create_busy_universe() -> App {
     universe.unexplored_gates.push(UnexploredGateSaveData {
         gate,
         leads_to: Hex::new(1, 1),
+        leads_to_name: "Vega B".into(),
         leads_to_position: MapPosition::new(-20, 317),
     });
 
@@ -442,7 +443,10 @@ fn deliver_to_closed_gate(app: &mut App) {
     let world = app.world_mut();
     let mut gates = world.query_filtered::<(Entity, &ClosedGate), With<Gate>>();
     let mut gates = gates.iter(world);
-    let (gate, _) = gates.find(|(_, x)| !x.suppliers.is_empty()).unwrap();
+    // The other one with suppliers doesn't need any ore
+    let needs_ore = |x: &ClosedGate| x.required_goods.contains_key(&IRON_ORE_ITEM_ID);
+    let gate = gates.find(|(_, x)| !x.suppliers.is_empty() && needs_ore(x));
+    let (gate, _) = gate.unwrap();
     for i in 0..COURIERS {
         let ship = find_by_name(app, &format!("Courier {i}"));
         give(app, ship, IRON_ORE_ITEM_ID, 10);

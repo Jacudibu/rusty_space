@@ -2,7 +2,7 @@
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{
-    Commands, Entity, Has, In, Query, QueryState, Res, ResMut, With, Without, World,
+    Commands, Entity, Has, In, Name, Query, QueryState, Res, ResMut, With, Without, World,
 };
 use common::components::{
     ClosedGate, Gate, Generator, Sector, SectorWithCelestials, UnexploredGate,
@@ -23,7 +23,7 @@ use entity_spawners::spawn_gates::{UnconnectedGate, connect_gates, spawn_gate};
 use entity_spawners::spawn_sector::spawn_sector;
 use game_data::{AsteroidManifest, ItemManifest};
 use hexx::Hex;
-use map_generation::CurrentMap;
+use map_generation::{CurrentMap, MapGenerator};
 use persistence::data::GateSaveData;
 
 type OpenedGates = QueryState<&'static UnexploredGate, Without<ClosedGate>>;
@@ -113,7 +113,15 @@ fn prepare_generator(
 #[derive(SystemParam)]
 struct GateSpawner<'w, 's> {
     commands: Commands<'w, 's>,
-    sectors: Query<'w, 's, (&'static Sector, Option<&'static SectorWithCelestials>)>,
+    sectors: Query<
+        'w,
+        's,
+        (
+            &'static Sector,
+            &'static Name,
+            Option<&'static SectorWithCelestials>,
+        ),
+    >,
     sector_id_map: Res<'w, SectorIdMap>,
     gate_id_map: ResMut<'w, GateIdMap>,
     items: Res<'w, ItemManifest>,
@@ -121,9 +129,16 @@ struct GateSpawner<'w, 's> {
 }
 
 impl GateSpawner<'_, '_> {
+    /// It might not exist yet, but we already know what it's going to be called.
+    fn name_of(&self, sector: Hex, map: &MapGenerator) -> String {
+        let entity = self.sector_id_map.get_entity(&sector);
+        let existing = entity.and_then(|x| self.sectors.get((*x).into()).ok());
+        existing.map_or_else(|| map.name_of(sector), |(_, name, _)| name.to_string())
+    }
+
     /// Returns None if one of the gates is inside a sector that doesn't exist.
     fn at(&self, entity: GateEntity, position: &SectorPosition) -> Option<UnconnectedGate> {
-        let (sector, celestials) = self.sectors.get(position.sector.into()).ok()?;
+        let (sector, _, celestials) = self.sectors.get(position.sector.into()).ok()?;
         Some(UnconnectedGate {
             entity,
             local_position: position.local_position,
@@ -132,16 +147,16 @@ impl GateSpawner<'_, '_> {
         })
     }
 
-    fn spawn(&mut self, data: &GateSaveData, leads_to: Hex) -> Option<UnconnectedGate> {
+    fn spawn(&mut self, data: &GateSaveData, leads_to: &str) -> Option<UnconnectedGate> {
         let position = &data.position;
         let sector = *self.sector_id_map.get_entity(&position.sector)?;
-        let (_, celestials) = self.sectors.get(sector.into()).ok()?;
+        let (_, name, celestials) = self.sectors.get(sector.into()).ok()?;
         let entity = spawn_gate(
             &mut self.commands,
             &mut self.gate_id_map,
             &self.items,
             data,
-            leads_to,
+            [name.as_str(), leads_to],
             sector,
             celestials.map(|x| &x.center_mass),
             &self.simulation_time,
@@ -187,30 +202,35 @@ fn create_gates(
         } else {
             other_side.open(&mut next_ids)
         };
+        let neighbor = gates.name_of(neighbor, &map);
         if let Some(from) = gates.at(entity.into(), position)
-            && let Some(to) = gates.spawn(&other_side, neighbor)
+            && let Some(to) = gates.spawn(&other_side, &neighbor)
         {
             connect_gates(&mut gates.commands, &from, &to);
         }
     }
 
     for (i, sector) in new_sectors.iter().enumerate() {
+        let sector_name = gates.name_of(*sector, &map);
         for gate in map.gates_of(*sector) {
             let leads_to = gate.leads_to;
+            let leads_to_name = gates.name_of(leads_to, &map);
             if new_sectors[..i].contains(&leads_to) {
                 let other_side = map.gate(leads_to, *sector).open(&mut next_ids);
-                if let Some(from) = gates.spawn(&gate.open(&mut next_ids), leads_to)
-                    && let Some(to) = gates.spawn(&other_side, *sector)
+                if let Some(from) = gates.spawn(&gate.open(&mut next_ids), &leads_to_name)
+                    && let Some(to) = gates.spawn(&other_side, &sector_name)
                 {
                     connect_gates(&mut gates.commands, &from, &to);
                 }
             // Older universes might be missing a gate on the other side, there's no way to connect those
             } else if gates.sector_id_map.get_entity(&leads_to).is_none()
-                && let Some(gate) = gates.spawn(&gate.closed(&mut next_ids, &settings), leads_to)
+                && let Some(gate) =
+                    gates.spawn(&gate.closed(&mut next_ids, &settings), &leads_to_name)
             {
                 let mut commands = gates.commands.entity(gate.entity.into());
                 commands.insert(UnexploredGate {
                     leads_to,
+                    leads_to_name,
                     leads_to_position: map.position_of(leads_to),
                 });
             }

@@ -36,6 +36,8 @@ pub enum RandomNumbersFor {
     AsteroidBelts = 8,
     /// What can be mined on the planets around a star.
     PlanetOres = 9,
+    /// Which cluster gets which name. It's the same for the entire map.
+    ClusterNames = 10,
 }
 
 impl UniverseSeed {

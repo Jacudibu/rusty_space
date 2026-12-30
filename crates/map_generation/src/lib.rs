@@ -7,6 +7,7 @@
 mod clusters;
 mod free_positions;
 mod gates;
+mod names;
 mod resources;
 mod sectors;
 mod star_systems;
@@ -18,7 +19,7 @@ use bevy::prelude::Res;
 use common::types::map_layout::MapLayout;
 use common::types::map_settings::MapSettings;
 use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
-use game_data::{AsteroidManifest, ItemManifest, PlanetClimateManifest};
+use game_data::{AsteroidManifest, ClusterNames, ItemManifest, PlanetClimateManifest};
 use hexx::Hex;
 
 pub use gates::{PlannedGate, goods_to_open_a_gate};
@@ -36,6 +37,7 @@ pub struct MapGenerator<'a> {
     asteroids: &'a AsteroidManifest,
     items: &'a ItemManifest,
     planet_climates: &'a PlanetClimateManifest,
+    cluster_names: &'a ClusterNames,
     clusters: Clusters,
     starting_area: StartingArea,
 }
@@ -61,6 +63,7 @@ pub struct MapResources<'w> {
     asteroids: Res<'w, AsteroidManifest>,
     items: Res<'w, ItemManifest>,
     planet_climates: Res<'w, PlanetClimateManifest>,
+    cluster_names: Res<'w, ClusterNames>,
 }
 
 impl MapResources<'_> {
@@ -78,6 +81,7 @@ impl MapResources<'_> {
             asteroids: &self.asteroids,
             items: &self.items,
             planet_climates: &self.planet_climates,
+            cluster_names: &self.cluster_names,
             starting_area: StartingArea::new(&clusters, &mut rng),
             clusters,
         }

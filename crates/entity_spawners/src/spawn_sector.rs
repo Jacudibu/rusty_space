@@ -27,7 +27,7 @@ pub fn spawn_sector(
     let coordinate = data.coordinate;
     let features = &data.features;
     let entity_commands = commands.spawn((
-        Name::new(format!("[{},{}]", coordinate.x, coordinate.y)),
+        Name::new(data.name.clone()),
         Sector::new(coordinate, data.position, data.size, map_layout),
     ));
 

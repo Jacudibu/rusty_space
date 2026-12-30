@@ -18,15 +18,18 @@ use common::types::spectral_class::SpectralClass;
 use common::types::universe_seed::UniverseSeed;
 use game_data::{
     AsteroidData, AsteroidDataId, AsteroidManifest, COPPER_ASTEROID_ID, COPPER_ORE_ITEM_ID,
-    CRYSTAL_ASTEROID_ID, CRYSTAL_ORE_ITEM_ID, GameData, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID,
-    IRON_ORE_ITEM_ID, ItemData, ItemId, ItemManifest, METHANE_ITEM_ID, PriceRange,
+    CRYSTAL_ASTEROID_ID, CRYSTAL_ORE_ITEM_ID, ClusterNames, GameData, HYDROGEN_ITEM_ID,
+    IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemData, ItemId, ItemManifest, METHANE_ITEM_ID,
+    PriceRange,
 };
 use hexx::Hex;
 use map_generation::{
     CurrentMap, MapGenerator, MapResources, SectorKind, SectorSummary, StartingMap,
     goods_to_open_a_gate, orbits_in,
 };
-use persistence::data::{AsteroidBeltSaveData, CelestialKindSaveData, SectorSaveData};
+use persistence::data::{
+    AsteroidBeltSaveData, CelestialKindSaveData, IndividualSectorCelestialSaveData, SectorSaveData,
+};
 use rstest::rstest;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt::Debug;
@@ -1286,4 +1289,75 @@ fn seeds_always_lead_to_the_same_map() {
     let gate = map.gates_of(Hex::ZERO).swap_remove(0);
     let expected = Vec2::new(-141.34087, 329.2119);
     assert_eq!(expected, gate.position.local_position);
+}
+
+fn celestials_in(sector: &SectorSaveData) -> &[IndividualSectorCelestialSaveData] {
+    let celestials = sector.features.celestials.as_ref();
+    celestials.map_or(&[], |x| &x.celestials)
+}
+
+/// Clusters may use the same name again once there are none left, but then they also have a number.
+#[test]
+fn everything_has_its_own_name() {
+    let mut world = create_world(42);
+    let amount = world.resource::<ClusterNames>().as_slice().len();
+    let mut state = SystemState::<CurrentMap>::new(&mut world);
+    let map = state.get(&world).unwrap();
+    let map = map.generator();
+
+    let sectors: Vec<_> = map.sectors_within(60_000.0).collect();
+    let mut names = HashSet::new();
+    let mut clusters = HashMap::<String, HashSet<Hex>>::new();
+    for sector in sectors {
+        let name = map.name_of(sector);
+        let (cluster, _) = name.rsplit_once(' ').unwrap();
+        let first_sector = map.cluster_of(sector)[0];
+        let sectors = clusters.entry(cluster.to_string()).or_default();
+        sectors.insert(first_sector);
+        assert!(names.insert(name.clone()), "There are two of {name}");
+    }
+    assert!(clusters.len() > amount, "None of them had to be used again");
+    for (name, sectors) in clusters {
+        assert_eq!(1, sectors.len(), "There are two clusters called {name}");
+    }
+}
+
+#[test]
+fn sectors_and_planets_are_named_after_their_cluster() {
+    for_every_map(|map, seed| {
+        let start = create_start(map);
+        let cluster = map.cluster_of(Hex::ZERO);
+        let first_name = map.name_of(cluster[0]);
+        let cluster_name = first_name.strip_suffix(" A").unwrap();
+        for (sector, letter) in cluster.iter().zip('A'..) {
+            assert_eq!(format!("{cluster_name} {letter}"), map.name_of(*sector));
+        }
+
+        for sector in &start.sectors {
+            let name = &sector.name;
+            assert_eq!(map.name_of(sector.coordinate), *name, "Seed {seed}");
+            let mut celestials: Vec<_> = celestials_in(sector).iter().collect();
+            celestials.sort_by(|a, b| {
+                let [a, b] = [a, b].map(|x| x.local_position.length());
+                a.total_cmp(&b)
+            });
+            let names: Vec<_> = celestials.iter().map(|x| x.name.clone()).collect();
+            let numerals = ["", "-I", "-II", "-III", "-IV", "-V", "-VI", "-VII"];
+            let expected = numerals.iter().take(names.len());
+            let expected: Vec<_> = expected.map(|x| format!("{name}{x}")).collect();
+            assert_eq!(expected, names, "Seed {seed}");
+        }
+        for gate in &start.unexplored_gates {
+            assert_eq!(map.name_of(gate.leads_to), gate.leads_to_name);
+        }
+    });
+}
+
+#[test]
+fn other_seeds_lead_to_other_names() {
+    let mut names = HashSet::new();
+    for_every_map(|map, _| {
+        names.insert(map.name_of(Hex::ZERO));
+    });
+    assert!(names.len() > 100, "There are only {}", names.len());
 }

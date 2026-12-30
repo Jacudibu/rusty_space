@@ -223,6 +223,13 @@ impl Clusters {
         }
     }
 
+    /// Which cluster it belongs to, and how many sectors in there come before this one.
+    pub fn place_in_cluster(&self, sector: Hex) -> Option<(ClusterCoordinate, usize)> {
+        let cluster = self.cluster_with(sector)?;
+        let index = (cluster.sectors.iter()).position(|x| x.coordinate == sector)?;
+        Some((cluster.coordinate, index))
+    }
+
     /// Whether this is the sector that always has a star, because it's the largest one of its cluster.
     pub fn is_largest_in_cluster(&self, coordinate: Hex) -> bool {
         let cluster = self.cluster_with(coordinate);
