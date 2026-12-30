@@ -59,25 +59,20 @@ In a normal sector, there's only enough space for three orbits, so new stations 
 The space between orbits is a minimum. An [asteroid belt](raw_resources/asteroids.md#asteroid-belts) takes the place of at least one orbit, and all the others have to be far enough away from its innermost and outermost asteroid. So there's more space in between two orbits if there's a belt.
 
 ### Stars
-✅ **Implemented:** Stars have between 0.2 and 3 times the mass of our sun. Their [class and color](artistic_vision.md#planets-and-stars) follow from that.
+✅ **Implemented**
 
-🛠️ **Planned:** A more realistic distribution. The heavier a star is, the rarer it gets, which also makes bright stars and all of their [sunlight](items_and_progression.md#sunlight) more valuable. But it shouldn't be entirely realistic: with three out of four stars being red dwarfs, more than 90 % of all planets would be frozen, and hardly anyone would find a desert with lithium and oil. So it's going to be something in between. These numbers are a first suggestion, playtesting is going to show what works:
+Stars have between 0.2 and 3 times the mass of our sun. Their [class and color](artistic_vision.md#planets-and-stars) follow from that:
 
-| Class | Mass, compared to the sun | Reality | Today | Suggestion |
-|---|---|---|---|---|
-| M (red) | 0.2 to 0.44 | 76 % | 25 % | 40 % |
-| K (orange) | 0.45 to 0.79 | 12 % | 34 % | 30 % |
-| G (yellow) | 0.8 to 1.03 | 8 % | 11 % | 16 % |
-| F (pale yellow) | 1.04 to 1.39 | 3 % | 15 % | 9 % |
-| A (white) | 1.4 to 2.09 | 0.6 % | 9 % | 4 % |
-| B (light blue) | 2.1 to 3 | 0.1 % | 6 % | 0.9 % |
-| O (blue) | 16 and more | 0.00003 % | Never | 0.1 % |
+| Class | Mass, compared to the sun | Chance |
+|---|---|---|
+| M (red) | 0.2 to 0.44 | 25 % |
+| K (orange) | 0.45 to 0.79 | 34 % |
+| G (yellow) | 0.8 to 1.03 | 11 % |
+| F (pale yellow) | 1.04 to 1.39 | 15 % |
+| A (white) | 1.4 to 2.09 | 9 % |
+| B (light blue) | 2.1 to 3 | 6 % |
 
-**O stars** are something very special, and most players might never see one:
-
-- There's at most one planet around them, and it's always covered in lava. Everything else would have burned up, and these stars don't live long enough for more planets.
-- Solar power is as good as it gets, no matter how far away from the star it is.
-- Orbits need a limit for how fast they are. Otherwise, gates and stations would move at least four times as fast as around our sun.
+In reality, about three out of four stars are red. But the gate network is artificial, so it doesn't have to follow the same odds: the ancients decided which stars they connected. There are no O stars (blue), because those burn out after a few million years, and the ancients have been gone for a lot longer than that.
 
 ### Sector Sizes
 ✅ **Implemented**
