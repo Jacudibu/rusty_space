@@ -1,9 +1,9 @@
 use crate::manifest::{Manifest, ManifestEntry};
 use crate::{
     AsteroidData, COLD_CLIMATE_ID, ConstructableSiteData, DockingModuleData, HOT_CLIMATE_ID, Id,
-    ItemData, ItemId, MOLTEN_CLIMATE_ID, PlanetClimateData, ProductionModuleData, RecipeData,
-    RecipeElement, ShipHullData, ShipWeaponData, ShipyardModuleData, StorageModuleData,
-    TEMPERATE_CLIMATE_ID,
+    ItemData, ItemId, MOLTEN_CLIMATE_ID, PlanetBuildingData, PlanetBuildingKind, PlanetClimateData,
+    ProductionModuleData, RecipeData, RecipeElement, SPACEPORT_ID, ShipHullData, ShipWeaponData,
+    ShipyardModuleData, StorageModuleData, TEMPERATE_CLIMATE_ID,
 };
 use bevy::prelude::World;
 use std::ffi::OsStr;
@@ -99,6 +99,7 @@ pub(crate) struct DataFolders {
     storage_modules: Manifest<StorageModuleData>,
     docking_modules: Manifest<DockingModuleData>,
     asteroids: Manifest<AsteroidData>,
+    planet_buildings: Manifest<PlanetBuildingData>,
     planet_climates: Manifest<PlanetClimateData>,
 }
 
@@ -114,6 +115,7 @@ impl DataFolders {
             storage_modules: Manifest::load(directory)?,
             docking_modules: Manifest::load(directory)?,
             asteroids: Manifest::load(directory)?,
+            planet_buildings: Manifest::load(directory)?,
             planet_climates: Manifest::load(directory)?,
         })
     }
@@ -128,6 +130,7 @@ impl DataFolders {
         world.insert_resource(self.storage_modules);
         world.insert_resource(self.docking_modules);
         world.insert_resource(self.asteroids);
+        world.insert_resource(self.planet_buildings);
         world.insert_resource(self.planet_climates);
     }
 
@@ -187,6 +190,27 @@ impl DataFolders {
                 self.items.contains(&asteroid.material),
                 "It consists of an item that doesn't exist",
             )
+        })?;
+
+        self.planet_buildings.validate(|building| {
+            self.check_construction(&building.constructable_data)?;
+            match building.kind {
+                PlanetBuildingKind::Spaceport {
+                    ship_capacity,
+                    simultaneous_interactions,
+                    capacity,
+                } => check(
+                    ship_capacity > 0 && simultaneous_interactions > 0 && capacity > 0,
+                    "Ships wouldn't be able to deliver anything to this spaceport",
+                ),
+            }
+        })?;
+        check(
+            self.planet_buildings.contains(&SPACEPORT_ID),
+            "There's no spaceport, so nobody could ever settle on a planet",
+        )
+        .map_err(|reason| {
+            GameDataError::InvalidEntry(PlanetBuildingData::DIRECTORY.into(), reason)
         })?;
 
         self.planet_climates.validate(|climate| {

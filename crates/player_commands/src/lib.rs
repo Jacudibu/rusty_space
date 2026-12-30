@@ -3,6 +3,7 @@
 mod command;
 mod construction_site_position;
 mod execution;
+mod free_planets;
 mod module_requirements;
 mod possible_orders;
 mod requested_task;
@@ -22,6 +23,7 @@ pub use command::{
 pub use construction_site_position::{
     ConstructionSitePositionError, ConstructionSitePositions, Obstacle,
 };
+pub use free_planets::{FoundingError, FreePlanets};
 pub use module_requirements::ModuleRequirements;
 pub use possible_orders::{PossibleExchange, PossibleOrders};
 pub use requested_task::RequestedTask;
@@ -54,7 +56,11 @@ impl Plugin for PlayerCommandsPlugin {
 
         app.add_systems(
             FixedUpdate,
-            (execution::execute_commands, execution::place_stations)
+            (
+                execution::execute_commands,
+                execution::place_stations,
+                execution::found_colonies,
+            )
                 .chain()
                 .in_set(SimulationSystems::PlayerCommands)
                 .run_if(on_message::<IssuedPlayerCommand>),

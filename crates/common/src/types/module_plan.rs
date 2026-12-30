@@ -220,6 +220,7 @@ mod test {
             ConstructableModuleId::ShipyardModule(_) => ModuleKind::Shipyard,
             ConstructableModuleId::StorageModule(_) => ModuleKind::Storage,
             ConstructableModuleId::DockingModule(_) => ModuleKind::DockingBay,
+            ConstructableModuleId::PlanetBuilding(id) => ModuleKind::PlanetBuilding(*id),
         })
     }
 

@@ -6,22 +6,23 @@ use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::{
     AutomaticTradeOrders, ConstantOrbit, ConstructionSite, ConstructionSiteStatus, DockingBay,
-    InSector, NearbyStar, Owner, SectorWithCelestials, SelectableEntity, SimulationScale, Station,
-    StationExtensions, StationIcon, Sunlight, Workforce,
+    FoundingDeadlines, InSector, NearbyStar, OnPlanet, Owner, SectorWithCelestials,
+    SelectableEntity, SimulationScale, Station, StationExtensions, StationIcon, Sunlight,
+    Workforce,
 };
 use common::constants;
 use common::simulation_time::SimulationTime;
 use common::stock_planner::StockPlanner;
 use common::types::entity_id_map::{ConstructionSiteIdMap, StationIdMap};
-use common::types::entity_wrappers::{ConstructionSiteEntity, StationEntity};
+use common::types::entity_wrappers::{CelestialEntity, ConstructionSiteEntity, StationEntity};
 use common::types::persistent_entity_id::{
-    PersistentConstructionSiteId, PersistentFactionId, PersistentStationId,
+    NextPersistentIds, PersistentConstructionSiteId, PersistentFactionId, PersistentStationId,
 };
 use common::types::queued_module::QueuedModule;
 use common::types::sector_position::SectorPosition;
 use economy::PriceSetting;
 use economy::{BuyOrderData, BuyOrders, Inventory, StockPlan};
-use game_data::{ConstructableModuleId, ConstructableModules, ItemId, ItemManifest};
+use game_data::{ConstructableModuleId, ConstructableModules, ItemId, ItemManifest, SPACEPORT_ID};
 use persistence::data::OrbitSaveData;
 use std::collections::BTreeMap;
 use std::ops::Not;
@@ -38,6 +39,8 @@ pub struct StationSpawnData {
     pub sector_position: SectorPosition,
     /// How it moves around the center of the sector, if there's anything to orbit around. Starts from its position if there's nothing specified.
     pub orbit: Option<OrbitSaveData>,
+    /// If it's a colony, this is the planet it belongs to. Both of them need to have the same orbit.
+    pub planet: Option<CelestialEntity>,
     /// There's none until somebody decides what the station is going to consist of.
     pub construction_site: Option<ConstructionSiteSpawnData>,
     /// Determines how much this station is able to store, and how many ships can dock at it.
@@ -70,6 +73,7 @@ impl StationSpawnData {
             icon: StationIcon::default(),
             owner,
             sector_position,
+            planet: None,
             construction_site: None,
             orbit: Default::default(),
             extensions: StationExtensions::default(),
@@ -98,6 +102,8 @@ pub struct ConstructionSiteSpawnData {
     pub next_construction_step: usize,
     /// Calculated depending on current_progress.
     pub progress_until_next_step: f32,
+    /// Only exists for new colonies. Defaults to None.
+    pub founding: Option<FoundingDeadlines>,
 }
 
 impl ConstructionSiteSpawnData {
@@ -161,8 +167,36 @@ impl ConstructionSiteSpawnData {
             buys,
             next_construction_step,
             progress_until_next_step,
+            founding: None,
         }
     }
+
+    /// Builds the first spaceport on a planet, which has to make some progress every now and then.
+    pub fn for_new_colony(
+        next_ids: &mut NextPersistentIds,
+        modules: &ConstructableModules,
+        item_manifest: &ItemManifest,
+    ) -> Self {
+        let spaceport = ConstructableModuleId::PlanetBuilding(SPACEPORT_ID);
+        let build_order = vec![next_ids.queued_module(spaceport)];
+        let id = next_ids.construction_site();
+        let site = Self::new(id, build_order, 0.0, modules, item_manifest);
+        let missing_items = count_missing_items(&site.buys, &Inventory::new(u32::MAX));
+        Self {
+            founding: Some(FoundingDeadlines::new(missing_items)),
+            ..site
+        }
+    }
+}
+
+/// How many items still have to be delivered, no matter which ones.
+pub fn count_missing_items(buy_orders: &BuyOrders, inventory: &Inventory) -> u32 {
+    let orders = buy_orders.orders.iter();
+    let missing = orders.map(|(item, order)| {
+        let stored = inventory.get(item).map_or(0, |x| x.current);
+        order.buy_up_to.saturating_sub(stored)
+    });
+    missing.sum()
 }
 
 /// Creates orders for everything that's still required to finish the provided modules.
@@ -260,7 +294,6 @@ pub fn spawn_station(
     let entity = commands
         .spawn((
             Name::new(data.name.clone()),
-            SelectableEntity::Station,
             data.sector_position,
             SimulationScale::default(),
             Owner {
@@ -269,6 +302,12 @@ pub fn spawn_station(
             InSector::<Station>::new(data.sector_position.sector),
         ))
         .id();
+
+    match data.planet {
+        // Players select the planet instead
+        Some(planet) => commands.entity(entity).insert(OnPlanet::new(planet)),
+        None => commands.entity(entity).insert(SelectableEntity::Station),
+    };
 
     let construction_site = data.construction_site.map(|construction_site| {
         spawn_construction_site(
@@ -374,6 +413,10 @@ pub fn spawn_construction_site(
             ),
         ))
         .id();
+
+    if let Some(founding) = data.founding {
+        commands.entity(entity).insert(founding);
+    }
 
     if let Some(orbit) = station_orbit {
         commands.entity(entity).insert(orbit);

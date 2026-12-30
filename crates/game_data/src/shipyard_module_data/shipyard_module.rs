@@ -29,8 +29,8 @@ impl Constructable for ShipyardModuleData {
         &self.name
     }
 
-    fn tier(&self) -> Tier {
-        self.tier
+    fn tier(&self) -> Option<Tier> {
+        Some(self.tier)
     }
 
     fn get_constructable_data(&self) -> &ConstructableSiteData {

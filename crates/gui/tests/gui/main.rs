@@ -81,6 +81,7 @@ use universe_builder::gate_builder::closed_gate;
 use universe_builder::station_builder::IndividualStationBuilder;
 
 mod button_bar;
+mod colonies;
 mod context_menu;
 mod entity_list;
 mod game_menu;

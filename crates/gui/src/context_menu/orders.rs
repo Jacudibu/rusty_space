@@ -5,7 +5,7 @@ use bevy::prelude::{Entity, Has, Name, Query, Res};
 use bevy_egui::egui::Ui;
 use common::components::celestials::{Celestial, GasGiant};
 use common::components::{
-    Asteroid, ClosedGate, ConstructionSite, Gate, GateExit, Generator, InSector,
+    Asteroid, ClosedGate, ConstructionSite, Gate, GateExit, Generator, HasColony, InSector,
     LocalPlayerFaction, Owner, Sector, SelectableEntity, Ship, Station,
 };
 use common::sector_ownership::SectorOwnership;
@@ -49,6 +49,7 @@ pub struct TargetComponents {
     is_closed: Has<ClosedGate>,
     ship: Option<&'static Ship>,
     station: Option<&'static Station>,
+    colony: Option<&'static HasColony>,
     generator: Option<&'static InSector<Generator>>,
 }
 
@@ -60,6 +61,7 @@ pub struct Targets<'w, 's> {
     items: Res<'w, ItemManifest>,
     ship_configurations: Res<'w, ShipConfigurationManifest>,
     targets: Query<'w, 's, TargetComponents>,
+    stations: Query<'w, 's, (&'static Station, &'static Owner)>,
     construction_sites: Query<'w, 's, &'static ConstructionSite>,
     positions: Query<'w, 's, &'static SectorPosition>,
     sectors: Query<'w, 's, (&'static Sector, &'static Name)>,
@@ -101,11 +103,18 @@ impl Targets<'_, '_> {
         };
     }
 
-    /// Returns None if this isn't a station, or if it belongs to someone else.
+    /// Colonies are on top of their planet, so that's what players click on.
+    fn station_of(&self, target: &TargetComponentsItem) -> Option<(Entity, &Station, &Owner)> {
+        let colony = target.colony.map(|x| x.colony().into());
+        let entity = colony.unwrap_or(target.entity);
+        let (station, owner) = self.stations.get(entity).ok()?;
+        Some((entity, station, owner))
+    }
+
+    /// Returns None if this is neither a station nor a colony, or if it belongs to someone else.
     pub fn our_station(&self, menu: &OpenedContextMenu) -> Option<StationEntity> {
-        let target = self.get(menu)?;
-        let is_ours = target.owner.is_some_and(|x| self.faction.owns(x));
-        (is_ours && target.station.is_some()).then(|| target.entity.into())
+        let (entity, _, owner) = self.station_of(&self.get(menu)?)?;
+        self.faction.owns(owner).then(|| entity.into())
     }
 
     /// Returns None if this isn't a generator, or if it belongs to someone else.
@@ -193,11 +202,14 @@ impl Targets<'_, '_> {
             };
             orders.push(Order::new(icons.gate, format!("Travel to {name}"), task));
         }
-        if let Some(station) = target.station {
-            let task = RequestedTask::DockAtEntity {
-                target: station.id.into(),
-            };
-            orders.push(Order::new(icons.dock_at, "Dock", task));
+        if let Some((_, station, _)) = self.station_of(&target) {
+            // There's nowhere to land before the spaceport is finished
+            if target.station.is_some() || station.construction_site.is_none() {
+                let task = RequestedTask::DockAtEntity {
+                    target: station.id.into(),
+                };
+                orders.push(Order::new(icons.dock_at, "Dock", task));
+            }
 
             let construction_site = station.construction_site;
             let construction_site =

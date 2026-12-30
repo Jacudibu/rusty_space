@@ -71,7 +71,8 @@ impl StockPlanner<'_> {
                 ConstructableModuleId::ShipyardModule(_) => has_shipyard = true,
                 // These don't need anything to work
                 ConstructableModuleId::StorageModule(_)
-                | ConstructableModuleId::DockingModule(_) => {}
+                | ConstructableModuleId::DockingModule(_)
+                | ConstructableModuleId::PlanetBuilding(_) => {}
             }
         }
 

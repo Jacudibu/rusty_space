@@ -20,8 +20,8 @@ use common::types::task_id::TaskId;
 use common::types::universe_seed::UniverseSeed;
 use economy::PriceSetting;
 use game_data::{
-    AsteroidDataId, ConstructableModuleId, DockingModuleId, ItemId, ProductionModuleId, RecipeId,
-    ShipyardModuleId, StorageModuleId,
+    AsteroidDataId, ConstructableModuleId, DockingModuleId, ItemId, PlanetBuildingId,
+    ProductionModuleId, RecipeId, ShipyardModuleId, StorageModuleId,
 };
 use hexx::Hex;
 use serde::{Deserialize, Serialize};
@@ -408,6 +408,24 @@ pub struct ConstructionSiteSaveData {
     pub next_construction_step: Option<usize>,
     pub inventory: InventorySaveData,
     pub docking_bay: DockingBaySaveData,
+    /// Only exists if this is going to be the first spaceport on a planet.
+    pub founding: Option<FoundingSaveData>,
+}
+
+/// When there needs to be some progress, otherwise the colony is going to be abandoned.
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]
+pub struct FoundingSaveData {
+    pub delivery: Option<SimulationTimestamp>,
+    pub construction: Option<SimulationTimestamp>,
+    pub missing_items: u32,
+}
+
+/// What makes a station on a planet different from the ones in space.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ColonySaveData {
+    pub planet: PersistentCelestialId,
+    /// The amount of buildings for each kind.
+    pub buildings: Vec<(PlanetBuildingId, u32)>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -433,6 +451,8 @@ pub struct StationSaveData {
     pub buy_orders: Option<SerializedBuyOrder>,
     pub sell_orders: Option<SerializedSellOrder>,
     pub construction_site: Option<ConstructionSiteSaveData>,
+    /// None if this station is somewhere in space.
+    pub colony: Option<ColonySaveData>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

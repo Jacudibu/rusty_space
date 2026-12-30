@@ -1,7 +1,7 @@
 # Terrestrial Planets
 *Planets which are mainly composed of rock and metal and have at least semi-solid surfaces may serve as a mid- to lategame resource source. They are rarer than asteroids and require a heavy resource investment to exploit them. Similarly to gas giants, they can serve as a near infinite source of materials in the late game.*
 
-So far, all they do is fly in circles around their star. Players can already see which ores there are, but nobody is able to mine them yet.
+So far, all they do is fly in circles around their star. Players can see which ores there are, and settle on them. But so far, colonies don't have anything apart from a spaceport.
 
 ## Resources
 🛠️ **Planned:** Planets share some of their resources with asteroids: iron ore, crystal ore, copper ore and ice. But **lithium** and **oil** only exist on planets. Batteries and fusion cores need lithium, so nobody is able to build [T3](../items_and_progression.md#tiers-of-station-modules) without a colony. Everything up to T2 works without planets.
@@ -20,7 +20,7 @@ There are four kinds of planets, depending on how [warm](../artistic_vision.md#p
 This is just a first version, playtesting is going to show how it works out. There are no biomes, every planet has the same surface everywhere.
 
 ## Colonies
-🛠️ **Planned** ([#21](https://github.com/Jacudibu/rusty_space/issues/21))
+🛠️ **Planned** ([#21](https://github.com/Jacudibu/rusty_space/issues/21)), except for [founding them](#founding-a-colony)
 
 Players can settle on planets. That works just like building a station, but its modules are called buildings here. Resources on planets never run out.
 
@@ -31,16 +31,20 @@ Colonies never have everything they need. Ships have to bring the rest, and what
 [Workers](../workforce_and_crew/overview.md) follow the same rules as on stations. They are the running costs of a colony.
 
 ### Founding a Colony
-That works like building a station: Players select a planet that's still free, and place a spaceport there. After that, a dashed circle around it slowly fills up: half of it with the materials that arrive, and the other half while the spaceport is being built. Traders bring the materials, and a construction ship builds the spaceport.
+✅ **Implemented**
+
+That works like building a station: Players select a planet that's still free, and place a spaceport there. That's only possible in [their own sectors](../sector_claiming.md). After that, a dashed circle around it slowly fills up: half of it with the materials that arrive, and the other half while the spaceport is being built. Traders bring the materials, and a construction ship builds the spaceport.
 
 Placing a spaceport reserves the planet, but only for as long as there's some progress. Otherwise, a single player could block all planets forever, without ever building anything. There are two timers of five minutes, and once one of them runs out, the construction site and everything in it disappear, and the planet is free again:
 
 - **Deliveries:** Starts over with every delivery. Only runs until all materials are there.
 - **Construction:** Starts over whenever there's some progress. Only runs while there are enough materials to continue.
 
-The planet window shows how much time is left. Ships that are still on their way keep their cargo.
+The details of the planet show how much time is left. Ships that are still on their way keep their cargo.
 
-Planets with a colony have an icon on the map, so they are easy to tell apart from all the others. It's made in the same editor as [the ones of stations](../stations.md#station-icons), but sits right on top of the planet, without a hexagon around it.
+The colony has the same name as its planet, and is always right on top of it. That's why players click on the planet if they want to know something about the colony, or if ships should fly there.
+
+🛠️ **Planned:** Planets with a colony have an icon on the map, so they are easy to tell apart from all the others. It's made in the same editor as [the ones of stations](../stations.md#station-icons), but sits right on top of the planet, without a hexagon around it.
 
 ### Constructing Buildings
 Players queue up buildings, and the colony builds them on its own, one after another. It takes the materials out of its storage, and doesn't need any construction ships.
@@ -112,7 +116,7 @@ With copper on the first planet, there's no need for copper asteroids nearby any
 Two new folders in [`assets/data`](../../../assets/data/README.md). All numbers in here are placeholders.
 
 ### Buildings
-🛠️ **Planned:** All of them are in `planet_buildings`, because they share the same rules. `kind` defines what a building does. Without `climates`, it works on every planet.
+🛠️ **Planned**, except for spaceports without a recipe: All of them are in `planet_buildings`, because they share the same rules. `kind` defines what a building does. Without `climates`, it works on every planet.
 
 ```ron
 // oil_refinery.ron

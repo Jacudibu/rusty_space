@@ -7,9 +7,12 @@ use bevy::image::Image;
 use bevy::math::Vec2;
 use bevy::prelude::{
     Added, Commands, Entity, Has, Or, Query, RemovedComponents, Res, Sprite, Visibility, With,
+    Without,
 };
 use bevy::sprite::Anchor;
-use common::components::{ClosedGate, ConstructionSite, IsDocked, Sector, SelectableEntity};
+use common::components::{
+    ClosedGate, ConstructionSite, FoundingDeadlines, IsDocked, OnPlanet, Sector, SelectableEntity,
+};
 use common::constants;
 use common::session_data::ShipConfigurationManifest;
 use game_data::{AsteroidManifest, ItemManifest};
@@ -91,7 +94,10 @@ fn create_icon(image: &Handle<Image>, color: Color) -> Sprite {
 pub fn add_sprites_to_construction_sites(
     mut commands: Commands,
     sprites: Res<SpriteHandles>,
-    new_sites: Query<(Entity, SimulatedPlacement), Added<ConstructionSite>>,
+    new_sites: Query<
+        (Entity, SimulatedPlacement),
+        (Added<ConstructionSite>, Without<FoundingDeadlines>),
+    >,
     sectors: Query<&Sector>,
 ) {
     for (entity, placement) in &new_sites {
@@ -104,6 +110,23 @@ pub fn add_sprites_to_construction_sites(
             Anchor(Vec2::splat(-0.7)),
             transforms,
         ));
+    }
+}
+
+/// There's nothing to see apart from the planet itself, but others need to know where they are.
+#[allow(clippy::type_complexity)]
+pub fn add_transforms_to_colonies(
+    mut commands: Commands,
+    new_colonies: Query<
+        (Entity, SimulatedPlacement),
+        Or<(Added<OnPlanet>, Added<FoundingDeadlines>)>,
+    >,
+    sectors: Query<&Sector>,
+) {
+    for (entity, placement) in &new_colonies {
+        if let Some(transforms) = placement.create_transforms(&sectors, z_layers::STATION) {
+            commands.entity(entity).insert(transforms);
+        }
     }
 }
 

@@ -8,6 +8,7 @@ mod id;
 mod item_data;
 mod loading;
 mod manifest;
+mod planet_building_data;
 mod planet_climate_data;
 mod price_range;
 mod production_module_data;
@@ -55,6 +56,10 @@ pub use {
         MEAL_ITEM_ID, METHANE_ITEM_ID, REFINED_METALS_ITEM_ID, SILICA_ITEM_ID, TOOL_ITEM_ID,
         WAFER_ITEM_ID,
     },
+    planet_building_data::{
+        PlanetBuildingData, PlanetBuildingId, PlanetBuildingKind, PlanetBuildingManifest,
+        SPACEPORT_ID,
+    },
     planet_climate_data::{
         COLD_CLIMATE_ID, HOT_CLIMATE_ID, MOLTEN_CLIMATE_ID, PlanetClimateData, PlanetClimateId,
         PlanetClimateManifest, TEMPERATE_CLIMATE_ID,
@@ -90,6 +95,8 @@ pub enum ConstructableModuleId {
     ShipyardModule(ShipyardModuleId),
     StorageModule(StorageModuleId),
     DockingModule(DockingModuleId),
+    /// Unlike everything else in here, these can only be built on planets.
+    PlanetBuilding(PlanetBuildingId),
 }
 
 /// What a module is good for, no matter how advanced it is. There's at most one of each kind per [Tier].
@@ -100,6 +107,8 @@ pub enum ModuleKind {
     Shipyard,
     Storage,
     DockingBay,
+    /// There are no better versions of these, so each of them is something else.
+    PlanetBuilding(PlanetBuildingId),
 }
 
 /// All the modules of the same kind.
@@ -124,6 +133,7 @@ pub struct GameData<'w> {
     pub storage_modules: Res<'w, StorageModuleManifest>,
     pub docking_modules: Res<'w, DockingModuleManifest>,
     pub asteroids: Res<'w, AsteroidManifest>,
+    pub planet_buildings: Res<'w, PlanetBuildingManifest>,
     pub planet_climates: Res<'w, PlanetClimateManifest>,
 }
 
@@ -146,10 +156,11 @@ pub struct ConstructableModules<'w> {
     shipyard_modules: Res<'w, ShipyardModuleManifest>,
     pub storage_modules: Res<'w, StorageModuleManifest>,
     pub docking_modules: Res<'w, DockingModuleManifest>,
+    pub planet_buildings: Res<'w, PlanetBuildingManifest>,
 }
 
 impl ConstructableModules<'_> {
-    /// Everything that can be built, in alphabetical order. The names don't include the [Tier].
+    /// Everything that can be built in space, in alphabetical order. The names don't include the [Tier].
     pub fn of_tier(&self, tier: Tier) -> Vec<(ConstructableModuleId, &str)> {
         let production = self.production_modules.iter();
         let shipyards = self.shipyard_modules.iter();
@@ -162,14 +173,14 @@ impl ConstructableModules<'_> {
             .chain(storage.map(|(id, _)| ConstructableModuleId::StorageModule(*id)))
             .chain(docking.map(|(id, _)| ConstructableModuleId::DockingModule(*id)))
             .filter_map(|id| Some((id, self.find(&id)?)))
-            .filter(|(_, module)| module.tier() == tier)
+            .filter(|(_, module)| module.tier() == Some(tier))
             .map(|(id, module)| (id, module.name()))
             .collect();
         result.sort_by_key(|(_, name)| *name);
         result
     }
 
-    /// Everything that can be built, in alphabetical order.
+    /// Everything that can be built in space, in alphabetical order.
     pub fn lines(&self) -> Vec<ModuleLine<'_>> {
         let mut result = BTreeMap::<ModuleKind, ModuleLine>::new();
         for tier in Tier::ALL {
@@ -201,6 +212,7 @@ impl ConstructableModules<'_> {
             ConstructableModuleId::ShipyardModule(_) => ModuleKind::Shipyard,
             ConstructableModuleId::StorageModule(_) => ModuleKind::Storage,
             ConstructableModuleId::DockingModule(_) => ModuleKind::DockingBay,
+            ConstructableModuleId::PlanetBuilding(id) => ModuleKind::PlanetBuilding(*id),
         })
     }
 
@@ -219,7 +231,8 @@ impl ConstructableModules<'_> {
                 .is_some_and(|x| x.requires_star),
             ConstructableModuleId::ShipyardModule(_)
             | ConstructableModuleId::StorageModule(_)
-            | ConstructableModuleId::DockingModule(_) => false,
+            | ConstructableModuleId::DockingModule(_)
+            | ConstructableModuleId::PlanetBuilding(_) => false,
         }
     }
 
@@ -257,6 +270,9 @@ impl ConstructableModules<'_> {
             ConstructableModuleId::DockingModule(id) => {
                 self.docking_modules.get(id).map(|x| x as _)
             }
+            ConstructableModuleId::PlanetBuilding(id) => {
+                self.planet_buildings.get(id).map(|x| x as _)
+            }
         }
     }
 }
@@ -265,11 +281,15 @@ impl ConstructableModules<'_> {
 pub trait Constructable {
     /// Doesn't say anything about the [Tier].
     fn name(&self) -> &str;
-    fn tier(&self) -> Tier;
+    /// None if there's only one version of it.
+    fn tier(&self) -> Option<Tier>;
     fn get_constructable_data(&self) -> &ConstructableSiteData;
 
     fn name_with_tier(&self) -> String {
-        format!("{} ({})", self.name(), self.tier())
+        match self.tier() {
+            Some(tier) => format!("{} ({tier})", self.name()),
+            None => self.name().to_string(),
+        }
     }
 }
 

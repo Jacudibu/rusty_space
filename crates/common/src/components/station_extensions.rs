@@ -2,7 +2,7 @@ use crate::components::DockingBay;
 use bevy::prelude::Component;
 use game_data::{
     ConstructableModuleId, ConstructableModules, DockingModuleData, DockingModuleId,
-    StorageModuleData, StorageModuleId,
+    PlanetBuildingData, PlanetBuildingId, PlanetBuildingKind, StorageModuleData, StorageModuleId,
 };
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -10,13 +10,15 @@ use std::collections::btree_map::Entry;
 /// Keeps track of all modules which only improve the station itself, unlike those which are working on something.
 ///
 /// The [Inventory](economy::Inventory) and [DockingBay] always need to match what's in here:
-/// There's no storage space without storage modules, and no docking bay without docking modules.
+/// There's no storage space without storage modules, and no docking bay without docking modules. Spaceports count as both.
 #[derive(Component, Clone, Debug, Default)]
 pub struct StationExtensions {
     /// How many modules of each kind there are.
     pub storage_modules: BTreeMap<StorageModuleId, u32>,
     /// How many modules of each kind there are.
     pub docking_modules: BTreeMap<DockingModuleId, u32>,
+    /// How many buildings of each kind there are. Always empty for everything that isn't on a planet.
+    pub buildings: BTreeMap<PlanetBuildingId, u32>,
 }
 
 /// How many ships are able to use a [DockingBay].
@@ -35,7 +37,7 @@ impl From<DockingCapacity> for DockingBay {
 }
 
 impl StationExtensions {
-    /// Adds all storage and docking modules, and ignores everything else.
+    /// Adds all storage and docking modules and planet buildings, and ignores everything else.
     pub fn with_modules(
         mut self,
         modules: impl IntoIterator<Item = ConstructableModuleId>,
@@ -44,6 +46,7 @@ impl StationExtensions {
             match module {
                 ConstructableModuleId::StorageModule(id) => self.add_storage_module(id),
                 ConstructableModuleId::DockingModule(id) => self.add_docking_module(id),
+                ConstructableModuleId::PlanetBuilding(id) => self.add_building(id),
                 ConstructableModuleId::ProductionModule(_)
                 | ConstructableModuleId::ShipyardModule(_) => {}
             }
@@ -59,6 +62,10 @@ impl StationExtensions {
         *self.docking_modules.entry(id).or_default() += 1;
     }
 
+    pub fn add_building(&mut self, id: PlanetBuildingId) {
+        *self.buildings.entry(id).or_default() += 1;
+    }
+
     /// Removes a single module, if there is one.
     pub fn remove_storage_module(&mut self, id: StorageModuleId) {
         remove_one(&mut self.storage_modules, id);
@@ -69,6 +76,7 @@ impl StationExtensions {
         remove_one(&mut self.docking_modules, id);
     }
 
+    /// Doesn't include any buildings, because those aren't connected to the generator of the sector.
     pub fn amount_of_modules(&self) -> u32 {
         let storage: u32 = self.storage_modules.values().sum();
         let docking: u32 = self.docking_modules.values().sum();
@@ -76,24 +84,41 @@ impl StationExtensions {
     }
 
     pub fn storage_capacity(&self, modules: &ConstructableModules) -> u32 {
-        self.installed_storage_modules(modules)
-            .fold(0u32, |sum, (amount, module)| {
-                sum.saturating_add(module.capacity.saturating_mul(amount))
+        let storage = self.installed_storage_modules(modules);
+        let storage = storage.map(|(amount, module)| (amount, module.capacity));
+        let spaceports = self.installed_buildings(modules);
+        let spaceports = spaceports.map(|(amount, building)| match building.kind {
+            PlanetBuildingKind::Spaceport { capacity, .. } => (amount, capacity),
+        });
+        storage
+            .chain(spaceports)
+            .fold(0u32, |sum, (amount, capacity)| {
+                sum.saturating_add(capacity.saturating_mul(amount))
             })
     }
 
     /// Returns None if ships aren't able to dock at all.
     pub fn docking_capacity(&self, modules: &ConstructableModules) -> Option<DockingCapacity> {
-        self.installed_docking_modules(modules)
-            .map(|(amount, module)| DockingCapacity {
-                ships: module.ship_capacity * amount,
-                simultaneous_interactions: module.simultaneous_interactions * amount,
-            })
-            .reduce(|a, b| DockingCapacity {
-                ships: a.ships + b.ships,
-                simultaneous_interactions: a.simultaneous_interactions
-                    + b.simultaneous_interactions,
-            })
+        let docks = self.installed_docking_modules(modules);
+        let docks = docks.map(|(amount, module)| DockingCapacity {
+            ships: module.ship_capacity * amount,
+            simultaneous_interactions: module.simultaneous_interactions * amount,
+        });
+        let spaceports = self.installed_buildings(modules);
+        let spaceports = spaceports.map(|(amount, building)| match building.kind {
+            PlanetBuildingKind::Spaceport {
+                ship_capacity,
+                simultaneous_interactions,
+                ..
+            } => DockingCapacity {
+                ships: ship_capacity * amount,
+                simultaneous_interactions: simultaneous_interactions * amount,
+            },
+        });
+        docks.chain(spaceports).reduce(|a, b| DockingCapacity {
+            ships: a.ships + b.ships,
+            simultaneous_interactions: a.simultaneous_interactions + b.simultaneous_interactions,
+        })
     }
 
     /// The amount and definition of every kind of storage module.
@@ -114,6 +139,16 @@ impl StationExtensions {
         self.docking_modules
             .iter()
             .filter_map(|(id, amount)| Some((*amount, modules.docking_modules.get(id)?)))
+    }
+
+    /// The amount and definition of every kind of building.
+    pub fn installed_buildings<'a>(
+        &self,
+        modules: &'a ConstructableModules,
+    ) -> impl Iterator<Item = (u32, &'a PlanetBuildingData)> {
+        self.buildings
+            .iter()
+            .filter_map(|(id, amount)| Some((*amount, modules.planet_buildings.get(id)?)))
     }
 }
 

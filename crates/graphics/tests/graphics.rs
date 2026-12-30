@@ -219,6 +219,38 @@ fn everything_has_a_sprite() {
     assert_transform_matches_simulation(&app, site, z_layers::BUILD_SITE);
 }
 
+/// Players look at the planet instead, but ships still need to know where their lines should lead to.
+#[test]
+fn colonies_do_not_have_any_sprites() {
+    let (mut app, faction) = create_test_app();
+    let kind = CelestialKindSaveData::Terrestrial { ores: Vec::new() };
+    let planet = SectorCelestialBuilder::new(kind, Vec2::new(100.0, 0.0));
+    let id = planet.id;
+    app.sectors.add(LEFT_SECTOR).with_celestial(planet);
+    let colony = app.stations.add(left(100.0, 0.0), "Colony", faction);
+    colony.with_new_colony(id);
+    let mut app = app.build();
+
+    let site = single::<ConstructionSite>(&mut app);
+    let station = find_by_name(&mut app, "Colony");
+    for entity in [site, station] {
+        assert_transform_matches_simulation(&app, entity, z_layers::STATION);
+        assert!(app.world().get::<Sprite>(entity).is_none());
+        assert!(app.world().get::<Children>(entity).is_none());
+    }
+
+    // Planets orbit their star, and everything on them has to move along.
+    let next_position = Vec2::new(0.0, 100.0);
+    for entity in [site, station] {
+        let mut position = app.world_mut().get_mut::<SectorPosition>(entity).unwrap();
+        position.local_position = next_position;
+    }
+    run_ticks(&mut app, 3);
+    for entity in [site, station] {
+        assert_transform_matches_simulation(&app, entity, z_layers::STATION);
+    }
+}
+
 fn material_of(app: &App, planet: Entity) -> &PlanetMaterial {
     let material = get::<MeshMaterial2d<PlanetMaterial>>(app, planet);
     let materials = app.world().resource::<Assets<PlanetMaterial>>();

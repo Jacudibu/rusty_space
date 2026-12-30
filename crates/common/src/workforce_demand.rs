@@ -53,9 +53,9 @@ impl WorkforceDemand<'_> {
             ConstructableModuleId::ShipyardModule(id) => {
                 self.shipyard_modules.get(&id).map(|x| x.utilities)
             }
-            ConstructableModuleId::StorageModule(_) | ConstructableModuleId::DockingModule(_) => {
-                None
-            }
+            ConstructableModuleId::StorageModule(_)
+            | ConstructableModuleId::DockingModule(_)
+            | ConstructableModuleId::PlanetBuilding(_) => None,
         };
         if let Some(utilities) = utilities {
             *workers.modules_by_utilities.entry(utilities).or_default() += amount;

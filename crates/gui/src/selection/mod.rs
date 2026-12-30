@@ -3,6 +3,7 @@ use bevy::prelude::{IntoScheduleConfigs, in_state};
 use bevy_egui::EguiPrimaryContextPass;
 use common::states::ApplicationState;
 
+mod colony;
 mod counts;
 mod details;
 mod entity_list;

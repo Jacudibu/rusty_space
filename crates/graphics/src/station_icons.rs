@@ -4,11 +4,13 @@ use bevy::math::Vec2;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::{
     Added, Changed, Children, Commands, Component, Entity, MessageReader, Name, Or, Query, Res,
-    Sprite, Transform, With,
+    Sprite, Transform, With, Without,
 };
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
-use common::components::{ConstructionSite, IconImage, Station, StationExtensions, StationIcon};
+use common::components::{
+    ConstructionSite, IconImage, OnPlanet, Station, StationExtensions, StationIcon,
+};
 use common::events::StationModulesChangedEvent;
 use common::stock_planner::StockPlanner;
 use common::types::module_counts::ModuleCounts;
@@ -30,16 +32,20 @@ pub fn update_station_icons(
     construction_sites: Query<&ConstructionSite>,
     mut changed_modules: MessageReader<StationModulesChangedEvent>,
     changed_stations: Query<Entity, Or<(Added<Station>, Changed<Station>, Changed<StationIcon>)>>,
-    stations: Query<(
-        &Name,
-        &Station,
-        &StationIcon,
-        Option<&SellOrders>,
-        &StationExtensions,
-        Option<&ProductionFacility>,
-        Option<&Shipyard>,
-        Option<&Children>,
-    )>,
+    stations: Query<
+        (
+            &Name,
+            &Station,
+            &StationIcon,
+            Option<&SellOrders>,
+            &StationExtensions,
+            Option<&ProductionFacility>,
+            Option<&Shipyard>,
+            Option<&Children>,
+        ),
+        // Players look at the planet instead
+        Without<OnPlanet>,
+    >,
     old_sprites: Query<(), With<StationIconSprite>>,
 ) {
     let changed_modules = changed_modules.read().map(|x| x.station.into());

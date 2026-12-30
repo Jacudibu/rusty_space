@@ -191,6 +191,13 @@ fn create_busy_universe() -> App {
         .add(LEFT_SECTOR)
         .with_asteroids(asteroids())
         .with_owner(faction);
+    let planet = |position| {
+        let ores = vec![IRON_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID];
+        SectorCelestialBuilder::new(CelestialKindSaveData::Terrestrial { ores }, position)
+    };
+    let new_colony = planet(Vec2::new(0.0, -120.0));
+    let colony = planet(Vec2::new(-210.0, -210.0));
+    let [new_colony_id, colony_id] = [new_colony.id, colony.id];
     universe
         .sectors
         .add(RIGHT_SECTOR)
@@ -200,12 +207,8 @@ fn create_busy_universe() -> App {
             SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
                 .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0))),
         )
-        .with_celestial(SectorCelestialBuilder::new(
-            CelestialKindSaveData::Terrestrial {
-                ores: vec![IRON_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID],
-            },
-            Vec2::new(0.0, -120.0),
-        ))
+        .with_celestial(new_colony)
+        .with_celestial(colony)
         .with_celestial(SectorCelestialBuilder::new(
             CelestialKindSaveData::GasGiant {
                 resources: vec![HYDROGEN_ITEM_ID],
@@ -237,6 +240,14 @@ fn create_busy_universe() -> App {
         leads_to_position: MapPosition::new(-20, 317),
     });
 
+    universe
+        .stations
+        .add(right(0.0, -120.0), "New Colony", faction)
+        .with_new_colony(new_colony_id);
+    universe
+        .stations
+        .add(right(-210.0, -210.0), "Colony", faction)
+        .with_colony(colony_id);
     let forge = universe
         .stations
         .add(left(0.0, 150.0), "Forge", faction)

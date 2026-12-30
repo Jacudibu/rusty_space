@@ -13,10 +13,10 @@ common = { workspace = true }
 economy = { workspace = true }
 entity_spawners = { workspace = true }
 game_data = { workspace = true }
+persistence = { workspace = true }
 ship_ai = { workspace = true }
 
 [dev-dependencies]
-persistence = { workspace = true }
 ron = { workspace = true }
 rstest = { workspace = true }
 simulation = { workspace = true }
