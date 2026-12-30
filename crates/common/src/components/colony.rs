@@ -36,23 +36,18 @@ impl HasColony {
 
 /// Construction sites on planets which don't have a spaceport yet need to make some progress every now and then.
 /// Otherwise, they would block the planet for everyone else.
-///
-/// There's a separate deadline for everything that could be done right now. That's always at least one of them.
 #[derive(Component, Copy, Clone, Debug, PartialEq)]
-pub struct FoundingDeadlines {
-    /// Somebody has to deliver something until then. None if all materials are already there.
-    pub delivery: Option<SimulationTimestamp>,
-    /// Somebody has to build something until then. None if there aren't enough materials to continue.
+pub struct FoundingDeadline {
+    /// Somebody has to build something until then, no matter whether there are enough materials.
+    /// None until the simulation has taken a look at the construction site for the first time.
     pub construction: Option<SimulationTimestamp>,
     /// How many items still had to be delivered during the last tick.
     pub missing_items: u32,
 }
 
-impl FoundingDeadlines {
-    /// They start as soon as the simulation has taken a look at the construction site for the first time.
+impl FoundingDeadline {
     pub fn new(missing_items: u32) -> Self {
         Self {
-            delivery: None,
             construction: None,
             missing_items,
         }
@@ -73,8 +68,7 @@ impl FoundingDeadlines {
         ((delivered + built) / 2.0).clamp(0.0, 1.0)
     }
 
-    pub fn have_passed(&self, now: CurrentSimulationTimestamp) -> bool {
-        let mut deadlines = [self.delivery, self.construction].into_iter().flatten();
-        deadlines.any(|x| now.has_passed(x))
+    pub fn has_passed(&self, now: CurrentSimulationTimestamp) -> bool {
+        self.construction.is_some_and(|x| now.has_passed(x))
     }
 }

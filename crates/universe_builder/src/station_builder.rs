@@ -228,7 +228,6 @@ impl IndividualStationBuilder {
         self.with_construction_site(vec![spaceport], 0.0);
         if let Some(site) = &mut self.construction_site {
             site.founding = Some(FoundingSaveData {
-                delivery: None,
                 construction: None,
                 missing_items: 0,
             });

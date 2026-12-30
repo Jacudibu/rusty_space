@@ -35,10 +35,7 @@ Colonies never have everything they need. Ships have to bring the rest, and what
 
 That works like building a station: Players select a planet that's still free, and place a spaceport there. That's only possible in [their own sectors](../sector_claiming.md). After that, a dashed circle around it slowly fills up: half of it with the materials that arrive, and the other half while the spaceport is being built. Traders bring the materials, and a construction ship builds the spaceport.
 
-Placing a spaceport reserves the planet, but only for as long as there's some progress. Otherwise, a single player could block all planets forever, without ever building anything. There are two timers of five minutes, and once one of them runs out, the construction site and everything in it disappear, and the planet is free again:
-
-- **Deliveries:** Starts over with every delivery. Only runs until all materials are there.
-- **Construction:** Starts over whenever there's some progress. Only runs while there are enough materials to continue.
+Placing a spaceport reserves the planet, but only for as long as there's some progress. Otherwise, a single player could block all planets forever, without ever building anything. If nobody has built anything for five minutes, the construction site and everything in it disappear, and the planet is free again. Deliveries alone don't count, somebody has to do something with these materials.
 
 The details of the planet show how much time is left. Ships that are still on their way keep their cargo.
 

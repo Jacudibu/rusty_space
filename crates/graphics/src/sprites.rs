@@ -11,7 +11,7 @@ use bevy::prelude::{
 };
 use bevy::sprite::Anchor;
 use common::components::{
-    ClosedGate, ConstructionSite, FoundingDeadlines, IsDocked, OnPlanet, Sector, SelectableEntity,
+    ClosedGate, ConstructionSite, FoundingDeadline, IsDocked, OnPlanet, Sector, SelectableEntity,
 };
 use common::constants;
 use common::session_data::ShipConfigurationManifest;
@@ -96,7 +96,7 @@ pub fn add_sprites_to_construction_sites(
     sprites: Res<SpriteHandles>,
     new_sites: Query<
         (Entity, SimulatedPlacement),
-        (Added<ConstructionSite>, Without<FoundingDeadlines>),
+        (Added<ConstructionSite>, Without<FoundingDeadline>),
     >,
     sectors: Query<&Sector>,
 ) {
@@ -119,7 +119,7 @@ pub fn add_transforms_to_colonies(
     mut commands: Commands,
     new_colonies: Query<
         (Entity, SimulatedPlacement),
-        Or<(Added<OnPlanet>, Added<FoundingDeadlines>)>,
+        Or<(Added<OnPlanet>, Added<FoundingDeadline>)>,
     >,
     sectors: Query<&Sector>,
 ) {

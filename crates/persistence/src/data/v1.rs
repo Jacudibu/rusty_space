@@ -415,7 +415,6 @@ pub struct ConstructionSiteSaveData {
 /// When there needs to be some progress, otherwise the colony is going to be abandoned.
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]
 pub struct FoundingSaveData {
-    pub delivery: Option<SimulationTimestamp>,
     pub construction: Option<SimulationTimestamp>,
     pub missing_items: u32,
 }

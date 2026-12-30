@@ -6,13 +6,14 @@ use bevy::prelude::{App, Entity, Vec2, With};
 use common::commands::TaskInsertionMode;
 use common::components::celestials::{Celestial, Planet};
 use common::components::{
-    DockingBay, FoundingDeadlines, HasColony, IsDocked, OnPlanet, SelectableEntity, Station,
-    StationExtensions,
+    ConstructionSite, ConstructionSiteStatus, DockingBay, FoundingDeadline, HasColony, IsDocked,
+    OnPlanet, SelectableEntity, Station, StationExtensions,
 };
 use common::constants::{COLONY_FOUNDING_TIMEOUT, TICKS_PER_SECOND};
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
+use common::simulation_time::SimulationTimestamp;
 use common::types::celestial_mass::{CelestialMass, SolarMass};
 use common::types::entity_id_map::{ConstructionSiteIdMap, StationIdMap};
 use common::types::entity_wrappers::{ConstructionSiteEntity, StationEntity};
@@ -23,6 +24,7 @@ use game_data::{IRON_ORE_ITEM_ID, ItemId, SPACEPORT_ID};
 use helpers::*;
 use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
 use player_commands::{IssuedPlayerCommand, PlayerCommand};
+use rstest::rstest;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 
 const TIMEOUT: usize = COLONY_FOUNDING_TIMEOUT as usize / 1000 * TICKS_PER_SECOND as usize;
@@ -88,13 +90,9 @@ impl TestUniverse {
         station.construction_site.unwrap().into()
     }
 
-    /// Whether somebody has to deliver something, and whether somebody has to build something.
-    fn active_deadlines(&self) -> (bool, bool) {
-        let deadlines = get::<FoundingDeadlines>(&self.app, self.site());
-        (
-            deadlines.delivery.is_some(),
-            deadlines.construction.is_some(),
-        )
+    fn deadline(&self) -> SimulationTimestamp {
+        let deadline = get::<FoundingDeadline>(&self.app, self.site());
+        deadline.construction.unwrap()
     }
 
     /// Delivers a part of everything that's still missing.
@@ -185,15 +183,17 @@ fn colonies_start_with_a_spaceport() {
     });
 }
 
-#[test]
-fn planets_are_free_again_without_any_deliveries() {
+/// Otherwise, it would be possible to reserve planets forever.
+#[rstest]
+#[case::nothing(0)]
+#[case::some_materials(10)]
+#[case::all_materials(100)]
+fn planets_are_free_again_if_nobody_builds_anything(#[case] delivered: u32) {
     let mut universe = TestUniverse::new();
     universe.found_colony();
-    assert_eq!((true, false), universe.active_deadlines());
-
-    run_ticks(&mut universe.app, TIMEOUT - 10);
-    universe.deliver(10);
-    run_ticks(&mut universe.app, TIMEOUT - 10);
+    run_ticks(&mut universe.app, TIMEOUT - 20);
+    universe.deliver(delivered);
+    run_ticks(&mut universe.app, 10);
     assert!(universe.colony().is_some());
     run_ticks(&mut universe.app, 20);
     universe.assert_is_free();
@@ -204,37 +204,28 @@ fn planets_are_free_again_without_any_deliveries() {
 }
 
 #[test]
-fn planets_are_free_again_if_nobody_builds_anything() {
+fn building_something_starts_the_deadline_again() {
     let mut universe = TestUniverse::new();
     universe.found_colony();
-    universe.deliver(100);
-    run_ticks(&mut universe.app, 1);
-    assert_eq!((false, true), universe.active_deadlines());
+    let start = universe.deadline();
+    run_ticks(&mut universe.app, 100);
+    assert_eq!(start, universe.deadline());
 
-    run_ticks(&mut universe.app, TIMEOUT + 10);
-    universe.assert_is_free();
-}
-
-/// Builders aren't able to do anything without materials, so that's not their fault.
-#[test]
-fn builders_only_have_to_hurry_if_there_is_something_to_do() {
-    let mut universe = TestUniverse::new();
-    universe.found_colony();
     universe.deliver(50);
-    run_ticks(&mut universe.app, 1);
-    assert_eq!((true, true), universe.active_deadlines());
-
     universe.send_builder();
+    let site = universe.site();
     run_until(&mut universe.app, 2500, "materials to run out", |app| {
-        let mut deadlines = app.world().try_query::<&FoundingDeadlines>().unwrap();
-        let deadlines = deadlines.single(app.world()).unwrap();
-        deadlines.construction.is_none()
+        let site = get::<ConstructionSite>(app, site);
+        matches!(site.status, ConstructionSiteStatus::MissingMaterials(_))
     });
-    assert_eq!((true, false), universe.active_deadlines());
+    let latest = universe.deadline();
+    assert!(latest > start);
 
+    run_ticks(&mut universe.app, 100);
+    assert_eq!(latest, universe.deadline());
     universe.deliver(100);
-    run_ticks(&mut universe.app, 1);
-    assert_eq!((false, true), universe.active_deadlines());
+    run_ticks(&mut universe.app, 10);
+    assert!(universe.deadline() > latest);
 }
 
 #[test]

@@ -6,7 +6,7 @@ use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::{
     AutomaticTradeOrders, ConstantOrbit, ConstructionSite, ConstructionSiteStatus, DockingBay,
-    FoundingDeadlines, InSector, NearbyStar, OnPlanet, Owner, SectorWithCelestials,
+    FoundingDeadline, InSector, NearbyStar, OnPlanet, Owner, SectorWithCelestials,
     SelectableEntity, SimulationScale, Station, StationExtensions, StationIcon, Sunlight,
     Workforce,
 };
@@ -114,7 +114,7 @@ pub struct ConstructionSiteSpawnData {
     /// Calculated depending on current_progress.
     pub progress_until_next_step: f32,
     /// Only exists for new colonies. Defaults to None.
-    pub founding: Option<FoundingDeadlines>,
+    pub founding: Option<FoundingDeadline>,
     /// How expensive the first building in the build order is. None if this isn't on a planet.
     pub costs: Option<BuildingCosts>,
 }
@@ -206,7 +206,7 @@ impl ConstructionSiteSpawnData {
         let site = Self::new(id, build_order, 0.0, Some(costs), modules, item_manifest);
         let missing_items = count_missing_items(&site.buys, &Inventory::new(u32::MAX));
         Self {
-            founding: Some(FoundingDeadlines::new(missing_items)),
+            founding: Some(FoundingDeadline::new(missing_items)),
             ..site
         }
     }

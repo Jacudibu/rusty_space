@@ -1,7 +1,7 @@
 //! Planets, and whoever has settled on them.
 
 use crate::*;
-use common::components::FoundingDeadlines;
+use common::components::FoundingDeadline;
 use common::components::celestials::Celestial;
 use hexx::Hex;
 
@@ -109,17 +109,15 @@ fn nobody_can_settle_in_neutral_sectors() {
 fn new_colonies_tell_how_much_time_is_left() {
     let mut app = create_universe();
     // There's no simulation in here
-    let site = single::<FoundingDeadlines>(&mut app);
-    app.world_mut().entity_mut(site).insert(FoundingDeadlines {
-        delivery: Some(299_001.into()),
-        construction: None,
+    let site = single::<FoundingDeadline>(&mut app);
+    app.world_mut().entity_mut(site).insert(FoundingDeadline {
+        construction: Some(299_001.into()),
         missing_items: 65,
     });
     let planet = select_planet(&mut app, NEW_COLONY);
     assert!(is_visible(&app, "Colony of"));
     assert!(is_visible(&app, "Under construction (25 %)"));
-    assert!(is_visible(&app, "Next delivery needed within 4:"));
-    assert!(!is_visible(&app, "Construction has to continue within"));
+    assert!(is_visible(&app, "Construction has to continue within 4:"));
     assert!(!is_visible(&app, "Found Colony"));
     assert!(!is_visible(&app, "Change Buildings"));
     deselect(&mut app, planet);

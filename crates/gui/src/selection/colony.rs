@@ -50,25 +50,17 @@ pub fn draw_owner(ui: &mut Ui, context: &DetailsContext, colony: &SelectableComp
     ui.heading(format!("Colony of {}", faction.unwrap_or("[Unknown]")));
 
     let site = colony.station.and_then(|x| x.construction_site);
-    let Some((site, deadlines)) = site.and_then(|x| context.new_colonies.get(x.into()).ok()) else {
+    let Some((site, deadline)) = site.and_then(|x| context.new_colonies.get(x.into()).ok()) else {
         return;
     };
-    let progress = deadlines.progress(site, &context.constructable_modules);
+    let progress = deadline.progress(site, &context.constructable_modules);
     ui.label(format!("Under construction ({:.0} %)", progress * 100.0));
 
-    let warnings = [
-        (deadlines.delivery, "Next delivery needed within"),
-        (
-            deadlines.construction,
-            "Construction has to continue within",
-        ),
-    ];
-    for (deadline, text) in warnings {
-        if let Some(deadline) = deadline {
-            let time = format_remaining_time(context, deadline);
-            ui.colored_label(WARNING_COLOR, format!("{text} {time}"))
-                .on_hover_text("Otherwise, the construction site disappears with everything in it");
-        }
+    if let Some(deadline) = deadline.construction {
+        let time = format_remaining_time(context, deadline);
+        let text = format!("Construction has to continue within {time}");
+        ui.colored_label(WARNING_COLOR, text)
+            .on_hover_text("Otherwise, the construction site disappears with everything in it");
     }
 }
 
