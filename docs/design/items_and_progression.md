@@ -82,7 +82,17 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 
 How much sunlight there is depends on the distance to the star, and on how bright that star is. It makes solar panels on stations and solar power plants on planets faster or slower. A planet like Earth gets 100 %. The closest orbits around bright stars get a lot more, and cold planets only a fraction of that. So it's worth it to think about where to put solar panels, and to bring energy cells to everything far away.
 
-Reality is too extreme for that: with the stars and orbits we have, it would be anything from less than 1 % up to 16,000 %. So the differences are a lot smaller, and always stay between about 20 % and 500 %. These numbers still need some balancing.
+Reality is too extreme for that: with the stars and orbits we have, it would be anything from less than 1 % up to 16,000 %. So the differences are smaller, and always stay between 1 % and 800 %. A possible formula for that is `(mass of the star ^ 3.5) * (240 / distance)²`, with the result to the power of 0.7 if it's below 1, and 0.4 if it's above. These numbers still need some balancing, but this is what they'd look like on the three orbits of a regular sector:
+
+| Mass of the star, compared to the sun | Inner orbit | Middle orbit | Outer orbit |
+|---|---|---|---|
+| 0.2 | 5 % | 2 % | 1 % |
+| 0.6 | 68 % | 26 % | 15 % |
+| 1 | 163 % | 89 % | 51 % |
+| 2 | 431 % | 248 % | 179 % |
+| 3 | 760 % | 437 % | 316 % |
+
+Solar power is almost useless around the dimmest stars, no matter how close it is, so everything over there depends on energy cells from somewhere else.
 
 Very bright stars are rare, which makes their sectors more valuable: another kind of regional scarcity, besides ores and planets. The star of the first system always provides about 100 %, so that everyone has a fair start.
 
