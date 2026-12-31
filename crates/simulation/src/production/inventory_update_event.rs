@@ -5,6 +5,7 @@ use bevy::ecs::entity::EntityHashSet;
 use bevy::log::error;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{Added, Entity, MessageReader, MessageWriter, Or, Query, Res, With};
+use common::components::Guns;
 use common::components::production_facility::{ProductionFacility, RunningProductionQueueElement};
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard};
 use common::components::{Sunlight, Workforce};
@@ -49,7 +50,8 @@ pub fn handle_inventory_updates(
             &Workforce,
             LocalConditionsQuery,
         ),
-        Or<(With<ProductionFacility>, With<Shipyard>)>,
+        // Turrets don't produce anything, but they need more ammunition from time to time
+        Or<(With<ProductionFacility>, With<Shipyard>, With<Guns>)>,
     >,
     item_manifest: Res<ItemManifest>,
     producers: Producers,

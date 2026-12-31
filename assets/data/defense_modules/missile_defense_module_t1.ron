@@ -1,0 +1,14 @@
+(
+    name: "Missile Defense",
+    tier: T1,
+    turrets: (weapon: "missile_launcher", small: 6, medium: 3),
+    construction: (
+        required_build_power: 1000,
+        required_materials: [
+            (item: "weapon_part_item", amount: 150),
+            (item: "control_unit_item", amount: 60),
+            (item: "steel_beam_item", amount: 20),
+            (item: "panel_item", amount: 10),
+        ],
+    ),
+)

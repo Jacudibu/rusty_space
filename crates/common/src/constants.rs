@@ -55,6 +55,8 @@ pub const MAX_AMOUNT_OF_A_MODULE: u32 = 1_000;
 pub const ENERGY_CELLS_PER_SECTOR_AND_MINUTE: u32 = 10;
 /// What every single module inside a sector adds on top of that.
 pub const ENERGY_CELLS_PER_MODULE_AND_MINUTE: u32 = 2;
+/// Turrets don't need a lot, so that many defense modules only count as a single one.
+pub const DEFENSE_MODULES_PER_NORMAL_MODULE: u32 = 5;
 /// How long a generator keeps on running if nobody delivers any more energy cells.
 pub const GENERATOR_STORAGE_IN_MINUTES: u32 = 10;
 

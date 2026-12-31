@@ -202,6 +202,22 @@ fn file_names_are_ids() {
     "build_speed: 100",
     "build_speed: 0"
 )]
+#[case::unknown_weapon("defense_modules/beam_defense_module_t1.ron", "\"beam\"", "\"bean\"")]
+#[case::weapon_that_is_none(
+    "defense_modules/beam_defense_module_t1.ron",
+    "\"beam\"",
+    "\"cargo_bay\""
+)]
+#[case::missing_size(
+    "defense_modules/beam_defense_module_t2.ron",
+    "\"beam\"",
+    "\"pea_shooter\""
+)]
+#[case::no_turrets(
+    "planet_buildings/beam_defense.ron",
+    "small: 6, medium: 4, large: 1",
+    ""
+)]
 #[case::same_name_twice("cluster_names.ron", "\"Vega\"", "\"Rigel\"")]
 fn mistakes_are_rejected(#[case] file: &str, #[case] from: &str, #[case] to: &str) {
     // Tests run at the same time, so each of them needs a directory of its own

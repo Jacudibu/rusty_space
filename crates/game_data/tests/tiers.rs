@@ -3,12 +3,13 @@
 use bevy::ecs::system::SystemState;
 use bevy::prelude::World;
 use game_data::{
-    AMMUNITION_ITEM_ID, AsteroidManifest, Constructable, ConstructableModules, ENERGY_CELL_ITEM_ID,
-    GameData, ItemId, ItemManifest, ProductionModuleData, RecipeData, ShipSize,
-    ShipyardModuleManifest, StorageModuleManifest, Tier,
+    AMMUNITION_ITEM_ID, AsteroidManifest, Constructable, ConstructableModuleId,
+    ConstructableModules, ENERGY_CELL_ITEM_ID, GameData, ItemId, ItemManifest,
+    ProductionModuleData, RecipeData, ShipSize, ShipyardModuleManifest, StorageModuleManifest,
+    Tier, TurretSet,
 };
 use rstest::rstest;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 fn load() -> World {
@@ -71,10 +72,16 @@ fn modules_are_made_of_goods_from_the_previous_tier(
     let mut state = SystemState::<(GameData, ConstructableModules)>::new(&mut world);
     let (data, modules) = state.get(&world).unwrap();
     let available = available_goods(&data, previous);
+    let goods_of_same_tier = available_goods(&data, Some(tier));
 
     let modules_of_tier = modules.of_tier(tier);
     assert!(!modules_of_tier.is_empty());
     for (id, name) in modules_of_tier {
+        // Weapon parts are only made in T1 modules, and nobody needs any turrets to build those
+        let available = match id {
+            ConstructableModuleId::DefenseModule(_) => &goods_of_same_tier,
+            _ => &available,
+        };
         for material in &modules.get(&id).unwrap().required_materials {
             let item = &data.items[material.item_id].name;
             assert!(available.contains(&material.item_id), "{name}: {item}");
@@ -185,6 +192,52 @@ fn better_modules_are_faster_and_waste_less() {
         assert_gets_better(capacities.collect());
         let docks = data.docking_modules.iter();
         assert_gets_better(docks.map(|(_, x)| (x.tier, x.ship_capacity)).collect());
+    });
+}
+
+/// Otherwise, nobody would build a ship to defend something.
+#[test]
+fn turrets_are_as_expensive_as_the_weapons_of_ships() {
+    let mut world = load();
+    let mut state = SystemState::<(GameData, ConstructableModules)>::new(&mut world);
+    let (data, modules) = state.get(&world).unwrap();
+    let of_modules = data.defense_modules.iter();
+    let of_modules = of_modules.map(|(id, _)| ConstructableModuleId::DefenseModule(*id));
+    let buildings = data.planet_buildings.iter();
+    let buildings = buildings.map(|(id, _)| ConstructableModuleId::PlanetBuilding(*id));
+
+    let mut amount = 0;
+    for id in of_modules.chain(buildings) {
+        let Some(turrets) = modules.turrets_of(&id) else {
+            continue;
+        };
+        amount += 1;
+        let mut weapons = BTreeMap::<ItemId, u32>::new();
+        for (size, amount) in turrets.amounts() {
+            for x in &data.ship_modules[turrets.weapon].sizes[&size].required_materials {
+                *weapons.entry(x.item_id).or_default() += x.amount * amount;
+            }
+        }
+        let costs = modules.required_materials([id], None);
+        for (item, amount) in weapons {
+            assert!(costs[&item] >= amount, "{}", modules.name(&id));
+        }
+    }
+    // Three kinds of weapons, in two tiers and on planets
+    assert_eq!(9, amount);
+}
+
+#[test]
+fn better_defense_modules_do_more_damage() {
+    with_data(|data| {
+        for (_, worse) in data.defense_modules.iter() {
+            for (_, better) in data.defense_modules.iter() {
+                if worse.name == better.name && worse.tier < better.tier {
+                    let damage = |x: TurretSet| x.damage_per_minute(&data.ship_modules);
+                    assert!(damage(worse.turrets) < damage(better.turrets));
+                }
+            }
+        }
     });
 }
 

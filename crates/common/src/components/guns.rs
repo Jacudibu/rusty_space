@@ -1,8 +1,9 @@
 use crate::session_data::ship_configs::GunStats;
 use crate::simulation_time::SimulationTimestamp;
 use bevy::prelude::Component;
+use std::collections::BTreeMap;
 
-/// Everything a ship is able to shoot with. Ships without any guns don't have this.
+/// Everything a ship or station is able to shoot with. Nobody has this without any guns.
 #[derive(Component, Clone, Debug)]
 pub struct Guns {
     guns: Vec<Gun>,
@@ -31,6 +32,23 @@ impl Guns {
     pub fn with_cooldowns(mut self, ready_at: &[SimulationTimestamp]) -> Self {
         for (gun, ready_at) in self.guns.iter_mut().zip(ready_at) {
             gun.ready_at = *ready_at;
+        }
+        self
+    }
+
+    /// Only meant for stations: Every gun that was already there before still has to cool down, no matter where it is now.
+    #[must_use]
+    pub fn with_cooldowns_of(mut self, previous: &Self) -> Self {
+        let mut cooldowns = BTreeMap::<_, Vec<_>>::new();
+        for gun in previous.guns.iter().rev() {
+            let kind = (gun.stats.kind, gun.stats.size);
+            cooldowns.entry(kind).or_default().push(gun.ready_at);
+        }
+        for gun in &mut self.guns {
+            let cooldowns = cooldowns.get_mut(&(gun.stats.kind, gun.stats.size));
+            if let Some(ready_at) = cooldowns.and_then(Vec::pop) {
+                gun.ready_at = ready_at;
+            }
         }
         self
     }
@@ -65,6 +83,11 @@ impl Guns {
         let mut needs = self.guns.iter().map(|x| x.stats.ammunition);
         let least = needs.by_ref().filter(|x| *x > 0).min();
         least.is_some_and(|x| ammunition < x)
+    }
+
+    #[must_use]
+    pub fn need_ammunition(&self) -> bool {
+        self.guns.iter().any(|x| x.stats.ammunition > 0)
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &Gun> {
@@ -113,6 +136,24 @@ mod test {
         assert!(is_out(&[&beam, &kinetic], 1));
         assert!(!is_out(&[&kinetic, &missile], 2));
         assert!(is_out(&[&kinetic, &missile], 1));
+    }
+
+    #[test]
+    fn new_turrets_do_not_reset_the_others() {
+        let ready_at = [1, 2, 3].map(SimulationTimestamp::from);
+        let mock = |kind, size| GunStats::mock(kind, size, 1);
+        let beam = mock(GunKind::Beam, ShipSize::S);
+        let missile = mock(GunKind::Explosive, ShipSize::M);
+        let old = Guns::new(&[beam.clone(), beam.clone(), missile.clone()]).unwrap();
+        let old = old.with_cooldowns(&ready_at);
+
+        let large = mock(GunKind::Beam, ShipSize::L);
+        let new = [&beam, &beam, &beam, &large, &missile].map(Clone::clone);
+        let new = Guns::new(&new).unwrap().with_cooldowns_of(&old);
+        let new: Vec<_> = new.iter().map(|x| x.ready_at).collect();
+        let never = SimulationTimestamp::MIN;
+        let [a, b, c] = ready_at;
+        assert_eq!(vec![a, b, never, never, c], new);
     }
 
     #[test]

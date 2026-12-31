@@ -7,7 +7,7 @@ use common::commands::{ChangeModulesCommand, TaskInsertionMode};
 use common::components::production_facility::ProductionFacility;
 use common::components::ship_task::ShipTask;
 use common::components::shipyard::Shipyard;
-use common::components::{ConstructionSite, DockingBay, IsDocked, SectorContents, Station};
+use common::components::{ConstructionSite, DockingBay, Guns, IsDocked, SectorContents, Station};
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
@@ -19,10 +19,10 @@ use common::types::queued_module::QueuedModule;
 use common::types::ship_tasks::{AwaitingSignal, ExchangeWares};
 use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders, TradeOrder};
 use game_data::{
-    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID, IRON_ORE_ITEM_ID, ItemId,
-    ProducerId, ProductionModuleId, REFINED_METALS_PRODUCTION_MODULE_T0_ID,
-    REFINED_METALS_RECIPE_T0_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID,
-    SILICA_PRODUCTION_MODULE_T0_ID, STORAGE_MODULE_T0_ID, StorageModuleId,
+    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID, DefenseModuleId,
+    IRON_ORE_ITEM_ID, ItemId, ProducerId, ProductionModuleId,
+    REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID, SHIPYARD_MODULE_T0_ID,
+    SILICA_ITEM_ID, SILICA_PRODUCTION_MODULE_T0_ID, STORAGE_MODULE_T0_ID, StorageModuleId,
 };
 use helpers::*;
 use persistence::data::{CelestialKindSaveData, InventorySaveData, ShipBehaviorSaveData};
@@ -454,6 +454,23 @@ fn storage_modules_do_not_change_manual_orders() {
         selling_for(&app) > price_before,
         "The same amount takes up a smaller part of the storage, so it's worth more"
     );
+}
+
+#[test]
+fn defense_modules_come_with_turrets() {
+    let module = DefenseModuleId::from_name("beam_defense_module_t1");
+    let (mut app, station) = create_app(vec![ConstructableModuleId::DefenseModule(module)]);
+    assert!(app.world().get::<Guns>(station).is_none());
+    let construction_site = site(&app, station).unwrap();
+    let materials = get::<BuyOrders>(&app, construction_site).orders();
+    let materials: Vec<_> = materials.iter().map(|(x, y)| (*x, y.amount)).collect();
+    for (item, amount) in materials {
+        give(&mut app, construction_site, item, amount);
+    }
+    run_until(&mut app, 5_000, "everything to be built", |app| {
+        site(app, station).is_none()
+    });
+    assert_eq!(9, get::<Guns>(&app, station).iter().count());
 }
 
 #[test]

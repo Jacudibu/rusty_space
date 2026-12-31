@@ -1,7 +1,7 @@
 use bevy::ecs::entity::EntityHashMap;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Query, Res, With, Without};
-use common::components::{Guns, InSector, IsDocked, Owner, Ship};
+use common::components::{Guns, InSector, IsDocked, Owner, Ship, Station};
 use common::session_data::Wars;
 use common::types::entity_wrappers::SectorEntity;
 use common::types::persistent_entity_id::PersistentFactionId;
@@ -18,17 +18,19 @@ pub(crate) struct DangerSearch<'w, 's> {
         (&'static Owner, &'static SectorPosition),
         (With<Guns>, With<InSector<Ship>>, Without<IsDocked>),
     >,
+    armed_stations:
+        Query<'w, 's, (&'static Owner, &'static SectorPosition), (With<Guns>, With<Station>)>,
     wars: Res<'w, Wars>,
 }
 
 impl DangerSearch<'_, '_> {
-    /// Looks at every armed ship, so this shouldn't be called unless somebody has to decide where to go.
+    /// Looks at everyone who's armed, so this shouldn't be called unless somebody has to decide where to go.
     pub fn find(&self) -> Danger {
         let mut result = Danger::default();
         if self.wars.is_empty() {
             return result;
         }
-        for (owner, position) in &self.armed_ships {
+        for (owner, position) in self.armed_ships.iter().chain(&self.armed_stations) {
             let armed = result.armed.entry(position.sector.into()).or_default();
             if armed.insert(owner.faction_id) {
                 let threatened = result.threatened.entry(position.sector.into());
@@ -40,7 +42,7 @@ impl DangerSearch<'_, '_> {
     }
 }
 
-/// All sectors with armed ships, and whose enemies they are. Only valid for a single tick.
+/// All sectors with armed ships or stations, and whose enemies they are. Only valid for a single tick.
 #[derive(Default)]
 pub(crate) struct Danger {
     armed: EntityHashMap<BTreeSet<PersistentFactionId>>,

@@ -12,7 +12,9 @@ use bevy::prelude::{
 use common::commands::{DestroyStationCommand, TearDownModuleCommand};
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
-use common::components::{Health, IsDocked, OnPlanet, SimulationScale, Station, StationExtensions};
+use common::components::{
+    Guns, Health, IsDocked, OnPlanet, SimulationScale, Station, StationExtensions,
+};
 use common::events::{CargoWasDroppedEvent, StationModulesChangedEvent};
 use common::system_sets::SimulationSystems;
 use common::types::entity_id_map::{ConstructionSiteIdMap, StationIdMap};
@@ -20,7 +22,7 @@ use common::types::module_counts::ModuleCounts;
 use common::types::sector_position::SectorPosition;
 use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
 use economy::{Inventory, choose_remains};
-use game_data::ConstructableModules;
+use game_data::{ConstructableModules, ShipModuleManifest};
 
 pub struct StationDestructionPlugin;
 impl Plugin for StationDestructionPlugin {
@@ -142,6 +144,35 @@ pub(crate) fn destroy_buildings(
                 station: entity.into(),
                 module,
             });
+        }
+    }
+}
+
+/// Turrets are built and torn down together with the modules they belong to.
+pub(crate) fn update_guns(
+    mut commands: Commands,
+    mut messages: MessageReader<StationModulesChangedEvent>,
+    stations: Query<(&StationExtensions, Option<&Guns>)>,
+    modules: ConstructableModules,
+    weapons: Res<ShipModuleManifest>,
+) {
+    for message in messages.read() {
+        let entity = Entity::from(message.station);
+        let Ok((extensions, previous)) = stations.get(entity) else {
+            continue;
+        };
+        match (extensions.guns(&modules, &weapons), previous) {
+            (Some(guns), Some(previous)) => {
+                let guns = guns.with_cooldowns_of(previous);
+                commands.entity(entity).insert(guns);
+            }
+            (Some(guns), None) => {
+                commands.entity(entity).insert(guns);
+            }
+            (None, Some(_)) => {
+                commands.entity(entity).remove::<Guns>();
+            }
+            (None, None) => {}
         }
     }
 }

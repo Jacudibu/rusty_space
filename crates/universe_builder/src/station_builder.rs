@@ -7,8 +7,9 @@ use common::types::persistent_entity_id::{
 use common::types::queued_module::{QueuedModule, QueuedModuleId};
 use common::types::ship_order::{ShipOrder, ShipOrderId};
 use game_data::{
-    ConstructableModuleId, DOCKING_MODULE_T0_ID, DockingModuleId, ItemId, ProducerId, RecipeId,
-    SPACEPORT_ID, STORAGE_MODULE_T0_ID, ShipyardModuleId, StorageModuleId,
+    ConstructableModuleId, DOCKING_MODULE_T0_ID, DefenseModuleId, DockingModuleId, ItemId,
+    PlanetBuildingId, ProducerId, RecipeId, SPACEPORT_ID, STORAGE_MODULE_T0_ID, ShipyardModuleId,
+    StorageModuleId,
 };
 use persistence::data::{
     ColonySaveData, ConstructionSiteSaveData, FoundingSaveData, InventorySaveData,
@@ -69,6 +70,8 @@ impl IndividualStationBuilder {
                 damage: None,
                 storage_modules: Vec::new(),
                 docking_modules: Vec::new(),
+                defense_modules: Vec::new(),
+                guns_ready_at: Vec::new(),
                 inventory: None,
                 docking_bay: Default::default(),
                 construction_site: None,
@@ -188,6 +191,11 @@ impl IndividualStationBuilder {
         self
     }
 
+    pub fn with_defense(&mut self, amount: u32, module_id: DefenseModuleId) -> &mut Self {
+        self.defense_modules.push((module_id, amount));
+        self
+    }
+
     pub fn with_construction_site(&mut self, queue: Vec<ConstructableModuleId>) -> &mut Self {
         // There's no need to persist any buy orders, they are derived from whatever still needs to be built.
         self.construction_site = Some(ConstructionSiteSaveData {
@@ -210,6 +218,14 @@ impl IndividualStationBuilder {
             planet,
             buildings: vec![(SPACEPORT_ID, 1)],
         });
+        self
+    }
+
+    /// Adds buildings which don't produce anything. There needs to be a colony.
+    pub fn with_buildings(&mut self, amount: u32, building: PlanetBuildingId) -> &mut Self {
+        let colony = self.colony.as_mut();
+        let colony = colony.expect("Only colonies have buildings");
+        colony.buildings.push((building, amount));
         self
     }
 

@@ -1,4 +1,4 @@
-use crate::types::entity_wrappers::ShipEntity;
+use crate::types::entity_wrappers::TypedEntity;
 use crate::types::sector_position::SectorPosition;
 use bevy::prelude::Message;
 use game_data::{GunKind, ShipSize};
@@ -8,8 +8,9 @@ use game_data::{GunKind, ShipSize};
 /// The target might be gone by the time anyone reads this.
 #[derive(Message, Clone, Debug)]
 pub struct ShotWasFiredEvent {
-    pub shooter: ShipEntity,
-    /// The index of the slot this gun is in.
+    /// Either a ship or a station.
+    pub shooter: TypedEntity,
+    /// The index of the slot this gun is in. Turrets of stations just count up.
     pub slot: usize,
     pub kind: GunKind,
     pub size: ShipSize,

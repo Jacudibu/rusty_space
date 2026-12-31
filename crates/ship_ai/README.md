@@ -43,7 +43,7 @@ If something goes wrong along the way, all tasks of the affected ship are cancel
 - Miners look for the asteroid that yields the most ore per travel time, without the ore that other miners are about to take. If there's nothing left, they choose another sector in the same way.
 - Harvesters fly to the closest gas giant, unless going somewhere else is faster than waiting in line.
 - None of the above look for work in sectors with armed enemies (`DangerSearch`). The way there isn't checked, so they might still fly through one.
-- Guards look for the enemy their guns are best against (`EnemySearch`), but only inside their own sector. If there's nobody, they get repairs and ammunition. They are the only ones who don't care what everybody else is doing.
+- Guards look for the enemy their guns are best against (`EnemySearch`), but only inside their own sector. Stations are next, and `Attack` drops those again as soon as there's an enemy ship. If there's nobody, they get repairs and ammunition. They are the only ones who don't care what everybody else is doing.
 
 Ships decide one after another, sorted by their persistent id, and take everyone who came before them into account.
 

@@ -1,0 +1,14 @@
+(
+    name: "Kinetic Defense",
+    tier: T2,
+    turrets: (weapon: "kinetic_gun", small: 8, medium: 4, large: 2),
+    construction: (
+        required_build_power: 1000,
+        required_materials: [
+            (item: "weapon_part_item", amount: 304),
+            (item: "steel_beam_item", amount: 380),
+            (item: "superalloy_item", amount: 20),
+            (item: "composite_item", amount: 10),
+        ],
+    ),
+)

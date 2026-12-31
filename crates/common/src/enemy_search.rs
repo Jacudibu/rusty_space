@@ -39,6 +39,7 @@ pub struct Target {
 impl EnemySearch {
     /// # Arguments
     /// - `ships`: Nobody who can't be reached, for example because they are docked.
+    /// - `others`: Everyone else who might look for enemies, and where they are. Nobody finds those.
     pub fn new<'a>(
         ships: impl Iterator<
             Item = (
@@ -49,6 +50,7 @@ impl EnemySearch {
                 &'a Health,
             ),
         >,
+        others: impl Iterator<Item = (PersistentFactionId, SectorEntity)>,
         now: CurrentSimulationTimestamp,
     ) -> Self {
         type Kind = (ShipSize, bool);
@@ -64,6 +66,11 @@ impl EnemySearch {
                 id,
                 position: position.local_position,
             });
+        }
+
+        for (faction, sector) in others {
+            let sector = sectors.entry(sector.into()).or_default();
+            sector.entry(faction).or_default();
         }
 
         // Everyone in all the other ones is on the same side
@@ -382,7 +389,7 @@ mod test {
                 })
                 // The order of a query is different on every machine
                 .rev();
-            let search = EnemySearch::new(everyone, now());
+            let search = EnemySearch::new(everyone, std::iter::empty(), now());
             Self {
                 sector,
                 faction: us,

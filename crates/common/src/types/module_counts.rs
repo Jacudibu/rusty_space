@@ -51,6 +51,8 @@ impl ModuleCounts {
         let storage = storage.map(|(id, x)| (ConstructableModuleId::StorageModule(*id), *x));
         let docking = extensions.docking_modules.iter();
         let docking = docking.map(|(id, x)| (ConstructableModuleId::DockingModule(*id), *x));
+        let defense = extensions.defense_modules.iter();
+        let defense = defense.map(|(id, x)| (ConstructableModuleId::DefenseModule(*id), *x));
         let buildings = extensions.buildings.iter();
         let buildings = buildings.map(|(id, x)| (ConstructableModuleId::PlanetBuilding(*id), *x));
 
@@ -58,6 +60,7 @@ impl ModuleCounts {
             .chain(shipyard)
             .chain(storage)
             .chain(docking)
+            .chain(defense)
             .chain(buildings)
             .collect()
     }

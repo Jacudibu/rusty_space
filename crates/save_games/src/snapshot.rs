@@ -511,7 +511,11 @@ struct StationParams<'w, 's> {
             ),
             (&'static BuyOrders, &'static SellOrders),
             Has<AutomaticTradeOrders>,
-            (Option<&'static OnPlanet>, Option<&'static Health>),
+            (
+                Option<&'static OnPlanet>,
+                Option<&'static Health>,
+                Option<&'static Guns>,
+            ),
         ),
     >,
     construction_sites: Query<
@@ -543,7 +547,7 @@ impl StationParams<'_, '_> {
                     (production, shipyard),
                     (buy_orders, sell_orders),
                     has_automatic_orders,
-                    (on_planet, health),
+                    (on_planet, health, guns),
                 )| StationSaveData {
                     id: station.id,
                     name: name.to_string(),
@@ -569,6 +573,12 @@ impl StationParams<'_, '_> {
                         .iter()
                         .map(|(id, amount)| (*id, *amount))
                         .collect(),
+                    defense_modules: extensions
+                        .defense_modules
+                        .iter()
+                        .map(|(id, amount)| (*id, *amount))
+                        .collect(),
+                    guns_ready_at: collect_cooldowns(guns),
                     buy_orders: (!has_automatic_orders).then(|| collect_buy_orders(buy_orders)),
                     sell_orders: (!has_automatic_orders).then(|| collect_sell_orders(sell_orders)),
                     construction_site: station
@@ -605,6 +615,11 @@ impl StationParams<'_, '_> {
         result.sort_by_key(|x| x.id);
         result
     }
+}
+
+fn collect_cooldowns(guns: Option<&Guns>) -> Vec<SimulationTimestamp> {
+    let guns = guns.into_iter().flat_map(|x| x.iter());
+    guns.map(|x| x.ready_at).collect()
 }
 
 fn collect_workforce(workforce: &Workforce) -> WorkforceSaveData {
@@ -813,9 +828,7 @@ fn collect_ship(
             .collect(),
         inventory: collect_inventory(entity.get::<Inventory>()?),
         damage: collect_damage(entity.get::<Health>()?),
-        guns_ready_at: entity
-            .get::<Guns>()
-            .map_or_else(Vec::new, |guns| guns.iter().map(|x| x.ready_at).collect()),
+        guns_ready_at: collect_cooldowns(entity.get::<Guns>()),
         retreat: entity.get::<Retreat>().map(|x| RetreatSaveData {
             from: positions.convert(&x.from),
             next_update: x.next_update,

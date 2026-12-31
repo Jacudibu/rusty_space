@@ -61,7 +61,7 @@ Every colony has to keep at least one spaceport. Everything else can be torn dow
 It works like the [one for stations](../stations.md#station-window), with a few differences:
 
 - There's a single − and + for each building, because there are no tiers. Every row shows how many energy cells it needs or makes per minute, and what it produces.
-- The list of new buildings has two categories: resource extraction and production. It always shows all of them at the same position. Those that don't work on this planet are disabled, and tell why. The same goes for those which are already there, because the + in the table above is meant for that.
+- The list of new buildings has three categories: resource extraction, production and defense. It always shows all of them at the same position. Those that don't work on this planet are disabled, and tell why. The same goes for those which are already there, because the + in the table above is meant for that.
 - At the top, there's the sunlight, a single number for the surplus energy of the colony or how much of it is missing, and an icon for each of its ores. The tooltips show supply and demand, and the names of the ores.
 - Renaming a colony also renames its planet.
 - Tooltips on every + and in that list show what the next building costs, and how long it takes.
@@ -76,6 +76,7 @@ Planets do their own thing. They don't have the same modules as stations, but bu
 | | **Solar power plant** | Makes [energy cells](#power) out of [sunlight](../items_and_progression.md#sunlight). That's great close to a star, but not on cold planets |
 | | **Oil power plant** | Burns oil, and makes a lot more energy cells than a solar power plant. Planets without oil have to buy it |
 | | **Storage** | Same as on stations |
+| | **Beam, Kinetic and Missile Defense** | [Turrets](../warfare.md#defenses) that fire at enemy ships |
 | | **Mine** | Digs up one of the ores of the planet forever, without any ships. That's faster on molten planets, except for lithium |
 | Molten | **Forge** | Refined metals, silica or copper wire. It gets more out of the same ore than any station, and hardly needs any energy cells, because the lava does the melting |
 | | **Geothermal plant** | Makes energy cells out of lava, a lot more than a solar power plant |
@@ -119,7 +120,7 @@ With copper on the first planet, there's no need for copper asteroids nearby any
 There are two folders for planets in [`assets/data`](../../../assets/data/README.md). All numbers in here are placeholders.
 
 ### Buildings
-✅ **Implemented:** All of them are in `planet_buildings`, because they share the same rules. `kind` defines what a building does. Without `climates`, it works on every planet. `category` only decides where it's listed inside the window, that's either `ResourceExtraction` or `Production`, which is the default.
+✅ **Implemented:** All of them are in `planet_buildings`, because they share the same rules. `kind` defines what a building does. Without `climates`, it works on every planet. `category` only decides where it's listed inside the window, that's either `ResourceExtraction`, `Defense` or `Production`, which is the default.
 
 ```ron
 // oil_refinery.ron
@@ -144,6 +145,7 @@ There are two folders for planets in [`assets/data`](../../../assets/data/README
 | `Production(recipe: "…")` | Everything that turns goods into others, but also oil wells, pumps and the oil power plant. There's one building for every product, so there are three forges and two cold fabs |
 | `Mine(ore: "…", recipe: "…")` | Only works on planets with that ore |
 | `SolarPower(recipe: "…")` | Faster or slower, depending on the [sunlight](../items_and_progression.md#sunlight) |
+| `Defense(turrets: (weapon: "…", small: …, medium: …, large: …))` | The weapon is the one of a [ship](../ship_configuration.md#data-files), and every size has to exist over there |
 | `Storage(capacity: …)` | |
 | `Spaceport(ship_capacity: …, simultaneous_interactions: …, capacity: …)` | |
 

@@ -528,7 +528,7 @@ fn fights_are_visible() {
     let [shooter, target] = ["Shooter", "Target"].map(|x| find_by_name(&mut app, x));
     let hit_at = position_of(&app, target);
     app.world_mut().write_message(ShotWasFiredEvent {
-        shooter: shooter.into(),
+        shooter: TypedEntity::Ship(shooter.into()),
         slot: 0,
         kind: GunKind::Beam,
         size: ShipSize::S,
@@ -565,6 +565,41 @@ fn fights_are_visible() {
     run_ticks(&mut app, 10);
     let points = points_of_combat(&mut app);
     assert!(!points.is_empty() && points.len() < shots);
+}
+
+#[test]
+fn shots_of_turrets_start_at_their_station() {
+    let (mut universe, faction) = create_test_app();
+    universe.sectors.add(LEFT_SECTOR);
+    let stations = &mut universe.stations;
+    stations.add(left(0.0, 0.0), "Station", faction);
+    let mut app = universe.build();
+    run_ticks(&mut app, 2);
+    let station = find_by_name(&mut app, "Station");
+    let center = position_on_screen(&app, station);
+    let mut hit_at = position_of(&app, station);
+    hit_at.local_position.x += 100.0;
+    for slot in 0..3 {
+        app.world_mut().write_message(ShotWasFiredEvent {
+            shooter: TypedEntity::Station(station.into()),
+            slot,
+            kind: GunKind::Beam,
+            size: ShipSize::S,
+            hit_at,
+        });
+    }
+    run_ticks(&mut app, 1);
+
+    let points = points_of_combat(&mut app);
+    let (near, far): (Vec<Vec2>, Vec<Vec2>) =
+        (points.iter()).partition(|x| x.distance(center) < SelectableEntity::Station.radius());
+    // All of them are on the right side, but not at the same position
+    let mut starts: Vec<_> = near.iter().map(|x| (x.y * 10.0) as i32).collect();
+    starts.sort();
+    starts.dedup();
+    assert_eq!(3, starts.len(), "{near:?}");
+    assert!(near.iter().all(|x| x.x > center.x));
+    assert!((far.iter()).all(|x| (x.x - center.x - 100.0).abs() < 0.1));
 }
 
 #[test]

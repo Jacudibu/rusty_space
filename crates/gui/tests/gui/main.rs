@@ -1467,6 +1467,25 @@ fn rows_stay_until_they_are_removed() {
 }
 
 #[test]
+fn defense_modules_need_less_energy() {
+    let mut app = create_app_with_new_station();
+    click(&mut app, "+ Add Module");
+    click(&mut app, "Kinetic Defense");
+    click_in_row(&mut app, "Kinetic Defense", "+", 0);
+    // Six small and three medium turrets fire once per second
+    find_in_row(&app, "Kinetic Defense", "18,000 damage", 0);
+    assert!(is_visible(&app, "Buys for its turrets: Ammunition"));
+    let energy = |x| format!("The generator needs {x} Energy Cells per minute for these modules.");
+    assert!(is_visible(&app, &energy(1)));
+    for _ in 0..4 {
+        click_in_row(&mut app, "Kinetic Defense", "+", 0);
+    }
+    assert!(is_visible(&app, &energy(2)));
+    click_in_row(&mut app, "Storage", "+", 0);
+    assert!(is_visible(&app, &energy(4)));
+}
+
+#[test]
 fn ctrl_changes_several_modules_at_once() {
     let mut app = create_app();
     select(&mut app, "Our Station");

@@ -23,7 +23,7 @@ const BUTTON_SIZE: egui::Vec2 = egui::vec2(210.0, 24.0);
 /// It starts below the name of the building.
 const REASON_INDENTATION: f32 = 28.0;
 /// It's a popup, so it shouldn't be larger than the window.
-const MISSING_HEIGHT: f32 = 420.0;
+const MISSING_HEIGHT: f32 = 500.0;
 
 /// Almost every colony needs some of these.
 fn is_always_there(building: &PlanetBuildingData) -> bool {
@@ -32,6 +32,14 @@ fn is_always_there(building: &PlanetBuildingData) -> bool {
         PlanetBuildingKind::Spaceport { .. }
             | PlanetBuildingKind::Storage { .. }
             | PlanetBuildingKind::SolarPower { .. }
+    )
+}
+
+/// These don't belong to any category.
+fn is_infrastructure(building: &PlanetBuildingData) -> bool {
+    matches!(
+        building.kind,
+        PlanetBuildingKind::Spaceport { .. } | PlanetBuildingKind::Storage { .. }
     )
 }
 
@@ -59,8 +67,8 @@ pub fn draw_buildings(ui: &mut Ui, context: &PlanContext, draft: &mut Draft) {
             })
         })
         .collect();
-    // They are already sorted by their name. Spaceports and storage are the last ones, because they don't belong to either.
-    buildings.sort_by_key(|x| (x.data.kind.recipe().is_none(), x.data.category));
+    // They are already sorted by their name. Those that every colony needs are the last ones, unless they also produce something.
+    buildings.sort_by_key(|x| (is_infrastructure(x.data), x.data.category));
     let has_row = |draft: &Draft, building: &Building| {
         is_always_there(building.data)
             || draft.has_row(building.line)
@@ -125,7 +133,10 @@ fn main_product(context: &PlanContext, building: &Building) -> Option<ItemId> {
 
 fn draw_icon(ui: &mut Ui, context: &PlanContext, building: &Building) {
     let icons = &context.context.icons;
-    let icon = main_product(context, building).and_then(|x| icons.items.get(&x));
+    let icon = match building.data.kind {
+        PlanetBuildingKind::Defense { turrets } => icons.ship_modules.get(&turrets.weapon),
+        _ => main_product(context, building).and_then(|x| icons.items.get(&x)),
+    };
     match icon {
         Some(icon) => ui.add(*icon),
         // All names should start at the same position
@@ -164,6 +175,11 @@ fn draw_output(ui: &mut Ui, context: &PlanContext, building: &Building, plan: &M
         PlanetBuildingKind::Storage { capacity } => {
             format!("{} space", format_number(capacity as f32 * amount as f32))
         }
+        PlanetBuildingKind::Defense { turrets } => {
+            let weapons = &context.context.game_data.ship_modules;
+            let damage = turrets.damage_per_minute(weapons) * amount as f32;
+            format!("{} damage", format_number(damage))
+        }
         _ => {
             let product = main_product(context, building).filter(|x| *x != ENERGY_CELL_ITEM_ID);
             product.map_or("-".to_string(), |x| {
@@ -201,7 +217,7 @@ fn draw_all_buildings(
     for category in PlanetBuildingCategory::ALL {
         let buildings = buildings
             .iter()
-            .filter(|x| x.data.category == category && x.data.kind.recipe().is_some());
+            .filter(|x| x.data.category == category && !is_infrastructure(x.data));
         let mut buildings: Vec<_> = buildings
             .map(|x| (x, check_more(context, &x.id, 0)))
             .collect();
