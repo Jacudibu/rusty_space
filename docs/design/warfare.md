@@ -23,7 +23,7 @@ There are no projectiles in the simulation. A weapon that's ready to fire needs 
 
 Armor isn't a third layer. It's a module that adds hull points, and weight.
 
-Damaged ships have a small bar for each of them above their hull.
+Damaged ships have a small bar for each of them above their hull, unless they are docked.
 
 ## Weapon Types
 

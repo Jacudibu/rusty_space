@@ -6,9 +6,10 @@ use bevy::color::{Alpha, Color, Srgba};
 use bevy::math::Vec2;
 use bevy::prelude::{
     AppGizmoBuilder, GizmoConfig, GizmoConfigGroup, GizmoLineConfig, Gizmos, IntoScheduleConfigs,
-    MessageReader, OnExit, Query, Reflect, Res, ResMut, Resource, Time, Transform, Vec3, in_state,
+    MessageReader, OnExit, Query, Reflect, Res, ResMut, Resource, Time, Transform, Vec3, With,
+    Without, in_state,
 };
-use common::components::{Health, InSector, Sector, Ship};
+use common::components::{Health, InSector, IsDocked, Sector, Ship};
 use common::events::ShotWasFiredEvent;
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::SimulationTime;
@@ -159,10 +160,12 @@ fn draw_shots(mut gizmos: Gizmos<CombatGizmos>, mut shots: ResMut<VisibleShots>,
     });
 }
 
-/// Only those who have been damaged need one. The bar stays above the ship, no matter where it's facing.
+/// Only those who have been damaged need one, and only while they are visible.
+/// The bar stays above the ship, no matter where it's facing.
+#[allow(clippy::type_complexity)]
 fn draw_health(
     mut gizmos: Gizmos<CombatGizmos>,
-    ships: Query<(&Ship, &Health, &Transform), bevy::prelude::With<InSector<Ship>>>,
+    ships: Query<(&Ship, &Health, &Transform), (With<InSector<Ship>>, Without<IsDocked>)>,
     simulation_time: Res<SimulationTime>,
     sprites: Res<SpriteHandles>,
     configurations: Res<ShipConfigurationManifest>,
