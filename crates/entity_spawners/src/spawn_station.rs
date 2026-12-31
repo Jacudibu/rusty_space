@@ -262,25 +262,20 @@ pub fn spawn_station(
 
     match data.colony {
         // Players select the planet instead
-        Some(colony) => {
-            commands
-                .entity(entity)
-                .insert((OnPlanet::new(colony.planet), ColonyClimate(colony.climate)));
-        }
-        None => {
-            let extensions = &data.extensions;
-            let built =
-                ModuleCounts::new(extensions, data.production.as_ref(), data.shipyard.as_ref());
-            let health = Health::of_station(built.hull_points(modules));
-            let health = match data.damage {
-                Some((hull, last_hit)) => health.with_damage(hull, 0, last_hit),
-                None => health,
-            };
-            commands
-                .entity(entity)
-                .insert((SelectableEntity::Station, health));
-        }
-    }
+        Some(colony) => commands
+            .entity(entity)
+            .insert((OnPlanet::new(colony.planet), ColonyClimate(colony.climate))),
+        None => commands.entity(entity).insert(SelectableEntity::Station),
+    };
+
+    let (production, shipyard) = (data.production.as_ref(), data.shipyard.as_ref());
+    let built = ModuleCounts::new(&data.extensions, production, shipyard);
+    let health = Health::of_station(built.hull_points(modules));
+    let health = match data.damage {
+        Some((hull, last_hit)) => health.with_damage(hull, 0, last_hit),
+        None => health,
+    };
+    commands.entity(entity).insert(health);
 
     let construction_site = data.construction_site.map(|construction_site| {
         spawn_construction_site(

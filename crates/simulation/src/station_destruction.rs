@@ -6,13 +6,13 @@ use crate::production::state::GlobalProductionState;
 use bevy::app::{App, Plugin};
 use bevy::ecs::query::QueryData;
 use bevy::prelude::{
-    Commands, Entity, FixedUpdate, IntoScheduleConfigs, MessageReader, MessageWriter, Query, Res,
-    ResMut, info, on_message,
+    Changed, Commands, Entity, FixedUpdate, Has, IntoScheduleConfigs, MessageReader, MessageWriter,
+    Query, Res, ResMut, With, info, on_message,
 };
-use common::commands::DestroyStationCommand;
+use common::commands::{DestroyStationCommand, TearDownModuleCommand};
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
-use common::components::{Health, IsDocked, SimulationScale, Station, StationExtensions};
+use common::components::{Health, IsDocked, OnPlanet, SimulationScale, Station, StationExtensions};
 use common::events::{CargoWasDroppedEvent, StationModulesChangedEvent};
 use common::system_sets::SimulationSystems;
 use common::types::entity_id_map::{ConstructionSiteIdMap, StationIdMap};
@@ -44,6 +44,7 @@ struct DestroyedStation {
     extensions: &'static StationExtensions,
     production: Option<&'static ProductionFacility>,
     shipyard: Option<&'static Shipyard>,
+    is_colony: Has<OnPlanet>,
 }
 
 /// Everyone inside gets out in time. A random part of the goods and materials is left behind, just like with ships.
@@ -85,7 +86,8 @@ fn destroy_stations(
         let materials = materials.materials(&modules);
         let rng = seed.for_station(destroyed.station.id, RandomNumbersFor::Wrecks);
         let items = choose_remains(destroyed.inventory, &materials, rng);
-        if !items.is_empty() {
+        // There's no space for a crate on a planet
+        if !items.is_empty() && !destroyed.is_colony {
             drop_writer.write(CargoWasDroppedEvent {
                 position: *destroyed.position,
                 items,
@@ -100,6 +102,47 @@ fn destroy_stations(
         station_ids.remove_by_entity(&message.station);
         commands.entity(entity).despawn();
         info!("Station {entity} has been destroyed.");
+    }
+}
+
+/// Buildings on planets are destroyed one after another. The hull points of a colony are those of all its buildings together, so
+/// whatever is missing has been done to the one that's next.
+///
+/// This happens at the start of the next tick, together with everything else that changes the modules of a station.
+#[allow(clippy::type_complexity)]
+pub(crate) fn destroy_buildings(
+    mut colonies: Query<
+        (
+            Entity,
+            &Station,
+            &mut Health,
+            &StationExtensions,
+            Option<&ProductionFacility>,
+        ),
+        (With<OnPlanet>, Changed<Health>),
+    >,
+    modules: ConstructableModules,
+    seed: Res<UniverseSeed>,
+    mut tear_down_writer: MessageWriter<TearDownModuleCommand>,
+) {
+    for (entity, station, mut health, extensions, production) in &mut colonies {
+        let mut buildings = ModuleCounts::new(extensions, production, None);
+        while health.missing_hull() > 0 {
+            let purpose = RandomNumbersFor::Bombardments;
+            let rng = seed.for_colony(station.id, buildings.buildings(), purpose);
+            let Some((module, hull_points)) = buildings.next_target(&modules, rng) else {
+                break;
+            };
+            if health.missing_hull() < hull_points || buildings.tear_down(&module).is_err() {
+                break;
+            }
+            // Its hull points disappear together with the building, so the damage does as well
+            health.repair(hull_points);
+            tear_down_writer.write(TearDownModuleCommand {
+                station: entity.into(),
+                module,
+            });
+        }
     }
 }
 

@@ -301,6 +301,50 @@ fn colonies_are_part_of_their_planet(#[case] is_new: bool, #[case] expected: &st
 }
 
 #[test]
+fn enemy_planets_can_be_bombarded() {
+    let mut app = create_app_with(
+        |_| {},
+        |universe, player| {
+            let kind = CelestialKindSaveData::Terrestrial { ores: Vec::new() };
+            let mut planet = SectorCelestialBuilder::new(kind, Vec2::new(200.0, 0.0));
+            planet.name = "Planet".to_string();
+            let id = planet.id;
+            let sector = universe.sectors.add(RIGHT_SECTOR).with_owner(player);
+            sector.with_celestial(planet);
+            let colony = universe.stations.add(right(200.0, 0.0), "Colony", player);
+            colony.with_colony(id);
+            universe
+                .gate_pairs
+                .add(left(300.0, 0.0), right(-300.0, 0.0));
+            universe.ships.add(
+                FIGHTER_SHIP_CONFIG_ID,
+                left(150.0, 0.0),
+                0.0,
+                "Our Fighter",
+                ShipBehaviorSaveData::HoldPosition,
+                player,
+            );
+        },
+    );
+    let names = ["Our Fighter", "Their Ship", "Colony"];
+    let [us, them, colony] = names.map(|x| find_by_name(&mut app, x));
+    let faction_id = get::<Owner>(&app, them).faction_id;
+    let mut colony = app.world_mut().entity_mut(colony);
+    colony.insert(Owner { faction_id });
+    select(&mut app, "Our Fighter");
+    open_menu(&mut app, Some("Planet"));
+    let peaceful = ["Move There", "Dock"];
+    assert_eq!(peaceful[..], visible_entries(&app, "Planet"));
+
+    let factions = [us, them].map(|x| get::<Owner>(&app, x).faction_id);
+    let mut wars = app.world_mut().resource_mut::<Wars>();
+    wars.start(factions[0], factions[1]);
+    open_menu(&mut app, Some("Planet"));
+    let entries = ["Move There", "Bombard Planet", "Dock"];
+    assert_eq!(entries[..], visible_entries(&app, "Planet"));
+}
+
+#[test]
 fn only_ships_that_are_able_to_do_something_are_told_to_do_it() {
     let mut app = create_universe();
     for ship in EVERYONE {

@@ -2,7 +2,8 @@
 //! ships the simulation can handle. It's always the same one.
 //!
 //! Behind the battlefield, both of them have a sector with shipyards that are full of materials and ammunition. Damaged ships
-//! retreat to these. Nobody builds any new ships, so whoever is destroyed won't be replaced.
+//! retreat to these. There's also a colony on a planet, which can be bombarded. Nobody builds any new ships, so whoever
+//! is destroyed won't be replaced.
 
 use crate::settings::Settings;
 use bevy::color::{ColorToComponents, Srgba};
@@ -14,22 +15,24 @@ use common::session_data::{
 };
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_settings::MapSettings;
-use common::types::persistent_entity_id::PersistentFactionId;
+use common::types::persistent_entity_id::{PersistentCelestialId, PersistentFactionId};
 use common::types::sector_size::SectorSize;
 use common::types::ship_role::ShipRole;
 use common::types::universe_seed::UniverseSeed;
 use game_data::{
-    AMMUNITION_ITEM_ID, DockingModuleId, ItemManifest, SHIPYARD_MODULE_T0_ID, ShipHullId,
-    ShipModuleId, StorageModuleId, StorageModuleManifest,
+    AMMUNITION_ITEM_ID, DockingModuleId, IRON_ORE_ITEM_ID, ItemManifest, PlanetBuildingId,
+    PlanetBuildingManifest, SHIPYARD_MODULE_T0_ID, ShipHullId, ShipModuleId, StorageModuleId,
+    StorageModuleManifest,
 };
 use hexx::Hex;
 use new_game::create_session;
 use persistence::data::{
-    FactionSaveData, InventorySaveData, ShipBehaviorSaveData, ShipSaveData, ShipTemplateSaveData,
-    UniverseSaveData,
+    CelestialKindSaveData, FactionSaveData, InventorySaveData, ShipBehaviorSaveData, ShipSaveData,
+    ShipTemplateSaveData, UniverseSaveData,
 };
 use std::collections::BTreeMap;
 use std::f32::consts::PI;
+use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::gate_builder::GatePairBuilder;
 use universe_builder::sector_builder::SectorBuilder;
 use universe_builder::ship_builder::ShipBuilder;
@@ -56,6 +59,9 @@ const SHIPYARDS: [Vec2; 3] = [
     Vec2::new(150.0, 0.0),
     Vec2::new(0.0, 250.0),
 ];
+/// Behind the shipyards.
+const PLANET: Vec2 = Vec2::new(450.0, 0.0);
+const BUILDINGS: [&str; 3] = ["solar_power_plant", "farm", "meal_factory"];
 /// Every shipyard has enough space for that share of the fleet.
 const SHIPS_PER_DOCKING_MODULE: u32 = 50;
 /// How often every shipyard would be able to rebuild and to supply the entire fleet.
@@ -157,7 +163,14 @@ pub fn create(world: &World, settings: &Settings) -> UniverseSaveData {
     let mut stations = StationBuilder::default();
     let mut gate_pairs = GatePairBuilder::default();
     for (faction, side, coordinate) in [(us, -1.0, HOMES[0]), (them, 1.0, HOMES[1])] {
-        sectors.add(coordinate).with_owner(faction);
+        let planet = PersistentCelestialId::next();
+        let planet_position = PLANET * Vec2::new(side, 1.0);
+        let kind = CelestialKindSaveData::Terrestrial {
+            ores: vec![IRON_ORE_ITEM_ID],
+        };
+        sectors.add(coordinate).with_owner(faction).with_celestial(
+            SectorCelestialBuilder::with_id(planet, kind, planet_position),
+        );
         gate_pairs.add(
             LocalHexPosition::new(SECTOR, Vec2::new(side * DISTANCE_TO_GATE, 0.0)),
             LocalHexPosition::new(coordinate, Vec2::new(-side * DISTANCE_TO_GATE_AT_HOME, 0.0)),
@@ -167,6 +180,15 @@ pub fn create(world: &World, settings: &Settings) -> UniverseSaveData {
             let name = format!("Shipyard {}", i + 1);
             let shipyard = stations.add(position, name, faction);
             add_supplies(shipyard, world, &templates, faction, settings.warships);
+        }
+        let position = LocalHexPosition::new(coordinate, planet_position);
+        let colony = stations.add(position, "Colony", faction);
+        colony.with_colony(planet);
+        let buildings = world.resource::<PlanetBuildingManifest>();
+        for name in BUILDINGS {
+            let id = PlanetBuildingId::from_name(name);
+            let recipe = buildings[id].kind.recipe();
+            colony.with_production(1, id, *recipe.expect("All of these produce something"));
         }
     }
 

@@ -296,6 +296,10 @@ fn planets_show_what_their_colony_is_good_for() {
     run_ticks(&mut app, 2);
     assert_eq!(vec![image_of(&app, star)], icons(&app));
     assert!(app.world().get::<Children>(colony).is_none());
+
+    app.world_mut().despawn(colony);
+    app.update();
+    assert!(icons(&app).is_empty());
 }
 
 fn material_of(app: &App, planet: Entity) -> &PlanetMaterial {

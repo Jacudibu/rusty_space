@@ -8,7 +8,8 @@ use common::commands::TaskInsertionMode;
 use common::components::production_facility::ProductionFacility;
 use common::components::ship_behavior::ShipBehavior;
 use common::components::{
-    ConstructionSite, DockingBay, IsDocked, OnPlanet, Ship, Station, StationExtensions, Workforce,
+    CargoCrate, ConstructionSite, DockingBay, HasColony, Health, IsDocked, OnPlanet, Ship, Station,
+    StationExtensions, Workforce,
 };
 use common::constants::TICKS_PER_SECOND;
 use common::energy_demand::EnergyDemand;
@@ -16,12 +17,15 @@ use common::events::InventoryForProductionChangedEvent;
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
+use common::session_data::{ShipConfigId, Wars};
+use common::simulation_time::SimulationTimestamp;
 use common::types::celestial_mass::{CelestialMass, SolarMass};
-use common::types::entity_wrappers::ConstructionSiteEntity;
+use common::types::entity_wrappers::{ConstructionSiteEntity, TypedEntity};
+use common::types::module_counts::ModuleCounts;
 use common::types::module_plan::ModuleChanges;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentFactionId};
 use common::types::ship_behaviors::AutoConstructBehavior;
-use common::types::ship_tasks::{ExchangeWares, TransferItems};
+use common::types::ship_tasks::{Attack, ExchangeWares, TransferItems};
 use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders, TradeOrder};
 use game_data::{
     ConstructableModuleId, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID, ItemId, PlanetBuildingId,
@@ -31,6 +35,7 @@ use helpers::*;
 use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
 use player_commands::{IssuedPlayerCommand, PlayerCommand, RequestedTask};
 use rstest::rstest;
+use test_utils::test_app::add_ship_template;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 
 const MINE: PlanetBuildingId = PlanetBuildingId::from_name("iron_ore_mine");
@@ -386,4 +391,154 @@ fn missing_ingredients_are_bought_even_if_some_are_made_here() {
     universe.deliver_everything();
     universe.wait_for_construction();
     assert_eq!((true, false), orders(&universe));
+}
+
+impl TestUniverse {
+    fn with_lots_of_buildings() -> Self {
+        let mine = (MINE, "iron_ore_recipe_mine");
+        let mut universe = Self::new(TEMPERATE, &[mine, (SOLAR, "energy_cell_recipe_t0")]);
+        let mut extensions = universe
+            .app
+            .world_mut()
+            .get_mut::<StationExtensions>(universe.colony)
+            .unwrap();
+        extensions.add_building(STORAGE);
+        extensions.add_building(STORAGE);
+        extensions.add_building(SPACEPORT_ID);
+        universe
+            .app
+            .world_mut()
+            .write_message(common::events::StationModulesChangedEvent {
+                station: universe.colony.into(),
+            });
+        run_ticks(&mut universe.app, 1);
+        universe
+    }
+
+    /// The spaceports, and everything else.
+    fn count_buildings(&self) -> (u32, u32) {
+        let world = self.app.world();
+        let extensions = get::<StationExtensions>(&self.app, self.colony);
+        let production = world.get::<ProductionFacility>(self.colony);
+        let counts = ModuleCounts::new(extensions, production, None);
+        let spaceports = counts.get(&ConstructableModuleId::PlanetBuilding(SPACEPORT_ID));
+        (spaceports, counts.buildings() - spaceports)
+    }
+
+    fn hull(&self) -> (u32, u32) {
+        let health = get::<Health>(&self.app, self.colony);
+        (health.hull(), health.max_hull())
+    }
+
+    fn hit(&mut self, damage: u32) {
+        let health = get::<Health>(&self.app, self.colony).clone();
+        let hull = health.hull() - damage;
+        let health = health.with_damage(hull, 0, SimulationTimestamp::from(1));
+        self.app.world_mut().entity_mut(self.colony).insert(health);
+        run_ticks(&mut self.app, 1);
+        // Nothing gets repaired by losing a building
+        assert_eq!(hull, self.hull().0);
+    }
+}
+
+#[test]
+fn bombardments_destroy_one_building_after_another() {
+    let mut universe = TestUniverse::with_lots_of_buildings();
+    assert_eq!((2, 4), universe.count_buildings());
+    universe.hit(5_000);
+    assert_eq!((2, 4), universe.count_buildings());
+
+    let mut history = vec![(2, 4)];
+    while universe.hull().0 > 5_000 {
+        universe.hit(5_000);
+        let current = universe.count_buildings();
+        if history.last() != Some(&current) {
+            history.push(current);
+        }
+    }
+    let expected = [(2, 4), (2, 3), (2, 2), (2, 1), (2, 0), (1, 0)];
+    assert_eq!(expected[..], history);
+    // The spaceport is still there, and there's nothing else to take the damage
+    let (hull, max_hull) = universe.hull();
+    assert!(hull <= 5_000 && max_hull > 50_000, "{hull} / {max_hull}");
+}
+
+#[test]
+fn a_single_large_hit_destroys_several_buildings() {
+    let mut universe = TestUniverse::with_lots_of_buildings();
+    let hull = universe.hull().0;
+    universe.hit(hull - 1);
+    assert_eq!((1, 0), universe.count_buildings());
+}
+
+/// Every colony loses them in another order, but it's the same for all players.
+#[test]
+fn nobody_knows_which_building_is_next() {
+    let modules = |app: &App, colony: Entity| {
+        let production = app.world().get::<ProductionFacility>(colony);
+        ModuleCounts::new(get::<StationExtensions>(app, colony), production, None)
+    };
+    let mut results = std::collections::HashSet::new();
+    for _ in 0..20 {
+        let mut universe = TestUniverse::with_lots_of_buildings();
+        while universe.count_buildings() == (2, 4) {
+            universe.hit(1_000);
+        }
+        let remaining = modules(&universe.app, universe.colony);
+        results.insert(format!("{remaining:?}"));
+    }
+    assert!(results.len() > 1);
+}
+
+#[test]
+fn planets_are_free_again_after_the_last_building() {
+    let mut universe = TestUniverse::with_lots_of_buildings();
+    let (app, colony) = (&mut universe.app, universe.colony);
+    let id = ShipConfigId::from_name("bomber");
+    let enemy = PersistentFactionId::next();
+    let parts = &["destroyer", "missile_launcher", "missile_launcher"];
+    add_ship_template(app, id, enemy, parts, 2_400);
+    give(app, colony, IRON_ORE_ITEM_ID, 100);
+
+    // The transporter changes sides
+    let ship = find_by_name(app, "Transporter");
+    let configurations = app
+        .world()
+        .resource::<common::session_data::ShipConfigurationManifest>();
+    let stats = configurations
+        .get_by_id(&id)
+        .unwrap()
+        .computed_stats
+        .clone();
+    app.world_mut().entity_mut(ship).insert((
+        common::components::Owner { faction_id: enemy },
+        common::components::Guns::new(&stats.guns).unwrap(),
+    ));
+    set_storage_space(app, ship, game_data::AMMUNITION_ITEM_ID, 10_000);
+    give(app, ship, game_data::AMMUNITION_ITEM_ID, 10_000);
+
+    let target = TypedEntity::Station(colony.into());
+    let attack = Attack {
+        target,
+        pursue: true,
+    };
+    let planet = Entity::from(get::<OnPlanet>(app, colony).planet());
+    let mut wars = app.world_mut().resource_mut::<Wars>();
+    wars.start(universe.faction, enemy);
+    command(app, ship, attack, TaskInsertionMode::Append);
+    run_until(app, 20_000, "the first building to be gone", |app| {
+        !app.world().entity(colony).contains::<ProductionFacility>()
+            || get::<StationExtensions>(app, colony).buildings.len() < 2
+            || get::<ProductionFacility>(app, colony).modules.len() < 2
+    });
+    assert!(app.world().get::<HasColony>(planet).is_some());
+
+    run_until(app, 40_000, "the colony to be gone", |app| {
+        app.world().get::<HasColony>(planet).is_none()
+    });
+    assert!(app.world().get_entity(colony).is_err());
+    run_ticks(app, 2);
+    assert!(is_idle(app, ship));
+    // There's no space for it
+    assert_eq!(0, count::<bevy::prelude::With<CargoCrate>>(app));
 }
