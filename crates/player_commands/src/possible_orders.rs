@@ -12,7 +12,7 @@ use common::types::persistent_entity_id::{PersistentEntityId, PersistentShipId};
 use common::types::ship_tasks::{DockAtEntity, MoveToEntity};
 use economy::{ExchangeWareData, TradeIntent};
 use game_data::ItemId;
-use ship_ai::ShipAbilities;
+use ship_ai::{DockingPlaces, ShipAbilities};
 use std::collections::BTreeMap;
 
 /// Tells what the ships of the local player are able to do before any commands are sent.
@@ -25,6 +25,7 @@ pub struct PossibleOrders<'w, 's> {
     permissions: Permissions<'w, 's>,
     task_resolver: TaskResolver<'w, 's>,
     abilities: ShipAbilities<'w, 's>,
+    docking_places: DockingPlaces<'w, 's>,
 }
 
 impl PossibleOrders<'_, '_> {
@@ -121,10 +122,9 @@ impl PossibleOrders<'_, '_> {
         let Some(target_id) = self.ids.get_id(&target) else {
             return Vec::new();
         };
-        let get_there = match target {
-            TypedEntity::Station(_) => DockAtEntity { target }.into(),
-            // Everyone else doesn't care about that
-            _ => MoveToEntity {
+        let get_there = match self.docking_places.for_exchange_with(target) {
+            Some(target) => DockAtEntity { target }.into(),
+            None => MoveToEntity {
                 target,
                 stop_at_target: true,
                 desired_distance_to_target: constants::DOCKING_DISTANCE_TO_STATION,

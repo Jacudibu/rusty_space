@@ -15,7 +15,6 @@ use common::constants::BevyResult;
 use common::sector_ownership::SectorOwnership;
 use common::types::entity_wrappers::TypedEntity;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
-use common::types::ship_tasks::{ExchangeWares, TransferItems};
 use economy::{BuyOrders, ExchangeWareData, SellOrders};
 use navigation::Distances;
 
@@ -270,11 +269,8 @@ impl Broker<'_, '_> {
         target: TypedEntity,
         exchange_data: ExchangeWareData,
     ) -> BevyResult {
-        let is_station = (self.traders.get(target.into())).is_ok_and(|x| x.1.is_some());
-        let task = match is_station {
-            true => ExchangeWares::new(target, exchange_data).into(),
-            false => TransferItems::new(target, exchange_data).into(),
-        };
+        let docking_places = &self.task_creator.params.requirements.docking_places;
+        let task = docking_places.create_task(target, exchange_data);
         self.task_creator.execute(&InsertTaskIntoQueueCommand {
             entity: ship,
             task,
@@ -320,19 +316,24 @@ impl Broker<'_, '_> {
 mod test {
     use super::*;
     use crate::test_helpers::*;
-    use bevy::prelude::{App, With};
-    use common::components::CargoCrate;
+    use bevy::prelude::{App, Vec2, With};
+    use common::components::{CargoCrate, IsDocked};
     use common::session_data::ShipConfigId;
     use common::session_data::ship_configs::{
         MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
     };
+    use common::types::celestial_mass::{CelestialMass, SolarMass};
     use common::types::persistent_entity_id::PersistentFactionId;
     use economy::{Inventory, TradeOrder};
     use game_data::{
-        DOCKING_MODULE_T0_ID, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, ItemId, STORAGE_MODULE_T0_ID,
+        ConstructableModuleId, DOCKING_MODULE_T0_ID, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, ItemId,
+        PlanetBuildingId, STORAGE_MODULE_T0_ID,
     };
-    use persistence::data::{AutoMineStateSaveData, InventorySaveData, ShipBehaviorSaveData};
+    use persistence::data::{
+        AutoMineStateSaveData, CelestialKindSaveData, InventorySaveData, ShipBehaviorSaveData,
+    };
     use rstest::rstest;
+    use universe_builder::celestial_builder::SectorCelestialBuilder;
 
     const CARGO: u32 = 3;
     const BUYERS: [&str; 2] = ["Buyer", "Other Buyer"];
@@ -485,5 +486,58 @@ mod test {
             stored(app, buyer, IRON_ORE_ITEM_ID) == CARGO
         });
         assert_eq!(0, count::<With<CargoCrate>>(&mut app));
+    }
+
+    /// The materials for its next building are brought to the spaceport, not to the construction site.
+    #[test]
+    fn traders_land_on_planets_to_deliver_materials() {
+        let mut universe = create_test_app();
+        let owner = PersistentFactionId::next();
+        let terrestrial = CelestialKindSaveData::Terrestrial { ores: Vec::new() };
+        let planet = SectorCelestialBuilder::new(terrestrial, Vec2::new(0.0, 200.0));
+        let planet_id = planet.id;
+        let star = SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO);
+        let sun = CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0));
+        let sector = universe.sectors.add(LEFT_SECTOR).with_owner(owner);
+        sector
+            .with_celestial(star.with_mass(sun))
+            .with_celestial(planet);
+        let building = PlanetBuildingId::from_name("storage");
+        let colony = universe.stations.add(left(0.0, 200.0), "Colony", owner);
+        colony
+            .with_colony(planet_id)
+            .with_construction_site(vec![ConstructableModuleId::PlanetBuilding(building)]);
+        let steel_beam = ItemId::from_name("steel_beam_item");
+        universe.add_cargo_crate(left(-100.0, 0.0), vec![(steel_beam, 5)]);
+        universe.ships.add(
+            MOCK_TRANSPORT_SHIP_CONFIG_ID,
+            left(0.0, 0.0),
+            0.0,
+            "Trader",
+            ShipBehaviorSaveData::AutoTrade,
+            owner,
+        );
+
+        let mut app = universe.build();
+        let trader = find_by_name(&mut app, "Trader");
+        run_until(&mut app, 100, "the trader to notice it", |app| {
+            !is_idle(app, trader)
+        });
+        let expected = [
+            "MoveToEntity",
+            "TransferItems",
+            "MoveToEntity",
+            "RequestAccess",
+            "DockAtEntity",
+            "ExchangeWares",
+        ];
+        assert_eq!(expected.as_slice(), planned_tasks(&app, trader));
+
+        let site = single::<ConstructionSite>(&mut app);
+        run_until(&mut app, 2000, "the materials to be delivered", |app| {
+            stored(app, site, steel_beam) == 5
+        });
+        let colony = find_by_name(&mut app, "Colony");
+        assert_eq!(colony, Entity::from(get::<IsDocked>(&app, trader).at));
     }
 }

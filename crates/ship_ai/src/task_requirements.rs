@@ -2,6 +2,7 @@
 
 use crate::task_creation::TaskCreationErrorReason;
 use crate::task_kind_extension::TaskKindExtInternal;
+use crate::utility::docking_places::DockingPlaces;
 use crate::utility::item_exchange::ExchangeLimits;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Has, Query, Res, With, Without};
@@ -60,6 +61,7 @@ impl ShipAbilities<'_, '_> {
 #[derive(SystemParam)]
 pub(crate) struct TaskRequirements<'w, 's> {
     pub equipment: ShipEquipment<'w, 's>,
+    pub docking_places: DockingPlaces<'w, 's>,
     pub gas_giants: Query<'w, 's, &'static GasGiant>,
     docking_bays: Query<'w, 's, (), With<DockingBay>>,
     transfer_partners: Query<'w, 's, (), (With<Inventory>, Without<Station>)>,
@@ -104,12 +106,15 @@ impl TaskRequirements<'_, '_> {
         }
     }
 
-    /// Everything with an inventory except for stations, they only trade with ships which are docked.
+    /// Everything with an inventory, unless ships have to dock there first.
     pub fn find_transfer_partner(
         &self,
         ship: ShipEntity,
         target: TypedEntity,
     ) -> Result<SectorPosition, TaskCreationErrorReason> {
+        if self.docking_places.for_exchange_with(target).is_some() {
+            return Err(TaskCreationErrorReason::TargetDoesNotTransferItems);
+        }
         let target = Entity::from(target);
         if target != Entity::from(ship) && self.transfer_partners.contains(target) {
             self.find(target)

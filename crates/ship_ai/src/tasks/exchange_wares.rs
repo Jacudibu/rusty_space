@@ -2,6 +2,7 @@ use crate::task_creation::{TaskCreationErrorReason, TaskCreationParams};
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::task_requirements::TaskRequirements;
+use crate::utility::docking_places::DockingPlaces;
 use crate::utility::item_exchange::InventoryParams;
 use crate::utility::task_result::{ParallelTaskResults, TaskResult};
 use bevy::ecs::system::SystemParam;
@@ -30,6 +31,7 @@ pub struct UpdateParams<'w, 's> {
         ),
     >,
     inventories: Query<'w, 's, (), With<Inventory>>,
+    docking_places: DockingPlaces<'w, 's>,
 }
 
 #[derive(SystemParam)]
@@ -49,13 +51,18 @@ impl TaskLifecycle for ExchangeWares {
         _ship: ShipEntity,
         requirements: &TaskRequirements,
     ) -> Result<SectorPosition, TaskCreationErrorReason> {
-        requirements.find_docking_bay(self.target)
+        let dock = requirements.docking_places.for_exchange_with(self.target);
+        requirements.find_docking_bay(dock.ok_or(TaskCreationErrorReason::TargetHasNoDockingBay)?)
     }
 
     fn create_tasks(mut self, plan: &mut TaskPlan, params: &mut TaskCreationParams) -> BevyResult {
         let inventories = &mut params.inventories;
         self.exchange_data = inventories.limit_exchange(plan, self.target, &self.exchange_data)?;
-        plan.dock_at(self.target)?;
+        let docking_places = &params.requirements.docking_places;
+        let dock = docking_places.for_exchange_with(self.target);
+        plan.dock_at(
+            dock.ok_or_else(|| plan.error(TaskCreationErrorReason::TargetHasNoDockingBay))?,
+        )?;
 
         // Nothing may fail beyond this point
         inventories.create_orders(plan.ship(), self.target, &self.exchange_data);
@@ -79,7 +86,10 @@ impl TaskLifecycle for ExchangeWares {
 
         params.ships.par_iter().for_each(|(entity, task, docked)| {
             let target = Entity::from(task.target);
-            let is_docked_at_target = docked.is_some_and(|x| Entity::from(x.at) == target);
+            let dock = params.docking_places.for_exchange_with(task.target);
+            let is_docked_at_target = docked
+                .zip(dock)
+                .is_some_and(|(docked, dock)| Entity::from(docked.at) == Entity::from(dock));
 
             if !is_docked_at_target || !params.inventories.contains(target) {
                 results.add(entity, TaskResult::Aborted);

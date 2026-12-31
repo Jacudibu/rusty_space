@@ -39,7 +39,8 @@ pub struct DockAtEntity {
 }
 impl ShipTaskData for DockAtEntity {}
 
-/// Ships with this task are currently trading wares with the station they are docked at.
+/// Ships with this task are currently trading wares with the station they are docked at, or with the construction site of the
+/// colony whose spaceport they are docked at.
 /// Everyone else doesn't need docking bays, that's what [TransferItems] is for.
 ///
 /// (They basically just wait until a timer runs out and then transfer the items)
@@ -48,7 +49,7 @@ pub struct ExchangeWares {
     /// The [SimulationTimestamp] at which this transaction is supposed to finish.
     pub finishes_at: SimulationTimestamp,
 
-    /// The entity representing our trading partner.
+    /// The entity representing our trading partner. That's not always the one we are docked at.
     pub target: TypedEntity,
 
     /// Further information on which wares are going to be exchanged.
@@ -195,7 +196,7 @@ pub enum RequestAccessGoal {
 }
 
 /// Ships with this task are moving items from their own cargo bay to something right next to them, or the other way around.
-/// There's no need to dock for that. Stations are the only ones who insist on it, see [ExchangeWares].
+/// There's no need to dock for that. Only stations and colonies insist on it, see [ExchangeWares].
 #[derive(Clone, Debug)]
 pub struct TransferItems {
     /// The [SimulationTimestamp] at which everything is going to be on the other side.

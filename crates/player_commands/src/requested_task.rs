@@ -14,13 +14,14 @@ use common::types::persistent_entity_id::{
 };
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::{
-    Construct, DockAtEntity, DropCargo, ExchangeWares, Follow, HarvestGas, MineAsteroid,
-    MoveToEntity, MoveToPosition, MoveToSector, TransferItems,
+    Construct, DockAtEntity, DropCargo, Follow, HarvestGas, MineAsteroid, MoveToEntity,
+    MoveToPosition, MoveToSector,
 };
 use economy::ExchangeWareData;
 use game_data::{ItemId, ItemManifest};
 use hexx::Hex;
 use serde::{Deserialize, Serialize};
+use ship_ai::DockingPlaces;
 
 /// Everything a player can tell a ship to do.
 ///
@@ -40,7 +41,7 @@ pub enum RequestedTask {
         item: ItemId,
         amount: u32,
     },
-    /// Ships only have to dock for that if the target is a station.
+    /// Ships only have to dock for that if the target is a station, or a construction site on a planet with a spaceport.
     ExchangeWares {
         target: PersistentEntityId,
         /// From the ship's point of view.
@@ -76,6 +77,7 @@ pub(crate) struct TaskResolver<'w, 's> {
     items: Res<'w, ItemManifest>,
     map_layout: Res<'w, MapLayout>,
     sectors: Query<'w, 's, &'static Sector>,
+    docking_places: DockingPlaces<'w, 's>,
 }
 
 impl TaskResolver<'_, '_> {
@@ -102,10 +104,7 @@ impl TaskResolver<'_, '_> {
             }
             RequestedTask::ExchangeWares { target, data } => {
                 self.check_item(data.item_id())?;
-                match self.target(target)? {
-                    target @ TypedEntity::Station(_) => ExchangeWares::new(target, *data).into(),
-                    target => TransferItems::new(target, *data).into(),
-                }
+                self.docking_places.create_task(self.target(target)?, *data)
             }
             RequestedTask::Follow { target } => Follow {
                 target: found(self.ids.ships.get_entity(target), target)?,

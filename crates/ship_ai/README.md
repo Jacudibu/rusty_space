@@ -48,8 +48,8 @@ Ships decide one after another, sorted by their persistent id, and take everyone
 #### Moving items
 There are two tasks for that, and both reserve everything as soon as they are planned (`item_exchange`):
 
-- `ExchangeWares` is for stations, including colonies. Ships have to dock there first.
-- `TransferItems` is for everything else that has an inventory: ships, construction sites, generators, closed gates and cargo crates. It's enough to be close to them. If the target moves away in the meantime, the ship follows it and tries again, and everything stays reserved until then.
+- `ExchangeWares` is for stations and colonies. Ships have to dock there first. The same goes for the construction site of a colony, as soon as it has a spaceport.
+- `TransferItems` is for everything else that has an inventory: ships, all other construction sites, generators, closed gates and cargo crates. It's enough to be close to them. If the target moves away in the meantime, the ship follows it and tries again, and everything stays reserved until then.
 
 When a gate opens, there's nothing left to deliver. Ships notice that once it's their turn, and cancel whatever they wanted to do there.
 

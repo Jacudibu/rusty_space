@@ -7,7 +7,7 @@ use common::commands::TaskInsertionMode;
 use common::components::celestials::{Celestial, Planet};
 use common::components::{
     ConstructionSite, ConstructionSiteStatus, DockingBay, FoundingDeadline, HasColony, IsDocked,
-    OnPlanet, SelectableEntity, Station, StationExtensions,
+    OnPlanet, SelectableEntity, Ship, Station, StationExtensions,
 };
 use common::constants::{COLONY_FOUNDING_TIMEOUT, TICKS_PER_SECOND};
 use common::session_data::ship_configs::{
@@ -17,13 +17,13 @@ use common::simulation_time::SimulationTimestamp;
 use common::types::celestial_mass::{CelestialMass, SolarMass};
 use common::types::entity_id_map::{ConstructionSiteIdMap, StationIdMap};
 use common::types::entity_wrappers::{ConstructionSiteEntity, StationEntity};
-use common::types::persistent_entity_id::PersistentFactionId;
+use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentFactionId};
 use common::types::ship_tasks::{Construct, ExchangeWares, TransferItems};
 use economy::{BuyOrders, ExchangeWareData, Inventory, TradeOrder};
 use game_data::{IRON_ORE_ITEM_ID, ItemId, SPACEPORT_ID};
 use helpers::*;
 use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
-use player_commands::{IssuedPlayerCommand, PlayerCommand};
+use player_commands::{IssuedPlayerCommand, PlayerCommand, RequestedTask};
 use rstest::rstest;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 
@@ -59,7 +59,10 @@ impl TestUniverse {
             (MOCK_TRANSPORT_SHIP_CONFIG_ID, "Transporter"),
         ] {
             let behavior = ShipBehaviorSaveData::HoldPosition;
-            universe.add_ship(config, left(0.0, 100.0), name, behavior);
+            let position = left(0.0, 100.0);
+            universe
+                .ships
+                .add(config, position, 0.0, name, behavior, faction);
         }
 
         let mut app = universe.build();
@@ -226,6 +229,33 @@ fn building_something_starts_the_deadline_again() {
     universe.deliver(100);
     run_ticks(&mut universe.app, 10);
     assert!(universe.deadline() > latest);
+}
+
+/// There's nowhere to land yet.
+#[test]
+fn the_first_spaceport_is_supplied_from_orbit() {
+    let mut universe = TestUniverse::new();
+    universe.found_colony();
+    let site = universe.site();
+    let app = &mut universe.app;
+    let ship = find_by_name(app, "Transporter");
+    give(app, ship, SUPERALLOY, 5);
+    let issued_command = IssuedPlayerCommand {
+        faction: universe.faction,
+        command: PlayerCommand::GiveTask {
+            ships: vec![get::<Ship>(app, ship).id()],
+            task: RequestedTask::ExchangeWares {
+                target: get::<ConstructionSite>(app, site).id.into(),
+                data: ExchangeWareData::Sell(SUPERALLOY, 5),
+            },
+            insertion_mode: TaskInsertionMode::Append,
+        },
+    };
+    app.world_mut().write_message(issued_command);
+    run_until(app, 2000, "the materials to be delivered", |app| {
+        assert!(app.world().get::<IsDocked>(ship).is_none());
+        stored(app, site, SUPERALLOY) == 5
+    });
 }
 
 #[test]

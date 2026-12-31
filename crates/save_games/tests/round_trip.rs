@@ -9,7 +9,7 @@ use common::components::celestials::Celestial;
 use common::components::production_facility::ProductionFacility;
 use common::components::{
     Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, IconImage,
-    IconSign, InSector, LocalPlayerFaction, Sector, Ship, Station, StationIcon, SubIcon,
+    IconSign, InSector, IsDocked, LocalPlayerFaction, Sector, Ship, Station, StationIcon, SubIcon,
 };
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
@@ -35,13 +35,13 @@ use common::types::sector_position::SectorPosition;
 use common::types::sector_size::SectorSize;
 use common::types::ship_role::{DefaultShipRole, ShipRole};
 use common::types::ship_tasks::{
-    DockAtEntity, DropCargo, Follow, MoveToEntity, MoveToSector, TransferItems,
+    DockAtEntity, DropCargo, ExchangeWares, Follow, MoveToEntity, MoveToSector, TransferItems,
 };
 use common::types::trade_assignment::{SuppliedBuilding, TradeAssignment};
 use economy::{ExchangeWareData, Inventory, PriceSetting};
 use game_data::{
     CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID,
-    GADGET_ITEM_ID, GAS_COLLECTOR_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID,
+    GADGET_ITEM_ID, GAS_COLLECTOR_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemId,
     MEAL_ITEM_ID, ORE_MINING_LASER_ID, PlanetBuildingId, REFINED_METALS_ITEM_ID,
     REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID, RecipeId,
     SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, TOOL_ITEM_ID,
@@ -1164,6 +1164,13 @@ fn commands_of_the_player_are_restored() {
         target: TypedEntity::Station(station.into()),
     };
     command(&mut app, ship, dock, Append);
+    // The ship has to land at the spaceport of the colony for this
+    let steel_beam = ItemId::from_name("steel_beam_item");
+    let colony = find_by_name(&mut app, "Colony");
+    let site = get::<Station>(&app, colony).construction_site.unwrap();
+    give(&mut app, ship, steel_beam, 5);
+    let sale = ExchangeWares::new(site.into(), ExchangeWareData::Sell(steel_beam, 5));
+    command(&mut app, ship, sale, Append);
     run_ticks(&mut app, 1);
 
     let snapshot = create_snapshot(app.world_mut());
@@ -1181,11 +1188,10 @@ fn commands_of_the_player_are_restored() {
     run_until(&mut app, 5000, "everything to be done", |app| {
         is_idle(app, ship)
     });
-    assert!(
-        app.world()
-            .get::<common::components::IsDocked>(ship)
-            .is_some()
-    );
+    let colony = find_by_name(&mut app, "Colony");
+    assert_eq!(colony, Entity::from(get::<IsDocked>(&app, ship).at));
+    let site = get::<Station>(&app, colony).construction_site.unwrap();
+    assert_eq!(5, stored(&app, site.into(), steel_beam));
 }
 
 /// Things might be destroyed whilst ships are still on their way towards them.
