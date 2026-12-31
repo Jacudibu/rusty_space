@@ -488,7 +488,9 @@ fn ships_show_the_icon_of_their_template() {
     template.add_as_latest(version);
     templates.insert(id.id, template);
     app.insert_resource(templates);
-    app.world_mut().entity_mut(ship).insert(new_ship);
+    // Ships never change their configuration, so this has to look like a new one
+    let mut ship_entity = app.world_mut().entity_mut(ship);
+    ship_entity.remove::<Ship>().insert(new_ship);
     run_ticks(&mut app, 2);
 
     let icon = get::<Children>(&app, ship)[0];
