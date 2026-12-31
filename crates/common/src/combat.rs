@@ -2,9 +2,7 @@
 //!
 //! All percentages are integers, so everybody ends up with exactly the same result.
 
-use crate::components::Health;
 use crate::session_data::ship_configs::GunStats;
-use crate::simulation_time::CurrentSimulationTimestamp;
 use game_data::{GunKind, ShipSize};
 
 /// How much damage of this kind gets through, in percent.
@@ -41,23 +39,39 @@ pub fn effectiveness_against_size(gun: GunKind, gun_size: ShipSize, target: Ship
     of_gun * of_missiles / 100
 }
 
-/// How much these guns would like to fire at a target. The highest value wins: That's whoever takes a lot of damage from them,
-/// as long as somebody else isn't a lot closer.
+/// How much of its damage gets through to a target like that, in percent.
 #[must_use]
-pub fn attractiveness<'a>(
+pub fn effectiveness(gun: &GunStats, target: ShipSize, has_shield: bool) -> u32 {
+    let of_layer = if has_shield {
+        effectiveness_against_shield(gun.kind)
+    } else {
+        effectiveness_against_hull(gun.kind)
+    };
+    of_layer * effectiveness_against_size(gun.kind, gun.size, target) / 100
+}
+
+/// How fast these guns would hurt a target like that. Only meant for comparisons.
+#[must_use]
+pub fn damage_of<'a>(
     guns: impl IntoIterator<Item = &'a GunStats>,
-    target: &Health,
-    distance: f32,
-    now: CurrentSimulationTimestamp,
+    target: ShipSize,
+    has_shield: bool,
 ) -> f32 {
+    let damage = guns.into_iter().map(|gun| {
+        let damage = u64::from(gun.damage) * u64::from(effectiveness(gun, target, has_shield));
+        damage * 1000 / gun.cooldown.max(1)
+    });
+    damage.sum::<u64>() as f32
+}
+
+/// How much somebody would like to fire at a target. The highest value wins: That's whoever takes a lot of [damage](damage_of),
+/// as long as somebody else isn't a lot closer. See `enemy_search` for the fastest way to find them.
+#[must_use]
+pub fn attractiveness(damage: f32, distance: f32) -> f32 {
     /// Without this, anyone who's right next to the ship would always be the best target.
     const MINIMUM_DISTANCE: f32 = 100.0;
 
-    let damage = guns.into_iter().map(|gun| {
-        let damage = u64::from(gun.damage) * u64::from(target.vulnerability_to(gun, now));
-        damage * 1000 / gun.cooldown.max(1)
-    });
-    damage.sum::<u64>() as f32 / (distance + MINIMUM_DISTANCE)
+    damage / (distance + MINIMUM_DISTANCE)
 }
 
 #[cfg(test)]

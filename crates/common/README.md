@@ -31,6 +31,7 @@ Every faction starts with its own transporter, miner, harvester and builder (`St
 - `Health` is the shield and hull of a ship. The shield is calculated from the time since the last hit, so nothing has to change while it recharges.
 - `Guns` are all guns of a ship, and when they are ready again. Ships without any of them don't have this component.
 - `combat` knows how much damage a gun does to somebody, and how attractive that makes them as a target.
+- `EnemySearch` finds the best target without comparing everyone. Usually, that's what takes the most time in a large fight, so use it for everything that looks for enemies.
 - The rules are described in the [docs](../../docs/design/warfare.md#combat), and some of the numbers are part of the `constants`.
 
 ## Who owns a sector
