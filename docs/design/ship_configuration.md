@@ -32,7 +32,7 @@ Neither hulls nor modules have tiers. Everything can be designed right from the 
 | **L** | [T1 modules](items_and_progression.md#made-in-t1-modules), such as composites and circuits |
 | **XL** | [T2 modules](items_and_progression.md#made-in-t2-modules), such as smart plating and fusion cores |
 
-It's the same for modules. There are only a few simple ones at first, like kinetic guns, and more of them as the variety of goods grows.
+It's the same for modules. There are only a few simple ones at first, like the [pea shooter](#weapons-and-turrets), and more of them as the variety of goods grows.
 
 # Slots
 There are three kinds of slots:
@@ -45,7 +45,9 @@ Every slot has a size, and only takes modules of exactly that size. The same mod
 All modules have a weight, so armor and large guns make a ship slower. Cargo doesn't count, at least for now.
 
 ## Weapons and Turrets
-Beams, kinetic and explosive weapons, see [weapon types](warfare.md#weapon-types).
+Beams, kinetic and explosive weapons, see [weapon types](warfare.md#weapon-types). All of them need weapon parts.
+
+The **pea shooter** is the only exception, for everyone who isn't able to make these yet. It's a kinetic weapon made of nothing but scrap, with a shorter range and only a fraction of the damage. It's good enough to scare away another pea shooter, and stands no chance against the real thing. There's only a small one, so larger slots stay empty until there are weapon parts.
 
 ## Tools
 - ✅ **Mining Laser:** Only ships equipped with one can mine asteroids. They are too weak to hurt anyone, but perfect for cutting defenseless rocks floating through space.
@@ -75,7 +77,8 @@ That's the difference between a miner and a transporter. The hull of a miner onl
 
 | Module | Made of |
 |---|---|
-| Kinetic weapons, armor plating | Refined Metals, Steel Beams |
+| Pea shooter, armor plating | Refined Metals, Steel Beams |
+| Kinetic weapons | Weapon Parts, Steel Beams |
 | All kinds of cargo bays | Refined Metals, Panels |
 | Beam weapons | Weapon Parts, Circuits |
 | Explosive weapons | Weapon Parts, Control Units |
@@ -83,6 +86,54 @@ That's the difference between a miner and a transporter. The hull of a miner onl
 | Engine Booster, Thrusters | Engine Parts, Superalloys |
 
 Nobody is able to make weapon parts, engine parts, shield emitters and ammunition yet, so their [production chains](items_and_progression.md#made-in-t1-modules) have to be built together with this.
+
+# Data Files
+Hulls are in `ship_hulls`, inside of [`assets/data`](../../assets/data/README.md). Every hull has a list of its slots, instead of just their number:
+
+```ron
+// ship_hull_frigate.ron
+(
+    name: "Frigate",
+    sprite: "sprites/ships/ship_frigate.svg",
+    ship_size: M,
+    slots: [
+        (kind: Weapon(arc: 40), size: M, position: (12, 6)),
+        (kind: Turret, size: S, position: (6.5, 19.5)),
+        (kind: Turret, size: S, position: (17.5, 19.5)),
+        (kind: Internal, size: M, position: (12, 12)),
+        (kind: Internal, size: M, position: (12, 17.5)),
+    ],
+    // ...and everything hulls already have, plus hull points and weight
+)
+```
+
+- **Position:** The same coordinates as inside the SVG file of the hull: `(0, 0)` is the upper left corner, and the nose points upwards. Whoever draws a hull is able to look them up in their graphics program.
+- **Arc:** How many degrees a weapon covers. It points forward, unless there's a `direction: 90`, which would be a gun on the right side. Nothing needs that yet.
+- **Only for the looks:** Positions are used by the editor, and later on for [visible shots](https://github.com/Jacudibu/rusty_space/issues/160). The simulation measures ranges and arcs from the center of the ship. That's a lot cheaper with hundreds of them, and nobody would notice the difference.
+- **Order:** Templates remember which module is in the first slot, which one in the second, and so on. So new slots belong at the end of the list.
+- The game refuses to start if a slot is outside of the image, or if two of them overlap.
+
+Modules have one file each, with separate values for every size they exist in:
+
+```ron
+// pea_shooter.ron
+(
+    name: "Pea Shooter",
+    fits: [Weapon, Turret],
+    effect: Gun(type: Kinetic),
+    sizes: {
+        S: (
+            damage: 3, range: 200, cooldown: 1000, ammunition: 1, weight: 4,
+            required_materials: [
+                (item: "refined_metals_item", amount: 20),
+                (item: "steel_beam_item", amount: 10),
+            ],
+        ),
+    },
+)
+```
+
+A module that's missing a size just doesn't show up for slots like that. All numbers in here are placeholders.
 
 # Templates
 ✅ **Implemented**
