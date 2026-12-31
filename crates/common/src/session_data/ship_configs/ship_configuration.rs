@@ -2,7 +2,7 @@ use crate::session_data::ShipConfigId;
 use crate::session_data::ship_configs::ship_design::{ShipDesign, ShipDesignError};
 use crate::simulation_time::Milliseconds;
 use economy::CargoSpace;
-use game_data::{RecipeElement, ShipHullData, ShipHullManifest, ShipModuleManifest};
+use game_data::{RecipeElement, ShipHullData, ShipHullManifest, ShipModuleManifest, ShipSize};
 
 /// Defines the individual parts from which a ship is built.
 ///
@@ -39,6 +39,7 @@ impl ShipConfiguration {
 pub struct ShipConfigurationComputedStats {
     pub build_time: Milliseconds,
     pub required_materials: Vec<RecipeElement>,
+    pub size: ShipSize,
     pub cargo_space: CargoSpace,
     pub hull_points: u32,
     pub shield: u32,

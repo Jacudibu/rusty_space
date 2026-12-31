@@ -80,6 +80,7 @@ impl ShipDesign {
 
         let some_if_any = |strength| (strength > 0).then_some(strength);
         Ok(ShipConfigurationComputedStats {
+            size: hull.ship_size,
             cargo_space,
             hull_points,
             shield,

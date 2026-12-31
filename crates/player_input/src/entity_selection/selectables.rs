@@ -1,7 +1,9 @@
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Entity, GlobalTransform, InheritedVisibility, Query, Vec2, Vec3};
+use bevy::prelude::{Entity, GlobalTransform, InheritedVisibility, Query, Res, Vec2, Vec3};
 use common::components::{RADIUS_CURSOR, SelectableEntity};
 use common::geometry;
+use common::session_data::ShipConfigurationManifest;
+use game_data::ShipSize;
 
 /// Everything the player is able to click on.
 #[derive(SystemParam)]
@@ -16,12 +18,34 @@ pub(crate) struct Selectables<'w, 's> {
             &'static InheritedVisibility,
         ),
     >,
+    pub clickable_radius: ClickableRadius<'w>,
 }
 
-/// Rich asteroids are a lot larger than usual, and players are able to click on all of it.
+/// Large ships and rich asteroids are a lot larger than usual, and players are able to click on all of them.
 /// Something that's smaller than usual, such as an asteroid that's almost empty, is still as easy to hit as everything else.
-pub(crate) fn clickable_radius(selectable: &SelectableEntity, transform: &GlobalTransform) -> f32 {
-    selectable.radius() * transform.scale().x.max(1.0)
+#[derive(SystemParam)]
+pub(crate) struct ClickableRadius<'w> {
+    ship_configurations: Option<Res<'w, ShipConfigurationManifest>>,
+}
+
+impl ClickableRadius<'_> {
+    pub fn of(&self, selectable: &SelectableEntity, transform: &GlobalTransform) -> f32 {
+        self.without_scale(selectable) * transform.scale().x.max(1.0)
+    }
+
+    fn without_scale(&self, selectable: &SelectableEntity) -> f32 {
+        let configurations = self.ship_configurations.as_ref();
+        let size = match selectable {
+            SelectableEntity::Ship(id) => configurations.and_then(|x| x.get_by_id(id)),
+            _ => None,
+        };
+        match size.map(|x| x.computed_stats.size) {
+            Some(ShipSize::M) => 12.0,
+            Some(ShipSize::L) => 20.0,
+            Some(ShipSize::XL) => 32.0,
+            Some(ShipSize::S) | None => selectable.radius(),
+        }
+    }
 }
 
 impl Selectables<'_, '_> {
@@ -42,7 +66,7 @@ impl Selectables<'_, '_> {
                     cursor,
                     RADIUS_CURSOR,
                     transform.translation(),
-                    clickable_radius(selectable, transform),
+                    self.clickable_radius.of(selectable, transform),
                 )
             })
             .map(|(entity, transform, selectable)| (entity, transform.translation(), selectable))
@@ -63,9 +87,13 @@ impl Selectables<'_, '_> {
 mod test {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
-    use bevy::prelude::World;
-    use game_data::IRON_ASTEROID_ID;
+    use bevy::prelude::{Mut, World};
+    use common::session_data::ship_configs::{ShipDesign, ShipTemplateChange};
+    use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId};
+    use common::types::ship_role::ShipRole;
+    use game_data::{GameData, IRON_ASTEROID_ID, ShipHullId, ShipHullManifest};
     use rstest::rstest;
+    use std::path::Path;
 
     #[test]
     fn whatever_is_in_front_comes_first() {
@@ -106,5 +134,37 @@ mod test {
                 .run_system_once(move |selectables: Selectables| selectables.below(cursor).len());
             assert_eq!(expected, amount.unwrap(), "{distance}");
         }
+    }
+    #[rstest]
+    #[case::small("miner", 8.0)]
+    #[case::large("destroyer", 20.0)]
+    fn the_entire_ship_can_be_clicked(#[case] hull: &str, #[case] radius: f32) {
+        let mut world = World::new();
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/data");
+        GameData::load(&data, &mut world).unwrap();
+        let design = ShipDesign {
+            name: "Ship".to_string(),
+            hull: ShipHullId::from_name(&format!("ship_hull_{hull}")),
+            modules: Vec::new(),
+            role: ShipRole::Trade.into(),
+        };
+        let mut next_ids = NextPersistentIds::default();
+        let id = world.resource_scope(|world, hulls: Mut<ShipHullManifest>| {
+            let mut templates = ShipConfigurationManifest::default();
+            let id = ShipTemplateChange::Create(design).apply(
+                PersistentFactionId::next(),
+                &mut templates,
+                &hulls,
+                world.resource(),
+                &mut next_ids,
+            );
+            world.insert_resource(templates);
+            id.unwrap().unwrap()
+        });
+
+        let radius_of_ship = world.run_system_once(move |clickable_radius: ClickableRadius| {
+            clickable_radius.of(&SelectableEntity::Ship(id), &GlobalTransform::IDENTITY)
+        });
+        assert_eq!(radius, radius_of_ship.unwrap());
     }
 }
