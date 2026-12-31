@@ -454,3 +454,16 @@ fn civilians_cannot_join() {
     let [ship] = ships(&mut app, ["Ship"]);
     assert_eq!(ShipRole::HoldPosition, role_of(&app, ship));
 }
+
+/// The fleet might have been about to tell them something else.
+#[test]
+fn whoever_leaves_does_not_follow_anymore() {
+    let setup = Setup::new()
+        .with_ours("Leader", DESTROYER, right(0.0, 0.0))
+        .with_ours("Ship", FIGHTER, left(-400.0, 0.0));
+    let (mut app, _) = setup.build();
+    let [ship] = ships(&mut app, ["Ship"]);
+    change_role(&mut app, ship, ShipRole::HoldPosition);
+    run_ticks(&mut app, 5);
+    assert!(is_idle(&app, ship));
+}

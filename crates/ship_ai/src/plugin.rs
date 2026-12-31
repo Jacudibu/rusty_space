@@ -44,11 +44,11 @@ impl Plugin for ShipAiPlugin {
                     // Nobody who retreats does anything else in the meantime
                     retreats::start_retreats.run_if(on_message::<ShipIsInTroubleEvent>),
                     retreats::handle_idle_ships,
-                    // Tells everyone who isn't part of any fleet anymore to change their role
-                    fleets::command_fleets,
                     // Their new behavior needs to be in place before any of the old ones come up with something else to do.
                     roles::choose_roles_of_new_ships.run_if(on_message::<ShipWasBuiltEvent>),
                     roles::change_roles.run_if(on_message::<ChangeRoleCommand>),
+                    // Nobody gets any tasks from a fleet they've just left. If the fleet is gone, they change their role a tick later.
+                    fleets::command_fleets,
                     behaviors::auto_construct::handle_idle_ships,
                     // They have less to choose from than all other traders, so they go first.
                     behaviors::assigned_trade::handle_idle_ships,
