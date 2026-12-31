@@ -154,7 +154,7 @@ fn all_broken_images_are_listed_at_once() {
 fn slots_outside_of_the_hull_are_rejected() {
     let assets = copy_assets("slots_outside_of_the_hull_are_rejected");
     let hull = "data/ship_hulls/ship_hull_miner.ron";
-    replace(assets.join(hull), "position: (4, 3)", "position: (1, 3)");
+    replace(assets.join(hull), "position: (3.8, 5.2)", "position: (1, 3)");
 
     let error = load(&assets).err().unwrap().to_string();
     let lines: Vec<_> = error.lines().skip(1).collect();
