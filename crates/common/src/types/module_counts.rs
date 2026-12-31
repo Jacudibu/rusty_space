@@ -1,7 +1,8 @@
 use crate::components::StationExtensions;
 use crate::components::production_facility::ProductionFacility;
 use crate::components::shipyard::Shipyard;
-use game_data::{ConstructableModuleId, SPACEPORT_ID};
+use crate::constants;
+use game_data::{ConstructableModuleId, ConstructableModules, RecipeElement, SPACEPORT_ID};
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 
@@ -78,6 +79,31 @@ impl ModuleCounts {
     pub fn iter(&self) -> impl Iterator<Item = (ConstructableModuleId, u32)> {
         let modules = self.0.iter().filter(|(_, amount)| **amount > 0);
         modules.map(|(id, amount)| (*id, *amount))
+    }
+
+    /// How many hull points a station with these modules has.
+    pub fn hull_points(&self, modules: &ConstructableModules) -> u32 {
+        let of_modules = self.iter().map(|(id, amount)| {
+            let build_power = modules.get(&id).map_or(0, |x| x.required_build_power);
+            u64::from(build_power) * u64::from(amount)
+        });
+        let of_modules =
+            of_modules.sum::<u64>() * u64::from(constants::HULL_POINTS_PER_BUILD_POWER);
+        let total = u64::from(constants::BASE_HULL_POINTS_OF_STATIONS) + of_modules;
+        total.min(u32::MAX.into()) as u32
+    }
+
+    /// Everything that was used to build these modules in space. The same item might be there more than once.
+    pub fn materials(&self, modules: &ConstructableModules) -> Vec<RecipeElement> {
+        let materials = self.iter().flat_map(|(id, amount)| {
+            let materials = modules.get(&id).map(|x| x.required_materials.clone());
+            let materials = materials.unwrap_or_default().into_iter();
+            materials.map(move |x| RecipeElement {
+                item_id: x.item_id,
+                amount: x.amount.saturating_mul(amount),
+            })
+        });
+        materials.collect()
     }
 
     /// Whether this module could be torn down right now.

@@ -1,4 +1,4 @@
-use crate::types::persistent_entity_id::PersistentShipId;
+use crate::types::persistent_entity_id::{PersistentShipId, PersistentStationId};
 use bevy::prelude::Resource;
 use hexx::Hex;
 use rand::SeedableRng;
@@ -54,6 +54,15 @@ impl UniverseSeed {
     /// Ids are never used twice, so every ship gets its own numbers.
     pub fn for_ship(&self, ship: PersistentShipId, purpose: RandomNumbersFor) -> ChaCha8Rng {
         self.create_rng(ship.as_u32().to_le_bytes(), [0; 4], purpose)
+    }
+
+    /// Uses other numbers than a ship with the same id.
+    pub fn for_station(
+        &self,
+        station: PersistentStationId,
+        purpose: RandomNumbersFor,
+    ) -> ChaCha8Rng {
+        self.create_rng(station.as_u32().to_le_bytes(), [1; 4], purpose)
     }
 
     fn create_rng(&self, x: [u8; 4], y: [u8; 4], purpose: RandomNumbersFor) -> ChaCha8Rng {

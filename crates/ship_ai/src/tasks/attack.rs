@@ -8,8 +8,9 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Has, Query, Res, Time};
 use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
-use common::components::{Engine, Guns, InSector, IsDocked, Rotation, Ship};
+use common::components::{Engine, Guns, InSector, IsDocked, Owner, Rotation, Ship, Station};
 use common::constants::BevyResult;
+use common::session_data::Wars;
 use common::types::entity_wrappers::ShipEntity;
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::Attack;
@@ -20,13 +21,25 @@ use game_data::AMMUNITION_ITEM_ID;
 #[allow(clippy::type_complexity)]
 pub struct UpdateParams<'w, 's> {
     time: Res<'w, Time>,
-    targets: Query<'w, 's, (&'static SectorPosition, Has<InSector<Ship>>, Has<IsDocked>)>,
+    wars: Res<'w, Wars>,
+    targets: Query<
+        'w,
+        's,
+        (
+            &'static SectorPosition,
+            &'static Owner,
+            Has<InSector<Ship>>,
+            Has<InSector<Station>>,
+            Has<IsDocked>,
+        ),
+    >,
     ships: Query<
         'w,
         's,
         (
             Entity,
             &'static ShipTask<Attack>,
+            &'static Owner,
             (&'static Guns, &'static Inventory),
             &'static SectorPosition,
             &'static Rotation,
@@ -56,7 +69,7 @@ impl TaskLifecycle for Attack {
     }
 
     fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
-        let target = plan.position_of(self.target.into())?;
+        let target = plan.position_of(self.target)?;
         plan.move_to_sector(target.sector, Some(target.local_position))?;
         plan.push(self);
         Ok(())
@@ -68,13 +81,19 @@ impl TaskLifecycle for Attack {
         let delta_seconds = params.time.delta_secs();
 
         params.ships.par_iter_mut().for_each(
-            |(entity, task, (guns, inventory), position, rotation, engine, mut velocity)| {
+            |(entity, task, owner, (guns, inventory), position, rotation, engine, mut velocity)| {
                 let target = params.targets.get(task.target.into());
-                let Ok((target_position, is_in_sector, is_docked)) = target else {
+                let Ok((target_position, other, is_ship, is_station, is_docked)) = target else {
                     // Most likely, that's because there's nothing left of it
                     results.add(entity, TaskResult::Finished);
                     return;
                 };
+                if !params.wars.are_enemies(owner.faction_id, other.faction_id) {
+                    // Stations get a new owner together with their sector
+                    results.add(entity, TaskResult::Finished);
+                    return;
+                }
+                let is_in_sector = is_ship || is_station;
                 let has_left = target_position.sector != position.sector || !is_in_sector;
                 if is_docked || (has_left && !task.pursue) {
                     // Nobody is able to reach it anymore

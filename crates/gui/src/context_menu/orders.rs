@@ -209,7 +209,9 @@ impl Targets<'_, '_> {
         let mut orders = Vec::new();
         if let Some(ship) = target.ship {
             // Only offered for enemies, everyone else gets ignored by our ships
-            let task = RequestedTask::Attack { target: ship.id() };
+            let task = RequestedTask::Attack {
+                target: ship.id().into(),
+            };
             orders.push(Order::new(icons.attack, "Attack Target", task));
             let task = RequestedTask::Follow { target: ship.id() };
             orders.push(Order::new(icons.follow, "Follow Target", task));
@@ -239,6 +241,12 @@ impl Targets<'_, '_> {
                 sector: sector.coordinate,
             };
             orders.push(Order::new(icons.gate, format!("Travel to {name}"), task));
+        }
+        if let Some(station) = target.station {
+            let task = RequestedTask::Attack {
+                target: station.id.into(),
+            };
+            orders.push(Order::new(icons.attack, "Attack Target", task));
         }
         if let Some((entity, station, _)) = self.station_of(&target) {
             // There's nowhere to land before the first spaceport is finished

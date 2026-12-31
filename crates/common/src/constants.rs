@@ -96,6 +96,12 @@ pub const SHIELD_RECHARGE_DELAY: Milliseconds = 10 * ONE_SECOND_IN_MILLISECONDS;
 /// How long it takes from an empty to a full shield after that.
 pub const SHIELD_RECHARGE_DURATION: Milliseconds = 20 * ONE_SECOND_IN_MILLISECONDS;
 
+/// Every station has that many, even if there's nothing but a construction site.
+pub const BASE_HULL_POINTS_OF_STATIONS: u32 = 20_000;
+
+/// Every module adds hull points to its station. The longer it takes to build, the more it takes to destroy it.
+pub const HULL_POINTS_PER_BUILD_POWER: u32 = 20;
+
 /// How much of the materials and the time for a new ship it takes to repair one that's almost destroyed. The rest is less.
 pub const REPAIR_COST_PERCENTAGE: u64 = 50;
 /// Ships retreat if there's less left of their hull.

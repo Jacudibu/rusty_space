@@ -4,7 +4,7 @@ use bevy::math::Vec2;
 use bevy::prelude::{App, Entity, With};
 use common::commands::TaskInsertionMode;
 use common::components::task_kind::TaskKind;
-use common::components::{CargoCrate, Guns, Health, IsDocked, Owner, Rotation, Ship};
+use common::components::{CargoCrate, Guns, Health, IsDocked, Owner, Rotation, Ship, Station};
 use common::session_data::{ShipConfigId, Wars};
 use common::simulation_time::SimulationTime;
 use common::types::entity_wrappers::TypedEntity;
@@ -149,7 +149,10 @@ fn damage_to(app: &App, ship: Entity) -> u32 {
 }
 
 fn attack(app: &mut App, ship: Entity, target: Entity, pursue: bool) {
-    let target = target.into();
+    let target = match app.world().get::<Station>(target) {
+        Some(_) => TypedEntity::Station(target.into()),
+        None => TypedEntity::Ship(target.into()),
+    };
     let task = Attack { target, pursue };
     command(app, ship, task, TaskInsertionMode::Append);
 }

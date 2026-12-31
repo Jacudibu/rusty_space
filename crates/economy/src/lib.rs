@@ -3,6 +3,7 @@
 mod exchange_ware_data;
 mod inventory;
 mod price_setting;
+mod remains;
 #[cfg(test)]
 mod test_helpers;
 mod trade;
@@ -12,6 +13,7 @@ pub use {
     exchange_ware_data::ExchangeWareData,
     inventory::{CargoSpace, Inventory, InventoryElement},
     price_setting::PriceSetting,
+    remains::choose_remains,
     trade::*,
     trade_intent::TradeIntent,
 };

@@ -31,7 +31,8 @@ use ship_ai::DockingPlaces;
 pub enum RequestedTask {
     /// Follows the target wherever it goes, and fires at it until nothing is left. Only possible for enemies.
     Attack {
-        target: PersistentShipId,
+        /// Either a ship or a station.
+        target: PersistentEntityId,
     },
     Construct {
         target: PersistentConstructionSiteId,
@@ -95,7 +96,7 @@ impl TaskResolver<'_, '_> {
     pub fn resolve(&self, task: &RequestedTask) -> Result<TaskKind, PlayerCommandError> {
         Ok(match task {
             RequestedTask::Attack { target } => Attack {
-                target: found(self.ids.ships.get_entity(target), target)?,
+                target: self.target(target)?,
                 pursue: true,
             }
             .into(),
@@ -551,7 +552,7 @@ mod test {
     fn only_armed_ships_attack_and_only_their_enemies() {
         let mut universe = TestUniverse::new();
         let attack = RequestedTask::Attack {
-            target: universe.other_ship,
+            target: universe.other_ship.into(),
         };
         let everyone = [TRANSPORTER, MINER, HARVESTER, BUILDER, FIGHTER];
         assert!(universe.who_of(everyone, attack.clone()).is_empty());
@@ -562,12 +563,30 @@ mod test {
         wars.start(universe.owner, enemy);
         assert_eq!(vec![FIGHTER], universe.who_of(everyone, attack));
 
+        let other_station = find_by_name(&mut universe.app, "Other Station");
+        let faction_id = enemy;
+        let mut other_station = universe.app.world_mut().entity_mut(other_station);
+        other_station.insert(Owner { faction_id });
+        let station = RequestedTask::Attack {
+            target: universe.other_station.into(),
+        };
+        assert_eq!(vec![FIGHTER], universe.who_of(everyone, station));
+        let our_station = RequestedTask::Attack {
+            target: universe.station.into(),
+        };
+        assert!(universe.who_of([FIGHTER], our_station).is_empty());
+        // There's nothing to fire at
+        let sector = RequestedTask::Attack {
+            target: PersistentEntityId::Sector(LEFT_SECTOR),
+        };
+        assert!(universe.who_of([FIGHTER], sector).is_empty());
+
         let missing = RequestedTask::Attack {
-            target: PersistentShipId::next(),
+            target: PersistentShipId::next().into(),
         };
         assert!(universe.who_of([FIGHTER], missing).is_empty());
         let friend = RequestedTask::Attack {
-            target: universe.transporter,
+            target: universe.transporter.into(),
         };
         assert!(universe.who_of([FIGHTER], friend).is_empty());
     }

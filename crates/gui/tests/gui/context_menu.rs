@@ -184,6 +184,11 @@ fn enemies_can_be_attacked() {
     let attack = "Attack Target (2 of 3 ships)";
     assert_eq!(["Move There", attack, "Follow Target"][..], entries);
 
+    open_menu(&mut app, Some("Their Station"));
+    let entries = visible_entries(&app, "Their Station");
+    assert_eq!(["Move There", attack, "Dock"][..], entries);
+    open_menu(&mut app, Some("Their Ship"));
+
     let ships = ["Our Fighter", "Our Other Fighter"].map(|x| id_of(&mut app, x));
     let target = id_of(&mut app, "Their Ship");
     click(&mut app, attack);
@@ -198,7 +203,12 @@ fn enemies_can_be_attacked() {
     else {
         panic!("{commands:?}");
     };
-    assert_eq!(&RequestedTask::Attack { target }, task);
+    assert_eq!(
+        &RequestedTask::Attack {
+            target: target.into()
+        },
+        task
+    );
     let ordered: HashSet<_> = ordered.iter().copied().collect();
     assert_eq!(HashSet::from_iter(ships), ordered);
 }

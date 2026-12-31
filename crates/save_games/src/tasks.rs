@@ -22,7 +22,7 @@ pub(crate) fn collect_task(
 ) -> TaskSaveData {
     match task {
         TaskKind::Attack { data } => TaskSaveData::Attack {
-            target: targets.ids.ships.get_id(&data.target).copied(),
+            target: targets.get_id(&data.target),
             pursue: data.pursue,
         },
         TaskKind::AwaitingSignal { data } => TaskSaveData::AwaitingSignal {
@@ -124,7 +124,7 @@ fn collect_goal(goal: RequestAccessGoal) -> RequestAccessGoalSaveData {
 pub(crate) fn create_task(task: TaskSaveData, ids: &AllEntityIdMaps) -> TaskKind {
     match task {
         TaskSaveData::Attack { target, pursue } => Attack {
-            target: unwrap_or_destroyed(target.and_then(|x| ids.ships.get_entity(&x))).into(),
+            target: find_target(ids, target),
             pursue,
         }
         .into(),

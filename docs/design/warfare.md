@@ -5,7 +5,7 @@ Blowing things up is fun, and a permanent reason to [produce something](running_
 
 Players are commanders. They design ships, send fleets, and keep them supplied. They tell hundreds of ships to clear out a sector, and don't have to aim or dodge with a single one of them.
 
-✅ **Implemented:** Ships are able to [fight](#combat) each other, but only between factions that are at war. Right now, that's only the case in a [universe for testing](#first-test).
+✅ **Implemented:** Ships are able to [fight](#combat) each other and to destroy [stations](#buildings), but only between factions that are at war. Right now, that's only the case in a [universe for testing](#first-test).
 
 # Combat
 ✅ **Implemented** ([#29](https://github.com/Jacudibu/rusty_space/issues/29))
@@ -23,7 +23,7 @@ There are no projectiles in the simulation. A weapon that's ready to fire needs 
 
 Armor isn't a third layer. It's a module that adds hull points, and weight.
 
-Damaged ships have a small bar for each of them above their hull, unless they are docked.
+Damaged ships have a small bar for each of them above their hull, unless they are docked. So do damaged stations.
 
 ## Weapon Types
 
@@ -63,9 +63,9 @@ There are no repair tools for ships in the field, at least for now.
 # Orders for single Ships
 ✅ **Implemented**
 
-- **Attack Target:** A right click on an enemy. Ships follow their target wherever it goes, until nothing is left of it, it docks somewhere, or they run out of ammunition.
+- **Attack Target:** A right click on an enemy, no matter if it's a ship or a station. Ships follow their target wherever it goes, until nothing is left of it, it docks somewhere, it gets a new owner who isn't an enemy, or they run out of ammunition.
 - **Repair:** A right click on an own shipyard. The ship docks there and gets [repaired](#repairs).
-- **Guard Sector:** A [role](factions.md#what-can-a-faction-do) for everyone who's armed. They attack all enemies inside their sector and stay in there, no matter who flees. If there's nobody, they wait where they are, or get [ammunition](#ammunition) and [repairs](#repairs) if they need any.
+- **Guard Sector:** A [role](factions.md#what-can-a-faction-do) for everyone who's armed. They attack all enemy ships inside their sector and stay in there, no matter who flees. If there's nobody, they wait where they are, or get [ammunition](#ammunition) and [repairs](#repairs) if they need any.
 
 # Fleets
 A fleet has a name and any number of ships, and receives orders as a whole. Players add ships to it, and take them out again. It's as fast as its slowest ship, so everybody arrives at the same time.
@@ -105,7 +105,12 @@ It's up to the fleet which ships it needs, so [templates](ship_configuration.md#
 
 # Buildings
 - **Generators and gates** can't be damaged. They're ancient, and nobody knows how they work.
-- **Stations** have hull points, and can be destroyed. Some of their goods and materials are left behind, just like with ships.
+- ✅ **Implemented:** **Stations** have hull points, and can be destroyed.
+  - Every station has 20,000 hull points, and gets another 20,000 for every module. That's a lot, so it takes a fleet to destroy one of them. There's no shield, and all weapons treat them like the largest ships.
+  - Nobody attacks a station on their own, not even guards. Somebody might want to capture it instead. Once they are told to do so, turrets still prefer enemy ships nearby.
+  - Docked ships survive, and are free to go. Everything that's under construction is lost.
+  - Some of their goods and materials are left behind, just like with [ships](map.md#cargo-crates).
+- **Repairs:** See [above](#repairs).
 - **[Colonies](raw_resources/terrestrial_planets.md#colonies)** are safe for now.
 
 So there are two ways to get rid of a neighbor:

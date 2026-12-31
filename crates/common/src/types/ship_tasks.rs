@@ -13,11 +13,11 @@ use std::fmt::Debug;
 /// Marker trait to define that a struct may be used as a ShipTask during simulation.
 pub trait ShipTaskData: Clone + Debug + Send + Sync + 'static {}
 
-/// Ships with this task stay close to their target and face it, until it's gone.
+/// Ships with this task stay close to their target and face it, until it's gone. That's either a ship or a station.
 /// Their guns don't need that to fire at somebody, but the ones that only fire forward prefer the target of this.
 #[derive(Clone, Debug)]
 pub struct Attack {
-    pub target: ShipEntity,
+    pub target: TypedEntity,
     /// Whether the ship follows its target through gates. Otherwise, it lets them go.
     pub pursue: bool,
 }

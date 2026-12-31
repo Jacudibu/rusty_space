@@ -371,6 +371,7 @@ pub(crate) fn spawn_station_from_save_data(
             supplied_until: next.workforce.supplied_until.into_iter().collect(),
             declined_supplies: next.workforce.declined_supplies.into_iter().collect(),
         },
+        damage: next.damage.map(|x| (x.hull, x.last_hit)),
         manual_trades,
         construction_site: next.construction_site.map(|x| {
             let modules = &args.constructable_modules;
