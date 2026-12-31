@@ -218,6 +218,7 @@ fn tear_down_production(
 }
 
 /// Idle modules go first. If there are none, the ship that was started last goes back to the front of the queue.
+/// Unless it was requested by a fleet, because it has never been part of the queue.
 /// Nobody is able to build the ships inside the queue once the last shipyard module is gone, so it's gone as well.
 fn tear_down_shipyard(
     commands: &mut Commands,
@@ -266,7 +267,8 @@ fn tear_down_shipyard(
         let is_ours = ship_configs
             .get_template(&template)
             .is_some_and(|x| x.owner == owner);
-        if is_ours {
+        // Fleets are going to request it somewhere else
+        if is_ours && ship.fleet.is_none() {
             let order = next_ids.ship_order(template, NonZeroU32::MIN);
             shipyard.queue.insert(0, order);
         }

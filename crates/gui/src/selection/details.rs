@@ -1,3 +1,4 @@
+use crate::fleets::FleetOverview;
 use crate::fleets::{FleetWindow, JoinMenu, draw_join_menu};
 use crate::icons::{Icon, UiIcons};
 use crate::scroll_area::create_scroll_area;
@@ -94,6 +95,7 @@ pub struct DetailsContext<'w, 's> {
     pub constructable_modules: ConstructableModules<'w>,
     pub available_roles: AvailableRoles<'w, 's>,
     pub fleets: Res<'w, Fleets>,
+    pub fleet_overview: FleetOverview<'w, 's>,
     pub our_buildings: OurBuildings<'w, 's>,
     pub construction_sites: Query<
         'w,

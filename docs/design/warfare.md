@@ -92,17 +92,20 @@ G opens a list of all fleets. A click selects one of them, and its window shows 
 🛠️ **Planned**, but only for later: [Formations](https://github.com/Jacudibu/rusty_space/issues/37)
 
 ## Fleet Plans
-🛠️ **Planned**
+✅ **Implemented:** Players decide what a fleet should consist of, for example 40 Swarm Fighters, 10 Patrol Frigates and 2 Siege Destroyers. Losses are replaced without anybody having to think about it.
 
-Players decide what a fleet should consist of, for example 40 Swarm Fighters, 10 Patrol Frigates and 2 Siege Destroyers. Whatever is missing gets ordered at a shipyard automatically, and joins the fleet once it's done. That way, losses are replaced without anybody having to think about it.
+The button "Edit Fleet" is in the window of the selected fleet, and not in the list, so nobody hits it by accident. The editor compares the speed, hull, shield and damage of all these ships. It also shows what it takes to replace everyone who's missing.
 
-It's up to the fleet which ships it needs, so [templates](ship_configuration.md#templates) don't know anything about specific fleets. New warships that nobody has requested just wait for orders.
+Missing ships come from three places, in this order:
 
-- Every shipyard has a toggle whether it builds ships for fleets, which is on by default. All of these share the work.
-- Every fleet has a toggle whether it requests any ships.
-- **Fleet Reserve** is a role for ships that join any fleet which needs them. Everyone else who's idle stays where they are.
-- If players lower the numbers, spare ships stay with their fleet until another one needs them.
-- Replacements fly to the front one by one.
+1. **Fleet Reserve** is a role for armed ships. They wait where they are until a fleet needs them, and it can be the default role of a [template](ship_configuration.md#templates). Everyone else who's idle never joins a fleet on their own.
+2. **Spare ships** of other fleets. If players lower the numbers, nobody leaves right away. They stay and fight until another fleet needs them. Fleets without a plan don't have any spare ships.
+3. **Shipyards** build the rest. Each of them has a checkbox for that, which is on by default. The orders of players always come first, and their materials aren't touched.
+
+- The fleet that misses the largest share of its ships gets the next one, and it's the same for the templates within a fleet. While something is missing for the most urgent ship, its materials are kept, and others may use what's left.
+- Replacements fly to the front one by one, so players have to secure their supply lines.
+- Every fleet has a checkbox whether it requests any ships. If players turn it off, all replacements that are still on their way join the reserve instead.
+- Ships for a fleet that's gone by the time they are finished also join the reserve.
 
 ## What Ships decide on their own
 - ✅ **Implemented:** **Targets:** Whatever their weapons are good against. Close ones come first.
@@ -155,7 +158,7 @@ There's one module for each weapon: Beam, Kinetic and Missile Defense. All of th
 - Nobody works in there, so there's no need for food or tools.
 
 # First Test
-✅ **Implemented:** `cargo run -- --test-war` starts with 200 ships on each side in a single large sector, split into a fast and a slow fleet. `--test-war 1000` makes them larger. Behind it, each of them has a smaller sector with three shipyards that are full of materials and ammunition, but don't get any new ones, and with a colony that can be bombarded. All of them have defenses.
+✅ **Implemented:** `cargo run -- --test-war` starts with 200 ships on each side in a single large sector, split into a fast and a slow fleet. `--test-war 1000` makes them larger. Behind it, each of them has a smaller sector with three shipyards that are full of materials and ammunition, but don't get any new ones, and with a colony that can be bombarded. All of them have defenses. The shipyards [replace](#fleet-plans) lost ships until they run out of materials.
 
 🛠️ **Planned:** These smaller sectors should produce lots of resources very fast, and supply the fleets with new ships and ammunition. The factions are at war from the beginning, and don't need an [AI](factions.md#ai-factions) for that. It shows whether combat, supplies and repairs work, and how many ships the simulation can handle.
 

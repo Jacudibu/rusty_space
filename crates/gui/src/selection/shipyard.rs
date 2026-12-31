@@ -1,4 +1,5 @@
 use crate::selection::details::DetailsContext;
+use crate::selection::supply_box::draw_command_box;
 use crate::ship_templates::ShipTemplateWindow;
 use crate::station_window::WARNING_COLOR;
 use bevy_egui::egui::{Button, ComboBox, DragValue, Grid, Id, Ui};
@@ -95,6 +96,9 @@ pub fn draw_shipyard(
 ) {
     ui.heading("Ship Construction");
     draw_ships_in_progress(ui, context, shipyard);
+    if let Some(station) = our_station {
+        draw_supply(ui, context, shipyard, station, player_commands);
+    }
 
     let Some(station) = our_station else {
         draw_queue(ui, context, &shipyard.queue, false);
@@ -120,6 +124,41 @@ pub fn draw_shipyard(
     }
 }
 
+/// Fleets don't care about which shipyard it is, so all of them have the same list.
+fn draw_supply(
+    ui: &mut Ui,
+    context: &DetailsContext,
+    shipyard: &Shipyard,
+    station: PersistentStationId,
+    player_commands: &mut PlayerCommandWriter,
+) {
+    let is_enabled = draw_command_box(
+        ui,
+        ("supply fleets", station),
+        "Supply fleets with ships",
+        shipyard.is_supplying_fleets,
+        player_commands,
+        |is_enabled| PlayerCommand::SupplyFleets {
+            station,
+            is_enabled,
+        },
+    );
+    if !is_enabled {
+        return;
+    }
+    let requested = context.fleet_overview.requested_ships();
+    if requested.is_empty() {
+        return;
+    }
+    let templates = context.ship_templates.get();
+    ui.strong("Requested by Fleets")
+        .on_hover_text("Your orders in the queue always come first");
+    for (template, fleet, amount) in requested {
+        let name = name_of(templates.get_latest(&template));
+        ui.label(format!("{amount} x {name} for {}", fleet.name));
+    }
+}
+
 fn draw_ships_in_progress(ui: &mut Ui, context: &DetailsContext, shipyard: &Shipyard) {
     let now = context.simulation_time.now();
     let templates = context.ship_templates.get();
@@ -129,8 +168,10 @@ fn draw_ships_in_progress(ui: &mut Ui, context: &DetailsContext, shipyard: &Ship
         ui.label(format!("{}x {name}", module.amount));
 
         for order in &module.active {
+            let fleet = order.fleet.and_then(|x| context.fleet_overview.name_of(x));
+            let fleet = fleet.map_or(String::new(), |x| format!(" for {x}"));
             ui.label(format!(
-                "  - {} | {}",
+                "  - {}{fleet} | {}",
                 name_of(templates.get_by_id(&order.ship_config)),
                 now.remaining_time(order.finished_at).as_secs() + 1
             ));

@@ -1,3 +1,4 @@
+use crate::session_data::ShipTemplateId;
 use crate::types::local_hex_position::LocalHexPosition;
 use crate::types::persistent_entity_id::{
     NextPersistentIds, PersistentFactionId, PersistentShipId,
@@ -71,6 +72,9 @@ pub struct Fleet {
     /// Whether its ships still have to find out about the current order.
     is_order_new: bool,
     pub supplies: FleetSupplies,
+    /// How many ships of every template it should consist of. Whoever is part of it without being in here is a spare ship,
+    /// unless there's nothing in here at all.
+    wanted_ships: BTreeMap<ShipTemplateId, u32>,
 }
 
 impl Fleet {
@@ -81,7 +85,28 @@ impl Fleet {
             order: None,
             is_order_new: false,
             supplies: FleetSupplies::default(),
+            wanted_ships: BTreeMap::new(),
         }
+    }
+
+    #[must_use]
+    pub fn wanted_ships(&self) -> &BTreeMap<ShipTemplateId, u32> {
+        &self.wanted_ships
+    }
+
+    /// Wanting none of them is the same as not mentioning them.
+    pub fn set_wanted_ships(&mut self, ships: impl IntoIterator<Item = (ShipTemplateId, u32)>) {
+        self.wanted_ships = ships.into_iter().filter(|(_, x)| *x > 0).collect();
+    }
+
+    /// How many of these ships the fleet doesn't need. As long as nobody has decided what it should consist of, that's none.
+    #[must_use]
+    pub fn count_spare(&self, template: ShipTemplateId, ships: u32) -> u32 {
+        if self.wanted_ships.is_empty() {
+            return 0;
+        }
+        let wanted = self.wanted_ships.get(&template).copied();
+        ships.saturating_sub(wanted.unwrap_or(0))
     }
 
     #[must_use]
@@ -130,7 +155,7 @@ impl FleetOrder {
     }
 }
 
-/// The reasons for which ships may leave their fleet for a while.
+/// The reasons for which ships may leave their fleet for a while, and whether others may join it.
 /// Turning them off is meant for fleets behind enemy lines, where nobody would survive the way back.
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
 pub struct FleetSupplies {
@@ -138,6 +163,8 @@ pub struct FleetSupplies {
     pub is_reloading: bool,
     /// Whether badly damaged ships get repairs.
     pub is_retreating: bool,
+    /// Whether missing ships are replaced. If not, those which are still on their way end up in the reserve.
+    pub is_requesting_ships: bool,
 }
 
 impl Default for FleetSupplies {
@@ -145,6 +172,7 @@ impl Default for FleetSupplies {
         Self {
             is_reloading: true,
             is_retreating: true,
+            is_requesting_ships: true,
         }
     }
 }

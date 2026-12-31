@@ -2,7 +2,7 @@ use crate::fleets::overview::FleetSummary;
 use crate::fleets::{FleetOverview, FleetWindow};
 use crate::icons::UiIcons;
 use crate::scroll_area::draw_visible_rows_of_height;
-use crate::station_window::draw_close_button;
+use crate::station_window::{WARNING_COLOR, draw_close_button};
 use bevy::prelude::{Query, Res, ResMut};
 use bevy_egui::EguiContexts;
 use bevy_egui::egui::{self, Align, Align2, CursorIcon, Layout, Sense, Ui, Vec2};
@@ -36,8 +36,7 @@ pub fn draw_list(
         return Ok(());
     }
     let ours = window.fleets(&player_commands, &fleets);
-    let (summaries, available) = overview.summarize();
-    let nobody = FleetSummary::default();
+    let summaries = overview.summarize();
 
     let context = egui.ctx_mut()?;
     let max_height = context.content_rect().height() * MAX_PART_OF_SCREEN;
@@ -85,8 +84,7 @@ pub fn draw_list(
                             let color = ui.visuals().strong_text_color();
                             ui.visuals_mut().override_text_color = Some(color);
                         }
-                        let summary = summaries.get(id).unwrap_or(&nobody);
-                        draw_fleet(ui, &overview, &icons, fleet, summary);
+                        draw_fleet(ui, &overview, &icons, fleet, &summaries.of(*id));
                         if row.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                             selection.replace_with_fleet(*id);
                         }
@@ -95,11 +93,14 @@ pub fn draw_list(
 
             ui.separator();
             ui.horizontal(|ui| {
-                ui.label(match available {
-                    0 => "No warships without a fleet".to_string(),
-                    1 => "1 warship without a fleet".to_string(),
-                    x => format!("{x} warships without a fleet"),
-                });
+                ui.label(match summaries.in_reserve() {
+                    0 => "No ships in the fleet reserve".to_string(),
+                    1 => "1 ship in the fleet reserve".to_string(),
+                    x => format!("{x} ships in the fleet reserve"),
+                })
+                .on_hover_text(
+                    "Fleets with missing ships take them from there. Ships need the role \"Fleet Reserve\" for that.",
+                );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     let button = ui
                         .button("New Fleet")
@@ -109,7 +110,7 @@ pub fn draw_list(
                         let ships = ships.filter(|(entity, ..)| guns.contains(*entity));
                         let mut ships: Vec<_> = ships.map(|(_, ship, _)| ship.id()).collect();
                         ships.sort_unstable();
-                        window.create_fleet(&mut player_commands, &fleets, ships);
+                        window.create_fleet(&mut player_commands, &fleets, ships, true);
                     }
                 });
             });
@@ -136,19 +137,40 @@ fn draw_fleet(
                     ui.label(amount.to_string());
                     ui.add(icons.ship_hulls[hull]);
                 }
-                if summary.ships.is_empty() {
-                    ui.weak("No ships");
-                }
             });
         });
         ui.horizontal(|ui| {
-            ui.label(overview.describe_order(fleet));
+            let order = overview.describe_order(fleet);
+            match fleet.supplies.is_requesting_ships {
+                true => ui.label(order),
+                false => ui.label(format!("{order}, requests no ships")),
+            };
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.add_space(4.0);
+                draw_amount(ui, fleet, summary);
                 if let Some(hull) = summary.hull() {
                     ui.label(format!("Hull {hull} %"));
                 }
             });
         });
     });
+}
+
+/// Fleets without a plan are never incomplete.
+fn draw_amount(ui: &mut Ui, fleet: &Fleet, summary: &FleetSummary) {
+    let present = summary.present();
+    let wanted: u32 = fleet.wanted_ships().values().sum();
+    if wanted == 0 {
+        match present {
+            0 => ui.weak("No ships"),
+            1 => ui.label("1 ship"),
+            x => ui.label(format!("{x} ships")),
+        };
+        return;
+    }
+    let text = format!("{present} / {wanted} ships");
+    match summary.count_missing(fleet) {
+        0 => ui.label(text),
+        _ => ui.colored_label(WARNING_COLOR, text),
+    };
 }

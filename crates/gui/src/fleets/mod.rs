@@ -1,5 +1,6 @@
 //! Everything players need to command entire fleets.
 
+mod editor;
 mod join_menu;
 mod list;
 mod overview;
@@ -8,6 +9,7 @@ mod selected_fleet;
 pub use join_menu::{JoinMenu, draw_join_menu};
 pub use overview::FleetOverview;
 
+use crate::fleets::editor::FleetEditor;
 use bevy::app::{App, Plugin, Update};
 use bevy::prelude::{
     ButtonInput, Commands, IntoScheduleConfigs, KeyCode, OnExit, Res, ResMut, Resource, in_state,
@@ -32,7 +34,11 @@ impl Plugin for FleetPlugin {
             )
             .add_systems(
                 EguiPrimaryContextPass,
-                (list::draw_list, selected_fleet::draw_selected_fleet)
+                (
+                    list::draw_list,
+                    selected_fleet::draw_selected_fleet,
+                    editor::draw_editor,
+                )
                     .run_if(in_state(ApplicationState::InGame)),
             );
     }
@@ -45,8 +51,7 @@ pub struct FleetWindow {
     /// Until these have been executed, everything should look as if that has already happened.
     sent: Vec<(SentCommand, PlayerCommand)>,
     new_fleet: Option<NewFleet>,
-    /// The player is still typing.
-    new_name: Option<(FleetId, String)>,
+    editor: Option<FleetEditor>,
 }
 
 /// Nobody knows its id before it exists.
@@ -55,6 +60,8 @@ struct NewFleet {
     name: String,
     /// The latest one that isn't new.
     previous: Option<FleetId>,
+    /// Whether the player wants to decide what it should consist of.
+    is_edited: bool,
 }
 
 impl FleetWindow {
@@ -64,12 +71,18 @@ impl FleetWindow {
         self.sent.push((sent, command));
     }
 
+    /// Whatever the player has changed about another fleet without applying it is lost.
+    pub fn edit(&mut self, id: FleetId, fleet: &Fleet) {
+        self.editor = Some(FleetEditor::new(id, fleet));
+    }
+
     /// The new fleet will be selected as soon as it exists.
     pub fn create_fleet(
         &mut self,
         player_commands: &mut PlayerCommandWriter,
         fleets: &Fleets,
         ships: Vec<PersistentShipId>,
+        is_edited: bool,
     ) {
         let name = self.find_name(player_commands, fleets);
         let command = PlayerCommand::CreateFleet {
@@ -81,6 +94,7 @@ impl FleetWindow {
             command: *command,
             name,
             previous: fleets.iter().last().map(|(id, _)| id),
+            is_edited,
         });
     }
 
@@ -138,6 +152,9 @@ impl FleetWindow {
                 PlayerCommand::ChangeFleetSupplies { fleet, supplies } if *fleet == id => {
                     result.supplies = *supplies;
                 }
+                PlayerCommand::PlanFleet { fleet, ships } if *fleet == id => {
+                    result.set_wanted_ships(ships.iter().map(|(id, x)| (*id, *x)));
+                }
                 PlayerCommand::DisbandFleet { fleet } if *fleet == id => return None,
                 _ => {}
             }
@@ -170,7 +187,10 @@ fn select_new_fleet(
     let new = window.new_fleet.take().unwrap();
     let fleet = (fleets.of(player_commands.faction()))
         .find(|(id, fleet)| Some(*id) > new.previous && fleet.name == new.name);
-    if let Some((fleet, _)) = fleet {
-        selection.replace_with_fleet(fleet);
+    if let Some((id, fleet)) = fleet {
+        selection.replace_with_fleet(id);
+        if new.is_edited {
+            window.edit(id, fleet);
+        }
     }
 }

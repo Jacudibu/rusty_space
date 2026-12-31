@@ -13,8 +13,8 @@ use bevy::prelude::{
 use common::commands::{
     ChangeModulesCommand, ChangeShipOrdersCommand, ChangeStationIconCommand, DestroyShipCommand,
     InsertTaskIntoQueueCommand, JettisonCargoCommand, OpenGateCommand, RemoveEmptyStationCommand,
-    RenameStationCommand, ShipOrderChange, SupplyGateCommand, SupplyGeneratorCommand,
-    SupplyWorkforceCommand,
+    RenameStationCommand, ShipOrderChange, SupplyFleetsCommand, SupplyGateCommand,
+    SupplyGeneratorCommand, SupplyWorkforceCommand,
 };
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
@@ -79,6 +79,7 @@ pub(crate) enum PlayerCommandError {
     UnknownItem(ItemId),
     UnknownModule(ConstructableModuleId),
     UnknownShip(ShipTemplateId),
+    NotArmed(ShipTemplateId),
     InvalidShipTemplate(ShipTemplateError),
     InvalidStationIcon(IconError),
     NotEquippedFor(DefaultShipRole),
@@ -114,6 +115,7 @@ impl Display for PlayerCommandError {
             Self::UnknownItem(id) => write!(f, "There's no item like {id:?}"),
             Self::UnknownModule(id) => write!(f, "There's no module like {id:?}"),
             Self::UnknownShip(id) => write!(f, "There's no ship like {id:?}"),
+            Self::NotArmed(id) => write!(f, "{id:?} doesn't have any guns"),
             Self::InvalidShipTemplate(error) => write!(f, "{error}"),
             Self::InvalidStationIcon(error) => write!(f, "{error}"),
             Self::NotEquippedFor(role) => write!(f, "The ship isn't equipped for {role:?}"),
@@ -461,6 +463,18 @@ impl ShipTemplates<'_, '_> {
             _ => Err(PlayerCommandError::UnknownShip(id)),
         }
     }
+
+    fn check_warship(
+        &self,
+        faction: PersistentFactionId,
+        id: ShipTemplateId,
+    ) -> Result<(), PlayerCommandError> {
+        self.check_order(faction, id)?;
+        match self.templates.get_latest(&id).is_some_and(|x| x.is_armed()) {
+            true => Ok(()),
+            false => Err(PlayerCommandError::NotArmed(id)),
+        }
+    }
 }
 
 /// The messages which are used by the simulation, none of which care about who sent them.
@@ -475,6 +489,7 @@ pub(crate) struct InternalMessageWriters<'w> {
     rename_station: MessageWriter<'w, RenameStationCommand>,
     remove_empty_station: MessageWriter<'w, RemoveEmptyStationCommand>,
     change_ship_orders: MessageWriter<'w, ChangeShipOrdersCommand>,
+    supply_fleets: MessageWriter<'w, SupplyFleetsCommand>,
     destroy_ship: MessageWriter<'w, DestroyShipCommand>,
     jettison_cargo: MessageWriter<'w, JettisonCargoCommand>,
     supply_workforce: MessageWriter<'w, SupplyWorkforceCommand>,
@@ -605,6 +620,18 @@ pub(crate) fn execute_commands(
                     fleet.supplies = *supplies;
                 })
             }
+            PlayerCommand::PlanFleet { fleet, ships } => {
+                find_fleet(&mut fleets, faction, *fleet).and_then(|fleet| {
+                    for template in ships.keys() {
+                        // These might have been deleted or disarmed after they were added
+                        if !fleet.wanted_ships().contains_key(template) {
+                            ship_templates.check_warship(faction, *template)?;
+                        }
+                    }
+                    fleet.set_wanted_ships(ships.iter().map(|(id, amount)| (*id, *amount)));
+                    Ok(())
+                })
+            }
             PlayerCommand::DisbandFleet { fleet } => {
                 let exists = find_fleet(&mut fleets, faction, *fleet).map(|_| ());
                 exists.map(|_| fleets.disband(*fleet))
@@ -660,6 +687,15 @@ pub(crate) fn execute_commands(
                     Ok(())
                 })
             }
+            PlayerCommand::SupplyFleets {
+                station,
+                is_enabled,
+            } => permissions.shipyard(faction, *station).map(|station| {
+                writers.supply_fleets.write(SupplyFleetsCommand {
+                    station,
+                    is_enabled: *is_enabled,
+                });
+            }),
             PlayerCommand::ChangeShipTemplate(change) => ship_templates.change(faction, change),
             PlayerCommand::SupplyWorkforce {
                 station,
@@ -1000,10 +1036,12 @@ mod test {
     use rstest::rstest;
     use ship_ai::ShipAiPlugin;
     use simulation::plugin::SimulationPlugin;
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::num::NonZeroU32;
     use test_utils::helpers::*;
-    use test_utils::test_app::{FIGHTER_SHIP_CONFIG_ID, TestApp, use_mock_ship_templates};
+    use test_utils::test_app::{
+        FIGHTER_SHIP_CONFIG_ID, TestApp, add_ship_template, use_mock_ship_templates,
+    };
     use universe_builder::celestial_builder::SectorCelestialBuilder;
     use universe_builder::sector_builder::SectorAsteroidBuilder;
 
@@ -2272,6 +2310,12 @@ mod test {
         let fighter = templates.get_by_id(&FIGHTER_SHIP_CONFIG_ID).unwrap();
         let guns = Guns::new(&fighter.computed_stats.guns).unwrap();
         universe.app.world_mut().entity_mut(ship).insert(guns);
+        let warship = common::session_data::ShipConfigId {
+            id: WARSHIP,
+            ..FIGHTER_SHIP_CONFIG_ID
+        };
+        let parts = ["fighter", "kinetic_gun"];
+        add_ship_template(&mut universe.app, warship, universe.owner, &parts, 0);
 
         let name = "Vanguard".to_string();
         let ships = Vec::new();
@@ -2284,6 +2328,15 @@ mod test {
 
     fn fleets(universe: &TestUniverse) -> &Fleets {
         universe.app.world().resource::<Fleets>()
+    }
+
+    const WARSHIP: ShipTemplateId = ShipTemplateId::from_name("warship");
+
+    fn plan_fleet(fleet: FleetId, template: ShipTemplateId, amount: u32) -> PlayerCommand {
+        PlayerCommand::PlanFleet {
+            fleet,
+            ships: [(template, amount)].into(),
+        }
     }
 
     fn move_fleet(fleet: FleetId, position: LocalHexPosition) -> PlayerCommand {
@@ -2316,8 +2369,13 @@ mod test {
     #[case::escort(|x: &TestUniverse, fleet| escort(fleet, x.ship))]
     #[case::change_supplies(|_: &TestUniverse, fleet| PlayerCommand::ChangeFleetSupplies {
         fleet,
-        supplies: FleetSupplies { is_reloading: false, is_retreating: false },
+        supplies: FleetSupplies {
+            is_reloading: false,
+            is_retreating: false,
+            is_requesting_ships: false,
+        },
     })]
+    #[case::plan(|_: &TestUniverse, fleet| plan_fleet(fleet, WARSHIP, 3))]
     #[case::disband(|_: &TestUniverse, fleet| PlayerCommand::DisbandFleet { fleet })]
     fn only_owners_command_their_fleets(
         #[case] create_command: fn(&TestUniverse, FleetId) -> PlayerCommand,
@@ -2353,11 +2411,53 @@ mod test {
             },
             move_fleet(fleet, nowhere),
             escort(fleet, missing_ship),
+            // The first one isn't armed, the second one belongs to someone else, and the last one doesn't exist
+            plan_fleet(fleet, MINER, 1),
+            plan_fleet(fleet, FIGHTER_SHIP_CONFIG_ID.id, 1),
+            plan_fleet(fleet, ShipTemplateId::from_name("missing"), 1),
         ] {
             universe.execute(universe.owner, command);
             assert_eq!(&before, fleets(&universe));
         }
         assert_eq!(Some(ShipRole::HoldPosition), universe.role());
+    }
+
+    /// Nobody has to forget about them just because the template is gone.
+    #[test]
+    fn deleted_templates_may_stay_in_a_plan() {
+        let (mut universe, fleet) = create_universe_with_fleet();
+        universe.execute(universe.owner, plan_fleet(fleet, WARSHIP, 3));
+        universe.execute(universe.owner, delete_template(WARSHIP));
+        universe.execute(universe.owner, plan_fleet(fleet, WARSHIP, 2));
+        let wanted = |x: &TestUniverse| fleets(x).get(fleet).unwrap().wanted_ships().clone();
+        assert_eq!(BTreeMap::from([(WARSHIP, 2)]), wanted(&universe));
+
+        universe.execute(universe.owner, plan_fleet(fleet, WARSHIP, 0));
+        assert!(wanted(&universe).is_empty());
+        universe.execute(universe.owner, plan_fleet(fleet, WARSHIP, 1));
+        assert!(wanted(&universe).is_empty());
+    }
+
+    #[test]
+    fn only_owners_decide_who_supplies_fleets() {
+        let mut universe = TestUniverse::new();
+        let supply = |station, is_enabled| PlayerCommand::SupplyFleets {
+            station,
+            is_enabled,
+        };
+        let is_supplying = |universe: &mut TestUniverse| {
+            let world = universe.app.world_mut();
+            let mut shipyards = world.query::<&Shipyard>();
+            shipyards.iter(world).all(|x| x.is_supplying_fleets)
+        };
+        let someone_else = PersistentFactionId::next();
+        universe.execute(someone_else, supply(universe.station, false));
+        universe.execute(universe.owner, supply(PersistentStationId::next(), false));
+        assert!(is_supplying(&mut universe));
+        universe.execute(universe.owner, supply(universe.station, false));
+        assert!(!is_supplying(&mut universe));
+        universe.execute(universe.owner, supply(universe.station, true));
+        assert!(is_supplying(&mut universe));
     }
 
     /// Somebody else might have disbanded it in the meantime.
@@ -2377,6 +2477,7 @@ mod test {
                 name: "Hammer".to_string(),
             },
             move_fleet(fleet, right(0.0, 0.0)),
+            plan_fleet(fleet, WARSHIP, 1),
             PlayerCommand::DisbandFleet { fleet },
         ] {
             universe.execute(universe.owner, command);
@@ -2428,6 +2529,11 @@ mod test {
             PlayerCommand::ChangeFleetSupplies {
                 fleet,
                 supplies: FleetSupplies::default(),
+            },
+            plan_fleet(fleet, WARSHIP, 1),
+            PlayerCommand::SupplyFleets {
+                station: universe.station,
+                is_enabled: false,
             },
             universe.change_modules(&[(MODULE, 1), (SHIPYARD, 0)]),
             universe.order_ships(MINER),

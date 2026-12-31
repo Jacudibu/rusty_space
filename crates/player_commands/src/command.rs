@@ -5,7 +5,7 @@ use common::commands::ShipOrderChange;
 use common::commands::TaskInsertionMode;
 use common::components::{LocalPlayerFaction, Owner, StationIcon};
 use common::session_data::ship_configs::ShipTemplateChange;
-use common::session_data::{FleetId, FleetOrder, FleetSupplies};
+use common::session_data::{FleetId, FleetOrder, FleetSupplies, ShipTemplateId};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::module_plan::ModuleChanges;
 use common::types::persistent_entity_id::{
@@ -17,6 +17,7 @@ use common::types::task_id::TaskId;
 use game_data::ItemId;
 use hexx::Hex;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Everything a player can do to the universe.
@@ -76,6 +77,11 @@ pub enum PlayerCommand {
         fleet: FleetId,
         supplies: FleetSupplies,
     },
+    /// Decides how many ships of every template should be a part of this fleet. Only armed ones are possible.
+    PlanFleet {
+        fleet: FleetId,
+        ships: BTreeMap<ShipTemplateId, u32>,
+    },
     /// Its ships stay where they are and wait for orders.
     DisbandFleet {
         fleet: FleetId,
@@ -97,6 +103,11 @@ pub enum PlayerCommand {
     ChangeShipOrders {
         station: PersistentStationId,
         change: ShipOrderChange,
+    },
+    /// Whether a shipyard replaces missing ships of our fleets whenever there's nothing else to do.
+    SupplyFleets {
+        station: PersistentStationId,
+        is_enabled: bool,
     },
     /// Decides what our ships look like. New ones can be ordered right away.
     ChangeShipTemplate(ShipTemplateChange),

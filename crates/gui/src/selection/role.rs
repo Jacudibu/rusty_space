@@ -330,6 +330,7 @@ fn name_of_role(items: &ItemManifest, role: ShipRole) -> String {
         ShipRole::Construct => "Construct".to_string(),
         // Templates can't have one, so this is never the full story
         ShipRole::Fleet(_) => "Fleet".to_string(),
+        ShipRole::FleetReserve => "Fleet Reserve".to_string(),
         ShipRole::Guard => "Guard Sector".to_string(),
         ShipRole::HoldPosition => "Hold Position".to_string(),
     }

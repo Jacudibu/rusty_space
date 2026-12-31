@@ -41,8 +41,14 @@ pub struct FleetBehavior {
     pub fleet: FleetId,
     /// Whoever isn't there yet has to catch up with the others first.
     pub is_with_fleet: bool,
+    /// The fleet has requested this ship, and it hasn't arrived yet.
+    pub is_replacement: bool,
 }
 impl ShipBehaviorData for FleetBehavior {}
+
+/// Ships with this behavior wait until a fleet needs them.
+pub struct FleetReserveBehavior {}
+impl ShipBehaviorData for FleetReserveBehavior {}
 
 /// Ships with this behavior will attack every enemy inside their sector.
 pub struct GuardBehavior {}
@@ -60,6 +66,7 @@ pub type AllShipBehaviors = (
     ShipBehavior<AutoMineBehavior>,
     ShipBehavior<AutoTradeBehavior>,
     ShipBehavior<FleetBehavior>,
+    ShipBehavior<FleetReserveBehavior>,
     ShipBehavior<GuardBehavior>,
     ShipBehavior<HoldPositionBehavior>,
 );

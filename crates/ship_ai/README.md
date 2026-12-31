@@ -54,6 +54,7 @@ Ships decide one after another, sorted by their persistent id, and take everyone
 - Ships only get tasks from their fleet while they are idle. So whatever players tell a single ship comes first, and it returns to its fleet once it's done. A new order for the fleet cancels all of that.
 - `limit_speed` makes sure that nobody arrives before the others.
 - Retreats still work the same way, but it's up to the fleet whether they are allowed (`FleetSupplies`).
+- `fleet_replacements` sends ships from the reserve or from other fleets wherever somebody is missing. That happens one tick before `simulation` starts to build whoever is still missing after that (`ships_for_fleets`).
 
 #### Fighting
 `Attack` only takes care of the movement: The ship gets close enough for its weapons, and keeps facing its target. Shots are fired by `combat` (simulation), and that also happens when the ship is doing something completely different. With `pursue`, it follows its target into other sectors. That's the case for everything players have asked for.

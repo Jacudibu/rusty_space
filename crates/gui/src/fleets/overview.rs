@@ -3,12 +3,13 @@ use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Has, Name, Query, Res};
 use common::components::ship_behavior::ShipBehavior;
-use common::components::{Engine, Guns, Health, LocalPlayerFaction, Owner, Retreat, Ship};
-use common::session_data::{Fleet, FleetId, FleetOrder, ShipTemplateId};
+use common::components::shipyard::Shipyard;
+use common::components::{Engine, Health, LocalPlayerFaction, Owner, Retreat, Ship};
+use common::session_data::{Fleet, FleetId, FleetOrder, Fleets, ShipTemplateId};
 use common::types::entity_id_map::{SectorIdMap, ShipIdMap};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::ship_behaviors::FleetBehavior;
-use common::types::ship_role::CurrentShipRole;
+use common::types::ship_role::{CurrentShipRole, ShipRole};
 use economy::Inventory;
 use game_data::{AMMUNITION_ITEM_ID, ShipHullId};
 use std::collections::BTreeMap;
@@ -23,7 +24,6 @@ pub struct FleetShip {
     health: &'static Health,
     engine: &'static Engine,
     inventory: &'static Inventory,
-    has_guns: Has<Guns>,
     is_retreating: Has<Retreat>,
 }
 
@@ -32,19 +32,62 @@ pub struct FleetShip {
 pub struct FleetOverview<'w, 's> {
     faction: Res<'w, LocalPlayerFaction>,
     ships: Query<'w, 's, FleetShip>,
+    shipyards: Query<'w, 's, (&'static Shipyard, &'static Owner)>,
     templates: ShipTemplates<'w>,
+    fleets: Res<'w, Fleets>,
     sector_ids: Res<'w, SectorIdMap>,
     ship_ids: Res<'w, ShipIdMap>,
     names: Query<'w, 's, &'static Name>,
 }
 
-/// The sum of all ships in a fleet.
+/// How many ships of a template are part of a fleet.
+#[derive(Default, Copy, Clone)]
+pub struct Strength {
+    /// Those which are away for repairs still count.
+    pub present: u32,
+    /// Replacements on their way to the fleet, or under construction.
+    pub coming: u32,
+}
+
+/// Everything about all of our fleets.
 #[derive(Default)]
+pub struct FleetSummaries {
+    /// Without those that don't have any ships.
+    fleets: BTreeMap<FleetId, FleetSummary>,
+    reserve: BTreeMap<ShipTemplateId, u32>,
+    /// How many ships of a template a fleet doesn't need.
+    spare: BTreeMap<(FleetId, ShipTemplateId), u32>,
+    pub shipyards: u32,
+    pub supplying_shipyards: u32,
+}
+
+impl FleetSummaries {
+    pub fn of(&self, fleet: FleetId) -> FleetSummary {
+        self.fleets.get(&fleet).cloned().unwrap_or_default()
+    }
+
+    /// How many ships are waiting for a fleet that needs them.
+    pub fn in_reserve(&self) -> u32 {
+        self.reserve.values().sum()
+    }
+
+    /// Who could join this fleet without having to be built first.
+    pub fn available_for(&self, fleet: FleetId, template: ShipTemplateId) -> u32 {
+        let spare = self.spare.iter();
+        let spare = spare.filter(|((x, y), _)| *x != fleet && *y == template);
+        let reserve = self.reserve.get(&template).copied().unwrap_or(0);
+        reserve + spare.map(|(_, x)| x).sum::<u32>()
+    }
+}
+
+/// The sum of all ships in a fleet.
+#[derive(Default, Clone)]
 pub struct FleetSummary {
     pub ships: Vec<Entity>,
     pub hulls: BTreeMap<ShipHullId, u32>,
     /// Different versions of a template are counted together.
-    pub templates: BTreeMap<ShipTemplateId, u32>,
+    pub templates: BTreeMap<ShipTemplateId, Strength>,
+    pub under_construction: u32,
     pub catching_up: u32,
     pub retreating: u32,
     /// That's as fast as the fleet is.
@@ -56,6 +99,22 @@ pub struct FleetSummary {
 }
 
 impl FleetSummary {
+    pub fn strength_of(&self, template: ShipTemplateId) -> Strength {
+        self.templates.get(&template).copied().unwrap_or_default()
+    }
+
+    pub fn present(&self) -> u32 {
+        self.templates.values().map(|x| x.present).sum()
+    }
+
+    /// How many of the wanted ships aren't there yet.
+    pub fn count_missing(&self, fleet: &Fleet) -> u32 {
+        let wanted = fleet.wanted_ships().iter();
+        wanted
+            .map(|(id, wanted)| wanted.saturating_sub(self.strength_of(*id).present))
+            .sum()
+    }
+
     pub fn hull(&self) -> Option<u32> {
         percentage(self.hull, self.max_hull)
     }
@@ -72,21 +131,22 @@ fn percentage(amount: u64, max: u64) -> Option<u32> {
 }
 
 impl FleetOverview<'_, '_> {
-    /// Fleets without any ships aren't part of this. Also returns how many warships could still join one of them.
-    pub fn summarize(&self) -> (BTreeMap<FleetId, FleetSummary>, u32) {
+    pub fn summarize(&self) -> FleetSummaries {
         let templates = self.templates.get();
-        let mut result = BTreeMap::<_, FleetSummary>::new();
-        let mut available = 0;
+        let mut result = FleetSummaries::default();
         for ship in &self.ships {
             if !self.faction.owns(ship.owner) {
                 continue;
             }
             let Some(behavior) = ship.behavior else {
-                available += u32::from(ship.has_guns && !ship.role.is_working());
+                if ship.role.get() == ShipRole::FleetReserve {
+                    let template = ship.ship.config_id().id;
+                    *result.reserve.entry(template).or_default() += 1;
+                }
                 continue;
             };
 
-            let summary = result.entry(behavior.fleet).or_default();
+            let summary = result.fleets.entry(behavior.fleet).or_default();
             summary.ships.push(ship.entity);
             if ship.is_retreating {
                 summary.retreating += 1;
@@ -98,15 +158,69 @@ impl FleetOverview<'_, '_> {
             summary.hull += u64::from(ship.health.hull());
             summary.max_hull += u64::from(ship.health.max_hull());
             if let Some(template) = templates.get_by_id(&ship.ship.config_id()) {
-                *summary.hulls.entry(template.design.hull).or_default() += 1;
-                *summary.templates.entry(template.id.id).or_default() += 1;
+                if !behavior.is_replacement {
+                    *summary.hulls.entry(template.design.hull).or_default() += 1;
+                }
+                let strength = summary.templates.entry(template.id.id).or_default();
+                match behavior.is_replacement {
+                    true => strength.coming += 1,
+                    false => strength.present += 1,
+                }
                 let ammunition = ship.inventory.available_right_now(&AMMUNITION_ITEM_ID);
                 let max = template.design.ammunition;
                 summary.ammunition += u64::from(ammunition.min(max));
                 summary.max_ammunition += u64::from(max);
             }
         }
-        (result, available)
+        for (shipyard, owner) in &self.shipyards {
+            if !self.faction.owns(owner) {
+                continue;
+            }
+            result.shipyards += 1;
+            result.supplying_shipyards += u32::from(shipyard.is_supplying_fleets);
+            for (fleet, template) in shipyard.ships_for_fleets() {
+                let summary = result.fleets.entry(fleet).or_default();
+                summary.under_construction += 1;
+                summary.templates.entry(template).or_default().coming += 1;
+            }
+        }
+        for (id, summary) in &result.fleets {
+            let Some(fleet) = self.fleets.get(*id) else {
+                continue;
+            };
+            for (template, strength) in &summary.templates {
+                let spare = fleet.count_spare(*template, strength.present);
+                if spare > 0 {
+                    result.spare.insert((*id, *template), spare);
+                }
+            }
+        }
+        result
+    }
+
+    /// What shipyards are supposed to build for our fleets.
+    pub fn requested_ships(&self) -> Vec<(ShipTemplateId, &Fleet, u32)> {
+        let summaries = self.summarize();
+        let fleets = self.fleets.of(self.faction.faction_id);
+        fleets
+            .filter(|(_, fleet)| fleet.supplies.is_requesting_ships)
+            .flat_map(|(id, fleet)| {
+                let summary = summaries.of(id);
+                fleet.wanted_ships().iter().map(move |(template, wanted)| {
+                    let strength = summary.strength_of(*template);
+                    let missing = wanted.saturating_sub(strength.present + strength.coming);
+                    (*template, fleet, missing)
+                })
+            })
+            .filter(|(_, _, missing)| *missing > 0)
+            .collect()
+    }
+
+    /// Nobody knows what the fleets of others are called.
+    pub fn name_of(&self, fleet: FleetId) -> Option<&str> {
+        let fleet = self.fleets.get(fleet);
+        let ours = fleet.filter(|x| x.owner == self.faction.faction_id);
+        ours.map(|x| x.name.as_str())
     }
 
     pub fn describe_order(&self, fleet: &Fleet) -> String {

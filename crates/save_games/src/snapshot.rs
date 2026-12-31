@@ -35,7 +35,7 @@ use common::types::persistent_entity_id::{
 use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::{
     AssignedTradeBehavior, AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior,
-    AutoTradeBehavior, FleetBehavior, GuardBehavior, HoldPositionBehavior,
+    AutoTradeBehavior, FleetBehavior, FleetReserveBehavior, GuardBehavior, HoldPositionBehavior,
 };
 use common::types::universe_seed::UniverseSeed;
 use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
@@ -713,6 +713,7 @@ fn collect_shipyard(shipyard: &Shipyard) -> ShipyardSaveData {
                 .map(|x| ActiveShipyardOrderSaveData {
                     finished_at: x.finished_at,
                     ship_config: x.ship_config,
+                    fleet: x.fleet,
                 })
                 .collect(),
         })
@@ -720,6 +721,7 @@ fn collect_shipyard(shipyard: &Shipyard) -> ShipyardSaveData {
     modules.sort_by_key(|x| x.module_id);
 
     ShipyardSaveData {
+        is_supplying_fleets: shipyard.is_supplying_fleets,
         queue: shipyard.queue.clone(),
         modules,
     }
@@ -877,8 +879,12 @@ fn collect_behavior(entity: EntityRef) -> Option<(ShipBehaviorSaveData, Simulati
         let behavior = ShipBehaviorSaveData::Fleet {
             fleet: x.fleet,
             is_with_fleet: x.is_with_fleet,
+            is_replacement: x.is_replacement,
         };
         return Some((behavior, x.next_idle_update));
+    }
+    if let Some(x) = entity.get::<ShipBehavior<FleetReserveBehavior>>() {
+        return Some((ShipBehaviorSaveData::FleetReserve, x.next_idle_update));
     }
     if let Some(x) = entity.get::<ShipBehavior<GuardBehavior>>() {
         return Some((ShipBehaviorSaveData::Guard, x.next_idle_update));

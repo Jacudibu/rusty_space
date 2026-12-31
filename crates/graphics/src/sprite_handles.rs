@@ -26,6 +26,8 @@ pub struct SpriteHandles {
     pub asteroids: HashMap<AsteroidDataId, SelectableSprite>,
     pub ship_hulls: HashMap<ShipHullId, SelectableSprite>,
     pub ship_modules: HashMap<ShipModuleId, Handle<Image>>,
+    /// How fast ships are.
+    pub speed: Handle<Image>,
     pub items: HashMap<ItemId, Handle<Image>>,
     pub tasks: TaskIcons,
     pub construction_site: Handle<Image>,
@@ -281,6 +283,7 @@ impl SpriteHandles {
                 |x| &x.icon,
                 ImageLoader::load,
             ),
+            speed: icon(loader, "sprites/speed.svg"),
             tasks: TaskIcons {
                 assign: loader.load_task_icon("assign"),
                 awaiting_signal: loader.load_task_icon("awaiting_signal"),

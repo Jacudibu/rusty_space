@@ -253,12 +253,20 @@ fn create_fleets(
                 id
             });
             let template = warship.template(faction);
+            let mut amount = 0;
             for ship in ships.iter_mut().filter(|x| x.config_id == template) {
+                amount += 1;
                 ship.behavior = ShipBehaviorSaveData::Fleet {
                     fleet,
                     is_with_fleet: true,
+                    is_replacement: false,
                 };
             }
+            // The shipyards replace everyone who's lost until they run out of materials
+            let fleet = session.fleets.get_mut(fleet).unwrap();
+            let mut wanted = fleet.wanted_ships().clone();
+            wanted.insert(template.id, amount);
+            fleet.set_wanted_ships(wanted);
         }
     }
 }

@@ -3,7 +3,7 @@ use crate::fleets::{FleetOverview, FleetWindow};
 use crate::scroll_area::create_scroll_area;
 use crate::selection::details::DetailsContext;
 use crate::selection::entity_list::draw_entity_list;
-use crate::station_window::draw_name;
+use crate::station_window::WARNING_COLOR;
 use bevy::prelude::ResMut;
 use bevy_egui::EguiContexts;
 use bevy_egui::egui::{self, Align2, CollapsingHeader, Ui, Vec2};
@@ -11,6 +11,7 @@ use common::constants::{BevyResult, RETREAT_BELOW_HULL_PERCENTAGE};
 use common::session_data::{Fleet, FleetId};
 use player_commands::{PlayerCommand, PlayerCommandWriter};
 use player_input::Selection;
+use std::collections::BTreeSet;
 
 /// Displays everything there is to know about the selected fleet. It's right where the details of everything else are.
 pub fn draw_selected_fleet(
@@ -21,7 +22,6 @@ pub fn draw_selected_fleet(
     mut selection: Selection,
     mut player_commands: PlayerCommandWriter,
 ) -> BevyResult {
-    send_name(&mut window, &selection, &mut player_commands);
     let Some(id) = selection.fleet() else {
         return Ok(());
     };
@@ -29,8 +29,8 @@ pub fn draw_selected_fleet(
     let Some((_, fleet)) = fleets.find(|(x, _)| *x == id) else {
         return Ok(());
     };
-    let (mut summaries, _) = overview.summarize();
-    let summary = summaries.remove(&id).unwrap_or_default();
+    let summaries = overview.summarize();
+    let summary = summaries.of(id);
 
     egui::Window::new("Selected Fleet")
         .anchor(Align2::LEFT_CENTER, Vec2::ZERO)
@@ -39,16 +39,16 @@ pub fn draw_selected_fleet(
         .show(egui.ctx_mut()?, |ui| {
             create_scroll_area(ui).show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                let mut new_name = window.new_name.take().map(|(_, name)| name);
-                let is_done = draw_name(ui, &fleet.name, &mut new_name);
-                window.new_name = new_name.map(|x| (id, x));
-                if is_done {
-                    rename(&mut window, &mut player_commands);
-                }
-
+                ui.heading(&fleet.name);
                 let mut send = |command| window.send(&mut player_commands, command);
                 draw_order(ui, &overview, id, &fleet, &mut send);
-                draw_ships(ui, &context, &summary);
+                draw_ships(
+                    ui,
+                    &context,
+                    &fleet,
+                    &summary,
+                    summaries.supplying_shipyards,
+                );
                 draw_condition(ui, &summary);
                 draw_supplies(ui, id, &fleet, &mut send);
                 if !summary.ships.is_empty() {
@@ -59,39 +59,12 @@ pub fn draw_selected_fleet(
                         });
                 }
                 ui.separator();
-                // The button is inside a menu, so nobody will press it by accident.
-                ui.menu_button("Disband", |ui| {
-                    let button = ui
-                        .button("Disband this fleet")
-                        .on_hover_text("Its ships stay where they are and wait for orders");
-                    if button.clicked() {
-                        send(PlayerCommand::DisbandFleet { fleet: id });
-                    }
-                });
+                if ui.button("Edit Fleet").clicked() {
+                    window.edit(id, &fleet);
+                }
             });
         });
     Ok(())
-}
-
-/// The text field is gone as soon as the player clicks on something else, but that shouldn't undo anything.
-fn send_name(
-    window: &mut ResMut<FleetWindow>,
-    selection: &Selection,
-    player_commands: &mut PlayerCommandWriter,
-) {
-    let is_different = |(id, _): &(FleetId, _)| selection.fleet() != Some(*id);
-    if window.new_name.as_ref().is_some_and(is_different) {
-        rename(window, player_commands);
-    }
-}
-
-fn rename(window: &mut FleetWindow, player_commands: &mut PlayerCommandWriter) {
-    if let Some((fleet, name)) = window.new_name.take()
-        && !name.trim().is_empty()
-    {
-        let name = name.trim().to_string();
-        window.send(player_commands, PlayerCommand::RenameFleet { fleet, name });
-    }
 }
 
 fn draw_order(
@@ -121,21 +94,55 @@ fn draw_order(
     }
 }
 
-fn draw_ships(ui: &mut Ui, context: &DetailsContext, summary: &FleetSummary) {
+fn draw_ships(
+    ui: &mut Ui,
+    context: &DetailsContext,
+    fleet: &Fleet,
+    summary: &FleetSummary,
+    supplying_shipyards: u32,
+) {
     ui.heading("Ships");
+    let wanted_ships = fleet.wanted_ships();
     if summary.ships.is_empty() {
         ui.label("Nobody has joined yet");
     }
     let templates = context.ship_templates.get();
-    for (id, amount) in &summary.templates {
+    let ids: BTreeSet<_> = (summary.templates.keys())
+        .chain(wanted_ships.keys())
+        .collect();
+    for id in ids {
         let Some(template) = templates.get_latest(id) else {
             continue;
         };
+        let present = summary.strength_of(*id).present;
+        let amount = match wanted_ships.get(id) {
+            _ if wanted_ships.is_empty() => format!("{present} x"),
+            wanted => format!("{present} / {}", wanted.unwrap_or(&0)),
+        };
+        let spare = fleet.count_spare(*id, present);
         let design = &template.design;
         ui.horizontal(|ui| {
             ui.add(context.icons.ship_hulls[&design.hull]);
-            ui.label(format!("{amount} x {}", design.name));
+            ui.label(format!("{amount} {}", design.name));
+            if spare > 0 {
+                ui.weak(format!("({spare} spare)"))
+                    .on_hover_text("They stay until another fleet needs them");
+            }
         });
+    }
+    let missing = summary.count_missing(fleet);
+    if missing > 0 {
+        let reason = if !fleet.supplies.is_requesting_ships {
+            ", but the fleet doesn't request any"
+        } else if supplying_shipyards == 0 {
+            ", but no shipyard supplies fleets"
+        } else {
+            ""
+        };
+        ui.colored_label(WARNING_COLOR, format!("{missing} missing{reason}"));
+    }
+    if summary.under_construction > 0 {
+        ui.label(format!("{} under construction", summary.under_construction));
     }
     if summary.catching_up > 0 {
         ui.label(format!("{} on their way to the fleet", summary.catching_up));
@@ -166,6 +173,8 @@ fn draw_condition(ui: &mut Ui, summary: &FleetSummary) {
 fn draw_supplies(ui: &mut Ui, id: FleetId, fleet: &Fleet, send: &mut impl FnMut(PlayerCommand)) {
     ui.heading("Supplies");
     let mut supplies = fleet.supplies;
+    ui.checkbox(&mut supplies.is_requesting_ships, "Request missing ships")
+        .on_hover_text("They fly to the fleet one by one. Turn this off if there's no safe way");
     ui.checkbox(&mut supplies.is_reloading, "Leave to reload ammunition")
         .on_hover_text("Turn this off if there's no safe way back to your stations");
     let text = format!("Retreat below {RETREAT_BELOW_HULL_PERCENTAGE} % hull");

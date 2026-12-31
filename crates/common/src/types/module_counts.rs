@@ -222,7 +222,7 @@ mod test {
         let extensions = StationExtensions::default().with_modules([STORAGE, STORAGE, DOCKING]);
         let shipyard = Shipyard {
             modules: [(SHIPYARD_MODULE_T0_ID, ShipyardModule::default())].into(),
-            queue: Vec::new(),
+            ..Default::default()
         };
         let counts = ModuleCounts::new(&extensions, None, Some(&shipyard));
         let expected = [(STORAGE, 2), (DOCKING, 1), (SHIPYARD, 1)];

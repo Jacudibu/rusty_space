@@ -65,13 +65,15 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use test_utils::helpers::*;
-use test_utils::test_app::{FIGHTER_SHIP_CONFIG_ID, TestApp};
+use test_utils::test_app::{FIGHTER_SHIP_CONFIG_ID, TestApp, add_ship_template};
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::gate_builder::closed_gate;
 use universe_builder::sector_builder::SectorAsteroidBuilder;
 
 const CHANGED_TEMPLATE: ShipTemplateId = ShipTemplateId::from_name("changed");
 const DELETED_TEMPLATE: ShipTemplateId = ShipTemplateId::from_name("deleted");
+/// Shipyards are able to build this one.
+const REPLACEMENT_SHIP_CONFIG_ID: ShipConfigId = ShipConfigId::from_name("replacement");
 const COURIERS: u32 = 5;
 
 /// What the universe looked like before its first tick.
@@ -807,7 +809,18 @@ fn create_universe_at_war() -> App {
     });
     let fighter = app.world().resource::<ShipConfigurationManifest>();
     let fighter = fighter.get_by_id(&FIGHTER_SHIP_CONFIG_ID).unwrap();
-    let materials = fighter.computed_stats.building_materials.clone();
+    let mut materials = fighter.computed_stats.building_materials.clone();
+    let parts = ["fighter", "kinetic_gun"];
+    add_ship_template(
+        &mut app,
+        REPLACEMENT_SHIP_CONFIG_ID,
+        factions[0],
+        &parts,
+        10,
+    );
+    let templates = app.world().resource::<ShipConfigurationManifest>();
+    let replacement = templates.get_by_id(&REPLACEMENT_SHIP_CONFIG_ID).unwrap();
+    materials.extend(replacement.computed_stats.required_materials.clone());
     let shipyard = find_by_name(&mut app, "Shipyard");
     for material in materials {
         give(&mut app, shipyard, material.item_id, 100 * material.amount);
@@ -834,6 +847,10 @@ fn create_universe_at_war() -> App {
                 let fleet = fleets.get_mut(id).unwrap();
                 fleet.give_order(Some(order));
                 fleet.supplies.is_retreating = owner == 0;
+                // The first one gets its reserve and everything the shipyard is able to build, the last one gets nobody
+                let ships = [FIGHTER_SHIP_CONFIG_ID, REPLACEMENT_SHIP_CONFIG_ID];
+                fleet.set_wanted_ships(ships.map(|x| (x.id, 12)));
+                fleet.supplies.is_requesting_ships = owner != 2;
                 id
             });
         for i in (0..20).filter(|x| x % 5 == 1) {
@@ -844,6 +861,15 @@ fn create_universe_at_war() -> App {
                 cancel_tasks: true,
             });
         }
+    }
+
+    for owner in [0, 2] {
+        let ship = find_by_name(&mut app, &format!("Fighter {owner} 2"));
+        app.world_mut().write_message(ChangeRoleCommand {
+            entity: ship.into(),
+            role: ShipRole::FleetReserve,
+            cancel_tasks: true,
+        });
     }
 
     // Usually, the others make short work of whoever is that damaged
@@ -898,6 +924,10 @@ fn wars_continue_after_loading() {
         if !shipyard.guns_ready_at.iter().all(is_ready) {
             cases.insert("turrets".to_string());
         }
+        let modules = shipyard.shipyard_modules.iter().flat_map(|x| &x.modules);
+        if modules.flat_map(|x| &x.active).any(|x| x.fleet.is_some()) {
+            cases.insert("under construction".to_string());
+        }
         for ship in &expected.ships {
             let mut add = |condition: bool, case: &str| {
                 if condition {
@@ -908,7 +938,17 @@ fn wars_continue_after_loading() {
             add(ship.retreat.is_some(), "retreat");
             add(!ship.guns_ready_at.is_empty(), "cooldown");
             add(ship.behavior == ShipBehaviorSaveData::Guard, "guard");
-            if let ShipBehaviorSaveData::Fleet { is_with_fleet, .. } = ship.behavior {
+            add(
+                ship.behavior == ShipBehaviorSaveData::FleetReserve,
+                "reserve",
+            );
+            if let ShipBehaviorSaveData::Fleet {
+                is_with_fleet,
+                is_replacement,
+                ..
+            } = ship.behavior
+            {
+                add(is_replacement, "replacement");
                 add(is_with_fleet, "with fleet");
                 add(!is_with_fleet, "away from fleet");
             }
@@ -927,9 +967,12 @@ fn wars_continue_after_loading() {
         "cooldown",
         "damage",
         "guard",
+        "replacement",
+        "reserve",
         "retreat",
         "repairs of stations",
         "turrets",
+        "under construction",
         "with fleet",
     ] {
         assert!(cases.contains(case), "{case} is missing: {cases:?}");

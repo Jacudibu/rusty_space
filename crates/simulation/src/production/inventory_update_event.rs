@@ -7,12 +7,12 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::{Added, Entity, MessageReader, MessageWriter, Or, Query, Res, With};
 use common::components::Guns;
 use common::components::production_facility::{ProductionFacility, RunningProductionQueueElement};
-use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard};
+use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard, ShipyardModule};
 use common::components::{Sunlight, Workforce};
 use common::events::InventoryForProductionChangedEvent;
 use common::producers::{LocalConditions, LocalConditionsQuery, Producers};
 use common::sector_ownership::SectorOwnership;
-use common::session_data::ShipConfigurationManifest;
+use common::session_data::{FleetId, ShipConfiguration, ShipConfigurationManifest};
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
 use economy::{BuyOrders, Inventory, SellOrders};
 use game_data::{
@@ -242,15 +242,11 @@ fn start_ship_production(
     now: CurrentSimulationTimestamp,
     production_start_event_writer: &mut MessageWriter<ProductionStartedEvent>,
 ) {
-    let build_speed = |id: &ShipyardModuleId| definitions.get(id).map_or(100, |x| x.build_speed);
     let mut kept_materials = HashMap::<ItemId, u32>::default();
     let mut index = 0;
-    while let Some(order) = shipyard.queue.get_mut(index) {
+    while let Some(order) = shipyard.queue.get(index) {
         let template = order.template;
-        let modules = shipyard.modules.iter_mut();
-        let idle_modules = modules.filter(|(_, x)| x.active.len() < x.amount as usize);
-        let fastest_module = idle_modules.max_by_key(|(id, _)| build_speed(id));
-        let Some((module_id, module)) = fastest_module else {
+        let Some(module) = find_idle_module(shipyard, definitions) else {
             break;
         };
 
@@ -261,12 +257,7 @@ fn start_ship_production(
         };
 
         let materials = &configuration.computed_stats.required_materials;
-        let is_affordable = materials.iter().all(|x| {
-            let kept = kept_materials.get(&x.item_id).copied().unwrap_or(0);
-            let available = inventory.available_right_now(&x.item_id);
-            available.saturating_sub(kept) >= x.amount
-        });
-        if !is_affordable {
+        if !has_materials(inventory, materials, &kept_materials) {
             for material in materials {
                 *kept_materials.entry(material.item_id).or_default() += material.amount;
             }
@@ -274,21 +265,20 @@ fn start_ship_production(
             continue;
         }
 
-        remove_materials(inventory, materials, item_manifest);
-
-        let build_time = configuration.computed_stats.build_time * 100;
-        let build_time = build_time / Milliseconds::from(build_speed(module_id));
-        let finished_at = now.add_milliseconds(workforce.speed_up(build_time));
-        module.active.push(OngoingShipConstructionOrder {
-            ship_config: configuration.id,
-            finished_at,
-        });
-        production_start_event_writer.write(ProductionStartedEvent::new(
+        start_ship(
             entity,
-            ProductionKind::Shipyard(*module_id),
-            finished_at,
-        ));
+            module,
+            inventory,
+            configuration,
+            None,
+            item_manifest,
+            definitions,
+            workforce,
+            now,
+            production_start_event_writer,
+        );
 
+        let order = &mut shipyard.queue[index];
         match NonZeroU32::new(order.amount.get() - 1) {
             Some(remaining) => order.amount = remaining,
             None => {
@@ -296,6 +286,66 @@ fn start_ship_production(
             }
         }
     }
+}
+
+fn build_speed(id: &ShipyardModuleId, definitions: &ShipyardModuleManifest) -> u32 {
+    definitions.get(id).map_or(100, |x| x.build_speed)
+}
+
+/// The fastest one goes first.
+pub(super) fn find_idle_module<'a>(
+    shipyard: &'a mut Shipyard,
+    definitions: &ShipyardModuleManifest,
+) -> Option<(ShipyardModuleId, &'a mut ShipyardModule)> {
+    let modules = shipyard.modules.iter_mut();
+    let idle_modules = modules.filter(|(_, x)| x.active.len() < x.amount as usize);
+    let fastest_module = idle_modules.max_by_key(|(id, _)| build_speed(id, definitions));
+    fastest_module.map(|(id, module)| (*id, module))
+}
+
+/// Whether all of them are there without touching what's kept for somebody else.
+pub(super) fn has_materials(
+    inventory: &Inventory,
+    materials: &[RecipeElement],
+    kept: &HashMap<ItemId, u32>,
+) -> bool {
+    materials.iter().all(|x| {
+        let kept = kept.get(&x.item_id).copied().unwrap_or(0);
+        let available = inventory.available_right_now(&x.item_id);
+        available.saturating_sub(kept) >= x.amount
+    })
+}
+
+/// All the materials have to be there.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn start_ship(
+    station: Entity,
+    (module_id, module): (ShipyardModuleId, &mut ShipyardModule),
+    inventory: &mut Inventory,
+    configuration: &ShipConfiguration,
+    fleet: Option<FleetId>,
+    item_manifest: &ItemManifest,
+    definitions: &ShipyardModuleManifest,
+    workforce: &Workforce,
+    now: CurrentSimulationTimestamp,
+    started_writer: &mut MessageWriter<ProductionStartedEvent>,
+) {
+    let stats = &configuration.computed_stats;
+    remove_materials(inventory, &stats.required_materials, item_manifest);
+
+    let build_speed = build_speed(&module_id, definitions);
+    let build_time = stats.build_time * 100 / Milliseconds::from(build_speed);
+    let finished_at = now.add_milliseconds(workforce.speed_up(build_time));
+    module.active.push(OngoingShipConstructionOrder {
+        ship_config: configuration.id,
+        fleet,
+        finished_at,
+    });
+    started_writer.write(ProductionStartedEvent::new(
+        station,
+        ProductionKind::Shipyard(module_id),
+        finished_at,
+    ));
 }
 
 /// Tests if there are enough items in stock to start a production run
