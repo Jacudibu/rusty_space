@@ -44,7 +44,7 @@ The colony has the same name as its planet, and is always right on top of it. Th
 ✅ **Implemented:** As soon as the spaceport is finished, planets have an icon on the map and a circle in the color of their owner, so they are easy to tell apart from all the others. Without an icon of their own, they show something the colony sells, or a flag if there's nothing but a spaceport. It's made in the same editor as [the ones of stations](../stations.md#station-icons), but sits right on top of the planet, without a hexagon around it.
 
 ### Constructing Buildings
-Players queue up buildings, and the colony builds them on its own, one after another. It doesn't need any construction ships. Traders bring the materials, just like for stations. If there already are some in its storage, the colony uses those first.
+Players queue up buildings, and the colony builds them on its own, one after another. It doesn't need any construction ships. Traders bring the materials, just like for stations. Ships have to land at the spaceport for that, only the first one is supplied from orbit. If there already are some in its storage, the colony uses those first.
 
 - **Materials:** All buildings need at least the materials of [T1 modules](../items_and_progression.md#tiers-of-station-modules).
 - **Rising costs:** There's no limit for the number of buildings, but every one of them makes the next one 10 % more expensive, compared to its original costs. That's the case for all of its materials, and the spaceport counts as well. So it's up to the players how many they want to afford. Every planet counts its own buildings, so it's always worth it to settle on another one.

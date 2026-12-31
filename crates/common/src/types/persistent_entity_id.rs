@@ -1,5 +1,7 @@
 use crate::components::celestials::Celestial;
-use crate::components::{Asteroid, ConstructionSite, Faction, Gate, Player, Ship, Station};
+use crate::components::{
+    Asteroid, CargoCrate, ConstructionSite, Faction, Gate, Player, Ship, Station,
+};
 use crate::session_data::ShipTemplateId;
 use crate::types::queued_module::{NEXT_QUEUED_MODULE_ID, QueuedModule, QueuedModuleId};
 use crate::types::ship_order::{NEXT_SHIP_ORDER_ID, ShipOrder, ShipOrderId};
@@ -21,6 +23,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum PersistentEntityId {
     Asteroid(PersistentAsteroidId),
+    CargoCrate(PersistentCargoCrateId),
     Celestial(PersistentCelestialId),
     ConstructionSite(PersistentConstructionSiteId),
     Gate(PersistentGateId),
@@ -74,6 +77,11 @@ macro_rules! impl_traits {
 pub type PersistentAsteroidId = TypedPersistentEntityId<Asteroid>;
 impl_traits!(PersistentAsteroidId, Asteroid);
 impl_typed_persistent_entity_id!(Asteroid, NEXT_ASTEROID_ID);
+
+/// A [PersistentEntityId] for [CargoCrate]s.
+pub type PersistentCargoCrateId = TypedPersistentEntityId<CargoCrate>;
+impl_traits!(PersistentCargoCrateId, CargoCrate);
+impl_typed_persistent_entity_id!(CargoCrate, NEXT_CARGO_CRATE_ID);
 
 /// A [PersistentEntityId] for [Gate]s.
 pub type PersistentGateId = TypedPersistentEntityId<Gate>;
@@ -186,6 +194,7 @@ macro_rules! impl_next_persistent_ids {
 
 impl_next_persistent_ids!(
     (asteroid, PersistentAsteroidId, NEXT_ASTEROID_ID),
+    (cargo_crate, PersistentCargoCrateId, NEXT_CARGO_CRATE_ID),
     (gate, PersistentGateId, NEXT_GATE_ID),
     (celestial, PersistentCelestialId, NEXT_PLANET_ID),
     (ship, PersistentShipId, NEXT_SHIP_ID),

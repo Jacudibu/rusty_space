@@ -9,9 +9,9 @@ use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_position::MapPosition;
 use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::{
-    NextPersistentIds, PersistentAsteroidId, PersistentCelestialId, PersistentConstructionSiteId,
-    PersistentEntityId, PersistentFactionId, PersistentGateId, PersistentPlayerId,
-    PersistentShipId, PersistentStationId,
+    NextPersistentIds, PersistentAsteroidId, PersistentCargoCrateId, PersistentCelestialId,
+    PersistentConstructionSiteId, PersistentEntityId, PersistentFactionId, PersistentGateId,
+    PersistentPlayerId, PersistentShipId, PersistentStationId,
 };
 use common::types::queued_module::QueuedModule;
 use common::types::sector_size::SectorSize;
@@ -40,6 +40,7 @@ pub struct UniverseSaveData {
     pub unexplored_gates: Vec<UnexploredGateSaveData>,
     pub stations: Vec<StationSaveData>,
     pub ships: Vec<ShipSaveData>,
+    pub cargo_crates: Vec<CargoCrateSaveData>,
 }
 
 /// Everything that isn't located somewhere inside the universe.
@@ -144,7 +145,6 @@ pub struct ClosedGateSaveData {
     pub delivered_goods: InventorySaveData,
     /// All factions whose traders deliver goods to it on their own.
     pub suppliers: Vec<PersistentFactionId>,
-    pub docking_bay: DockingBaySaveData,
 }
 
 /// Everything inside a sector with a star or a planet in its center orbits around it.
@@ -302,7 +302,14 @@ pub struct GeneratorSaveData {
     pub cell_lasts_until: SimulationTimestamp,
     /// All factions whose traders deliver energy cells to it on their own.
     pub suppliers: Vec<PersistentFactionId>,
-    pub docking_bay: DockingBaySaveData,
+}
+
+/// Something that has been dropped by a ship.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct CargoCrateSaveData {
+    pub id: PersistentCargoCrateId,
+    pub position: LocalHexPosition,
+    pub inventory: InventorySaveData,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -410,7 +417,6 @@ pub struct ConstructionSiteSaveData {
     /// What's going to be torn down once everything of the same kind has been built.
     pub replaced_modules: Vec<(ConstructableModuleId, u32)>,
     pub inventory: InventorySaveData,
-    pub docking_bay: DockingBaySaveData,
     /// Only exists if this is going to be the first spaceport on a planet.
     pub founding: Option<FoundingSaveData>,
 }
@@ -506,6 +512,12 @@ pub enum TaskSaveData {
     DockAtEntity {
         target: Option<PersistentEntityId>,
     },
+    DropCargo {
+        position: LocalHexPosition,
+        item_id: ItemId,
+        amount: u32,
+        finishes_at: SimulationTimestamp,
+    },
     ExchangeWares {
         target: Option<PersistentEntityId>,
         data: ExchangeWareSaveData,
@@ -537,6 +549,11 @@ pub enum TaskSaveData {
     RequestAccess {
         target: Option<PersistentEntityId>,
         goal: RequestAccessGoalSaveData,
+    },
+    TransferItems {
+        target: Option<PersistentEntityId>,
+        data: ExchangeWareSaveData,
+        finishes_at: SimulationTimestamp,
     },
     Undock {
         from: Option<PersistentEntityId>,

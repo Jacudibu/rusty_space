@@ -5,9 +5,9 @@ Players control an entire faction, not just a single ship. In [co-op](co_op.md),
 Everything players do to the universe is a [`PlayerCommand`](../../crates/player_commands/README.md).
 
 ✅ **Implemented**
-- **Command ships:** A right click opens a menu with everything the selected ships are able to do there: move to that position, follow another ship, mine, harvest gas, dock, exchange goods, help at a construction site, or travel to the next sector. If only some of them are able to do it, the others continue with whatever they were doing. For now, goods can only be exchanged with stations of the same faction.
+- **Command ships:** A right click opens a menu with everything the selected ships are able to do there: move to that position, follow another ship, mine, harvest gas, dock, exchange goods, drop cargo, help at a construction site, or travel to the next sector. If only some of them are able to do it, the others continue with whatever they were doing. Goods can only be exchanged with stations, construction sites and ships of the same faction, but [cargo crates](map.md#cargo-crates) are there for everyone. Ships have to dock at stations and colonies for that, even if it's about materials for the next building of a colony. Everywhere else, it's enough to be close by.
 - **Plan their way:** Waypoints can be dragged around on the map, or removed through the same menu.
-- **Cancel tasks** and **destroy ships** in the window of the ship.
+- **Cancel tasks**, **drop all cargo** and **destroy ships** in the window of the ship.
 - **[Claim sectors](sector_claiming.md#generators):** Every generator has a box in its window that decides whether traders deliver energy cells to it. The menu for right clicks also sends ships there by hand, as long as they have some on board. Whoever powers a dormant generator owns the sector.
 - **[Open gates](map.md#gates):** Closed gates list the goods they need in their window, together with a box that decides whether traders deliver them. The menu for right clicks sends ships there by hand. Once everything is there, a button opens the gate.
 - **Build stations:** V lets players choose a position on the map, which is only possible in our own sectors. After that, a window opens to decide which [modules](stations.md#station-window) the new station consists of. The same window changes the modules of existing stations.

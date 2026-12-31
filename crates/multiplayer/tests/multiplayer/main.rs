@@ -14,7 +14,7 @@ use common::commands::TaskInsertionMode;
 use common::components::production_facility::ProductionFacility;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    ClosedGate, Gate, InSector, LocalPlayerFaction, Ship, Station, UnexploredGate,
+    CargoCrate, ClosedGate, Gate, InSector, LocalPlayerFaction, Ship, Station, UnexploredGate,
 };
 use common::constants;
 use common::session_data::ship_configs::{
@@ -30,7 +30,7 @@ use common::types::persistent_entity_id::{
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::ShipRole;
 use common::types::universe_seed::UniverseSeed;
-use economy::ExchangeWareData;
+use economy::{ExchangeWareData, Inventory};
 use game_data::{
     ConstructableModuleId, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemId, REFINED_METALS_ITEM_ID,
     REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID,
@@ -851,4 +851,49 @@ fn nonsense_does_not_crash_the_game() {
     server.send_message(SECOND, DefaultChannel::ReliableOrdered, nonsense);
     network.run(10 * TICK);
     assert!(!network.client(SECOND).is_client());
+}
+
+/// Nobody tells the others what's left of a ship, so everyone has to come up with the same crates on their own.
+#[test]
+fn everyone_finds_the_same_crates() {
+    const METALS: ItemId = REFINED_METALS_ITEM_ID;
+    let mut host = create_universe();
+    for i in 0..2 {
+        let trader = find_by_name(&mut host, &format!("Trader {i}"));
+        set_storage_space(&mut host, trader, METALS, 1_000);
+        give(&mut host, trader, METALS, 1_000);
+    }
+    let mut network = Network::new(host, Quality::PERFECT);
+    network.join(FIRST, create_other_universe());
+    network.wait_for_clients();
+    let start = network.host.tick();
+
+    let destroyed_ship = ship(&mut network.host.app, "Trader 0");
+    let command = PlayerCommand::DestroyShip {
+        ship: destroyed_ship,
+    };
+    network.host.send(command);
+    let client = network.client(FIRST);
+    let emptied_ship = ship(&mut client.app, "Trader 1");
+    client.send(PlayerCommand::JettisonCargo { ship: emptied_ship });
+    network.run(20 * TICK);
+
+    let crates = |player: &mut Player| {
+        let world = player.app.world_mut();
+        let mut crates = world.query::<(&CargoCrate, &Inventory)>();
+        let mut crates: Vec<_> = (crates.iter(world))
+            .map(|(x, y)| (x.id(), y.available_right_now(&METALS)))
+            .collect();
+        crates.sort_unstable();
+        crates
+    };
+    let expected = crates(&mut network.host);
+    let total: u32 = expected.iter().map(|x| x.1).sum();
+    assert!((1_001..=1_510).contains(&total), "{expected:?}");
+    assert_eq!(expected, crates(network.client(FIRST)));
+
+    network.run(200 * TICK);
+    let client = &network.clients[&FIRST];
+    assert!(assert_same_universe(&network.host, client, start) > 10);
+    assert_eq!(2, client.loaded_universes());
 }

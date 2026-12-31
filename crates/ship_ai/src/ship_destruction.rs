@@ -4,13 +4,26 @@
 
 use crate::task_cancellation::clear_task_queue;
 use bevy::ecs::entity::EntityHashSet;
-use bevy::prelude::{Commands, MessageReader, MessageWriter, Query, ResMut, With, info};
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::{
+    Commands, MessageReader, MessageWriter, Query, Res, ResMut, With, Without, info,
+};
 use common::commands::DestroyShipCommand;
 use common::commands::SendSignalCommand;
 use common::components::task_queue::TaskQueue;
-use common::components::{DockingBay, IsDocked, Ship};
+use common::components::{DockingBay, InSector, IsDocked, Ship};
+use common::events::CargoWasDroppedEvent;
 use common::events::task_events::AllTaskCancelledMessageWriters;
+use common::session_data::ShipConfigurationManifest;
 use common::types::entity_id_map::ShipIdMap;
+use common::types::entity_wrappers::ShipEntity;
+use common::types::persistent_entity_id::ComponentWithPersistentId;
+use common::types::sector_position::SectorPosition;
+use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
+use economy::Inventory;
+use game_data::{ItemId, RecipeElement};
+use rand::RngExt;
+use std::collections::BTreeMap;
 
 /// Cancels everything the ship is doing. Also removes its [TaskQueue], so it won't receive any new tasks.
 pub(crate) fn cancel_tasks_of_destroyed_ships(
@@ -34,11 +47,47 @@ pub(crate) fn cancel_tasks_of_destroyed_ships(
     }
 }
 
-/// Removes the ships from everything that's still referencing them, and then despawns them.
+/// Decides what's left of a ship.
+#[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
+pub(crate) struct Wrecks<'w, 's> {
+    /// There's no space for a crate inside a docking bay or a gate.
+    ships: Query<
+        'w,
+        's,
+        (&'static Ship, &'static SectorPosition, &'static Inventory),
+        (With<InSector<Ship>>, Without<IsDocked>),
+    >,
+    configurations: Res<'w, ShipConfigurationManifest>,
+    seed: Res<'w, UniverseSeed>,
+    drop_writer: MessageWriter<'w, CargoWasDroppedEvent>,
+}
+
+impl Wrecks<'_, '_> {
+    fn leave_behind(&mut self, ship: ShipEntity) {
+        let Ok((data, position, inventory)) = self.ships.get(ship.into()) else {
+            return;
+        };
+
+        let configuration = self.configurations.get_by_id(&data.config_id());
+        let materials = configuration.map(|x| x.computed_stats.required_materials.as_slice());
+        let rng = self.seed.for_ship(data.id(), RandomNumbersFor::Wrecks);
+        let items = choose_remains(inventory, materials.unwrap_or_default(), rng);
+        if !items.is_empty() {
+            self.drop_writer.write(CargoWasDroppedEvent {
+                position: *position,
+                items,
+            });
+        }
+    }
+}
+
+/// Removes the ships from everything that's still referencing them, and then despawns them. Some of it is left behind.
 pub(crate) fn despawn_destroyed_ships(
     mut commands: Commands,
     mut messages: MessageReader<DestroyShipCommand>,
     ships: Query<Option<&IsDocked>, With<Ship>>,
+    mut wrecks: Wrecks,
     mut docking_bays: Query<&mut DockingBay>,
     mut ship_id_map: ResMut<ShipIdMap>,
     mut signal_writer: MessageWriter<SendSignalCommand>,
@@ -60,6 +109,7 @@ pub(crate) fn despawn_destroyed_ships(
         {
             docking_bay.remove_docked_ship(ship, &mut signal_writer);
         }
+        wrecks.leave_behind(ship);
 
         ship_id_map.remove_by_entity(&ship);
         commands.entity(ship.into()).despawn();
@@ -67,18 +117,43 @@ pub(crate) fn despawn_destroyed_ships(
     }
 }
 
+/// A random part of the cargo and of whatever the ship was made of survives, up to half of each item.
+///
+/// The random numbers only depend on the ship, so all players end up with the same result.
+fn choose_remains(
+    inventory: &Inventory,
+    materials: &[RecipeElement],
+    mut rng: impl RngExt,
+) -> Vec<(ItemId, u32)> {
+    let cargo = inventory.inventory().iter().map(|(x, y)| (*x, y.current));
+    let materials = materials.iter().map(|x| (x.item_id, x.amount));
+
+    let mut remains = BTreeMap::new();
+    for items in [cargo.collect::<BTreeMap<_, _>>(), materials.collect()] {
+        for (item, amount) in items {
+            *remains.entry(item).or_default() += rng.random_range(0..=amount / 2);
+        }
+    }
+    remains.into_iter().filter(|(_, x)| *x > 0).collect()
+}
+
 #[cfg(test)]
 mod test {
+    use super::choose_remains;
     use crate::test_helpers::*;
-    use bevy::prelude::{App, Entity};
+    use bevy::prelude::{App, Entity, With};
     use common::commands::DestroyShipCommand;
     use common::commands::TaskInsertionMode;
-    use common::components::{DockingBay, SectorContents, Ship};
+    use common::components::{CargoCrate, DockingBay, SectorContents, Ship};
     use common::types::entity_id_map::ShipIdMap;
     use common::types::entity_wrappers::{ShipEntity, TypedEntity};
+    use common::types::persistent_entity_id::PersistentShipId;
     use common::types::ship_tasks::*;
-    use economy::ExchangeWareData;
-    use game_data::IRON_ORE_ITEM_ID;
+    use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
+    use economy::{ExchangeWareData, Inventory};
+    use game_data::{
+        IRON_ORE_ITEM_ID, ItemId, ItemManifest, RecipeElement, SILICA_ITEM_ID, WAFER_ITEM_ID,
+    };
     use rstest::rstest;
 
     fn destroy(app: &mut App, ship: Entity) {
@@ -255,5 +330,75 @@ mod test {
 
         destroy(&mut sectors.app, sectors.ship);
         assert_is_gone(&mut sectors.app, sectors.ship);
+    }
+
+    fn contents_of_crates(app: &mut App) -> Vec<(ItemId, u32)> {
+        let mut crates = app
+            .world_mut()
+            .query_filtered::<&Inventory, With<CargoCrate>>();
+        let mut contents: Vec<_> = (crates.iter(app.world()))
+            .flat_map(|x| x.inventory().iter().map(|(item, x)| (*item, x.current)))
+            .collect();
+        contents.sort_unstable();
+        contents
+    }
+
+    #[test]
+    fn some_of_the_cargo_survives() {
+        let (mut app, _, [ship]) = create_app_with_station();
+        set_storage_space(&mut app, ship, IRON_ORE_ITEM_ID, 10_000);
+        give(&mut app, ship, IRON_ORE_ITEM_ID, 10_000);
+        let position = position_of(&app, ship);
+
+        destroy(&mut app, ship);
+        assert_is_gone(&mut app, ship);
+        let cargo_crate = single::<CargoCrate>(&mut app);
+        assert_eq!(position, position_of(&app, cargo_crate));
+        assert!((1..=5_000).contains(&stored(&app, cargo_crate, IRON_ORE_ITEM_ID)));
+    }
+
+    #[test]
+    fn docked_ships_leave_nothing_behind() {
+        let (mut app, station, [ship]) = create_app_with_station();
+        set_storage_space(&mut app, ship, IRON_ORE_ITEM_ID, 10_000);
+        give(&mut app, ship, IRON_ORE_ITEM_ID, 10_000);
+        dock(&mut app, ship, station);
+
+        destroy(&mut app, ship);
+        assert_is_gone(&mut app, ship);
+        assert!(contents_of_crates(&mut app).is_empty());
+    }
+
+    fn remains_of(items: &ItemManifest, seed: u64, ship: PersistentShipId) -> Vec<(ItemId, u32)> {
+        let mut inventory = Inventory::new(u32::MAX);
+        inventory.add_item(IRON_ORE_ITEM_ID, 1_001, items);
+        inventory.add_item(SILICA_ITEM_ID, 1, items);
+        let materials = [(IRON_ORE_ITEM_ID, 1_000), (WAFER_ITEM_ID, 100)];
+        let materials = materials.map(|(item_id, amount)| RecipeElement { item_id, amount });
+        let seed = UniverseSeed::from_seed(seed);
+        let rng = seed.for_ship(ship, RandomNumbersFor::Wrecks);
+        choose_remains(&inventory, &materials, rng)
+    }
+
+    /// Nobody sends the result to the other players, so all of them need to come up with the same one.
+    #[test]
+    fn remains_only_depend_on_the_ship() {
+        let app = create_test_app().build();
+        let items = app.world().resource::<ItemManifest>();
+        let mut results = std::collections::BTreeSet::new();
+        for _ in 0..100 {
+            let ship = PersistentShipId::next();
+            let remains = remains_of(items, 1, ship);
+            assert_eq!(remains, remains_of(items, 1, ship));
+            assert_ne!(remains, remains_of(items, 2, ship));
+            for (item, amount) in &remains {
+                // Half of the cargo and half of the materials, but there's no half of a single piece of silica
+                let maximums = [(IRON_ORE_ITEM_ID, 1_000), (WAFER_ITEM_ID, 50)];
+                let maximum = maximums.iter().find(|x| x.0 == *item).unwrap().1;
+                assert!((1..=maximum).contains(amount), "{item:?}: {amount}");
+            }
+            results.insert(remains);
+        }
+        assert!(results.len() > 90);
     }
 }

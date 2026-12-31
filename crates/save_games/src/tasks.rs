@@ -4,6 +4,7 @@ use common::components::task_kind::TaskKind;
 use common::types::entity_id_map::AllEntityIdMaps;
 use common::types::entity_wrappers::{SectorEntity, TypedEntity};
 use common::types::gate_traversal_state::GateTraversalState;
+use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::PersistentEntityId;
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::*;
@@ -30,12 +31,15 @@ pub(crate) fn collect_task(
         TaskKind::DockAtEntity { data } => TaskSaveData::DockAtEntity {
             target: targets.get_id(&data.target),
         },
+        TaskKind::DropCargo { data } => TaskSaveData::DropCargo {
+            position: positions.convert(&data.position),
+            item_id: data.item_id,
+            amount: data.amount,
+            finishes_at: data.finishes_at,
+        },
         TaskKind::ExchangeWares { data } => TaskSaveData::ExchangeWares {
             target: targets.get_id(&data.target),
-            data: match data.exchange_data {
-                ExchangeWareData::Buy(item, amount) => ExchangeWareSaveData::Buy(item, amount),
-                ExchangeWareData::Sell(item, amount) => ExchangeWareSaveData::Sell(item, amount),
-            },
+            data: collect_exchange(data.exchange_data),
             finishes_at: data.finishes_at,
         },
         TaskKind::Follow { data } => TaskSaveData::Follow {
@@ -65,6 +69,11 @@ pub(crate) fn collect_task(
             target: targets.get_id(&data.target),
             goal: collect_goal(data.goal),
         },
+        TaskKind::TransferItems { data } => TaskSaveData::TransferItems {
+            target: targets.get_id(&data.target),
+            data: collect_exchange(data.exchange_data),
+            finishes_at: data.finishes_at,
+        },
         TaskKind::Undock { data } => TaskSaveData::Undock {
             from: targets.get_id(&data.from),
             start_position: data.start_position,
@@ -81,6 +90,13 @@ pub(crate) fn collect_task(
                 GateTraversalState::TraversingLine => GateTraversalSaveData::TraversingLine,
             },
         },
+    }
+}
+
+fn collect_exchange(data: ExchangeWareData) -> ExchangeWareSaveData {
+    match data {
+        ExchangeWareData::Buy(item, amount) => ExchangeWareSaveData::Buy(item, amount),
+        ExchangeWareData::Sell(item, amount) => ExchangeWareSaveData::Sell(item, amount),
     }
 }
 
@@ -112,6 +128,18 @@ pub(crate) fn create_task(task: TaskSaveData, ids: &AllEntityIdMaps) -> TaskKind
             target: find_target(ids, target),
         }
         .into(),
+        TaskSaveData::DropCargo {
+            position,
+            item_id,
+            amount,
+            finishes_at,
+        } => DropCargo {
+            finishes_at,
+            position: create_position(ids, position),
+            item_id,
+            amount,
+        }
+        .into(),
         TaskSaveData::ExchangeWares {
             target,
             data,
@@ -119,10 +147,7 @@ pub(crate) fn create_task(task: TaskSaveData, ids: &AllEntityIdMaps) -> TaskKind
         } => ExchangeWares {
             finishes_at,
             target: find_target(ids, target),
-            exchange_data: match data {
-                ExchangeWareSaveData::Buy(item, amount) => ExchangeWareData::Buy(item, amount),
-                ExchangeWareSaveData::Sell(item, amount) => ExchangeWareData::Sell(item, amount),
-            },
+            exchange_data: create_exchange(data),
         }
         .into(),
         TaskSaveData::Follow { target } => Follow {
@@ -158,10 +183,7 @@ pub(crate) fn create_task(task: TaskSaveData, ids: &AllEntityIdMaps) -> TaskKind
         }
         .into(),
         TaskSaveData::MoveToPosition { position } => MoveToPosition {
-            sector_position: SectorPosition::new(
-                find_sector(ids, &position.sector),
-                position.local_position,
-            ),
+            sector_position: create_position(ids, position),
         }
         .into(),
         TaskSaveData::MoveToSector { sector } => MoveToSector {
@@ -171,6 +193,16 @@ pub(crate) fn create_task(task: TaskSaveData, ids: &AllEntityIdMaps) -> TaskKind
         TaskSaveData::RequestAccess { target, goal } => RequestAccess {
             target: find_target(ids, target),
             goal: create_goal(goal),
+        }
+        .into(),
+        TaskSaveData::TransferItems {
+            target,
+            data,
+            finishes_at,
+        } => TransferItems {
+            finishes_at,
+            target: find_target(ids, target),
+            exchange_data: create_exchange(data),
         }
         .into(),
         TaskSaveData::Undock {
@@ -201,6 +233,18 @@ pub(crate) fn create_task(task: TaskSaveData, ids: &AllEntityIdMaps) -> TaskKind
         }
         .into(),
     }
+}
+
+fn create_exchange(data: ExchangeWareSaveData) -> ExchangeWareData {
+    match data {
+        ExchangeWareSaveData::Buy(item, amount) => ExchangeWareData::Buy(item, amount),
+        ExchangeWareSaveData::Sell(item, amount) => ExchangeWareData::Sell(item, amount),
+    }
+}
+
+fn create_position(ids: &AllEntityIdMaps, position: LocalHexPosition) -> SectorPosition {
+    let sector = find_sector(ids, &position.sector);
+    SectorPosition::new(sector, position.local_position)
 }
 
 fn create_goal(goal: RequestAccessGoalSaveData) -> RequestAccessGoal {

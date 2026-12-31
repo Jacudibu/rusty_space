@@ -1,4 +1,4 @@
-use crate::{asteroids, construction_sites, gates, generators, physics, production};
+use crate::{asteroids, cargo_crates, construction_sites, gates, generators, physics, production};
 use bevy::prelude::{App, Plugin, Time};
 use bevy::time::Fixed;
 use common::constants;
@@ -13,6 +13,7 @@ impl Plugin for SimulationPlugin {
         app.insert_resource(Time::<Fixed>::from_hz(constants::TICKS_PER_SECOND));
         app.add_plugins((
             asteroids::plugin::AsteroidPlugin,
+            cargo_crates::CargoCratePlugin,
             construction_sites::ConstructionSiteUpdaterPlugin,
             gates::GatePlugin,
             generators::GeneratorPlugin,

@@ -5,14 +5,15 @@ use crate::tasks::create_task;
 use bevy::ecs::entity::EntityHashSet;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{
-    Commands, Entity, MessageWriter, NextState, Query, Res, ResMut, Resource, State, With, warn,
+    Commands, Entity, Has, MessageWriter, NextState, Query, Res, ResMut, Resource, State, With,
+    warn,
 };
 use common::commands::SendSignalCommand;
 use common::components::interaction_queue::InteractionQueue;
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::{QueuedTask, TaskQueue};
-use common::components::{ConstructionSite, DockingBay, InSector, IsDocked, Ship};
+use common::components::{CargoCrate, ConstructionSite, DockingBay, InSector, IsDocked, Ship};
 use common::energy_demand::EnergyDemand;
 use common::session_data::ShipConfigurationManifest;
 use common::types::entity_id_map::AllEntityIdMaps;
@@ -21,7 +22,7 @@ use common::types::persistent_entity_id::{
     PersistentCelestialId, PersistentEntityId, PersistentShipId, PersistentStationId,
 };
 use common::types::ship_tasks::*;
-use economy::{BuyOrders, Inventory, SellOrders, TradeIntent, TradeOrder};
+use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders, TradeIntent, TradeOrder};
 use game_data::{ENERGY_CELL_ITEM_ID, ItemManifest};
 use hexx::Hex;
 use persistence::data::{
@@ -61,6 +62,7 @@ type InventoryQuery<'w, 's> = Query<
         &'static mut Inventory,
         Option<&'static mut BuyOrders>,
         Option<&'static mut SellOrders>,
+        Has<CargoCrate>,
     ),
 >;
 
@@ -109,6 +111,14 @@ pub(crate) fn restore_references(
     next_state.set(state.next());
 }
 
+struct PlannedTrade {
+    ship: ShipEntity,
+    /// None if the ship just wants to get rid of it.
+    target: Option<Entity>,
+    /// From the point of view of the ship.
+    data: ExchangeWareData,
+}
+
 impl RestoreReferencesArgs<'_, '_> {
     fn find(&self, id: &PersistentEntityId) -> Option<Entity> {
         let entity = self.ids.get_entity(id);
@@ -154,7 +164,7 @@ impl RestoreReferencesArgs<'_, '_> {
 
     fn restore_inventory(&mut self, id: &PersistentEntityId, data: &InventorySaveData) {
         if let Some(entity) = self.find(id)
-            && let Ok((mut inventory, _, _)) = self.inventories.get_mut(entity)
+            && let Ok((mut inventory, ..)) = self.inventories.get_mut(entity)
         {
             for (item, amount) in &data.items {
                 inventory.add_item(*item, *amount, &self.items);
@@ -168,7 +178,7 @@ impl RestoreReferencesArgs<'_, '_> {
             return;
         };
         if let Some(generator) = self.ids.generators.get_entity(sector)
-            && let Ok((mut inventory, Some(mut buy_orders), _)) =
+            && let Ok((mut inventory, Some(mut buy_orders), ..)) =
                 self.inventories.get_mut(generator.into())
         {
             let demand = &self.energy_demand;
@@ -178,11 +188,7 @@ impl RestoreReferencesArgs<'_, '_> {
         }
     }
 
-    fn restore_ship(
-        &mut self,
-        data: PendingShip,
-        planned_trades: &mut Vec<(ShipEntity, ExchangeWares)>,
-    ) {
+    fn restore_ship(&mut self, data: PendingShip, planned_trades: &mut Vec<PlannedTrade>) {
         let ship = data.entity;
         let restore_task = |x: QueuedTaskSaveData| QueuedTask {
             id: x.id,
@@ -195,8 +201,13 @@ impl RestoreReferencesArgs<'_, '_> {
         let active_task = task_queue.active_task().map(|x| &x.kind);
 
         for task in task_queue.kinds() {
-            if let TaskKind::ExchangeWares { data } = task {
-                planned_trades.push((ship, data.clone()));
+            if let Some(data) = task.planned_exchange() {
+                let target = match task {
+                    TaskKind::ExchangeWares { data } => Some(data.target.into()),
+                    TaskKind::TransferItems { data } => Some(data.target.into()),
+                    _ => None,
+                };
+                planned_trades.push(PlannedTrade { ship, target, data });
             }
         }
 
@@ -236,16 +247,16 @@ impl RestoreReferencesArgs<'_, '_> {
     }
 
     /// All incoming goods need to be known first, as ships might be planning to sell what they are about to buy.
-    fn restore_planned_trades(&mut self, trades: Vec<(ShipEntity, ExchangeWares)>) {
+    fn restore_planned_trades(&mut self, trades: Vec<PlannedTrade>) {
         for restored_intent in [TradeIntent::Buy, TradeIntent::Sell] {
-            for (ship, task) in &trades {
-                let data = &task.exchange_data;
-                for (entity, intent) in [
-                    (Entity::from(ship), data.intent()),
-                    (Entity::from(task.target), data.intent().inverted()),
-                ] {
+            for PlannedTrade { ship, target, data } in &trades {
+                let target = target.map(|x| (x, data.intent().inverted()));
+                for (entity, intent) in [Some((ship.into(), data.intent())), target]
+                    .into_iter()
+                    .flatten()
+                {
                     if intent == restored_intent
-                        && let Ok((mut inventory, _, _)) = self.inventories.get_mut(entity)
+                        && let Ok((mut inventory, ..)) = self.inventories.get_mut(entity)
                     {
                         inventory.create_order(data.item_id(), intent, data.amount(), &self.items);
                     }
@@ -260,7 +271,7 @@ impl RestoreReferencesArgs<'_, '_> {
             let Some(station) = self.find(&trade.station.into()) else {
                 continue;
             };
-            let Ok((_, Some(mut buy_orders), Some(mut sell_orders))) =
+            let Ok((_, Some(mut buy_orders), Some(mut sell_orders), _)) =
                 self.inventories.get_mut(station)
             else {
                 continue;
@@ -280,12 +291,16 @@ impl RestoreReferencesArgs<'_, '_> {
             }
         }
 
-        for (inventory, buy_orders, sell_orders) in &mut self.inventories {
+        for (inventory, buy_orders, sell_orders, is_cargo_crate) in &mut self.inventories {
             if let Some(mut buy_orders) = buy_orders {
                 buy_orders.update(&inventory, &self.items);
             }
             if let Some(mut sell_orders) = sell_orders {
-                sell_orders.update(&inventory, &self.items);
+                if is_cargo_crate {
+                    sell_orders.give_away(&inventory, &self.items);
+                } else {
+                    sell_orders.update(&inventory, &self.items);
+                }
             }
         }
     }

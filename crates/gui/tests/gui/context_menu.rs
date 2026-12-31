@@ -4,7 +4,7 @@ use crate::*;
 use bevy::platform::collections::HashSet;
 use common::commands::TaskInsertionMode;
 use common::components::celestials::{Celestial, GasGiant};
-use common::components::{Asteroid, ConstructionSite, Gate, Owner};
+use common::components::{Asteroid, CargoCrate, ConstructionSite, Gate, Owner};
 use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::MOCK_CONSTRUCTION_SHIP_CONFIG_ID;
 use common::types::entity_id_map::GeneratorIdMap;
@@ -129,7 +129,7 @@ fn visible_entries<'a>(app: &'a App, name: &str) -> Vec<&'a str> {
 #[case::selected_ship(
     Some("Our Miner"),
     "Our Miner",
-    &["Move There", "Follow Target (3 of 4 ships)"]
+    &["Move There", "Follow Target (3 of 4 ships)", "Exchange Goods", "⏵"]
 )]
 #[case::our_station(
     Some("Our Station"),
@@ -724,4 +724,85 @@ fn the_menu_can_be_closed(#[case] close: fn(&mut App)) {
         assert!(!is_visible(&app, "Continue (Esc)"));
     }
     assert!(take_commands(&mut app).is_empty());
+}
+
+fn create_universe_with_crate() -> App {
+    create_app_with(
+        |_| {},
+        |universe, _| universe.add_cargo_crate(left(50.0, 0.0), vec![(IRON, 5)]),
+    )
+}
+
+#[test]
+fn crates_can_be_emptied_and_filled() {
+    let mut app = create_universe_with_crate();
+    let ship = select(&mut app, "Our Ship");
+    give(&mut app, ship, SILICA, 2);
+    let cargo_crate = single::<CargoCrate>(&mut app);
+    let cargo_crate = PersistentEntityId::from(get::<CargoCrate>(&app, cargo_crate).id());
+
+    for (button, data) in [
+        ("Load", ExchangeWareData::Buy(IRON, 5)),
+        ("Unload", ExchangeWareData::Sell(SILICA, 2)),
+    ] {
+        open_menu(&mut app, Some("Cargo Crate"));
+        click(&mut app, "Exchange Goods");
+        let expected = ["Iron Ore", "5", "Load", "On Board", "Silica", "2", "Unload"];
+        assert_eq!(expected, *visible_entries(&app, "Inside the Crate"));
+        // One of these is a part of the other one
+        let position = find_all(&app, button)[0];
+        click_at(&mut app, position.center());
+        let expected = exchange(&mut app, "Our Ship", data, cargo_crate.clone());
+        assert_eq!(vec![expected], take_commands(&mut app));
+    }
+}
+
+#[test]
+fn goods_can_be_transferred_between_our_ships() {
+    let mut app = create_universe();
+    let other_ship = find_by_name(&mut app, "Our Miner");
+    give(&mut app, other_ship, IRON, 3);
+    select(&mut app, "Our Ship");
+
+    open_menu(&mut app, Some("Our Miner"));
+    click(&mut app, "Exchange Goods");
+    let expected = ["Iron Ore", "3", "Load"];
+    assert_eq!(expected, *visible_entries(&app, "On the Other Ship"));
+    click(&mut app, "Load");
+    let target = id_of(&mut app, "Our Miner").into();
+    let expected = exchange(&mut app, "Our Ship", ExchangeWareData::Buy(IRON, 3), target);
+    assert_eq!(vec![expected], take_commands(&mut app));
+
+    // There's nobody else who could exchange anything
+    let ship = find_by_name(&mut app, "Our Ship");
+    deselect(&mut app, ship);
+    select(&mut app, "Our Miner");
+    open_menu(&mut app, Some("Our Miner"));
+    assert!(!is_visible(&app, "Exchange Goods"));
+}
+
+#[test]
+fn cargo_can_be_dropped_into_space() {
+    let mut app = create_universe();
+    let ship = select(&mut app, "Our Ship");
+    open_menu(&mut app, None);
+    assert!(!is_visible(&app, "Drop Cargo"));
+
+    give(&mut app, ship, IRON, 3);
+    open_menu(&mut app, None);
+    click(&mut app, "Drop Cargo");
+    let expected = ["Iron Ore", "3", "Drop"];
+    assert_eq!(expected, *visible_entries(&app, "On Board"));
+    let button = find_all(&app, "Drop")[0];
+    click_at(&mut app, button.center());
+    let expected = PlayerCommand::GiveTask {
+        ships: vec![id_of(&mut app, "Our Ship")],
+        task: RequestedTask::DropCargo {
+            position: left(10.0, 20.0),
+            item: IRON,
+            amount: 3,
+        },
+        insertion_mode: TaskInsertionMode::Append,
+    };
+    assert_eq!(vec![expected], take_commands(&mut app));
 }

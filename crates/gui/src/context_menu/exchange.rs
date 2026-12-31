@@ -3,25 +3,41 @@ use bevy_egui::egui::{Grid, Id, Slider, Ui};
 use common::types::persistent_entity_id::{PersistentEntityId, PersistentShipId};
 use economy::TradeIntent;
 use game_data::ItemManifest;
-use player_commands::{PossibleExchange, RequestedTask};
+use player_commands::{ExchangePartner, PossibleExchange, RequestedTask};
 
 /// Where the goods are right now, or why somebody needs them. They're also listed in this order.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 enum Category {
     InStorage,
+    AtConstructionSite,
+    InCrate,
+    OnOtherShip,
     OnBoard,
     NeededForConstruction,
 }
 
 impl Category {
-    const ALL: [Self; 3] = [Self::InStorage, Self::OnBoard, Self::NeededForConstruction];
+    const ALL: [Self; 6] = [
+        Self::InStorage,
+        Self::AtConstructionSite,
+        Self::InCrate,
+        Self::OnOtherShip,
+        Self::OnBoard,
+        Self::NeededForConstruction,
+    ];
 
     fn of(exchange: &PossibleExchange) -> Self {
-        match (exchange.intent, &exchange.target) {
+        use PersistentEntityId::{CargoCrate, ConstructionSite, Ship};
+        let partner = match &exchange.partner {
+            ExchangePartner::Entity(id) => Some(id),
+            ExchangePartner::Space(_) => None,
+        };
+        match (exchange.intent, partner) {
+            (TradeIntent::Buy, Some(ConstructionSite(_))) => Self::AtConstructionSite,
+            (TradeIntent::Buy, Some(CargoCrate(_))) => Self::InCrate,
+            (TradeIntent::Buy, Some(Ship(_))) => Self::OnOtherShip,
             (TradeIntent::Buy, _) => Self::InStorage,
-            (TradeIntent::Sell, PersistentEntityId::ConstructionSite(_)) => {
-                Self::NeededForConstruction
-            }
+            (TradeIntent::Sell, Some(ConstructionSite(_))) => Self::NeededForConstruction,
             (TradeIntent::Sell, _) => Self::OnBoard,
         }
     }
@@ -29,6 +45,9 @@ impl Category {
     fn name(&self) -> &str {
         match self {
             Self::InStorage => "In Storage",
+            Self::AtConstructionSite => "At the Construction Site",
+            Self::InCrate => "Inside the Crate",
+            Self::OnOtherShip => "On the Other Ship",
             Self::OnBoard => "On Board",
             Self::NeededForConstruction => "Needed for Construction",
         }
@@ -73,9 +92,10 @@ pub fn draw_exchanges(
                 if ships > 1 {
                     ui.label(format!("{} of {ships} ships", tasks.len()));
                 }
-                let button = match exchange.intent {
-                    TradeIntent::Buy => "Load",
-                    TradeIntent::Sell => "Unload",
+                let button = match (exchange.intent, &exchange.partner) {
+                    (_, ExchangePartner::Space(_)) => "Drop",
+                    (TradeIntent::Buy, _) => "Load",
+                    (TradeIntent::Sell, _) => "Unload",
                 };
                 if ui.button(button).clicked() {
                     result = Some(tasks);

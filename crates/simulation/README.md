@@ -8,11 +8,14 @@ It has no idea how any of this looks, that's up to the `graphics` crate.
 ### asteroids
 Updates Asteroids: Movement and (re-/de-)spawning them. Those in a [belt](../../docs/design/raw_resources/asteroids.md#asteroid-belts) never respawn, and once all of them are gone, so is the `AsteroidBelt` of their sector.
 
+### cargo_crates
+Puts everything that has been dropped into a [cargo crate](../../docs/design/map.md#cargo-crates), or adds it to one that's already nearby. Removes them once they are empty.
+
 ### build_orders
 Changes the [modules](../../docs/design/stations.md#station-window) of a station whenever somebody asks for it. `ModulePlan` (common) knows what's going to be built, what's torn down right away, and what has to stay until its replacement is done. `construction_sites` takes care of the building part, and then hands over everything that isn't needed anymore to `tear_down`.
 
 ### gates
-Opens [gates](../../docs/design/map.md#gates) as soon as somebody wants that, and removes everything that isn't needed anymore. Ships which are still on their way or waiting in line notice that on their own.
+Opens [gates](../../docs/design/map.md#gates) as soon as somebody wants that, and removes everything that isn't needed anymore. Goods on the other side are dropped. Ships which are still on their way or waiting in line notice that on their own.
 
 ### map_growth
 Creates the entire cluster of sectors behind a gate as soon as it opens, together with all gates in there. `map_generation` decides what it looks like.

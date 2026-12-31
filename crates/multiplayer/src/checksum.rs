@@ -2,7 +2,9 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Query, Res, With};
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_queue::TaskQueue;
-use common::components::{ClosedGate, ConstructionSite, Gate, Generator, Rotation, Ship, Station};
+use common::components::{
+    CargoCrate, ClosedGate, ConstructionSite, Gate, Generator, Rotation, Ship, Station,
+};
 use common::types::entity_id_map::GeneratorIdMap;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, NextPersistentIds};
 use common::types::sector_position::SectorPosition;
@@ -42,6 +44,7 @@ pub(crate) struct UniverseChecksum<'w, 's> {
         ),
     >,
     closed_gates: Query<'w, 's, (&'static Gate, &'static Inventory), With<ClosedGate>>,
+    cargo_crates: Query<'w, 's, (&'static CargoCrate, &'static Inventory)>,
 }
 
 impl UniverseChecksum<'_, '_> {
@@ -79,6 +82,10 @@ impl UniverseChecksum<'_, '_> {
         }
         for (gate, inventory) in &self.closed_gates {
             add(hash(&("closed gate", gate.id(), hash_inventory(inventory))));
+        }
+        for (cargo_crate, inventory) in &self.cargo_crates {
+            let inventory = hash_inventory(inventory);
+            add(hash(&("cargo crate", cargo_crate.id(), inventory)));
         }
         sum
     }

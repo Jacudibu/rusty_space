@@ -1,6 +1,7 @@
 //! Messages about what has already happened. The names of all of them end with `Event`, no matter in which crate they are.
 
 mod asteroid_was_fully_mined_event;
+mod cargo_was_dropped_event;
 mod gate_was_opened_event;
 mod generator_was_supplied_event;
 mod inventory_for_production_changed_event;
@@ -10,6 +11,7 @@ mod station_was_placed_event;
 pub mod task_events;
 
 pub use asteroid_was_fully_mined_event::AsteroidWasFullyMinedEvent;
+pub use cargo_was_dropped_event::CargoWasDroppedEvent;
 pub use gate_was_opened_event::GateWasOpenedEvent;
 pub use generator_was_supplied_event::GeneratorWasSuppliedEvent;
 pub use inventory_for_production_changed_event::InventoryForProductionChangedEvent;

@@ -154,6 +154,7 @@ fn create_app_with_everything() -> App {
         ShipBehaviorSaveData::HoldPosition,
         faction,
     );
+    app.add_cargo_crate(right(100.0, -200.0), vec![(IRON_ORE_ITEM_ID, 5)]);
     app.build()
 }
 
@@ -186,6 +187,11 @@ fn everything_has_a_sprite() {
                 z_layers::ASTEROID,
                 app.world().resource::<ItemManifest>()[IRON_ORE_ITEM_ID].color,
             ),
+            SelectableEntity::CargoCrate => (
+                "sprites/cargo_crate.svg",
+                z_layers::CARGO_CRATE,
+                Color::WHITE,
+            ),
             SelectableEntity::Gate => ("sprites/gate.svg", z_layers::GATE, Color::WHITE),
             SelectableEntity::Generator => {
                 let has_owner = app.world().get::<Owner>(entity).is_some();
@@ -208,8 +214,8 @@ fn everything_has_a_sprite() {
         assert_transform_matches_simulation(&app, entity, z_layer);
         found += 1;
     }
-    // Asteroid, station, two gates, two generators and two ships
-    assert_eq!(8, found);
+    // Asteroid, station, cargo crate, two gates, two generators and two ships
+    assert_eq!(9, found);
 
     let site = single::<ConstructionSite>(&mut app);
     assert_eq!("sprites/construction_site.svg", image_of(&app, site));

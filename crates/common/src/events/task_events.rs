@@ -2,8 +2,9 @@ use crate::components::task_kind::TaskKind;
 use crate::impl_all_task_kinds;
 use crate::types::entity_wrappers::ShipEntity;
 use crate::types::ship_tasks::{
-    AwaitingSignal, Construct, DockAtEntity, ExchangeWares, Follow, HarvestGas, MineAsteroid,
-    MoveToEntity, MoveToPosition, MoveToSector, RequestAccess, ShipTaskData, Undock, UseGate,
+    AwaitingSignal, Construct, DockAtEntity, DropCargo, ExchangeWares, Follow, HarvestGas,
+    MineAsteroid, MoveToEntity, MoveToPosition, MoveToSector, RequestAccess, ShipTaskData,
+    TransferItems, Undock, UseGate,
 };
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Message, MessageWriter};

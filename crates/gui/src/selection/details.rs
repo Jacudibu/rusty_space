@@ -20,9 +20,9 @@ use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    Asteroid, ClosedGate, ConstructionSite, DockingBay, FoundingDeadline, Gate, Generator,
-    HasColony, OnPlanet, Owner, PlanetSurface, Sector, SectorWithAsteroids, SelectableEntity, Ship,
-    Station, StationExtensions, Sunlight, UnexploredGate, Workforce,
+    Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, FoundingDeadline, Gate,
+    Generator, HasColony, OnPlanet, Owner, PlanetSurface, Sector, SectorWithAsteroids,
+    SelectableEntity, Ship, Station, StationExtensions, Sunlight, UnexploredGate, Workforce,
 };
 use common::constants::BevyResult;
 use common::energy_demand::EnergyDemand;
@@ -42,7 +42,7 @@ use game_data::{ConstructableModules, GameData};
 use map_generation::CurrentMap;
 use player_commands::{FreePlanets, PendingCommands, PlayerCommand, PlayerCommandWriter};
 use player_input::{BuildingPicker, EntityIsSelected, Selection};
-use ship_ai::AvailableRoles;
+use ship_ai::{AvailableRoles, IsAbleToJettison};
 
 #[derive(QueryData)]
 pub struct SelectableComponents {
@@ -71,6 +71,7 @@ pub struct SelectableComponents {
     pub interaction_queue: Option<&'static InteractionQueue>,
     pub docking_bay: Option<&'static DockingBay>,
     pub generator: Option<&'static Generator>,
+    pub is_cargo_crate: Has<CargoCrate>,
     pub gate: Option<&'static Gate>,
     pub closed_gate: Option<&'static ClosedGate>,
     pub unexplored_gate: Option<&'static UnexploredGate>,
@@ -109,6 +110,7 @@ pub struct DetailsContext<'w, 's> {
     pub sectors: Query<'w, 's, &'static Sector>,
     pub sectors_with_asteroids: Query<'w, 's, (), With<SectorWithAsteroids>>,
     pub map: CurrentMap<'w>,
+    pub able_to_jettison: Query<'w, 's, (), IsAbleToJettison>,
     pub summaries: Query<'w, 's, SummaryComponents>,
     pub list_order: Query<'w, 's, (&'static SelectableEntity, Option<&'static Ship>)>,
     names: Query<'w, 's, &'static Name>,
@@ -269,7 +271,14 @@ fn draw_details(
     }
     // Gates have already listed everything they need
     if let Some(inventory) = item.inventory.filter(|_| item.gate.is_none()) {
-        draw_inventory(ui, context, inventory);
+        if item.is_cargo_crate {
+            draw_content(ui, context, inventory);
+        } else {
+            draw_inventory(ui, context, inventory);
+        }
+        if let Some(ship) = our_ship {
+            draw_drop_button(ui, context, item.entity, ship, inventory, player_commands);
+        }
     }
     if let Some(asteroid) = item.asteroid {
         draw_asteroid(ui, context, asteroid);
@@ -283,7 +292,7 @@ fn draw_details(
     if let Some(workforce) = item.workforce {
         workforce::draw_workforce(ui, context, item, workforce, our_station, player_commands);
     }
-    if item.gate.is_none() {
+    if item.gate.is_none() && !item.is_cargo_crate {
         station::draw_orders(ui, context, item.buy_orders, item.sell_orders);
     }
     if let Some(shipyard) = item.shipyard
@@ -396,6 +405,50 @@ fn draw_inventory(ui: &mut Ui, context: &DetailsContext, inventory: &Inventory) 
     }
 }
 
+/// There's nothing else to know about a cargo crate. It has enough space for everything, and wants nothing in return.
+fn draw_content(ui: &mut Ui, context: &DetailsContext, inventory: &Inventory) {
+    ui.heading("Content");
+    for (item, amount) in inventory.inventory() {
+        if amount.current == 0 {
+            continue;
+        }
+        ui.horizontal(|ui| {
+            ui.add(context.icons.items[item]);
+            let name = &context.game_data.items[item].name;
+            let reserved = match amount.planned_selling {
+                0 => String::new(),
+                amount => format!(" ({amount} reserved)"),
+            };
+            ui.label(format!("{name} x {}{reserved}", amount.current));
+        });
+    }
+}
+
+/// Unlike with the menu for right clicks, there's no need to choose anything. It's gone right away.
+fn draw_drop_button(
+    ui: &mut Ui,
+    context: &DetailsContext,
+    entity: Entity,
+    ship: PersistentShipId,
+    inventory: &Inventory,
+    player_commands: &mut PlayerCommandWriter,
+) {
+    let has_cargo = inventory.inventory().values().any(|x| x.current > 0);
+    let has_space = context.able_to_jettison.contains(entity);
+    let icon = context.icons.cargo_crate;
+    let button = egui::Button::image_and_text(icon, "Drop All Cargo");
+    let response = ui
+        .add_enabled(has_cargo && has_space, button)
+        .on_hover_text("Leaves everything behind right here, and cancels all tasks")
+        .on_disabled_hover_text(match has_cargo {
+            true => "Not possible inside a station or a gate",
+            false => "There's nothing on board",
+        });
+    if response.clicked() {
+        player_commands.send(PlayerCommand::JettisonCargo { ship });
+    }
+}
+
 fn draw_asteroid(ui: &mut Ui, context: &DetailsContext, asteroid: &Asteroid) {
     ui.label(format!(
         "Material: {}",
@@ -442,7 +495,7 @@ fn draw_self_destruct_button(
     ui.separator();
     // The button is inside a menu, so nobody will press it by accident.
     ui.menu_button("Self-Destruct", |ui| {
-        if ui.button("Destroy this ship and its cargo").clicked() {
+        if ui.button("Destroy this ship").clicked() {
             player_commands.send(PlayerCommand::DestroyShip { ship });
         }
     });

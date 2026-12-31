@@ -4,27 +4,32 @@ mod helpers;
 
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::{App, Entity, Vec2};
+use common::commands::TaskInsertionMode;
 use common::components::production_facility::ProductionFacility;
 use common::components::ship_behavior::ShipBehavior;
 use common::components::{
-    ConstructionSite, DockingBay, OnPlanet, Station, StationExtensions, Workforce,
+    ConstructionSite, DockingBay, IsDocked, OnPlanet, Ship, Station, StationExtensions, Workforce,
 };
 use common::constants::TICKS_PER_SECOND;
 use common::energy_demand::EnergyDemand;
 use common::events::InventoryForProductionChangedEvent;
-use common::session_data::ship_configs::MOCK_CONSTRUCTION_SHIP_CONFIG_ID;
+use common::session_data::ship_configs::{
+    MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
+};
 use common::types::celestial_mass::{CelestialMass, SolarMass};
+use common::types::entity_wrappers::ConstructionSiteEntity;
 use common::types::module_plan::ModuleChanges;
-use common::types::persistent_entity_id::PersistentFactionId;
+use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentFactionId};
 use common::types::ship_behaviors::AutoConstructBehavior;
-use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
+use common::types::ship_tasks::{ExchangeWares, TransferItems};
+use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders, TradeOrder};
 use game_data::{
     ConstructableModuleId, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID, ItemId, PlanetBuildingId,
     ProducerId, RecipeId, SPACEPORT_ID,
 };
 use helpers::*;
 use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
-use player_commands::{IssuedPlayerCommand, PlayerCommand};
+use player_commands::{IssuedPlayerCommand, PlayerCommand, RequestedTask};
 use rstest::rstest;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 
@@ -78,9 +83,18 @@ impl TestUniverse {
         let position = left(0.0, 100.0);
         universe.add_ship(
             MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
-            position,
+            position.clone(),
             "Builder",
             behavior,
+        );
+
+        universe.ships.add(
+            MOCK_TRANSPORT_SHIP_CONFIG_ID,
+            position,
+            0.0,
+            "Transporter",
+            ShipBehaviorSaveData::HoldPosition,
+            faction,
         );
 
         let mut app = universe.build();
@@ -173,6 +187,69 @@ fn colonies_construct_buildings_on_their_own() {
     // The next one takes that into account
     universe.set_amount(STORAGE, 1);
     assert_eq!(52, universe.required(STEEL_BEAM));
+}
+
+/// That's only necessary once there's a spaceport, see `the_first_spaceport_is_supplied_from_orbit`.
+#[test]
+fn ships_have_to_land_in_order_to_deliver_materials() {
+    let mut universe = TestUniverse::new(TEMPERATE, &[]);
+    universe.set_amount(STORAGE, 1);
+    let site = universe.site().unwrap();
+    let app = &mut universe.app;
+    let ship = find_by_name(app, "Transporter");
+    give(app, ship, STEEL_BEAM, 5);
+
+    // It's not enough to be close to the planet
+    let data = ExchangeWareData::Sell(STEEL_BEAM, 5);
+    let from_orbit = TransferItems::new(ConstructionSiteEntity::from(site).into(), data);
+    command(app, ship, from_orbit, TaskInsertionMode::Append);
+    run_ticks(app, 1);
+    assert!(is_idle(app, ship));
+
+    let issued_command = IssuedPlayerCommand {
+        faction: universe.faction,
+        command: PlayerCommand::GiveTask {
+            ships: vec![get::<Ship>(app, ship).id()],
+            task: RequestedTask::ExchangeWares {
+                target: get::<ConstructionSite>(app, site).id.into(),
+                data,
+            },
+            insertion_mode: TaskInsertionMode::Append,
+        },
+    };
+    app.world_mut().write_message(issued_command);
+    run_until(app, 2000, "the materials to be delivered", |app| {
+        stored(app, site, STEEL_BEAM) == 5
+    });
+    assert_eq!(universe.colony, Entity::from(get::<IsDocked>(app, ship).at));
+    assert_eq!(0, stored(app, ship, STEEL_BEAM));
+    assert_eq!(0, total_planned(app, STEEL_BEAM));
+}
+
+/// The construction site is gone by then, but that's no reason to leave.
+#[test]
+fn landed_ships_keep_their_cargo_if_the_building_is_already_finished() {
+    let mut universe = TestUniverse::new(TEMPERATE, &[]);
+    universe.set_amount(STORAGE, 1);
+    let site = ConstructionSiteEntity::from(universe.site().unwrap());
+    let ship = find_by_name(&mut universe.app, "Transporter");
+    give(&mut universe.app, ship, STEEL_BEAM, 5);
+    let task = ExchangeWares::new(site.into(), ExchangeWareData::Sell(STEEL_BEAM, 5));
+    command(&mut universe.app, ship, task, TaskInsertionMode::Append);
+    run_until(&mut universe.app, 2000, "the ship to land", |app| {
+        app.world().get::<IsDocked>(ship).is_some()
+    });
+
+    universe
+        .app
+        .world_mut()
+        .entity_mut(Entity::from(site))
+        .despawn();
+    run_ticks(&mut universe.app, 3);
+    assert!(is_idle(&universe.app, ship));
+    assert!(universe.app.world().get::<IsDocked>(ship).is_some());
+    assert_eq!(5, stored(&universe.app, ship, STEEL_BEAM));
+    assert_eq!(0, total_planned(&mut universe.app, STEEL_BEAM));
 }
 
 #[test]

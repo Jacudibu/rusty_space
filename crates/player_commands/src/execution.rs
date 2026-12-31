@@ -12,8 +12,9 @@ use bevy::prelude::{
 };
 use common::commands::{
     ChangeModulesCommand, ChangeShipOrdersCommand, ChangeStationIconCommand, DestroyShipCommand,
-    InsertTaskIntoQueueCommand, OpenGateCommand, RemoveEmptyStationCommand, RenameStationCommand,
-    ShipOrderChange, SupplyGateCommand, SupplyGeneratorCommand, SupplyWorkforceCommand,
+    InsertTaskIntoQueueCommand, JettisonCargoCommand, OpenGateCommand, RemoveEmptyStationCommand,
+    RenameStationCommand, ShipOrderChange, SupplyGateCommand, SupplyGeneratorCommand,
+    SupplyWorkforceCommand,
 };
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
@@ -61,7 +62,7 @@ use hexx::Hex;
 use persistence::data::OrbitSaveData;
 use ship_ai::{
     AvailableDefaultRoles, CancelTaskCommand, ChangeRoleCommand, ChangeWaypointCommand,
-    WaypointChange,
+    IsAbleToJettison, WaypointChange,
 };
 use std::fmt::{Display, Formatter};
 
@@ -96,6 +97,7 @@ pub(crate) enum PlayerCommandError {
     GateIsAlreadyOpen,
     GateNeedsMoreGoods,
     GatesKeepTheirGoods,
+    NoSpaceForCrates,
 }
 
 impl Display for PlayerCommandError {
@@ -132,6 +134,12 @@ impl Display for PlayerCommandError {
             Self::GateNeedsMoreGoods => write!(f, "The gate still needs more goods"),
             Self::GatesKeepTheirGoods => {
                 write!(f, "Nobody is able to get any goods out of a gate")
+            }
+            Self::NoSpaceForCrates => {
+                write!(
+                    f,
+                    "There's no space for cargo crates inside a station or a gate"
+                )
             }
         }
     }
@@ -178,6 +186,7 @@ pub(crate) struct Permissions<'w, 's> {
     items: Res<'w, ItemManifest>,
     closed_gates: Query<'w, 's, (&'static ClosedGate, &'static Inventory)>,
     ownership: SectorOwnership<'w, 's>,
+    able_to_jettison: Query<'w, 's, (), IsAbleToJettison>,
 }
 
 impl Permissions<'_, '_> {
@@ -337,7 +346,7 @@ impl Permissions<'_, '_> {
         }
     }
 
-    /// Everyone may fly wherever they want, but nobody gets to take goods from the stations of somebody else.
+    /// Everyone may fly wherever they want, but nobody gets to take goods from the stations or ships of somebody else.
     pub fn check_task(
         &self,
         faction: PersistentFactionId,
@@ -345,6 +354,9 @@ impl Permissions<'_, '_> {
     ) -> Result<(), PlayerCommandError> {
         match task {
             TaskKind::ExchangeWares { data } => {
+                self.check_exchange(faction, data.target, data.exchange_data.intent())
+            }
+            TaskKind::TransferItems { data } => {
                 self.check_exchange(faction, data.target, data.exchange_data.intent())
             }
             _ => Ok(()),
@@ -365,6 +377,9 @@ impl Permissions<'_, '_> {
         } else if let Some(gate) = self.ids.gates.get_id(&target.into()) {
             self.closed_gate(faction, *gate)?;
             PlayerCommandError::GatesKeepTheirGoods
+        } else if self.ids.cargo_crates.get_id(&target.into()).is_some() {
+            // These are there for everyone
+            return Ok(());
         } else {
             return self.check_owner(faction, target);
         };
@@ -452,6 +467,7 @@ pub(crate) struct InternalMessageWriters<'w> {
     remove_empty_station: MessageWriter<'w, RemoveEmptyStationCommand>,
     change_ship_orders: MessageWriter<'w, ChangeShipOrdersCommand>,
     destroy_ship: MessageWriter<'w, DestroyShipCommand>,
+    jettison_cargo: MessageWriter<'w, JettisonCargoCommand>,
     supply_workforce: MessageWriter<'w, SupplyWorkforceCommand>,
     supply_generator: MessageWriter<'w, SupplyGeneratorCommand>,
     supply_gate: MessageWriter<'w, SupplyGateCommand>,
@@ -616,6 +632,15 @@ pub(crate) fn execute_commands(
                 permissions.closed_gate(faction, *gate).and_then(|gate| {
                     permissions.check_goods(gate)?;
                     writers.open_gate.write(OpenGateCommand { gate, faction });
+                    Ok(())
+                })
+            }
+            PlayerCommand::JettisonCargo { ship } => {
+                permissions.ship(faction, *ship).and_then(|ship| {
+                    if !permissions.able_to_jettison.contains(ship.into()) {
+                        return Err(PlayerCommandError::NoSpaceForCrates);
+                    }
+                    writers.jettison_cargo.write(JettisonCargoCommand { ship });
                     Ok(())
                 })
             }
@@ -845,7 +870,9 @@ mod test {
     use common::components::celestials::{Celestial, GasGiant, Planet, Star};
     use common::components::task_kind::TaskKind;
     use common::components::task_queue::TaskQueue;
-    use common::components::{ConstructionSite, Generator, OnPlanet, Ship, Station, Workforce};
+    use common::components::{
+        CargoCrate, ConstructionSite, Generator, IsDocked, OnPlanet, Ship, Station, Workforce,
+    };
     use common::components::{IconImage, IconSign, StationIcon, SubIcon};
     use common::constants;
     use common::session_data::ship_configs::{
@@ -1250,6 +1277,7 @@ mod test {
     #[case::supply_workforce(|x: &TestUniverse| x.supply_workforce(MEAL_ITEM_ID, false))]
     #[case::update_ship_template(|_: &TestUniverse| update_template(MINER, digger(ShipRole::Trade)))]
     #[case::delete_ship_template(|_: &TestUniverse| delete_template(MINER))]
+    #[case::jettison_cargo(|x: &TestUniverse| PlayerCommand::JettisonCargo { ship: x.ship })]
     #[case::destroy_ship(|x: &TestUniverse| PlayerCommand::DestroyShip { ship: x.ship })]
     fn only_owners_are_allowed_to_do_this(
         #[case] create_command: impl Fn(&TestUniverse) -> PlayerCommand,
@@ -1278,6 +1306,43 @@ mod test {
 
         universe.execute(universe.owner, command);
         assert_ne!(before, state(&mut universe));
+    }
+
+    #[test]
+    fn only_ships_in_space_are_able_to_jettison_their_cargo() {
+        let mut universe = TestUniverse::new();
+        let owner = universe.owner;
+        let ship = universe.ship_entity().unwrap();
+        give(&mut universe.app, ship, IRON_ORE_ITEM_ID, 3);
+        let missing_ship = PersistentShipId::next();
+        universe.execute(owner, PlayerCommand::JettisonCargo { ship: missing_ship });
+
+        let dock = PlayerCommand::GiveTask {
+            ships: vec![universe.ship],
+            task: RequestedTask::DockAtEntity {
+                target: universe.station.into(),
+            },
+            insertion_mode: TaskInsertionMode::Append,
+        };
+        universe.execute(owner, dock);
+        run_until(&mut universe.app, 1000, "the ship to dock", |app| {
+            is_idle(app, ship)
+        });
+        let jettison = PlayerCommand::JettisonCargo {
+            ship: universe.ship,
+        };
+        universe.execute(owner, jettison.clone());
+        assert_eq!(0, count::<With<CargoCrate>>(&mut universe.app));
+        assert_eq!(3, stored(&universe.app, ship, IRON_ORE_ITEM_ID));
+
+        universe.execute(owner, move_somewhere(vec![universe.ship]));
+        run_until(&mut universe.app, 1000, "the ship to leave", |app| {
+            app.world().get::<IsDocked>(ship).is_none() && is_idle(app, ship)
+        });
+        universe.execute(owner, jettison);
+        assert_eq!(0, stored(&universe.app, ship, IRON_ORE_ITEM_ID));
+        let cargo_crate = single::<CargoCrate>(&mut universe.app);
+        assert_eq!(3, stored(&universe.app, cargo_crate, IRON_ORE_ITEM_ID));
     }
 
     #[test]

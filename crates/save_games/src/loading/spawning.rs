@@ -20,14 +20,15 @@ use common::stock_planner::StockPlanner;
 use common::types::auto_mine_state::AutoMineState;
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_id_map::{
-    AsteroidIdMap, CelestialIdMap, ConstructionSiteIdMap, GateIdMap, GeneratorIdMap, SectorIdMap,
-    ShipIdMap, StationIdMap,
+    AsteroidIdMap, CargoCrateIdMap, CelestialIdMap, ConstructionSiteIdMap, GateIdMap,
+    GeneratorIdMap, SectorIdMap, ShipIdMap, StationIdMap,
 };
 use common::types::map_layout::MapLayout;
 use common::types::module_counts::ModuleCounts;
 use common::types::persistent_entity_id::PersistentEntityId;
 use common::types::sector_position::SectorPosition;
 use economy::StockPlan;
+use entity_spawners::spawn_cargo_crate::spawn_cargo_crate;
 use entity_spawners::spawn_gates::{UnconnectedGate, connect_gates, spawn_gate};
 use entity_spawners::spawn_sector::spawn_sector;
 use entity_spawners::spawn_ship::spawn_ship;
@@ -40,8 +41,8 @@ use game_data::{
 };
 use hexx::Hex;
 use persistence::data::{
-    ActiveShipyardOrderSaveData, AutoMineStateSaveData, GatePairSaveData, GateSaveData,
-    ProductionModuleSaveData, ProductionSaveData, SaveDataCollection, SectorSaveData,
+    ActiveShipyardOrderSaveData, AutoMineStateSaveData, CargoCrateSaveData, GatePairSaveData,
+    GateSaveData, ProductionModuleSaveData, ProductionSaveData, SaveDataCollection, SectorSaveData,
     ShipBehaviorSaveData, ShipSaveData, ShipyardModuleSaveData, ShipyardSaveData, StationSaveData,
     UnexploredGateSaveData,
 };
@@ -170,10 +171,6 @@ pub(crate) fn spawn_sector_from_save_data(In(next): In<SectorSaveData>, mut args
     );
     args.sector_id_map.insert(coordinate, entity);
 
-    let generator = PersistentEntityId::Generator(coordinate);
-    args.pending
-        .docking_bays
-        .push((generator, next.generator.docking_bay));
     args.pending
         .generators
         .push((coordinate, next.generator.energy_cells));
@@ -229,8 +226,6 @@ impl SpawnGatesArgs<'_, '_> {
 
         if let Some(closed) = data.closed {
             let id = PersistentEntityId::from(data.id);
-            let docking_bays = &mut self.pending.docking_bays;
-            docking_bays.push((id.clone(), closed.docking_bay));
             let inventories = &mut self.pending.inventories;
             inventories.push((id, closed.delivered_goods));
         }
@@ -262,6 +257,24 @@ pub(crate) fn spawn_unexplored_gate_from_save_data(
         leads_to_name: next.leads_to_name,
         leads_to_position: next.leads_to_position,
     });
+}
+
+pub(crate) fn spawn_cargo_crate_from_save_data(
+    In(next): In<CargoCrateSaveData>,
+    mut commands: Commands,
+    mut cargo_crate_id_map: ResMut<CargoCrateIdMap>,
+    sector_id_map: Res<SectorIdMap>,
+    items: Res<ItemManifest>,
+) {
+    let sector = sector_id_map.id_to_entity()[&next.position.sector];
+    spawn_cargo_crate(
+        &mut commands,
+        &mut cargo_crate_id_map,
+        &items,
+        next.id,
+        SectorPosition::new(sector, next.position.local_position),
+        next.inventory.items,
+    );
 }
 
 #[derive(SystemParam)]
@@ -306,9 +319,6 @@ pub(crate) fn spawn_station_from_save_data(
         .push((next.id.into(), next.docking_bay.clone()));
     if let Some(site) = &next.construction_site {
         let id = PersistentEntityId::from(site.id);
-        args.pending
-            .docking_bays
-            .push((id.clone(), site.docking_bay.clone()));
         args.pending.inventories.push((id, site.inventory.clone()));
     }
     if manual_trades.is_some() {

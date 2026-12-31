@@ -56,6 +56,7 @@ impl Plugin for IconPlugin {
 #[derive(Resource)]
 pub struct UiIcons {
     pub asteroids: HashMap<AsteroidDataId, Icon>,
+    pub cargo_crate: Icon,
     pub gate: Icon,
     pub generator: Icon,
     pub planet: Icon,
@@ -99,6 +100,7 @@ impl UiIcons {
     ) -> Icon {
         match selectable {
             SelectableEntity::Asteroid(id) => self.asteroids[id],
+            SelectableEntity::CargoCrate => self.cargo_crate,
             SelectableEntity::Gate => self.gate,
             SelectableEntity::Generator => self.generator,
             SelectableEntity::Celestial => self.planet,
@@ -121,6 +123,11 @@ impl UiIcons {
                 ExchangeWareData::Buy(_, _) => self.buy,
                 ExchangeWareData::Sell(_, _) => self.sell,
             },
+            TaskKind::TransferItems { data } => match data.exchange_data {
+                ExchangeWareData::Buy(_, _) => self.buy,
+                ExchangeWareData::Sell(_, _) => self.sell,
+            },
+            TaskKind::DropCargo { .. } => self.cargo_crate,
             TaskKind::MineAsteroid { .. } => self.mine,
             TaskKind::HarvestGas { .. } => self.planet,
             TaskKind::AwaitingSignal { .. } => self.awaiting_signal,
@@ -156,6 +163,7 @@ fn load_icons(
             .iter()
             .map(|(id, sprite)| (*id, icon(&sprite.default)))
             .collect(),
+        cargo_crate: icon(&sprites.cargo_crate.default),
         gate: icon(&sprites.gate.default),
         generator: icon(&sprites.generator.default),
         planet: icon(&sprites.pictures[&IconPicture::Planet]),

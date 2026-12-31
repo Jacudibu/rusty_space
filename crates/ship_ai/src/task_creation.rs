@@ -6,7 +6,7 @@ use crate::task_lifecycle::warn_about_error;
 use crate::task_plan::{TaskPlan, TaskPlanner};
 use crate::task_requirements::TaskRequirements;
 use crate::tasks::apply_next_task;
-use crate::tasks::exchange_wares::InventoryParams;
+use crate::utility::item_exchange::InventoryParams;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{BevyError, Commands, Entity, Message, MessageReader, Query, ResMut, warn};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
@@ -44,6 +44,7 @@ pub(crate) enum TaskCreationErrorReason {
     OwnEntityNotFound,
     TargetNotFound,
     TargetHasNoDockingBay,
+    TargetDoesNotTransferItems,
     TargetHasNoPower,
     TargetNeedsNoShips,
     NoPathToTarget,
@@ -106,10 +107,6 @@ pub(crate) fn plan_again(
 impl TaskCreator<'_, '_> {
     pub fn task_queues(&self) -> impl Iterator<Item = (Entity, &TaskQueue)> {
         self.task_queues.iter()
-    }
-
-    pub fn task_queue(&self, ship: Entity) -> Option<&TaskQueue> {
-        self.task_queues.get(ship).ok().map(|(_, queue)| queue)
     }
 
     /// Adds all tasks which are necessary to fulfill the command to the queue.
@@ -215,20 +212,31 @@ impl TaskCreator<'_, '_> {
         let tasks = state.and_then(|state| {
             let mut plan = TaskPlan::new(&self.planner, ship.into(), state)
                 .followed_by(queue.queue.iter().map(|x| &x.kind));
-            let task = active_task.kind.clone();
-            task.create_tasks(&mut plan, &mut self.params)?;
+            if let TaskKind::TransferItems { data } = &active_task.kind {
+                // Everything has already been reserved for this, so all that's missing is the way there.
+                plan.move_to_entity(data.target)?;
+                plan.push(data.clone());
+            } else {
+                active_task.kind.create_tasks(&mut plan, &mut self.params)?;
+            }
             Ok(plan.into_tasks().into_iter())
         });
 
         match tasks {
             Ok(tasks) => {
                 queue.take_active_task();
-                stop_active_task(
-                    &mut self.commands,
-                    ship,
-                    active_task.kind,
-                    &mut self.cancelled_writers,
-                );
+                if matches!(active_task.kind, TaskKind::TransferItems { .. }) {
+                    // It isn't cancelled, that would release everything that has been reserved.
+                    let mut commands = self.commands.entity(ship.into());
+                    active_task.kind.remove_task_from_entity(&mut commands);
+                } else {
+                    stop_active_task(
+                        &mut self.commands,
+                        ship,
+                        active_task.kind,
+                        &mut self.cancelled_writers,
+                    );
+                }
                 put_back(&mut queue, active_task.id, tasks, &mut self.next_ids);
                 apply_next_task(
                     &mut queue,

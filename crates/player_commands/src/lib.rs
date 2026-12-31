@@ -25,7 +25,7 @@ pub use construction_site_position::{
 };
 pub use free_planets::{FoundingError, FreePlanets};
 pub use module_requirements::ModuleRequirements;
-pub use possible_orders::{PossibleExchange, PossibleOrders};
+pub use possible_orders::{ExchangePartner, PossibleExchange, PossibleOrders};
 pub use requested_task::RequestedTask;
 
 /// Everything that's required to send a [PlayerCommand]. Without [PlayerCommandsPlugin], they don't have any effect,

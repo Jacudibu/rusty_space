@@ -1,10 +1,9 @@
 use crate::orbit::create_orbit;
 use bevy::prelude::{Bundle, Commands, Name, Vec2};
 use common::components::{
-    ClosedGate, DockingBay, Gate, GateConnection, GateExit, InSector, MovingGateConnection,
-    SelectableEntity, SimulationScale, UnexploredGate,
+    ClosedGate, Gate, GateConnection, GateExit, InSector, MovingGateConnection, SelectableEntity,
+    SimulationScale, UnexploredGate,
 };
-use common::constants;
 use common::simulation_time::SimulationTime;
 use common::types::celestial_mass::CelestialMass;
 use common::types::entity_id_map::GateIdMap;
@@ -110,9 +109,5 @@ fn create_closed_gate(data: &ClosedGateSaveData, items: &ItemManifest) -> impl B
         },
         inventory,
         buy_orders,
-        DockingBay::new(
-            constants::CLOSED_GATE_SHIP_CAPACITY,
-            constants::SIMULTANEOUS_CLOSED_GATE_INTERACTIONS,
-        ),
     )
 }

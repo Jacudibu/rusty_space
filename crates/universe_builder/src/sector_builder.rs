@@ -15,9 +15,9 @@ use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
 use game_data::{AsteroidDataId, AsteroidManifest};
 use hexx::Hex;
 use persistence::data::{
-    AsteroidBeltSaveData, AsteroidSaveData, BeltAsteroidSaveData, DockingBaySaveData,
-    GeneratorSaveData, SaveDataCollection, SectorAsteroidSaveData, SectorCelestialsSaveData,
-    SectorFeatureSaveData, SectorSaveData,
+    AsteroidBeltSaveData, AsteroidSaveData, BeltAsteroidSaveData, GeneratorSaveData,
+    SaveDataCollection, SectorAsteroidSaveData, SectorCelestialsSaveData, SectorFeatureSaveData,
+    SectorSaveData,
 };
 use rand::RngExt;
 use rand::seq::SliceRandom;
@@ -72,7 +72,6 @@ impl IndividualSectorBuilder {
                     energy_cells: Some(0),
                     cell_lasts_until: SimulationTimestamp::MIN,
                     suppliers: Vec::new(),
-                    docking_bay: DockingBaySaveData::default(),
                 },
             },
         }

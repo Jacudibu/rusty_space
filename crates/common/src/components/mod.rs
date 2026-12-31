@@ -1,5 +1,6 @@
 mod asteroid;
 mod automatic_trade_orders;
+mod cargo_crate;
 pub mod celestials;
 mod closed_gate;
 mod colony;
@@ -35,9 +36,9 @@ pub mod task_queue;
 mod workforce;
 
 pub use {
-    asteroid::*, automatic_trade_orders::*, closed_gate::*, colony::*, constant_orbit::*,
-    construction_site::*, docking_bay::*, engine::Engine, gate::*, gate_connection::*,
-    generator::*, is_docked::*, owner::*, planet_surface::*, rotation::*, sector::*,
-    selectable_entity::*, ship::*, ship_subcomponents::*, simulation_scale::*, station::*,
-    station_extensions::*, station_icon::*, sunlight::*, workforce::*,
+    asteroid::*, automatic_trade_orders::*, cargo_crate::*, closed_gate::*, colony::*,
+    constant_orbit::*, construction_site::*, docking_bay::*, engine::Engine, gate::*,
+    gate_connection::*, generator::*, is_docked::*, owner::*, planet_surface::*, rotation::*,
+    sector::*, selectable_entity::*, ship::*, ship_subcomponents::*, simulation_scale::*,
+    station::*, station_extensions::*, station_icon::*, sunlight::*, workforce::*,
 };

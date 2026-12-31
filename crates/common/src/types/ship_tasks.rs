@@ -39,14 +39,17 @@ pub struct DockAtEntity {
 }
 impl ShipTaskData for DockAtEntity {}
 
-/// Ships with this task are currently trading wares with the specified target entity.
+/// Ships with this task are currently trading wares with the station they are docked at, or with the construction site of the
+/// colony whose spaceport they are docked at.
+/// Everyone else doesn't need docking bays, that's what [TransferItems] is for.
+///
 /// (They basically just wait until a timer runs out and then transfer the items)
 #[derive(Clone, Debug)]
 pub struct ExchangeWares {
     /// The [SimulationTimestamp] at which this transaction is supposed to finish.
     pub finishes_at: SimulationTimestamp,
 
-    /// The entity representing our trading partner.
+    /// The entity representing our trading partner. That's not always the one we are docked at.
     pub target: TypedEntity,
 
     /// Further information on which wares are going to be exchanged.
@@ -59,6 +62,30 @@ impl ExchangeWares {
             finishes_at: SimulationTimestamp::MAX,
             target,
             exchange_data,
+        }
+    }
+}
+
+/// Ships with this task are throwing some of their cargo overboard, which then drifts through space inside a cargo crate.
+#[derive(Clone, Debug)]
+pub struct DropCargo {
+    /// The [SimulationTimestamp] at which it's supposed to leave the ship.
+    pub finishes_at: SimulationTimestamp,
+
+    /// Where the ship goes before it does that.
+    pub position: SectorPosition,
+
+    pub item_id: ItemId,
+    pub amount: u32,
+}
+impl ShipTaskData for DropCargo {}
+impl DropCargo {
+    pub fn new(position: SectorPosition, item_id: ItemId, amount: u32) -> Self {
+        Self {
+            finishes_at: SimulationTimestamp::MAX,
+            position,
+            item_id,
+            amount,
         }
     }
 }
@@ -166,6 +193,30 @@ pub enum RequestAccessGoal {
     Docking,
     Undocking,
     PlanetOrbit,
+}
+
+/// Ships with this task are moving items from their own cargo bay to something right next to them, or the other way around.
+/// There's no need to dock for that. Only stations and colonies insist on it, see [ExchangeWares].
+#[derive(Clone, Debug)]
+pub struct TransferItems {
+    /// The [SimulationTimestamp] at which everything is going to be on the other side.
+    pub finishes_at: SimulationTimestamp,
+
+    /// Another ship, a construction site, a closed gate, a generator or a cargo crate.
+    pub target: TypedEntity,
+
+    /// What's transferred, from the point of view of the ship with this task.
+    pub exchange_data: ExchangeWareData,
+}
+impl ShipTaskData for TransferItems {}
+impl TransferItems {
+    pub fn new(target: TypedEntity, exchange_data: ExchangeWareData) -> Self {
+        Self {
+            finishes_at: SimulationTimestamp::MAX,
+            target,
+            exchange_data,
+        }
+    }
 }
 
 /// Ships with this are currently undocking from another entity.

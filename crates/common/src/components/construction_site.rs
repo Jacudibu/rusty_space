@@ -57,6 +57,12 @@ impl ConstructionSite {
         self.build_power_of_colony == 0
     }
 
+    /// Where ships have to land in order to deliver something. Only colonies have a spaceport, and the first one still needs
+    /// to be built without it. Ships don't have to dock if this is None, it's enough to be close to the construction site.
+    pub fn spaceport(&self) -> Option<StationEntity> {
+        (!self.needs_ships()).then_some(self.station)
+    }
+
     pub fn total_build_power(&self) -> u32 {
         self.total_build_power_of_ships + self.build_power_of_colony
     }

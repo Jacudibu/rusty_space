@@ -13,11 +13,11 @@ use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::{QueuedTask, TaskQueue};
 use common::components::{
-    Asteroid, AsteroidBelt, AutomaticTradeOrders, ClosedGate, ConstantOrbit, ConstructionSite,
-    DockingBay, Faction, FoundingDeadline, Gate, GateConnection, Generator, IsDocked,
-    LocalPlayerFaction, OnPlanet, Owner, Player, RespawningAsteroidData, Rotation, Sector,
-    SectorContents, SectorWithAsteroids, SectorWithCelestials, Ship, SimulationScale, Station,
-    StationExtensions, StationIcon, UnexploredGate, Workforce,
+    Asteroid, AsteroidBelt, AutomaticTradeOrders, CargoCrate, ClosedGate, ConstantOrbit,
+    ConstructionSite, DockingBay, Faction, FoundingDeadline, Gate, GateConnection, Generator,
+    IsDocked, LocalPlayerFaction, OnPlanet, Owner, Player, RespawningAsteroidData, Rotation,
+    Sector, SectorContents, SectorWithAsteroids, SectorWithCelestials, Ship, SimulationScale,
+    Station, StationExtensions, StationIcon, UnexploredGate, Workforce,
 };
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
@@ -59,6 +59,7 @@ fn collect(
     sectors: SectorParams,
     stations: StationParams,
     ships: ShipParams,
+    cargo_crates: Query<(&CargoCrate, &SectorPosition, &Inventory)>,
     positions: Positions,
     ids: AllEntityIdMaps,
 ) -> UniverseSaveData {
@@ -68,10 +69,11 @@ fn collect(
     UniverseSaveData {
         session: session.collect(),
         sectors: sector_data,
-        gate_pairs: sectors.collect_gate_pairs(&positions, &ids),
-        unexplored_gates: sectors.collect_unexplored_gates(&positions, &ids),
+        gate_pairs: sectors.collect_gate_pairs(&positions),
+        unexplored_gates: sectors.collect_unexplored_gates(&positions),
         stations: stations.collect(&positions, &ids),
         ships: ships.collect(&positions, &targets),
+        cargo_crates: collect_cargo_crates(cargo_crates, &positions),
     }
 }
 
@@ -239,13 +241,13 @@ struct SectorParams<'w, 's> {
             Option<&'static InteractionQueue>,
         ),
     >,
-    generators: Query<'w, 's, (&'static Generator, &'static Inventory, &'static DockingBay)>,
+    generators: Query<'w, 's, (&'static Generator, &'static Inventory)>,
     gates: Query<
         'w,
         's,
         (
             &'static Gate,
-            Option<(&'static ClosedGate, &'static Inventory, &'static DockingBay)>,
+            Option<(&'static ClosedGate, &'static Inventory)>,
         ),
     >,
     gate_connections: Query<'w, 's, &'static GateConnection>,
@@ -287,7 +289,7 @@ impl SectorParams<'_, '_> {
             .generators
             .get_entity(&sector)
             .expect("Every sector should have a generator");
-        let (generator, inventory, docking_bay) = self
+        let (generator, inventory) = self
             .generators
             .get(entity.into())
             .expect("Generators should never disappear");
@@ -298,7 +300,6 @@ impl SectorParams<'_, '_> {
             energy_cells: Some(inventory.get(&ENERGY_CELL_ITEM_ID).map_or(0, |x| x.current)),
             cell_lasts_until: generator.cell_lasts_until,
             suppliers: generator.suppliers.iter().copied().collect(),
-            docking_bay: collect_docking_bay(docking_bay, ids),
         }
     }
 
@@ -428,33 +429,25 @@ impl SectorParams<'_, '_> {
         }
     }
 
-    fn collect_gate_pairs(
-        &self,
-        positions: &Positions,
-        ids: &AllEntityIdMaps,
-    ) -> Vec<GatePairSaveData> {
+    fn collect_gate_pairs(&self, positions: &Positions) -> Vec<GatePairSaveData> {
         let mut result: Vec<_> = self
             .gate_connections
             .iter()
             .map(|connection| GatePairSaveData {
-                from: self.collect_gate(connection.from, positions, ids),
-                to: self.collect_gate(connection.to, positions, ids),
+                from: self.collect_gate(connection.from, positions),
+                to: self.collect_gate(connection.to, positions),
             })
             .collect();
         result.sort_by_key(|x| x.from.id);
         result
     }
 
-    fn collect_unexplored_gates(
-        &self,
-        positions: &Positions,
-        ids: &AllEntityIdMaps,
-    ) -> Vec<UnexploredGateSaveData> {
+    fn collect_unexplored_gates(&self, positions: &Positions) -> Vec<UnexploredGateSaveData> {
         let mut result: Vec<_> = self
             .unexplored_gates
             .iter()
             .map(|(entity, gate)| UnexploredGateSaveData {
-                gate: self.collect_gate(entity.into(), positions, ids),
+                gate: self.collect_gate(entity.into(), positions),
                 leads_to: gate.leads_to,
                 leads_to_name: gate.leads_to_name.clone(),
                 leads_to_position: gate.leads_to_position,
@@ -464,12 +457,7 @@ impl SectorParams<'_, '_> {
         result
     }
 
-    fn collect_gate(
-        &self,
-        entity: GateEntity,
-        positions: &Positions,
-        ids: &AllEntityIdMaps,
-    ) -> GateSaveData {
+    fn collect_gate(&self, entity: GateEntity, positions: &Positions) -> GateSaveData {
         let (gate, closed) = self
             .gates
             .get(entity.into())
@@ -479,11 +467,10 @@ impl SectorParams<'_, '_> {
             id: gate.id(),
             position: positions.get(entity),
             orbit: positions.orbit(entity),
-            closed: closed.map(|(gate, inventory, docking_bay)| ClosedGateSaveData {
+            closed: closed.map(|(gate, inventory)| ClosedGateSaveData {
                 required_goods: gate.required_goods.iter().map(|(x, n)| (*x, *n)).collect(),
                 delivered_goods: collect_inventory(inventory),
                 suppliers: gate.suppliers.iter().copied().collect(),
-                docking_bay: collect_docking_bay(docking_bay, ids),
             }),
         }
     }
@@ -531,7 +518,6 @@ struct StationParams<'w, 's> {
         (
             &'static ConstructionSite,
             &'static Inventory,
-            &'static DockingBay,
             Option<&'static FoundingDeadline>,
         ),
     >,
@@ -585,23 +571,20 @@ impl StationParams<'_, '_> {
                     construction_site: station
                         .construction_site
                         .and_then(|x| self.construction_sites.get(x.into()).ok())
-                        .map(
-                            |(site, inventory, docking_bay, founding)| ConstructionSiteSaveData {
-                                id: site.id,
-                                queue: site.build_order.clone(),
-                                replaced_modules: site
-                                    .replaced_modules
-                                    .iter()
-                                    .map(|(id, amount)| (*id, *amount))
-                                    .collect(),
-                                inventory: collect_inventory(inventory),
-                                docking_bay: collect_docking_bay(docking_bay, ids),
-                                founding: founding.map(|x| FoundingSaveData {
-                                    construction: x.construction,
-                                    missing_items: x.missing_items,
-                                }),
-                            },
-                        ),
+                        .map(|(site, inventory, founding)| ConstructionSiteSaveData {
+                            id: site.id,
+                            queue: site.build_order.clone(),
+                            replaced_modules: site
+                                .replaced_modules
+                                .iter()
+                                .map(|(id, amount)| (*id, *amount))
+                                .collect(),
+                            inventory: collect_inventory(inventory),
+                            founding: founding.map(|x| FoundingSaveData {
+                                construction: x.construction,
+                                missing_items: x.missing_items,
+                            }),
+                        }),
                     colony: on_planet
                         .and_then(|x| ids.celestials.get_id(&x.planet()))
                         .map(|planet| ColonySaveData {
@@ -747,6 +730,22 @@ fn collect_sell_orders(orders: &SellOrders) -> SerializedSellOrder {
         .collect();
     orders.sort_by_key(|x| x.item_id);
     SerializedSellOrder { orders }
+}
+
+fn collect_cargo_crates(
+    cargo_crates: Query<(&CargoCrate, &SectorPosition, &Inventory)>,
+    positions: &Positions,
+) -> Vec<CargoCrateSaveData> {
+    let mut result: Vec<_> = cargo_crates
+        .iter()
+        .map(|(cargo_crate, position, inventory)| CargoCrateSaveData {
+            id: cargo_crate.id(),
+            position: positions.convert(position),
+            inventory: collect_inventory(inventory),
+        })
+        .collect();
+    result.sort_by_key(|x| x.id);
+    result
 }
 
 #[derive(SystemParam)]

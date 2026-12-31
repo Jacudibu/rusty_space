@@ -197,7 +197,6 @@ impl IndividualStationBuilder {
                 .collect(),
             replaced_modules: Vec::new(),
             inventory: InventorySaveData::default(),
-            docking_bay: Default::default(),
             founding: None,
         });
         self

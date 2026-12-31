@@ -11,9 +11,9 @@ macro_rules! impl_task_events {
         pub struct ShipIsIdleFilter {
             tuple: (
                 With<components::Ship>,
-                $(
+                ($(
                     Without<ShipTask<$variant>>,
-                )*
+                )*),
             ),
         }
 

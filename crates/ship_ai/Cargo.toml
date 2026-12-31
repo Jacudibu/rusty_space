@@ -12,8 +12,10 @@ economy = { workspace = true }
 game_data = { workspace = true }
 navigation = { workspace = true }
 
-[dev-dependencies]
+# external dependencies
 rand = { workspace = true }
+
+[dev-dependencies]
 hexx = { workspace = true }
 persistence = { workspace = true }
 rstest = { workspace = true }

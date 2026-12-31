@@ -1,3 +1,4 @@
+use crate::types::persistent_entity_id::PersistentShipId;
 use bevy::prelude::Resource;
 use hexx::Hex;
 use rand::SeedableRng;
@@ -36,6 +37,8 @@ pub enum RandomNumbersFor {
     PlanetOres = 9,
     /// Which cluster gets which name. It's the same for the entire map.
     ClusterNames = 10,
+    /// What's left of a ship after it has been destroyed.
+    Wrecks = 11,
 }
 
 impl UniverseSeed {
@@ -44,11 +47,21 @@ impl UniverseSeed {
     }
 
     pub fn for_sector(&self, coordinates: Hex, purpose: RandomNumbersFor) -> ChaCha8Rng {
+        let [x, y] = [coordinates.x, coordinates.y].map(i32::to_le_bytes);
+        self.create_rng(x, y, purpose)
+    }
+
+    /// Ids are never used twice, so every ship gets its own numbers.
+    pub fn for_ship(&self, ship: PersistentShipId, purpose: RandomNumbersFor) -> ChaCha8Rng {
+        self.create_rng(ship.as_u32().to_le_bytes(), [0; 4], purpose)
+    }
+
+    fn create_rng(&self, x: [u8; 4], y: [u8; 4], purpose: RandomNumbersFor) -> ChaCha8Rng {
         // Hashes would be shorter, but they are free to change with every update.
         let mut seed = [0; 32];
         seed[0..8].copy_from_slice(&self.seed.to_le_bytes());
-        seed[8..12].copy_from_slice(&coordinates.x.to_le_bytes());
-        seed[12..16].copy_from_slice(&coordinates.y.to_le_bytes());
+        seed[8..12].copy_from_slice(&x);
+        seed[12..16].copy_from_slice(&y);
 
         let mut rng = ChaCha8Rng::from_seed(seed);
         rng.set_stream(purpose as u64);

@@ -10,7 +10,7 @@ Behaviors of ships and everything else that's part of the simulation doesn't nee
 
 Ships check on their own whether they are able to do something (`TaskLifecycle::check` in `ship_ai`), so behaviors can't get around it either. If a command is meant for many ships, those that can't do it continue with whatever they were doing.
 
-Everyone may fly wherever they want, but goods can only be exchanged with stations of the same faction. Dormant generators are there for everybody, but only to deliver something.
+Everyone may fly wherever they want, but goods can only be exchanged with stations, construction sites and ships of the same faction. Cargo crates are there for everybody. So are dormant generators, but only to deliver something.
 
 New stations can only be placed in sectors of the same faction. They are empty at first, and `StationWasPlacedEvent` (common) tells everyone who wants to continue with that which id they've got. `ConstructionSitePositions` checks that together with everything else that might be in the way, and `ModuleRequirements` knows which modules only work close to a star. Players change all the modules of a station at once, and `ModulePlan` (common) knows what's going to happen because of that. If any of it isn't possible, nothing changes at all.
 
@@ -20,7 +20,7 @@ There are no ticks whilst the game is paused, so commands have to wait until it 
 In multiplayer, it takes a couple of ticks until a command has been to the host and back, and it takes even longer if the game is paused. Nobody expects that from a list or a dropdown menu, so the UI should look as if it has already happened. `PlayerCommandWriter::send` returns a `SentCommand`, and `PendingCommands` knows for how long it hasn't been executed yet. That's how long the UI should display what's going to change, on top of what's really there.
 
 #### What to offer
-`PossibleOrders` tells which ships would do something before anyone sends the command, and which goods they could load or unload at a station. It uses the same rules, so the UI doesn't need any of its own.
+`PossibleOrders` tells which ships would do something before anyone sends the command, and which goods they could load, unload or drop somewhere. It uses the same rules, so the UI doesn't need any of its own.
 
 If multiple ships are supposed to exchange goods, the amount counts for all of them together. `PossibleExchange::split` fills or empties one ship after another, starting with the largest one.
 

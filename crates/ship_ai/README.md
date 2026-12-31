@@ -45,8 +45,22 @@ If something goes wrong along the way, all tasks of the affected ship are cancel
 
 Ships decide one after another, sorted by their persistent id, and take everyone who came before them into account.
 
-#### When a gate opens
-There's nothing to dock at anymore. Ships that are docked at one side of the gate and don't have anything else to do leave (`leave_opened_gates`), otherwise nobody would be able to find them again. Everyone else notices it once it's their turn, and cancels whatever they wanted to do there.
+#### Moving items
+There are two tasks for that, and both reserve everything as soon as they are planned (`item_exchange`):
+
+- `ExchangeWares` is for stations and colonies. Ships have to dock there first. The same goes for the construction site of a colony, as soon as it has a spaceport.
+- `TransferItems` is for everything else that has an inventory: ships, all other construction sites, generators, closed gates and cargo crates. It's enough to be close to them. If the target moves away in the meantime, the ship follows it and tries again, and everything stays reserved until then.
+
+When a gate opens, there's nothing left to deliver. Ships notice that once it's their turn, and cancel whatever they wanted to do there.
+
+#### Losing cargo
+Ships leave a [cargo crate](../../docs/design/map.md#cargo-crates) behind in three ways. All of them send a `CargoWasDroppedEvent`, and `cargo_crates` (simulation) takes care of the rest:
+
+- `DropCargo` is a task like any other: The ship flies somewhere and leaves a certain amount of a single item there.
+- `JettisonCargoCommand` cancels all tasks and drops everything right away (`jettison`).
+- Destroyed ships leave some of their cargo and materials behind (`ship_destruction`). What that is only depends on the seed of the universe and the id of the ship, so nobody has to tell other players about it.
+
+Ships that are docked or inside a gate don't leave anything behind.
 
 #### Adding new ShipTasks
 1. Add a `NewTask` struct in (common) `ship_tasks`

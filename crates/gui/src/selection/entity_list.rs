@@ -80,6 +80,7 @@ fn sort_key(context: &DetailsContext, entity: Entity) -> Option<(u8, Option<Pers
         SelectableEntity::Generator => 4,
         SelectableEntity::Ship(_) => 5,
         SelectableEntity::Asteroid(_) => 6,
+        SelectableEntity::CargoCrate => 7,
     };
     Some((kind, ship.map(|x| x.id())))
 }
@@ -101,7 +102,10 @@ pub fn draw_summary(ui: &mut Ui, context: &DetailsContext, item: &SummaryCompone
         }
     }
 
-    if let Some(inventory) = item.inventory {
+    // Crates never run out of space
+    if let Some(inventory) = item.inventory
+        && !matches!(item.selectable, SelectableEntity::CargoCrate)
+    {
         ui.label(format!("{:.0}%", inventory.ratio() * 100.0));
     }
 

@@ -16,7 +16,7 @@ use common::types::map_settings::{GateFrequency, MapSettings, Percentage, Sector
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, PersistentAsteroidId, PersistentFactionId, PersistentGateId,
 };
-use common::types::ship_tasks::{ExchangeWares, MoveToSector};
+use common::types::ship_tasks::{MoveToSector, TransferItems};
 use common::types::universe_seed::UniverseSeed;
 use economy::{BuyOrders, ExchangeWareData, Inventory, TradeOrder};
 use game_data::{
@@ -222,7 +222,7 @@ fn other_gates_that_lead_there_stay_closed() {
     let ship = find_by_name(&mut app, "Right Ship");
     give(&mut app, ship, METALS, REQUIRED - 50);
     let data = ExchangeWareData::Sell(METALS, REQUIRED - 50);
-    let task = ExchangeWares::new(GateEntity::from(other_gate).into(), data);
+    let task = TransferItems::new(GateEntity::from(other_gate).into(), data);
     command(&mut app, ship, task, TaskInsertionMode::Append);
     run_ticks(&mut app, 1);
 

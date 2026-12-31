@@ -123,9 +123,9 @@ There's a [generator](sector_claiming.md#generators) in every bubble, left behin
 
 Gates can be closed. Ships don't get through those, and they don't even look for anything on the other side. Whoever wants to change that has to throw enough goods at them:
 
-- **Deliveries:** Players see which goods a gate needs, how many of them are already there, and how many are still on their way. Same as for [generators](sector_claiming.md#generators), they decide with a box on every gate whether their traders deliver those. The box is empty by default. The last goods are worth a lot more to them, otherwise they'd always find something better to do. Ships can also be sent there by hand, no matter what the box says. Nobody is able to get the goods out again.
+- **Deliveries:** Players see which goods a gate needs, how many of them are already there, and how many are still on their way. Same as for [generators](sector_claiming.md#generators), they decide with a box on every gate whether their traders deliver those. The box is empty by default. The last goods are worth a lot more to them, otherwise they'd always find something better to do. Ships can also be sent there by hand, no matter what the box says. Nobody is able to get the goods out again. Ships don't dock at a gate, it's enough to be close by.
 - **Opening:** Nothing happens on its own. Once everything is there, players decide when it's time to press the button.
-- **Both sides:** A gate and its counterpart always open together. It's enough to fill one of them. Each side has its own goods, and whatever has been delivered to the other one is lost.
+- **Both sides:** A gate and its counterpart always open together. It's enough to fill one of them. Each side has its own goods, and whatever has been delivered to the other one ends up in a [cargo crate](#cargo-crates) right next to it.
 - **Who can do that:** Everyone in a neutral sector, and only the owner in any other one. If somebody claims the sector in the meantime, they also get everything that has already been delivered.
 - **No way back:** Nobody is able to close a gate again, so defense isn't too easy.
 
@@ -141,6 +141,19 @@ If there's more than one gate that leads to the same cluster, only one of them o
 - Gates further away from the start need more goods, or more advanced ones.
 - [Another faction](factions.md#meeting-other-factions) might come through a gate as soon as it opens.
 - If a gate connects two sectors that already exist, players are able to see that, and get a warning when the other side starts to power it.
+
+### Cargo Crates
+✅ **Implemented** ([#148](https://github.com/Jacudibu/rusty_space/issues/148))
+
+Whatever is left behind drifts through space inside a cargo crate. That happens for three reasons:
+
+- **Dropped cargo:** Players tell their ships to leave something at a certain position with the menu for right clicks, or to drop everything right away with a button in the window of the ship. The latter also cancels everything the ship was about to do. In both cases, the crate ends up right behind the ship.
+- **Destroyed ships:** A random part of the cargo and of the materials the ship was made of survives, up to half of each.
+- **Opened gates:** If a [gate](#gates) is opened from the other side, nobody needs the goods that have already been delivered to this one.
+
+Crates have space for everything. Anyone may put something inside or take it out again, no matter who has left it there. For traders, it's just another place that sells goods, only that they don't cost anything. That includes our own ones, so whatever we drop might be gone soon.
+
+If there's already a crate nearby, new cargo ends up in there. Crates only disappear once they are empty. There's no space for them inside a station or a gate, so ships can't drop anything in there, and nothing is left if they are destroyed.
 
 ### Sector Ownership
 ✅ **Implemented**

@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 /// The images for everything that's displayed inside the universe.
 #[derive(Resource)]
 pub struct SpriteHandles {
+    pub cargo_crate: SelectableSprite,
     pub gate: SelectableSprite,
     pub generator: SelectableSprite,
     pub station: SelectableSprite,
@@ -240,6 +241,7 @@ impl SpriteHandles {
         let icon = |loader: &mut ImageLoader, path: &str| loader.load(Path::new(path), this_file());
 
         Self {
+            cargo_crate: selectable(loader, "sprites/cargo_crate.svg"),
             gate: selectable(loader, "sprites/gate.svg"),
             generator: selectable(loader, "sprites/generator.svg"),
             station: selectable(loader, "sprites/station.svg"),
@@ -297,6 +299,7 @@ impl SpriteHandles {
     ) -> Option<&SelectableSprite> {
         Some(match entity {
             SelectableEntity::Asteroid(id) => &self.asteroids[id],
+            SelectableEntity::CargoCrate => &self.cargo_crate,
             SelectableEntity::Gate => &self.gate,
             SelectableEntity::Generator => &self.generator,
             SelectableEntity::Celestial | SelectableEntity::Star => return None,
