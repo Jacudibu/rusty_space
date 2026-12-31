@@ -1,5 +1,6 @@
 use crate::selection::details::{DetailsContext, SelectableComponentsItem};
 use bevy_egui::egui::{Button, ComboBox, Context, Id, Ui};
+use common::session_data::FleetId;
 use common::types::persistent_entity_id::PersistentShipId;
 use common::types::ship_role::{DefaultShipRole, ShipRole};
 use common::types::trade_assignment::{TradeAssignment, TradeJob};
@@ -71,7 +72,7 @@ pub fn draw_role(
     building_picker: &mut BuildingPicker,
 ) {
     let Some(ship) = our_ship else {
-        let role = name_of_role(&context.game_data.items, item.role.get());
+        let role = name_of_option(context, RoleOption::from(item.role.get()));
         ui.label(format!("Role: {role}"));
         if let ShipRole::AssignedTrade(assignment) = item.role.get() {
             let building = context.our_buildings.name_of(assignment.building());
@@ -149,19 +150,24 @@ fn draw_dropdown(
     role: &mut ShipRole,
     job: &mut Option<TradeJob>,
 ) {
-    let items = &context.game_data.items;
     let previous = job.map_or(RoleOption::from(*role), RoleOption::Job);
     let mut selected = previous;
     ui.horizontal(|ui| {
         ui.label("Role:");
         ComboBox::from_id_salt("role")
-            .selected_text(name_of_option(items, previous))
+            .selected_text(name_of_option(context, previous))
             .show_ui(ui, |ui| {
                 let roles = context.available_roles.of(item.entity.into());
                 let jobs = roles.contains(&ShipRole::Trade).then_some(TradeJob::ALL);
-                let mut options: Vec<_> = (roles.into_iter().map(RoleOption::Role))
+                // Ships need guns for both of these
+                let can_fight = roles.contains(&ShipRole::Guard);
+                let owner = item.owner.filter(|_| can_fight).map(|x| x.faction_id);
+                let fleets = owner.into_iter().flat_map(|x| context.fleets.of(x));
+                let fleets: Vec<_> = fleets.map(|(id, _)| ShipRole::Fleet(id)).collect();
+                let mut options: Vec<_> = (roles.into_iter().chain(fleets))
+                    .map(RoleOption::Role)
                     .chain(jobs.into_iter().flatten().map(RoleOption::Job))
-                    .map(|x| (name_of_option(items, x), x))
+                    .map(|x| (name_of_option(context, x), x))
                     .collect();
                 options.sort_by(|(a, _), (b, _)| a.cmp(b));
                 for (name, option) in options {
@@ -265,10 +271,20 @@ fn draw_building(
     }
 }
 
-fn name_of_option(items: &ItemManifest, option: RoleOption) -> String {
+fn name_of_option(context: &DetailsContext, option: RoleOption) -> String {
+    let items = &context.game_data.items;
     match option {
+        RoleOption::Role(ShipRole::Fleet(fleet)) => name_of_fleet(context, fleet),
         RoleOption::Role(role) => name_of_role(items, role),
         RoleOption::Job(job) => name_of_job(job).to_string(),
+    }
+}
+
+/// It has been disbanded if it doesn't exist, but its ships don't know about that yet.
+fn name_of_fleet(context: &DetailsContext, fleet: FleetId) -> String {
+    match context.fleets.get(fleet) {
+        Some(fleet) => format!("Fleet: {}", fleet.name),
+        None => "Hold Position".to_string(),
     }
 }
 
@@ -312,6 +328,8 @@ fn name_of_role(items: &ItemManifest, role: ShipRole) -> String {
         ShipRole::MineAsteroids { ore } => format!("Mine {}", items[ore].name),
         ShipRole::HarvestGas { gas } => format!("Harvest {}", items[gas].name),
         ShipRole::Construct => "Construct".to_string(),
+        // Templates can't have one, so this is never the full story
+        ShipRole::Fleet(_) => "Fleet".to_string(),
         ShipRole::Guard => "Guard Sector".to_string(),
         ShipRole::HoldPosition => "Hold Position".to_string(),
     }

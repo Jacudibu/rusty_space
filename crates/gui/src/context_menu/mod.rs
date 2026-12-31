@@ -1,9 +1,10 @@
+use crate::fleets::FleetWindow;
 use crate::icons::UiIcons;
 use crate::selection::role::{name_of_job, remember_role};
 use bevy::app::{App, Plugin};
 use bevy::ecs::system::SystemParam;
 use bevy::platform::collections::HashSet;
-use bevy::prelude::{IntoScheduleConfigs, Local, Res, ResMut, Vec2, in_state};
+use bevy::prelude::{IntoScheduleConfigs, Local, Query, Res, ResMut, Vec2, With, in_state};
 use bevy_egui::egui::containers::menu::{
     MenuConfig, MenuState, SubMenu, SubMenuButton, menu_style,
 };
@@ -13,8 +14,10 @@ use bevy_egui::egui::{
 };
 use bevy_egui::{EguiContexts, EguiPrimaryContextPass};
 use common::commands::TaskInsertionMode;
+use common::components::Ship;
 use common::components::task_queue::TaskQueue;
 use common::constants::BevyResult;
+use common::session_data::{FleetId, FleetOrder};
 use common::states::ApplicationState;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentShipId};
 use common::types::ship_role::ShipRole;
@@ -25,7 +28,9 @@ use orders::{Order, Targets};
 use player_commands::{
     PlayerCommand, PlayerCommandWriter, PossibleExchange, PossibleOrders, RequestedTask,
 };
-use player_input::{ContextMenu, OpenedContextMenu, SelectedShips, WaypointHandles};
+use player_input::{
+    ContextMenu, InSelectedFleet, OpenedContextMenu, SelectedFleet, SelectedShips, WaypointHandles,
+};
 
 mod exchange;
 mod orders;
@@ -48,6 +53,8 @@ enum Choice {
     /// All selected ships are going to work for this building.
     Assign(Vec<PersistentShipId>, TradeAssignment),
     RemoveWaypoints,
+    /// All ships of the selected fleet drop everything else for this.
+    CommandFleet(FleetId, FleetOrder),
 }
 
 fn draw_context_menu(
@@ -55,6 +62,7 @@ fn draw_context_menu(
     mut menu: ResMut<ContextMenu>,
     mut content: MenuContent,
     mut waypoint_handles: ResMut<WaypointHandles>,
+    mut fleets: ResMut<FleetWindow>,
     mut commands: PlayerCommandWriter,
 ) -> BevyResult {
     let Some(opened) = menu.opened() else {
@@ -74,7 +82,11 @@ fn draw_context_menu(
     .layout(Layout::top_down_justified(Align::Min))
     .style(menu_style)
     .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-    .show(|ui| content.draw(ui, opened));
+    .show(|ui| match content.fleet.get() {
+        // Clicking on anything else would have deselected the fleet
+        Some(fleet) => content.draw_for_fleet(ui, opened, fleet),
+        None => content.draw(ui, opened),
+    });
     let Some(popup) = popup else {
         return Ok(());
     };
@@ -106,6 +118,13 @@ fn draw_context_menu(
             }
         }
         Some(Choice::RemoveWaypoints) => waypoint_handles.remove(opened.waypoints.iter().copied()),
+        Some(Choice::CommandFleet(fleet, order)) => {
+            let order = Some(order);
+            fleets.send(
+                &mut commands,
+                PlayerCommand::GiveFleetOrder { fleet, order },
+            );
+        }
         None => {}
     }
     if is_done {
@@ -122,6 +141,8 @@ fn is_urgent(context: &Context) -> bool {
 #[derive(SystemParam)]
 struct MenuContent<'w, 's> {
     ships: SelectedShips<'w, 's>,
+    fleet: Res<'w, SelectedFleet>,
+    ships_in_fleet: Query<'w, 's, &'static Ship, With<InSelectedFleet>>,
     targets: Targets<'w, 's>,
     possible_orders: PossibleOrders<'w, 's>,
     icons: Res<'w, UiIcons>,
@@ -207,6 +228,45 @@ impl MenuContent<'_, '_> {
                 ui.strong("This will be done first");
             } else {
                 ui.label("Hold Ctrl to do this first");
+            }
+        }
+        choice
+    }
+
+    /// Fleets only care about the big picture.
+    fn draw_for_fleet(
+        &mut self,
+        ui: &mut Ui,
+        menu: &OpenedContextMenu,
+        fleet: FleetId,
+    ) -> Option<Choice> {
+        let mut choice = None;
+        self.targets.draw_name(ui, menu);
+        ui.separator();
+        let mut orders = Vec::new();
+        if let Some(position) = &menu.position {
+            let ships: Vec<_> = self.ships_in_fleet.iter().map(|x| x.id()).collect();
+            let task = RequestedTask::MoveToPosition {
+                position: position.clone(),
+            };
+            let is_reachable = ships.is_empty()
+                || !self
+                    .possible_orders
+                    .who_is_able_to(&task, &ships)
+                    .is_empty();
+            if is_reachable {
+                orders.extend(self.targets.fleet_orders(position));
+            } else {
+                ui.label("There's no way to get there");
+            }
+        }
+        orders.extend(self.targets.escort(menu));
+        for order in orders {
+            let button = ui
+                .add(Button::image_and_text(order.icon, order.name))
+                .on_hover_text(order.description);
+            if button.clicked() {
+                choice = Some(Choice::CommandFleet(fleet, order.order));
             }
         }
         choice

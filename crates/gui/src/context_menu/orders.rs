@@ -9,7 +9,7 @@ use common::components::{
     HasColony, InSector, LocalPlayerFaction, Owner, Sector, SelectableEntity, Ship, Station,
 };
 use common::sector_ownership::SectorOwnership;
-use common::session_data::ShipConfigurationManifest;
+use common::session_data::{FleetOrder, ShipConfigurationManifest, Wars};
 use common::types::entity_id_map::SectorIdMap;
 use common::types::entity_wrappers::{
     CargoCrateEntity, GateEntity, GeneratorEntity, SectorEntity, ShipEntity, StationEntity,
@@ -20,9 +20,12 @@ use common::types::persistent_entity_id::{
 };
 use common::types::sector_position::SectorPosition;
 use common::types::trade_assignment::SuppliedBuilding;
-use game_data::ItemManifest;
+use game_data::{ItemManifest, ShipModuleId};
 use player_commands::RequestedTask;
 use player_input::{AssignableBuildings, OpenedContextMenu};
+
+/// Looks like a shield.
+const SHIELD_GENERATOR: ShipModuleId = ShipModuleId::from_name("shield_generator");
 
 /// Something ships could do with whatever the player has clicked on.
 pub struct Order {
@@ -39,6 +42,14 @@ impl Order {
             task,
         }
     }
+}
+
+/// Same as [Order], but for an entire fleet.
+pub struct FleetChoice {
+    pub icon: Icon,
+    pub name: &'static str,
+    pub description: &'static str,
+    pub order: FleetOrder,
 }
 
 #[derive(QueryData)]
@@ -75,6 +86,7 @@ pub struct Targets<'w, 's> {
     sectors: Query<'w, 's, (&'static Sector, &'static Name)>,
     sector_ids: Res<'w, SectorIdMap>,
     ownership: SectorOwnership<'w, 's>,
+    wars: Res<'w, Wars>,
     assignable_buildings: AssignableBuildings<'w, 's>,
 }
 
@@ -177,6 +189,48 @@ impl Targets<'_, '_> {
             },
         };
         Some(Order::new(self.icons.move_to, "Move There", task))
+    }
+
+    /// Everything a fleet could do at this position.
+    pub fn fleet_orders(&self, position: &LocalHexPosition) -> [FleetChoice; 3] {
+        [
+            FleetChoice {
+                icon: self.icons.move_to,
+                name: "Move There",
+                description: "Doesn't attack anyone on the way, and waits there for new orders",
+                order: FleetOrder::Move(position.clone()),
+            },
+            FleetChoice {
+                icon: self.icons.attack,
+                name: "Clear Sector",
+                description: "Destroys everything hostile, including stations, and defends the sector after that",
+                order: FleetOrder::Clear(position.clone()),
+            },
+            FleetChoice {
+                icon: self.icons.ship_modules[&SHIELD_GENERATOR],
+                name: "Defend Sector",
+                description: "Stays at this position, and attacks everything hostile inside the sector",
+                order: FleetOrder::Defend(position.clone()),
+            },
+        ]
+    }
+
+    /// Returns None if there's nobody who could be escorted.
+    pub fn escort(&self, menu: &OpenedContextMenu) -> Option<FleetChoice> {
+        let target = self.get(menu)?;
+        let is_enemy = |x: &Owner| {
+            let us = self.faction.faction_id;
+            self.wars.are_enemies(us, x.faction_id)
+        };
+        let ship = target
+            .ship
+            .filter(|_| !target.owner.is_some_and(is_enemy))?;
+        Some(FleetChoice {
+            icon: self.icons.follow,
+            name: "Escort Ship",
+            description: "Follows this ship, and attacks all enemy ships close to it",
+            order: FleetOrder::Escort(ship.id()),
+        })
     }
 
     fn id_of(&self, target: &TargetComponentsItem) -> Option<PersistentEntityId> {

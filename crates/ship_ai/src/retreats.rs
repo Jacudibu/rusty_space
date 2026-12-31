@@ -19,8 +19,8 @@ use common::components::{DockingBay, Guns, Health, IsDocked, Owner, Retreat, Shi
 use common::constants;
 use common::events::task_events::AllTaskCancelledMessageWriters;
 use common::events::{ShipIsInTroubleEvent, Trouble};
-use common::session_data::ShipConfigurationManifest;
 use common::session_data::ship_configs::ShipConfigurationComputedStats;
+use common::session_data::{FleetSupplies, Fleets, ShipConfigurationManifest};
 use common::simulation_time::SimulationTime;
 use common::types::entity_wrappers::{SectorEntity, StationEntity};
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentFactionId};
@@ -88,6 +88,7 @@ pub(crate) struct Havens<'w, 's> {
         ),
     >,
     shipyards: Shipyards<'w, 's>,
+    fleets: Res<'w, Fleets>,
     configurations: Res<'w, ShipConfigurationManifest>,
     distances: Distances<'w, 's>,
 }
@@ -187,12 +188,22 @@ impl Havens<'_, '_> {
         (missing > 0 && available > 0).then(|| buy_ammunition(station, missing))
     }
 
+    /// Some fleets don't let anybody leave.
+    fn allowed_supplies(&self, ship: Entity) -> FleetSupplies {
+        let fleet = self.ships.get(ship).ok().and_then(|x| x.role.fleet());
+        let fleet = fleet.and_then(|x| self.fleets.get(x));
+        fleet.map(|x| x.supplies).unwrap_or_default()
+    }
+
     /// Whether the ship should use its free time to get repairs or ammunition, and is actually going to get some.
     pub fn should_visit(&mut self, ship: Entity) -> bool {
+        let allowed = self.allowed_supplies(ship);
         let condition = self.ships.get(ship);
         let is_badly_damaged = condition.is_ok_and(|x| x.health.is_badly_damaged());
-        (is_badly_damaged && self.find_repairs(ship, &Assignments::default()).is_some())
-            || self.find_ammunition(ship).is_some()
+        (allowed.is_retreating
+            && is_badly_damaged
+            && self.find_repairs(ship, &Assignments::default()).is_some())
+            || (allowed.is_reloading && self.find_ammunition(ship).is_some())
     }
 
     /// There's no point in leaving if nobody is able to help.
@@ -202,8 +213,11 @@ impl Havens<'_, '_> {
         };
         let (faction, position) = (condition.owner.faction_id, *condition.position);
         let is_able_to_fire = condition.is_able_to_fire();
+        let allowed = self.allowed_supplies(ship);
         match (trouble, condition.is_warship()) {
             (Trouble::UnderAttack, true) | (Trouble::OutOfAmmunition, false) => false,
+            (Trouble::BadlyDamaged, _) if !allowed.is_retreating => false,
+            (Trouble::OutOfAmmunition, _) if !allowed.is_reloading => false,
             // Whoever has other guns keeps on fighting if there's no ammunition anyway
             (Trouble::OutOfAmmunition, true) if is_able_to_fire => {
                 self.find_ammunition(ship).is_some()
@@ -316,7 +330,8 @@ impl Plan {
         };
         let (faction, position) = (condition.owner.faction_id, *condition.position);
         let (is_warship, is_docked) = (condition.is_warship(), condition.is_docked);
-        let is_working = condition.role.is_working();
+        // They know where to go on their own. Fleets might be somewhere else by now.
+        let has_other_plans = condition.role.is_working() || condition.role.fleet().is_some();
         let is_able_to_fight = condition.is_able_to_fire() && !condition.health.is_badly_damaged();
         let is_back = !is_docked && condition.is_close_to(&retreat.from);
         let is_dangerous = |sector| is_dangerous(faction, sector);
@@ -342,7 +357,7 @@ impl Plan {
         {
             return Self::wait_at(station, ship, havens);
         }
-        if is_working || is_back {
+        if has_other_plans || is_back {
             return Self {
                 tasks: Vec::new(),
                 is_done: true,

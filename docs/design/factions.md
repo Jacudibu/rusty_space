@@ -19,11 +19,11 @@ Everything players do to the universe is a [`PlayerCommand`](../../crates/player
   - Trades with a profit always come first. Every Supplier and Station Trader has a box that decides what happens if there aren't any: either they deliver whatever is needed anyway, or they wait. It's ticked by default. Nobody sells anything without a profit.
 - **[Design ships](ship_configuration.md#templates):** T opens a window where players choose the hull and the equipment of their own ships, and the role that new ones start with. Every faction already has a few of them at the start.
 - **Order ships** in the window of a station with a shipyard, by choosing one of these designs. It lists the required materials, and what's missing. Everything that isn't under construction yet waits in a queue, where orders can be moved forward or removed. If materials are scarce, they are kept for the first ship in the queue, and the ones behind it may only use what's left.
+- **[Command fleets](warfare.md#fleets):** Put ships into fleets, and send them to clear or defend a sector, or to escort a ship. G opens a list of all fleets.
 
 💡 **Idea**
 - **Keybindings for commands:** The menu always opens, even if there's only a single thing to choose from. Later on, keybindings could be faster.
 - **Decide what a station buys and sells** ([#33](https://github.com/Jacudibu/rusty_space/issues/33)): For now, that only depends on its modules.
-- **[Fight](warfare.md)** ([#152](https://github.com/Jacudibu/rusty_space/issues/152)): Put ships into fleets, and send them to clear, defend or besiege a sector
 - **Fly in formation** ([#37](https://github.com/Jacudibu/rusty_space/issues/37))
 
 ## AI Factions

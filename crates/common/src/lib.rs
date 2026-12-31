@@ -1,4 +1,4 @@
-use crate::session_data::{ShipTemplateChangedEvent, Wars};
+use crate::session_data::{Fleets, ShipTemplateChangedEvent, Wars};
 use crate::simulation_time::SimulationTimePlugin;
 use crate::system_sets::SimulationSystemsPlugin;
 use crate::types::map_layout::MapLayout;
@@ -34,6 +34,7 @@ impl Plugin for CommonPlugin {
         app.add_sub_state::<states::MenuState>();
 
         app.init_resource::<MapLayout>();
+        app.init_resource::<Fleets>();
         app.init_resource::<Wars>();
         app.add_message::<ShipTemplateChangedEvent>();
 

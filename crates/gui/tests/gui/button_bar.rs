@@ -4,16 +4,18 @@ use crate::*;
 
 const BUILD_STATION: &str = "Build Station (V)";
 const SHIP_TEMPLATES: &str = "Ship Templates (T)";
+const FLEETS: &str = "Fleets (G)";
 const PAUSE: &str = "Pause (Space)";
 const MENU: &str = "Menu (Esc)";
 
 /// From left to right.
-pub const ALL: [&str; 4] = [BUILD_STATION, SHIP_TEMPLATES, PAUSE, MENU];
+pub const ALL: [&str; 5] = [BUILD_STATION, SHIP_TEMPLATES, FLEETS, PAUSE, MENU];
 
 /// Buttons and shortcuts do the same thing, so it doesn't matter which one is used to go back.
 #[rstest]
 #[case::build_station(BUILD_STATION, KeyCode::KeyV, "v", "Click on the map to place it")]
 #[case::ship_templates(SHIP_TEMPLATES, KeyCode::KeyT, "t", "New Template")]
+#[case::fleets(FLEETS, KeyCode::KeyG, "g", "New Fleet")]
 fn buttons_do_the_same_as_shortcuts(
     #[case] button: &str,
     #[case] key: KeyCode,

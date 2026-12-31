@@ -1,14 +1,14 @@
 //! A small universe in which players are able to click on everything.
 
 use crate::entity_selection::mouse_cursor::SectorsOnMap;
-use crate::{EntityIsSelected, MouseCursor, PlayerInputPlugin, WaypointHandles};
+use crate::{EntityIsSelected, MouseCursor, PlayerInputPlugin, Selection, WaypointHandles};
 use bevy::asset::{AssetApp, AssetPlugin};
 use bevy::ecs::system::RunSystemOnce;
 use bevy::gizmos::GizmoAsset;
 use bevy::input::mouse::MouseButtonInput;
 use bevy::input::{ButtonState, InputPlugin};
 use bevy::prelude::{
-    App, AppExtStates, Entity, GlobalTransform, InheritedVisibility, Messages, MouseButton,
+    App, AppExtStates, Entity, GlobalTransform, InheritedVisibility, Messages, MouseButton, Mut,
     NextState, Vec2,
 };
 use bevy::state::state::FreelyMutableState;
@@ -16,12 +16,16 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{LocalPlayerFaction, Sector, Ship};
 use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
+use common::session_data::{FleetId, Fleets};
+use common::simulation_time::SimulationTimestamp;
 use common::states::MouseCursorOverUiState;
+use common::types::behavior_builder::BehaviorBuilder;
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::{
-    ComponentWithPersistentId, PersistentFactionId, PersistentShipId,
+    ComponentWithPersistentId, NextPersistentIds, PersistentFactionId, PersistentShipId,
 };
 use common::types::sector_size::SectorSize;
+use common::types::ship_role::ShipRole;
 use hexx::Hex;
 use persistence::data::ShipBehaviorSaveData;
 use player_commands::{IssuedPlayerCommand, PlayerCommand, PlayerCommandsPlugin};
@@ -132,6 +136,30 @@ impl Universe {
 
     pub fn is_selected(&self, ship: Entity) -> bool {
         self.app.world().get::<EntityIsSelected>(ship).is_some()
+    }
+
+    /// The ships don't check whether they are able to fight.
+    pub fn create_fleet<const N: usize>(&mut self, ships: [Entity; N]) -> FleetId {
+        let world = self.app.world_mut();
+        let owner = world.resource::<LocalPlayerFaction>().faction_id;
+        let fleet = world.resource_scope(|world, mut fleets: Mut<Fleets>| {
+            let mut next_ids = world.resource_mut::<NextPersistentIds>();
+            fleets.create(owner, "Fleet".to_string(), &mut next_ids)
+        });
+        for ship in ships {
+            let mut commands = world.commands();
+            BehaviorBuilder::from(ShipRole::Fleet(fleet))
+                .build_and_replace_component(commands.entity(ship), SimulationTimestamp::MIN);
+        }
+        world.flush();
+        fleet
+    }
+
+    pub fn select_fleet(&mut self, fleet: FleetId) {
+        let world = self.app.world_mut();
+        let select = move |mut selection: Selection| selection.replace_with_fleet(fleet);
+        world.run_system_once(select).unwrap();
+        self.app.update();
     }
 
     /// Makes it possible to click on something. Usually that's up to the graphics.

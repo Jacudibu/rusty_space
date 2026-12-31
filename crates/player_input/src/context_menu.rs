@@ -1,6 +1,6 @@
 use crate::caught_clicks::{CaughtClicks, ClickSystems};
 use crate::entity_selection::selectables::Selectables;
-use crate::{MouseCursor, SelectedShips, WaypointHandles};
+use crate::{InSelectedFleet, MouseCursor, SelectedFleet, SelectedShips, WaypointHandles};
 use bevy::app::{App, Plugin, Update};
 use bevy::input::ButtonInput;
 use bevy::platform::collections::HashSet;
@@ -30,7 +30,7 @@ impl Plugin for ContextMenuPlugin {
     }
 }
 
-/// A right click on the map opens this menu, so the player can choose what the selected ships should do there.
+/// A right click on the map opens this menu, so the player can choose what the selected ships or their fleet should do there.
 #[derive(Resource, Default)]
 pub struct ContextMenu {
     opened: Option<OpenedContextMenu>,
@@ -81,6 +81,7 @@ fn close_context_menu(
     mut caught_clicks: ResMut<CaughtClicks>,
     mut menu: ResMut<ContextMenu>,
     ships: SelectedShips,
+    fleet: Res<SelectedFleet>,
     targets: Query<(), IsTarget>,
     waypoint_handles: Res<WaypointHandles>,
 ) {
@@ -94,7 +95,7 @@ fn close_context_menu(
     if left_click
         || is_click_outside(MouseButton::Right)
         || opened.target.is_some_and(|x| !targets.contains(x))
-        || ships.is_empty()
+        || (ships.is_empty() && fleet.is_none())
     {
         menu.close();
     }
@@ -111,6 +112,8 @@ fn open_context_menu(
     mouse_cursor_over_ui: Res<State<MouseCursorOverUiState>>,
     cursor: Res<MouseCursor>,
     ships: SelectedShips,
+    fleet: Res<SelectedFleet>,
+    ships_in_fleet: Query<(), With<InSelectedFleet>>,
     selectables: Selectables,
     targets: Query<(), IsTarget>,
     waypoint_handles: Res<WaypointHandles>,
@@ -119,7 +122,7 @@ fn open_context_menu(
     if !buttons.just_released(MouseButton::Right)
         || caught_clicks.contains(MouseButton::Right)
         || mouse_cursor_over_ui.get() == &MouseCursorOverUiState::OverUI
-        || ships.is_empty()
+        || (ships.is_empty() && fleet.is_none())
     {
         return;
     }
@@ -133,7 +136,7 @@ fn open_context_menu(
         .below(world_position)
         .into_iter()
         .map(|(entity, _)| entity)
-        .filter(|x| targets.contains(*x))
+        .filter(|x| targets.contains(*x) && !ships_in_fleet.contains(*x))
         .collect();
     // Ships are often in front of whatever the player wants to click on. They might still want to follow each other, though.
     let target = candidates
@@ -169,6 +172,7 @@ mod test {
     use crate::test_helpers::*;
     use bevy::prelude::EntityWorldMut;
     use common::components::task_queue::TaskQueue;
+    use common::session_data::Fleets;
     use common::simulation_time::SimulationTimestamp;
     use rstest::rstest;
 
@@ -305,6 +309,28 @@ mod test {
         assert!(universe.is_selected(universe.other_ship));
         universe.press(RIGHT);
         universe.release(RIGHT);
+        assert!(opened(&universe).is_none());
+    }
+
+    /// Whoever is a part of the fleet is most likely just in the way.
+    #[test]
+    fn fleets_listen_as_well() {
+        let mut universe = Universe::new();
+        let [ship, other_ship] = universe.ships;
+        let fleet = universe.create_fleet([ship]);
+        universe.show(ship, POSITION, 10.0);
+        universe.show(other_ship, OTHER_POSITION, 10.0);
+        universe.select_fleet(fleet);
+        assert!(![ship, other_ship].iter().any(|x| universe.is_selected(*x)));
+
+        let menu = right_click(&mut universe, POSITION).unwrap();
+        assert_eq!(None, menu.target);
+        let menu = right_click(&mut universe, OTHER_POSITION).unwrap();
+        assert_eq!(Some(other_ship), menu.target);
+
+        let mut fleets = universe.app.world_mut().resource_mut::<Fleets>();
+        fleets.disband(fleet);
+        run_ticks(&mut universe.app, 2);
         assert!(opened(&universe).is_none());
     }
 

@@ -3,12 +3,14 @@ use crate::task_cancellation::{AbortTasksCommand, CancelTaskCommand};
 use crate::utility::stop_idle_ships;
 use crate::waypoints::ChangeWaypointCommand;
 use crate::{
-    behaviors, jettison, retreats, roles, ship_destruction, task_cancellation, task_lifecycle,
+    behaviors, fleets, jettison, retreats, roles, ship_destruction, task_cancellation,
+    task_lifecycle,
 };
 use bevy::app::App;
-use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, Plugin, on_message};
+use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, Plugin, in_state, on_message};
 use common::commands::{DestroyShipCommand, JettisonCargoCommand, SendSignalCommand};
 use common::events::{CargoWasDroppedEvent, ShipIsInTroubleEvent, ShipWasBuiltEvent};
+use common::states::SimulationState;
 use common::system_sets::{SimulationSystems, SimulationSystemsPlugin};
 use navigation::DistancesPlugin;
 
@@ -34,10 +36,16 @@ impl Plugin for ShipAiPlugin {
         app.add_systems(
             FixedUpdate,
             (
+                fleets::limit_speed
+                    .after(SimulationSystems::Construction)
+                    .before(SimulationSystems::TaskUpdate)
+                    .run_if(in_state(SimulationState::Running)),
                 (
                     // Nobody who retreats does anything else in the meantime
                     retreats::start_retreats.run_if(on_message::<ShipIsInTroubleEvent>),
                     retreats::handle_idle_ships,
+                    // Tells everyone who isn't part of any fleet anymore to change their role
+                    fleets::command_fleets,
                     // Their new behavior needs to be in place before any of the old ones come up with something else to do.
                     roles::choose_roles_of_new_ships.run_if(on_message::<ShipWasBuiltEvent>),
                     roles::change_roles.run_if(on_message::<ChangeRoleCommand>),

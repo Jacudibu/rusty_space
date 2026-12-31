@@ -1,7 +1,9 @@
 use bevy::prelude::{Resource, Vec2};
 use common::components::StationIcon;
 use common::session_data::ship_configs::{ShipDesign, Version};
-use common::session_data::{ShipConfigId, ShipConfigurationManifest, ShipTemplateId, Wars};
+use common::session_data::{
+    FleetId, Fleets, ShipConfigId, ShipConfigurationManifest, ShipTemplateId, Wars,
+};
 use common::simulation_time::SimulationTimestamp;
 use common::types::belt_area::BeltArea;
 use common::types::celestial_mass::CelestialMass;
@@ -57,6 +59,7 @@ pub struct SessionSaveData {
     pub factions: Vec<FactionSaveData>,
     pub players: Vec<PlayerSaveData>,
     pub local_player_faction: Option<PersistentFactionId>,
+    pub fleets: Fleets,
     pub wars: Wars,
     pub ship_templates: Vec<ShipTemplateSaveData>,
 }
@@ -380,6 +383,10 @@ pub enum ShipBehaviorSaveData {
     AutoHarvest {
         harvested_gas: ItemId,
         state: AutoMineStateSaveData,
+    },
+    Fleet {
+        fleet: FleetId,
+        is_with_fleet: bool,
     },
     Guard,
     HoldPosition,

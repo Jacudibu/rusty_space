@@ -1,3 +1,4 @@
+use crate::fleets::FleetWindow;
 use crate::game_menu::GameMenu;
 use crate::ship_templates::ShipTemplateWindow;
 use bevy::app::{App, Plugin};
@@ -28,11 +29,13 @@ pub fn height(context: &Context) -> f32 {
     area.map_or(0.0, |x| x.height())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_button_bar(
     mut egui: EguiContexts,
     construction_mode: Res<State<ConstructionMode>>,
     mut next_construction_mode: ResMut<NextState<ConstructionMode>>,
     mut ship_templates: ResMut<ShipTemplateWindow>,
+    mut fleets: ResMut<FleetWindow>,
     simulation_state: Res<State<SimulationState>>,
     mut game_menu: ResMut<GameMenu>,
     mut player_commands: PlayerCommandWriter,
@@ -57,6 +60,9 @@ fn draw_button_bar(
                 }
                 if is_clicked("Ship Templates (T)", ship_templates.is_open) {
                     ship_templates.is_open = !ship_templates.is_open;
+                }
+                if is_clicked("Fleets (G)", fleets.is_open) {
+                    fleets.is_open = !fleets.is_open;
                 }
                 let is_paused = simulation_state.get() == &SimulationState::Paused;
                 if is_clicked("Pause (Space)", is_paused) {

@@ -20,6 +20,7 @@ pub use construction_site_placement::{
 pub use context_menu::{ContextMenu, OpenedContextMenu};
 pub use entity_selection::components::EntityIsSelected;
 pub use entity_selection::mouse_cursor::{MouseCursor, MouseSectorPosition};
+pub use entity_selection::selected_fleet::{InSelectedFleet, SelectedFleet};
 pub use entity_selection::selected_ships::SelectedShips;
 pub use entity_selection::selection::Selection;
 pub use waypoints::{WaypointHandle, WaypointHandles};

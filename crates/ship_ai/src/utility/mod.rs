@@ -9,6 +9,7 @@ pub mod item_exchange;
 pub(crate) mod market;
 pub(crate) mod shipyards;
 pub mod stop_idle_ships;
+pub(crate) mod target_search;
 pub mod task_filters;
 pub mod task_result;
 pub mod trade_plan;

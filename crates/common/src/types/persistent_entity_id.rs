@@ -2,7 +2,7 @@ use crate::components::celestials::Celestial;
 use crate::components::{
     Asteroid, CargoCrate, ConstructionSite, Faction, Gate, Player, Ship, Station,
 };
-use crate::session_data::ShipTemplateId;
+use crate::session_data::{FleetId, ShipTemplateId};
 use crate::types::queued_module::{NEXT_QUEUED_MODULE_ID, QueuedModule, QueuedModuleId};
 use crate::types::ship_order::{NEXT_SHIP_ORDER_ID, ShipOrder, ShipOrderId};
 use crate::types::task_id::TaskId;
@@ -129,6 +129,7 @@ macro_rules! impl_next_persistent_ids {
         #[derive(Resource, Serialize, Deserialize, Clone, Debug, Default, PartialEq, Hash)]
         pub struct NextPersistentIds {
             $($field: u32,)*
+            fleet: u64,
             queued_module: u64,
             ship_order: u64,
             ship_template: u64,
@@ -140,6 +141,8 @@ macro_rules! impl_next_persistent_ids {
             pub fn after_building_universe() -> Self {
                 Self {
                     $($field: $name.load(Ordering::Relaxed),)*
+                    // Nobody has given any orders yet
+                    fleet: 0,
                     queued_module: NEXT_QUEUED_MODULE_ID.load(Ordering::Relaxed),
                     ship_order: NEXT_SHIP_ORDER_ID.load(Ordering::Relaxed),
                     // Nobody has designed anything yet
@@ -157,6 +160,13 @@ macro_rules! impl_next_persistent_ids {
                     id
                 }
             )*
+
+            #[must_use]
+            pub fn fleet(&mut self) -> FleetId {
+                let id = FleetId(self.fleet);
+                self.fleet += 1;
+                id
+            }
 
             /// Turns a module into something that can be added to a build order.
             #[must_use]

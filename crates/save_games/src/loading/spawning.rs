@@ -426,6 +426,7 @@ pub(crate) fn spawn_ship_from_save_data(In(next): In<ShipSaveData>, mut args: Sp
         ShipVelocity {
             forward: next.forward_velocity,
             angular: next.angular_velocity,
+            speed_limit: None,
         },
         convert_behavior_save_data_to_builder_data(next.behavior),
         next.next_idle_update,
@@ -483,6 +484,13 @@ pub fn convert_behavior_save_data_to_builder_data(value: ShipBehaviorSaveData) -
         } => BehaviorBuilder::AutoHarvest {
             harvested_gas,
             state: convert_auto_mine_state(state),
+        },
+        ShipBehaviorSaveData::Fleet {
+            fleet,
+            is_with_fleet,
+        } => BehaviorBuilder::Fleet {
+            fleet,
+            is_with_fleet,
         },
         ShipBehaviorSaveData::Guard => BehaviorBuilder::Guard,
         ShipBehaviorSaveData::HoldPosition => BehaviorBuilder::HoldPosition,

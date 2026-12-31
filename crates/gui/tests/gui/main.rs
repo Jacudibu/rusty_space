@@ -89,6 +89,7 @@ mod button_bar;
 mod colonies;
 mod context_menu;
 mod entity_list;
+mod fleets;
 mod game_menu;
 mod main_menu;
 mod multiplayer_menu;

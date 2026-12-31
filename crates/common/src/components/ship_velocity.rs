@@ -9,6 +9,9 @@ pub struct ShipVelocity {
 
     /// The ships' current angular velocity
     pub angular: f32,
+
+    /// Ships are slower than they could be if they wait for others. Set again in every tick.
+    pub speed_limit: Option<f32>,
 }
 
 impl ShipVelocity {
@@ -19,10 +22,13 @@ impl ShipVelocity {
     }
 
     pub fn accelerate(&mut self, engine: &Engine, delta_seconds: f32) {
-        self.forward += engine.acceleration * delta_seconds;
-        if self.forward > engine.max_speed {
-            self.forward = engine.max_speed;
-        }
+        let limit = self.speed_limit.unwrap_or(f32::INFINITY);
+        let max_speed = engine.max_speed.min(limit);
+        self.forward = if self.forward > max_speed {
+            (self.forward - engine.deceleration * delta_seconds).max(max_speed)
+        } else {
+            (self.forward + engine.acceleration * delta_seconds).min(max_speed)
+        };
     }
 
     pub fn decelerate(&mut self, engine: &Engine, delta_seconds: f32) {

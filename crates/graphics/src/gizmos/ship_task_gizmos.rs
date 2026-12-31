@@ -5,11 +5,14 @@ use bevy::prelude::{
     AppGizmoBuilder, Entity, GizmoConfigGroup, GizmoConfigStore, Gizmos, IntoScheduleConfigs,
     Plugin, Query, Reflect, Res, ResMut, Srgba, Transform, Window, With, in_state,
 };
+use common::components::ship_behavior::ShipBehavior;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
-use common::components::{GateExit, Sector};
+use common::components::{GateExit, Sector, Ship};
 use common::states::ApplicationState;
-use player_input::{ClickSystems, EntityIsSelected, WaypointHandles};
+use common::types::persistent_entity_id::ComponentWithPersistentId;
+use common::types::ship_behaviors::FleetBehavior;
+use player_input::{ClickSystems, EntityIsSelected, InSelectedFleet, WaypointHandles};
 use std::f32::consts::FRAC_PI_3;
 
 pub struct ShipTaskGizmoPlugin;
@@ -42,15 +45,31 @@ fn configure(mut config_store: ResMut<GizmoConfigStore>) {
     config.line.width = LINE_WIDTH;
 }
 
+/// The ships of a fleet have the same destination, so it's enough to show the route of one that's already with the others.
+#[allow(clippy::type_complexity)]
 fn draw_selected_ship_task(
     mut gizmos: Gizmos<SelectedShipTaskGizmos>,
     selected_ships: Query<(Entity, &TaskQueue, &Transform), With<EntityIsSelected>>,
+    fleet: Query<
+        (
+            &Ship,
+            &ShipBehavior<FleetBehavior>,
+            (Entity, &TaskQueue, &Transform),
+        ),
+        With<InSelectedFleet>,
+    >,
     waypoint_handles: Res<WaypointHandles>,
     all_transforms: Query<&Transform>,
     gate_exits: Query<&GateExit>,
     all_sectors: Query<&Sector>,
 ) {
-    for (ship, task_queue, transform) in selected_ships.iter() {
+    let first_of_fleet = (fleet.iter())
+        .filter(|(_, behavior, (_, queue, _))| {
+            behavior.is_with_fleet && queue.active_task().is_some()
+        })
+        .min_by_key(|(ship, ..)| ship.id())
+        .map(|(.., x)| x);
+    for (ship, task_queue, transform) in selected_ships.iter().chain(first_of_fleet) {
         let mut current_position = transform.translation;
 
         let mut draw_task = |task: &TaskKind| {
