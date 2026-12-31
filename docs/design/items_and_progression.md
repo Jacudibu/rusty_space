@@ -1,7 +1,7 @@
 # Items and Progression
 Everything players build consists of goods, and the best ones need the longest production chains. The basis for those are the chains of [X4](market_analysis/x4.md), but slightly more complex, and a bit less fantastic. [Prosperous Universe](market_analysis/prosperous_universe.md) helped with the latter, but its many consumables would be too much for us.
 
-✅ **Implemented:** T0, T1 and T2 station modules, all goods with this mark in the tables below, and the first two ships. The other goods only have their [data files](../../assets/data/items) and icons so far. There's no way to get them before something needs them.
+✅ **Implemented:** T0, T1 and T2 station modules, and all goods with this mark in the tables below. The other goods only have their [data files](../../assets/data/items) and icons so far. There's no way to get them before something needs them.
 
 ## Tiers of Station Modules
 ✅ **Implemented:** T0, T1 and T2
@@ -159,11 +159,9 @@ These need weightlessness, so nobody can make them [on a planet](raw_resources/t
 **[Click here](production_chains.svg?raw=true), or on the picture, to open the interactive version.** Hover over a good to see everything it's made of, or over one of the buttons at the top to see what it takes to build modules or ships of that tier. A click keeps it selected.
 
 ## Ships
-🛠️ **Planned**
+✅ **Implemented**
 
 Hulls and modules of ships don't have any tiers of their own. Everybody can design all of them right from the start, but larger hulls and better modules need better goods, see [ship configuration](ship_configuration.md#whats-available).
-
-✅ **Implemented:** There are only two hulls so far, both made of refined metals and wafers.
 
 ## Research
 💡 **Idea**
