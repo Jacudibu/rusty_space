@@ -10,7 +10,7 @@ mod trade_intent;
 
 pub use {
     exchange_ware_data::ExchangeWareData,
-    inventory::{Inventory, InventoryElement},
+    inventory::{CargoSpace, Inventory, InventoryElement},
     price_setting::PriceSetting,
     trade::*,
     trade_intent::TradeIntent,

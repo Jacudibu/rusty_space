@@ -11,10 +11,10 @@ use game_data::{Id, create_id_constants};
 
 use crate::session_data::ship_configs::versioned_id::VersionedId;
 pub use {
-    ship_configuration::EngineStats, ship_configuration::EngineTuning,
-    ship_configuration::ShipConfiguration, ship_configuration::ShipConfigurationComputedStats,
-    ship_configuration_manifest::ShipConfigurationAddedEvent,
-    ship_configuration_manifest::ShipConfigurationManifest, ship_design::ShipDesign,
+    ship_configuration::EngineStats, ship_configuration::ShipConfiguration,
+    ship_configuration::ShipConfigurationComputedStats,
+    ship_configuration_manifest::ShipConfigurationManifest,
+    ship_configuration_manifest::ShipTemplateChangedEvent, ship_design::ShipDesign,
     ship_design::ShipDesignError, ship_template::ShipTemplate,
     ship_template_change::ShipTemplateChange, ship_template_change::ShipTemplateError,
     starting_templates::StartingTemplates, version::Version,

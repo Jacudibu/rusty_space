@@ -42,7 +42,7 @@ use economy::{ExchangeWareData, Inventory, PriceSetting};
 use game_data::{
     CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID,
     GADGET_ITEM_ID, GAS_COLLECTOR_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemId,
-    MEAL_ITEM_ID, ORE_MINING_LASER_ID, PlanetBuildingId, REFINED_METALS_ITEM_ID,
+    MEAL_ITEM_ID, ORE_BAY_ID, ORE_MINING_LASER_ID, PlanetBuildingId, REFINED_METALS_ITEM_ID,
     REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID, RecipeId,
     SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, TOOL_ITEM_ID,
     WAFER_ITEM_ID,
@@ -157,7 +157,8 @@ fn design_ships(app: &mut App, faction: PersistentFactionId) {
             let design = ShipDesign {
                 name: format!("Ship {version}"),
                 hull: SHIP_HULL_MINER_ID,
-                weapons: vec![weapon],
+                // There's an empty slot in between
+                modules: vec![Some(weapon), None, Some(ORE_BAY_ID)],
                 role,
             };
             let id = ShipConfigId { id, version };

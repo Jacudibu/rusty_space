@@ -1,0 +1,27 @@
+(
+    name: "Frigate",
+    ship_size: M,
+    inventory_size: 300,
+    hull_points: 1600,
+    weight: 130,
+    maneuverability: (
+        max_speed: 135.0,
+        acceleration: 17.0,
+        deceleration: 42.0,
+        max_angular_speed: 1.4,
+        angular_acceleration: 1.4,
+    ),
+    slots: [
+        (kind: Weapon(arc: 40), size: M, position: (12, 6)),
+        (kind: Turret, size: S, position: (6.2, 19.7)),
+        (kind: Turret, size: S, position: (17.8, 19.7)),
+        (kind: Internal, size: M, position: (12, 11.8)),
+        (kind: Internal, size: M, position: (12, 17.6)),
+    ],
+    required_materials: [
+        (item: "refined_metals_item", amount: 220),
+        (item: "wafer_item", amount: 200),
+    ],
+    build_time: 15000,
+    sprite: "sprites/ships/ship_frigate.svg",
+)

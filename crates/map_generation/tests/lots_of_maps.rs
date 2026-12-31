@@ -1174,6 +1174,7 @@ fn new_resources_can_be_found() {
         price: PriceRange::new(1, 10),
         size: 1,
         is_gas: true,
+        is_ore: false,
     };
     world.insert_resource(ItemManifest::from_iter([(NEW_GAS, new_gas)]));
 

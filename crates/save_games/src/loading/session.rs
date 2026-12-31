@@ -15,7 +15,7 @@ use common::session_data::{
 use common::simulation_time::SimulationTime;
 use common::states::ApplicationState;
 use common::types::entity_id_map::{FactionIdMap, PlayerIdMap};
-use game_data::{ShipHullManifest, ShipWeaponManifest};
+use game_data::{ShipHullManifest, ShipModuleManifest};
 use persistence::data::{
     SaveDataCollection, SessionSaveData, ShipTemplateSaveData, UniverseSaveData,
 };
@@ -82,7 +82,7 @@ pub(crate) fn restore_session(
     mut commands: Commands,
     session: Option<Res<SessionSaveData>>,
     ship_hulls: Res<ShipHullManifest>,
-    ship_weapons: Res<ShipWeaponManifest>,
+    ship_modules: Res<ShipModuleManifest>,
 ) {
     let Some(session) = session else {
         return;
@@ -127,7 +127,7 @@ pub(crate) fn restore_session(
 
     let mut ship_configurations = ShipConfigurationManifest::default();
     for data in &session.ship_templates {
-        if let Some(template) = restore_ship_template(data, &ship_hulls, &ship_weapons) {
+        if let Some(template) = restore_ship_template(data, &ship_hulls, &ship_modules) {
             ship_configurations.insert(data.id, template);
         }
     }
@@ -139,14 +139,14 @@ pub(crate) fn restore_session(
 fn restore_ship_template(
     data: &ShipTemplateSaveData,
     ship_hulls: &ShipHullManifest,
-    ship_weapons: &ShipWeaponManifest,
+    ship_modules: &ShipModuleManifest,
 ) -> Option<ShipTemplate> {
     let mut versions = data.versions.iter().filter_map(|(version, design)| {
         let id = ShipConfigId {
             id: data.id,
             version: *version,
         };
-        ShipConfiguration::new(id, design.clone(), ship_hulls, ship_weapons)
+        ShipConfiguration::new(id, design.clone(), ship_hulls, ship_modules)
             .inspect_err(|error| error!("Unable to restore {id:?}: {error}"))
             .ok()
     });

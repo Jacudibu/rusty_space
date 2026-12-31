@@ -235,6 +235,7 @@ pub fn spawn_station(
     let has_manual_trades = data.manual_trades.is_some();
     let stock_plan = data.manual_trades.unwrap_or_else(|| {
         stock_planner.create_plan(
+            Some(data.owner),
             data.production.as_ref(),
             data.shipyard.as_ref(),
             Some(&data.workforce),

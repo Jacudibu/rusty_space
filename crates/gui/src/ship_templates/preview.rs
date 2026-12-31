@@ -4,7 +4,7 @@ use bevy::prelude::{Res, ResMut, Resource};
 use common::session_data::ship_configs::ShipTemplateChange;
 use common::session_data::{ShipConfigurationManifest, ShipTemplate, ShipTemplateId};
 use common::types::persistent_entity_id::NextPersistentIds;
-use game_data::{ShipHullManifest, ShipWeaponManifest};
+use game_data::{ShipHullManifest, ShipModuleManifest};
 use player_commands::{PendingCommands, PlayerCommand, PlayerCommandWriter, SentCommand};
 
 /// What the templates are going to look like once everything has been executed that was sent so far.
@@ -53,7 +53,7 @@ pub(super) struct EditableShipTemplates<'w> {
     pending_commands: Res<'w, PendingCommands>,
     next_ids: Res<'w, NextPersistentIds>,
     ship_hulls: Res<'w, ShipHullManifest>,
-    ship_weapons: Res<'w, ShipWeaponManifest>,
+    ship_modules: Res<'w, ShipModuleManifest>,
     player_commands: PlayerCommandWriter<'w>,
 }
 
@@ -78,7 +78,7 @@ impl EditableShipTemplates<'_> {
             self.player_commands.faction(),
             &mut templates,
             &self.ship_hulls,
-            &self.ship_weapons,
+            &self.ship_modules,
             &mut next_ids,
         );
         match result {

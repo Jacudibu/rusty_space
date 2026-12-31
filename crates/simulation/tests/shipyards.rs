@@ -18,11 +18,12 @@ use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId};
 use common::types::ship_order::ShipOrderId;
 use common::types::ship_role::{DefaultShipRole, ShipRole};
+use economy::BuyOrders;
 use game_data::{
     CRYSTAL_ORE_ITEM_ID as CRYSTAL, GAS_COLLECTOR_ID as GAS_COLLECTOR,
     HYDROGEN_ITEM_ID as HYDROGEN, IRON_ORE_ITEM_ID as IRON, ItemId, ORE_MINING_LASER_ID as LASER,
     REFINED_METALS_ITEM_ID as METALS, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID,
-    SILICA_ITEM_ID as SILICA, ShipWeaponId, ShipyardModuleId, WAFER_ITEM_ID as WAFERS,
+    SILICA_ITEM_ID as SILICA, ShipModuleId, ShipyardModuleId, WAFER_ITEM_ID as WAFERS,
 };
 use helpers::*;
 use hexx::Hex;
@@ -166,10 +167,10 @@ fn the_fastest_module_goes_first() {
 }
 
 #[rstest]
-#[case::transporter(TRANSPORTER, [50, 74, 0])]
-#[case::miner(MINER, [60, 74, 0])]
+#[case::transporter(TRANSPORTER, [70, 74, 0])]
+#[case::miner(MINER, [80, 74, 0])]
 #[case::builder(BUILDER, [60, 74, 0])]
-#[case::harvester(HARVESTER, [50, 74, 10])]
+#[case::harvester(HARVESTER, [70, 74, 10])]
 fn ships_use_up_the_materials_for_their_hull_and_equipment(
     #[case] config: ShipConfigId,
     #[case] expected: [u32; 3],
@@ -186,7 +187,7 @@ fn ships_use_up_the_materials_for_their_hull_and_equipment(
 /// Otherwise, cheap ships would always overtake expensive ones.
 #[test]
 fn scarce_materials_are_kept_for_the_first_order() {
-    let (mut app, shipyard) = create_shipyard(1, 50, 1000);
+    let (mut app, shipyard) = create_shipyard(1, 70, 1000);
     change(
         &mut app,
         shipyard,
@@ -205,7 +206,7 @@ fn scarce_materials_are_kept_for_the_first_order() {
 /// Harvesters are the only ones that need silica, which isn't there yet.
 #[test]
 fn other_orders_may_use_whatever_is_left() {
-    let (mut app, shipyard) = create_shipyard(1, 99, 1000);
+    let (mut app, shipyard) = create_shipyard(1, 139, 1000);
     let orders = [order(HARVESTER, 5), order(TRANSPORTER, 1)];
     change(&mut app, shipyard, &orders);
     assert!(in_progress(&app, shipyard).is_empty());
@@ -223,7 +224,7 @@ fn players_decide_who_gets_the_materials(
     #[case] create_change: fn(ShipOrderId, ShipOrderId) -> ShipOrderChange,
     #[case] expected_queue: Vec<(ShipConfigId, u32)>,
 ) {
-    let (mut app, shipyard) = create_shipyard(1, 50, 1000);
+    let (mut app, shipyard) = create_shipyard(1, 70, 1000);
     let orders = [order(HARVESTER, 1), order(TRANSPORTER, 1)];
     change(&mut app, shipyard, &orders);
     assert!(in_progress(&app, shipyard).is_empty());
@@ -237,7 +238,7 @@ fn players_decide_who_gets_the_materials(
 /// Players click on whatever they saw a moment ago.
 #[test]
 fn changes_that_arrive_too_late_do_not_affect_other_orders() {
-    let (mut app, shipyard) = create_shipyard(1, 60, 1000);
+    let (mut app, shipyard) = create_shipyard(1, 80, 1000);
     change(&mut app, shipyard, &[order(HARVESTER, 1), order(MINER, 2)]);
     let [harvester, miners] = [0, 1].map(|x| id(&app, shipyard, x));
 
@@ -254,11 +255,11 @@ fn changes_that_arrive_too_late_do_not_affect_other_orders() {
     assert_ne!(miners, id(&app, shipyard, 0));
 }
 
-fn design(weapons: &[ShipWeaponId]) -> ShipDesign {
+fn design(weapons: &[ShipModuleId]) -> ShipDesign {
     ShipDesign {
         name: "Custom Ship".to_string(),
         hull: SHIP_HULL_MINER_ID,
-        weapons: weapons.to_vec(),
+        modules: weapons.iter().copied().map(Some).collect(),
         role: ShipRole::HoldPosition.into(),
     }
 }
@@ -271,7 +272,7 @@ fn change_template(app: &mut App, shipyard: Entity, change: ShipTemplateChange) 
     run_ticks(app, 1);
 }
 
-fn create_template(app: &mut App, shipyard: Entity, weapons: &[ShipWeaponId]) -> ShipConfigId {
+fn create_template(app: &mut App, shipyard: Entity, weapons: &[ShipModuleId]) -> ShipConfigId {
     let mut next_ids = app.world().resource::<NextPersistentIds>().clone();
     let id = next_ids.ship_template();
     let change = ShipTemplateChange::Create(design(weapons));
@@ -283,7 +284,7 @@ fn update_template(
     app: &mut App,
     shipyard: Entity,
     template: ShipTemplateId,
-    weapons: &[ShipWeaponId],
+    weapons: &[ShipModuleId],
 ) -> ShipConfigId {
     let design = design(weapons);
     let change = ShipTemplateChange::Update { template, design };
@@ -327,6 +328,45 @@ fn queued_ships_with_a_new_design_only_need_its_materials() {
     let new = update_template(&mut app, shipyard, old.id, &[LASER]);
     assert_eq!(vec![new], in_progress(&app, shipyard));
     assert_eq!(100 - 55, stored(&app, shipyard, METALS));
+}
+
+/// Everything else would only waste space that's needed for the ships somebody actually wants to have.
+#[test]
+fn only_materials_of_existing_designs_are_stored() {
+    const STEEL: ItemId = ItemId::from_name("steel_beam_item");
+    const PEA_SHOOTER: ShipModuleId = ShipModuleId::from_name("pea_shooter");
+    let bought_items = |app: &App, shipyard| -> Vec<ItemId> {
+        let orders = get::<BuyOrders>(app, shipyard).orders.keys();
+        let materials = orders.filter(|x| [METALS, WAFERS, SILICA, STEEL].contains(x));
+        let mut result: Vec<_> = materials.copied().collect();
+        result.sort();
+        result
+    };
+    let sorted = |items: &[ItemId]| {
+        let mut items = items.to_vec();
+        items.sort();
+        items
+    };
+
+    let (mut app, shipyard) = create_shipyard(1, 1000, 1000);
+    assert!(bought_items(&app, shipyard).is_empty());
+    let template = create_template(&mut app, shipyard, &[GAS_COLLECTOR]);
+    let expected = sorted(&[METALS, WAFERS, SILICA]);
+    assert_eq!(expected, bought_items(&app, shipyard));
+
+    update_template(&mut app, shipyard, template.id, &[PEA_SHOOTER]);
+    let expected = sorted(&[METALS, WAFERS, STEEL]);
+    assert_eq!(expected, bought_items(&app, shipyard));
+
+    // Whatever has already been ordered will still be built
+    change(&mut app, shipyard, &[order(template, 1)]);
+    let delete = ShipTemplateChange::Delete(template.id);
+    change_template(&mut app, shipyard, delete);
+    assert_eq!(expected, bought_items(&app, shipyard));
+
+    deliver(&mut app, shipyard, STEEL, 10);
+    assert_eq!(1, in_progress(&app, shipyard).len());
+    assert!(bought_items(&app, shipyard).is_empty());
 }
 
 /// Ships need to pass through the right sector to get there.

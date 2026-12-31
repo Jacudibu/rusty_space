@@ -4,9 +4,20 @@ use common::session_data::ship_configs::ShipConfigurationComputedStats;
 /// Describes what a ship is capable of.
 pub fn draw_ship_stats(ui: &mut Ui, stats: &ShipConfigurationComputedStats) {
     let engine = &stats.engine;
-    ui.label(format!("Inventory Size: {}", stats.inventory_size));
+    ui.label(format!("Inventory Size: {}", stats.cargo_space.everything));
+    if stats.cargo_space.ore > 0 {
+        ui.label(format!("Space for Ore: {}", stats.cargo_space.ore));
+    }
+    if stats.cargo_space.gas > 0 {
+        ui.label(format!("Space for Gas: {}", stats.cargo_space.gas));
+    }
+    ui.label(format!("Hull: {}", stats.hull_points));
+    if stats.shield > 0 {
+        ui.label(format!("Shield: {}", stats.shield));
+    }
+    ui.label(format!("Weight: {}", stats.weight));
     ui.label(format!(
-        "Engine: Fw{}|Acc{}|Rot{}|RotAcc{}",
+        "Engine: Fw{:.0}|Acc{:.1}|Rot{:.1}|RotAcc{:.1}",
         engine.max_speed,
         engine.acceleration,
         engine.max_angular_speed,

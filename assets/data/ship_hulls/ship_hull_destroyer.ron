@@ -1,0 +1,32 @@
+(
+    name: "Destroyer",
+    ship_size: L,
+    inventory_size: 1200,
+    hull_points: 7000,
+    weight: 420,
+    maneuverability: (
+        max_speed: 75.0,
+        acceleration: 5.5,
+        deceleration: 14.0,
+        max_angular_speed: 0.4,
+        angular_acceleration: 0.4,
+    ),
+    slots: [
+        (kind: Weapon(arc: 40), size: L, position: (15.2, 5)),
+        (kind: Weapon(arc: 40), size: L, position: (24.8, 5)),
+        (kind: Turret, size: M, position: (11.8, 21.4)),
+        (kind: Turret, size: M, position: (28.2, 21.4)),
+        (kind: Turret, size: M, position: (11.8, 32.2)),
+        (kind: Turret, size: M, position: (28.2, 32.2)),
+        (kind: Internal, size: L, position: (17.2, 13)),
+        (kind: Internal, size: L, position: (22.8, 13)),
+        (kind: Internal, size: L, position: (17.2, 26.2)),
+        (kind: Internal, size: L, position: (22.8, 26.2)),
+    ],
+    required_materials: [
+        (item: "composite_item", amount: 300),
+        (item: "circuit_item", amount: 180),
+    ],
+    build_time: 60000,
+    sprite: "sprites/ships/ship_destroyer.svg",
+)

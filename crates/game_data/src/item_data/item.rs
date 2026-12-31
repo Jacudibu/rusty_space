@@ -30,6 +30,10 @@ pub struct ItemData {
     /// Whether there are gas giants made of this. That's where ships get it from, instead of asteroids or stations.
     #[serde(default)]
     pub is_gas: bool,
+
+    /// Raw material that's mined on asteroids or planets. Fits into ore bays.
+    #[serde(default)]
+    pub is_ore: bool,
 }
 
 impl ManifestEntry for ItemData {

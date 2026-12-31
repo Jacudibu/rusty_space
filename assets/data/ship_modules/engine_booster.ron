@@ -1,0 +1,31 @@
+(
+    name: "Engine Booster",
+    fits: [Internal],
+    effect: Engine,
+    sizes: {
+        S: (
+            strength: 25,
+            weight: 5,
+            required_materials: [
+                (item: "engine_part_item", amount: 8),
+                (item: "superalloy_item", amount: 6),
+            ],
+        ),
+        M: (
+            strength: 25,
+            weight: 15,
+            required_materials: [
+                (item: "engine_part_item", amount: 24),
+                (item: "superalloy_item", amount: 18),
+            ],
+        ),
+        L: (
+            strength: 25,
+            weight: 45,
+            required_materials: [
+                (item: "engine_part_item", amount: 72),
+                (item: "superalloy_item", amount: 54),
+            ],
+        ),
+    },
+)

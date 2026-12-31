@@ -214,8 +214,8 @@ impl TestApp {
 /// Everyone may have ships like that, so it's only necessary if somebody wants to order them or change their design.
 pub fn use_mock_ship_templates(app: &mut App, faction: PersistentFactionId) {
     let world = app.world();
-    let (hulls, weapons) = (world.resource(), world.resource());
-    let templates = ShipConfigurationManifest::mock_data(faction, hulls, weapons);
+    let (hulls, modules) = (world.resource(), world.resource());
+    let templates = ShipConfigurationManifest::mock_data(faction, hulls, modules);
     app.insert_resource(templates);
 }
 

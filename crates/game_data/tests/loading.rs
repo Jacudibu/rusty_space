@@ -129,7 +129,22 @@ fn file_names_are_ids() {
     "crystal_item"
 )]
 #[case::unknown_material_of_hull("ship_hulls/ship_hull_miner.ron", "wafer_item", "waffle_item")]
-#[case::unknown_material_of_weapon("ship_weapons/gas_collector.ron", "silica_item", "sand_item")]
+#[case::unknown_material_of_ship_module(
+    "ship_modules/gas_collector.ron",
+    "silica_item",
+    "sand_item"
+)]
+#[case::overlapping_slots(
+    "ship_hulls/ship_hull_frigate.ron",
+    "position: (12, 6)",
+    "position: (12, 10)"
+)]
+#[case::useless_arc("ship_hulls/ship_hull_frigate.ron", "arc: 40", "arc: 0")]
+#[case::missing_value_of_gun("ship_modules/beam.ron", "range: 500,", "")]
+#[case::pointless_value("ship_modules/beam.ron", "damage: 10,", "damage: 10, capacity: 5,")]
+#[case::useless_module("ship_modules/ore_bay.ron", "capacity: 120", "capacity: 0")]
+#[case::asteroid_without_ore("asteroids/iron_asteroid.ron", "iron_ore_item", "hydrogen_item")]
+#[case::ore_and_gas("items/ice_item.ron", "is_ore: true", "is_ore: true, is_gas: true")]
 #[case::unknown_recipe(
     "production_modules/silica_production_module_t0.ron",
     "silica_recipe_t0",
@@ -173,11 +188,7 @@ fn file_names_are_ids() {
 #[case::no_space_in_building("planet_buildings/storage.ron", "capacity: 50000", "capacity: 0")]
 #[case::missing_field("asteroids/iron_asteroid.ron", "amount:", "amuont:")]
 #[case::misspelled_frequency("asteroids/cobalt_asteroid.ron", "frequency", "frequenzy")]
-#[case::misspelled_optional_field(
-    "ship_weapons/ore_mining_laser.ron",
-    "asteroid_mining_strength",
-    "asteroid_minning_strength"
-)]
+#[case::misspelled_optional_field("ship_modules/ore_mining_laser.ron", "strength", "strenght")]
 #[case::invalid_color("items/iron_ore_item.ron", "#e68c5a", "orange")]
 #[case::misspelled_color("items/iron_ore_item.ron", "color:", "colour:")]
 #[case::no_storage_space(

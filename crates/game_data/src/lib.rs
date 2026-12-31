@@ -16,8 +16,9 @@ mod production_module_data;
 mod recipe_data;
 mod serde_ids;
 mod ship_hull_data;
+mod ship_module_data;
 mod ship_size;
-mod ship_weapon_data;
+mod ship_slot;
 mod shipyard_module_data;
 mod storage_module_data;
 mod tier;
@@ -31,6 +32,7 @@ pub use loading::GameDataError;
 pub use manifest::{Manifest, ManifestEntry};
 pub use price_range::PriceRange;
 pub use ship_size::ShipSize;
+pub use ship_slot::{ShipSlot, ShipSlotKind, ShipSlotMount};
 pub use tier::Tier;
 
 /// Required by [create_id_constants].
@@ -79,9 +81,10 @@ pub use {
     ship_hull_data::{
         SHIP_HULL_MINER_ID, SHIP_HULL_TRANSPORT_ID, ShipHullData, ShipHullId, ShipHullManifest,
     },
-    ship_weapon_data::{
-        CONSTRUCTION_TOOL_ID, GAS_COLLECTOR_ID, ORE_MINING_LASER_ID, ShipWeaponData, ShipWeaponId,
-        ShipWeaponManifest,
+    ship_module_data::{
+        BayKind, CARGO_BAY_ID, CONSTRUCTION_TOOL_ID, GAS_COLLECTOR_ID, GAS_TANK_ID, GunKind,
+        ORE_BAY_ID, ORE_MINING_LASER_ID, ShipModuleData, ShipModuleEffect, ShipModuleId,
+        ShipModuleManifest, ShipModuleVersion,
     },
     shipyard_module_data::{
         SHIPYARD_MODULE_T0_ID, ShipyardModuleData, ShipyardModuleId, ShipyardModuleManifest,
@@ -159,7 +162,7 @@ pub struct GameData<'w> {
     pub item_recipes: Res<'w, RecipeManifest>,
     pub production_modules: Res<'w, ProductionModuleManifest>,
     pub ship_hulls: Res<'w, ShipHullManifest>,
-    pub ship_weapons: Res<'w, ShipWeaponManifest>,
+    pub ship_modules: Res<'w, ShipModuleManifest>,
     pub shipyard_modules: Res<'w, ShipyardModuleManifest>,
     pub storage_modules: Res<'w, StorageModuleManifest>,
     pub docking_modules: Res<'w, DockingModuleManifest>,

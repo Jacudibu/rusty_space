@@ -3,8 +3,8 @@ use crate::{
     AsteroidData, COLD_CLIMATE_ID, ClusterNames, ConstructableSiteData, DockingModuleData,
     HOT_CLIMATE_ID, Id, ItemData, ItemId, MOLTEN_CLIMATE_ID, PlanetBuildingData,
     PlanetBuildingKind, PlanetClimateData, ProductionModuleData, RecipeData, RecipeElement,
-    SPACEPORT_ID, ShipHullData, ShipWeaponData, ShipyardModuleData, StorageModuleData,
-    TEMPERATE_CLIMATE_ID,
+    SPACEPORT_ID, ShipHullData, ShipModuleData, ShipModuleEffect, ShipSlotMount,
+    ShipyardModuleData, StorageModuleData, TEMPERATE_CLIMATE_ID,
 };
 use bevy::prelude::World;
 use std::ffi::OsStr;
@@ -109,7 +109,7 @@ pub(crate) struct DataFolders {
     recipes: Manifest<RecipeData>,
     production_modules: Manifest<ProductionModuleData>,
     ship_hulls: Manifest<ShipHullData>,
-    ship_weapons: Manifest<ShipWeaponData>,
+    ship_modules: Manifest<ShipModuleData>,
     shipyard_modules: Manifest<ShipyardModuleData>,
     storage_modules: Manifest<StorageModuleData>,
     docking_modules: Manifest<DockingModuleData>,
@@ -126,7 +126,7 @@ impl DataFolders {
             recipes: Manifest::load(directory)?,
             production_modules: Manifest::load(directory)?,
             ship_hulls: Manifest::load(directory)?,
-            ship_weapons: Manifest::load(directory)?,
+            ship_modules: Manifest::load(directory)?,
             shipyard_modules: Manifest::load(directory)?,
             storage_modules: Manifest::load(directory)?,
             docking_modules: Manifest::load(directory)?,
@@ -142,7 +142,7 @@ impl DataFolders {
         world.insert_resource(self.recipes);
         world.insert_resource(self.production_modules);
         world.insert_resource(self.ship_hulls);
-        world.insert_resource(self.ship_weapons);
+        world.insert_resource(self.ship_modules);
         world.insert_resource(self.shipyard_modules);
         world.insert_resource(self.storage_modules);
         world.insert_resource(self.docking_modules);
@@ -161,6 +161,10 @@ impl DataFolders {
             check(
                 item.size > 0 && item.price.min <= item.price.max,
                 "The size or price range is invalid",
+            )?;
+            check(
+                !(item.is_ore && item.is_gas),
+                "It's either an ore or a gas, but not both",
             )
         })?;
 
@@ -200,16 +204,19 @@ impl DataFolders {
             )
         })?;
 
-        self.ship_hulls
-            .validate(|hull| self.check_items(&hull.required_materials))?;
+        self.ship_hulls.validate(|hull| self.check_hull(hull))?;
 
-        self.ship_weapons
-            .validate(|weapon| self.check_items(&weapon.required_materials))?;
+        self.ship_modules
+            .validate(|module| self.check_ship_module(module))?;
 
         self.asteroids.validate(|asteroid| {
             check(
                 self.items.contains(&asteroid.material),
                 "It consists of an item that doesn't exist",
+            )?;
+            check(
+                self.items[asteroid.material].is_ore,
+                "It consists of an item that isn't an ore",
             )
         })?;
 
@@ -299,6 +306,55 @@ impl DataFolders {
             "Building it needs to require some build power",
         )?;
         self.check_items(&data.required_materials)
+    }
+
+    fn check_hull(&self, hull: &ShipHullData) -> Result<(), &'static str> {
+        self.check_items(&hull.required_materials)?;
+        check(hull.hull_points > 0, "It would fall apart right away")?;
+        check(hull.weight > 0, "It needs to have some weight")?;
+
+        let mut slots = hull.slots.iter();
+        while let Some(slot) = slots.next() {
+            check(
+                !slots.clone().any(|x| x.overlaps_with(slot)),
+                "Two of its slots overlap",
+            )?;
+            if let ShipSlotMount::Weapon { arc, .. } = slot.kind {
+                check(
+                    arc > 0.0 && arc <= 360.0,
+                    "The arc of a weapon needs to be between 0 and 360 degrees",
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    fn check_ship_module(&self, module: &ShipModuleData) -> Result<(), &'static str> {
+        check(
+            !module.fits.is_empty() && !module.sizes.is_empty(),
+            "It doesn't fit into any slot",
+        )?;
+        for version in module.sizes.values() {
+            self.check_items(&version.required_materials)?;
+            let is_useful = match version.effect {
+                ShipModuleEffect::Gun {
+                    damage,
+                    range,
+                    cooldown,
+                    ..
+                } => damage > 0 && range > 0 && cooldown > 0,
+                ShipModuleEffect::MineAsteroids(x)
+                | ShipModuleEffect::HarvestGas(x)
+                | ShipModuleEffect::Construct(x)
+                | ShipModuleEffect::Shield(x)
+                | ShipModuleEffect::Armor(x)
+                | ShipModuleEffect::Engine(x)
+                | ShipModuleEffect::Thrusters(x)
+                | ShipModuleEffect::Bay { capacity: x, .. } => x > 0,
+            };
+            check(is_useful, "One of its sizes doesn't do anything")?;
+        }
+        Ok(())
     }
 
     fn check_utilities(&self, item: &ItemId) -> Result<(), &'static str> {

@@ -154,9 +154,14 @@ fn draw_other_demand(
     let modules = amounts
         .iter()
         .flat_map(|(module, amount)| std::iter::repeat_n(*module, *amount as usize));
-    let plan = context
-        .stock_planner
-        .create_plan(None, None, workforce, conditions, modules);
+    let plan = context.stock_planner.create_plan(
+        Some(context.faction.faction_id),
+        None,
+        None,
+        workforce,
+        conditions,
+        modules,
+    );
 
     let names = |is_supply: bool| {
         let items = plan.items().filter(|(item, usage)| {

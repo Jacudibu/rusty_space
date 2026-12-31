@@ -1,3 +1,4 @@
+use crate::automatic_trades::AutomaticTrades;
 use crate::build_orders::{change_modules, tear_down};
 use crate::founding::{abandon_colonies, update_founding_deadlines};
 use crate::stations::{change_station_icons, remove_empty_stations, rename_stations};
@@ -6,8 +7,8 @@ use crate::workforce::change_supplies;
 use bevy::ecs::query::QueryData;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::{
-    App, Commands, Entity, FixedUpdate, Has, IntoScheduleConfigs, Message, MessageReader,
-    MessageWriter, Plugin, Query, Res, ResMut, Time, With, Without, error,
+    App, Commands, Entity, FixedUpdate, IntoScheduleConfigs, Message, MessageReader, MessageWriter,
+    Plugin, Query, Res, ResMut, Time, With, Without, error,
 };
 use common::commands::{
     ChangeModulesCommand, ChangeStationIconCommand, RemoveEmptyStationCommand,
@@ -16,18 +17,16 @@ use common::commands::{
 use common::components::production_facility::{ProductionFacility, ProductionModule};
 use common::components::shipyard::{Shipyard, ShipyardModule};
 use common::components::{
-    AutomaticTradeOrders, ConstructionSite, ConstructionSiteStatus, DockingBay, Station,
-    StationExtensions, Workforce,
+    ConstructionSite, ConstructionSiteStatus, DockingBay, Station, StationExtensions,
 };
 use common::events::{InventoryForProductionChangedEvent, StationModulesChangedEvent};
-use common::producers::{LocalConditionsQuery, Producers};
+use common::producers::Producers;
 use common::sector_ownership::SectorOwnership;
-use common::stock_planner::StockPlanner;
 use common::system_sets::SimulationSystems;
 use common::types::entity_id_map::ConstructionSiteIdMap;
 use common::types::entity_wrappers::ConstructionSiteEntity;
 use common::types::module_plan::is_any_queued;
-use economy::{BuyOrders, Inventory, SellOrders, StockPlan, TradeOrder};
+use economy::{BuyOrders, Inventory, TradeOrder};
 use game_data::{
     ConstructableModuleId, ConstructableModules, ConstructableSiteData, ItemId, ItemManifest,
     ProducerId,
@@ -458,56 +457,17 @@ fn add_docking_capacity(
 }
 
 /// Stations start to buy and sell whatever is required to keep their current set of modules running, and everyone inside happy.
-#[allow(clippy::type_complexity)]
 fn update_trade_orders(
     mut changed_modules: MessageReader<StationModulesChangedEvent>,
     mut changed_supplies: MessageReader<SupplyWorkforceCommand>,
-    mut stations: Query<(
-        Option<&ProductionFacility>,
-        Option<&Shipyard>,
-        &Workforce,
-        LocalConditionsQuery,
-        &mut Inventory,
-        &mut BuyOrders,
-        &mut SellOrders,
-        Has<AutomaticTradeOrders>,
-    )>,
-    stock_planner: StockPlanner,
+    mut trade_orders: AutomaticTrades,
     mut inventory_update_writer: MessageWriter<InventoryForProductionChangedEvent>,
 ) {
     let changed_modules = changed_modules.read().map(|x| x.station);
     let changed_supplies = changed_supplies.read().map(|x| x.station);
     for station in changed_modules.chain(changed_supplies) {
         let station = Entity::from(station);
-
-        if let Ok((
-            production,
-            shipyard,
-            workforce,
-            conditions,
-            mut inventory,
-            mut buys,
-            mut sells,
-            is_automatic,
-        )) = stations.get_mut(station)
-        {
-            let items = &stock_planner.items;
-            if is_automatic {
-                (*buys, *sells) = stock_planner
-                    .create_plan(production, shipyard, Some(workforce), conditions.get(), [])
-                    .apply(&mut inventory, items);
-            } else {
-                // Someone decided what should be traded, so this may only change how much space there is for it.
-                let trades = (
-                    buys.orders().keys().copied(),
-                    sells.orders().keys().copied(),
-                );
-                StockPlan::from_trades(trades.0, trades.1).limit_storage(&mut inventory, items);
-                buys.update(&inventory, items);
-                sells.update(&inventory, items);
-            }
-        }
-
+        trade_orders.update(station);
         // New modules might be able to start right away
         inventory_update_writer.write(InventoryForProductionChangedEvent::new(station));
     }

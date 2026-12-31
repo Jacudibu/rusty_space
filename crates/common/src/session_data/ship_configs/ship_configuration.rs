@@ -1,7 +1,8 @@
 use crate::session_data::ShipConfigId;
 use crate::session_data::ship_configs::ship_design::{ShipDesign, ShipDesignError};
 use crate::simulation_time::Milliseconds;
-use game_data::{RecipeElement, ShipHullData, ShipHullManifest, ShipWeaponManifest};
+use economy::CargoSpace;
+use game_data::{RecipeElement, ShipHullData, ShipHullManifest, ShipModuleManifest};
 
 /// Defines the individual parts from which a ship is built.
 ///
@@ -19,12 +20,12 @@ impl ShipConfiguration {
         id: ShipConfigId,
         design: ShipDesign,
         ship_hulls: &ShipHullManifest,
-        ship_weapons: &ShipWeaponManifest,
+        ship_modules: &ShipModuleManifest,
     ) -> Result<Self, ShipDesignError> {
         if design.name.trim().is_empty() {
             return Err(ShipDesignError::NoName);
         }
-        let computed_stats = design.compute_stats(ship_hulls, ship_weapons)?;
+        let computed_stats = design.compute_stats(ship_hulls, ship_modules)?;
         Ok(Self {
             id,
             design,
@@ -38,7 +39,11 @@ impl ShipConfiguration {
 pub struct ShipConfigurationComputedStats {
     pub build_time: Milliseconds,
     pub required_materials: Vec<RecipeElement>,
-    pub inventory_size: u32,
+    pub cargo_space: CargoSpace,
+    pub hull_points: u32,
+    pub shield: u32,
+    /// The hull and all modules, but no cargo.
+    pub weight: u32,
     pub engine: EngineStats,
     pub build_power: Option<u32>,
     pub asteroid_mining_amount: Option<u32>,
@@ -56,55 +61,27 @@ pub struct EngineStats {
 }
 
 impl EngineStats {
-    pub fn compute_from(hull: &ShipHullData, tuning: &EngineTuning) -> Self {
-        Self {
-            max_speed: hull.maneuverability.max_speed
-                * Self::tuning_value_to_multiplier(tuning.max_speed),
-            acceleration: hull.maneuverability.acceleration
-                * Self::tuning_value_to_multiplier(tuning.acceleration),
-            deceleration: hull.maneuverability.deceleration
-                * Self::tuning_value_to_multiplier(tuning.acceleration),
-            max_angular_speed: hull.maneuverability.max_angular_speed
-                * Self::tuning_value_to_multiplier(tuning.turning),
-            angular_acceleration: hull.maneuverability.angular_acceleration
-                * Self::tuning_value_to_multiplier(tuning.turning),
-        }
-    }
-
-    /// `value` should be in [0, 6].
+    /// Heavy ships are slower, but that's more noticeable while they accelerate or turn.
     ///
-    /// ## Returns
-    /// `value` scaled to [0.9, 1.1].
-    fn tuning_value_to_multiplier(value: u8) -> f32 {
-        0.9 + (value as f32 / 6.0) * 0.2
-    }
-}
-
-/// Players aren't able to change this yet, so it's always the same.
-pub struct EngineTuning {
-    pub acceleration: u8,
-    pub max_speed: u8,
-    pub turning: u8,
-}
-
-impl Default for EngineTuning {
-    fn default() -> Self {
+    /// # Arguments
+    /// - `weight`: Everything, including the hull.
+    /// - `engine_boost` and `turning_boost`: Additional percentages.
+    pub fn compute_from(
+        hull: &ShipHullData,
+        weight: u32,
+        engine_boost: u32,
+        turning_boost: u32,
+    ) -> Self {
+        let base = &hull.maneuverability;
+        let agility = hull.weight as f32 / weight as f32;
+        let engine = 1.0 + engine_boost as f32 / 100.0;
+        let turning = 1.0 + turning_boost as f32 / 100.0;
         Self {
-            turning: 6,
-            max_speed: 6,
-            acceleration: 6,
+            max_speed: base.max_speed * agility.sqrt() * engine,
+            acceleration: base.acceleration * agility * engine,
+            deceleration: base.deceleration * agility * engine,
+            max_angular_speed: base.max_angular_speed * agility * turning,
+            angular_acceleration: base.angular_acceleration * agility * turning,
         }
-    }
-}
-
-mod test {
-    #[allow(unused)] // No clue why it complains about this...?
-    use super::EngineStats;
-
-    #[test]
-    fn tuning_value_to_multiplier() {
-        assert_eq!(0.9, EngineStats::tuning_value_to_multiplier(0));
-        assert_eq!(1.0, EngineStats::tuning_value_to_multiplier(3));
-        assert_eq!(1.1, EngineStats::tuning_value_to_multiplier(6));
     }
 }

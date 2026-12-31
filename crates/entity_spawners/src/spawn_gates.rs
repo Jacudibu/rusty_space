@@ -92,7 +92,7 @@ pub fn connect_gates(commands: &mut Commands, from: &UnconnectedGate, to: &Uncon
 fn create_closed_gate(data: &ClosedGateSaveData, items: &ItemManifest) -> impl Bundle {
     let required_goods = data.required_goods.iter();
     let capacity = (required_goods.clone()).map(|(x, amount)| items[x].size * amount);
-    let inventory = Inventory::new(capacity.sum());
+    let inventory = Inventory::new(capacity.sum::<u32>());
 
     let mut buy_orders = BuyOrders::default();
     for (item, amount) in required_goods.clone() {

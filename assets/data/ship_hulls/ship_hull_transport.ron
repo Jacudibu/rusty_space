@@ -1,19 +1,24 @@
 (
     name: "Transporter",
-    sprite: "sprites/ships/ship_civilian.svg",
     ship_size: S,
-    weapon_slots: 0,
-    inventory_size: 500,
-    build_time: 5000,
+    inventory_size: 420,
+    hull_points: 400,
+    weight: 45,
     maneuverability: (
-        max_speed: 100.0,
-        acceleration: 10.0,
-        deceleration: 30.0,
-        max_angular_speed: 1.0,
-        angular_acceleration: 1.0,
+        max_speed: 117.0,
+        acceleration: 12.5,
+        deceleration: 37.0,
+        max_angular_speed: 1.25,
+        angular_acceleration: 1.25,
     ),
+    slots: [
+        (kind: Internal, size: S, position: (5.3, 8.4)),
+        (kind: Internal, size: S, position: (10.7, 8.4)),
+    ],
     required_materials: [
         (item: "refined_metals_item", amount: 50),
         (item: "wafer_item", amount: 74),
     ],
+    build_time: 5000,
+    sprite: "sprites/ships/ship_civilian.svg",
 )

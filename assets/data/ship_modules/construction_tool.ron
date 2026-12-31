@@ -1,0 +1,12 @@
+(
+    name: "Construction Tool",
+    fits: [Weapon],
+    effect: Construct,
+    sizes: {
+        S: (
+            strength: 10,
+            weight: 3,
+            required_materials: [(item: "refined_metals_item", amount: 5)],
+        ),
+    },
+)
