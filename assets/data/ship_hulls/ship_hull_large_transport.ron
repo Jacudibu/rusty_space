@@ -12,10 +12,10 @@
         angular_acceleration: 0.8,
     ),
     slots: [
-        (kind: Turret, size: S, position: (12, 3.7)),
-        (kind: Internal, size: M, position: (12, 8.8)),
-        (kind: Internal, size: M, position: (9.3, 14.9)),
-        (kind: Internal, size: M, position: (14.7, 14.9)),
+        (kind: Turret, size: S, position: (12, 3.1)),
+        (kind: Internal, size: M, position: (12, 7.8)),
+        (kind: Internal, size: M, position: (12, 12.6)),
+        (kind: Internal, size: M, position: (12, 17.4)),
     ],
     required_materials: [
         (item: "refined_metals_item", amount: 180),
