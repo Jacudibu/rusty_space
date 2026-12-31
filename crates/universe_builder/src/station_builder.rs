@@ -192,6 +192,7 @@ impl IndividualStationBuilder {
         // There's no need to persist any buy orders, they are derived from whatever still needs to be built.
         self.construction_site = Some(ConstructionSiteSaveData {
             id: PersistentConstructionSiteId::next(),
+            repairs: None,
             queue: queue
                 .into_iter()
                 .map(|module| QueuedModule::new(QueuedModuleId::next(), module))

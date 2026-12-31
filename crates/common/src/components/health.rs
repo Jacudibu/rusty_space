@@ -127,7 +127,7 @@ impl Health {
         self.max_hull = max_hull.max(1);
     }
 
-    /// Only shipyards know how to do that.
+    /// Shipyards do that for ships, and builders for stations.
     pub fn repair(&mut self, hull_points: u32) {
         self.hull = self.hull.saturating_add(hull_points).min(self.max_hull);
     }

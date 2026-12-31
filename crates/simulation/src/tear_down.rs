@@ -152,6 +152,7 @@ impl ConstructionCosts<'_, '_> {
         };
         costs.existing_buildings = costs.existing_buildings.saturating_sub(1);
         *buy_orders = create_buy_orders_for_remaining_materials(
+            site.repairs.as_ref(),
             &site.build_order,
             site.costs,
             modules,

@@ -132,8 +132,7 @@ pub fn draw_construction_site(ui: &mut Ui, context: &DetailsContext, station: &S
     else {
         return;
     };
-    let Some(constructable) = construction_site.current_module(&context.constructable_modules)
-    else {
+    let Some(constructable) = construction_site.current_job(&context.constructable_modules) else {
         return;
     };
 
@@ -143,7 +142,12 @@ pub fn draw_construction_site(ui: &mut Ui, context: &DetailsContext, station: &S
     ui.horizontal(|ui| {
         ui.add(context.icons.construct);
         egui::CollapsingHeader::new(format!(
-            "Construction Site ({current_build:.0} / {required_build_power})"
+            "{} ({current_build:.0} / {required_build_power})",
+            if construction_site.repairs.is_some() {
+                "Repairs"
+            } else {
+                "Construction Site"
+            }
         ))
         .default_open(true)
         .id_salt("construction_site")

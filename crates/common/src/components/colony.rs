@@ -62,7 +62,7 @@ impl FoundingDeadline {
             .sum();
         let delivered = 1.0 - self.missing_items as f32 / materials.max(1) as f32;
 
-        let module = site.current_module(modules);
+        let module = site.current_job(modules);
         let build_power = module.map_or(1, |x| x.required_build_power);
         let built = site.current_build_progress() / build_power as f32;
         ((delivered + built) / 2.0).clamp(0.0, 1.0)

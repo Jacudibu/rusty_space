@@ -463,6 +463,34 @@ fn bombardments_destroy_one_building_after_another() {
     assert!(hull <= 5_000 && max_hull > 50_000, "{hull} / {max_hull}");
 }
 
+/// They have everything that's needed for that, except for the materials.
+#[test]
+fn colonies_repair_themselves() {
+    let mut universe = TestUniverse::with_lots_of_buildings();
+    universe.hit(5_000);
+    let site = |app: &App, colony: Entity| {
+        let site = get::<Station>(app, colony).construction_site;
+        site.map(Entity::from)
+    };
+    let colony = universe.colony;
+    run_until(&mut universe.app, 200, "the repairs to start", |app| {
+        site(app, colony).is_some()
+    });
+    let entity = site(&universe.app, colony).unwrap();
+    let orders = get::<BuyOrders>(&universe.app, entity).orders.iter();
+    let materials: Vec<_> = orders.map(|(item, x)| (*item, x.amount)).collect();
+    assert!(!materials.is_empty());
+    for (item, amount) in materials {
+        give(&mut universe.app, colony, item, amount);
+    }
+    run_until(&mut universe.app, 5_000, "the repairs to be done", |app| {
+        site(app, colony).is_none()
+    });
+    let (hull, max_hull) = universe.hull();
+    assert_eq!(max_hull, hull);
+    assert_eq!((2, 4), universe.count_buildings());
+}
+
 #[test]
 fn a_single_large_hit_destroys_several_buildings() {
     let mut universe = TestUniverse::with_lots_of_buildings();

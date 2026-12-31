@@ -69,9 +69,10 @@ fn attack(app: &mut App, ship: Entity, station: Entity) {
     command(app, ship, task, TaskInsertionMode::Append);
 }
 
+/// It has only just been hit, so nobody starts to repair it.
 fn set_hull(app: &mut App, station: Entity, hull: u32) {
     let health = get::<Health>(app, station).clone();
-    let health = health.with_damage(hull, 0, SimulationTimestamp::from(1));
+    let health = health.with_damage(hull, 0, SimulationTimestamp::from(1_000_000));
     app.world_mut().entity_mut(station).insert(health);
 }
 

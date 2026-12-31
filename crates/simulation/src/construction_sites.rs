@@ -2,6 +2,7 @@ use crate::automatic_trades::AutomaticTrades;
 use crate::build_orders::{change_modules, tear_down};
 use crate::founding::{abandon_colonies, update_founding_deadlines};
 use crate::station_destruction::{destroy_buildings, update_hull_points};
+use crate::station_repairs::request_repairs;
 use crate::stations::{change_station_icons, remove_empty_stations, rename_stations};
 use crate::tear_down::tear_down_modules;
 use crate::workforce::change_supplies;
@@ -18,7 +19,7 @@ use common::commands::{
 use common::components::production_facility::{ProductionFacility, ProductionModule};
 use common::components::shipyard::{Shipyard, ShipyardModule};
 use common::components::{
-    ConstructionSite, ConstructionSiteStatus, DockingBay, Station, StationExtensions,
+    ConstructionSite, ConstructionSiteStatus, DockingBay, Health, Station, StationExtensions,
 };
 use common::events::{InventoryForProductionChangedEvent, StationModulesChangedEvent};
 use common::producers::Producers;
@@ -63,6 +64,7 @@ impl Plugin for ConstructionSiteUpdaterPlugin {
                     destroy_buildings,
                     tear_down_modules,
                     update_hull_points,
+                    request_repairs,
                     update_trade_orders,
                 )
                     .chain()
@@ -71,7 +73,7 @@ impl Plugin for ConstructionSiteUpdaterPlugin {
     }
 }
 
-/// Sent whenever the first module within the build order of a construction site has been completed.
+/// Sent whenever a construction site has completed its repairs, or the first module within its build order.
 #[derive(Message)]
 pub struct ConstructionFinishedEvent {
     pub entity: ConstructionSiteEntity,
@@ -87,6 +89,7 @@ fn construction_site_updater(
         &mut BuyOrders,
     )>,
     mut station_inventories: Query<&mut Inventory, (With<Station>, Without<ConstructionSite>)>,
+    mut healths: Query<&mut Health, With<Station>>,
     modules: ConstructableModules,
     item_manifest: Res<ItemManifest>,
     ownership: SectorOwnership,
@@ -101,7 +104,7 @@ fn construction_site_updater(
             continue;
         }
 
-        let Some(constructable_data) = site.current_module(&modules) else {
+        let Some(constructable_data) = site.current_job(&modules) else {
             error!("Construction Site {entity:?} doesn't have anything valid to build!");
             continue;
         };
@@ -123,6 +126,7 @@ fn construction_site_updater(
             }
         }
 
+        let restored_before = site.repairs.as_ref().map(|x| x.restored());
         let is_finished = progress_construction(
             &mut site,
             &mut inventory,
@@ -131,6 +135,16 @@ fn construction_site_updater(
             &item_manifest,
             delta,
         );
+
+        if let Some(repairs) = &site.repairs
+            && let Ok(mut health) = healths.get_mut(site.station.into())
+        {
+            let restored = repairs.restored() - restored_before.unwrap_or(0);
+            // It's too late if somebody has already destroyed it within this tick
+            if restored > 0 && !health.is_destroyed() {
+                health.repair(restored);
+            }
+        }
 
         if is_finished {
             event_writer.write(ConstructionFinishedEvent {
@@ -151,15 +165,15 @@ fn use_own_materials(
     constructable_data: &ConstructableSiteData,
     item_manifest: &ItemManifest,
 ) -> bool {
-    let Some(current) = site.build_order.first() else {
+    let Some((progress, next_step)) = site.current_progress() else {
         return false;
     };
-    if current.progress < constructable_data.progress_required_for_step(current.next_step) {
+    if progress < constructable_data.progress_required_for_step(next_step) {
         return false;
     }
     let mut has_used_any = false;
     let materials = constructable_data.required_materials_per_step.iter();
-    for material in materials.skip(current.next_step).take(1).flatten() {
+    for material in materials.skip(next_step).take(1).flatten() {
         let item = material.item_id;
         let missing = (material.amount).saturating_sub(site_inventory.available_right_now(&item));
         let amount = missing.min(storage.available_right_now(&item));
@@ -175,7 +189,7 @@ fn use_own_materials(
 /// Consumes materials and applies build power.
 ///
 /// # Returns
-/// true if the first module in the build order has been completed.
+/// true if the repairs or the first module in the build order have been completed.
 fn progress_construction(
     site: &mut ConstructionSite,
     inventory: &mut Inventory,
@@ -191,13 +205,13 @@ fn progress_construction(
     }
 
     let build_power = site.total_build_power() as f32 * delta_seconds;
-    let Some(current) = site.build_order.first_mut() else {
+    let Some((progress, next_step)) = site.current_progress_mut() else {
         return false;
     };
-    if constructable_data.progress_required_for_step(current.next_step) <= current.progress
+    if constructable_data.progress_required_for_step(*next_step) <= *progress
         && let Some(materials) = constructable_data
             .required_materials_per_step
-            .get(current.next_step)
+            .get(*next_step)
     {
         let mut missing_materials: Vec<ItemId> = materials
             .iter()
@@ -223,13 +237,14 @@ fn progress_construction(
         }
         buy_orders.update(inventory, item_manifest);
 
-        current.next_step += 1;
+        *next_step += 1;
     }
 
-    let limit = constructable_data.progress_required_for_step(current.next_step);
-    current.progress = (current.progress + build_power).min(limit);
+    let limit = constructable_data.progress_required_for_step(*next_step);
+    *progress = (*progress + build_power).min(limit);
+    let is_finished = *progress >= constructable_data.required_build_power as f32;
     site.status = ConstructionSiteStatus::Ok;
-    current.progress >= constructable_data.required_build_power as f32
+    is_finished
 }
 
 /// Everything about a station that may be changed by its modules.
@@ -278,6 +293,24 @@ fn construction_site_finisher(
             error!("Finished Construction Site {:?} is gone!", event.entity);
             continue;
         };
+
+        if construction_site.repairs.take().is_some() {
+            if construction_site.build_order.is_empty()
+                && let Ok(mut station) = all_stations.get_mut(construction_site.station.into())
+            {
+                station.station.construction_site = None;
+                remove_construction_site(
+                    &mut commands,
+                    &mut construction_site_id_map,
+                    event.entity,
+                    site_inventory,
+                    &mut station.inventory,
+                    &item_manifest,
+                );
+                despawned_sites.insert(event.entity);
+            }
+            continue;
+        }
 
         if construction_site.build_order.is_empty() {
             error!(

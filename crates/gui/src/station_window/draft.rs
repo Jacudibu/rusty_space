@@ -17,6 +17,8 @@ pub struct PlanContext<'a, 'w, 's> {
     pub context: &'a WindowContext<'w, 's>,
     /// What's going to happen without the draft.
     pub base: &'a ModulePlan,
+    /// How much of the repairs is done, from 0 to 1. None if there's nothing to repair.
+    pub repairs: Option<f32>,
     /// Whether there's nothing in there yet.
     pub is_new: bool,
     pub sector: SectorEntity,

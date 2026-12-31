@@ -40,6 +40,7 @@ use common::types::ship_tasks::{
     Attack, DockAtEntity, DropCargo, ExchangeWares, Follow, MoveToEntity, MoveToSector,
     TransferItems,
 };
+use common::types::station_repairs::StationRepairs;
 use common::types::trade_assignment::{SuppliedBuilding, TradeAssignment};
 use economy::{ExchangeWareData, Inventory, PriceSetting};
 use game_data::{
@@ -744,7 +745,25 @@ fn create_universe_at_war() -> App {
     let shipyard = universe.stations.add(shipyard, "Shipyard", factions[0]);
     shipyard
         .with_basic_modules()
-        .with_shipyard(1, SHIPYARD_MODULE_T0_ID);
+        .with_shipyard(1, SHIPYARD_MODULE_T0_ID)
+        .with_construction_site(Vec::new());
+    let site = shipyard.construction_site.as_mut().unwrap();
+    site.inventory.items = vec![(IRON_ORE_ITEM_ID, 5)];
+    site.repairs = Some(StationRepairs {
+        hull_points: 5_000,
+        required_build_power: 1_000,
+        materials: vec![(IRON_ORE_ITEM_ID, 10)],
+        progress: 0.0,
+        next_step: 0,
+    });
+    universe.ships.add(
+        MOCK_CONSTRUCTION_SHIP_CONFIG_ID,
+        right(0.0, 150.0),
+        0.0,
+        "Builder",
+        ShipBehaviorSaveData::AutoConstruct,
+        factions[0],
+    );
     let gate_pairs = &mut universe.gate_pairs;
     gate_pairs.add(left(0.0, 450.0), right(0.0, 450.0));
     for (faction, (x, y)) in [(-300.0, 0.0), (300.0, 0.0), (0.0, -300.0)]
@@ -798,9 +817,9 @@ fn create_universe_at_war() -> App {
         });
     }
 
-    // It has already been repaired once, and there's nobody around who would attack it
+    // The fight there is over, so the builder takes care of it. Some materials are still missing
     let health = get::<Health>(&app, shipyard).clone();
-    let hull = health.max_hull() - 100;
+    let hull = health.max_hull() / 2;
     let health = health.with_damage(hull, 0, SimulationTimestamp::from(1));
     app.world_mut().entity_mut(shipyard).insert(health);
 
@@ -830,6 +849,10 @@ fn wars_continue_after_loading() {
         let expected = create_snapshot(app.world_mut());
         let shipyard = &expected.stations[0];
         assert!(shipyard.damage.is_some_and(|x| x.shield == 0), "{i}");
+        let site = shipyard.construction_site.as_ref();
+        if site.is_some_and(|x| x.repairs.as_ref().is_some_and(|x| x.progress > 0.0)) {
+            cases.insert("repairs of stations".to_string());
+        }
         for ship in &expected.ships {
             let mut add = |condition: bool, case: &str| {
                 if condition {
@@ -848,7 +871,15 @@ fn wars_continue_after_loading() {
         assert_equal(expected, actual, &format!("iteration {i}"));
     }
 
-    for case in ["Attack", "Repair", "cooldown", "damage", "guard", "retreat"] {
+    for case in [
+        "Attack",
+        "Repair",
+        "cooldown",
+        "damage",
+        "guard",
+        "retreat",
+        "repairs of stations",
+    ] {
         assert!(cases.contains(case), "{case} is missing: {cases:?}");
     }
     let ships = count::<With<Ship>>(&mut app);
