@@ -204,7 +204,8 @@ fn file_names_are_ids() {
 )]
 #[case::same_name_twice("cluster_names.ron", "\"Vega\"", "\"Rigel\"")]
 fn mistakes_are_rejected(#[case] file: &str, #[case] from: &str, #[case] to: &str) {
-    let test_name = format!("{file}_{from}").replace(['/', '.', ':', ' '], "_");
+    // Tests run at the same time, so each of them needs a directory of its own
+    let test_name = format!("{file}_{from}_{to}").replace(|x: char| !x.is_alphanumeric(), "_");
     let error = load_modified(&test_name, file, from, to).unwrap_err();
     let file_name = file.rsplit('/').next().unwrap();
     assert!(error.to_string().contains(file_name), "{error}");
