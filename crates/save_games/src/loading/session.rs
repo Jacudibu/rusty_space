@@ -89,6 +89,7 @@ pub(crate) fn restore_session(
     };
 
     commands.insert_resource(session.next_ids.clone());
+    commands.insert_resource(session.wars.clone());
     commands.insert_resource(session.seed);
     commands.insert_resource(session.map_settings.clone());
     commands.insert_resource(SimulationTime::restore(

@@ -1,7 +1,7 @@
 (
     name: "Fighter",
     ship_size: S,
-    inventory_size: 60,
+    inventory_size: 100,
     hull_points: 300,
     weight: 30,
     maneuverability: (

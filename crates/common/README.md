@@ -26,6 +26,13 @@ Orders refer to a template (`ShipTemplateId`) and always use its latest version.
 
 Every faction starts with its own transporter, miner, harvester and builder (`StartingTemplates`). Whoever creates a faction also has to add these. The ids that start with `MOCK_` are only there for tests, where it usually doesn't matter whom a template belongs to.
 
+## Who is able to fight
+- `Wars` knows which factions are enemies. By default, everybody is at peace.
+- `Health` is the shield and hull of a ship. The shield is calculated from the time since the last hit, so nothing has to change while it recharges.
+- `Guns` are all guns of a ship, and when they are ready again. Ships without any of them don't have this component.
+- `combat` knows how much damage a gun does to somebody, and how attractive that makes them as a target.
+- The rules are described in the [docs](../../docs/design/warfare.md#combat), and some of the numbers are part of the `constants`.
+
 ## Who owns a sector
 Every sector has exactly one `Generator`, which is identified by the coordinate of the sector. Both of them always have the same `Owner`, or none at all while the generator is dormant.
 

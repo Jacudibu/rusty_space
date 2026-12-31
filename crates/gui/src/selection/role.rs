@@ -312,6 +312,7 @@ fn name_of_role(items: &ItemManifest, role: ShipRole) -> String {
         ShipRole::MineAsteroids { ore } => format!("Mine {}", items[ore].name),
         ShipRole::HarvestGas { gas } => format!("Harvest {}", items[gas].name),
         ShipRole::Construct => "Construct".to_string(),
+        ShipRole::Guard => "Guard Sector".to_string(),
         ShipRole::HoldPosition => "Hold Position".to_string(),
     }
 }

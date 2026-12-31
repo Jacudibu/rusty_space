@@ -41,6 +41,7 @@ impl Plugin for ShipAiPlugin {
                     behaviors::auto_trade::handle_idle_ships,
                     behaviors::auto_harvest::handle_idle_ships,
                     behaviors::auto_mine::handle_idle_ships,
+                    behaviors::guard::handle_idle_ships,
                     stop_idle_ships::stop_idle_ships,
                 )
                     .chain()

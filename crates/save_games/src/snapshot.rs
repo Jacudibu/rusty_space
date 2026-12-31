@@ -14,12 +14,12 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::{QueuedTask, TaskQueue};
 use common::components::{
     Asteroid, AsteroidBelt, AutomaticTradeOrders, CargoCrate, ClosedGate, ConstantOrbit,
-    ConstructionSite, DockingBay, Faction, FoundingDeadline, Gate, GateConnection, Generator,
-    IsDocked, LocalPlayerFaction, OnPlanet, Owner, Player, RespawningAsteroidData, Rotation,
-    Sector, SectorContents, SectorWithAsteroids, SectorWithCelestials, Ship, SimulationScale,
-    Station, StationExtensions, StationIcon, UnexploredGate, Workforce,
+    ConstructionSite, DockingBay, Faction, FoundingDeadline, Gate, GateConnection, Generator, Guns,
+    Health, IsDocked, LocalPlayerFaction, OnPlanet, Owner, Player, RespawningAsteroidData,
+    Rotation, Sector, SectorContents, SectorWithAsteroids, SectorWithCelestials, Ship,
+    SimulationScale, Station, StationExtensions, StationIcon, UnexploredGate, Workforce,
 };
-use common::session_data::ShipConfigurationManifest;
+use common::session_data::{ShipConfigurationManifest, Wars};
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
 use common::types::auto_mine_state::AutoMineState;
 use common::types::entity_id_map::AllEntityIdMaps;
@@ -35,7 +35,7 @@ use common::types::persistent_entity_id::{
 use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::{
     AssignedTradeBehavior, AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior,
-    AutoTradeBehavior, HoldPositionBehavior,
+    AutoTradeBehavior, GuardBehavior, HoldPositionBehavior,
 };
 use common::types::universe_seed::UniverseSeed;
 use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
@@ -157,6 +157,7 @@ struct SessionParams<'w, 's> {
     factions: Query<'w, 's, (&'static Faction, &'static Name)>,
     players: Query<'w, 's, (&'static Player, &'static Name)>,
     ship_configurations: Res<'w, ShipConfigurationManifest>,
+    wars: Res<'w, Wars>,
 }
 
 impl SessionParams<'_, '_> {
@@ -192,6 +193,7 @@ impl SessionParams<'_, '_> {
             factions,
             players,
             local_player_faction: self.local_player_faction.as_ref().map(|x| x.faction_id),
+            wars: self.wars.clone(),
             ship_templates: ShipTemplateSaveData::from_manifest(&self.ship_configurations),
         }
     }
@@ -808,6 +810,19 @@ fn collect_ship(
             .map(|x| collect_queued_task(x, positions, targets))
             .collect(),
         inventory: collect_inventory(entity.get::<Inventory>()?),
+        damage: collect_damage(entity.get::<Health>()?),
+        guns_ready_at: entity
+            .get::<Guns>()
+            .map_or_else(Vec::new, |guns| guns.iter().map(|x| x.ready_at).collect()),
+    })
+}
+
+fn collect_damage(health: &Health) -> Option<DamageSaveData> {
+    let has_been_hit = health.last_hit() != SimulationTimestamp::MIN;
+    has_been_hit.then(|| DamageSaveData {
+        hull: health.hull(),
+        shield: health.shield_after_last_hit(),
+        last_hit: health.last_hit(),
     })
 }
 
@@ -836,6 +851,9 @@ fn collect_behavior(entity: EntityRef) -> Option<(ShipBehaviorSaveData, Simulati
             state: collect_auto_mine_state(x.state),
         };
         return Some((behavior, x.next_idle_update));
+    }
+    if let Some(x) = entity.get::<ShipBehavior<GuardBehavior>>() {
+        return Some((ShipBehaviorSaveData::Guard, x.next_idle_update));
     }
     if let Some(x) = entity.get::<ShipBehavior<HoldPositionBehavior>>() {
         return Some((ShipBehaviorSaveData::HoldPosition, x.next_idle_update));

@@ -5,8 +5,8 @@ use bevy::platform::collections::HashSet;
 use common::commands::TaskInsertionMode;
 use common::components::celestials::{Celestial, GasGiant};
 use common::components::{Asteroid, CargoCrate, ConstructionSite, Gate, Owner};
-use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::MOCK_CONSTRUCTION_SHIP_CONFIG_ID;
+use common::session_data::{ShipConfigId, Wars};
 use common::types::entity_id_map::GeneratorIdMap;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{PersistentEntityId, PersistentShipId};
@@ -19,6 +19,7 @@ use hexx::Hex;
 use persistence::data::CelestialKindSaveData;
 use player_commands::{RequestedTask, Waypoint};
 use player_input::{ContextMenu, OpenedContextMenu};
+use test_utils::test_app::FIGHTER_SHIP_CONFIG_ID;
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 
 const EVERYONE: [&str; 4] = ["Our Ship", "Our Miner", "Our Harvester", "Our Builder"];
@@ -148,6 +149,58 @@ fn every_target_has_its_own_orders(
     }
     open_menu(&mut app, target);
     assert_eq!(expected, visible_entries(&app, name));
+}
+
+#[test]
+fn enemies_can_be_attacked() {
+    let mut app = create_app_with(
+        |_| {},
+        |universe, player| {
+            for (name, y) in [("Our Fighter", 0.0), ("Our Other Fighter", 20.0)] {
+                universe.ships.add(
+                    FIGHTER_SHIP_CONFIG_ID,
+                    left(150.0, y),
+                    0.0,
+                    name,
+                    ShipBehaviorSaveData::HoldPosition,
+                    player,
+                );
+            }
+        },
+    );
+    let [us, them] = ["Our Fighter", "Their Ship"].map(|x| find_by_name(&mut app, x));
+    for ship in ["Our Fighter", "Our Other Fighter", "Our Ship"] {
+        select(&mut app, ship);
+    }
+    open_menu(&mut app, Some("Their Ship"));
+    let peaceful = ["Move There", "Follow Target"];
+    assert_eq!(peaceful[..], visible_entries(&app, "Their Ship"));
+
+    let factions = [us, them].map(|x| get::<Owner>(&app, x).faction_id);
+    let mut wars = app.world_mut().resource_mut::<Wars>();
+    wars.start(factions[0], factions[1]);
+    open_menu(&mut app, Some("Their Ship"));
+    let entries = visible_entries(&app, "Their Ship");
+    let attack = "Attack Target (2 of 3 ships)";
+    assert_eq!(["Move There", attack, "Follow Target"][..], entries);
+
+    let ships = ["Our Fighter", "Our Other Fighter"].map(|x| id_of(&mut app, x));
+    let target = id_of(&mut app, "Their Ship");
+    click(&mut app, attack);
+    let commands = take_commands(&mut app);
+    let [
+        PlayerCommand::GiveTask {
+            ships: ordered,
+            task,
+            ..
+        },
+    ] = &commands[..]
+    else {
+        panic!("{commands:?}");
+    };
+    assert_eq!(&RequestedTask::Attack { target }, task);
+    let ordered: HashSet<_> = ordered.iter().copied().collect();
+    assert_eq!(HashSet::from_iter(ships), ordered);
 }
 
 /// Everyone clicks on the planet, but that's where its colony is.

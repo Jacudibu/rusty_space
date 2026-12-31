@@ -141,7 +141,7 @@ fn file_names_are_ids() {
 )]
 #[case::useless_arc("ship_hulls/ship_hull_frigate.ron", "arc: 40", "arc: 0")]
 #[case::missing_value_of_gun("ship_modules/beam.ron", "range: 500,", "")]
-#[case::pointless_value("ship_modules/beam.ron", "damage: 10,", "damage: 10, capacity: 5,")]
+#[case::pointless_value("ship_modules/beam.ron", "damage: 20,", "damage: 10, capacity: 5,")]
 #[case::useless_module("ship_modules/ore_bay.ron", "capacity: 120", "capacity: 0")]
 #[case::asteroid_without_ore("asteroids/iron_asteroid.ron", "iron_ore_item", "hydrogen_item")]
 #[case::ore_and_gas("items/ice_item.ron", "is_ore: true", "is_ore: true, is_gas: true")]

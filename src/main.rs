@@ -20,6 +20,7 @@ mod first_universe;
 mod settings;
 mod test_colonies;
 mod test_universe;
+mod test_war;
 
 fn main() -> AppExit {
     if std::env::args().any(|x| x == "--help") {
@@ -207,6 +208,7 @@ mod test {
     #[case::random_universe(UniverseKind::Random { seed: Some(42) })]
     #[case::test_universe(UniverseKind::Test)]
     #[case::test_colonies(UniverseKind::TestColonies)]
+    #[case::test_war(UniverseKind::TestWar)]
     fn the_game_runs(#[case] universe: UniverseKind) {
         let mut app = create_headless_app(Some(universe));
         app.init_resource::<DrawnUiFrames>();
@@ -239,9 +241,11 @@ mod test {
             .iter(app.world())
             .collect();
         for entity in selectables.iter().step_by(selectables.len() / 40) {
-            app.world_mut()
-                .entity_mut(*entity)
-                .insert(EntityIsSelected {});
+            // Some of them might be gone by now, especially during a war
+            let Ok(mut entity_mut) = app.world_mut().get_entity_mut(*entity) else {
+                continue;
+            };
+            entity_mut.insert(EntityIsSelected {});
             app.update();
             if let Ok(mut entity) = app.world_mut().get_entity_mut(*entity) {
                 entity.remove::<EntityIsSelected>();
@@ -293,6 +297,7 @@ mod test {
             UniverseKind::Random { .. } => "random",
             UniverseKind::Test => "test",
             UniverseKind::TestColonies => "colonies",
+            UniverseKind::TestWar => "war",
         };
         save_and_load(&mut app, test_name);
     }

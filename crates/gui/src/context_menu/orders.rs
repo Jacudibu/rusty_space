@@ -208,6 +208,9 @@ impl Targets<'_, '_> {
         let icons = &self.icons;
         let mut orders = Vec::new();
         if let Some(ship) = target.ship {
+            // Only offered for enemies, everyone else gets ignored by our ships
+            let task = RequestedTask::Attack { target: ship.id() };
+            orders.push(Order::new(icons.attack, "Attack Target", task));
             let task = RequestedTask::Follow { target: ship.id() };
             orders.push(Order::new(icons.follow, "Follow Target", task));
         }

@@ -1,4 +1,5 @@
 use crate::components::{IconError, ShipIcon};
+use crate::session_data::ship_configs::gun_stats::GunStats;
 use crate::session_data::ship_configs::ship_configuration::{
     EngineStats, ShipConfigurationComputedStats,
 };
@@ -6,7 +7,7 @@ use crate::types::ship_role::DefaultShipRole;
 use economy::CargoSpace;
 use game_data::{
     AMMUNITION_ITEM_ID, ItemManifest, RecipeElement, ShipHullData, ShipHullId, ShipHullManifest,
-    ShipModuleEffect, ShipModuleId, ShipModuleManifest, ShipModuleVersion,
+    ShipModuleEffect, ShipModuleId, ShipModuleManifest, ShipModuleVersion, ShipSlot,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -66,6 +67,10 @@ impl ShipDesign {
         let hull = ship_hulls.get(&self.hull);
         let hull = hull.ok_or(ShipDesignError::UnknownHull(self.hull))?;
         let modules = self.find_modules(hull, ship_modules)?;
+        let guns = modules.iter();
+        let guns = guns.filter_map(|(index, slot, module)| GunStats::new(*index, slot, module));
+        let guns = guns.collect();
+        let modules: Vec<_> = modules.into_iter().map(|(_, _, module)| module).collect();
 
         let mut cargo_space = CargoSpace::from(hull.inventory_size);
         let mut hull_points = hull.hull_points;
@@ -75,7 +80,7 @@ impl ShipDesign {
         for module in &modules {
             weight += module.weight;
             match module.effect {
-                // TODO: These don't do anything yet
+                // There's nothing to add up, every gun fires on its own
                 ShipModuleEffect::Gun { .. } => {}
                 ShipModuleEffect::MineAsteroids(strength) => mining += strength,
                 ShipModuleEffect::HarvestGas(strength) => harvesting += strength,
@@ -110,6 +115,7 @@ impl ShipDesign {
             build_power: some_if_any(build_power),
             asteroid_mining_amount: some_if_any(mining),
             gas_harvesting_amount: some_if_any(harvesting),
+            guns,
             engine: EngineStats::compute_from(hull, weight, engine_boost, turning_boost),
         })
     }
@@ -126,21 +132,25 @@ impl ShipDesign {
         self.icon.check(items).map_err(ShipDesignError::InvalidIcon)
     }
 
-    /// Everything that isn't an empty slot.
+    /// Everything that isn't an empty slot, together with its slot and the index of it.
     fn find_modules<'a>(
         &self,
-        hull: &ShipHullData,
+        hull: &'a ShipHullData,
         ship_modules: &'a ShipModuleManifest,
-    ) -> Result<Vec<&'a ShipModuleVersion>, ShipDesignError> {
+    ) -> Result<Vec<(usize, &'a ShipSlot, &'a ShipModuleVersion)>, ShipDesignError> {
         let modules = self.modules.iter().enumerate();
         modules
-            .filter_map(|(index, id)| Some((hull.slots.get(index), (*id)?)))
-            .map(|(slot, id)| {
+            .filter_map(|(index, id)| Some((index, (*id)?)))
+            .map(|(index, id)| {
                 let module = ship_modules.get(&id);
                 let module = module.ok_or(ShipDesignError::UnknownModule(id))?;
-                let slot = slot.ok_or(ShipDesignError::NotEnoughSlots)?;
+                let slot = hull
+                    .slots
+                    .get(index)
+                    .ok_or(ShipDesignError::NotEnoughSlots)?;
                 let version = module.version_for(slot);
-                version.ok_or(ShipDesignError::WrongSlot(id))
+                let version = version.ok_or(ShipDesignError::WrongSlot(id))?;
+                Ok((index, slot, version))
             })
             .collect()
     }

@@ -91,6 +91,11 @@ pub const DISTANCE_TO_LEFTOVERS_OF_GATE: f32 = 28.0;
 /// Cargo ends up in a crate that's already there instead of a new one if it's this close.
 pub const CARGO_CRATE_MERGE_DISTANCE: f32 = 32.0;
 
+/// How long a shield has to go without a hit before it starts to recharge.
+pub const SHIELD_RECHARGE_DELAY: Milliseconds = 10 * ONE_SECOND_IN_MILLISECONDS;
+/// How long it takes from an empty to a full shield after that.
+pub const SHIELD_RECHARGE_DURATION: Milliseconds = 20 * ONE_SECOND_IN_MILLISECONDS;
+
 pub const SECONDS_BETWEEN_SHIP_BEHAVIOR_IDLE_UPDATES: u64 = 2;
 
 pub mod colors {

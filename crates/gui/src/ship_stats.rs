@@ -11,9 +11,9 @@ pub fn draw_ship_stats(ui: &mut Ui, stats: &ShipConfigurationComputedStats) {
     if stats.cargo_space.gas > 0 {
         ui.label(format!("Space for Gas: {}", stats.cargo_space.gas));
     }
-    ui.label(format!("Hull: {}", stats.hull_points));
+    ui.label(format!("Maximum Hull: {}", stats.hull_points));
     if stats.shield > 0 {
-        ui.label(format!("Shield: {}", stats.shield));
+        ui.label(format!("Maximum Shield: {}", stats.shield));
     }
     ui.label(format!("Weight: {}", stats.weight));
     ui.label(format!(

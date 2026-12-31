@@ -1,6 +1,6 @@
 use bevy::color::{ColorToComponents, Srgba};
 use bevy::prelude::World;
-use common::session_data::ShipConfigurationManifest;
+use common::session_data::{ShipConfigurationManifest, Wars};
 use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::{
     NextPersistentIds, PersistentFactionId, PersistentPlayerId,
@@ -41,6 +41,7 @@ pub fn create_session(
             name: "Player".into(),
         }],
         local_player_faction: Some(faction),
+        wars: Wars::default(),
         ship_templates: ShipTemplateSaveData::from_manifest(&templates),
     }
 }

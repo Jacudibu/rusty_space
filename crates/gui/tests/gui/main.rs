@@ -22,7 +22,7 @@ use common::commands::ShipOrderChange;
 use common::components::shipyard::Shipyard;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    AsteroidMiner, ClosedGate, Faction, Gate, Generator, IconImage, IconPicture, IconSign,
+    AsteroidMiner, ClosedGate, Faction, Gate, Generator, Health, IconImage, IconPicture, IconSign,
     IsDocked, LocalPlayerFaction, Owner, Sector, SectorWithAsteroids, Ship, ShipIcon, Station,
     StationIcon, SubIcon, UnexploredGate,
 };
@@ -33,6 +33,7 @@ use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
     MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
+use common::simulation_time::SimulationTimestamp;
 use common::states::{ApplicationState, MouseCursorOverUiState, SimulationState};
 use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
 use common::types::entity_id_map::FactionIdMap;
@@ -78,7 +79,7 @@ use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::time::Duration;
 use test_utils::helpers::*;
-use test_utils::test_app::{TestApp, use_mock_ship_templates};
+use test_utils::test_app::{FIGHTER_SHIP_CONFIG_ID, TestApp, use_mock_ship_templates};
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::gate_builder::closed_gate;
 use universe_builder::station_builder::IndividualStationBuilder;
@@ -2166,6 +2167,44 @@ fn shortcuts_are_ignored_while_typing() {
     click(&mut app, "New Station");
     press_key(&mut app, KeyCode::KeyV, Key::Character("v".into()));
     assert!(is_visible(&app, "Click on the map to place it"));
+}
+
+#[test]
+fn damaged_ships_show_how_much_is_left() {
+    let mut app = create_app_with(
+        |_| {},
+        |universe, player| {
+            universe.ships.add(
+                FIGHTER_SHIP_CONFIG_ID,
+                left(150.0, 0.0),
+                0.0,
+                "Our Fighter",
+                ShipBehaviorSaveData::HoldPosition,
+                player,
+            );
+        },
+    );
+    let ship = select(&mut app, "Our Fighter");
+    let (hull, shield) = {
+        let health = get::<Health>(&app, ship);
+        (health.max_hull(), health.max_shield())
+    };
+    assert!(is_visible(&app, &format!("Hull: {hull} / {hull}")));
+    assert!(is_visible(&app, &format!("Shield: {shield} / {shield}")));
+
+    let last_hit = SimulationTimestamp::from(0);
+    let health = get::<Health>(&app, ship).clone();
+    let health = health.with_damage(hull - 12, 0, last_hit);
+    app.world_mut().entity_mut(ship).insert(health);
+    run_ticks(&mut app, 3);
+    let expected = format!("Hull: {} / {hull}", hull - 12);
+    assert!(is_visible(&app, &expected));
+    assert!(is_visible(&app, &format!("Shield: 0 / {shield}")));
+
+    // Not everyone has a shield
+    deselect(&mut app, ship);
+    select(&mut app, "Our Ship");
+    assert!(!is_visible(&app, "Shield: 0 / 0"));
 }
 
 #[test]

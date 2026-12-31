@@ -1,0 +1,206 @@
+use crate::combat;
+use crate::constants;
+use crate::session_data::ship_configs::{GunStats, ShipConfigurationComputedStats};
+use crate::simulation_time::{CurrentSimulationTimestamp, SimulationTimestamp};
+use bevy::prelude::Component;
+use game_data::ShipSize;
+
+/// How much damage something is still able to take. Everything with this component can be attacked.
+#[derive(Component, Clone, Debug, PartialEq)]
+pub struct Health {
+    /// The remaining hull points. It's going to be destroyed once there are none left.
+    hull: u32,
+    max_hull: u32,
+    /// What was left of the shield at the time of the last hit. It has probably recovered since then.
+    shield: u32,
+    max_shield: u32,
+    last_hit: SimulationTimestamp,
+    size: ShipSize,
+}
+
+impl Health {
+    /// Without a scratch.
+    #[must_use]
+    pub fn new(stats: &ShipConfigurationComputedStats) -> Self {
+        Self {
+            hull: stats.hull_points,
+            max_hull: stats.hull_points,
+            shield: stats.shield,
+            max_shield: stats.shield,
+            last_hit: SimulationTimestamp::MIN,
+            size: stats.size,
+        }
+    }
+
+    /// Only meant for loading a universe. Otherwise, use [Self::take_hit].
+    #[must_use]
+    pub fn with_damage(mut self, hull: u32, shield: u32, last_hit: SimulationTimestamp) -> Self {
+        self.hull = hull.min(self.max_hull);
+        self.shield = shield.min(self.max_shield);
+        self.last_hit = last_hit;
+        self
+    }
+
+    #[must_use]
+    pub fn hull(&self) -> u32 {
+        self.hull
+    }
+
+    #[must_use]
+    pub fn max_hull(&self) -> u32 {
+        self.max_hull
+    }
+
+    #[must_use]
+    pub fn max_shield(&self) -> u32 {
+        self.max_shield
+    }
+
+    #[must_use]
+    pub fn last_hit(&self) -> SimulationTimestamp {
+        self.last_hit
+    }
+
+    /// See the field with the same name. Usually, [Self::shield] is the one to ask for.
+    #[must_use]
+    pub fn shield_after_last_hit(&self) -> u32 {
+        self.shield
+    }
+
+    #[must_use]
+    pub fn is_destroyed(&self) -> bool {
+        self.hull == 0
+    }
+
+    /// What's left of the shield right now. It recharges once there hasn't been a hit for a while.
+    #[must_use]
+    pub fn shield(&self, now: CurrentSimulationTimestamp) -> u32 {
+        let missing = self.max_shield - self.shield;
+        if missing == 0 {
+            return self.shield;
+        }
+        let since_last_hit = now.get().saturating_sub(self.last_hit.milliseconds());
+        let recharging_for = since_last_hit.saturating_sub(constants::SHIELD_RECHARGE_DELAY);
+        let recharged =
+            u64::from(self.max_shield) * recharging_for / constants::SHIELD_RECHARGE_DURATION;
+        self.shield + recharged.min(missing.into()) as u32
+    }
+
+    /// How much of the damage of this gun would get through right now, in percent.
+    #[must_use]
+    pub fn vulnerability_to(&self, gun: &GunStats, now: CurrentSimulationTimestamp) -> u32 {
+        let of_layer = if self.shield(now) > 0 {
+            combat::effectiveness_against_shield(gun.kind)
+        } else {
+            combat::effectiveness_against_hull(gun.kind)
+        };
+        of_layer * combat::effectiveness_against_size(gun.kind, gun.size, self.size) / 100
+    }
+
+    /// The shield goes first. If a shot breaks it, what's left of the shot damages the hull.
+    pub fn take_hit(&mut self, gun: &GunStats, now: CurrentSimulationTimestamp) {
+        let size = combat::effectiveness_against_size(gun.kind, gun.size, self.size);
+        // Two percentages at once, so nothing gets rounded before the end
+        let damage = u64::from(gun.damage) * u64::from(size);
+        let against_shield = u64::from(combat::effectiveness_against_shield(gun.kind));
+        let against_hull = u64::from(combat::effectiveness_against_hull(gun.kind));
+        const PERCENTAGES: u64 = 100 * 100;
+
+        let shield = u64::from(self.shield(now));
+        let absorbed = (damage * against_shield / PERCENTAGES).min(shield);
+        let used_up = (absorbed * PERCENTAGES).div_ceil(against_shield);
+        let is_broken = absorbed == shield;
+        let remaining = if is_broken {
+            damage.saturating_sub(used_up)
+        } else {
+            0
+        };
+        let hull_damage = remaining * against_hull / PERCENTAGES;
+
+        self.shield = (shield - absorbed) as u32;
+        self.hull = u64::from(self.hull).saturating_sub(hull_damage) as u32;
+        self.last_hit = now.add_milliseconds(0);
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::simulation_time::SimulationTime;
+    use game_data::GunKind;
+    use rstest::rstest;
+    use std::time::Duration;
+
+    fn health(hull: u32, shield: u32, size: ShipSize) -> Health {
+        Health {
+            hull,
+            max_hull: hull,
+            shield,
+            max_shield: shield,
+            last_hit: SimulationTimestamp::MIN,
+            size,
+        }
+    }
+
+    fn time(milliseconds: u64) -> SimulationTime {
+        SimulationTime::restore(Duration::from_millis(milliseconds), 0)
+    }
+
+    #[rstest]
+    #[case::beam_shield(GunKind::Beam, 1000, ShipSize::M, (1000, 850))]
+    #[case::beam_hull(GunKind::Beam, 0, ShipSize::M, (950, 0))]
+    #[case::kinetic_shield(GunKind::Kinetic, 1000, ShipSize::M, (1000, 950))]
+    #[case::kinetic_hull(GunKind::Kinetic, 0, ShipSize::M, (850, 0))]
+    #[case::explosive_large(GunKind::Explosive, 0, ShipSize::L, (850, 0))]
+    #[case::small_target(GunKind::Kinetic, 0, ShipSize::S, (940, 0))]
+    // Half of the shot is enough for the shield, the other half does half its damage
+    #[case::breaks_shield(GunKind::Beam, 75, ShipSize::M, (975, 0))]
+    fn damage_depends_on_the_gun(
+        #[case] kind: GunKind,
+        #[case] shield: u32,
+        #[case] size: ShipSize,
+        #[case] expected: (u32, u32),
+    ) {
+        let gun = GunStats::mock(kind, ShipSize::M, 100);
+        let mut target = health(1000, shield, size);
+        target.take_hit(&gun, time(0).now());
+        assert_eq!(expected, (target.hull(), target.shield(time(0).now())));
+    }
+
+    #[test]
+    fn shields_recharge_after_a_while() {
+        let gun = GunStats::mock(GunKind::Explosive, ShipSize::M, 1000);
+        let mut target = health(1000, 1000, ShipSize::M);
+        let hit_at = 5_000;
+        target.take_hit(&gun, time(hit_at).now());
+
+        let start = hit_at + constants::SHIELD_RECHARGE_DELAY;
+        let duration = constants::SHIELD_RECHARGE_DURATION;
+        for (at, expected) in [
+            (hit_at, 0),
+            (start, 0),
+            (start + duration / 2, 500),
+            (start + duration, 1000),
+            (start + duration * 100, 1000),
+        ] {
+            assert_eq!(expected, target.shield(time(at).now()));
+        }
+        assert_eq!(1000, target.hull());
+
+        // The next hit continues from there
+        target.take_hit(
+            &GunStats::mock(GunKind::Explosive, ShipSize::M, 100),
+            time(start + duration / 2).now(),
+        );
+        assert_eq!(400, target.shield_after_last_hit());
+    }
+
+    #[test]
+    fn nobody_has_less_than_nothing() {
+        let mut target = health(10, 10, ShipSize::M);
+        let gun = GunStats::mock(GunKind::Explosive, ShipSize::M, u32::MAX);
+        target.take_hit(&gun, time(0).now());
+        assert!(target.is_destroyed());
+        assert_eq!(0, target.shield(time(0).now()));
+    }
+}

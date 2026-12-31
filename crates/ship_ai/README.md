@@ -42,8 +42,12 @@ If something goes wrong along the way, all tasks of the affected ship are cancel
 - Builders share the work: Every ship that's already on its way makes a construction site less attractive for the others. They ignore sites without power.
 - Miners look for the asteroid that yields the most ore per travel time, without the ore that other miners are about to take. If there's nothing left, they choose another sector in the same way.
 - Harvesters fly to the closest gas giant, unless going somewhere else is faster than waiting in line.
+- Guards look for the enemy their guns are best against (`combat::attractiveness`), but only inside their own sector. They are the only ones who don't care what everybody else is doing.
 
 Ships decide one after another, sorted by their persistent id, and take everyone who came before them into account.
+
+#### Fighting
+`Attack` only takes care of the movement: The ship gets close enough for its weapons, and keeps facing its target. Shots are fired by `combat` (simulation), and that also happens when the ship is doing something completely different. With `pursue`, it follows its target into other sectors. That's the case for everything players have asked for.
 
 #### Moving items
 There are two tasks for that, and both reserve everything as soon as they are planned (`item_exchange`):

@@ -5,10 +5,10 @@
     effect: Gun(type: Kinetic),
     sizes: {
         S: (
-            damage: 10,
+            damage: 20,
             range: 300,
             cooldown: 1000,
-            ammunition: 4,
+            ammunition: 1,
             weight: 4,
             required_materials: [
                 (item: "weapon_part_item", amount: 8),
@@ -16,10 +16,10 @@
             ],
         ),
         M: (
-            damage: 30,
+            damage: 60,
             range: 390,
             cooldown: 1000,
-            ammunition: 12,
+            ammunition: 3,
             weight: 12,
             required_materials: [
                 (item: "weapon_part_item", amount: 24),
@@ -27,10 +27,10 @@
             ],
         ),
         L: (
-            damage: 90,
+            damage: 180,
             range: 480,
             cooldown: 1000,
-            ammunition: 36,
+            ammunition: 9,
             weight: 36,
             required_materials: [
                 (item: "weapon_part_item", amount: 72),

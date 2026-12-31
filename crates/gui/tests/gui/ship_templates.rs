@@ -169,7 +169,7 @@ fn changes_can_be_discarded() {
     toggle_window(&mut app);
     click(&mut app, "Beam");
     assert!(is_visible(&app, "Builder *"));
-    assert_eq!("10/s", stat(&app, "Beam Damage"));
+    assert_eq!("20/s", stat(&app, "Beam Damage"));
     click(&mut app, "Discard");
     assert!(!is_visible(&app, " *"));
     assert_eq!("-", stat(&app, "Beam Damage"));
@@ -208,7 +208,7 @@ fn the_same_module_can_be_used_in_all_slots() {
     click(&mut app, "New Template");
     click(&mut app, "Change all 2 of them");
     click(&mut app, "Beam");
-    assert_eq!("20/s", stat(&app, "Beam Damage"));
+    assert_eq!("40/s", stat(&app, "Beam Damage"));
 
     // Ctrl does the same, and only affects the same kind of slots
     click(&mut app, "Change all 2 of them");
@@ -217,12 +217,12 @@ fn the_same_module_can_be_used_in_all_slots() {
     click(&mut app, "Kinetic Gun");
     change_key(&mut app, ctrl, Key::Control, ButtonState::Released);
     assert_eq!("-", stat(&app, "Beam Damage"));
-    assert_eq!("20/s", stat(&app, "Kinetic Damage"));
+    assert_eq!("40/s", stat(&app, "Kinetic Damage"));
     assert_eq!(2, find_all(&app, "S").len());
 
     // Only a single one without any of them
     click(&mut app, "Empty");
-    assert_eq!("10/s", stat(&app, "Kinetic Damage"));
+    assert_eq!("20/s", stat(&app, "Kinetic Damage"));
 }
 
 #[test]
@@ -233,7 +233,7 @@ fn right_clicks_empty_a_slot() {
     let slot = find_all(&app, "S")[1].center();
     click_at(&mut app, slot);
     click(&mut app, "Beam");
-    assert_eq!("10/s", stat(&app, "Beam Damage"));
+    assert_eq!("20/s", stat(&app, "Beam Damage"));
 
     move_mouse(&mut app, slot);
     for pressed in [true, false] {
@@ -369,7 +369,7 @@ fn changes_survive_those_of_somebody_else() {
     click(&mut app, "Beam");
     rename(&mut app, "Yet Another Builder");
     assert!(is_visible(&app, "Another Builder *"));
-    assert_eq!("10/s", stat(&app, "Beam Damage"));
+    assert_eq!("20/s", stat(&app, "Beam Damage"));
 
     let deleted = ShipTemplateChange::Delete(BUILDER);
     execute(&mut app, faction, &deleted);

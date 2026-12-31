@@ -1,8 +1,8 @@
 (
     name: "Destroyer",
     ship_size: L,
-    inventory_size: 1200,
-    hull_points: 7000,
+    inventory_size: 2400,
+    hull_points: 7500,
     weight: 420,
     maneuverability: (
         max_speed: 75.0,

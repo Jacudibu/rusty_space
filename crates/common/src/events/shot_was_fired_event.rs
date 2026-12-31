@@ -1,0 +1,18 @@
+use crate::types::entity_wrappers::ShipEntity;
+use crate::types::sector_position::SectorPosition;
+use bevy::prelude::Message;
+use game_data::{GunKind, ShipSize};
+
+/// A gun has hit its target. All of its damage has already been done, so this is only for the looks.
+///
+/// The target might be gone by the time anyone reads this.
+#[derive(Message, Clone, Debug)]
+pub struct ShotWasFiredEvent {
+    pub shooter: ShipEntity,
+    /// The index of the slot this gun is in.
+    pub slot: usize,
+    pub kind: GunKind,
+    pub size: ShipSize,
+    /// The center of the target.
+    pub hit_at: SectorPosition,
+}

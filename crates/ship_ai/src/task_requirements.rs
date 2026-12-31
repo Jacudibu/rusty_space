@@ -9,10 +9,11 @@ use bevy::prelude::{Entity, Has, Query, Res, With, Without};
 use common::components::celestials::GasGiant;
 use common::components::task_kind::TaskKind;
 use common::components::{
-    AsteroidMiner, ConstructionSite, DespawningAsteroid, DockingBay, GasHarvester, Ship, Station,
+    AsteroidMiner, ConstructionSite, DespawningAsteroid, DockingBay, GasHarvester, Guns, Health,
+    Owner, Ship, Station,
 };
 use common::sector_ownership::SectorOwnership;
-use common::session_data::ShipConfigurationManifest;
+use common::session_data::{ShipConfigurationManifest, Wars};
 use common::types::entity_wrappers::{ConstructionSiteEntity, ShipEntity, TypedEntity};
 use common::types::sector_position::SectorPosition;
 use economy::{Inventory, TradeIntent};
@@ -67,6 +68,9 @@ pub(crate) struct TaskRequirements<'w, 's> {
     transfer_partners: Query<'w, 's, (), (With<Inventory>, Without<Station>)>,
     construction_sites: Query<'w, 's, &'static ConstructionSite>,
     ownership: SectorOwnership<'w, 's>,
+    wars: Res<'w, Wars>,
+    owners: Query<'w, 's, &'static Owner>,
+    attackable: Query<'w, 's, (), With<Health>>,
     /// Asteroids which are fading out are still there, but nobody should fly to them anymore.
     positions: Query<'w, 's, &'static SectorPosition, Without<DespawningAsteroid>>,
 }
@@ -80,6 +84,21 @@ impl TaskRequirements<'_, '_> {
         position
             .copied()
             .map_err(|_| TaskCreationErrorReason::TargetNotFound)
+    }
+
+    /// Only enemies can be attacked, and only if they have any [Health].
+    pub fn find_enemy(
+        &self,
+        ship: ShipEntity,
+        target: ShipEntity,
+    ) -> Result<SectorPosition, TaskCreationErrorReason> {
+        let owners = self.owners.get_many([ship.into(), target.into()]);
+        let are_enemies =
+            owners.is_ok_and(|[a, b]| self.wars.are_enemies(a.faction_id, b.faction_id));
+        if !are_enemies || !self.attackable.contains(target.into()) {
+            return Err(TaskCreationErrorReason::TargetIsNoEnemy);
+        }
+        self.find(target)
     }
 
     /// Nothing gets built unless the owner of a construction site also owns its sector.
@@ -127,6 +146,7 @@ impl TaskRequirements<'_, '_> {
 #[derive(SystemParam)]
 pub(crate) struct ShipEquipment<'w, 's> {
     ships: Query<'w, 's, (&'static Ship, Has<AsteroidMiner>, Has<GasHarvester>)>,
+    armed_ships: Query<'w, 's, (), (With<Ship>, With<Guns>)>,
     configurations: Res<'w, ShipConfigurationManifest>,
 }
 
@@ -137,6 +157,10 @@ impl ShipEquipment<'_, '_> {
 
     pub fn can_harvest_gas(&self, ship: ShipEntity) -> bool {
         self.ships.get(ship.into()).is_ok_and(|x| x.2)
+    }
+
+    pub fn can_fight(&self, ship: ShipEntity) -> bool {
+        self.armed_ships.contains(ship.into())
     }
 
     pub fn can_construct(&self, ship: ShipEntity) -> bool {

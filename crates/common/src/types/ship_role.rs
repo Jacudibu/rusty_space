@@ -3,7 +3,7 @@ use crate::types::auto_mine_state::AutoMineState;
 use crate::types::behavior_builder::BehaviorBuilder;
 use crate::types::ship_behaviors::{
     AssignedTradeBehavior, AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior,
-    AutoTradeBehavior,
+    AutoTradeBehavior, GuardBehavior,
 };
 use crate::types::trade_assignment::TradeAssignment;
 use bevy::ecs::query::QueryData;
@@ -26,6 +26,8 @@ pub enum ShipRole {
     HarvestGas { gas: ItemId },
     /// Help at construction sites.
     Construct,
+    /// Attack every enemy inside this sector.
+    Guard,
     /// Stay here and wait for orders.
     HoldPosition,
 }
@@ -63,6 +65,7 @@ impl From<ShipRole> for BehaviorBuilder {
                 state,
             },
             ShipRole::Construct => BehaviorBuilder::AutoConstruct,
+            ShipRole::Guard => BehaviorBuilder::Guard,
             ShipRole::HoldPosition => BehaviorBuilder::HoldPosition,
         }
     }
@@ -75,6 +78,7 @@ pub struct CurrentShipRole {
     assigned_trading: Option<&'static ShipBehavior<AssignedTradeBehavior>>,
     is_constructing: Has<ShipBehavior<AutoConstructBehavior>>,
     mining: Option<&'static ShipBehavior<AutoMineBehavior>>,
+    is_guarding: Has<ShipBehavior<GuardBehavior>>,
     harvesting: Option<&'static ShipBehavior<AutoHarvestBehavior>>,
 }
 
@@ -94,6 +98,8 @@ impl CurrentShipRoleItem<'_, '_> {
             ShipRole::HarvestGas {
                 gas: behavior.harvested_gas,
             }
+        } else if self.is_guarding {
+            ShipRole::Guard
         } else {
             ShipRole::HoldPosition
         }

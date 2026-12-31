@@ -38,6 +38,8 @@ impl ShipBuilder {
             active_task: None,
             queued_tasks: Vec::new(),
             inventory: InventorySaveData::default(),
+            damage: None,
+            guns_ready_at: Vec::new(),
         });
         self.data.last_mut().unwrap()
     }

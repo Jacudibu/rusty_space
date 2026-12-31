@@ -1,7 +1,7 @@
 use bevy::prelude::{Resource, Vec2};
 use common::components::StationIcon;
 use common::session_data::ship_configs::{ShipDesign, Version};
-use common::session_data::{ShipConfigId, ShipConfigurationManifest, ShipTemplateId};
+use common::session_data::{ShipConfigId, ShipConfigurationManifest, ShipTemplateId, Wars};
 use common::simulation_time::SimulationTimestamp;
 use common::types::belt_area::BeltArea;
 use common::types::celestial_mass::CelestialMass;
@@ -56,6 +56,7 @@ pub struct SessionSaveData {
     pub factions: Vec<FactionSaveData>,
     pub players: Vec<PlayerSaveData>,
     pub local_player_faction: Option<PersistentFactionId>,
+    pub wars: Wars,
     pub ship_templates: Vec<ShipTemplateSaveData>,
 }
 
@@ -333,6 +334,19 @@ pub struct ShipSaveData {
     pub active_task: Option<QueuedTaskSaveData>,
     pub queued_tasks: Vec<QueuedTaskSaveData>,
     pub inventory: InventorySaveData,
+    /// Missing if nobody has ever hit this ship.
+    pub damage: Option<DamageSaveData>,
+    /// When each of its guns is able to fire again, in the order of their slots.
+    pub guns_ready_at: Vec<SimulationTimestamp>,
+}
+
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]
+pub struct DamageSaveData {
+    /// The remaining hull points.
+    pub hull: u32,
+    /// What was left of the shield at the time of the last hit.
+    pub shield: u32,
+    pub last_hit: SimulationTimestamp,
 }
 
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]
@@ -356,6 +370,7 @@ pub enum ShipBehaviorSaveData {
         harvested_gas: ItemId,
         state: AutoMineStateSaveData,
     },
+    Guard,
     HoldPosition,
 }
 
@@ -502,6 +517,10 @@ pub struct QueuedTaskSaveData {
 /// Targets are None if they've already been destroyed. Ships only notice that once they start working on the task.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum TaskSaveData {
+    Attack {
+        target: Option<PersistentShipId>,
+        pursue: bool,
+    },
     AwaitingSignal {
         from: Option<PersistentEntityId>,
         goal: RequestAccessGoalSaveData,

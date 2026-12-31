@@ -4,7 +4,7 @@ use bevy::prelude::{Component, Entity, Message, Messages};
 use common::events::task_events::TaskStartedEvent;
 use common::types::entity_wrappers::TypedEntityWrapper;
 use common::types::ship_tasks::{
-    AwaitingSignal, Construct, DockAtEntity, DropCargo, ExchangeWares, Follow, HarvestGas,
+    Attack, AwaitingSignal, Construct, DockAtEntity, DropCargo, ExchangeWares, Follow, HarvestGas,
     MineAsteroid, MoveToEntity, MoveToPosition, MoveToSector, RequestAccess, TransferItems, Undock,
     UseGate,
 };
@@ -24,6 +24,7 @@ pub fn add_all_event_writers_for_tests(app: &mut App) {
     app.add_message::<TaskStartedEvent<DockAtEntity>>();
     app.add_message::<TaskStartedEvent<DropCargo>>();
     app.add_message::<TaskStartedEvent<ExchangeWares>>();
+    app.add_message::<TaskStartedEvent<Attack>>();
     app.add_message::<TaskStartedEvent<Follow>>();
     app.add_message::<TaskStartedEvent<HarvestGas>>();
     app.add_message::<TaskStartedEvent<MineAsteroid>>();

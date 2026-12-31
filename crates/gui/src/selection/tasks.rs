@@ -64,6 +64,9 @@ fn draw_task(ui: &mut Ui, context: &DetailsContext, task: &TaskKind) {
             format!("Dock at {}", context.name_of(data.target))
         }
         TaskKind::Undock { .. } => "Undock".to_string(),
+        TaskKind::Attack { data } => {
+            format!("Attacking {}", context.name_of(data.target))
+        }
         TaskKind::Follow { data } => {
             format!("Following {}", context.name_of(data.target))
         }

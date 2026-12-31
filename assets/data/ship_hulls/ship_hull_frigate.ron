@@ -2,7 +2,7 @@
     name: "Frigate",
     ship_size: M,
     inventory_size: 300,
-    hull_points: 1600,
+    hull_points: 3400,
     weight: 130,
     maneuverability: (
         max_speed: 135.0,

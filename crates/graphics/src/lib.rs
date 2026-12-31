@@ -19,6 +19,7 @@ pub mod z_layers;
 
 pub use broken_images::BrokenImages;
 pub use celestials::{CelestialPlugin, PlanetMaterial, StarMaterial, color_of_star};
+pub use gizmos::color_of_gun;
 pub use sprite_handles::{SelectableSprite, SpriteHandles, TaskIcons};
 
 use bevy::app::{App, FixedLast, Plugin, Update};
