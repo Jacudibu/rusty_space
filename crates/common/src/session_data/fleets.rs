@@ -1,11 +1,13 @@
+use crate::commands::TaskInsertionMode;
+use crate::constants;
 use crate::session_data::ShipTemplateId;
 use crate::types::local_hex_position::LocalHexPosition;
 use crate::types::persistent_entity_id::{
-    NextPersistentIds, PersistentFactionId, PersistentShipId,
+    NextPersistentIds, PersistentEntityId, PersistentFactionId, PersistentShipId,
 };
 use bevy::prelude::Resource;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 /// Identifies a [Fleet]. Never used twice, not even after it has been disbanded.
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -60,6 +62,16 @@ impl Fleets {
     pub fn of(&self, faction: PersistentFactionId) -> impl Iterator<Item = (FleetId, &Fleet)> {
         self.iter().filter(move |(_, x)| x.owner == faction)
     }
+
+    /// Ships retreat once there's less left of their hull. Those without a fleet can't choose.
+    #[must_use]
+    pub fn retreat_limit_of(&self, fleet: Option<FleetId>) -> u32 {
+        let fleet = fleet.and_then(|x| self.get(x));
+        fleet
+            .map(|x| x.supplies)
+            .unwrap_or_default()
+            .retreat_limit()
+    }
 }
 
 /// Lots of ships that receive orders as a whole.
@@ -67,10 +79,14 @@ impl Fleets {
 pub struct Fleet {
     pub owner: PersistentFactionId,
     pub name: String,
+    /// The first one is what the fleet is doing right now. Only the last one may go on forever.
     /// Without any order, everyone waits and attacks all enemies which are in the same sector.
-    order: Option<FleetOrder>,
+    orders: VecDeque<QueuedFleetOrder>,
+    next_order_id: u32,
     /// Whether its ships still have to find out about the current order.
     is_order_new: bool,
+    /// All orders have to wait until everyone is back from the closest shipyard.
+    is_resupplying: bool,
     pub supplies: FleetSupplies,
     /// How many ships of every template it should consist of. Whoever is part of it without being in here is a spare ship,
     /// unless there's nothing in here at all.
@@ -82,8 +98,10 @@ impl Fleet {
         Self {
             owner,
             name,
-            order: None,
+            orders: VecDeque::new(),
+            next_order_id: 0,
             is_order_new: false,
+            is_resupplying: false,
             supplies: FleetSupplies::default(),
             wanted_ships: BTreeMap::new(),
         }
@@ -111,18 +129,83 @@ impl Fleet {
 
     #[must_use]
     pub fn order(&self) -> Option<&FleetOrder> {
-        self.order.as_ref()
+        self.orders.front().map(|x| &x.order)
     }
 
-    /// The ships drop everything else for this.
-    pub fn give_order(&mut self, order: Option<FleetOrder>) {
-        self.order = order;
+    /// All of them, starting with the current one.
+    #[must_use]
+    pub fn orders(&self) -> &VecDeque<QueuedFleetOrder> {
+        &self.orders
+    }
+
+    /// Whatever goes on forever is over as soon as something else comes after it.
+    /// If this replaces the current order, the ships drop everything else for it.
+    pub fn add_order(&mut self, order: FleetOrder, insertion_mode: TaskInsertionMode) {
+        let previous = self.orders.front().map(|x| x.id);
+        let is_endless = order.is_endless();
+        let queued = QueuedFleetOrder {
+            id: self.next_order_id,
+            order,
+        };
+        self.next_order_id += 1;
+        match insertion_mode {
+            TaskInsertionMode::Append => {
+                if self.orders.back().is_some_and(|x| x.order.is_endless()) {
+                    self.orders.pop_back();
+                }
+                self.orders.push_back(queued);
+            }
+            TaskInsertionMode::Prepend => {
+                if is_endless {
+                    self.orders.clear();
+                }
+                self.orders.push_front(queued);
+                self.is_resupplying = false;
+            }
+        }
+        self.is_order_new |= previous != self.orders.front().map(|x| x.id);
+    }
+
+    /// If that's the current one, the ships drop it and continue with the next one.
+    /// Doesn't do anything if that's already done.
+    pub fn cancel_order(&mut self, id: u32) {
+        let is_current = self.orders.front().is_some_and(|x| x.id == id);
+        self.orders.retain(|x| x.id != id);
+        self.is_order_new |= is_current;
+    }
+
+    /// Forgets all orders, and everyone stays where they are.
+    pub fn stop(&mut self) {
+        self.orders.clear();
+        self.is_order_new = true;
+        self.is_resupplying = false;
+    }
+
+    /// The current order is done, so the next one follows. Whatever the ships are doing right now is fine.
+    pub fn finish_order(&mut self) {
+        let finished = self.orders.pop_front();
+        if let Some(FleetOrder::Clear(position)) = finished.map(|x| x.order)
+            && self.orders.is_empty()
+        {
+            self.add_order(FleetOrder::Defend(position), TaskInsertionMode::Append);
+            self.is_order_new = false;
+        }
+    }
+
+    #[must_use]
+    pub fn is_resupplying(&self) -> bool {
+        self.is_resupplying
+    }
+
+    /// Whoever isn't as good as new leaves, and all others wait for them.
+    pub fn start_resupply(&mut self) {
+        self.is_resupplying = true;
         self.is_order_new = true;
     }
 
-    /// What comes after an order that's done. Whatever the ships are doing right now is fine.
-    pub fn continue_with(&mut self, order: Option<FleetOrder>) {
-        self.order = order;
+    /// Everyone is back, so the fleet continues with its orders.
+    pub fn finish_resupply(&mut self) {
+        self.is_resupplying = false;
     }
 
     /// Returns whether there's a new order, but only once for each of them.
@@ -131,12 +214,21 @@ impl Fleet {
     }
 }
 
+/// An order, together with something that tells it apart from all the others of the same fleet.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct QueuedFleetOrder {
+    pub id: u32,
+    pub order: FleetOrder,
+}
+
 /// What a fleet is supposed to do.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum FleetOrder {
     /// Fly there without attacking anyone on the way. Ends as soon as everybody has arrived.
     Move(LocalHexPosition),
-    /// Destroy everything hostile inside of this sector. After that, it's defended.
+    /// Go after a ship, a station or a colony, no matter where it is, until there's nothing left of it.
+    Attack(PersistentEntityId),
+    /// Destroy everything hostile inside of this sector. After that, it's defended, unless there's another order.
     Clear(LocalHexPosition),
     /// Attack everyone hostile who comes into this sector, and wait at this position until then.
     Defend(LocalHexPosition),
@@ -150,7 +242,16 @@ impl FleetOrder {
     pub fn position(&self) -> Option<&LocalHexPosition> {
         match self {
             Self::Move(position) | Self::Clear(position) | Self::Defend(position) => Some(position),
-            Self::Escort(_) => None,
+            Self::Attack(_) | Self::Escort(_) => None,
+        }
+    }
+
+    /// Whether the fleet would do this forever.
+    #[must_use]
+    pub fn is_endless(&self) -> bool {
+        match self {
+            Self::Defend(_) | Self::Escort(_) => true,
+            Self::Move(_) | Self::Attack(_) | Self::Clear(_) => false,
         }
     }
 }
@@ -163,6 +264,8 @@ pub struct FleetSupplies {
     pub is_reloading: bool,
     /// Whether badly damaged ships get repairs.
     pub is_retreating: bool,
+    /// They do so once there's less left of their hull, in percent. Has to be [valid](Self::is_valid).
+    pub retreat_below: u32,
     /// Whether missing ships are replaced. If not, those which are still on their way end up in the reserve.
     pub is_requesting_ships: bool,
 }
@@ -172,7 +275,172 @@ impl Default for FleetSupplies {
         Self {
             is_reloading: true,
             is_retreating: true,
+            retreat_below: constants::RETREAT_BELOW_HULL_PERCENTAGE,
             is_requesting_ships: true,
+        }
+    }
+}
+
+impl FleetSupplies {
+    /// Nobody retreats with more than that. Zero if they never do.
+    #[must_use]
+    pub fn retreat_limit(&self) -> u32 {
+        match self.is_retreating {
+            true => self.retreat_below,
+            false => 0,
+        }
+    }
+
+    /// Players aren't able to choose any other limits.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        constants::RETREAT_LIMITS.contains(&self.retreat_below)
+            && self
+                .retreat_below
+                .is_multiple_of(constants::RETREAT_LIMIT_STEP)
+    }
+
+    #[must_use]
+    pub fn with_higher_limit(self) -> Self {
+        self.with_limit(
+            self.retreat_below
+                .saturating_add(constants::RETREAT_LIMIT_STEP),
+        )
+    }
+
+    #[must_use]
+    pub fn with_lower_limit(self) -> Self {
+        self.with_limit(
+            self.retreat_below
+                .saturating_sub(constants::RETREAT_LIMIT_STEP),
+        )
+    }
+
+    fn with_limit(mut self, limit: u32) -> Self {
+        let limits = constants::RETREAT_LIMITS;
+        self.retreat_below = limit.clamp(*limits.start(), *limits.end());
+        self
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::types::persistent_entity_id::PersistentStationId;
+    use TaskInsertionMode::{Append, Prepend};
+    use bevy::prelude::Vec2;
+    use hexx::Hex;
+    use rstest::rstest;
+
+    fn at(x: f32) -> LocalHexPosition {
+        LocalHexPosition::new(Hex::ZERO, Vec2::new(x, 0.0))
+    }
+
+    fn create_fleet(orders: impl IntoIterator<Item = FleetOrder>) -> Fleet {
+        let mut fleet = Fleet::new(PersistentFactionId::next(), "Fleet".to_string());
+        for order in orders {
+            fleet.add_order(order, Append);
+        }
+        fleet.take_new_order();
+        fleet
+    }
+
+    fn orders(fleet: &Fleet) -> Vec<FleetOrder> {
+        fleet.orders().iter().map(|x| x.order.clone()).collect()
+    }
+
+    #[rstest]
+    #[case::append([FleetOrder::Move(at(1.0))], Append, FleetOrder::Clear(at(2.0)), &[0, 9], false)]
+    #[case::prepend([FleetOrder::Move(at(1.0))], Prepend, FleetOrder::Clear(at(2.0)), &[9, 0], true)]
+    #[case::first([], Append, FleetOrder::Clear(at(2.0)), &[9], true)]
+    #[case::after_endless([FleetOrder::Defend(at(1.0))], Append, FleetOrder::Clear(at(2.0)), &[9], true)]
+    #[case::interrupts_endless([FleetOrder::Defend(at(1.0))], Prepend, FleetOrder::Clear(at(2.0)), &[9, 0], true)]
+    #[case::append_endless([FleetOrder::Move(at(1.0))], Append, FleetOrder::Defend(at(2.0)), &[0, 9], false)]
+    #[case::prepend_endless([FleetOrder::Move(at(1.0))], Prepend, FleetOrder::Defend(at(2.0)), &[9], true)]
+    fn only_the_last_order_goes_on_forever(
+        #[case] existing: impl IntoIterator<Item = FleetOrder>,
+        #[case] insertion_mode: TaskInsertionMode,
+        #[case] order: FleetOrder,
+        // The index of an existing order, or 9 for the new one
+        #[case] expected: &[usize],
+        #[case] is_new: bool,
+    ) {
+        let mut fleet = create_fleet(existing);
+        let existing = orders(&fleet);
+        fleet.add_order(order.clone(), insertion_mode);
+        let expected = expected.iter().map(|x| existing.get(*x).unwrap_or(&order));
+        let expected: Vec<_> = expected.cloned().collect();
+        assert_eq!(expected, orders(&fleet));
+        assert_eq!(is_new, fleet.take_new_order());
+    }
+
+    #[test]
+    fn sectors_are_only_defended_if_nothing_else_comes_next() {
+        let attack = FleetOrder::Attack(PersistentStationId::next().into());
+        let mut fleet = create_fleet([
+            FleetOrder::Clear(at(1.0)),
+            attack.clone(),
+            FleetOrder::Clear(at(2.0)),
+        ]);
+        fleet.finish_order();
+        assert_eq!(Some(&attack), fleet.order());
+        fleet.finish_order();
+        fleet.finish_order();
+        assert_eq!(vec![FleetOrder::Defend(at(2.0))], orders(&fleet));
+        assert!(!fleet.take_new_order());
+        fleet.finish_order();
+        assert_eq!(None, fleet.order());
+    }
+
+    #[test]
+    fn orders_can_be_cancelled_one_by_one() {
+        let mut fleet = create_fleet([1.0, 2.0, 3.0].map(|x| FleetOrder::Move(at(x))));
+        let ids: Vec<_> = fleet.orders().iter().map(|x| x.id).collect();
+        fleet.cancel_order(ids[1]);
+        assert!(!fleet.take_new_order());
+        assert_eq!(2, fleet.orders().len());
+        // It's already gone
+        fleet.cancel_order(ids[1]);
+        assert_eq!(2, fleet.orders().len());
+        fleet.cancel_order(ids[0]);
+        assert!(fleet.take_new_order());
+        assert_eq!(vec![FleetOrder::Move(at(3.0))], orders(&fleet));
+    }
+
+    #[test]
+    fn urgent_orders_do_not_wait_for_repairs() {
+        let mut fleet = create_fleet([]);
+        fleet.start_resupply();
+        fleet.add_order(FleetOrder::Move(at(1.0)), Append);
+        assert!(fleet.is_resupplying());
+        fleet.add_order(FleetOrder::Move(at(2.0)), Prepend);
+        assert!(!fleet.is_resupplying());
+        fleet.start_resupply();
+        fleet.stop();
+        assert!(!fleet.is_resupplying());
+        assert_eq!(None, fleet.order());
+    }
+
+    #[test]
+    fn limits_stay_within_their_range() {
+        let mut supplies = FleetSupplies::default();
+        assert_eq!(30, supplies.retreat_limit());
+        assert_eq!(40, supplies.with_higher_limit().retreat_limit());
+        for _ in 0..20 {
+            supplies = supplies.with_higher_limit();
+            assert!(supplies.is_valid());
+        }
+        assert_eq!(90, supplies.retreat_limit());
+        for _ in 0..20 {
+            supplies = supplies.with_lower_limit();
+            assert!(supplies.is_valid());
+        }
+        assert_eq!(10, supplies.retreat_limit());
+        supplies.is_retreating = false;
+        assert_eq!(0, supplies.retreat_limit());
+        for retreat_below in [0, 35, 100] {
+            supplies.retreat_below = retreat_below;
+            assert!(!supplies.is_valid());
         }
     }
 }

@@ -10,20 +10,18 @@ use crate::utility::target_search::{Presence, TargetSearch, Targets};
 use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
 use bevy::math::{Vec2, ops};
-use bevy::prelude::{
-    Commands, Entity, Has, MessageWriter, ParamSet, Query, Res, ResMut, With, Without,
-};
+use bevy::prelude::{Commands, Entity, MessageWriter, ParamSet, Query, Res, ResMut, With, Without};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::components::ship_behavior::ShipBehavior;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
-use common::components::{Engine, Guns, Retreat, Sector, Ship};
+use common::components::{Engine, Guns, IsDocked, Owner, Retreat, Sector, Ship};
 use common::constants;
 use common::events::task_events::AllTaskCancelledMessageWriters;
-use common::session_data::{Fleet, FleetId, FleetOrder, Fleets};
+use common::session_data::{Fleet, FleetId, FleetOrder, Fleets, Wars};
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
-use common::types::entity_id_map::{SectorIdMap, ShipIdMap};
+use common::types::entity_id_map::AllEntityIdMaps;
 use common::types::entity_wrappers::{SectorEntity, ShipEntity, TypedEntity};
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
@@ -53,12 +51,24 @@ pub(crate) struct Member {
     engine: &'static Engine,
     guns: Option<&'static Guns>,
     inventory: &'static Inventory,
-    is_retreating: Has<Retreat>,
+    retreat: Option<&'static Retreat>,
 }
 
 impl MemberItem<'_, '_> {
     fn sector(&self) -> SectorEntity {
         self.position.sector
+    }
+
+    fn is_retreating(&self) -> bool {
+        self.retreat.is_some()
+    }
+
+    /// Whether a fleet that's getting supplies has to wait for this ship. It doesn't for those which only just started to exist.
+    fn is_awaited(&self) -> bool {
+        match self.retreat {
+            Some(retreat) => retreat.is_complete_resupply,
+            None => !self.behavior.is_with_fleet && !self.behavior.is_replacement,
+        }
     }
 
     fn is_idle(&self) -> bool {
@@ -116,7 +126,17 @@ enum Goal {
     Wait,
     Move(Formation),
     Fight(Formation),
+    Attack(Prey),
     Escort(ShipEntity, SectorPosition),
+}
+
+/// Somebody the entire fleet is after.
+struct Prey {
+    target: TypedEntity,
+    /// Nobody is able to reach it for as long as it's inside of a station.
+    is_docked: bool,
+    /// For everyone who isn't able to attack it right now.
+    formation: Formation,
 }
 
 impl Goal {
@@ -125,6 +145,10 @@ impl Goal {
         match self {
             Self::Wait => Enemies::Everyone,
             Self::Fight(formation) if formation.center.sector == sector => Enemies::Everyone,
+            // There's nothing better to do until the target comes out again
+            Self::Attack(x) if x.is_docked && x.formation.center.sector == sector => {
+                Enemies::Everyone
+            }
             Self::Escort(_, position) if position.sector == sector => Enemies::Ships,
             _ => Enemies::Nobody,
         }
@@ -147,8 +171,10 @@ struct Wish {
 
 #[derive(SystemParam)]
 pub(crate) struct Places<'w, 's> {
-    sector_ids: Res<'w, SectorIdMap>,
-    ship_ids: Res<'w, ShipIdMap>,
+    ids: AllEntityIdMaps<'w>,
+    wars: Res<'w, Wars>,
+    owners: Query<'w, 's, &'static Owner>,
+    docked: Query<'w, 's, (), With<IsDocked>>,
     positions: Query<'w, 's, &'static SectorPosition>,
     sectors: Query<'w, 's, &'static Sector>,
     map_layout: Res<'w, MapLayout>,
@@ -161,13 +187,27 @@ impl Places<'_, '_> {
             return Some(Goal::Wait);
         };
         if let FleetOrder::Escort(ship) = order {
-            let ship = *self.ship_ids.get_entity(ship)?;
+            let ship = *self.ids.ships.get_entity(ship)?;
             let position = *self.positions.get(ship.into()).ok()?;
             return Some(Goal::Escort(ship, position));
         }
+        if let FleetOrder::Attack(target) = order {
+            let target = self.ids.get_entity(target)?;
+            let owner = self.owners.get(target.into()).ok()?;
+            // They might have made peace in the meantime
+            if !self.wars.are_enemies(fleet.owner, owner.faction_id) {
+                return None;
+            }
+            let position = *self.positions.get(target.into()).ok()?;
+            return Some(Goal::Attack(Prey {
+                target,
+                is_docked: self.docked.contains(target.into()),
+                formation: Formation::new(position, ships),
+            }));
+        }
         let position = order.position()?;
         let center = SectorPosition {
-            sector: *self.sector_ids.get_entity(&position.sector)?,
+            sector: *self.ids.sectors.get_entity(&position.sector)?,
             local_position: position.local_position,
         };
         let formation = Formation::new(center, ships);
@@ -248,7 +288,7 @@ pub(crate) fn command_fleets(
         role_writer.write(ChangeRoleCommand {
             entity: ship.entity.into(),
             role: ShipRole::HoldPosition,
-            cancel_tasks: !ship.is_retreating,
+            cancel_tasks: !ship.is_retreating(),
         });
     }
 
@@ -311,7 +351,7 @@ impl Conductor<'_, '_, '_, '_, '_, '_> {
     ) {
         let is_order_new = fleet.take_new_order();
         for ship in members.iter_mut() {
-            if ship.is_retreating {
+            if ship.is_retreating() {
                 ship.behavior.is_with_fleet = false;
             } else if is_order_new {
                 self.stop(ship);
@@ -325,10 +365,18 @@ impl Conductor<'_, '_, '_, '_, '_, '_> {
 
         let is_present = |x: &&MemberItem| x.behavior.is_with_fleet;
         let amount = members.iter().filter(is_present).count();
-        let goal = self.places.find_goal(fleet, amount).unwrap_or_else(|| {
-            fleet.continue_with(None);
-            Goal::Wait
-        });
+        if fleet.is_resupplying() && !members.iter().any(MemberItem::is_awaited) {
+            fleet.finish_resupply();
+        }
+        let goal = match fleet.is_resupplying() {
+            true => Goal::Wait,
+            false => loop {
+                match self.places.find_goal(fleet, amount) {
+                    Some(goal) => break goal,
+                    None => fleet.finish_order(),
+                }
+            },
+        };
 
         let present = members.iter_mut().filter(|x| x.behavior.is_with_fleet);
         for (index, ship) in present.enumerate() {
@@ -341,7 +389,7 @@ impl Conductor<'_, '_, '_, '_, '_, '_> {
             }
         }
         for ship in members.iter_mut() {
-            if !ship.behavior.is_with_fleet && !ship.is_retreating && is_due(ship) {
+            if !ship.behavior.is_with_fleet && !ship.is_retreating() && is_due(ship) {
                 ship.behavior.next_idle_update = self.next_update;
                 self.wishes.push(Wish {
                     ship: ship.entity,
@@ -357,7 +405,7 @@ impl Conductor<'_, '_, '_, '_, '_, '_> {
     fn gather(&mut self, members: &mut [MemberItem], (leader, sector): (ShipEntity, SectorEntity)) {
         let everyone: Vec<_> = members.iter().map(|x| ShipEntity::from(x.entity)).collect();
         for ship in members {
-            if ship.is_retreating || ship.behavior.is_with_fleet {
+            if ship.is_retreating() || ship.behavior.is_with_fleet {
                 continue;
             }
             let has_arrived = ship.sector() == sector;
@@ -391,6 +439,11 @@ impl Conductor<'_, '_, '_, '_, '_, '_> {
             (Goal::Fight(formation), Some(TaskKind::MoveToPosition { data })) => {
                 formation.includes(&data.sector_position) && is_able_to_attack()
             }
+            (Goal::Attack(prey), Some(TaskKind::MoveToPosition { data })) => {
+                let is_waiting = prey.formation.includes(&data.sector_position);
+                let is_reachable = !prey.is_docked && ship.is_able_to_fire();
+                is_waiting && (is_reachable || is_able_to_attack())
+            }
             (Goal::Escort(escorted, _), Some(TaskKind::Follow { data })) => {
                 data.target == *escorted && is_able_to_attack()
             }
@@ -410,7 +463,13 @@ impl Conductor<'_, '_, '_, '_, '_, '_> {
         }
         let task = match goal {
             Goal::Wait => None,
-            Goal::Move(formation) | Goal::Fight(formation) => {
+            Goal::Attack(prey) if !prey.is_docked && ship.is_able_to_fire() => {
+                let (target, pursue) = (prey.target, true);
+                Some(Attack { target, pursue }.into())
+            }
+            Goal::Move(formation)
+            | Goal::Fight(formation)
+            | Goal::Attack(Prey { formation, .. }) => {
                 let is_there = formation.includes(ship.position);
                 (!is_there).then(|| {
                     let sector_position = self.places.find_place(formation, index);
@@ -453,14 +512,13 @@ impl Conductor<'_, '_, '_, '_, '_, '_> {
         match (goal, fleet.order()) {
             (Goal::Move(formation), _) => {
                 if present.all(|x| x.is_idle() && formation.includes(x.position)) {
-                    fleet.continue_with(None);
+                    fleet.finish_order();
                 }
             }
-            (Goal::Fight(formation), Some(FleetOrder::Clear(position))) => {
+            (Goal::Fight(formation), Some(FleetOrder::Clear(_))) => {
                 let sector = formation.center.sector;
                 if present.any(|x| x.sector() == sector) && !self.has_enemies(fleet, goal, sector) {
-                    let position = position.clone();
-                    fleet.continue_with(Some(FleetOrder::Defend(position)));
+                    fleet.finish_order();
                 }
             }
             _ => {}
@@ -470,7 +528,7 @@ impl Conductor<'_, '_, '_, '_, '_, '_> {
 
 /// The slowest one who's already there. If there's nobody, all others gather around one of them.
 fn choose_leader(members: &mut [MemberItem]) -> Option<(ShipEntity, SectorEntity)> {
-    let available = members.iter_mut().filter(|x| !x.is_retreating);
+    let available = members.iter_mut().filter(|x| !x.is_retreating());
     let leader = available.min_by(|a, b| {
         let is_missing = |x: &MemberItem| !x.behavior.is_with_fleet;
         let order = is_missing(a).cmp(&is_missing(b));
@@ -503,7 +561,15 @@ pub(crate) fn limit_speed(
         }
     }
     for (_, queue, behavior, mut velocity) in &mut ships {
-        let is_travelling = matches!(queue.kinds().last(), Some(TaskKind::MoveToPosition { .. }));
+        let is_travelling = match queue.kinds().last() {
+            Some(TaskKind::MoveToPosition { .. }) => true,
+            // Everyone is on their own once they are in the same sector as the target
+            Some(TaskKind::Attack { data }) => {
+                let active = queue.active_task().map(|x| &x.kind);
+                data.pursue && !matches!(active, Some(TaskKind::Attack { .. }))
+            }
+            _ => false,
+        };
         velocity.speed_limit = (behavior.is_with_fleet && is_travelling)
             .then(|| limits.get(&behavior.fleet).copied())
             .flatten();

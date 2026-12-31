@@ -352,6 +352,8 @@ pub struct RetreatSaveData {
     pub from: LocalHexPosition,
     /// When it's going to decide what to do next.
     pub next_update: SimulationTimestamp,
+    /// Whether it gets everything it's missing, no matter how little that is.
+    pub is_complete_resupply: bool,
 }
 
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]

@@ -836,6 +836,7 @@ fn collect_ship(
         retreat: entity.get::<Retreat>().map(|x| RetreatSaveData {
             from: positions.convert(&x.from),
             next_update: x.next_update,
+            is_complete_resupply: x.is_complete_resupply,
         }),
     })
 }

@@ -2,11 +2,13 @@
 
 use crate::*;
 use bevy::platform::collections::HashSet;
+use common::commands::TaskInsertionMode;
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard, ShipyardModule};
 use common::session_data::{FleetId, FleetOrder, FleetSupplies, Fleets, Wars};
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::PersistentShipId;
+use game_data::AMMUNITION_ITEM_ID;
 use player_input::{ContextMenu, InSelectedFleet, OpenedContextMenu, SelectedFleet};
 
 const FIGHTERS: [&str; 3] = ["Fighter 0", "Fighter 1", "Fighter 2"];
@@ -155,14 +157,15 @@ fn a_right_click_commands_the_fleet(
     click(&mut app, entry);
     let expected = PlayerCommand::GiveFleetOrder {
         fleet,
-        order: Some(order(left(10.0, 20.0))),
+        order: order(left(10.0, 20.0)),
+        insertion_mode: TaskInsertionMode::Append,
     };
     assert_eq!(vec![expected], take_commands(&mut app));
     // Once in the list, and once in the window of the fleet
     assert_eq!(2, find_all(&app, description).len());
 
     click(&mut app, "Stop");
-    let expected = PlayerCommand::GiveFleetOrder { fleet, order: None };
+    let expected = PlayerCommand::StopFleet { fleet };
     assert_eq!(vec![expected], take_commands(&mut app));
     assert_eq!(2, find_all(&app, "Waiting for orders").len());
 }
@@ -175,7 +178,8 @@ fn nobody_escorts_an_enemy() {
     click(&mut app, "Escort Ship");
     let expected = PlayerCommand::GiveFleetOrder {
         fleet,
-        order: Some(FleetOrder::Escort(id_of(&mut app, "Their Ship"))),
+        order: FleetOrder::Escort(id_of(&mut app, "Their Ship")),
+        insertion_mode: TaskInsertionMode::Append,
     };
     assert_eq!(vec![expected], take_commands(&mut app));
     assert!(is_visible(&app, "Escorting Their Ship"));
@@ -187,6 +191,139 @@ fn nobody_escorts_an_enemy() {
     open_menu(&mut app, left(100.0, -100.0), Some("Their Ship"));
     assert!(is_visible(&app, "Clear Sector"));
     assert!(!is_visible(&app, "Escort Ship"));
+}
+
+#[rstest]
+#[case::ship("Their Ship")]
+#[case::station("Their Station")]
+fn enemies_can_be_attacked(#[case] name: &str) {
+    let (mut app, fleet) = create_universe();
+    select_fleet(&mut app, "Vanguard");
+    open_menu(&mut app, left(100.0, -100.0), Some(name));
+    assert!(!is_visible(&app, "Attack Target"));
+
+    let target = find_by_name(&mut app, name);
+    let them = get::<Owner>(&app, target).faction_id;
+    let us = app.world().resource::<LocalPlayerFaction>().faction_id;
+    app.world_mut().resource_mut::<Wars>().start(us, them);
+    open_menu(&mut app, left(100.0, -100.0), Some(name));
+    click(&mut app, "Attack Target");
+    let id = match app.world().get::<Ship>(target) {
+        Some(ship) => ship.id().into(),
+        None => get::<Station>(&app, target).id.into(),
+    };
+    let expected = PlayerCommand::GiveFleetOrder {
+        fleet,
+        order: FleetOrder::Attack(id),
+        insertion_mode: TaskInsertionMode::Append,
+    };
+    assert_eq!(vec![expected], take_commands(&mut app));
+    assert!(is_visible(&app, &format!("Attacking {name}")));
+}
+
+#[test]
+fn orders_are_queued() {
+    let (mut app, fleet) = create_universe();
+    select_fleet(&mut app, "Vanguard");
+    let position = left(10.0, 20.0);
+    open_menu(&mut app, position.clone(), None);
+    assert!(!is_visible(&app, "Hold Ctrl to do this first"));
+    click(&mut app, "Move There");
+    for order in ["Clear Sector", "Defend Sector"] {
+        open_menu(&mut app, position.clone(), None);
+        assert!(is_visible(&app, "Hold Ctrl to do this first"));
+        click(&mut app, order);
+    }
+    assert_eq!(3, take_commands(&mut app).len());
+    for text in [
+        "Moving to [0,0]",
+        "1. Clear [0,0]",
+        "2. Defend [0,0]",
+        "Moving to [0,0] (+2)",
+    ] {
+        assert!(is_visible(&app, text), "{text}");
+    }
+
+    // The first one is the current order, which has a button on its own
+    let cancel = find_all(&app, "x").into_iter();
+    let cancel = cancel.min_by(|a, b| a.top().total_cmp(&b.top())).unwrap();
+    click_at(&mut app, cancel.center());
+    let expected = PlayerCommand::CancelFleetOrder { fleet, order: 1 };
+    assert_eq!(vec![expected], take_commands(&mut app));
+    assert!(is_visible(&app, "1. Defend [0,0]"));
+
+    change_key(
+        &mut app,
+        KeyCode::ControlLeft,
+        Key::Control,
+        ButtonState::Pressed,
+    );
+    open_menu(&mut app, position.clone(), None);
+    assert!(is_visible(&app, "This will be done first"));
+    click(&mut app, "Clear Sector");
+    let expected = PlayerCommand::GiveFleetOrder {
+        fleet,
+        order: FleetOrder::Clear(position),
+        insertion_mode: TaskInsertionMode::Prepend,
+    };
+    assert_eq!(vec![expected], take_commands(&mut app));
+    for text in ["Clearing [0,0]", "1. Move to [0,0]", "2. Defend [0,0]"] {
+        assert!(is_visible(&app, text), "{text}");
+    }
+}
+
+#[test]
+fn whoever_needs_supplies_gets_them() {
+    let (mut app, fleet) = create_universe();
+    select_fleet(&mut app, "Vanguard");
+    let button = "Resupply and Repair All Ships";
+    for name in &FIGHTERS[..2] {
+        let ship = find_by_name(&mut app, name);
+        give(&mut app, ship, AMMUNITION_ITEM_ID, 1_000);
+    }
+    run_ticks(&mut app, 3);
+    // Everyone is fine
+    click(&mut app, button);
+    assert!(take_commands(&mut app).is_empty());
+
+    let ship = find_by_name(&mut app, FIGHTERS[0]);
+    let health = get::<Health>(&app, ship).clone();
+    let hull = health.max_hull() - 1;
+    let health = health.with_damage(hull, 0, SimulationTimestamp::from(1));
+    app.world_mut().entity_mut(ship).insert(health);
+    run_ticks(&mut app, 3);
+    click(&mut app, button);
+    let expected = PlayerCommand::ResupplyFleet { fleet };
+    assert_eq!(vec![expected], take_commands(&mut app));
+    assert_eq!(
+        2,
+        find_all(&app, "Waiting for repairs and ammunition").len()
+    );
+    // They're already on their way
+    click(&mut app, button);
+    assert!(take_commands(&mut app).is_empty());
+}
+
+#[test]
+fn the_retreat_limit_can_be_changed() {
+    let (mut app, fleet) = create_universe();
+    select_fleet(&mut app, "Vanguard");
+    let mut supplies = FleetSupplies::default();
+    for (button, limits) in [("+", vec![40, 50, 60, 70, 80, 90]), ("-", vec![80, 70])] {
+        for limit in limits {
+            click(&mut app, button);
+            supplies.retreat_below = limit;
+            let expected = PlayerCommand::ChangeFleetSupplies { fleet, supplies };
+            assert_eq!(vec![expected], take_commands(&mut app));
+            assert!(is_visible(&app, &format!("Retreat below {limit} % hull")));
+        }
+    }
+    for _ in 0..2 {
+        click(&mut app, "+");
+    }
+    take_commands(&mut app);
+    click(&mut app, "+");
+    assert!(take_commands(&mut app).is_empty());
 }
 
 #[test]
@@ -296,6 +433,13 @@ fn is_in_editor(rect: &egui::Rect) -> bool {
     (3_000.0..7_000.0).contains(&rect.left())
 }
 
+/// There might be something with the same name in the window of the fleet.
+fn click_in_editor(app: &mut App, text: &str) {
+    let all = find_all(app, text);
+    let button = all.iter().find(|x| is_in_editor(x)).unwrap();
+    click_at(app, button.center());
+}
+
 fn plan(app: &mut App, fleet: FleetId, fighters: u32) {
     let mut fleets = app.world_mut().resource_mut::<Fleets>();
     let fleet = fleets.get_mut(fleet).unwrap();
@@ -351,7 +495,7 @@ fn players_decide_what_a_fleet_consists_of() {
     edit_fleet(&mut app, "Vanguard");
     assert!(!is_visible(&app, "2 spare"));
     for _ in 0..3 {
-        click(&mut app, "+");
+        click_in_editor(&mut app, "+");
     }
     assert!(is_visible(&app, "1 missing"));
     assert!(is_visible(&app, "1 missing ship"));
@@ -362,7 +506,7 @@ fn players_decide_what_a_fleet_consists_of() {
 
     click(&mut app, "Discard");
     assert!(!is_visible(&app, "1 missing"));
-    click(&mut app, "+");
+    click_in_editor(&mut app, "+");
     assert!(is_visible(&app, "1 spare ship"));
     click(&mut app, "Apply");
     let expected = PlayerCommand::PlanFleet {

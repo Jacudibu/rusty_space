@@ -11,8 +11,9 @@ use crate::utility::task_filters::ShipIsIdleFilter;
 use crate::utility::trade_plan::STOP_COST;
 use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Commands, Entity, Has, MessageReader, MessageWriter, Query, Res};
+use bevy::prelude::{Commands, Entity, Has, Message, MessageReader, MessageWriter, Query, Res};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
+use common::components::ship_behavior::ShipBehavior;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{DockingBay, Guns, Health, IsDocked, Owner, Retreat, Ship, Station};
@@ -20,21 +21,31 @@ use common::constants;
 use common::events::task_events::AllTaskCancelledMessageWriters;
 use common::events::{ShipIsInTroubleEvent, Trouble};
 use common::session_data::ship_configs::ShipConfigurationComputedStats;
-use common::session_data::{FleetSupplies, Fleets, ShipConfigurationManifest};
+use common::session_data::{FleetId, FleetSupplies, Fleets, ShipConfigurationManifest};
 use common::simulation_time::SimulationTime;
-use common::types::entity_wrappers::{SectorEntity, StationEntity};
+use common::types::entity_wrappers::{SectorEntity, ShipEntity, StationEntity, TypedEntity};
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentFactionId};
 use common::types::sector_position::SectorPosition;
+use common::types::ship_behaviors::FleetBehavior;
 use common::types::ship_role::CurrentShipRole;
 use common::types::ship_tasks::{
     DockAtEntity, ExchangeWares, MoveToEntity, MoveToPosition, Repair,
 };
 use economy::{ExchangeWareData, Inventory};
-use game_data::AMMUNITION_ITEM_ID;
+use game_data::{AMMUNITION_ITEM_ID, ItemManifest};
 use navigation::Distances;
 
 /// Whoever is waiting at a station doesn't have to move unless it's further away than that. Stations might be in an orbit.
 const WAITING_DISTANCE: f32 = 2.0 * constants::DOCKING_DISTANCE_TO_STATION;
+
+const RESTOCK_BELOW: u32 = constants::RESTOCK_BELOW_AMMUNITION_PERCENTAGE;
+const EVERYTHING: u32 = 100;
+
+/// All ships of a fleet get repairs and ammunition right now, no matter what its [FleetSupplies] have to say about it.
+#[derive(Message, Clone, Debug)]
+pub struct ResupplyFleetCommand {
+    pub fleet: FleetId,
+}
 
 #[derive(QueryData)]
 struct ShipCondition {
@@ -46,7 +57,7 @@ struct ShipCondition {
     inventory: &'static Inventory,
     guns: Option<&'static Guns>,
     role: CurrentShipRole,
-    is_docked: Has<IsDocked>,
+    docked: Option<&'static IsDocked>,
 }
 
 impl ShipConditionItem<'_, '_> {
@@ -89,6 +100,7 @@ pub(crate) struct Havens<'w, 's> {
     >,
     shipyards: Shipyards<'w, 's>,
     fleets: Res<'w, Fleets>,
+    items: Res<'w, ItemManifest>,
     configurations: Res<'w, ShipConfigurationManifest>,
     distances: Distances<'w, 's>,
 }
@@ -160,17 +172,19 @@ impl Havens<'_, '_> {
         )
     }
 
-    /// Returns None if there's still enough on board, or if nobody has any. Also tells how much the ship should get.
-    fn find_ammunition(&mut self, ship: Entity) -> Option<(StationEntity, u32)> {
+    /// Returns None if the ship has more than this percentage of its usual ammunition, or if nobody has any.
+    /// Also tells how much the ship should get.
+    fn find_ammunition(&mut self, ship: Entity, percentage: u32) -> Option<(StationEntity, u32)> {
         let condition = self.ships.get(ship).ok()?;
         let (faction, position) = (condition.owner.faction_id, *condition.position);
         let ammunition = condition.ammunition();
         let usual = self.usual_ammunition(ship);
-        let limit = u64::from(usual) * u64::from(constants::RESTOCK_BELOW_AMMUNITION_PERCENTAGE);
+        let limit = u64::from(usual) * u64::from(percentage);
         if u64::from(ammunition) * 100 >= limit {
             return None;
         }
-        let missing = usual - ammunition;
+        let space = (condition.inventory).remaining_space_for(&AMMUNITION_ITEM_ID, &self.items);
+        let missing = (usual - ammunition).min(space);
         let minimum = worth_the_trip(missing, usual)?;
         let nobody = Assignments::default();
         let station = self.closest(faction, position, &nobody, |_, _, inventory, _| {
@@ -199,11 +213,18 @@ impl Havens<'_, '_> {
     pub fn should_visit(&mut self, ship: Entity) -> bool {
         let allowed = self.allowed_supplies(ship);
         let condition = self.ships.get(ship);
-        let is_badly_damaged = condition.is_ok_and(|x| x.health.is_badly_damaged());
-        (allowed.is_retreating
-            && is_badly_damaged
-            && self.find_repairs(ship, &Assignments::default()).is_some())
-            || (allowed.is_reloading && self.find_ammunition(ship).is_some())
+        let is_badly_damaged = condition.is_ok_and(|x| {
+            let limit = allowed.retreat_limit();
+            x.health.is_badly_damaged(limit)
+        });
+        (is_badly_damaged && self.find_repairs(ship, &Assignments::default()).is_some())
+            || (allowed.is_reloading && self.find_ammunition(ship, RESTOCK_BELOW).is_some())
+    }
+
+    /// Whether anybody has something for this ship, even if it's still able to fight without that.
+    fn is_worth_a_visit(&mut self, ship: Entity) -> bool {
+        self.find_repairs(ship, &Assignments::default()).is_some()
+            || self.find_ammunition(ship, EVERYTHING).is_some()
     }
 
     /// There's no point in leaving if nobody is able to help.
@@ -220,7 +241,7 @@ impl Havens<'_, '_> {
             (Trouble::OutOfAmmunition, _) if !allowed.is_reloading => false,
             // Whoever has other guns keeps on fighting if there's no ammunition anyway
             (Trouble::OutOfAmmunition, true) if is_able_to_fire => {
-                self.find_ammunition(ship).is_some()
+                self.find_ammunition(ship, RESTOCK_BELOW).is_some()
             }
             _ => self.closest_station(faction, position).is_some(),
         }
@@ -259,6 +280,50 @@ pub(crate) fn start_retreats(
     }
 }
 
+/// Everyone who's missing something leaves right away, as long as there's a station that's able to help.
+/// The others wait for them, see [Fleet::is_resupplying](common::session_data::Fleet::is_resupplying).
+#[allow(clippy::type_complexity)]
+pub(crate) fn resupply_fleets(
+    mut commands: Commands,
+    mut messages: MessageReader<ResupplyFleetCommand>,
+    simulation_time: Res<SimulationTime>,
+    mut havens: Havens,
+    mut ships: Query<(
+        Entity,
+        &Ship,
+        &ShipBehavior<FleetBehavior>,
+        &mut TaskQueue,
+        Option<&mut Retreat>,
+    )>,
+    mut cancelled_writers: AllTaskCancelledMessageWriters,
+) {
+    let fleets: Vec<_> = messages.read().map(|x| x.fleet).collect();
+    let ships = ships.iter_mut();
+    let mut ships: Vec<_> = ships.filter(|x| fleets.contains(&x.2.fleet)).collect();
+    ships.sort_unstable_by_key(|x| x.1.id());
+    for (ship, _, _, mut queue, retreat) in ships {
+        if let Some(mut retreat) = retreat {
+            retreat.is_complete_resupply = true;
+            continue;
+        }
+        let Some(position) = havens.distances.position_of(ShipEntity::from(ship)) else {
+            continue;
+        };
+        if havens.is_worth_a_visit(ship) {
+            cancel_all_tasks(
+                &mut commands,
+                ship.into(),
+                &mut queue,
+                &mut cancelled_writers,
+            );
+            commands.entity(ship).insert(Retreat {
+                is_complete_resupply: true,
+                ..Retreat::start(position, &simulation_time)
+            });
+        }
+    }
+}
+
 /// Decides what comes next for everyone who's done with the previous part of their retreat.
 pub(crate) fn handle_idle_ships(
     mut commands: Commands,
@@ -292,6 +357,8 @@ pub(crate) fn handle_idle_ships(
             danger.threatens(x, sector)
         });
         retreat.next_update = next_update;
+        // Nobody has to wait for a ship that's just hoping for better times
+        retreat.is_complete_resupply &= plan.gets_supplies;
         if plan.is_done {
             commands.entity(ship).remove::<Retreat>();
         }
@@ -310,12 +377,15 @@ struct Plan {
     tasks: Vec<TaskKind>,
     /// Whether that's the end of the retreat, even though there might still be a way back.
     is_done: bool,
+    /// Whether there's a station that's able to help.
+    gets_supplies: bool,
 }
 
 impl Plan {
     const WAIT: Self = Self {
         tasks: Vec::new(),
         is_done: false,
+        gets_supplies: false,
     };
 
     fn new(
@@ -329,10 +399,15 @@ impl Plan {
             return Self::WAIT;
         };
         let (faction, position) = (condition.owner.faction_id, *condition.position);
-        let (is_warship, is_docked) = (condition.is_warship(), condition.is_docked);
+        let (is_warship, is_docked) = (condition.is_warship(), condition.docked.is_some());
         // They know where to go on their own. Fleets might be somewhere else by now.
         let has_other_plans = condition.role.is_working() || condition.role.fleet().is_some();
-        let is_able_to_fight = condition.is_able_to_fire() && !condition.health.is_badly_damaged();
+        let limit = havens.allowed_supplies(ship).retreat_limit();
+        let is_able_to_fight =
+            condition.is_able_to_fire() && !condition.health.is_badly_damaged(limit);
+        // Whoever is part of a fleet might have to wait for the others, but there's not enough space for that in here
+        let fleet = condition.role.fleet();
+        let occupied_station = condition.docked.filter(|_| fleet.is_some()).map(|x| x.at);
         let is_back = !is_docked && condition.is_close_to(&retreat.from);
         let is_dangerous = |sector| is_dangerous(faction, sector);
 
@@ -346,10 +421,14 @@ impl Plan {
             visitors.add(target, 1);
             let repair = Repair::new(target).into();
             let ammunition = havens.find_ammunition_at(ship, target);
-            return Self::go_on(ammunition.into_iter().chain([repair]));
+            return Self::resupply(ammunition.into_iter().chain([repair]));
         }
-        if let Some((target, amount)) = havens.find_ammunition(ship) {
-            return Self::go_on([buy_ammunition(target, amount)]);
+        let restock_below = match retreat.is_complete_resupply {
+            true => EVERYTHING,
+            false => RESTOCK_BELOW,
+        };
+        if let Some((target, amount)) = havens.find_ammunition(ship, restock_below) {
+            return Self::resupply([buy_ammunition(target, amount)]);
         }
         if is_warship
             && !is_able_to_fight
@@ -358,9 +437,11 @@ impl Plan {
             return Self::wait_at(station, ship, havens);
         }
         if has_other_plans || is_back {
+            let leave = occupied_station.map(|x| wait_next_to(x).into());
             return Self {
-                tasks: Vec::new(),
+                tasks: leave.into_iter().collect(),
                 is_done: true,
+                ..Self::WAIT
             };
         }
         if !is_warship && is_dangerous(retreat.from.sector) {
@@ -372,13 +453,21 @@ impl Plan {
         Self {
             tasks: vec![way_back.into()],
             is_done: true,
+            ..Self::WAIT
         }
     }
 
     fn go_on(tasks: impl IntoIterator<Item = TaskKind>) -> Self {
         Self {
             tasks: tasks.into_iter().collect(),
-            is_done: false,
+            ..Self::WAIT
+        }
+    }
+
+    fn resupply(tasks: impl IntoIterator<Item = TaskKind>) -> Self {
+        Self {
+            gets_supplies: true,
+            ..Self::go_on(tasks)
         }
     }
 
@@ -401,8 +490,8 @@ impl Plan {
                 Self::go_on([DockAtEntity { target }.into()])
             }
             None => Self {
-                tasks: Vec::new(),
                 is_done: true,
+                ..Self::WAIT
             },
         }
     }
@@ -411,17 +500,20 @@ impl Plan {
     fn wait_at(station: StationEntity, ship: Entity, havens: &Havens) -> Self {
         let is_there = havens.ships.get(ship).is_ok_and(|x| {
             let position = havens.distances.position_of(station);
-            !x.is_docked && position.is_some_and(|position| x.is_close_to(&position))
+            x.docked.is_none() && position.is_some_and(|position| x.is_close_to(&position))
         });
         if is_there {
             return Self::WAIT;
         }
-        let task = MoveToEntity {
-            target: station.into(),
-            stop_at_target: true,
-            desired_distance_to_target: constants::DOCKING_DISTANCE_TO_STATION,
-        };
-        Self::go_on([task.into()])
+        Self::go_on([wait_next_to(station.into()).into()])
+    }
+}
+
+fn wait_next_to(station: TypedEntity) -> MoveToEntity {
+    MoveToEntity {
+        target: station,
+        stop_at_target: true,
+        desired_distance_to_target: constants::DOCKING_DISTANCE_TO_STATION,
     }
 }
 

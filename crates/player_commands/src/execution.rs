@@ -62,7 +62,7 @@ use hexx::Hex;
 use persistence::data::OrbitSaveData;
 use ship_ai::{
     AvailableDefaultRoles, CancelTaskCommand, ChangeRoleCommand, ChangeWaypointCommand,
-    IsAbleToJettison, WaypointChange,
+    IsAbleToJettison, ResupplyFleetCommand, WaypointChange,
 };
 use std::fmt::{Display, Formatter};
 
@@ -74,6 +74,8 @@ pub(crate) enum PlayerCommandError {
     TargetDoesNotExist(PersistentEntityId),
     FleetDoesNotExist(FleetId),
     BelongsToSomeoneElse,
+    NotAnEnemy(PersistentEntityId),
+    InvalidRetreatLimit(u32),
     NoShipyard,
     NotWithinSector,
     UnknownItem(ItemId),
@@ -110,6 +112,10 @@ impl Display for PlayerCommandError {
             Self::TargetDoesNotExist(id) => write!(f, "{id:?} doesn't exist"),
             Self::FleetDoesNotExist(id) => write!(f, "{id:?} doesn't exist"),
             Self::BelongsToSomeoneElse => write!(f, "It belongs to someone else"),
+            Self::NotAnEnemy(id) => write!(f, "{id:?} isn't an enemy"),
+            Self::InvalidRetreatLimit(limit) => {
+                write!(f, "Ships can't retreat below {limit} % of their hull")
+            }
             Self::NoShipyard => write!(f, "The station doesn't have a shipyard"),
             Self::NotWithinSector => write!(f, "The position isn't within any sector"),
             Self::UnknownItem(id) => write!(f, "There's no item like {id:?}"),
@@ -490,6 +496,7 @@ pub(crate) struct InternalMessageWriters<'w> {
     remove_empty_station: MessageWriter<'w, RemoveEmptyStationCommand>,
     change_ship_orders: MessageWriter<'w, ChangeShipOrdersCommand>,
     supply_fleets: MessageWriter<'w, SupplyFleetsCommand>,
+    resupply_fleet: MessageWriter<'w, ResupplyFleetCommand>,
     destroy_ship: MessageWriter<'w, DestroyShipCommand>,
     jettison_cargo: MessageWriter<'w, JettisonCargoCommand>,
     supply_workforce: MessageWriter<'w, SupplyWorkforceCommand>,
@@ -606,18 +613,36 @@ pub(crate) fn execute_commands(
                     fleet.name = name.clone();
                     Ok(())
                 }),
-            PlayerCommand::GiveFleetOrder { fleet, order } => {
-                find_fleet(&mut fleets, faction, *fleet).and_then(|fleet| {
-                    if let Some(order) = order {
-                        task_resolver.check_fleet_order(order)?;
-                    }
-                    fleet.give_order(order.clone());
-                    Ok(())
-                })
+            PlayerCommand::GiveFleetOrder {
+                fleet,
+                order,
+                insertion_mode,
+            } => find_fleet(&mut fleets, faction, *fleet).and_then(|fleet| {
+                task_resolver.check_fleet_order(faction, order)?;
+                fleet.add_order(order.clone(), *insertion_mode);
+                Ok(())
+            }),
+            PlayerCommand::CancelFleetOrder { fleet, order } => {
+                find_fleet(&mut fleets, faction, *fleet).map(|fleet| fleet.cancel_order(*order))
             }
+            PlayerCommand::StopFleet { fleet } => {
+                find_fleet(&mut fleets, faction, *fleet).map(|fleet| fleet.stop())
+            }
+            PlayerCommand::ResupplyFleet { fleet: id } => find_fleet(&mut fleets, faction, *id)
+                .map(|fleet| {
+                    fleet.start_resupply();
+                    let command = ResupplyFleetCommand { fleet: *id };
+                    writers.resupply_fleet.write(command);
+                }),
             PlayerCommand::ChangeFleetSupplies { fleet, supplies } => {
-                find_fleet(&mut fleets, faction, *fleet).map(|fleet| {
+                find_fleet(&mut fleets, faction, *fleet).and_then(|fleet| {
+                    if !supplies.is_valid() {
+                        return Err(PlayerCommandError::InvalidRetreatLimit(
+                            supplies.retreat_below,
+                        ));
+                    }
                     fleet.supplies = *supplies;
+                    Ok(())
                 })
             }
             PlayerCommand::PlanFleet { fleet, ships } => {
@@ -1016,7 +1041,7 @@ mod test {
     use common::session_data::ship_configs::{
         MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipDesign,
     };
-    use common::session_data::{FleetOrder, FleetSupplies};
+    use common::session_data::{FleetOrder, FleetSupplies, Wars};
     use common::simulation_time::SimulationTimestamp;
     use common::types::celestial_mass::{CelestialMass, SolarMass};
     use common::types::entity_id_map::{GateIdMap, GeneratorIdMap, ShipIdMap};
@@ -1643,6 +1668,7 @@ mod test {
         let retreat = Retreat {
             from: *get(&universe.app, ship),
             next_update: SimulationTimestamp::MAX,
+            is_complete_resupply: false,
         };
         universe.app.world_mut().entity_mut(ship).insert(retreat);
 
@@ -2342,14 +2368,32 @@ mod test {
     fn move_fleet(fleet: FleetId, position: LocalHexPosition) -> PlayerCommand {
         PlayerCommand::GiveFleetOrder {
             fleet,
-            order: Some(FleetOrder::Move(position)),
+            order: FleetOrder::Move(position),
+            insertion_mode: TaskInsertionMode::Append,
         }
+    }
+
+    fn attack(fleet: FleetId, target: impl Into<PersistentEntityId>) -> PlayerCommand {
+        PlayerCommand::GiveFleetOrder {
+            fleet,
+            order: FleetOrder::Attack(target.into()),
+            insertion_mode: TaskInsertionMode::Append,
+        }
+    }
+
+    fn change_retreat_limit(fleet: FleetId, retreat_below: u32) -> PlayerCommand {
+        let supplies = FleetSupplies {
+            retreat_below,
+            ..Default::default()
+        };
+        PlayerCommand::ChangeFleetSupplies { fleet, supplies }
     }
 
     fn escort(fleet: FleetId, ship: PersistentShipId) -> PlayerCommand {
         PlayerCommand::GiveFleetOrder {
             fleet,
-            order: Some(FleetOrder::Escort(ship)),
+            order: FleetOrder::Escort(ship),
+            insertion_mode: TaskInsertionMode::Append,
         }
     }
 
@@ -2373,8 +2417,15 @@ mod test {
             is_reloading: false,
             is_retreating: false,
             is_requesting_ships: false,
+            ..Default::default()
         },
     })]
+    #[case::cancel_order(|x: &TestUniverse, fleet| PlayerCommand::CancelFleetOrder {
+        fleet,
+        order: fleets(x).get(fleet).unwrap().orders()[0].id,
+    })]
+    #[case::stop(|_: &TestUniverse, fleet| PlayerCommand::StopFleet { fleet })]
+    #[case::resupply(|_: &TestUniverse, fleet| PlayerCommand::ResupplyFleet { fleet })]
     #[case::plan(|_: &TestUniverse, fleet| plan_fleet(fleet, WARSHIP, 3))]
     #[case::disband(|_: &TestUniverse, fleet| PlayerCommand::DisbandFleet { fleet })]
     fn only_owners_command_their_fleets(
@@ -2386,6 +2437,7 @@ mod test {
             let ours: Vec<_> = ours.map(|(id, fleet)| (id, fleet.clone())).collect();
             (x.role(), ours)
         };
+        universe.execute(universe.owner, move_fleet(fleet, left(0.0, 0.0)));
         let before = state(&universe);
         let command = create_command(&universe, fleet);
         universe.execute(PersistentFactionId::next(), command.clone());
@@ -2411,6 +2463,13 @@ mod test {
             },
             move_fleet(fleet, nowhere),
             escort(fleet, missing_ship),
+            attack(fleet, missing_ship),
+            // There's no reason to fight against these
+            attack(fleet, universe.ship),
+            attack(fleet, universe.station),
+            change_retreat_limit(fleet, 0),
+            change_retreat_limit(fleet, 35),
+            change_retreat_limit(fleet, 100),
             // The first one isn't armed, the second one belongs to someone else, and the last one doesn't exist
             plan_fleet(fleet, MINER, 1),
             plan_fleet(fleet, FIGHTER_SHIP_CONFIG_ID.id, 1),
@@ -2498,6 +2557,25 @@ mod test {
         assert_eq!(Some(ShipRole::Fleet(fleet)), universe.role());
     }
 
+    #[test]
+    fn fleets_only_attack_their_enemies() {
+        let (mut universe, fleet) = create_universe_with_fleet();
+        let them = PersistentFactionId::next();
+        let ship = universe.ship;
+        // Somebody else takes our ship, and declares war on us
+        let entity = find_by_name(&mut universe.app, "Ship");
+        let mut ships = universe.app.world_mut().entity_mut(entity);
+        ships.insert(Owner { faction_id: them });
+        let target = attack(fleet, ship);
+        universe.execute(universe.owner, target.clone());
+        assert_eq!(None, fleets(&universe).get(fleet).unwrap().order());
+        let mut wars = universe.app.world_mut().resource_mut::<Wars>();
+        wars.start(universe.owner, them);
+        universe.execute(universe.owner, target);
+        let order = FleetOrder::Attack(ship.into());
+        assert_eq!(Some(&order), fleets(&universe).get(fleet).unwrap().order());
+    }
+
     /// They'll be sent through the network one day.
     #[test]
     fn commands_can_be_serialized() {
@@ -2530,6 +2608,10 @@ mod test {
                 fleet,
                 supplies: FleetSupplies::default(),
             },
+            attack(fleet, universe.station),
+            PlayerCommand::CancelFleetOrder { fleet, order: 1 },
+            PlayerCommand::StopFleet { fleet },
+            PlayerCommand::ResupplyFleet { fleet },
             plan_fleet(fleet, WARSHIP, 1),
             PlayerCommand::SupplyFleets {
                 station: universe.station,

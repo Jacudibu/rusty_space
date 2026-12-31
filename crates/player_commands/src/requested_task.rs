@@ -1,17 +1,17 @@
 use crate::execution::PlayerCommandError;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Query, Res};
-use common::components::Sector;
+use bevy::prelude::{Entity, Query, Res, With};
 use common::components::task_kind::TaskKind;
+use common::components::{Health, Owner, Sector};
 use common::constants;
-use common::session_data::FleetOrder;
+use common::session_data::{FleetOrder, Wars};
 use common::types::entity_id_map::AllEntityIdMaps;
 use common::types::entity_wrappers::{SectorEntity, TypedEntity};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::{
     PersistentAsteroidId, PersistentCelestialId, PersistentConstructionSiteId, PersistentEntityId,
-    PersistentShipId, PersistentStationId,
+    PersistentFactionId, PersistentShipId, PersistentStationId,
 };
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::{
@@ -88,6 +88,9 @@ pub(crate) struct TaskResolver<'w, 's> {
     map_layout: Res<'w, MapLayout>,
     sectors: Query<'w, 's, &'static Sector>,
     docking_places: DockingPlaces<'w, 's>,
+    /// Everything that can be attacked.
+    targets: Query<'w, 's, &'static Owner, With<Health>>,
+    wars: Res<'w, Wars>,
 }
 
 impl TaskResolver<'_, '_> {
@@ -168,11 +171,23 @@ impl TaskResolver<'_, '_> {
         Ok(SectorPosition::new(sector, position.local_position))
     }
 
-    pub fn check_fleet_order(&self, order: &FleetOrder) -> Result<(), PlayerCommandError> {
+    pub fn check_fleet_order(
+        &self,
+        faction: PersistentFactionId,
+        order: &FleetOrder,
+    ) -> Result<(), PlayerCommandError> {
         match order {
             FleetOrder::Move(position)
             | FleetOrder::Clear(position)
             | FleetOrder::Defend(position) => self.position(position).map(|_| ()),
+            FleetOrder::Attack(target) => {
+                let entity = Entity::from(self.target(target)?);
+                let owner = self.targets.get(entity).ok();
+                match owner.is_some_and(|x| self.wars.are_enemies(faction, x.faction_id)) {
+                    true => Ok(()),
+                    false => Err(PlayerCommandError::NotAnEnemy(target.clone())),
+                }
+            }
             FleetOrder::Escort(ship) => self.target(&(*ship).into()).map(|_| ()),
         }
     }

@@ -9,6 +9,7 @@
 use crate::settings::Settings;
 use bevy::color::{ColorToComponents, Srgba};
 use bevy::prelude::{Vec2, World};
+use common::commands::TaskInsertionMode;
 use common::components::ShipIcon;
 use common::session_data::ship_configs::ShipDesign;
 use common::session_data::{
@@ -249,7 +250,9 @@ fn create_fleets(
                 let id = all.create(faction, warship.fleet.into(), next_ids);
                 let center = LocalHexPosition::new(SECTOR, Vec2::ZERO);
                 let order = FleetOrder::Clear(center);
-                all.get_mut(id).unwrap().give_order(Some(order));
+                all.get_mut(id)
+                    .unwrap()
+                    .add_order(order, TaskInsertionMode::Append);
                 id
             });
             let template = warship.template(faction);

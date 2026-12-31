@@ -59,7 +59,7 @@ use save_games::{
     LoadingBudget, MinStepDuration, SaveFileCommand, SaveFileStatus, SavedUntil, create_snapshot,
     load_universe,
 };
-use ship_ai::{ChangeRoleCommand, ShipAiPlugin};
+use ship_ai::{ChangeRoleCommand, ResupplyFleetCommand, ShipAiPlugin};
 use simulation::plugin::SimulationPlugin;
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -845,7 +845,10 @@ fn create_universe_at_war() -> App {
                 let mut next_ids = world.resource_mut::<NextPersistentIds>();
                 let id = fleets.create(faction, format!("Fleet {owner}"), &mut next_ids);
                 let fleet = fleets.get_mut(id).unwrap();
-                fleet.give_order(Some(order));
+                for order in [order, FleetOrder::Defend(left(-20.0, 30.0))] {
+                    fleet.add_order(order, TaskInsertionMode::Append);
+                }
+                fleet.supplies.retreat_below = 40;
                 fleet.supplies.is_retreating = owner == 0;
                 // The first one gets its reserve and everything the shipyard is able to build, the last one gets nobody
                 let ships = [FIGHTER_SHIP_CONFIG_ID, REPLACEMENT_SHIP_CONFIG_ID];
@@ -904,6 +907,14 @@ fn create_universe_at_war() -> App {
             TaskInsertionMode::Append,
         );
     }
+
+    // Everyone has joined their fleet after that. The first one gets repairs before it does anything else
+    app.update();
+    let mut fleets = app.world_mut().resource_mut::<Fleets>();
+    let (fleet, first) = fleets.iter_mut().next().unwrap();
+    first.start_resupply();
+    app.world_mut()
+        .write_message(ResupplyFleetCommand { fleet });
     app
 }
 
@@ -936,6 +947,11 @@ fn wars_continue_after_loading() {
             };
             add(ship.damage.is_some(), "damage");
             add(ship.retreat.is_some(), "retreat");
+            let is_resupplying = |x: &RetreatSaveData| x.is_complete_resupply;
+            add(
+                ship.retreat.as_ref().is_some_and(is_resupplying),
+                "resupply",
+            );
             add(!ship.guns_ready_at.is_empty(), "cooldown");
             add(ship.behavior == ShipBehaviorSaveData::Guard, "guard");
             add(
@@ -969,6 +985,7 @@ fn wars_continue_after_loading() {
         "guard",
         "replacement",
         "reserve",
+        "resupply",
         "retreat",
         "repairs of stations",
         "turrets",

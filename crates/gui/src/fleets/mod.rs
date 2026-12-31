@@ -146,9 +146,16 @@ impl FleetWindow {
                 PlayerCommand::RenameFleet { fleet, name } if *fleet == id => {
                     result.name = name.clone();
                 }
-                PlayerCommand::GiveFleetOrder { fleet, order } if *fleet == id => {
-                    result.give_order(order.clone());
+                PlayerCommand::GiveFleetOrder {
+                    fleet,
+                    order,
+                    insertion_mode,
+                } if *fleet == id => result.add_order(order.clone(), *insertion_mode),
+                PlayerCommand::CancelFleetOrder { fleet, order } if *fleet == id => {
+                    result.cancel_order(*order);
                 }
+                PlayerCommand::StopFleet { fleet } if *fleet == id => result.stop(),
+                PlayerCommand::ResupplyFleet { fleet } if *fleet == id => result.start_resupply(),
                 PlayerCommand::ChangeFleetSupplies { fleet, supplies } if *fleet == id => {
                     result.supplies = *supplies;
                 }

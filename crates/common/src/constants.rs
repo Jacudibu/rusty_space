@@ -106,8 +106,11 @@ pub const HULL_POINTS_PER_BUILD_POWER: u32 = 20;
 
 /// How much of the materials and the time for a new ship it takes to repair one that's almost destroyed. The rest is less.
 pub const REPAIR_COST_PERCENTAGE: u64 = 50;
-/// Ships retreat if there's less left of their hull.
+/// Ships retreat if there's less left of their hull, unless their fleet has another limit.
 pub const RETREAT_BELOW_HULL_PERCENTAGE: u32 = 30;
+/// The limits players can choose for a fleet, in steps of [RETREAT_LIMIT_STEP].
+pub const RETREAT_LIMITS: RangeInclusive<u32> = 10..=90;
+pub const RETREAT_LIMIT_STEP: u32 = 10;
 /// Guards who have nothing better to do get more ammunition if there's less left of what they usually have on board.
 pub const RESTOCK_BELOW_AMMUNITION_PERCENTAGE: u32 = 50;
 /// Nobody flies to a station that's only able to provide less than this share of the hull or the usual ammunition,

@@ -80,13 +80,16 @@ G opens a list of all fleets. A click selects one of them, and its window shows 
 | Order | What the fleet does |
 |---|---|
 | **Move** | Flies somewhere, and ignores everyone on the way |
-| **Clear a sector** | Destroys everything hostile in there, including all stations. After that, it defends the sector |
+| **Attack** | Goes after a single ship, station or colony until there's nothing left of it. If a ship hides inside a station, the fleet attacks everything around it, including the station |
+| **Clear a sector** | Destroys everything hostile in there, including all stations. After that, it defends the sector, unless there's another order |
 | **Defend a sector** | Waits in there, and attacks everyone hostile who comes in |
 | **Escort** | Follows a ship, and attacks all enemy ships close to it |
 
 - **Orders** are a right click on the map, just like those of a single ship. Without one, a fleet waits where it is, and attacks everyone hostile in its sector.
+- **Queue:** A new order comes after all the others, and Ctrl puts it first, just like for a single ship. The window of the fleet lists all of them, and each one can be cancelled. Defending and escorting never end on their own, so they stop as soon as something else comes after them.
 - **Everyone else** has to catch up first: ships that have just joined, or that come back from a shipyard. They fly there one by one, so players have to secure their supply lines.
-- **Supplies:** Players decide for every fleet whether its ships may leave to reload, and whether they may retreat. That's for fleets which are stuck behind enemy lines, where nobody would survive the way back.
+- **Supplies:** Players decide for every fleet whether its ships may leave to reload, and whether they may retreat. That's for fleets which are stuck behind enemy lines, where nobody would survive the way back. They also decide how much is left of a ship's hull when it retreats, from 10 to 90 %.
+- **Resupply and Repair All Ships** is a button for the break between two fights. Everyone who's damaged or has used any ammunition flies to the closest station that's able to help, even if the fleet usually doesn't allow that. The others stay where they are. Once everyone is back, the fleet continues with its orders. Nobody waits for a ship if no station is able to help it.
 - Fleets without any ships stay around until players disband them. If they do, all of its ships wait for orders.
 
 🛠️ **Planned**, but only for later: [Formations](https://github.com/Jacudibu/rusty_space/issues/37)
@@ -110,7 +113,7 @@ Missing ships come from three places, in this order:
 ## What Ships decide on their own
 - ✅ **Implemented:** **Targets:** Whatever their weapons are good against. Close ones come first.
 - ✅ **Implemented:** **Distance:** They stay at the range of their weapons, so ships with missiles hang back while kinetic ones get close. All weapons that point forward should be in range. Turrets only matter if there are none.
-- ✅ **Implemented:** **Retreat:** With less than 30 % of their hull, or without any ammunition, they fly to a shipyard or station of their faction. After that, they return to where they came from, or to their [fleet](#fleets).
+- ✅ **Implemented:** **Retreat:** With less than 30 % of their hull (their [fleet](#fleets) may have another limit), or without any ammunition, they fly to a shipyard or station of their faction. After that, they return to where they came from, or to their [fleet](#fleets).
   - That's the case for all armed ships in a fleet, and for those that guard a sector or hold their position, even while they attack somebody.
   - Without ammunition, ships with beams only leave if a station actually has some. They can still fight.
   - If nobody has the materials to repair them, they wait at their closest station. If there's no station at all, they keep on fighting.

@@ -5,7 +5,7 @@ use crate::scroll_area::draw_visible_rows_of_height;
 use crate::station_window::{WARNING_COLOR, draw_close_button};
 use bevy::prelude::{Query, Res, ResMut};
 use bevy_egui::EguiContexts;
-use bevy_egui::egui::{self, Align, Align2, CursorIcon, Layout, Sense, Ui, Vec2};
+use bevy_egui::egui::{self, Align, Align2, CursorIcon, Label, Layout, Sense, Ui, Vec2};
 use common::components::Guns;
 use common::constants::BevyResult;
 use common::session_data::{Fleet, Fleets};
@@ -140,17 +140,25 @@ fn draw_fleet(
             });
         });
         ui.horizontal(|ui| {
-            let order = overview.describe_order(fleet);
-            match fleet.supplies.is_requesting_ships {
-                true => ui.label(order),
-                false => ui.label(format!("{order}, requests no ships")),
-            };
+            let mut order = overview.describe_activity(fleet);
+            let is_busy = !fleet.is_resupplying();
+            let next_orders = fleet.orders().len().saturating_sub(is_busy.into());
+            if next_orders > 0 {
+                order = format!("{order} (+{next_orders})");
+            }
+            if !fleet.supplies.is_requesting_ships {
+                order = format!("{order}, requests no ships");
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.add_space(4.0);
                 draw_amount(ui, fleet, summary);
                 if let Some(hull) = summary.hull() {
                     ui.label(format!("Hull {hull} %"));
                 }
+                // The numbers matter more than the end of a long name
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    ui.add(Label::new(order).truncate());
+                });
             });
         });
     });

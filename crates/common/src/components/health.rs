@@ -104,10 +104,10 @@ impl Health {
         self.max_hull - self.hull
     }
 
-    /// Ships in this state retreat.
+    /// Ships in this state retreat. The limit is a percentage of the hull, and may depend on their fleet.
     #[must_use]
-    pub fn is_badly_damaged(&self) -> bool {
-        let limit = u64::from(self.max_hull) * u64::from(constants::RETREAT_BELOW_HULL_PERCENTAGE);
+    pub fn is_badly_damaged(&self, limit: u32) -> bool {
+        let limit = u64::from(self.max_hull) * u64::from(limit);
         u64::from(self.hull) * 100 < limit
     }
 

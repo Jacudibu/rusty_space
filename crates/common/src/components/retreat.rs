@@ -13,6 +13,8 @@ pub struct Retreat {
     pub from: SectorPosition,
     /// When the ship is going to decide what to do next, as long as it's idle.
     pub next_update: SimulationTimestamp,
+    /// Whether the ship gets everything it's missing, even if it could go on without that. Its fleet waits for it.
+    pub is_complete_resupply: bool,
 }
 
 impl Retreat {
@@ -23,6 +25,7 @@ impl Retreat {
         Self {
             from,
             next_update: simulation_time.now().add_milliseconds(1),
+            is_complete_resupply: false,
         }
     }
 }
