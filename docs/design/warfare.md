@@ -47,7 +47,7 @@ Ammunition is a regular good in the cargo hold of a ship, and all weapons share 
 There are no repair tools for ships in the field, at least for now.
 
 # Fleets
-A fleet has a name and any number of ships, and receives orders as a whole. New ships can join one right after they've left the shipyard. It's as fast as its slowest ship, so everybody arrives at the same time.
+A fleet has a name and any number of ships, and receives orders as a whole. Players add ships to it, and take them out again. It's as fast as its slowest ship, so everybody arrives at the same time.
 
 | Order | What the fleet does |
 |---|---|
@@ -57,6 +57,16 @@ A fleet has a name and any number of ships, and receives orders as a whole. New 
 | **Escort** | Follows a ship, and attacks whoever threatens it |
 
 🛠️ **Planned**, but only for later: [Formations](https://github.com/Jacudibu/rusty_space/issues/37)
+
+## Fleet Plans
+💡 **Idea** for later
+
+Players decide what a fleet should consist of, for example 40 Swarm Fighters, 10 Patrol Frigates and 2 Siege Destroyers. Whatever is missing gets ordered at a shipyard automatically, and joins the fleet once it's done. That way, losses are replaced without anybody having to think about it.
+
+It's up to the fleet which ships it needs, so [templates](ship_configuration.md#templates) don't know anything about fleets. New warships that nobody has requested just wait for orders.
+
+- Which shipyard builds the ships? The closest one, or the one with the shortest queue?
+- Do replacements fly to the front one by one, or do they gather somewhere safe first?
 
 ## What Ships decide on their own
 - **Targets:** Whatever their weapons are good against. Close ones come first.
