@@ -12,10 +12,10 @@
         angular_acceleration: 1.4,
     ),
     slots: [
-        (kind: Weapon(arc: 40), size: S, position: (4, 3)),
-        (kind: Weapon(arc: 40), size: S, position: (12, 3)),
-        (kind: Internal, size: S, position: (5.8, 9.8)),
-        (kind: Internal, size: S, position: (10.2, 9.8)),
+        (kind: Weapon(arc: 40), size: S, position: (3.8, 5.2)),
+        (kind: Weapon(arc: 40), size: S, position: (12.2, 5.2)),
+        (kind: Internal, size: S, position: (5.8, 10.8)),
+        (kind: Internal, size: S, position: (10.2, 10.8)),
     ],
     required_materials: [
         (item: "refined_metals_item", amount: 50),
