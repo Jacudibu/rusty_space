@@ -193,18 +193,16 @@ impl Picture {
         }
     }
 
-    /// Ranges are measured from the center of the ship. Guns are still next to each other, so it's possible to see all of
-    /// them.
+    /// Starts at the gun, but ranges are measured from the center of the ship. So it ends at the same distance as the circle
+    /// of a turret with the same range.
     fn draw_arc(&self, slot: &ShipSlot, arc: f32, direction: f32, radius: f32, color: Color32) {
-        let center = self.rect.center();
-        let forward = direction_of(direction);
-        let offset = self.position_of(slot) - center;
-        let start = center + offset - forward * offset.dot(forward);
+        let start = self.position_of(slot);
+        let points = points_in_range(start - self.rect.center(), radius, direction, arc);
 
         let mut mesh = Mesh::default();
         let fill = color.gamma_multiply(ARC_OPACITY);
         mesh.colored_vertex(start, fill);
-        let points = points_on_arc(start, radius, direction - arc / 2.0, arc);
+        let points: Vec<_> = points.into_iter().map(|x| start + x).collect();
         for (index, point) in points.iter().enumerate() {
             mesh.colored_vertex(*point, fill);
             if index > 0 {
@@ -295,10 +293,51 @@ fn direction_of(degrees: f32) -> Vec2 {
     egui::vec2(sin, -cos)
 }
 
-fn points_on_arc(center: Pos2, radius: f32, start: f32, arc: f32) -> Vec<Pos2> {
+/// Every direction in between, all of them in degrees.
+fn directions_within(start: f32, arc: f32) -> impl Iterator<Item = Vec2> {
     const DEGREES_PER_STEP: f32 = 4.0;
     let steps = (arc / DEGREES_PER_STEP).ceil().max(1.0) as u32;
-    (0..=steps)
-        .map(|x| center + direction_of(start + arc * x as f32 / steps as f32) * radius)
+    (0..=steps).map(move |x| direction_of(start + arc * x as f32 / steps as f32))
+}
+
+fn points_on_arc(center: Pos2, radius: f32, start: f32, arc: f32) -> Vec<Pos2> {
+    let directions = directions_within(start, arc);
+    directions.map(|x| center + x * radius).collect()
+}
+
+/// The furthest points a gun is able to hit, relative to the gun.
+///
+/// # Arguments
+/// - `gun`: Its position, relative to the center of the ship.
+/// - `radius`: The distance between the center of the ship and all of these points.
+fn points_in_range(gun: Vec2, radius: f32, direction: f32, arc: f32) -> Vec<Vec2> {
+    let directions = directions_within(direction - arc / 2.0, arc);
+    directions
+        .map(|x| {
+            let forward = gun.dot(x);
+            let distance = forward * forward - gun.length_sq() + radius * radius;
+            x * (distance.max(0.0).sqrt() - forward).max(0.0)
+        })
         .collect()
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case::center(Vec2::ZERO, 0.0)]
+    #[case::front(egui::vec2(-30.0, -60.0), 0.0)]
+    #[case::facing_right(egui::vec2(30.0, 20.0), 90.0)]
+    fn ranges_are_measured_from_the_center(#[case] gun: Vec2, #[case] direction: f32) {
+        let points = points_in_range(gun, 100.0, direction, 40.0);
+        for point in &points {
+            assert!(((gun + *point).length() - 100.0).abs() < 0.01, "{point:?}");
+            // Nothing outside of the arc
+            let cos = point.normalized().dot(direction_of(direction));
+            assert!(cos >= ops::cos(20.1_f32.to_radians()), "{point:?}");
+        }
+        assert!(points.len() > 5);
+    }
 }
