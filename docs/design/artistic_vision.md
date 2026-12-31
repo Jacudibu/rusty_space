@@ -27,9 +27,9 @@ Every ore has its own color as well. That's what its asteroids and its icon look
 Players combine a large icon with several smaller ones, see [stations](stations.md#station-icons).
 
 ### Custom Ship Icons
-💡 **Idea**
+🛠️ **Planned**
 
-Players can combine a variety of smaller icons to create their own ship icons for different roles.
+Players can combine a variety of smaller icons to create their own icon for every [template](ship_configuration.md#templates). That way, they can tell apart ships with the same hull but different roles.
 
 ### Planets and stars
 ✅ **Implemented** ([#38](https://github.com/Jacudibu/rusty_space/issues/38))

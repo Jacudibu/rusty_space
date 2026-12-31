@@ -1,7 +1,7 @@
 # Items and Progression
 Everything players build consists of goods, and the best ones need the longest production chains. The basis for those are the chains of [X4](market_analysis/x4.md), but slightly more complex, and a bit less fantastic. [Prosperous Universe](market_analysis/prosperous_universe.md) helped with the latter, but its many consumables would be too much for us.
 
-✅ **Implemented:** T0, T1 and T2 station modules, all goods with this mark in the tables below, and T1 ships. The other goods only have their [data files](../../assets/data/items) and icons so far. There's no way to get them before something needs them.
+✅ **Implemented:** T0, T1 and T2 station modules, all goods with this mark in the tables below, and the first two ships. The other goods only have their [data files](../../assets/data/items) and icons so far. There's no way to get them before something needs them.
 
 ## Tiers of Station Modules
 ✅ **Implemented:** T0, T1 and T2
@@ -100,7 +100,7 @@ Very bright stars are [rare](map.md#stars), which makes their sectors more valua
 | Good | Made of | Used for |
 |---|---|---|
 | Energy Cells ✅ | Sunlight | Generators, and most goods that are made in T1 and T2 modules |
-| Refined Metals ✅ | Iron Ore | Steel Beams, Machine Parts, Superalloys, Smart Plating, Ammunition, T1 ships, Gates |
+| Refined Metals ✅ | Iron Ore | Steel Beams, Machine Parts, Superalloys, Smart Plating, Ammunition, S and M ships, Gates |
 | Silica ✅ | Crystal Ore | Panels, Wafers, Lab Supplies |
 | Copper Wire ✅ | Copper Ore | Machine Parts, Circuits, Superconductors |
 | Water ✅ | Ice | Crops, Meals, Lab Supplies, Hydrogen (on planets) |
@@ -109,7 +109,7 @@ Very bright stars are [rare](map.md#stars), which makes their sectors more valua
 | Steel Beams ✅ | Refined Metals, Graphite | Weapon Parts, T1 modules |
 | Panels ✅ | Silica, Polymers | T1 modules |
 | Machine Parts ✅ | Refined Metals, Copper Wire | Control Units, Engine Parts, Tools, T1 modules, Generator upgrades |
-| Wafers ✅ | Silica, Hydrogen | Circuits, T1 ships, Gates |
+| Wafers ✅ | Silica, Hydrogen | Circuits, S and M ships, Gates |
 | Crops ✅ | Water | Meals, Polymers (on planets) |
 | Meals ✅ | Crops, Water | Workers |
 
@@ -128,12 +128,12 @@ Very bright stars are [rare](map.md#stars), which makes their sectors more valua
 | Coolant | Ammonia, Helium, Energy Cells | Superconductors, Shield Emitters, Generator upgrades |
 | Graphene ✅ | Graphite, Energy Cells | Composites, Carbon Nanotubes |
 | Superalloys ✅ | Refined Metals, Cobalt Ore, Energy Cells | Engine Parts, T2 modules |
-| Circuits ✅ | Wafers, Copper Wire, Energy Cells | Control Units, Advanced Circuits, Shield Emitters, Weapon Parts, Gadgets, T2 ships |
-| Composites ✅ | Graphene, Polymers, Energy Cells | T2 modules, T2 ships |
+| Circuits ✅ | Wafers, Copper Wire, Energy Cells | Control Units, Advanced Circuits, Shield Emitters, Weapon Parts, Gadgets, L ships |
+| Composites ✅ | Graphene, Polymers, Energy Cells | T2 modules, L ships |
 | Control Units ✅ | Circuits, Machine Parts, Energy Cells | T2 modules |
-| Engine Parts | Machine Parts, Superalloys, Energy Cells | T2 ships, T3 ships |
-| Shield Emitters | Circuits, Coolant, Energy Cells | T2 ships, T3 ships |
-| Weapon Parts | Steel Beams, Circuits, Energy Cells | T2 ships, T3 ships |
+| Engine Parts | Machine Parts, Superalloys, Energy Cells | Ship modules, L and XL ships |
+| Shield Emitters | Circuits, Coolant, Energy Cells | Ship modules, L and XL ships |
+| Weapon Parts | Steel Beams, Circuits, Energy Cells | Ship modules, L and XL ships |
 | Ammunition | Refined Metals, Methane | Combat |
 | Tools ✅ | Machine Parts, Polymers | Workers |
 | Lab Supplies ✅ | Silica, Water | Workers |
@@ -145,11 +145,11 @@ These need weightlessness, so nobody can make them [on a planet](raw_resources/t
 | Good | Made of | Used for |
 |---|---|---|
 | Carbon Nanotubes | Graphene, Helium, Energy Cells | Advanced Circuits, Smart Plating |
-| Advanced Circuits | Circuits, Carbon Nanotubes, Energy Cells | Smart Plating, T3 ships |
-| Smart Plating | Advanced Circuits, Refined Metals, Carbon Nanotubes, Energy Cells | T3 modules, T3 ships |
+| Advanced Circuits | Circuits, Carbon Nanotubes, Energy Cells | Smart Plating, XL ships |
+| Smart Plating | Advanced Circuits, Refined Metals, Carbon Nanotubes, Energy Cells | T3 modules, XL ships |
 | Superconductors | Rare Earths, Copper Wire, Coolant, Energy Cells | Fusion Cores, T3 modules, Generator upgrades |
 | Batteries | Lithium, Cobalt Ore, Graphite, Energy Cells | T3 modules |
-| Fusion Cores | Superconductors, Lithium, Hydrogen, Energy Cells | T3 ships |
+| Fusion Cores | Superconductors, Lithium, Hydrogen, Energy Cells | XL ships |
 
 ## Production Chains
 🛠️ **Planned**
@@ -158,24 +158,12 @@ These need weightlessness, so nobody can make them [on a planet](raw_resources/t
 
 **[Click here](production_chains.svg?raw=true), or on the picture, to open the interactive version.** Hover over a good to see everything it's made of, or over one of the buttons at the top to see what it takes to build modules or ships of that tier. A click keeps it selected.
 
-## Tiers of Ships
-💡 **Idea**
+## Ships
+🛠️ **Planned**
 
-✅ **Implemented:** There are only T1 ships so far.
+Hulls and modules of ships don't have any tiers of their own. Everybody can design all of them right from the start, but larger hulls and better modules need better goods, see [ship configuration](ship_configuration.md#whats-available).
 
-| Tier | Made of |
-|---|---|
-| **T1** | Refined Metals, Wafers |
-| **T2** | Composites, Circuits, Engine Parts, Shield Emitters, Weapon Parts |
-| **T3** | Smart Plating, Advanced Circuits, Engine Parts, Shield Emitters, Weapon Parts, Fusion Cores |
-
-**T1 Ships** are cheap, and they perform like one would expect: A hunk of scrap, merely held together by some duct-tape. The fact that they are somewhat capable of space travel is a miracle. Don't expect them to last long in any kind of fight.
-
-**T2 Ships** are more efficient than T1 ships in every regard, and should be able to completely replace them, unless someone goes for a play style focused entirely on quantity.
-
-**T3 Ships** would include destroyers and carriers, as well as advanced fighters. These, alongside T2 ships equipped with T3 modules, would be considered the "gold standard" for advanced factions.
-
-**T4 Ships... don't exist.** But there could be specialized T4 modules for T2 and T3 hulls, sacrificing quantity over quality or sprinkling some quality into the masses. Being able to produce any of them should give a faction a significant advantage in that specific field. The necessary raw resources are spread thinly across the universe, only available to one or two factions without trade.
+✅ **Implemented:** There are only two hulls so far, both made of refined metals and wafers.
 
 ## Research
 💡 **Idea**
@@ -183,5 +171,5 @@ These need weightlessness, so nobody can make them [on a planet](raw_resources/t
 At first, everything is available right from the start. Later on, some kind of research should keep players from being overwhelmed with things they aren't able to build yet ([#30](https://github.com/Jacudibu/rusty_space/issues/30)).
 
 ## Open Questions
-- Combat only has a single kind of ammunition for now. Is that enough once there are [different weapons](ship_configuration.md#---we-have)?
+- Combat only has a single kind of ammunition for now. Is that enough once there are [different weapons](warfare.md#weapon-types)?
 - Do [gates](map.md#gates) need more advanced goods the further away they are from the start?
