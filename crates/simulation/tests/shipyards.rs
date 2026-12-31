@@ -18,9 +18,9 @@ use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId};
 use common::types::ship_order::ShipOrderId;
 use common::types::ship_role::{DefaultShipRole, ShipRole};
-use economy::BuyOrders;
+use economy::{BuyOrders, Inventory};
 use game_data::{
-    CRYSTAL_ORE_ITEM_ID as CRYSTAL, GAS_COLLECTOR_ID as GAS_COLLECTOR,
+    AMMUNITION_ITEM_ID, CRYSTAL_ORE_ITEM_ID as CRYSTAL, GAS_COLLECTOR_ID as GAS_COLLECTOR,
     HYDROGEN_ITEM_ID as HYDROGEN, IRON_ORE_ITEM_ID as IRON, ItemId, ORE_MINING_LASER_ID as LASER,
     REFINED_METALS_ITEM_ID as METALS, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID,
     SILICA_ITEM_ID as SILICA, ShipModuleId, ShipyardModuleId, WAFER_ITEM_ID as WAFERS,
@@ -260,6 +260,7 @@ fn design(weapons: &[ShipModuleId]) -> ShipDesign {
         name: "Custom Ship".to_string(),
         hull: SHIP_HULL_MINER_ID,
         modules: weapons.iter().copied().map(Some).collect(),
+        ammunition: 0,
         role: ShipRole::HoldPosition.into(),
     }
 }
@@ -328,6 +329,33 @@ fn queued_ships_with_a_new_design_only_need_its_materials() {
     let new = update_template(&mut app, shipyard, old.id, &[LASER]);
     assert_eq!(vec![new], in_progress(&app, shipyard));
     assert_eq!(100 - 55, stored(&app, shipyard, METALS));
+}
+
+#[test]
+fn new_ships_have_ammunition_on_board() {
+    let (mut app, shipyard) = create_shipyard(1, 1000, 1000);
+    let mut next_ids = app.world().resource::<NextPersistentIds>().clone();
+    let design = ShipDesign {
+        ammunition: 8,
+        ..design(&[])
+    };
+    let change_design = ShipTemplateChange::Create(design);
+    change_template(&mut app, shipyard, change_design);
+    let ship = latest_version(&app, next_ids.ship_template());
+
+    change(&mut app, shipyard, &[order(ship, 1)]);
+    deliver(&mut app, shipyard, AMMUNITION_ITEM_ID, 7);
+    assert!(in_progress(&app, shipyard).is_empty());
+    deliver(&mut app, shipyard, AMMUNITION_ITEM_ID, 3);
+    assert_eq!(vec![ship], in_progress(&app, shipyard));
+    assert_eq!(2, stored(&app, shipyard, AMMUNITION_ITEM_ID));
+
+    run_until(&mut app, 100, "the ship to be built", |app| {
+        count::<IsShip>(app) == 1
+    });
+    let ship = single::<Ship>(&mut app);
+    assert_eq!(8, stored(&app, ship, AMMUNITION_ITEM_ID));
+    assert_eq!(0, get::<Inventory>(&app, ship).surplus(&AMMUNITION_ITEM_ID));
 }
 
 /// Everything else would only waste space that's needed for the ships somebody actually wants to have.

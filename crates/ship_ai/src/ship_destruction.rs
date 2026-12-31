@@ -70,7 +70,7 @@ impl Wrecks<'_, '_> {
         };
 
         let configuration = self.configurations.get_by_id(&data.config_id());
-        let materials = configuration.map(|x| x.computed_stats.required_materials.as_slice());
+        let materials = configuration.map(|x| x.computed_stats.building_materials.as_slice());
         let rng = self.seed.for_ship(data.id(), RandomNumbersFor::Wrecks);
         let items = choose_remains(inventory, materials.unwrap_or_default(), rng);
         if !items.is_empty() {

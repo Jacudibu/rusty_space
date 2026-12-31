@@ -3,9 +3,9 @@
 use bevy::ecs::system::SystemState;
 use bevy::prelude::World;
 use game_data::{
-    AsteroidManifest, Constructable, ConstructableModules, ENERGY_CELL_ITEM_ID, GameData, ItemId,
-    ItemManifest, ProductionModuleData, RecipeData, ShipSize, ShipyardModuleManifest,
-    StorageModuleManifest, Tier,
+    AMMUNITION_ITEM_ID, AsteroidManifest, Constructable, ConstructableModules, ENERGY_CELL_ITEM_ID,
+    GameData, ItemId, ItemManifest, ProductionModuleData, RecipeData, ShipSize,
+    ShipyardModuleManifest, StorageModuleManifest, Tier,
 };
 use rstest::rstest;
 use std::collections::BTreeSet;
@@ -116,6 +116,21 @@ fn hulls_are_made_of_goods_that_fit_their_size() {
     });
 }
 
+/// Otherwise, players could design ships that nobody is ever able to build.
+#[test]
+fn all_ship_modules_can_be_built() {
+    with_data(|data| {
+        let available = available_goods(data, Some(Tier::T1));
+        assert!(available.contains(&AMMUNITION_ITEM_ID));
+        for (_, module) in data.ship_modules.iter() {
+            let materials = module.sizes.values().flat_map(|x| &x.required_materials);
+            for material in materials {
+                assert!(available.contains(&material.item_id), "{}", module.name);
+            }
+        }
+    });
+}
+
 /// Everything that's required to mine, trade and build, and at least something to defend it.
 #[test]
 fn simple_ship_modules_do_not_need_anything_above_t0() {
@@ -201,7 +216,7 @@ fn assert_gets_better(mut values: Vec<(Tier, u32)>) {
 /// T0 modules are the only exception.
 #[test]
 fn only_better_modules_need_energy_cells() {
-    let exceptions = ["tool_item", "lab_supplies_item"].map(ItemId::from_name);
+    let exceptions = ["tool_item", "lab_supplies_item", "ammunition_item"].map(ItemId::from_name);
     with_data(|data| {
         for (_, module) in data.production_modules.iter() {
             for recipe in recipes_of(module, data).filter(|x| !x.input.is_empty()) {

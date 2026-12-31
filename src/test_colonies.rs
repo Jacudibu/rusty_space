@@ -19,9 +19,9 @@ use common::types::sector_size::SectorSize;
 use common::types::universe_seed::UniverseSeed;
 use game_data::{
     AsteroidDataId, AsteroidManifest, COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, Constructable,
-    DockingModuleManifest, ENERGY_CELL_ITEM_ID, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID, Id, ItemId,
-    METHANE_ITEM_ID, Manifest, PlanetBuildingId, PlanetBuildingManifest, ProductionModuleId,
-    ProductionModuleManifest, RecipeId, RecipeManifest, ShipyardModuleManifest,
+    DockingModuleManifest, ENERGY_CELL_ITEM_ID, HELIUM_ITEM_ID, HYDROGEN_ITEM_ID, IRON_ORE_ITEM_ID,
+    Id, ItemId, METHANE_ITEM_ID, Manifest, PlanetBuildingId, PlanetBuildingManifest,
+    ProductionModuleId, ProductionModuleManifest, RecipeId, RecipeManifest, ShipyardModuleManifest,
     StorageModuleManifest,
 };
 use hexx::Hex;
@@ -64,7 +64,7 @@ const BUILDINGS: [&str; 5] = [
     "solar_power_plant",
 ];
 
-const GASES: [ItemId; 2] = [HYDROGEN_ITEM_ID, METHANE_ITEM_ID];
+const GASES: [ItemId; 3] = [HYDROGEN_ITEM_ID, METHANE_ITEM_ID, HELIUM_ITEM_ID];
 
 /// In between the ice planet and the asteroid belt.
 const SHIPS_START_AT: f32 = 575.0;

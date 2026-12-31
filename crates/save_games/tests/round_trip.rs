@@ -159,6 +159,7 @@ fn design_ships(app: &mut App, faction: PersistentFactionId) {
                 hull: SHIP_HULL_MINER_ID,
                 // There's an empty slot in between
                 modules: vec![Some(weapon), None, Some(ORE_BAY_ID)],
+                ammunition: 7,
                 role,
             };
             let id = ShipConfigId { id, version };

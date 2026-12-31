@@ -18,6 +18,7 @@ fn create_item(name: &str, size: u32) -> ItemData {
         price: PriceRange::new(10, 20),
         size,
         is_gas: name == GAS_NAME,
+        gas_frequency: 100,
         is_ore: name == ORE_NAME,
     }
 }

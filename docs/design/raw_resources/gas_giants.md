@@ -1,9 +1,7 @@
 # Gas Giants
 💡 **Idea**
 
-✅ **Implemented:** Ships with a gas collector can harvest hydrogen and methane. Some gas giants have both of them. Only eight of them can do that at the same planet simultaneously, everyone else has to wait. The window of the planet lists all of them, and who's next. There aren't any layers yet.
-
-🛠️ **Planned:** Helium, which is less common. What they are used for is part of the [goods](../items_and_progression.md#goods).
+✅ **Implemented:** Ships with a gas collector can harvest hydrogen, methane and helium, which is less common. Some gas giants have two of them. What they are used for is part of the [goods](../items_and_progression.md#goods). Only eight of them can do that at the same planet simultaneously, everyone else has to wait. The window of the planet lists all of them, and who's next. There aren't any layers yet.
 
 *Gas Giants consist of multiple layers. The outer layer can easily be harvested just by ships equipped with a modified vacuum cleaner, whereas the middle layer can still be harvested by ships but at less efficiency. Speed is the key here, as only a couple ships can interact with the same planet simultaneously - forming a visible queue in case there are too many ships waiting. Reaching the lower layers requires some construction work. Through these, players can unlock almost infinite yields of the dense gases down there... as long as they invest the necessary resources to extract them.*
 

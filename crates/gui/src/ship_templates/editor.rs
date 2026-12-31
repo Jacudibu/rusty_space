@@ -4,7 +4,7 @@ use crate::ship_templates::preview::EditableShipTemplates;
 use crate::ship_templates::{DesignContext, ShipTemplateWindow};
 use crate::station_window::WARNING_COLOR;
 use bevy::platform::collections::HashMap;
-use bevy_egui::egui::{AsIdSalt, Button, ComboBox, Grid, TextEdit, Ui};
+use bevy_egui::egui::{AsIdSalt, Button, ComboBox, DragValue, Grid, TextEdit, Ui};
 use common::session_data::ShipTemplateId;
 use common::session_data::ship_configs::{
     ShipConfigurationComputedStats, ShipDesign, ShipDesignError, ShipTemplateChange,
@@ -26,6 +26,7 @@ pub struct Draft {
     /// The modules of every hull that was picked so far, so nothing gets lost if the player only wants to have a look at
     /// another one.
     modules: HashMap<ShipHullId, Vec<Option<ShipModuleId>>>,
+    ammunition: u32,
     /// Ignored if a ship like this isn't able to do that.
     picked_role: Option<DefaultShipRole>,
 }
@@ -37,6 +38,7 @@ impl Default for Draft {
             entered_name: String::new(),
             hull: SHIP_HULL_MINER_ID,
             modules: HashMap::new(),
+            ammunition: 0,
             picked_role: None,
         }
     }
@@ -49,6 +51,7 @@ impl Draft {
             entered_name: design.name.clone(),
             hull: design.hull,
             modules: [(design.hull, design.modules.clone())].into(),
+            ammunition: design.ammunition,
             picked_role: Some(design.role),
         }
     }
@@ -76,6 +79,7 @@ impl Draft {
             name: if name.is_empty() { DEFAULT_NAME } else { name }.to_string(),
             hull: self.hull,
             modules,
+            ammunition: self.ammunition,
             role: self.picked_role.unwrap_or(ShipRole::HoldPosition.into()),
         }
     }
@@ -146,6 +150,7 @@ fn draw_design(
     let GameData {
         ship_hulls,
         ship_modules,
+        items,
         ..
     } = &context.game_data;
 
@@ -172,6 +177,14 @@ fn draw_design(
 
     let mut design = draft.design(context);
     let stats = design.compute_stats(ship_hulls, ship_modules)?;
+    let space = stats.space_for_ammunition(items);
+    draft.ammunition = draft.ammunition.min(space);
+    ui.label("Ammunition");
+    ui.add(DragValue::new(&mut draft.ammunition).range(0..=space));
+    ui.end_row();
+    design.ammunition = draft.ammunition;
+    let stats = design.compute_stats(ship_hulls, ship_modules)?;
+
     ui.label("Default Role");
     design.role = draw_role(ui, context, draft, &stats);
     ui.end_row();

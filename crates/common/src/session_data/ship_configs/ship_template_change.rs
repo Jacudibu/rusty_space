@@ -192,6 +192,7 @@ mod test {
             name: name.into(),
             hull: SHIP_HULL_MINER_ID,
             modules: weapons.iter().copied().map(Some).collect(),
+            ammunition: 0,
             role: DefaultShipRole::MineClosestOre,
         }
     }

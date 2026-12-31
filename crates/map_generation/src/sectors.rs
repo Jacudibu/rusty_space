@@ -181,7 +181,8 @@ impl MapGenerator<'_> {
                 SectorPlan::AsteroidField(self.create_random_field(&mut rng, self.size_of(sector)))
             }
             SectorKind::StarSystem => {
-                let gases = sorted_ids(self.items, |x| x.is_gas);
+                let gases = sorted_ids(self.items, |x| x.is_gas).into_iter();
+                let gases: Vec<_> = gases.map(|x| (x, self.items[x].gas_frequency)).collect();
                 SectorPlan::StarSystem(StarSystem::random(
                     &mut rng,
                     &gases,

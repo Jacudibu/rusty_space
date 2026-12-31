@@ -1,0 +1,10 @@
+(
+    name: "5 PART + 5 ALLOY + 3 EC -> 8 ENG",
+    duration: 7500,
+    input: [
+        (item: "machine_part_item", amount: 5),
+        (item: "superalloy_item", amount: 5),
+        (item: "energy_cell_item", amount: 3),
+    ],
+    output: [(item: "engine_part_item", amount: 8)],
+)

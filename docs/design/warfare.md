@@ -34,7 +34,7 @@ Together with the [hulls](ship_configuration.md#hulls), that makes mixed fleets 
 ## Ammunition
 Ammunition is a regular good in the cargo hold of a ship, and all weapons share a single kind of it. That's one of the reasons why every hull has some space for cargo.
 
-- The [template](ship_configuration.md#templates) decides how much of it a ship should carry. New ships already have it on board, so shipyards need it on top of the materials.
+- ✅ **Implemented:** The [template](ship_configuration.md#templates) decides how much of it a ship should carry. New ships already have it on board, so shipyards need it on top of the materials.
 - Once a ship runs low, it gets more at a station of its own faction.
 - Without ammunition, kinetic and explosive weapons go silent. Beams keep on firing.
 

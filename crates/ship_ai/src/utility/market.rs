@@ -169,7 +169,7 @@ impl Market {
         let mut best_plan: Option<SalePlan> = None;
 
         for (item_id, offers) in &self.items {
-            let available = inventory.amount_available_for_sale(item_id);
+            let available = inventory.surplus(item_id);
             let min_income = best_plan.as_ref().map_or(Income::NONE, |x| x.income);
             let plan = offers.find_best_sale(
                 *item_id,
