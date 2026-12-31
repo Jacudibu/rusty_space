@@ -20,9 +20,9 @@ It needs 10 of them per minute, and 2 more for every module that's built in the 
 Everyone who works in a production or shipyard module wants [consumables](workforce_and_crew/overview.md#consumables): food, tools or lab supplies, and gadgets. They work without them, but with all three of them, they are twice as fast. Every module needs one of each per minute.
 
 ## War
-🛠️ **Planned**, once there's [combat](https://github.com/Jacudibu/rusty_space/issues/29)
+🛠️ **Planned**, see [warfare](warfare.md)
 
-Ships and stations that blow up have to be replaced, and weapons need ammunition. That's going to be one of the main reasons to produce something.
+Ships and stations that blow up have to be replaced, damaged ones have to be repaired, and weapons need ammunition. That's going to be one of the main reasons to produce something.
 
 ## No Maintenance
 Structures don't break down over time. Having to repair something everywhere is just annoying. Generators do the same job, but in a single place for every sector.

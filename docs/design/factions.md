@@ -23,7 +23,7 @@ Everything players do to the universe is a [`PlayerCommand`](../../crates/player
 💡 **Idea**
 - **Keybindings for commands:** The menu always opens, even if there's only a single thing to choose from. Later on, keybindings could be faster.
 - **Decide what a station buys and sells** ([#33](https://github.com/Jacudibu/rusty_space/issues/33)): For now, that only depends on its modules.
-- **Fight** ([#29](https://github.com/Jacudibu/rusty_space/issues/29))
+- **[Fight](warfare.md)** ([#152](https://github.com/Jacudibu/rusty_space/issues/152)): Put ships into fleets, and send them to clear, defend or besiege a sector
 - **Fly in formation** ([#37](https://github.com/Jacudibu/rusty_space/issues/37))
 
 ## AI Factions

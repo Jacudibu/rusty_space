@@ -13,7 +13,7 @@ Every sector has a generator. Nobody has to build them: They're remnants of an a
 - **Taking over:** If somebody else is faster and powers the generator first, they also get all the stations in its sector. Ships that are still in the queue of a shipyard are cancelled, because their designs belong to the previous owner.
 - **First sector:** It works just like any other, so it's possible to lose everything. It's a good idea to always keep some energy cells in stock: Ships are still able to take them out of a station that has stopped working, and bring them to the generator by hand.
 
-To take a sector away from somebody else, just keep blowing up its supplies for long enough. With a large fleet, even a small fish is able to do that. Sectors without a star are the easiest targets: They can't make any [energy cells](items_and_progression.md#made-in-t0-modules) on their own, so they always depend on deliveries.
+To take a sector away from somebody else, just keep [blowing up its supplies](warfare.md#buildings) for long enough. With a large fleet, even a small fish is able to do that. Sectors without a star are the easiest targets: They can't make any [energy cells](items_and_progression.md#made-in-t0-modules) on their own, so they always depend on deliveries.
 
 💡 **Ideas**
 - Some generators could have to be repaired first.

@@ -31,4 +31,4 @@ By default, stations show whatever they are selling. Players can also create the
 
 Icons always stay inside the outline of the station. Just like the modules, a new icon has to wait for Apply.
 
-💡 **Idea:** The same for [ships](artistic_vision.md#custom-ship-icons).
+🛠️ **Planned:** The same for [ships](artistic_vision.md#custom-ship-icons).

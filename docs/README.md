@@ -57,6 +57,7 @@ The rules are always the same. What kind of game it's going to be only depends o
 
 - The rest of the [economy](design/items_and_progression.md) with 44 goods, one more tier of station modules, and [upgrades](design/sector_claiming.md#upgrades) for generators
 - [Starting on a planet](design/raw_resources/terrestrial_planets.md#starting-on-a-planet)
+- [Warfare](design/warfare.md), together with new hulls and modules, and a new [ship editor](design/ship_configuration.md#ship-editor)
 - More for [co-op](design/co_op.md). Friends are already able to join each other
 - [AI factions](design/factions.md#ai-factions) that use the same commands as players
 
@@ -82,7 +83,8 @@ Please ask before implementing something that depends on one of these. Most page
 - [Items and Progression](design/items_and_progression.md): All goods and what they are made of, from flying scrap to fancy modules
 - Raw Resources: [Asteroids](design/raw_resources/asteroids.md), [Gas Giants](design/raw_resources/gas_giants.md), [Planets](design/raw_resources/terrestrial_planets.md)
 - [Stations](design/stations.md): Choosing their modules, and what they look like on the map
-- [Ship Configuration](design/ship_configuration.md): Hulls, weapons and modules
+- [Ship Configuration](design/ship_configuration.md): Hulls, slots, modules, and the editor for them
+- [Warfare](design/warfare.md): Weapons, fleets, ammunition, repairs, and how to take over a sector
 - [Workforce and Crews](design/workforce_and_crew/overview.md), [Races](design/workforce_and_crew/races.md)
 - [Artistic Vision](design/artistic_vision.md): What all of this looks like
 - [Target Audience](design/target_audience.md)

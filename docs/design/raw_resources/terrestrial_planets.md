@@ -102,7 +102,7 @@ Buildings run on energy cells, just like better station modules. Colonies make t
 Colonies need some energy cells for the [generator](../sector_claiming.md#generators) of their solar system, because nobody can build solar panels in space before it's running.
 
 ### Owners
-Only one faction can settle on a planet at the same time, so good ones are worth racing for. Once there's [combat](https://github.com/Jacudibu/rusty_space/issues/29), others are able to bombard them.
+Only one faction can settle on a planet at the same time, so good ones are worth racing for. Nobody is able to attack colonies in a [war](../warfare.md#buildings), at least for now.
 
 💡 **Ideas**
 - Planets could be the only place where nobody needs a powered [generator](../sector_claiming.md#generators) to build something.

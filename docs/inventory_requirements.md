@@ -13,7 +13,7 @@ Storage Space limited by ship configuration, never changes once built. (unless r
 
 💡 **Idea:** Dynamic Buy, Sell what isn't needed. (capital ships only). Prices should default to Demand-Based + X to expedite resupply.
 
-~~Special Storage Types for certain, hard to transport goods (Ore, Gas)~~ KISS
+🛠️ **Planned:** [Ore bays and gas tanks](design/ship_configuration.md#cargo-bays) only take ore or gas, but a lot more of it.
 
 ## Stations
 ✅ **Implemented**
