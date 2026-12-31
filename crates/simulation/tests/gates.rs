@@ -2,12 +2,14 @@
 
 mod helpers;
 
-use bevy::prelude::{App, Entity, FixedPostUpdate, MessageReader, ResMut, Resource, Vec2};
+use bevy::prelude::{App, Entity, FixedPostUpdate, MessageReader, ResMut, Resource, Vec2, With};
 use common::commands::TaskInsertionMode;
 use common::components::ship_behavior::ShipBehavior;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
-use common::components::{ClosedGate, Gate, IsDocked, Owner, SectorContents, SimulationScale};
+use common::components::{
+    CargoCrate, ClosedGate, Gate, IsDocked, Owner, SectorContents, SimulationScale,
+};
 use common::events::GateWasOpenedEvent;
 use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
 use common::simulation_time::SimulationTimestamp;
@@ -369,6 +371,35 @@ fn nobody_opens_gates_in_the_sector_of_someone_else() {
     assert!(universe.is_closed(gate));
     universe.open(them, gate);
     assert!(!universe.is_closed(gate));
+}
+
+/// The gate is opened from the left, so whatever is on the right isn't needed anymore.
+#[rstest]
+#[case::nothing(0)]
+#[case::some_goods(50)]
+#[case::all_goods(REQUIRED)]
+fn leftover_goods_on_the_other_side_end_up_in_a_crate(#[case] amount: u32) {
+    let mut universe = TestUniverse::new();
+    let us = universe.us;
+    let [gate, other_gate] = [LEFT_SECTOR, RIGHT_SECTOR].map(|x| universe.gate(x));
+    universe.fill(gate);
+    if amount > 0 {
+        give(&mut universe.app, other_gate, METALS, amount);
+    }
+    universe.open(us, gate);
+    universe.run(1);
+
+    let app = &mut universe.app;
+    if amount == 0 {
+        assert_eq!(0, count::<With<CargoCrate>>(app));
+        return;
+    }
+    let cargo_crate = single::<CargoCrate>(app);
+    assert_eq!(amount, stored(app, cargo_crate, METALS));
+    // It's right next to the gate, on the side where ships are able to get there
+    assert_eq!(sector_of(app, other_gate), sector_of(app, cargo_crate));
+    let position = position_of(app, cargo_crate).local_position;
+    assert_eq!(Vec2::new(-222.0, 0.0), position);
 }
 
 /// Nobody is waiting for the goods on the other side anymore, no matter how close their ships already are.
