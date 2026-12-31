@@ -1,5 +1,6 @@
 (
     name: "Construction Tool",
+    icon: "sprites/ship_modules/construction_tool.svg",
     fits: [Weapon],
     effect: Construct,
     sizes: {

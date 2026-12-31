@@ -1,5 +1,6 @@
 (
     name: "Ore Bay",
+    icon: "sprites/ship_modules/ore_bay.svg",
     fits: [Internal],
     effect: Bay(takes: Ore),
     sizes: {

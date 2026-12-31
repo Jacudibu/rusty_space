@@ -4,6 +4,7 @@ mod background;
 mod button_bar;
 mod context_menu;
 mod game_menu;
+mod icon_editor;
 mod icons;
 mod input;
 mod loading_screen;

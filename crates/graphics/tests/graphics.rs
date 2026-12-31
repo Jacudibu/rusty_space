@@ -24,10 +24,12 @@ use common::components::task_kind::TaskKind;
 use common::components::{
     Asteroid, ClosedGate, ConstantOrbit, ConstructionSite, DespawningAsteroid, Faction, Gate,
     GateConnection, IconImage, IconPicture, IconSign, IsDocked, LocalPlayerFaction, Owner,
-    Rotation, Sector, SelectableEntity, Ship, SimulationScale, Station, StationIcon, SubIcon,
+    Rotation, Sector, SelectableEntity, Ship, ShipIcon, SimulationScale, Station, StationIcon,
+    SubIcon,
 };
 use common::constants;
 use common::constants::NEUTRAL_COLOR;
+use common::session_data::ShipConfigurationManifest;
 use common::session_data::ship_configs::{
     MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
@@ -38,7 +40,7 @@ use common::types::entity_wrappers::{SectorEntity, TypedEntity};
 use common::types::map_layout::MapLayout;
 use common::types::map_position::MapPosition;
 use common::types::persistent_entity_id::{
-    PersistentAsteroidId, PersistentFactionId, PersistentGateId,
+    PersistentAsteroidId, PersistentFactionId, PersistentGateId, PersistentShipId,
 };
 use common::types::sector_position::SectorPosition;
 use common::types::sector_size::SectorSize;
@@ -460,6 +462,42 @@ fn stations_show_the_icon_of_their_owner() {
 
     icon.sub_icons.clear();
     assert_eq!(vec![main], show(&mut app, &icon));
+}
+
+/// All hulls have the same size inside the editor, so the icon has to be scaled to the one it's on.
+#[test]
+fn ships_show_the_icon_of_their_template() {
+    let mut app = create_app_with_everything();
+    let mut ships = app.world_mut().query_filtered::<Entity, With<Ship>>();
+    let ship = ships.iter(app.world()).next().unwrap();
+    assert!(app.world().get::<Children>(ship).is_none());
+
+    let id = get::<Ship>(&app, ship).config_id();
+    let mut templates = app.world().resource::<ShipConfigurationManifest>().clone();
+    let mut template = templates.get_template(&id.id).unwrap().clone();
+    let mut version = template.latest().clone();
+    version.id.version = template.next_version();
+    version.design.icon = ShipIcon {
+        sub_icons: vec![SubIcon {
+            image: IconImage::Sign(IconSign::Star),
+            position: Vec2::new(4.0, -8.0),
+            size: 6.0,
+        }],
+    };
+    let new_ship = Ship::new(PersistentShipId::next(), version.id);
+    template.add_as_latest(version);
+    templates.insert(id.id, template);
+    app.insert_resource(templates);
+    app.world_mut().entity_mut(ship).insert(new_ship);
+    run_ticks(&mut app, 2);
+
+    let icon = get::<Children>(&app, ship)[0];
+    assert_eq!("sprites/signs/star.svg", image_of(&app, icon));
+    // This hull has a size of 16, that's half as large as in the editor
+    let position = get::<Transform>(&app, icon).translation.truncate();
+    assert_eq!(Vec2::new(2.0, -4.0), position);
+    let size = get::<Sprite>(&app, icon).custom_size;
+    assert_eq!(Some(Vec2::splat(3.0)), size);
 }
 
 #[test]

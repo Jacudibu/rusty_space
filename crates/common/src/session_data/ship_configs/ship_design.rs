@@ -1,3 +1,4 @@
+use crate::components::{IconError, ShipIcon};
 use crate::session_data::ship_configs::ship_configuration::{
     EngineStats, ShipConfigurationComputedStats,
 };
@@ -12,7 +13,7 @@ use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 
 /// Everything players decide about when they design a ship.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ShipDesign {
     /// Also the name of all ships that look like this. Doesn't have to be unique.
     pub name: String,
@@ -23,10 +24,11 @@ pub struct ShipDesign {
     pub ammunition: u32,
     /// What new ships are going to do.
     pub role: DefaultShipRole,
+    pub icon: ShipIcon,
 }
 
 /// Tells why nobody would be able to build a ship like this.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq)]
 pub enum ShipDesignError {
     NoName,
     UnknownHull(ShipHullId),
@@ -35,6 +37,7 @@ pub enum ShipDesignError {
     WrongSlot(ShipModuleId),
     NotEnoughSlots,
     TooMuchAmmunition,
+    InvalidIcon(IconError),
 }
 
 impl Display for ShipDesignError {
@@ -47,6 +50,7 @@ impl Display for ShipDesignError {
             Self::TooMuchAmmunition => {
                 write!(f, "There's not enough space for that much ammunition")
             }
+            Self::InvalidIcon(error) => write!(f, "{error}"),
             Self::NotEnoughSlots => write!(f, "The hull doesn't have enough slots"),
         }
     }
@@ -110,8 +114,8 @@ impl ShipDesign {
         })
     }
 
-    /// Everything else in here only depends on the ship itself, so the size of the ammunition needs an extra check.
-    pub fn check_ammunition(
+    /// The rest of the design that isn't covered by [Self::compute_stats], because it depends on the items.
+    pub fn check_items(
         &self,
         stats: &ShipConfigurationComputedStats,
         items: &ItemManifest,
@@ -119,7 +123,7 @@ impl ShipDesign {
         if self.ammunition > stats.space_for_ammunition(items) {
             return Err(ShipDesignError::TooMuchAmmunition);
         }
-        Ok(())
+        self.icon.check(items).map_err(ShipDesignError::InvalidIcon)
     }
 
     /// Everything that isn't an empty slot.
@@ -178,6 +182,7 @@ mod test {
             modules: modules.to_vec(),
             ammunition: 0,
             role: DefaultShipRole::MineClosestOre,
+            icon: ShipIcon::default(),
         };
         let stats = design.compute_stats(world.resource(), world.resource());
         stats.unwrap()

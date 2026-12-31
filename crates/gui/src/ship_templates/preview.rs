@@ -64,7 +64,9 @@ impl EditableShipTemplates<'_> {
         templates.available_to(self.player_commands.faction())
     }
 
-    pub fn change(&mut self, change: ShipTemplateChange) {
+    /// # Returns
+    /// The template that was changed, or the one that has been created. None if it isn't possible.
+    pub fn change(&mut self, change: ShipTemplateChange) -> Option<ShipTemplateId> {
         let previous_changes = self.preview.0.as_ref();
         let (templates, next_ids) = previous_changes
             .filter(|x| self.pending_commands.contains(x.last_change))
@@ -82,15 +84,24 @@ impl EditableShipTemplates<'_> {
             &mut next_ids,
         );
         match result {
-            Ok(_) => {
+            Ok(version) => {
+                let changed = match &change {
+                    ShipTemplateChange::Create(_) => version.map(|x| x.id),
+                    ShipTemplateChange::Update { template, .. }
+                    | ShipTemplateChange::Delete(template) => Some(*template),
+                };
                 let command = PlayerCommand::ChangeShipTemplate(change);
                 self.preview.0 = Some(ChangedTemplates {
                     last_change: self.player_commands.send(command),
                     templates,
                     next_ids,
                 });
+                changed
             }
-            Err(error) => warn!("Unable to change a ship template: {error}"),
+            Err(error) => {
+                warn!("Unable to change a ship template: {error}");
+                None
+            }
         }
     }
 }

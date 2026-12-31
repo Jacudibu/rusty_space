@@ -23,14 +23,15 @@ use common::components::shipyard::Shipyard;
 use common::components::task_queue::TaskQueue;
 use common::components::{
     AsteroidMiner, ClosedGate, Faction, Gate, Generator, IconImage, IconPicture, IconSign,
-    IsDocked, LocalPlayerFaction, Owner, Sector, SectorWithAsteroids, Ship, Station, StationIcon,
-    SubIcon, UnexploredGate,
+    IsDocked, LocalPlayerFaction, Owner, Sector, SectorWithAsteroids, Ship, ShipIcon, Station,
+    StationIcon, SubIcon, UnexploredGate,
 };
 use common::constants;
 use common::events::StationWasPlacedEvent;
 use common::session_data::ShipTemplateId;
 use common::session_data::ship_configs::{
-    MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
+    MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
+    MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
 use common::states::{ApplicationState, MouseCursorOverUiState, SimulationState};
 use common::types::celestial_mass::{CelestialMass, EarthMass, SolarMass};
@@ -100,6 +101,7 @@ const FRAME_RATE: &str = "FPS: 10 (~100.0ms, 100ms max)";
 const GENERATOR: &str = "Ancient Generator";
 const SUPPLY_BOX: &str = "Supplied by our traders";
 
+const BUILDER: ShipTemplateId = MOCK_CONSTRUCTION_SHIP_CONFIG_ID.id;
 const HARVESTER: ShipTemplateId = MOCK_HARVESTING_SHIP_CONFIG_ID.id;
 const MINER: ShipTemplateId = MOCK_MINING_SHIP_CONFIG_ID.id;
 const TRANSPORTER: ShipTemplateId = MOCK_TRANSPORT_SHIP_CONFIG_ID.id;
@@ -362,11 +364,20 @@ fn move_mouse(app: &mut App, position: egui::Pos2) {
 }
 
 fn press_mouse_button(app: &mut App, position: egui::Pos2, pressed: bool) {
+    change_mouse_button(app, position, egui::PointerButton::Primary, pressed);
+}
+
+fn change_mouse_button(
+    app: &mut App,
+    position: egui::Pos2,
+    button: egui::PointerButton,
+    pressed: bool,
+) {
     send_event(
         app,
         egui::Event::PointerButton {
             pos: position,
-            button: egui::PointerButton::Primary,
+            button,
             pressed,
             modifiers: Default::default(),
         },

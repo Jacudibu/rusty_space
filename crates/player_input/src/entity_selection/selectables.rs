@@ -147,6 +147,7 @@ mod test {
             hull: ShipHullId::from_name(&format!("ship_hull_{hull}")),
             modules: Vec::new(),
             ammunition: 0,
+            icon: Default::default(),
             role: ShipRole::Trade.into(),
         };
         let mut next_ids = NextPersistentIds::default();

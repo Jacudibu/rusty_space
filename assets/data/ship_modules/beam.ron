@@ -1,5 +1,6 @@
 (
     name: "Beam",
+    icon: "sprites/ship_modules/beam.svg",
     fits: [Weapon, Turret],
     effect: Gun(type: Beam),
     sizes: {

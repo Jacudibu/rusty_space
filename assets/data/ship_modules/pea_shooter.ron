@@ -1,5 +1,6 @@
 (
     name: "Pea Shooter",
+    icon: "sprites/ship_modules/pea_shooter.svg",
     fits: [Weapon, Turret],
     effect: Gun(type: Kinetic),
     sizes: {

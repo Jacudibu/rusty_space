@@ -1,5 +1,6 @@
 (
     name: "Gas Tank",
+    icon: "sprites/ship_modules/gas_tank.svg",
     fits: [Internal],
     effect: Bay(takes: Gas),
     sizes: {

@@ -11,7 +11,7 @@ use std::fmt::{Display, Formatter};
 /// A single modification of the templates of a faction.
 ///
 /// None of these affect ships which already exist, or which are already under construction.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum ShipTemplateChange {
     Create(ShipDesign),
     /// Orders always use the latest version, no matter when they were placed.
@@ -24,7 +24,7 @@ pub enum ShipTemplateChange {
 }
 
 /// Tells why a [ShipTemplateChange] isn't possible.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq)]
 pub enum ShipTemplateError {
     DoesNotExist(ShipTemplateId),
     BelongsToSomeoneElse,
@@ -194,6 +194,7 @@ mod test {
             modules: weapons.iter().copied().map(Some).collect(),
             ammunition: 0,
             role: DefaultShipRole::MineClosestOre,
+            icon: Default::default(),
         }
     }
 

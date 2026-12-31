@@ -1,18 +1,22 @@
 use crate::icons::{Icon, UiIcons};
+use crate::station_window::{DECREASE_COLOR, draw_close_button};
 use bevy::math::Vec2;
 use bevy_egui::egui::{
     self, Align, Button, Color32, CursorIcon, Image, Key, Layout, Rect, Sense, Shape, Stroke, Ui,
     UiBuilder,
 };
-use common::components::{IconImage, IconPicture, IconSign, StationIcon, StationOutline, SubIcon};
+use common::components::{
+    IconImage, IconOutline, IconPicture, IconSign, ShipIcon, StationIcon, SubIcon,
+};
 use game_data::ItemManifest;
 
 /// The size of the hexagon in which players move their icons around.
 const CANVAS_SIZE: f32 = 240.0;
 /// How large they look like on the map with different zoom levels.
 const PREVIEW_SIZES: [f32; 3] = [64.0, 32.0, 20.0];
-/// The size of a station inside its sector, including the space around the hexagon.
-const STATION_SIZE: f32 = 32.0;
+/// The size of a station inside its sector, including the space around the hexagon. Hulls of ships are just as large in
+/// here.
+const IMAGE_SIZE: f32 = ShipIcon::HULL_SIZE;
 const HINT_HEIGHT: f32 = 32.0;
 const COLUMN_DISTANCE: f32 = 12.0;
 const PALETTE_WIDTH: f32 = 480.0;
@@ -24,7 +28,7 @@ const HANDLE_SIZE: f32 = 8.0;
 const SNAP_DISTANCE: f32 = 0.6;
 /// How far outside a sub-icon has to be before it's removed. At that point, it wouldn't touch the station anymore.
 const REMOVE_DISTANCE: f32 = 2.0;
-/// Where new sub-icons show up, unless there's already something else.
+/// Where new sub-icons of stations show up, unless there's already something else.
 const SPOTS: [Vec2; 6] = [
     Vec2::new(4.8, 8.5),
     Vec2::new(-4.8, -8.5),
@@ -32,6 +36,16 @@ const SPOTS: [Vec2; 6] = [
     Vec2::new(4.8, -8.5),
     Vec2::new(9.8, 0.0),
     Vec2::new(-9.8, 0.0),
+];
+
+/// Same here. Ships are smaller around their corners.
+const SPOTS_ON_SHIP: [Vec2; 6] = [
+    Vec2::ZERO,
+    Vec2::new(0.0, -8.0),
+    Vec2::new(0.0, 8.0),
+    Vec2::new(-8.0, 0.0),
+    Vec2::new(8.0, 0.0),
+    Vec2::new(-8.0, -8.0),
 ];
 
 const LEAVING_OPACITY: f32 = 0.5;
@@ -44,10 +58,10 @@ const CORNERS: [Vec2; 4] = [
     Vec2::new(1.0, -1.0),
 ];
 
-/// Lets players change what a station looks like. Doesn't contain the icon itself, only what they are doing with it.
-#[derive(Default)]
+/// Lets players change what a station or a ship looks like. Doesn't contain the icon itself, only what they are doing with it.
 pub struct IconEditor {
     pub is_open: bool,
+    outline: IconOutline,
     tab: Tab,
     selected: Option<Part>,
     action: Option<Action>,
@@ -55,9 +69,14 @@ pub struct IconEditor {
     is_leaving: bool,
 }
 
-#[derive(Copy, Clone, Default, PartialEq)]
+impl Default for IconEditor {
+    fn default() -> Self {
+        Self::new(IconOutline::Station)
+    }
+}
+
+#[derive(Copy, Clone, PartialEq)]
 enum Tab {
-    #[default]
     Main,
     SubIcons,
 }
@@ -88,13 +107,66 @@ pub struct IconStyle<'a> {
     pub icons: &'a UiIcons,
     /// Whatever the icon is glued onto, in the right color.
     pub background: Icon,
-    /// Planets look a bit different, but their icons work the same way.
-    pub is_planet: bool,
-    /// What the main icon is going to be as long as nobody has decided about it.
-    pub automatic_image: IconImage,
+    pub kind: IconKind,
+}
+
+#[derive(Copy, Clone)]
+pub enum IconKind {
+    Station {
+        /// Planets look a bit different, but their icons work the same way.
+        is_planet: bool,
+        /// What the main icon is going to be as long as nobody has decided about it.
+        automatic_image: IconImage,
+    },
+    /// There's no main icon, that's what the hull is for.
+    Ship,
+}
+
+impl IconKind {
+    const fn title(self) -> &'static str {
+        match self {
+            Self::Station {
+                is_planet: true, ..
+            } => "Planet Icon",
+            Self::Station { .. } => "Station Icon",
+            Self::Ship => "Ship Icon",
+        }
+    }
 }
 
 impl IconEditor {
+    pub const fn new(outline: IconOutline) -> Self {
+        Self {
+            is_open: false,
+            outline,
+            tab: match outline {
+                IconOutline::Station => Tab::Main,
+                IconOutline::Ship => Tab::SubIcons,
+            },
+            selected: None,
+            action: None,
+            is_leaving: false,
+        }
+    }
+
+    /// Returns whether the player is done.
+    pub fn draw_for_ship(
+        &mut self,
+        ui: &mut Ui,
+        style: IconStyle,
+        items: &ItemManifest,
+        icon: &mut ShipIcon,
+    ) -> bool {
+        // They only have sub-icons, but everything else works in the same way
+        let mut edited = StationIcon {
+            sub_icons: std::mem::take(&mut icon.sub_icons),
+            ..Default::default()
+        };
+        let is_done = self.draw(ui, style, items, &mut edited);
+        icon.sub_icons = edited.sub_icons;
+        is_done
+    }
+
     /// Returns whether the player is done.
     pub fn draw(
         &mut self,
@@ -110,13 +182,9 @@ impl IconEditor {
             let spacing = 2.0 * ui.spacing().item_spacing.x;
             ui.set_width(CANVAS_SIZE + COLUMN_DISTANCE + PALETTE_WIDTH + spacing);
             ui.horizontal(|ui| {
-                ui.heading(if style.is_planet {
-                    "Planet Icon"
-                } else {
-                    "Station Icon"
-                });
+                ui.heading(style.kind.title());
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    is_done |= super::draw_close_button(ui);
+                    is_done |= draw_close_button(ui);
                 });
             });
             ui.separator();
@@ -182,11 +250,11 @@ impl IconEditor {
         }
 
         canvas.draw(ui, style, icon, self.selected.filter(|_| self.is_leaving));
-        let Some((position, size)) = self.selected.and_then(|x| square_of(icon, x)) else {
+        let Some((position, size)) = self.selected.and_then(|x| self.square_of(icon, x)) else {
             return;
         };
         let color = if self.is_leaving {
-            super::DECREASE_COLOR
+            DECREASE_COLOR
         } else {
             Color32::WHITE
         };
@@ -218,14 +286,14 @@ impl IconEditor {
         match direction {
             Some(direction) if direction.x == direction.y => Some(CursorIcon::ResizeNeSw),
             Some(_) => Some(CursorIcon::ResizeNwSe),
-            None => find_part(icon, pointer).map(|_| CursorIcon::Grab),
+            None => self.find_part(icon, pointer).map(|_| CursorIcon::Grab),
         }
     }
 
     /// Only sub-icons have any corners to grab.
     fn find_corner(&self, icon: &StationIcon, pointer: Vec2, handle_size: f32) -> Option<Vec2> {
         let selected = self.selected.filter(|x| *x != Part::Main)?;
-        let (position, size) = square_of(icon, selected)?;
+        let (position, size) = self.square_of(icon, selected)?;
         CORNERS.into_iter().find(|direction| {
             let distance = pointer - (position + *direction * size / 2.0);
             distance.abs().max_element() <= handle_size
@@ -234,7 +302,7 @@ impl IconEditor {
 
     fn press(&mut self, icon: &StationIcon, pointer: Vec2, handle_size: f32) {
         if let Some(direction) = self.find_corner(icon, pointer, handle_size)
-            && let Some((position, size)) = self.selected.and_then(|x| square_of(icon, x))
+            && let Some((position, size)) = self.selected.and_then(|x| self.square_of(icon, x))
         {
             self.action = Some(Action::Resize {
                 opposite_corner: position - direction * size / 2.0,
@@ -245,7 +313,7 @@ impl IconEditor {
             return;
         }
 
-        self.selected = find_part(icon, pointer);
+        self.selected = self.find_part(icon, pointer);
         let Some(part) = self.selected else {
             return;
         };
@@ -253,9 +321,11 @@ impl IconEditor {
             Part::Main => Tab::Main,
             Part::SubIcon(_) => Tab::SubIcons,
         };
-        self.action = square_of(icon, part).map(|(position, _)| Action::Move {
-            offset: position - pointer,
-        });
+        self.action = self
+            .square_of(icon, part)
+            .map(|(position, _)| Action::Move {
+                offset: position - pointer,
+            });
     }
 
     fn drag_to(&mut self, icon: &mut StationIcon, pointer: Vec2) {
@@ -267,11 +337,11 @@ impl IconEditor {
                 let position = pointer + *offset;
                 self.is_leaving = match selected {
                     Part::Main => false,
-                    Part::SubIcon(_) => square_of(icon, selected).is_some_and(|(_, size)| {
-                        StationOutline::distance_to(position) > size / 2.0 + REMOVE_DISTANCE
+                    Part::SubIcon(_) => self.square_of(icon, selected).is_some_and(|(_, size)| {
+                        self.outline.distance_to(position) > size / 2.0 + REMOVE_DISTANCE
                     }),
                 };
-                move_to(icon, selected, position);
+                self.move_to(icon, selected, position);
             }
             Some(Action::Resize {
                 opposite_corner,
@@ -283,12 +353,12 @@ impl IconEditor {
                     return;
                 };
                 let growth = ((pointer - *start) * *direction).element_sum() / 2.0;
-                let largest = StationOutline::largest_size(*opposite_corner, *direction);
+                let largest = self.outline.largest_size(*opposite_corner, *direction);
                 if let Some(sub_icon) = icon.sub_icons.get_mut(index) {
                     let size = (size + growth).min(largest).max(SubIcon::MIN_SIZE);
                     let position = *opposite_corner + *direction * size / 2.0;
                     sub_icon.size = size;
-                    sub_icon.position = StationOutline::move_inside(position, size);
+                    sub_icon.position = self.outline.move_inside(position, size);
                 }
             }
             None => {}
@@ -307,6 +377,53 @@ impl IconEditor {
         self.action = None;
     }
 
+    fn find_free_spot(&self, icon: &StationIcon) -> Vec2 {
+        let spots = match self.outline {
+            IconOutline::Station => SPOTS,
+            IconOutline::Ship => SPOTS_ON_SHIP,
+        };
+        let is_free = |spot: &Vec2| {
+            let mut sub_icons = icon.sub_icons.iter();
+            sub_icons.all(|x| x.position.distance(*spot) > 5.0)
+        };
+        spots.into_iter().find(is_free).unwrap_or(Vec2::ZERO)
+    }
+
+    /// Its center and size.
+    fn square_of(&self, icon: &StationIcon, part: Part) -> Option<(Vec2, f32)> {
+        if part == Part::Main && self.outline == IconOutline::Ship {
+            return None;
+        }
+        match part {
+            Part::Main => Some((icon.main_position, StationIcon::MAIN_SIZE)),
+            Part::SubIcon(index) => icon.sub_icons.get(index).map(|x| (x.position, x.size)),
+        }
+    }
+
+    /// Starts with whatever is drawn on top of everything else.
+    fn find_part(&self, icon: &StationIcon, point: Vec2) -> Option<Part> {
+        let sub_icons = (0..icon.sub_icons.len()).rev().map(Part::SubIcon);
+        sub_icons.chain([Part::Main]).find(|part| {
+            let square = self.square_of(icon, *part);
+            square.is_some_and(|(position, size)| {
+                (point - position).abs().max_element() <= size / 2.0
+            })
+        })
+    }
+
+    fn move_to(&self, icon: &mut StationIcon, part: Part, position: Vec2) {
+        let Some((_, size)) = self.square_of(icon, part) else {
+            return;
+        };
+        let snap = |x: f32| if x.abs() < SNAP_DISTANCE { 0.0 } else { x };
+        let position = Vec2::new(snap(position.x), snap(position.y));
+        let position = self.outline.move_inside(position, size);
+        match part {
+            Part::Main => icon.main_position = position,
+            Part::SubIcon(index) => icon.sub_icons[index].position = position,
+        }
+    }
+
     fn move_with_keys(&self, ui: &Ui, icon: &mut StationIcon) {
         let Some(selected) = self.selected.filter(|_| self.action.is_none()) else {
             return;
@@ -322,9 +439,9 @@ impl IconEditor {
         ];
         for (key, direction) in keys {
             if ui.input(|x| x.key_pressed(key))
-                && let Some((position, _)) = square_of(icon, selected)
+                && let Some((position, _)) = self.square_of(icon, selected)
             {
-                move_to(icon, selected, position + direction);
+                self.move_to(icon, selected, position + direction);
             }
         }
     }
@@ -338,7 +455,11 @@ impl IconEditor {
     ) {
         ui.horizontal(|ui| {
             let amount = icon.sub_icons.len();
-            let sub_icons = format!("Sub-Icons ({amount} of {})", StationIcon::MAX_SUB_ICONS);
+            let sub_icons = format!("Sub-Icons ({amount} of {})", SubIcon::MAX_AMOUNT);
+            if self.outline == IconOutline::Ship {
+                ui.label(sub_icons.replace("Sub-Icons", "Icons"));
+                return;
+            }
             for (tab, text) in [
                 (Tab::Main, "Main Icon".to_string()),
                 (Tab::SubIcons, sub_icons),
@@ -361,15 +482,17 @@ impl IconEditor {
         let pictures = IconPicture::ALL.map(|x| (IconImage::Picture(x), x.name()));
         let signs = IconSign::ALL.map(|x| (IconImage::Sign(x), x.name()));
 
-        // Nothing should move when somebody switches to the other tab
-        let automatic = Button::new(if style.is_planet {
-            "Automatic: whatever the colony sells"
-        } else {
-            "Automatic: whatever the station sells"
-        });
-        let automatic = automatic.selected(icon.main_image.is_none());
-        if ui.add_visible(self.tab == Tab::Main, automatic).clicked() {
-            icon.main_image = None;
+        if let IconKind::Station { is_planet, .. } = style.kind {
+            // Nothing should move when somebody switches to the other tab
+            let automatic = Button::new(if is_planet {
+                "Automatic: whatever the colony sells"
+            } else {
+                "Automatic: whatever the station sells"
+            });
+            let automatic = automatic.selected(icon.main_image.is_none());
+            if ui.add_visible(self.tab == Tab::Main, automatic).clicked() {
+                icon.main_image = None;
+            }
         }
         let groups = [
             ("Goods", goods.as_slice()),
@@ -395,7 +518,7 @@ impl IconEditor {
         image: IconImage,
         name: &str,
     ) {
-        let is_enabled = self.tab == Tab::Main || icon.sub_icons.len() < StationIcon::MAX_SUB_ICONS;
+        let is_enabled = self.tab == Tab::Main || icon.sub_icons.len() < SubIcon::MAX_AMOUNT;
         let is_selected = self.tab == Tab::Main && icon.main_image == Some(image);
         let picture = Image::from(style.icons.get_image(&image));
         let picture = picture.fit_to_exact_size(egui::Vec2::splat(PALETTE_ICON_SIZE));
@@ -416,7 +539,7 @@ impl IconEditor {
                 self.selected = Some(Part::SubIcon(icon.sub_icons.len()));
                 icon.sub_icons.push(SubIcon {
                     image,
-                    position: find_free_spot(icon),
+                    position: self.find_free_spot(icon),
                     size: SubIcon::DEFAULT_SIZE,
                 });
             }
@@ -424,53 +547,15 @@ impl IconEditor {
     }
 }
 
-fn find_free_spot(icon: &StationIcon) -> Vec2 {
-    let is_free = |spot: &Vec2| {
-        let mut sub_icons = icon.sub_icons.iter();
-        sub_icons.all(|x| x.position.distance(*spot) > 5.0)
-    };
-    SPOTS.into_iter().find(is_free).unwrap_or(Vec2::ZERO)
-}
-
-/// Its center and size.
-fn square_of(icon: &StationIcon, part: Part) -> Option<(Vec2, f32)> {
-    match part {
-        Part::Main => Some((icon.main_position, StationIcon::MAIN_SIZE)),
-        Part::SubIcon(index) => icon.sub_icons.get(index).map(|x| (x.position, x.size)),
-    }
-}
-
-/// Starts with whatever is drawn on top of everything else.
-fn find_part(icon: &StationIcon, point: Vec2) -> Option<Part> {
-    let sub_icons = (0..icon.sub_icons.len()).rev().map(Part::SubIcon);
-    sub_icons.chain([Part::Main]).find(|part| {
-        square_of(icon, *part)
-            .is_some_and(|(position, size)| (point - position).abs().max_element() <= size / 2.0)
-    })
-}
-
-fn move_to(icon: &mut StationIcon, part: Part, position: Vec2) {
-    let Some((_, size)) = square_of(icon, part) else {
-        return;
-    };
-    let snap = |x: f32| if x.abs() < SNAP_DISTANCE { 0.0 } else { x };
-    let position = Vec2::new(snap(position.x), snap(position.y));
-    let position = StationOutline::move_inside(position, size);
-    match part {
-        Part::Main => icon.main_position = position,
-        Part::SubIcon(index) => icon.sub_icons[index].position = position,
-    }
-}
-
-/// The part of the screen in which a station is drawn.
+/// The part of the screen in which a station or a ship is drawn.
 struct Canvas {
     rect: Rect,
 }
 
 impl Canvas {
-    /// How many pixels there are for each unit of the station.
+    /// How many pixels there are for each unit of the icon.
     fn scale(&self) -> f32 {
-        self.rect.width() / STATION_SIZE
+        self.rect.width() / IMAGE_SIZE
     }
 
     /// Up is the other way around on the screen.
@@ -489,18 +574,30 @@ impl Canvas {
     fn draw(&self, ui: &Ui, style: IconStyle, icon: &StationIcon, leaving: Option<Part>) {
         Image::from(style.background).paint_at(ui, self.rect);
 
-        let main_image = icon.main_image.unwrap_or(style.automatic_image);
-        let sub_icons = icon.sub_icons.iter().enumerate();
-        let sub_icons = sub_icons.map(|(index, x)| (Part::SubIcon(index), x.image));
-        for (part, image) in [(Part::Main, main_image)].into_iter().chain(sub_icons) {
-            let Some((position, size)) = square_of(icon, part) else {
-                continue;
-            };
-            let mut image = Image::from(style.icons.get_image(&image));
-            if leaving == Some(part) {
+        if let IconKind::Station {
+            automatic_image, ..
+        } = style.kind
+        {
+            let image = icon.main_image.unwrap_or(automatic_image);
+            let square = self.square(icon.main_position, StationIcon::MAIN_SIZE);
+            Image::from(style.icons.get_image(&image)).paint_at(ui, square);
+        }
+        self.draw_sub_icons(ui, style.icons, &icon.sub_icons, leaving);
+    }
+
+    fn draw_sub_icons(
+        &self,
+        ui: &Ui,
+        icons: &UiIcons,
+        sub_icons: &[SubIcon],
+        leaving: Option<Part>,
+    ) {
+        for (index, sub_icon) in sub_icons.iter().enumerate() {
+            let mut image = Image::from(icons.get_image(&sub_icon.image));
+            if leaving == Some(Part::SubIcon(index)) {
                 image = image.tint(Color32::WHITE.gamma_multiply(LEAVING_OPACITY));
             }
-            image.paint_at(ui, self.square(position, size));
+            image.paint_at(ui, self.square(sub_icon.position, sub_icon.size));
         }
     }
 }
@@ -511,9 +608,17 @@ pub fn draw_station_icon(ui: &mut Ui, style: IconStyle, icon: &StationIcon, size
     Canvas { rect }.draw(ui, style, icon, None);
 }
 
+/// Shows what a ship is going to look like on the map, as long as it's flying upwards.
+pub fn draw_ship_icon(ui: &mut Ui, icons: &UiIcons, hull: Icon, icon: &ShipIcon, size: f32) {
+    let (rect, _) = ui.allocate_exact_size(egui::Vec2::splat(size), Sense::hover());
+    Image::from(hull).paint_at(ui, rect);
+    Canvas { rect }.draw_sub_icons(ui, icons, &icon.sub_icons, None);
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
+    use rstest::rstest;
 
     const HANDLE: f32 = 1.0;
 
@@ -533,12 +638,9 @@ mod test {
         editor.press(icon, from, HANDLE);
         editor.drag_to(icon, to);
         editor.release(icon);
-        assert!(StationOutline::contains(
-            icon.main_position,
-            StationIcon::MAIN_SIZE
-        ));
+        assert!(IconOutline::Station.contains(icon.main_position, StationIcon::MAIN_SIZE));
         for sub_icon in &icon.sub_icons {
-            assert!(StationOutline::contains(sub_icon.position, sub_icon.size));
+            assert!(IconOutline::Station.contains(sub_icon.position, sub_icon.size));
         }
     }
 
@@ -624,17 +726,36 @@ mod test {
         assert!(editor.tab == Tab::SubIcons);
     }
 
-    #[test]
-    fn new_sub_icons_have_a_spot_of_their_own() {
+    #[rstest]
+    fn new_sub_icons_have_a_spot_of_their_own(
+        #[values(IconOutline::Station, IconOutline::Ship)] outline: IconOutline,
+    ) {
+        let editor = IconEditor::new(outline);
         let mut icon = StationIcon::default();
-        for _ in 0..StationIcon::MAX_SUB_ICONS {
-            let position = find_free_spot(&icon);
-            assert!(StationOutline::contains(position, SubIcon::DEFAULT_SIZE));
+        for _ in 0..SubIcon::MAX_AMOUNT {
+            let position = editor.find_free_spot(&icon);
+            assert!(outline.contains(position, SubIcon::DEFAULT_SIZE));
             assert!(icon.sub_icons.iter().all(|x| x.position != position));
             icon.sub_icons.push(SubIcon {
                 position,
                 ..create_icon().sub_icons[0]
             });
         }
+    }
+
+    /// There's something on top of a ship even without any icons, but nobody is able to grab the hull.
+    #[test]
+    fn ships_only_have_sub_icons() {
+        let mut editor = IconEditor::new(IconOutline::Ship);
+        let mut icon = create_icon();
+        editor.press(&icon, Vec2::ZERO, HANDLE);
+        assert!(editor.selected.is_none());
+        editor.release(&mut icon);
+
+        editor.press(&icon, Vec2::new(4.8, 8.5), HANDLE);
+        editor.drag_to(&mut icon, Vec2::new(17.0, -17.0));
+        editor.release(&mut icon);
+        // That's one of the corners, stations don't have any space over there
+        assert_eq!(Vec2::new(12.8, -12.8), icon.sub_icons[0].position);
     }
 }

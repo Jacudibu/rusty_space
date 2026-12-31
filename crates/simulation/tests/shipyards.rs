@@ -261,6 +261,7 @@ fn design(weapons: &[ShipModuleId]) -> ShipDesign {
         hull: SHIP_HULL_MINER_ID,
         modules: weapons.iter().copied().map(Some).collect(),
         ammunition: 0,
+        icon: Default::default(),
         role: ShipRole::HoldPosition.into(),
     }
 }

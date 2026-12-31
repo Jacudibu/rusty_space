@@ -4,9 +4,7 @@ use crate::*;
 use common::session_data::ShipConfigurationManifest;
 use common::session_data::ship_configs::{ShipDesign, ShipTemplateChange};
 use common::types::ship_role::DefaultShipRole;
-use game_data::{
-    GAS_COLLECTOR_ID, ORE_BAY_ID, ORE_MINING_LASER_ID, SHIP_HULL_MINER_ID, ShipModuleId,
-};
+use game_data::{AMMUNITION_ITEM_ID, ORE_MINING_LASER_ID, SHIP_HULL_MINER_ID, ShipModuleId};
 
 fn toggle_window(app: &mut App) {
     press_key(app, KeyCode::KeyT, Key::Character("t".into()));
@@ -17,17 +15,13 @@ fn our_faction(app: &App) -> PersistentFactionId {
     app.world().resource::<LocalPlayerFaction>().faction_id
 }
 
-const SLOT_1: &str = "Slot 1 (Weapon S)";
-const SLOT_2: &str = "Slot 2 (Weapon S)";
-const SLOT_3: &str = "Slot 3 (Internal S)";
-const SLOT_4: &str = "Slot 4 (Internal S)";
-
 fn design(name: &str, modules: &[Option<ShipModuleId>], role: DefaultShipRole) -> ShipDesign {
     ShipDesign {
         name: name.to_string(),
         hull: SHIP_HULL_MINER_ID,
         modules: modules.to_vec(),
         ammunition: 0,
+        icon: ShipIcon::default(),
         role,
     }
 }
@@ -61,26 +55,22 @@ fn take_changes(app: &mut App) -> Vec<ShipTemplateChange> {
         .collect()
 }
 
-/// Opens the dropdown behind the given label.
-fn open_dropdown(app: &mut App, label: &str) {
-    let label = find_text(app, label);
-    let visible_text = app.world().resource::<VisibleText>().0.iter();
-    let same_row = visible_text.filter(|(_, x)| (x.center().y - label.center().y).abs() < 5.0);
-    let mut behind_label = same_row.filter(|(_, x)| x.left() > label.right());
-    let position = behind_label.next().unwrap().1.center();
-    click_at(app, position);
+/// Slots without a module show their size instead.
+fn click_on_empty_slot(app: &mut App, index: usize) {
+    let slot = find_all(app, "S")[index].center();
+    click_at(app, slot);
 }
 
-fn pick(app: &mut App, label: &str, option: &str) {
-    open_dropdown(app, label);
-    let position = find_all(app, option).last().unwrap().center();
-    click_at(app, position);
+fn our_design(app: &App, template: ShipTemplateId) -> ShipDesign {
+    let templates = app.world().resource::<ShipConfigurationManifest>();
+    templates.get_latest(&template).unwrap().design.clone()
 }
 
-fn click_button_of_miner(app: &mut App, button: &str) {
-    // Builder, Harvester, Miner, Transport
-    let miner = find_all(app, button)[2].center();
-    click_at(app, miner);
+/// The number behind the name of a stat.
+fn stat(app: &App, name: &str) -> String {
+    let text = visible_text(app);
+    let index = text.iter().position(|x| *x == name).unwrap();
+    text[index + 1].to_string()
 }
 
 #[test]
@@ -88,36 +78,30 @@ fn ships_can_be_designed() {
     let mut app = create_app();
     toggle_window(&mut app);
     click(&mut app, "New Template");
-    let expected = [
-        // The text field is still empty, that's only what the ship would be called
-        ["Name", "Fancy Ship", "", "Hull", "Miner"].as_slice(),
-        &[SLOT_1, "Empty", SLOT_2, "Empty"],
-        &[SLOT_3, "Empty", SLOT_4, "Empty"],
-        &["Ammunition", "0"],
-        &["Default Role", "Trade", "Stats", "Inventory Size: 60"],
-    ];
-    assert_text_below(&app, "New Template", &expected.concat());
+    // The name is still empty, that's only what the ship would be called
+    assert_text_below(&app, "Name", &["Fancy Ship", "", "Hull"]);
+    assert!(is_visible(&app, "Fancy Ship *"));
+    assert_eq!("-", stat(&app, "Mining"));
 
     click(&mut app, "Fancy Ship");
     send_event(&mut app, egui::Event::Text("Digger".to_string()));
-    pick(&mut app, SLOT_2, "Mining Laser");
-    let expected = [
-        ["Name", "Digger", "Hull", "Miner"],
-        [SLOT_1, "Empty", SLOT_2, "Mining Laser"],
-        [SLOT_3, "Empty", SLOT_4, "Empty"],
-        ["Ammunition", "0", "Default Role", "Mine Closest Ore"],
-    ];
-    let expected = [&expected.concat()[..], &["Stats", "Inventory Size: 60"]];
-    assert_text_below(&app, "New Template", &expected.concat());
-    assert!(is_visible(&app, "Ore Mining Strength: 10"));
-    let expected = ["55 x Refined Metals", "74 x Wafers", "Save", "Cancel"];
-    assert_text_below(&app, "Required Materials", &expected);
+    click_on_empty_slot(&mut app, 1);
+    assert!(is_visible(&app, "Weapon Slot (S)"));
+    click(&mut app, "Mining Laser");
+    assert_text_below(&app, "Name", &["Digger", "Hull"]);
+    assert_eq!("10/s", stat(&app, "Mining"));
+    assert_text_below(&app, "Default Role", &["Mine Closest Ore"]);
+    assert_text_below(&app, "Materials", &["Refined Metals", "55", "Wafers", "74"]);
+    assert!(is_visible(&app, "Without an ore bay"));
     assert!(take_commands(&mut app).is_empty());
 
-    click(&mut app, "Save");
+    set_paused(&mut app, true);
+    click(&mut app, "Apply");
     let expected = ShipTemplateChange::Create(digger("Digger"));
     assert_eq!(vec![expected], take_changes(&mut app));
-    assert!(is_visible(&app, "Close (T)"));
+    // It's one of the others now, and still selected
+    assert!(!is_visible(&app, "Digger *"));
+    assert_text_below(&app, "Name", &["Digger", "Hull"]);
 }
 
 #[test]
@@ -131,33 +115,13 @@ fn only_our_own_templates_are_visible() {
         execute(&mut app, faction, &ShipTemplateChange::Create(digger(name)));
     }
     toggle_window(&mut app);
-    let builder = ["Builder", "Miner", "2 x Construction Tool", "Construct"];
-    let harvester = [
-        "Harvester",
-        "Miner",
-        "2 x Gas Collector, 2 x Gas Tank",
-        "Harvest Closest Gas",
-    ];
-    let miner = [
-        "Miner",
-        "Miner",
-        "2 x Mining Laser, 2 x Ore Bay",
-        "Mine Closest Ore",
-    ];
-    let ours = [
-        "Our Digger",
-        "Miner",
-        "1 x Mining Laser",
-        "Mine Closest Ore",
-    ];
-    let transporter = ["Transport", "Transporter", "2 x Cargo Bay", "Trade"];
-    let mut expected = Vec::new();
-    for template in [builder, harvester, miner, ours, transporter] {
-        expected.extend(template);
-        expected.extend(["Edit", "Copy", "Delete"]);
-    }
-    expected.extend(["New Template", "Close (T)"]);
-    assert_text_below(&app, "Default Role", &expected);
+    // The numbers are how many of them there are
+    let text = visible_text(&app);
+    let end = text.iter().position(|x| *x == "New Template").unwrap();
+    let templates = text[..end].iter().filter(|x| x.parse::<u32>().is_err());
+    let expected = ["Builder", "Harvester", "Miner", "Our Digger", "Transport"];
+    let templates: Vec<_> = templates.copied().collect();
+    assert!(templates.ends_with(&expected), "{templates:?}");
 }
 
 #[test]
@@ -167,32 +131,179 @@ fn templates_can_be_changed_and_deleted() {
     toggle_window(&mut app);
 
     // That's one of those everyone starts with, but there's nothing special about them
-    click_button_of_miner(&mut app, "Edit");
-    let expected = ["Name", "Miner", "Hull", "Miner", SLOT_1, "Mining Laser"];
-    assert_text_below(&app, "Change Template", &expected);
-    pick(&mut app, SLOT_1, "Gas Collector");
-    click(&mut app, "Save");
-    let modules = [
-        GAS_COLLECTOR_ID,
-        ORE_MINING_LASER_ID,
-        ORE_BAY_ID,
-        ORE_BAY_ID,
-    ]
-    .map(Some);
+    click(&mut app, "Harvester");
+    assert_eq!("20/s", stat(&app, "Gas Harvesting"));
+    // The first slot is always the one that's selected
+    click(&mut app, "Mining Laser");
+    assert!(is_visible(&app, "Harvester *"));
+    assert!(take_changes(&mut app).is_empty());
+
+    // There's no need to apply it before looking at another one
+    click(&mut app, "Builder");
+    assert_eq!("-", stat(&app, "Gas Harvesting"));
+    click(&mut app, "Harvester *");
+    assert_eq!("10/s", stat(&app, "Gas Harvesting"));
+    assert_eq!("10/s", stat(&app, "Mining"));
+    click(&mut app, "Apply");
+    let mut expected = our_design(&app, HARVESTER);
+    expected.modules[0] = Some(ORE_MINING_LASER_ID);
     let expected = ShipTemplateChange::Update {
-        template: MINER,
-        design: design("Miner", &modules, DefaultShipRole::MineClosestOre),
+        template: HARVESTER,
+        design: expected,
     };
     assert_eq!(vec![expected], take_changes(&mut app));
-    let new_equipment = "1 x Gas Collector, 1 x Mining Laser, 2 x Ore Bay";
-    assert!(is_visible(&app, new_equipment));
+    assert!(!is_visible(&app, " *"));
+    assert_eq!("10/s", stat(&app, "Mining"));
 
-    click_button_of_miner(&mut app, "Delete");
+    click(&mut app, "Delete");
     assert!(take_changes(&mut app).is_empty());
     click(&mut app, "Delete this template");
-    let expected = ShipTemplateChange::Delete(MINER);
+    let expected = ShipTemplateChange::Delete(HARVESTER);
     assert_eq!(vec![expected], take_changes(&mut app));
-    assert!(!is_visible(&app, new_equipment));
+    assert!(!is_visible(&app, "Harvester"));
+}
+
+#[test]
+fn changes_can_be_discarded() {
+    let mut app = create_app();
+    toggle_window(&mut app);
+    click(&mut app, "Beam");
+    assert!(is_visible(&app, "Builder *"));
+    assert_eq!("10/s", stat(&app, "Beam Damage"));
+    click(&mut app, "Discard");
+    assert!(!is_visible(&app, " *"));
+    assert_eq!("-", stat(&app, "Beam Damage"));
+
+    // Nothing has changed, so there's nothing to apply either
+    click(&mut app, "Apply");
+    click(&mut app, "New Template");
+    click(&mut app, "Discard");
+    assert!(!is_visible(&app, " *"));
+    assert_text_below(&app, "Name", &["Builder", "Hull"]);
+    assert!(take_commands(&mut app).is_empty());
+}
+
+#[test]
+fn stats_show_what_a_module_would_change() {
+    let mut app = create_app();
+    toggle_window(&mut app);
+    click(&mut app, "New Template");
+    click_on_empty_slot(&mut app, 2);
+    assert!(is_visible(&app, "Internal Slot (S)"));
+
+    let armor = find_text(&app, "Armor Plating").center();
+    move_mouse(&mut app, armor);
+    run_ticks(&mut app, 2);
+    assert_text_below(&app, "Hull Points", &["650", "+250"]);
+    assert_text_below(&app, "Weight", &["56", "+16"]);
+    move_mouse(&mut app, egui::Pos2::ZERO);
+    run_ticks(&mut app, 2);
+    assert_text_below(&app, "Hull Points", &["400", "Flying"]);
+}
+
+#[test]
+fn the_same_module_can_be_used_in_all_slots() {
+    let mut app = create_app();
+    toggle_window(&mut app);
+    click(&mut app, "New Template");
+    click(&mut app, "Change all 2 of them");
+    click(&mut app, "Beam");
+    assert_eq!("20/s", stat(&app, "Beam Damage"));
+
+    // Ctrl does the same, and only affects the same kind of slots
+    click(&mut app, "Change all 2 of them");
+    let ctrl = KeyCode::ControlLeft;
+    change_key(&mut app, ctrl, Key::Control, ButtonState::Pressed);
+    click(&mut app, "Kinetic Gun");
+    change_key(&mut app, ctrl, Key::Control, ButtonState::Released);
+    assert_eq!("-", stat(&app, "Beam Damage"));
+    assert_eq!("20/s", stat(&app, "Kinetic Damage"));
+    assert_eq!(2, find_all(&app, "S").len());
+
+    // Only a single one without any of them
+    click(&mut app, "Empty");
+    assert_eq!("10/s", stat(&app, "Kinetic Damage"));
+}
+
+#[test]
+fn right_clicks_empty_a_slot() {
+    let mut app = create_app();
+    toggle_window(&mut app);
+    click(&mut app, "New Template");
+    let slot = find_all(&app, "S")[1].center();
+    click_at(&mut app, slot);
+    click(&mut app, "Beam");
+    assert_eq!("10/s", stat(&app, "Beam Damage"));
+
+    move_mouse(&mut app, slot);
+    for pressed in [true, false] {
+        change_mouse_button(&mut app, slot, egui::PointerButton::Secondary, pressed);
+    }
+    run_ticks(&mut app, 2);
+    assert_eq!("-", stat(&app, "Beam Damage"));
+    assert_eq!(4, find_all(&app, "S").len());
+}
+
+#[test]
+fn players_decide_how_much_ammunition_is_on_board() {
+    let mut app = create_app();
+    set_paused(&mut app, true);
+    toggle_window(&mut app);
+    click(&mut app, "New Template");
+    assert!(is_visible(&app, "Not needed"));
+    click(&mut app, "Kinetic Gun");
+    assert!(is_visible(&app, "This ship needs ammunition"));
+
+    // The number behind the slider can be typed in as well. There's a limit for it.
+    click(&mut app, "0");
+    send_event(&mut app, egui::Event::Text("99999".to_string()));
+    app.update();
+    click(&mut app, "Ship Templates");
+    assert!(!is_visible(&app, "This ship needs ammunition"));
+    assert!(is_visible(&app, "Lasts for"));
+    click(&mut app, "Apply");
+    let [ShipTemplateChange::Create(design)] = &take_changes(&mut app)[..] else {
+        panic!("There should be a new template");
+    };
+    let items = app.world().resource::<ItemManifest>();
+    let space = 60 / items[AMMUNITION_ITEM_ID].size;
+    assert_eq!(space, design.ammunition);
+}
+
+#[test]
+fn icons_of_ships_can_be_changed() {
+    let mut app = create_app();
+    set_paused(&mut app, true);
+    toggle_window(&mut app);
+    click(&mut app, "Change Icon");
+    assert!(is_visible(&app, "Ship Icon"));
+    assert!(is_visible(&app, "Icons (0 of 6)"));
+    let first_sign = find_text(&app, "Signs").left_bottom() + egui::vec2(12.0, 16.0);
+    click_at(&mut app, first_sign);
+    assert!(is_visible(&app, "Icons (1 of 6)"));
+
+    // The key for the menu closes one thing at a time
+    press_escape(&mut app);
+    assert!(!is_visible(&app, "Ship Icon"));
+    assert!(!is_visible(&app, "Continue (Esc)"));
+    assert!(is_visible(&app, "Builder *"));
+
+    click(&mut app, "Apply");
+    let mut design = our_design(&app, BUILDER);
+    design.modules.resize(4, None);
+    let design = ShipDesign {
+        icon: ShipIcon {
+            sub_icons: vec![SubIcon {
+                image: IconImage::Sign(IconSign::One),
+                position: Vec2::ZERO,
+                size: SubIcon::DEFAULT_SIZE,
+            }],
+        },
+        ..design
+    };
+    let template = BUILDER;
+    let expected = ShipTemplateChange::Update { template, design };
+    assert_eq!(vec![expected], take_changes(&mut app));
 }
 
 /// Nothing can be ordered anymore, but it's still possible to come up with something new.
@@ -211,26 +322,60 @@ fn every_template_can_be_deleted() {
     }
     assert_eq!(4, take_changes(&mut app).len());
     assert!(!is_visible(&app, "Order Ships"));
-    assert_text_below(&app, "Default Role", &["New Template", "Close (T)"]);
+    assert!(is_visible(&app, "There aren't any templates."));
+    click(&mut app, "New Template");
+    assert!(is_visible(&app, "Fancy Ship *"));
 }
 
 #[test]
 fn every_template_can_be_copied() {
     let mut app = create_app();
+    set_paused(&mut app, true);
     toggle_window(&mut app);
-    click_button_of_miner(&mut app, "Copy");
-    click(&mut app, "Save");
-    let role = DefaultShipRole::MineClosestOre;
-    let modules = [
-        ORE_MINING_LASER_ID,
-        ORE_MINING_LASER_ID,
-        ORE_BAY_ID,
-        ORE_BAY_ID,
-    ]
-    .map(Some);
-    let copy = design("Miner (Copy)", &modules, role);
+    click(&mut app, "Harvester");
+    click(&mut app, "Copy");
+    click(&mut app, "Apply");
+    let copy = ShipDesign {
+        name: "Harvester (Copy)".to_string(),
+        ..our_design(&app, HARVESTER)
+    };
     let expected = ShipTemplateChange::Create(copy);
     assert_eq!(vec![expected], take_changes(&mut app));
+}
+
+/// In co-op, there might be somebody else who's working on the same template.
+#[test]
+fn changes_survive_those_of_somebody_else() {
+    let mut app = create_app();
+    toggle_window(&mut app);
+    let faction = our_faction(&app);
+    let rename = |app: &mut App, name: &str| {
+        let design = ShipDesign {
+            name: name.to_string(),
+            ..our_design(app, BUILDER)
+        };
+        let template = BUILDER;
+        execute(
+            app,
+            faction,
+            &ShipTemplateChange::Update { template, design },
+        );
+        run_ticks(app, 2);
+    };
+    rename(&mut app, "Another Builder");
+    assert_text_below(&app, "Name", &["Another Builder", "Hull"]);
+    assert!(!is_visible(&app, " *"));
+
+    click(&mut app, "Beam");
+    rename(&mut app, "Yet Another Builder");
+    assert!(is_visible(&app, "Another Builder *"));
+    assert_eq!("10/s", stat(&app, "Beam Damage"));
+
+    let deleted = ShipTemplateChange::Delete(BUILDER);
+    execute(&mut app, faction, &deleted);
+    run_ticks(&mut app, 2);
+    assert!(!is_visible(&app, " *"));
+    assert_text_below(&app, "Name", &["Harvester", "Hull"]);
 }
 
 #[test]
@@ -243,9 +388,9 @@ fn default_roles_fit_the_equipment() {
         .insert(SectorWithAsteroids::new(Vec2::X, ores));
     toggle_window(&mut app);
     click(&mut app, "New Template");
-    pick(&mut app, SLOT_1, "Mining Laser");
+    click(&mut app, "Mining Laser");
 
-    open_dropdown(&mut app, "Default Role");
+    click(&mut app, "Mine Closest Ore");
     let options = [
         "Hold Position",
         "Mine Closest Ore",
@@ -259,15 +404,15 @@ fn default_roles_fit_the_equipment() {
     assert_text_below(&app, "Default Role", &["Mine Crystal Ore"]);
 
     // This one isn't able to mine, but nobody has to start all over again just to have a look at it
-    pick(&mut app, "Hull", "Transporter");
-    assert!(!is_visible(&app, SLOT_1));
-    assert_text_below(&app, "Slot 1 (Internal S)", &["Empty"]);
+    click(&mut app, "Transporter");
+    assert!(is_visible(&app, "Internal Slot (S)"));
     assert_text_below(&app, "Default Role", &["Trade"]);
-    pick(&mut app, "Hull", "Miner");
-    assert_text_below(&app, SLOT_1, &["Mining Laser"]);
+    let hull = find_all(&app, "Miner").pop().unwrap();
+    click_at(&mut app, hull.center());
+    assert_eq!("10/s", stat(&app, "Mining"));
     assert_text_below(&app, "Default Role", &["Mine Crystal Ore"]);
 
-    pick(&mut app, SLOT_1, "Construction Tool");
+    click(&mut app, "Construction Tool");
     assert_text_below(&app, "Default Role", &["Construct"]);
 }
 
@@ -281,8 +426,9 @@ fn new_templates_can_be_ordered_during_a_break() {
 
     click(&mut app, "Design Ships (T)");
     click(&mut app, "New Template");
-    click(&mut app, "Save");
-    click(&mut app, "Close (T)");
+    click(&mut app, "Apply");
+    let close = find_all(&app, CLOSE)[0].center();
+    click_at(&mut app, close);
     assert!(!is_visible(&app, "New Template"));
 
     click(&mut app, "Builder");
@@ -318,17 +464,14 @@ fn drafts_are_still_there_after_closing_the_window() {
     // That's also the shortcut to close the window
     click(&mut app, "Fancy Ship");
     press_key(&mut app, KeyCode::KeyT, Key::Character("t".into()));
-    assert_text_below(&app, "Name", &["t"]);
+    assert_text_below(&app, "Name", &["t", "Hull"]);
 
     // Clicking on something else ends the input
-    click(&mut app, "New Template");
+    click(&mut app, "Ship Templates");
     toggle_window(&mut app);
     assert!(!is_visible(&app, "New Template"));
     toggle_window(&mut app);
-    assert_text_below(&app, "Name", &["t"]);
-
-    click(&mut app, "Cancel");
-    assert!(is_visible(&app, "Close (T)"));
+    assert_text_below(&app, "Name", &["t", "Hull"]);
     assert!(take_commands(&mut app).is_empty());
 }
 
@@ -348,5 +491,6 @@ fn drafts_do_not_end_up_in_another_universe() {
     run_ticks(&mut app, 5);
     assert!(!is_visible(&app, "New Template"));
     toggle_window(&mut app);
-    assert!(is_visible(&app, "Close (T)"));
+    assert!(is_visible(&app, "New Template"));
+    assert!(!is_visible(&app, " *"));
 }

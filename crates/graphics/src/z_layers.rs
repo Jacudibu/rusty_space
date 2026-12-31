@@ -13,7 +13,9 @@ pub const SHIP: f32 = 10.0;
 /// Icons are children of the station they belong to, so this is relative to [STATION]. The ones of colonies are on top of
 /// their planet.
 pub const STATION_ICON: f32 = 0.1;
-/// Every icon on top of the same station has a layer of its own.
+/// Same here, but relative to [SHIP].
+pub const SHIP_ICON: f32 = 0.1;
+/// Every icon on top of the same station or ship has a layer of its own.
 pub const DISTANCE_BETWEEN_ICONS: f32 = 0.01;
 
 /// Relative to the planet they belong to.

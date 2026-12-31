@@ -1,5 +1,6 @@
 (
     name: "Missile Launcher",
+    icon: "sprites/ship_modules/missile_launcher.svg",
     fits: [Weapon, Turret],
     effect: Gun(type: Explosive),
     sizes: {

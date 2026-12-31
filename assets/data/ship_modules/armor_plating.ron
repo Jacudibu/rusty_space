@@ -1,5 +1,6 @@
 (
     name: "Armor Plating",
+    icon: "sprites/ship_modules/armor_plating.svg",
     fits: [Internal],
     effect: Armor,
     sizes: {

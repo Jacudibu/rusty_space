@@ -9,6 +9,7 @@ mod gizmos;
 mod highlighted_corners;
 mod planet_names;
 mod selection;
+mod ship_icons;
 mod simulation_transform;
 mod sprite_handles;
 mod sprites;
@@ -53,6 +54,7 @@ impl Plugin for GraphicsPlugin {
                     sprites::add_sprites_to_construction_sites,
                     sprites::add_transforms_to_colonies,
                     station_icons::update_station_icons,
+                    ship_icons::add_icons_to_ships,
                     planet_names::add_names_to_planets,
                 ),
                 asteroid_fading::fade_in_new_asteroids,
