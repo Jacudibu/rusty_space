@@ -338,6 +338,16 @@ pub struct ShipSaveData {
     pub damage: Option<DamageSaveData>,
     /// When each of its guns is able to fire again, in the order of their slots.
     pub guns_ready_at: Vec<SimulationTimestamp>,
+    /// Missing unless the ship is retreating.
+    pub retreat: Option<RetreatSaveData>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct RetreatSaveData {
+    /// Where the ship was before that.
+    pub from: LocalHexPosition,
+    /// When it's going to decide what to do next.
+    pub next_update: SimulationTimestamp,
 }
 
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]
@@ -564,6 +574,12 @@ pub enum TaskSaveData {
     },
     MoveToSector {
         sector: Hex,
+    },
+    Repair {
+        target: Option<PersistentStationId>,
+        finishes_at: SimulationTimestamp,
+        /// How much of the hull is being repaired.
+        hull_points: u32,
     },
     RequestAccess {
         target: Option<PersistentEntityId>,

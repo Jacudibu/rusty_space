@@ -97,6 +97,7 @@ impl TaskPlanner<'_, '_> {
                 | TaskKind::ExchangeWares { .. }
                 | TaskKind::HarvestGas { .. }
                 | TaskKind::MineAsteroid { .. }
+                | TaskKind::Repair { .. }
                 | TaskKind::RequestAccess { .. }
                 | TaskKind::TransferItems { .. } => {}
             }

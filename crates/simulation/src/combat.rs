@@ -13,7 +13,7 @@ use common::commands::DestroyShipCommand;
 use common::components::ship_task::ShipTask;
 use common::components::{Guns, Health, InSector, IsDocked, Owner, Rotation, Ship};
 use common::enemy_search::EnemySearch;
-use common::events::ShotWasFiredEvent;
+use common::events::{ShipIsInTroubleEvent, ShotWasFiredEvent, Trouble};
 use common::session_data::Wars;
 use common::session_data::ship_configs::GunStats;
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
@@ -29,6 +29,7 @@ pub struct CombatPlugin;
 impl Plugin for CombatPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<ShotWasFiredEvent>();
+        app.add_message::<ShipIsInTroubleEvent>();
         app.add_message::<DestroyShipCommand>();
         app.add_systems(
             FixedUpdate,
@@ -93,6 +94,7 @@ fn fire_guns(
     simulation_time: Res<SimulationTime>,
     items: Res<ItemManifest>,
     mut shot_writer: MessageWriter<ShotWasFiredEvent>,
+    mut trouble_writer: MessageWriter<ShipIsInTroubleEvent>,
     mut destroy_writer: MessageWriter<DestroyShipCommand>,
 ) {
     let now = simulation_time.now();
@@ -122,18 +124,36 @@ fn fire_guns(
         }
         if stats.ammunition > 0 {
             inventory.remove_item(AMMUNITION_ITEM_ID, stats.ammunition, &items);
+            let remaining = inventory.available_right_now(&AMMUNITION_ITEM_ID);
+            if guns.are_out_of_ammunition(remaining) {
+                trouble_writer.write(ShipIsInTroubleEvent {
+                    ship: shot.shooter.into(),
+                    trouble: Trouble::OutOfAmmunition,
+                });
+            }
         }
-        gun.ready_at = now.add_milliseconds(stats.cooldown);
+        if let Some(gun) = guns.get_mut(shot.gun) {
+            gun.ready_at = now.add_milliseconds(stats.cooldown);
+        }
 
         let mut targets = queries.p2();
         let Ok((mut health, _)) = targets.get_mut(shot.target) else {
             continue;
         };
+        let was_under_attack = health.is_under_attack(now);
+        let was_badly_damaged = health.is_badly_damaged();
         health.take_hit(&stats, now);
+        let ship = shot.target.into();
         if health.is_destroyed() {
-            destroy_writer.write(DestroyShipCommand {
-                ship: shot.target.into(),
-            });
+            destroy_writer.write(DestroyShipCommand { ship });
+        } else {
+            let troubles = [
+                (!was_under_attack).then_some(Trouble::UnderAttack),
+                (health.is_badly_damaged() && !was_badly_damaged).then_some(Trouble::BadlyDamaged),
+            ];
+            let troubles = troubles.into_iter().flatten();
+            trouble_writer
+                .write_batch(troubles.map(|trouble| ShipIsInTroubleEvent { ship, trouble }));
         }
         shot_writer.write(ShotWasFiredEvent {
             shooter: shot.shooter.into(),

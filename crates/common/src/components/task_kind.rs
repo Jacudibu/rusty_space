@@ -1,8 +1,8 @@
 use crate::components::ship_task::ShipTask;
 use crate::types::ship_tasks::{
     Attack, AwaitingSignal, Construct, DockAtEntity, DropCargo, ExchangeWares, Follow, HarvestGas,
-    MineAsteroid, MoveToEntity, MoveToPosition, MoveToSector, RequestAccess, TransferItems, Undock,
-    UseGate,
+    MineAsteroid, MoveToEntity, MoveToPosition, MoveToSector, Repair, RequestAccess, TransferItems,
+    Undock, UseGate,
 };
 use bevy::prelude::{EntityCommands, EntityRef};
 use economy::ExchangeWareData;
@@ -40,6 +40,10 @@ pub enum TaskKind {
     /// The same for everything that isn't a station. Being close to each other is enough.
     TransferItems {
         data: TransferItems,
+    },
+    /// Only possible at shipyards, and only while the ship is docked there.
+    Repair {
+        data: Repair,
     },
     DropCargo {
         data: DropCargo,
@@ -88,6 +92,7 @@ macro_rules! impl_all_task_kinds {
             (MoveToEntity, move_to_entity),
             (MoveToPosition, move_to_position),
             (MoveToSector, move_to_sector),
+            (Repair, repair),
             (RequestAccess, request_access),
             (TransferItems, transfer_items),
             (Undock, undock),

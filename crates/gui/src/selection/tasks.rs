@@ -108,6 +108,9 @@ fn draw_task(ui: &mut Ui, context: &DetailsContext, task: &TaskKind) {
         TaskKind::RequestAccess { data } => {
             format!("Requesting Access to {}", context.name_of(data.target))
         }
+        TaskKind::Repair { data } => {
+            format!("Repairs at {}", context.name_of(data.target))
+        }
         TaskKind::Construct { data } => {
             format!("Constructing {}", context.name_of(data.target))
         }

@@ -203,6 +203,46 @@ fn enemies_can_be_attacked() {
     assert_eq!(HashSet::from_iter(ships), ordered);
 }
 
+#[test]
+fn damaged_ships_can_be_repaired_at_our_shipyards() {
+    let mut app = create_app_with_shipyards(&[]);
+    let [ship, shipyard, sector] = [
+        select(&mut app, "Our Ship"),
+        find_by_name(&mut app, "Our Station"),
+        find_sector(&mut app, LEFT_SECTOR),
+    ];
+    let owner = Owner {
+        faction_id: get::<Owner>(&app, ship).faction_id,
+    };
+    app.world_mut().entity_mut(sector).insert(owner);
+    let orders = |app: &mut App| {
+        open_menu(app, Some("Our Station"));
+        let entries = visible_entries(app, "Our Station");
+        entries
+            .into_iter()
+            .take(3)
+            .map(String::from)
+            .collect::<Vec<_>>()
+    };
+    assert!(!orders(&mut app).contains(&"Repair".to_string()));
+
+    let health = get::<Health>(&app, ship).clone();
+    let half = health.max_hull() / 2;
+    let health = health.with_damage(half, 0, SimulationTimestamp::from(0));
+    app.world_mut().entity_mut(ship).insert(health);
+    assert_eq!(["Move There", "Dock", "Repair"][..], orders(&mut app));
+
+    click(&mut app, "Repair");
+    let expected = PlayerCommand::GiveTask {
+        ships: vec![id_of(&mut app, "Our Ship")],
+        task: RequestedTask::Repair {
+            target: get::<Station>(&app, shipyard).id,
+        },
+        insertion_mode: TaskInsertionMode::Append,
+    };
+    assert_eq!(vec![expected], take_commands(&mut app));
+}
+
 /// Everyone clicks on the planet, but that's where its colony is.
 #[rstest]
 #[case::new_colony(true, "Construct (1 of 2 ships)")]

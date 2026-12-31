@@ -1,7 +1,8 @@
 //! Two factions at war, whose fleets meet in one large sector. That's a good place to try out combat, and to find out how many
 //! ships the simulation can handle. It's always the same one.
 //!
-//! There aren't any stations, so whoever is destroyed won't be replaced.
+//! Behind the battlefield, both of them have a sector with shipyards that are full of materials and ammunition. Damaged ships
+//! retreat to these. Nobody builds any new ships, so whoever is destroyed won't be replaced.
 
 use crate::settings::Settings;
 use bevy::color::{ColorToComponents, Srgba};
@@ -17,18 +18,26 @@ use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::sector_size::SectorSize;
 use common::types::ship_role::ShipRole;
 use common::types::universe_seed::UniverseSeed;
-use game_data::{AMMUNITION_ITEM_ID, ShipHullId, ShipModuleId};
+use game_data::{
+    AMMUNITION_ITEM_ID, DockingModuleId, ItemManifest, SHIPYARD_MODULE_T0_ID, ShipHullId,
+    ShipModuleId, StorageModuleId, StorageModuleManifest,
+};
 use hexx::Hex;
 use new_game::create_session;
 use persistence::data::{
-    FactionSaveData, ShipBehaviorSaveData, ShipSaveData, ShipTemplateSaveData, UniverseSaveData,
+    FactionSaveData, InventorySaveData, ShipBehaviorSaveData, ShipSaveData, ShipTemplateSaveData,
+    UniverseSaveData,
 };
+use std::collections::BTreeMap;
 use std::f32::consts::PI;
+use universe_builder::gate_builder::GatePairBuilder;
 use universe_builder::sector_builder::SectorBuilder;
 use universe_builder::ship_builder::ShipBuilder;
+use universe_builder::station_builder::{IndividualStationBuilder, StationBuilder};
 
 const SECTOR: Hex = Hex::ZERO;
-/// There's no other sector that could be in the way.
+const HOMES: [Hex; 2] = [Hex::new(-3, 0), Hex::new(3, 0)];
+/// Everything else is far enough away.
 const SIZE: SectorSize = SectorSize::LARGEST;
 const ENEMY_COLOR: Srgba = bevy::color::palettes::css::ORANGE_RED;
 
@@ -37,6 +46,22 @@ const DISTANCE_TO_CENTER: f32 = 600.0;
 const FLEET_WIDTH: f32 = 800.0;
 /// Everyone has to move closer together if there are more of them, because the sector doesn't get any larger.
 const SHIPS_WITH_NORMAL_SPACING: u32 = 200;
+
+/// Where the gates are, seen from the center of their sectors.
+const DISTANCE_TO_GATE: f32 = 900.0;
+const DISTANCE_TO_GATE_AT_HOME: f32 = 400.0;
+/// Close enough to the gate, but not in the way of everyone who returns.
+const SHIPYARDS: [Vec2; 3] = [
+    Vec2::new(0.0, -250.0),
+    Vec2::new(150.0, 0.0),
+    Vec2::new(0.0, 250.0),
+];
+/// Every shipyard has enough space for that share of the fleet.
+const SHIPS_PER_DOCKING_MODULE: u32 = 50;
+/// How often every shipyard would be able to rebuild and to supply the entire fleet.
+const STOCK: u32 = 2;
+const STORAGE: StorageModuleId = StorageModuleId::from_name("storage_module_t2");
+const DOCKING_BAY: DockingModuleId = DockingModuleId::from_name("docking_module_t2");
 
 struct Warship {
     name: &'static str,
@@ -100,6 +125,11 @@ impl Warship {
         ShipConfigId::from_name(&format!("{}_of_faction_{faction}", self.name))
     }
 
+    /// How many of them are part of a fleet with this many ships.
+    fn amount(&self, fleet: u32) -> u32 {
+        (fleet * self.share).div_ceil(100)
+    }
+
     fn design(&self) -> ShipDesign {
         let modules = self.modules.iter();
         ShipDesign {
@@ -123,6 +153,23 @@ pub fn create(world: &World, settings: &Settings) -> UniverseSaveData {
     add_fleet(&mut ships, them, 1.0, settings.warships);
 
     let seed = UniverseSeed::from_seed(42);
+    let templates = create_templates(world, [us, them]);
+    let mut stations = StationBuilder::default();
+    let mut gate_pairs = GatePairBuilder::default();
+    for (faction, side, coordinate) in [(us, -1.0, HOMES[0]), (them, 1.0, HOMES[1])] {
+        sectors.add(coordinate).with_owner(faction);
+        gate_pairs.add(
+            LocalHexPosition::new(SECTOR, Vec2::new(side * DISTANCE_TO_GATE, 0.0)),
+            LocalHexPosition::new(coordinate, Vec2::new(-side * DISTANCE_TO_GATE_AT_HOME, 0.0)),
+        );
+        for (i, position) in SHIPYARDS.into_iter().enumerate() {
+            let position = LocalHexPosition::new(coordinate, position * Vec2::new(side, 1.0));
+            let name = format!("Shipyard {}", i + 1);
+            let shipyard = stations.add(position, name, faction);
+            add_supplies(shipyard, world, &templates, faction, settings.warships);
+        }
+    }
+
     let mut session = create_session(world, us, seed, MapSettings::default());
     session.factions.push(FactionSaveData {
         id: them,
@@ -130,16 +177,16 @@ pub fn create(world: &World, settings: &Settings) -> UniverseSaveData {
         players: Vec::new(),
         color: ENEMY_COLOR.to_f32_array(),
     });
-    session.ship_templates = create_templates(world, [us, them]);
+    session.ship_templates = ShipTemplateSaveData::from_manifest(&templates);
     session.wars.start(us, them);
 
     UniverseSaveData {
         session,
         sectors: sectors.build().data,
-        gate_pairs: Vec::new(),
+        gate_pairs: gate_pairs.build().data,
         // There's nowhere else to go
         unexplored_gates: Vec::new(),
-        stations: Vec::new(),
+        stations: stations.build().data,
         ships: ships.build().data,
         cargo_crates: Vec::new(),
     }
@@ -148,7 +195,7 @@ pub fn create(world: &World, settings: &Settings) -> UniverseSaveData {
 fn create_templates(
     world: &World,
     factions: [PersistentFactionId; 2],
-) -> Vec<ShipTemplateSaveData> {
+) -> ShipConfigurationManifest {
     let (hulls, modules) = (world.resource(), world.resource());
     let mut templates = ShipConfigurationManifest::default();
     for faction in factions {
@@ -160,7 +207,38 @@ fn create_templates(
             templates.insert(id.id, ShipTemplate::new(faction, configuration));
         }
     }
-    ShipTemplateSaveData::from_manifest(&templates)
+    templates
+}
+
+fn add_supplies(
+    shipyard: &mut IndividualStationBuilder,
+    world: &World,
+    templates: &ShipConfigurationManifest,
+    faction: PersistentFactionId,
+    fleet: u32,
+) {
+    let mut items = BTreeMap::<_, u32>::new();
+    for warship in &WARSHIPS {
+        let template = templates.get_by_id(&warship.template(faction)).unwrap();
+        for material in &template.computed_stats.required_materials {
+            let amount = material.amount * warship.amount(fleet) * STOCK;
+            *items.entry(material.item_id).or_default() += amount;
+        }
+    }
+    let manifest = world.resource::<ItemManifest>();
+    let space: u32 = items
+        .iter()
+        .map(|(x, amount)| manifest[*x].size * amount)
+        .sum();
+    // The other half is for whatever the shipyard wants to have in stock on top of that
+    let storage = 2 * space.div_ceil(world.resource::<StorageModuleManifest>()[STORAGE].capacity);
+    shipyard
+        .with_storage(storage, STORAGE)
+        .with_docking(1 + fleet / SHIPS_PER_DOCKING_MODULE, DOCKING_BAY)
+        .with_shipyard(1, SHIPYARD_MODULE_T0_ID)
+        .inventory = Some(InventorySaveData {
+        items: items.into_iter().collect(),
+    });
 }
 
 /// Several rows of ships that face the center.
@@ -171,7 +249,7 @@ fn add_fleet(ships: &mut ShipBuilder, faction: PersistentFactionId, side: f32, a
     let density = (amount as f32 / SHIPS_WITH_NORMAL_SPACING as f32).max(1.0);
     let mut distance = DISTANCE_TO_CENTER;
     for warship in &WARSHIPS {
-        let amount = (amount * warship.share).div_ceil(100);
+        let amount = warship.amount(amount);
         let spacing = warship.spacing / density.sqrt();
         let per_row = (FLEET_WIDTH / spacing) as u32;
         for i in 0..amount {

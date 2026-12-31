@@ -23,6 +23,20 @@ impl Wars {
         self.opponents.contains(&(a.min(b), a.max(b)))
     }
 
+    /// Everyone this faction is at war with.
+    pub fn enemies_of(
+        &self,
+        faction: PersistentFactionId,
+    ) -> impl Iterator<Item = PersistentFactionId> {
+        self.opponents.iter().filter_map(move |(a, b)| {
+            if *a == faction {
+                Some(*b)
+            } else {
+                (*b == faction).then_some(*a)
+            }
+        })
+    }
+
     /// Whether there are no wars at all.
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -43,6 +57,8 @@ mod test {
         wars.start(b, a);
         assert!(wars.are_enemies(a, b) && wars.are_enemies(b, a));
         assert!(!wars.are_enemies(a, c));
+        assert_eq!(vec![a], wars.enemies_of(b).collect::<Vec<_>>());
+        assert_eq!(0, wars.enemies_of(c).count());
 
         wars.start(c, c);
         assert!(!wars.are_enemies(c, c));

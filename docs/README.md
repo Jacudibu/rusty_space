@@ -48,7 +48,7 @@ The rules are always the same. What kind of game it's going to be only depends o
 - Ancient [generators](design/sector_claiming.md#generators) that need energy cells all the time. Whoever delivers them owns the sector, and all the stations inside
 - Closed [gates](design/map.md#gates) that open once somebody has delivered enough goods, and can't be closed again. The map grows whenever that happens
 - [Cargo crates](design/map.md#cargo-crates) with everything that's been dropped, or that's left of a destroyed ship. Everyone may take it
-- [Combat](design/warfare.md#combat) between ships, with shields, ammunition and visible shots. So far, that's only possible in a universe for testing, because there's no way to start a war
+- [Combat](design/warfare.md#combat) between ships, with shields, ammunition and visible shots. Damaged ships retreat and get [repaired](design/warfare.md#repairs), and civilians flee. So far, that's only possible in a universe for testing, because there's no way to start a war
 - A main menu to start a new game, to continue the latest one, or to join somebody else
 - Saving and loading
 - Playing together with friends, a first version of [co-op](design/co_op.md)
@@ -58,7 +58,7 @@ The rules are always the same. What kind of game it's going to be only depends o
 
 - The rest of the [economy](design/items_and_progression.md) with 44 goods, one more tier of station modules, and [upgrades](design/sector_claiming.md#upgrades) for generators
 - [Starting on a planet](design/raw_resources/terrestrial_planets.md#starting-on-a-planet)
-- [Warfare](design/warfare.md), ships are already able to [fight](design/warfare.md#combat). Up next are retreats, repairs, destructible stations and fleets
+- [Warfare](design/warfare.md), ships are already able to [fight](design/warfare.md#combat). Up next are destructible stations and fleets
 - More for [co-op](design/co_op.md). Friends are already able to join each other
 - [AI factions](design/factions.md#ai-factions) that use the same commands as players
 

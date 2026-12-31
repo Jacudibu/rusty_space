@@ -1,14 +1,15 @@
 use crate::utility::assignments::Assignments;
 use crate::utility::broker::Broker;
+use crate::utility::danger::DangerSearch;
 use crate::utility::idle_ships::IdleShips;
 use bevy::prelude::{Entity, MessageWriter, Query};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::components::celestials::{Celestial, GasGiant};
 use common::components::interaction_queue::InteractionQueue;
 use common::components::task_kind::TaskKind;
-use common::components::{Engine, GasHarvester};
+use common::components::{Engine, GasHarvester, Owner};
 use common::types::auto_mine_state::AutoMineState;
-use common::types::entity_wrappers::CelestialEntity;
+use common::types::entity_wrappers::{CelestialEntity, SectorEntity};
 use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::AutoHarvestBehavior;
 use common::types::ship_tasks::HarvestGas;
@@ -18,12 +19,14 @@ use navigation::Distances;
 pub fn handle_idle_ships(
     mut ships: IdleShips<AutoHarvestBehavior>,
     all_gas_giants: Query<(Entity, &Celestial, &GasGiant, &InteractionQueue)>,
-    equipment: Query<(&GasHarvester, &Engine)>,
+    equipment: Query<(&GasHarvester, &Engine, &Owner)>,
+    danger: DangerSearch,
     mut broker: Broker,
     mut task_writer: MessageWriter<InsertTaskIntoQueueCommand>,
 ) {
     let mut market = None;
     let mut harvesters = None;
+    let mut found_danger = None;
 
     for mut ship in ships.take_due() {
         let ship_inventory = broker.inventories().inventories.get(ship.entity).unwrap();
@@ -41,7 +44,7 @@ pub fn handle_idle_ships(
 
         match ship.behavior.state {
             AutoMineState::Mining => {
-                let (Ok((harvester, engine)), Some(position)) = (
+                let (Ok((harvester, engine, owner)), Some(position)) = (
                     equipment.get(ship.entity),
                     broker.distances.position_of(ship.entity),
                 ) else {
@@ -55,12 +58,14 @@ pub fn handle_idle_ships(
 
                 let gas = ship.behavior.harvested_gas;
                 let harvesters = harvesters.get_or_insert_with(|| count_harvesters(&broker));
+                let danger = found_danger.get_or_insert_with(|| danger.find());
                 let Some(gas_giant) = find_gas_giant(
                     position,
                     gas,
                     harvesting_cost,
                     &all_gas_giants,
                     harvesters,
+                    |sector| !danger.threatens(owner.faction_id, sector),
                     &mut broker.distances,
                 ) else {
                     continue;
@@ -99,19 +104,25 @@ fn count_harvesters(broker: &Broker) -> Assignments {
 ///
 /// `harvesting_cost` is the distance a ship could have travelled in the time it takes to fill up its inventory.
 #[must_use]
+#[allow(clippy::too_many_arguments)]
 fn find_gas_giant(
     position: SectorPosition,
     gas: ItemId,
     harvesting_cost: u32,
     all_gas_giants: &Query<(Entity, &Celestial, &GasGiant, &InteractionQueue)>,
     harvesters: &Assignments,
+    is_safe: impl Fn(SectorEntity) -> bool,
     distances: &mut Distances,
 ) -> Option<CelestialEntity> {
     all_gas_giants
         .iter()
         .filter(|(_, _, gas_giant, _)| gas_giant.resources.contains(&gas))
         .filter_map(|(entity, celestial, _, queue)| {
-            let distance = distances.between(position, distances.position_of(entity)?)?;
+            let gas_giant_position = distances.position_of(entity)?;
+            if !is_safe(gas_giant_position.sector) {
+                return None;
+            }
+            let distance = distances.between(position, gas_giant_position)?;
             let rounds_to_wait = harvesters.get(entity) / queue.maximum_interactions();
             let cost = distance.saturating_add(rounds_to_wait.saturating_mul(harvesting_cost));
             Some(((cost, celestial.id), entity))

@@ -1,5 +1,6 @@
 use crate::task_creation::TaskCreator;
 use crate::task_lifecycle::warn_about_error;
+use crate::utility::danger::DangerSearch;
 use crate::utility::item_exchange::InventoryParams;
 use crate::utility::market::{Market, TradeFilter};
 use crate::utility::trade_plan::TradePlan;
@@ -52,6 +53,7 @@ pub(crate) struct Broker<'w, 's> {
     >,
     suppliers: Suppliers<'w, 's>,
     sectors: Query<'w, 's, &'static Sector>,
+    danger: DangerSearch<'w, 's>,
     task_creator: TaskCreator<'w, 's>,
     pub distances: Distances<'w, 's>,
 }
@@ -117,7 +119,7 @@ impl Broker<'_, '_> {
             .collect();
         traders.sort_unstable();
 
-        let mut market = Market::default();
+        let mut market = Market::new(self.danger.find());
         for (_, entity) in traders {
             self.update_market(&mut market, entity);
         }
@@ -177,6 +179,7 @@ impl Broker<'_, '_> {
         let inventories = &self.task_creator.params.inventories;
         let inventory = inventories.inventories.get(ship).ok()?;
         let position = self.distances.position_of(ship)?;
+        let faction = self.suppliers.owners.get(ship).ok().map(|x| x.faction_id);
         market.find_best_trade_run(
             position,
             inventory,
@@ -184,7 +187,10 @@ impl Broker<'_, '_> {
             filter,
             // Whoever assigned a ship to a generator wants to have it supplied, no matter whether other traders do that
             |buyer| filter.buyers.is_some() || self.suppliers.may_sell_to(ship, buyer),
-            |from, to| self.distances.between(from, to),
+            |from, to| {
+                let is_dangerous = faction.is_some_and(|x| market.danger().threatens(x, to.sector));
+                (!is_dangerous).then(|| self.distances.between(from, to))?
+            },
         )
     }
 
@@ -234,6 +240,7 @@ impl Broker<'_, '_> {
         ) else {
             return false;
         };
+        let faction = self.suppliers.owners.get(ship).ok().map(|x| x.faction_id);
         let Some(sale) = market.find_best_sale(
             ship,
             position,
@@ -242,7 +249,10 @@ impl Broker<'_, '_> {
                 Some(buyers) => buyers.contains(&buyer),
                 None => self.suppliers.may_sell_to(ship, buyer),
             },
-            |from, to| self.distances.between(from, to),
+            |from, to| {
+                let is_dangerous = faction.is_some_and(|x| market.danger().threatens(x, to.sector));
+                (!is_dangerous).then(|| self.distances.between(from, to))?
+            },
         ) else {
             return false;
         };

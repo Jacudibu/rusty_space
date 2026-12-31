@@ -156,7 +156,7 @@ Players design their own ships, and shipyards can then build any of these templa
 - **Name:** All ships that are built from it have the same one.
 - **Hull**
 - **Modules:** One for every slot of the hull, but slots may also stay empty.
-- **Ammunition:** How much of it new ships already have on board. It has to fit into the regular hold. Traders never sell it, not even those that trade with ammunition. 🛠️ **Planned:** Ships also get this much whenever they [restock](warfare.md#ammunition).
+- **Ammunition:** How much of it new ships already have on board. It has to fit into the regular hold. Traders never sell it, not even those that trade with ammunition. Ships also get this much whenever they [restock](warfare.md#ammunition).
 - **Icon:** Up to six small images on top of the hull, to tell apart different ships that share the same one. It works like the editor for [stations](stations.md#station-icons), but without a main icon. They are part of the hull, so they also turn around with the ship.
 - **Default role:** What new ships are going to do. It has to fit their equipment, just like any other [role](factions.md#what-can-a-faction-do). Miners and harvesters can also start with whatever is the closest to their shipyard.
 

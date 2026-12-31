@@ -59,6 +59,14 @@ impl Guns {
         guns.filter(move |x| x.ammunition <= ammunition)
     }
 
+    /// Whether there are guns that need ammunition, but not enough of it for any of them.
+    #[must_use]
+    pub fn are_out_of_ammunition(&self, ammunition: u32) -> bool {
+        let mut needs = self.guns.iter().map(|x| x.stats.ammunition);
+        let least = needs.by_ref().filter(|x| *x > 0).min();
+        least.is_some_and(|x| ammunition < x)
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = &Gun> {
         self.guns.iter()
     }
@@ -92,6 +100,19 @@ mod test {
         let guns = [gun(1000, 5, false), gun(500, 10, false), gun(100, 0, true)];
         let guns = Guns::new(&guns).unwrap();
         assert_eq!(expected, guns.combat_distance(ammunition));
+    }
+
+    #[test]
+    fn beams_never_run_out_of_ammunition() {
+        let [beam, kinetic, missile] = [0, 2, 10].map(|x| gun(100, x, false));
+        let is_out = |guns: &[&GunStats], ammunition| {
+            let guns: Vec<_> = guns.iter().copied().cloned().collect();
+            Guns::new(&guns).unwrap().are_out_of_ammunition(ammunition)
+        };
+        assert!(!is_out(&[&beam], 0));
+        assert!(is_out(&[&beam, &kinetic], 1));
+        assert!(!is_out(&[&kinetic, &missile], 2));
+        assert!(is_out(&[&kinetic, &missile], 1));
     }
 
     #[test]

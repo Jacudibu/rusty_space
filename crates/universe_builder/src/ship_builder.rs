@@ -40,6 +40,7 @@ impl ShipBuilder {
             inventory: InventorySaveData::default(),
             damage: None,
             guns_ready_at: Vec::new(),
+            retreat: None,
         });
         self.data.last_mut().unwrap()
     }

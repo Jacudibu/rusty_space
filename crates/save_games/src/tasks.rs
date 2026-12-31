@@ -69,6 +69,11 @@ pub(crate) fn collect_task(
         TaskKind::MoveToSector { data } => TaskSaveData::MoveToSector {
             sector: positions.coordinate(data.sector),
         },
+        TaskKind::Repair { data } => TaskSaveData::Repair {
+            target: targets.ids.stations.get_id(&data.target).copied(),
+            finishes_at: data.finishes_at,
+            hull_points: data.hull_points,
+        },
         TaskKind::RequestAccess { data } => TaskSaveData::RequestAccess {
             target: targets.get_id(&data.target),
             goal: collect_goal(data.goal),
@@ -197,6 +202,16 @@ pub(crate) fn create_task(task: TaskSaveData, ids: &AllEntityIdMaps) -> TaskKind
         .into(),
         TaskSaveData::MoveToSector { sector } => MoveToSector {
             sector: find_sector(ids, &sector),
+        }
+        .into(),
+        TaskSaveData::Repair {
+            target,
+            finishes_at,
+            hull_points,
+        } => Repair {
+            target: unwrap_or_destroyed(target.and_then(|x| ids.stations.get_entity(&x))).into(),
+            finishes_at,
+            hull_points,
         }
         .into(),
         TaskSaveData::RequestAccess { target, goal } => RequestAccess {
