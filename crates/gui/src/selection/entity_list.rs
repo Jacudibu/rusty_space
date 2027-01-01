@@ -2,7 +2,7 @@ use crate::scroll_area::draw_visible_rows;
 use crate::selection::details::DetailsContext;
 use bevy::ecs::query::QueryData;
 use bevy::prelude::{Entity, Name};
-use bevy_egui::egui::{CursorIcon, Id, Sense, Ui};
+use bevy_egui::egui::{CursorIcon, Id, Response, Sense, Ui};
 use common::components::SelectableEntity;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_kind::TaskKind;
@@ -51,27 +51,33 @@ pub fn draw_ordered_entity_list(
     let list_id = ui.id();
     draw_visible_rows(ui, entities.len(), |ui, index| {
         let entity = entities[index];
-        if draw_entity_row(ui, list_id, context, entity) {
+        let row = draw_entity_row(ui, list_id, context, entity);
+        if row.is_some_and(|x| x.clicked()) {
             selection.replace_with(entity);
         }
     });
 }
 
-/// Returns whether the player has clicked on it.
-pub fn draw_entity_row(ui: &mut Ui, list_id: Id, context: &DetailsContext, entity: Entity) -> bool {
+/// Returns None if it's gone already, as there's nothing to click on.
+pub fn draw_entity_row(
+    ui: &mut Ui,
+    list_id: Id,
+    context: &DetailsContext,
+    entity: Entity,
+) -> Option<Response> {
     let Ok(summary) = context.summaries.get(entity) else {
         ui.label(context.name_of(entity));
-        return false;
+        return None;
     };
     // Rows move while the player is scrolling, or if there's a new one above them.
     // The click should still end up at the entity which was below the mouse when the button was pressed.
-    draw_clickable_row(ui, list_id.with(entity), |ui| {
+    Some(draw_clickable_row(ui, list_id.with(entity), |ui| {
         draw_summary(ui, context, &summary);
-    })
+    }))
 }
 
-/// Returns whether the player has clicked anywhere inside of the row.
-pub fn draw_clickable_row(ui: &mut Ui, id: Id, draw_content: impl FnOnce(&mut Ui)) -> bool {
+/// It doesn't matter where inside of the row the player clicks.
+pub fn draw_clickable_row(ui: &mut Ui, id: Id, draw_content: impl FnOnce(&mut Ui)) -> Response {
     let row = ui.interact(ui.max_rect(), id, Sense::click());
     if row.hovered() {
         let visuals = &ui.visuals().widgets.hovered;
@@ -81,7 +87,7 @@ pub fn draw_clickable_row(ui: &mut Ui, id: Id, draw_content: impl FnOnce(&mut Ui
     // Being able to mark the text would get in the way of clicking on it
     ui.style_mut().interaction.selectable_labels = false;
     draw_content(ui);
-    row.on_hover_cursor(CursorIcon::PointingHand).clicked()
+    row.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 /// Everything is in the same order as in the bar at the bottom. The oldest ships come first.

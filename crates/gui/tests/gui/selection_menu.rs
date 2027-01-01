@@ -1,7 +1,7 @@
 //! The list of everything that was below the mouse.
 
 use super::*;
-use player_input::{OpenedSelectionMenu, SelectionMenu};
+use player_input::{ContextMenu, OpenedSelectionMenu, SelectionMenu};
 
 const MOUSE: Vec2 = Vec2::new(800.0, 300.0);
 
@@ -12,6 +12,8 @@ fn open_menu(app: &mut App, position: Vec2, names: &[&str]) {
     menu.open(OpenedSelectionMenu {
         screen_position: position,
         entities,
+        position: None,
+        waypoints: Default::default(),
     });
     run_ticks(app, 5);
 }
@@ -83,6 +85,26 @@ fn a_click_selects_it(#[case] row: &str, #[case] expected: &[&str]) {
     click_on_row(&mut app, row);
     assert_eq!(expected, selection(&mut app));
     assert!(!is_open(&app));
+}
+
+#[test]
+fn a_right_click_opens_the_orders_for_it() {
+    let mut app = create_app_with_menu();
+    let hint = "Right click to give orders";
+    assert!(!is_visible(&app, hint));
+    select(&mut app, "Our Ship");
+    assert!(is_visible(&app, hint));
+
+    let row = rows(&app).into_iter().find(|(x, _)| *x == "Our Station");
+    let position = row.unwrap().1.center();
+    right_click_at(&mut app, position);
+    assert!(!is_open(&app));
+    let station = find_by_name(&mut app, "Our Station");
+    let menu = app.world().resource::<ContextMenu>().opened().unwrap();
+    assert_eq!(Some(station), menu.target);
+    assert_eq!(Vec2::new(position.x, position.y), menu.screen_position);
+    assert!(is_visible(&app, "Dock"));
+    assert_eq!(vec!["Our Ship"], selection(&mut app));
 }
 
 #[test]

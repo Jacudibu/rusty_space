@@ -367,6 +367,14 @@ fn move_mouse(app: &mut App, position: egui::Pos2) {
     app.update();
 }
 
+fn right_click_at(app: &mut App, position: egui::Pos2) {
+    move_mouse(app, position);
+    for pressed in [true, false] {
+        change_mouse_button(app, position, egui::PointerButton::Secondary, pressed);
+    }
+    run_ticks(app, 5);
+}
+
 fn press_mouse_button(app: &mut App, position: egui::Pos2, pressed: bool) {
     change_mouse_button(app, position, egui::PointerButton::Primary, pressed);
 }

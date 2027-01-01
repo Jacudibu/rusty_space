@@ -1,12 +1,17 @@
 use crate::caught_clicks::{CaughtClicks, ClickSystems};
+use crate::context_menu::{Listeners, close_context_menu};
+use crate::{ContextMenu, OpenedContextMenu};
 use bevy::app::{App, Plugin, Update};
 use bevy::input::ButtonInput;
+use bevy::platform::collections::HashSet;
 use bevy::prelude::{
     Entity, IntoScheduleConfigs, MouseButton, OnExit, Query, Res, ResMut, Resource, Vec2, With,
     Without, in_state,
 };
 use common::components::{DespawningAsteroid, SelectableEntity};
 use common::states::ApplicationState;
+use common::types::local_hex_position::LocalHexPosition;
+use player_commands::Waypoint;
 
 /// As soon as there's more than one thing below the mouse, nobody knows which of them the player wanted to click on.
 const MINIMUM_ENTITIES: usize = 2;
@@ -21,16 +26,19 @@ impl Plugin for SelectionMenuPlugin {
             Update,
             update_selection_menu
                 .in_set(ClickSystems::ContextMenu)
+                .after(close_context_menu)
                 .run_if(in_state(ApplicationState::InGame)),
         );
     }
 }
 
 /// Lists everything that was below the mouse, so players are able to select whatever is hidden behind something else.
-/// The click itself has already selected the one in front.
+/// Left clicks have already selected the one in front. Right clicks don't change the selection, and leave out everyone who'd listen to the order.
 #[derive(Resource, Default)]
 pub struct SelectionMenu {
     opened: Option<OpenedSelectionMenu>,
+    /// What the player wants to give an order for, and where they have clicked.
+    requested_target: Option<(Entity, Vec2)>,
     id: u32,
 }
 
@@ -50,11 +58,19 @@ impl SelectionMenu {
             return;
         }
         self.id += 1;
+        self.requested_target = None;
         self.opened = Some(menu);
+    }
+
+    /// Opens the [ContextMenu] for one of the entities, as if the player had right-clicked on it on the map.
+    /// Nothing happens if nobody would listen.
+    pub fn give_orders_for(&mut self, entity: Entity, screen_position: Vec2) {
+        self.requested_target = Some((entity, screen_position));
     }
 
     pub fn close(&mut self) {
         self.opened = None;
+        self.requested_target = None;
     }
 }
 
@@ -63,6 +79,10 @@ pub struct OpenedSelectionMenu {
     pub screen_position: Vec2,
     /// Everything that was below the mouse at that time and still exists. Most of it is probably somewhere else by now.
     pub entities: Vec<Entity>,
+    /// Same as in [OpenedContextMenu].
+    pub position: Option<LocalHexPosition>,
+    /// Same as in [OpenedContextMenu].
+    pub waypoints: HashSet<Waypoint>,
 }
 
 fn close(mut menu: ResMut<SelectionMenu>) {
@@ -77,11 +97,26 @@ fn update_selection_menu(
     caught_clicks: Res<CaughtClicks>,
     mut menu: ResMut<SelectionMenu>,
     selectables: Query<(), IsSelectable>,
+    listeners: Listeners,
+    mut context_menu: ResMut<ContextMenu>,
 ) {
+    let requested_target = menu.requested_target.take();
     let Some(opened) = &mut menu.opened else {
         return;
     };
     opened.entities.retain(|x| selectables.contains(*x));
+    if let Some((target, screen_position)) = requested_target
+        && listeners.may_target(target)
+    {
+        context_menu.open(OpenedContextMenu {
+            screen_position,
+            position: opened.position.take(),
+            target: Some(target),
+            waypoints: std::mem::take(&mut opened.waypoints),
+        });
+        menu.close();
+        return;
+    }
     let is_empty = opened.entities.is_empty();
 
     // Nobody has asked for this menu, so these clicks still do whatever they'd do without it. That's also what makes double clicks possible.
@@ -122,6 +157,16 @@ mod test {
         universe.app.world().resource()
     }
 
+    fn context_menu(universe: &Universe) -> &ContextMenu {
+        universe.app.world().resource()
+    }
+
+    fn give_orders_for(universe: &mut Universe, entity: Entity, position: Vec2) {
+        let mut menu = universe.app.world_mut().resource_mut::<SelectionMenu>();
+        menu.give_orders_for(entity, position);
+        universe.app.update();
+    }
+
     fn entities(universe: &Universe) -> Option<Vec<Entity>> {
         menu(universe).opened().map(|x| x.entities.clone())
     }
@@ -139,6 +184,72 @@ mod test {
         assert!(universe.is_selected(ship));
         assert!(!universe.is_selected(station));
         assert_eq!(POSITION, menu(&universe).opened().unwrap().screen_position);
+    }
+
+    /// The player might want to send their ships to any of them.
+    #[test]
+    fn right_clicks_open_the_menu_as_well() {
+        let (mut universe, station) = create_universe();
+        let [ship, other_ship] = universe.ships;
+        let their_ship = universe.other_ship;
+        universe.show(their_ship, POSITION, 20.0);
+        universe.click(RIGHT);
+        // Selected ships are only in the way
+        assert_eq!(Some(vec![their_ship, station]), entities(&universe));
+        assert!(context_menu(&universe).opened().is_none());
+        assert!([ship, other_ship].iter().all(|x| universe.is_selected(*x)));
+
+        let position = Vec2::new(10.0, 20.0);
+        give_orders_for(&mut universe, station, position);
+        assert_eq!(None, entities(&universe));
+        let opened = context_menu(&universe).opened().unwrap();
+        assert_eq!(Some(station), opened.target);
+        assert_eq!(position, opened.screen_position);
+        let expected = LocalHexPosition::new(LEFT_SECTOR, POSITION);
+        assert_eq!(Some(expected), opened.position);
+    }
+
+    #[test]
+    fn right_clicks_only_need_a_menu_for_more_than_one_thing() {
+        let (mut universe, station) = create_universe();
+        universe.click(RIGHT);
+        assert_eq!(None, entities(&universe));
+        let opened = context_menu(&universe).opened().unwrap();
+        assert_eq!(Some(station), opened.target);
+    }
+
+    #[test]
+    fn nobody_gives_orders_without_listeners() {
+        let (mut universe, station) = create_universe();
+        let [ship, other_ship] = universe.ships;
+        universe.deselect(ship);
+        universe.deselect(other_ship);
+        universe.click(RIGHT);
+        assert_eq!(Some(vec![ship, station]), entities(&universe));
+        give_orders_for(&mut universe, station, POSITION);
+        assert!(entities(&universe).is_some());
+        assert!(context_menu(&universe).opened().is_none());
+
+        // Ships can't follow themselves
+        universe.select(ship);
+        give_orders_for(&mut universe, ship, POSITION);
+        assert!(context_menu(&universe).opened().is_none());
+        give_orders_for(&mut universe, station, POSITION);
+        assert!(context_menu(&universe).opened().is_some());
+    }
+
+    #[test]
+    fn waypoints_can_still_be_removed() {
+        let mut universe = Universe::with_waypoints([POSITION]);
+        let station = find_by_name(&mut universe.app, "Station");
+        let their_ship = universe.other_ship;
+        universe.show(station, POSITION, 5.0);
+        universe.show(their_ship, POSITION, 10.0);
+        universe.point_at(LEFT_SECTOR, POSITION);
+        universe.click(RIGHT);
+        give_orders_for(&mut universe, station, POSITION);
+        let opened = context_menu(&universe).opened().unwrap();
+        assert_eq!(1, opened.waypoints.len());
     }
 
     #[test]

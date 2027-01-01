@@ -4,11 +4,12 @@ use crate::selection::entity_list::{draw_clickable_row, draw_entity_row, sort_en
 use bevy::prelude::{Entity, ResMut, Vec2};
 use bevy_egui::EguiContexts;
 use bevy_egui::egui::{
-    Id, LayerId, Popup, PopupCloseBehavior, PopupKind, Rect, RectAlign, ScrollArea, Ui, pos2, vec2,
+    Id, LayerId, Popup, PopupCloseBehavior, PopupKind, Pos2, Rect, RectAlign, ScrollArea, Ui, pos2,
+    vec2,
 };
 use common::components::SelectableEntity;
 use common::constants::BevyResult;
-use player_input::{Selection, SelectionMenu};
+use player_input::{SelectedShips, Selection, SelectionMenu};
 use std::ops::Range;
 
 /// Keeps the mouse outside of the menu, otherwise double clicks would end up in there.
@@ -17,12 +18,13 @@ const DISTANCE_TO_MOUSE: f32 = 10.0;
 const WIDTH: f32 = 300.0;
 const MAX_HEIGHT: f32 = 300.0;
 
-/// Lets the player choose what to select if there was more than one thing below the mouse.
+/// Lets the player choose what to select, or what to give orders for, if there was more than one thing below the mouse.
 pub fn draw_selection_menu(
     mut egui: EguiContexts,
     context: DetailsContext,
     mut menu: ResMut<SelectionMenu>,
     mut selection: Selection,
+    ships: SelectedShips,
 ) -> BevyResult {
     let Some(opened) = menu.opened() else {
         return Ok(());
@@ -32,6 +34,8 @@ pub fn draw_selection_menu(
     let mouse = Rect::from_center_size(pos2(x, y), vec2(1.0, 1.0));
     let mut entities = opened.entities.clone();
     sort_entities(&context, &mut entities);
+
+    let is_anyone_listening = !ships.is_empty() || selection.fleet().is_some();
 
     let popup = Popup::new(
         // Nothing gets carried over from the previous menu
@@ -50,19 +54,31 @@ pub fn draw_selection_menu(
     .gap(DISTANCE_TO_MOUSE)
     .width(WIDTH)
     .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
-    .show(|ui| draw_content(ui, &context, &entities));
+    .show(|ui| draw_content(ui, &context, &entities, is_anyone_listening));
     let Some(popup) = popup else {
         return Ok(());
     };
 
-    let is_done = popup.inner.is_some() || popup.response.should_close();
-    if let Some(choice) = popup.inner {
-        selection.replace_with_all(entities[choice].iter().copied());
-    }
-    if is_done {
+    if popup.response.should_close() {
         menu.close();
     }
+    match popup.inner {
+        Some(Choice::Select(range)) => {
+            selection.replace_with_all(entities[range].iter().copied());
+            menu.close();
+        }
+        Some(Choice::GiveOrdersFor(index, mouse)) => {
+            menu.give_orders_for(entities[index], Vec2::new(mouse.x, mouse.y));
+        }
+        None => {}
+    }
     Ok(())
+}
+
+enum Choice {
+    Select(Range<usize>),
+    /// Also contains where the player has clicked.
+    GiveOrdersFor(usize, Pos2),
 }
 
 enum Row {
@@ -76,13 +92,14 @@ fn draw_content(
     ui: &mut Ui,
     context: &DetailsContext,
     entities: &[Entity],
-) -> Option<Range<usize>> {
+    is_anyone_listening: bool,
+) -> Option<Choice> {
     let mut choice = None;
     if ui
         .button(format!("Select All ({})", entities.len()))
         .clicked()
     {
-        choice = Some(0..entities.len());
+        choice = Some(Choice::Select(0..entities.len()));
     }
 
     let rows = create_rows(context, entities);
@@ -97,21 +114,33 @@ fn draw_content(
                 Row::Group(name, range) => {
                     let id = list_id.with(*name);
                     let text = format!("{name} ({})", range.len());
-                    let is_clicked = draw_clickable_row(ui, id, |ui| {
+                    let row = draw_clickable_row(ui, id, |ui| {
                         ui.strong(text);
                     });
-                    if is_clicked {
-                        choice = Some(range.clone());
+                    if row.clicked() {
+                        choice = Some(Choice::Select(range.clone()));
                     }
                 }
                 Row::Entity(index) => {
                     let entity = entities[*index];
-                    if draw_entity_row(ui, list_id, context, entity) {
-                        choice = Some(*index..index + 1);
+                    let Some(row) = draw_entity_row(ui, list_id, context, entity) else {
+                        return;
+                    };
+                    if row.clicked() {
+                        choice = Some(Choice::Select(*index..index + 1));
+                    }
+                    if row.secondary_clicked()
+                        && let Some(mouse) = row.interact_pointer_pos()
+                    {
+                        choice = Some(Choice::GiveOrdersFor(*index, mouse));
                     }
                 }
             });
         });
+    if is_anyone_listening {
+        ui.separator();
+        ui.label("Right click to give orders");
+    }
     choice
 }
 

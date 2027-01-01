@@ -88,7 +88,10 @@ pub(crate) fn process_mouse_clicks(
                     {
                         selection_menu.open(OpenedSelectionMenu {
                             screen_position,
+                            position: mouse_cursor.local_hex_position(),
                             entities: existing_mouse_interaction.below.clone(),
+                            // Clicks on those don't get here
+                            waypoints: Default::default(),
                         });
                     }
                 }
