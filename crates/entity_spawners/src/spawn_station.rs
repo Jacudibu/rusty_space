@@ -6,7 +6,7 @@ use common::components::{
     AutomaticTradeOrders, ConstantOrbit, ConstructionSite, ConstructionSiteStatus, DockingBay,
     FoundingDeadline, Health, InSector, NearbyStar, OnPlanet, Owner, SectorWithCelestials,
     SelectableEntity, SimulationScale, Station, StationExtensions, StationIcon, Sunlight,
-    Workforce, WreckRecycling,
+    Workforce,
 };
 use common::constants;
 use common::producers::{ColonyClimate, LocalConditions};
@@ -63,8 +63,6 @@ pub struct StationSpawnData {
     pub guns_ready_at: Vec<SimulationTimestamp>,
     /// Everyone who works on this station.
     pub workforce: Workforce,
-    /// Every wreck this station is taking apart.
-    pub recycling: WreckRecycling,
     /// The owner of the entity.
     pub owner: PersistentFactionId,
 }
@@ -94,7 +92,6 @@ impl StationSpawnData {
             damage: None,
             guns_ready_at: Vec::new(),
             workforce: Default::default(),
-            recycling: Default::default(),
         }
     }
 }
@@ -360,13 +357,7 @@ pub fn spawn_station(
         entity_commands.insert(orbit);
     }
 
-    entity_commands.insert((
-        inventory,
-        data.extensions,
-        data.icon,
-        data.workforce,
-        data.recycling,
-    ));
+    entity_commands.insert((inventory, data.extensions, data.icon, data.workforce));
     station_id_map.insert(data.id, entity.into());
     entity.into()
 }

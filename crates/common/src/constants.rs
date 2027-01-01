@@ -99,7 +99,7 @@ pub const PULL_OF_TRACTOR_BEAM: f32 = 2.0;
 /// How long it takes to attach a wreck to the tractor beam of a ship.
 pub const SECONDS_TO_ATTACH_A_WRECK: u64 = 2;
 
-/// Stations with a recycling module pull in every wreck that's this close to their center. That's three times as wide as the
+/// Recycling modules pull in wrecks that are this close to the center of their station. That's three times as wide as the
 /// station itself.
 pub const TRACTOR_BEAM_RANGE_OF_STATIONS: f32 = 96.0;
 
@@ -107,8 +107,8 @@ pub const TRACTOR_BEAM_RANGE_OF_STATIONS: f32 = 96.0;
 /// a lot less than the range of the station.
 pub const DISTANCE_TO_DROP_WRECKS: f32 = TRACTOR_BEAM_RANGE_OF_STATIONS / 3.0;
 
-/// Wrecks have arrived at a station once they are this close to its center.
-pub const DISTANCE_TO_HAND_OVER_WRECKS: f32 = 16.0;
+/// How far wrecks are away from the center of a station while they're being taken apart, which is right next to it.
+pub const DISTANCE_TO_RECYCLED_WRECKS: f32 = 32.0;
 
 /// How much can be recovered from a wreck, as a percentage of all the materials the ship was built from.
 pub const RECYCLABLE_PERCENTAGE: RangeInclusive<u32> = 10..=30;

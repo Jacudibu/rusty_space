@@ -24,9 +24,11 @@ A − and a + in the same row belong together: The old modules keep on working u
 ## Recycling
 ✅ **Implemented** ([#158](https://github.com/Jacudibu/rusty_space/issues/158))
 
-Recycling modules take [wrecks](map.md#wrecks) apart. Wrecks wait in line, and every module extracts a few items at a time. That needs a lot of energy cells, and the sector needs to have [power](sector_claiming.md#generators). There are no workers involved.
+Recycling modules take [wrecks](map.md#wrecks) apart, one after another. Each module extracts a few items at a time. That needs a lot of energy cells, and the sector needs to have [power](sector_claiming.md#generators). There are no workers involved.
 
-Stations with such a module also have a tractor beam. Its range is three times as wide as the station, and shown as a circle as soon as players select it. Every wreck in there is pulled in, no matter if a ship has dropped it or if the ship was destroyed right there. If several stations are close enough, it goes to the closest one, but ships always hand theirs over to the station they were on their way to. The beam needs power as well. Without it, wrecks stay wherever they are.
+Each module has its own tractor beam, which pulls in a single wreck and holds it right next to the station until there's nothing left of it. All the others stay outside until it's their turn, because stations have no storage for wrecks. The range is three times as wide as the station, and shown as a circle as soon as players select it. It doesn't matter if a ship has dropped the wreck or if it was destroyed right there, whatever is the closest goes first. The beams need power as well.
+
+Parts stay inside the wreck until they've been extracted. So if the station is destroyed, or loses its module or its power, the rest of the wreck stays where it is, and anyone may take it somewhere else.
 
 | Module | Extracts | Uses |
 |---|---|---|
@@ -34,8 +36,6 @@ Stations with such a module also have a tractor beam. Its range is three times a
 | T2 | 30 items every 5 seconds | 20 energy cells each time |
 
 Between 10 % and 30 % of the materials a ship was made of can be recovered, [depending on the wreck](map.md#wrecks), plus all the cargo that's still inside. Ammunition isn't a part of the ship. The station sells everything it has no other use for. If there isn't enough space, the module waits until there is.
-
-If a station is destroyed, so are all the wrecks inside.
 
 ## Station Icons
 ✅ **Implemented**

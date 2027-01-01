@@ -671,14 +671,27 @@ mod test {
         assert_eq!(Ok((universe.ids()[1], expected)), recycle(&mut universe));
 
         let someone_else = TuggedBy::new(universe.ships[3].into());
+        // It only has to wait
         let wreck_entity = Entity::from(wreck);
+        let station = universe.find(STATION);
+        let position_of_station = position_of(&universe.app, station);
+        let world = universe.app.world_mut();
+        world.entity_mut(wreck_entity).insert(position_of_station);
+        assert_eq!(Err(CannotRecycle::AlreadyThere), recycle(&mut universe));
+        let world = universe.app.world_mut();
+        world.entity_mut(wreck_entity).insert(position);
+
         let mut wreck = (universe.app.world_mut()).entity_mut(wreck_entity);
         wreck.insert(someone_else);
         assert_eq!(Err(CannotRecycle::NotAvailable), recycle(&mut universe));
 
         let station = universe.find(STATION).into();
         let mut wreck = (universe.app.world_mut()).entity_mut(wreck_entity);
-        wreck.remove::<TuggedBy>().insert(PulledBy { station });
+        wreck.remove::<TuggedBy>().insert(PulledBy {
+            station,
+            module: RECYCLING_MODULE_T1_ID,
+            step: None,
+        });
         assert_eq!(Err(CannotRecycle::NotAvailable), recycle(&mut universe));
     }
 

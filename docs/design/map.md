@@ -163,7 +163,7 @@ If there's already a crate nearby, new cargo ends up in there. Crates only disap
 
 - **Cargo:** Whatever has survived is still inside, and anyone may take it out right there. It's not possible to put anything inside.
 - **Parts:** Between 10 % and 30 % of the materials of the ship can be recovered. That's decided at random as soon as it's destroyed, and players see the exact amounts if they select the wreck. These can only be recycled. For that, a ship with a [tractor beam](ship_configuration.md#tools) has to tug the wreck to one of its own stations with a [recycling module](stations.md#recycling). On the way, the wreck trails right behind it. It's as heavy as the ship used to be, and that [weight](ship_configuration.md#slots) is added to the one that hauls it, so large wrecks slow it down a lot more than small ones. Traveling through gates takes as long as always.
-- **Close to a station:** Ships only drop the wreck somewhere around the station, which has its own tractor beam and [pulls it in](stations.md#recycling) from there.
+- **Close to a station:** Ships only drop the wreck somewhere around the station, which has tractor beams of its own and [pulls it in](stations.md#recycling) from there.
 - If the ship gets something else to do, retreats or is destroyed, the wreck stays where it is, and anyone may continue from there. Only if that happens inside a gate, both of them are gone.
 
 Players tell a ship to do that with the menu for right clicks, which always chooses the station that's the closest to the wreck. [Recyclers](factions.md#what-can-a-faction-do) do it on their own.

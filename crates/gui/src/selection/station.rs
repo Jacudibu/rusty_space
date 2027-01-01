@@ -4,9 +4,10 @@ use crate::station_window::WARNING_COLOR;
 use bevy::prelude::Entity;
 use bevy_egui::egui::{self, Ui};
 use common::components::production_facility::ProductionFacility;
-use common::components::{
-    ConstructionSiteStatus, DockingBay, Station, StationExtensions, WreckRecycling,
-};
+use common::components::{ConstructionSiteStatus, DockingBay, Station, StationExtensions};
+use common::constants;
+use common::types::entity_wrappers::StationEntity;
+use common::types::persistent_entity_id::ComponentWithPersistentId;
 use economy::{BuyOrders, SellOrders, TradeOrder};
 use game_data::Constructable;
 use player_input::Selection;
@@ -101,26 +102,45 @@ pub fn draw_extensions(ui: &mut Ui, context: &DetailsContext, extensions: &Stati
     }
 }
 
-pub fn draw_recycling(ui: &mut Ui, context: &DetailsContext, recycling: &WreckRecycling) {
-    if recycling.is_idle() {
+/// One line for every module that has something to do, and how many wrecks are next.
+pub fn draw_recycling(ui: &mut Ui, context: &DetailsContext, station: StationEntity) {
+    let Ok(position) = context.positions.get(station.into()) else {
+        return;
+    };
+    let wrecks = context.wrecks.iter();
+    let (attached, others): (Vec<_>, Vec<_>) =
+        wrecks.partition(|(_, _, pulled_by)| pulled_by.is_some_and(|x| x.station == station));
+    let range = constants::TRACTOR_BEAM_RANGE_OF_STATIONS;
+    let waiting = others
+        .iter()
+        .filter(|(_, wreck, pulled_by)| pulled_by.is_none() && wreck.is_within(position, range));
+    let waiting = waiting.count();
+    if attached.is_empty() && waiting == 0 {
         return;
     }
+
     let now = context.simulation_time.now();
     ui.heading("Recycling");
-    for run in &recycling.runs {
-        let amount: u32 = run.items.values().sum();
-        ui.label(if now.has_passed(run.finished_at) {
-            format!("    -> {amount} items are waiting for storage space")
-        } else {
-            let seconds = now.remaining_time(run.finished_at).as_secs() + 1;
-            format!("    -> {amount} items in {seconds}")
-        });
+    let mut attached = attached;
+    attached.sort_by_key(|(wreck, ..)| wreck.id());
+    for (wreck, position_of_wreck, pulled_by) in attached {
+        let left: u32 = wreck.parts().values().sum();
+        let is_close =
+            position_of_wreck.is_within(position, constants::DISTANCE_TO_RECYCLED_WRECKS + 1.0);
+        let status = match pulled_by.and_then(|x| x.step) {
+            Some(step) if now.has_passed(step.finished_at) => "waiting for storage space".into(),
+            Some(step) => {
+                let seconds = now.remaining_time(step.finished_at).as_secs() + 1;
+                format!("next ones in {seconds}")
+            }
+            None if is_close => "waiting for energy cells".into(),
+            None => "being pulled in".into(),
+        };
+        ui.label(format!("    -> {left} parts left, {status}"));
     }
-    ui.label(format!(
-        "  Wrecks: {}, {} items left",
-        recycling.wrecks.len(),
-        recycling.remaining_items()
-    ));
+    if waiting > 0 {
+        ui.label(format!("  Waiting wrecks: {waiting}"));
+    }
 }
 
 pub fn draw_production(ui: &mut Ui, context: &DetailsContext, production: &ProductionFacility) {

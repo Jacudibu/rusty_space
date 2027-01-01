@@ -23,9 +23,9 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
     Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, FoundingDeadline, Gate,
-    Generator, Guns, HasColony, Health, OnPlanet, Owner, PlanetSurface, Retreat, Sector,
+    Generator, Guns, HasColony, Health, OnPlanet, Owner, PlanetSurface, PulledBy, Retreat, Sector,
     SectorWithAsteroids, SelectableEntity, Ship, Station, StationExtensions, Sunlight,
-    UnexploredGate, Workforce, Wreck, WreckRecycling,
+    UnexploredGate, Workforce, Wreck,
 };
 use common::constants::BevyResult;
 use common::energy_demand::EnergyDemand;
@@ -79,7 +79,6 @@ pub struct SelectableComponents {
     pub generator: Option<&'static Generator>,
     pub is_cargo_crate: Has<CargoCrate>,
     pub wreck: Option<&'static Wreck>,
-    pub recycling: Option<&'static WreckRecycling>,
     pub gate: Option<&'static Gate>,
     pub closed_gate: Option<&'static ClosedGate>,
     pub unexplored_gate: Option<&'static UnexploredGate>,
@@ -120,6 +119,16 @@ pub struct DetailsContext<'w, 's> {
     pub sectors: Query<'w, 's, &'static Sector>,
     pub sectors_with_asteroids: Query<'w, 's, (), With<SectorWithAsteroids>>,
     pub map: CurrentMap<'w>,
+    pub wrecks: Query<
+        'w,
+        's,
+        (
+            &'static Wreck,
+            &'static SectorPosition,
+            Option<&'static PulledBy>,
+        ),
+    >,
+    pub positions: Query<'w, 's, &'static SectorPosition>,
     pub able_to_jettison: Query<'w, 's, (), IsAbleToJettison>,
     pub summaries: Query<'w, 's, SummaryComponents>,
     pub list_order: Query<'w, 's, (&'static SelectableEntity, Option<&'static Ship>)>,
@@ -328,8 +337,10 @@ fn draw_details(
     if let Some(workforce) = item.workforce {
         workforce::draw_workforce(ui, context, item, workforce, our_station, player_commands);
     }
-    if let Some(recycling) = item.recycling {
-        station::draw_recycling(ui, context, recycling);
+    if let Some(extensions) = item.extensions
+        && !extensions.recycling_modules.is_empty()
+    {
+        station::draw_recycling(ui, context, item.entity.into());
     }
     if item.gate.is_none() && !item.is_cargo_crate && item.wreck.is_none() {
         station::draw_orders(ui, context, item.buy_orders, item.sell_orders);

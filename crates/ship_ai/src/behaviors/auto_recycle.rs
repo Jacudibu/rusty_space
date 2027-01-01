@@ -2,7 +2,7 @@ use crate::utility::assignments::Assignments;
 use crate::utility::danger::DangerSearch;
 use crate::utility::idle_ships::IdleShips;
 use crate::utility::recycling_stations::{
-    RecyclingStation, RecyclingStations, find_closest_station,
+    RecyclingStation, RecyclingStations, find_closest_station, is_within_reach,
 };
 use crate::utility::tractor_beams::TowingEngines;
 use bevy::prelude::{Commands, Entity, MessageWriter, Query, Res, Without};
@@ -69,17 +69,19 @@ pub fn handle_idle_ships(
         }
 
         let is_safe = |sector| !danger.threatens(owner.faction_id, sector);
-        let stations = stations.available_to(ship.entity.into());
-        let stations = stations
+        let all_stations: Vec<_> = stations.available_to(ship.entity.into()).collect();
+        let stations = all_stations
+            .iter()
             .filter(|(id, _, _)| assigned_station.is_none_or(|x| x == *id))
             .filter(|(_, _, position)| is_safe(position.sector));
-        let stations: Vec<_> = stations.collect();
+        let stations: Vec<_> = stations.copied().collect();
 
         let Some(task) = distances.position_of(ship.entity).and_then(|position| {
             find_wreck(
                 ship.entity.into(),
                 position,
                 &wrecks,
+                &all_stations,
                 &stations,
                 &recyclers,
                 is_safe,
@@ -107,6 +109,7 @@ fn find_wreck(
     ship: ShipEntity,
     position: SectorPosition,
     wrecks: &FreeWrecks,
+    all_stations: &[RecyclingStation],
     stations: &[RecyclingStation],
     recyclers: &Assignments,
     is_safe: impl Fn(SectorEntity) -> bool,
@@ -122,7 +125,8 @@ fn find_wreck(
         .filter(|(entity, _)| recyclers.get(*entity) == 0)
         .filter_map(|(entity, wreck)| {
             let wreck_position = distances.position_of(entity)?;
-            if !is_safe(wreck_position.sector) {
+            // Otherwise, ships with different stations would steal their wrecks from each other
+            if !is_safe(wreck_position.sector) || is_within_reach(all_stations, &wreck_position) {
                 return None;
             }
             let way_to_wreck = distances.between(position, wreck_position)?;

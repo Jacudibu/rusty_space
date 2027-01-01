@@ -23,7 +23,7 @@ pub struct StationExtensions {
     pub docking_modules: BTreeMap<DockingModuleId, u32>,
     /// How many modules of each kind there are.
     pub defense_modules: BTreeMap<DefenseModuleId, u32>,
-    /// How many modules of each kind there are. What they are working on is part of the [WreckRecycling](super::WreckRecycling).
+    /// How many modules of each kind there are. Every wreck knows [which one it belongs to](super::PulledBy).
     pub recycling_modules: BTreeMap<RecyclingModuleId, u32>,
     /// How many buildings there are that don't produce anything. Always empty for everything that isn't on a planet.
     /// All other buildings are part of the [ProductionFacility](super::production_facility::ProductionFacility).

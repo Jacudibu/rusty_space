@@ -596,8 +596,6 @@ fn collect_encountered_cases(data: &UniverseSaveData, cases: &mut HashSet<String
             );
             add(!site.inventory.items.is_empty(), "construction materials");
         }
-        add(!station.recycling.wrecks.is_empty(), "wreck at a station");
-        add(!station.recycling.runs.is_empty(), "running recycling");
         let workforce = &station.workforce;
         add(workforce.happiness > 200, "happy workers");
         add(!workforce.supplied_until.is_empty(), "supplied workers");
@@ -617,7 +615,9 @@ fn collect_encountered_cases(data: &UniverseSaveData, cases: &mut HashSet<String
     add(!data.wrecks.is_empty(), "wreck");
     for wreck in &data.wrecks {
         add(wreck.tugged_by.is_some(), "tugged wreck");
-        add(wreck.pulled_by.is_some(), "pulled wreck");
+        let step = wreck.pulled_by.as_ref().map(|x| x.step.is_some());
+        add(step == Some(false), "pulled wreck");
+        add(step == Some(true), "running recycling");
     }
     for sector in &data.sectors {
         add(sector.size != SectorSize::NORMAL, "large sector");
@@ -740,7 +740,6 @@ fn nothing_changes_by_saving_and_loading() {
         "pulled wreck",
         "tugged wreck",
         "wreck",
-        "wreck at a station",
     ];
     let missing: Vec<_> = expected_cases
         .iter()

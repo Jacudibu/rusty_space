@@ -10,7 +10,6 @@ use common::components::ship_velocity::ShipVelocity;
 use common::components::task_kind::TaskKind;
 use common::components::{
     Engine, InSector, Owner, PulledBy, Rotation, Ship, Station, TuggedBy, Tugging, Wreck,
-    WreckRecycling,
 };
 use common::constants;
 use common::session_data::ShipConfigId;
@@ -20,12 +19,13 @@ use common::session_data::ship_configs::{
 use common::types::entity_id_map::WreckIdMap;
 use common::types::entity_wrappers::TypedEntity;
 use common::types::persistent_entity_id::{PersistentFactionId, PersistentStationId};
+use common::types::sector_position::SectorPosition;
 use common::types::ship_role::ShipRole;
 use common::types::ship_tasks::{RecycleWreck, TransferItems};
 use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders, TradeOrder};
 use game_data::{
     ConstructableModuleId, ENERGY_CELL_ITEM_ID as ENERGY, IRON_ORE_ITEM_ID as IRON, ItemId,
-    RECYCLING_MODULE_T1_ID, RecyclingModuleManifest, ShipSize,
+    RECYCLING_MODULE_T1_ID, RecyclingModuleId, RecyclingModuleManifest, ShipSize,
 };
 use helpers::*;
 use persistence::data::{InventorySaveData, ShipBehaviorSaveData};
@@ -123,8 +123,27 @@ fn expected_items(iron: u32) -> BTreeMap<ItemId, u32> {
     items
 }
 
-fn is_done(app: &App, station: Entity) -> bool {
-    get::<WreckRecycling>(app, station).is_idle()
+fn attached_wrecks(app: &mut App, station: Entity) -> Vec<(Entity, PulledBy)> {
+    let world = app.world_mut();
+    let mut wrecks = world.query::<(Entity, &PulledBy)>();
+    let wrecks = wrecks.iter(world).filter(|(_, x)| x.station == station);
+    wrecks.map(|(entity, x)| (entity, x.clone())).collect()
+}
+
+/// None of the modules has a wreck.
+fn is_done(app: &mut App, station: Entity) -> bool {
+    attached_wrecks(app, station).is_empty()
+}
+
+fn is_recycling(app: &mut App, station: Entity) -> bool {
+    let wrecks = attached_wrecks(app, station);
+    wrecks.iter().any(|(_, x)| x.step.is_some())
+}
+
+/// Everything that hasn't been recovered yet.
+fn remaining_items(app: &App, wreck: Entity) -> u32 {
+    let parts: u32 = get::<Wreck>(app, wreck).parts().values().sum();
+    parts + stored(app, wreck, IRON)
 }
 
 fn weight_of(app: &App, config: ShipConfigId) -> f32 {
@@ -181,22 +200,27 @@ fn wrecks_slow_ships_down_by_their_weight(#[case] wreck_of: ShipConfigId) {
 
     // The station takes care of the rest
     assert!(is_idle(&app, tug));
-    assert_eq!(Some(station), pulled_by(&app, wreck));
     let position_of_station = position_of(&app, station);
     let distance_to_station = distance(&app, wreck, position_of_station);
     assert!(
         distance_to_station <= constants::TRACTOR_BEAM_RANGE_OF_STATIONS,
         "{distance_to_station}"
     );
-    assert!(distance_to_station > constants::DISTANCE_TO_HAND_OVER_WRECKS);
+    assert!(distance_to_station > constants::DISTANCE_TO_RECYCLED_WRECKS);
     app.update();
+    assert_eq!(Some(station), pulled_by(&app, wreck));
     assert_eq!(engine, *get::<Engine>(&app, tug));
     run_until(&mut app, 50, "the wreck to arrive", |app| {
-        !is_done(app, station)
+        is_recycling(app, station)
     });
-    assert!(app.world().get_entity(wreck).is_err());
+    let distance_to_station = distance(&app, wreck, position_of_station);
+    assert!((distance_to_station - constants::DISTANCE_TO_RECYCLED_WRECKS).abs() < 1.0);
+    run_until(&mut app, 1_000, "the wreck to be taken apart", |app| {
+        app.world().get_entity(wreck).is_err()
+    });
     let ids = app.world().resource::<WreckIdMap>();
     assert!(ids.get_id(&wreck.into()).is_none());
+    assert!(is_done(&mut app, station));
 }
 
 #[rstest]
@@ -218,13 +242,12 @@ fn stations_pull_in_wrecks_without_any_ships(#[case] offset: f32, #[case] is_in_
         return;
     }
     assert!((1.0..=20.0 * constants::PULL_OF_TRACTOR_BEAM).contains(&way));
-    assert!(is_done(&app, station));
+    assert!(!is_recycling(&mut app, station));
     run_until(&mut app, 50, "the wreck to arrive", |app| {
-        !is_done(app, station)
+        is_recycling(app, station)
     });
-    let total = get::<WreckRecycling>(&app, station).remaining_items();
-    assert_eq!(expected_items(5).values().sum::<u32>(), total);
-    assert_eq!(0, wrecks(&mut app));
+    let total: u32 = expected_items(5).values().sum();
+    assert_eq!(total, remaining_items(&app, wreck));
 }
 
 #[test]
@@ -240,29 +263,53 @@ fn the_closest_station_pulls_in_the_wreck() {
     assert_eq!(Some(close), pulled_by(&app, wreck));
 }
 
-/// Players might have told the ship to go there for a reason.
+/// All the others have to wait outside.
 #[test]
-fn dropped_wrecks_belong_to_the_station_the_ship_was_told_to_go_to() {
+fn every_module_only_has_a_single_beam() {
     let mut setup = Setup::new();
-    setup.add_station(left(150.0, 0.0), "Station", 1_000);
-    setup.add_station(left(95.0, 35.0), "On the way", 1_000);
-    setup.add_ship(TUG_SHIP_CONFIG_ID, -100.0, "Tug", HOLD);
-    setup.add_wreck(0.0, 0);
+    let stations = &mut setup.universe.stations;
+    let station = stations.add(left(0.0, 0.0), "Station", setup.us);
+    station.with_basic_modules();
+    station.with_recycling(1, RECYCLING_MODULE_T1_ID);
+    station.with_recycling(1, RecyclingModuleId::from_name("recycling_module_t2"));
+    station.inventory = Some(InventorySaveData {
+        items: vec![(ENERGY, 1_000)],
+    });
+    for x in [90.0, 50.0, 80.0, 60.0, 70.0] {
+        setup.add_wreck(x, 0);
+    }
     let mut app = setup.universe.build();
-    let [tug, station, wreck] = find(&mut app);
-    let other = find_by_name(&mut app, "On the way");
-    recycle(&mut app, tug, wreck, station);
-    run_until(&mut app, 2_000, "the ship to drop it", |app| {
-        pulled_by(app, wreck).is_some()
-    });
-    assert_eq!(Some(station), pulled_by(&app, wreck));
-    let [to_station, to_other] = [station, other].map(|x| {
-        let position = position_of(&app, x);
-        distance(&app, wreck, position)
-    });
-    assert!(to_other < to_station, "{to_other} {to_station}");
-    run_until(&mut app, 100, "the delivery", |app| !is_done(app, station));
-    assert!(is_done(&app, other));
+    let station = find_by_name(&mut app, "Station");
+    let world = app.world_mut();
+    let mut query = world.query_filtered::<(Entity, &SectorPosition), With<Wreck>>();
+    let wrecks = query.iter(world).map(|(x, y)| (x, y.local_position.x));
+    let mut by_distance: Vec<_> = wrecks.collect();
+    by_distance.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let by_distance: Vec<_> = by_distance.into_iter().map(|(x, _)| x).collect();
+
+    let mut order = Vec::new();
+    let mut ticks = 0;
+    while count::<With<Wreck>>(&mut app) > 0 {
+        app.update();
+        ticks += 1;
+        assert!(ticks < 5_000, "This takes too long");
+        let attached = attached_wrecks(&mut app, station);
+        assert!(attached.len() <= 2);
+        if let [(_, a), (_, b)] = &attached[..] {
+            assert_ne!(a.module, b.module);
+        }
+        let mut new: Vec<_> = attached.into_iter().map(|(x, _)| x).collect();
+        new.retain(|x| !order.contains(x));
+        new.sort_by_key(|x| by_distance.iter().position(|y| x == y));
+        order.extend(new);
+        for wreck in &by_distance {
+            let is_waiting = !order.contains(wreck);
+            if is_waiting {
+                assert!(distance(&app, *wreck, position_of(&app, station)) >= 60.0);
+            }
+        }
+    }
+    assert_eq!(by_distance, order);
 }
 
 #[rstest]
@@ -308,9 +355,9 @@ fn ships_keep_their_hands_off_wrecks_that_are_pulled_by_a_station() {
     let [tug, station, wreck] = find(&mut app);
     // Even if it's right there already, and the station is the one that's faster
     recycle(&mut app, tug, wreck, station);
-    run_until(&mut app, 100, "the delivery", |app| {
+    run_until(&mut app, 1_000, "the wreck to be taken apart", |app| {
         assert!(app.world().get::<TuggedBy>(wreck).is_none());
-        !is_done(app, station)
+        app.world().get_entity(wreck).is_err()
     });
     app.update();
     let recycler = find_by_name(&mut app, "Recycler");
@@ -320,19 +367,28 @@ fn ships_keep_their_hands_off_wrecks_that_are_pulled_by_a_station() {
 #[test]
 fn recycling_takes_energy_and_returns_the_parts() {
     let mut app = create_app(RECYCLE, 1_000);
-    let [_, station, _] = find(&mut app);
+    let [_, station, wreck] = find(&mut app);
     let expected = expected_items(5);
     let energy = stored(&app, station, ENERGY);
 
     run_until(&mut app, 2_000, "the delivery", |app| {
-        !is_done(app, station)
+        is_recycling(app, station)
     });
-    let total = get::<WreckRecycling>(&app, station).remaining_items();
-    assert_eq!(expected.values().sum::<u32>(), total);
+    let total: u32 = expected.values().sum();
+    assert_eq!(total, remaining_items(&app, wreck));
     for item in expected.keys() {
         assert_eq!(0, stored(&app, station, *item));
     }
 
+    // Nothing disappears in between
+    for _ in 0..150 {
+        app.update();
+        if app.world().get_entity(wreck).is_err() {
+            break;
+        }
+        let in_storage: u32 = expected.keys().map(|x| stored(&app, station, *x)).sum();
+        assert_eq!(total, remaining_items(&app, wreck) + in_storage);
+    }
     run_until(&mut app, 2_000, "the wreck to be taken apart", |app| {
         is_done(app, station)
     });
@@ -353,13 +409,13 @@ fn recycling_takes_energy_and_returns_the_parts() {
 #[test]
 fn nothing_gets_recycled_without_energy() {
     let mut app = create_app(RECYCLE, 0);
-    let [_, station, _] = find(&mut app);
+    let [_, station, wreck] = find(&mut app);
     run_until(&mut app, 2_000, "the delivery", |app| {
-        !is_done(app, station)
+        pulled_by(app, wreck).is_some()
     });
     run_ticks(&mut app, 300);
-    let recycling = get::<WreckRecycling>(&app, station);
-    assert_eq!((1, 0), (recycling.wrecks.len(), recycling.runs.len()));
+    assert!(!is_recycling(&mut app, station));
+    assert_eq!(Some(station), pulled_by(&app, wreck));
 
     give(&mut app, station, ENERGY, 500);
     run_until(&mut app, 2_000, "the wreck to be taken apart", |app| {
@@ -370,22 +426,23 @@ fn nothing_gets_recycled_without_energy() {
 #[test]
 fn items_wait_until_there_is_enough_space() {
     let mut app = create_app(RECYCLE, 1_000);
-    let [_, station, _] = find(&mut app);
+    let [_, station, wreck] = find(&mut app);
     let expected = expected_items(5);
     run_until(&mut app, 2_000, "the delivery", |app| {
-        !is_done(app, station)
+        is_recycling(app, station)
     });
     let capacity = get::<Inventory>(&app, station).capacity();
     let set_capacity = |app: &mut App, capacity| {
         let mut inventory = app.world_mut().get_mut::<Inventory>(station).unwrap();
         inventory.set_capacity(capacity);
     };
+    let energy = stored(&app, station, ENERGY);
     set_capacity(&mut app, 0);
     run_ticks(&mut app, 500);
-    let recycling = get::<WreckRecycling>(&app, station);
-    assert_eq!(1, recycling.runs.len());
     let total: u32 = expected.values().sum();
-    assert_eq!(total, recycling.remaining_items());
+    assert_eq!(total, remaining_items(&app, wreck));
+    assert!(is_recycling(&mut app, station));
+    assert_eq!(energy, stored(&app, station, ENERGY));
 
     set_capacity(&mut app, capacity);
     run_until(&mut app, 2_000, "the wreck to be taken apart", |app| {
@@ -396,31 +453,63 @@ fn items_wait_until_there_is_enough_space() {
     }
 }
 
-/// Everything that hasn't been recovered yet is still there for the next module.
+/// Everything that hasn't been recovered yet is still there for somebody else.
 #[test]
-fn torn_down_modules_give_back_what_they_were_working_on() {
+fn torn_down_modules_leave_the_rest_of_the_wreck() {
     let mut app = create_app(RECYCLE, 1_000);
-    let [_, station, _] = find(&mut app);
+    let [_, station, wreck] = find(&mut app);
     run_until(&mut app, 2_000, "the delivery", |app| {
-        !is_done(app, station)
+        is_recycling(app, station)
     });
-    app.update();
+    let total = remaining_items(&app, wreck);
+    run_until(&mut app, 200, "the first items", |app| {
+        remaining_items(app, wreck) < total
+    });
+    let left = remaining_items(&app, wreck);
     let energy = stored(&app, station, ENERGY);
-    let recycling = get::<WreckRecycling>(&app, station);
-    assert_eq!(1, recycling.runs.len());
-    let total = recycling.remaining_items();
 
     app.world_mut().write_message(TearDownModuleCommand {
         station: station.into(),
         module: ConstructableModuleId::RecyclingModule(RECYCLING_MODULE_T1_ID),
     });
     run_ticks(&mut app, 50);
-    let recycling = get::<WreckRecycling>(&app, station);
-    assert!(recycling.runs.is_empty());
-    assert_eq!(total, recycling.remaining_items());
+    assert_eq!(None, pulled_by(&app, wreck));
+    assert_eq!(left, remaining_items(&app, wreck));
     let modules = app.world().resource::<RecyclingModuleManifest>();
     let used = modules[RECYCLING_MODULE_T1_ID].energy_cells;
     assert_eq!(energy + used, stored(&app, station, ENERGY));
+}
+
+/// It doesn't need to wait for them. Nobody else gets what they are going to pick up.
+#[test]
+fn modules_leave_the_cargo_that_was_promised_to_a_ship() {
+    let mut setup = Setup::new();
+    setup.add_station(left(150.0, 0.0), "Station", 1_000);
+    setup.add_ship(MOCK_TRANSPORT_SHIP_CONFIG_ID, -300.0, "Ship", HOLD);
+    setup.add_wreck(100.0, 5);
+    let mut app = setup.universe.build();
+    let [ship, station] = ["Ship", "Station"].map(|x| find_by_name(&mut app, x));
+    let wreck = single::<Wreck>(&mut app);
+    let mut engine = get::<Engine>(&app, ship).clone();
+    engine.max_speed = 1.0;
+    app.world_mut().entity_mut(ship).insert(engine);
+    let target = TypedEntity::Wreck(wreck.into());
+    let task = TaskKind::from(TransferItems::new(target, ExchangeWareData::Buy(IRON, 5)));
+    command(&mut app, ship, task, TaskInsertionMode::Append);
+    run_until(&mut app, 1_000, "all parts", |app| {
+        get::<Wreck>(app, wreck).parts().is_empty()
+    });
+    run_ticks(&mut app, 2);
+    assert!(is_done(&mut app, station));
+    assert_eq!([5, 0], [wreck, station].map(|x| stored(&app, x, IRON)));
+
+    // There's nothing left once it's gone
+    let position = position_of(&app, wreck);
+    app.world_mut().entity_mut(ship).insert(position);
+    run_until(&mut app, 500, "the rest to disappear", |app| {
+        app.world().get_entity(wreck).is_err()
+    });
+    assert_eq!([5, 0], [ship, station].map(|x| stored(&app, x, IRON)));
 }
 
 #[test]
@@ -497,7 +586,7 @@ fn recyclers_choose_the_station_closest_to_the_wreck() {
     let mut app = setup.universe.build();
     let [far, close] = ["Far", "Close"].map(|x| find_by_name(&mut app, x));
     run_until(&mut app, 2_000, "the delivery", |app| !is_done(app, close));
-    assert!(is_done(&app, far));
+    assert!(is_done(&mut app, far));
 }
 
 #[test]
@@ -516,7 +605,7 @@ fn recyclers_only_work_for_their_own_station() {
     run_until(&mut app, 2_000, "the first delivery", |app| {
         !is_done(app, far)
     });
-    assert!(is_done(&app, close));
+    assert!(is_done(&mut app, close));
     // The remaining one is next, even though it's far away
     run_until(&mut app, 500, "the next task", |app| !is_idle(app, tug));
 
@@ -526,7 +615,32 @@ fn recyclers_only_work_for_their_own_station() {
     run_until(&mut app, 500, "the ship to notice that", |app| {
         is_idle(app, tug) && role_of(app, tug) == ShipRole::HoldPosition
     });
-    assert_eq!(1, wrecks(&mut app));
+    // That's including whatever is left of the first one
+    assert_eq!(2, wrecks(&mut app));
+}
+
+/// They would haul them back and forth between both stations if they didn't.
+#[test]
+fn recyclers_ignore_wrecks_that_only_have_to_wait() {
+    let mut setup = Setup::new();
+    // None of them is able to do anything without energy cells
+    let assigned = setup.add_station(left(-200.0, 0.0), "Station", 0);
+    setup.add_station(left(200.0, 0.0), "Other Station", 0);
+    let role = ShipBehaviorSaveData::AutoRecycle {
+        station: Some(assigned),
+    };
+    setup.add_ship(TUG_SHIP_CONFIG_ID, 0.0, "Tug", role);
+    setup.add_ship(TUG_SHIP_CONFIG_ID, 20.0, "Other Tug", RECYCLE);
+    for x in [-120.0, -130.0, 120.0, 130.0] {
+        setup.add_wreck(x, 0);
+    }
+    let mut app = setup.universe.build();
+    let tugs = ["Tug", "Other Tug"].map(|x| find_by_name(&mut app, x));
+    for _ in 0..200 {
+        app.update();
+        assert!(tugs.iter().all(|x| is_idle(&app, *x)));
+    }
+    assert_eq!(4, wrecks(&mut app));
 }
 
 /// It would just be in the way of the first one.

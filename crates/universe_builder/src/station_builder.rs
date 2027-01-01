@@ -72,7 +72,6 @@ impl IndividualStationBuilder {
                 docking_modules: Vec::new(),
                 defense_modules: Vec::new(),
                 recycling_modules: Vec::new(),
-                recycling: Default::default(),
                 guns_ready_at: Vec::new(),
                 inventory: None,
                 docking_bay: Default::default(),

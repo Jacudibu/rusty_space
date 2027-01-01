@@ -38,7 +38,6 @@ pub mod task_kind;
 pub mod task_queue;
 mod workforce;
 mod wreck;
-mod wreck_recycling;
 
 pub use {
     asteroid::*, automatic_trade_orders::*, cargo_crate::*, closed_gate::*, colony::*,
@@ -46,5 +45,5 @@ pub use {
     gate_connection::*, generator::*, guns::*, health::*, is_docked::*, owner::*,
     planet_surface::*, retreat::*, rotation::*, sector::*, selectable_entity::*, ship::*,
     ship_subcomponents::*, simulation_scale::*, station::*, station_extensions::*, station_icon::*,
-    sunlight::*, workforce::*, wreck::*, wreck_recycling::*,
+    sunlight::*, workforce::*, wreck::*,
 };

@@ -4,7 +4,9 @@ use crate::task_creation::TaskCreationErrorReason;
 use crate::task_kind_extension::TaskKindExtInternal;
 use crate::utility::docking_places::DockingPlaces;
 use crate::utility::item_exchange::ExchangeLimits;
-use crate::utility::recycling_stations::{RecyclingStations, find_closest_station};
+use crate::utility::recycling_stations::{
+    RecyclingStations, find_closest_station, is_within_reach,
+};
 use crate::utility::shipyards::Shipyards;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Has, Query, Res, With, Without};
@@ -40,6 +42,8 @@ pub enum CannotRecycle {
     NoTractorBeam,
     /// It's gone, or someone else is already tugging it.
     NotAvailable,
+    /// It only has to wait until one of the modules is done with everything else.
+    AlreadyThere,
 }
 
 impl ShipAbilities<'_, '_> {
@@ -55,6 +59,9 @@ impl ShipAbilities<'_, '_> {
             _ => CannotRecycle::NotAvailable,
         })?;
         let stations: Vec<_> = self.requirements.stations.available_to(ship).collect();
+        if is_within_reach(&stations, &position) {
+            return Err(CannotRecycle::AlreadyThere);
+        }
         let (_, station) = find_closest_station(&stations, position, &mut self.distances)
             .ok_or(CannotRecycle::NoStation)?;
         Ok(RecycleWreck::new(wreck, station))

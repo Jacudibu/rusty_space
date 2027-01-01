@@ -348,6 +348,9 @@ impl MenuContent<'_, '_> {
                     CannotRecycle::NoStation => {
                         "None of our stations within reach has a recycling module and enough power"
                     }
+                    CannotRecycle::AlreadyThere => {
+                        "It's already close enough to one of our recycling stations"
+                    }
                     _ => "It's out of reach, or already on its way to a station",
                 };
                 ui.add_enabled(false, button).on_disabled_hover_text(reason);

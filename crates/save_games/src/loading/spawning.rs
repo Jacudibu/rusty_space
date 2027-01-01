@@ -302,9 +302,14 @@ pub(crate) fn spawn_wreck_from_save_data(
     if let Some(ship) = next.tugged_by.and_then(|x| ship_id_map.get_entity(&x)) {
         commands.entity(wreck.into()).insert(TuggedBy::new(*ship));
     }
-    if let Some(station) = (next.pulled_by).and_then(|x| station_id_map.get_entity(&x)) {
-        let station = *station;
-        commands.entity(wreck.into()).insert(PulledBy { station });
+    if let Some(pulled_by) = next.pulled_by
+        && let Some(station) = station_id_map.get_entity(&pulled_by.station)
+    {
+        commands.entity(wreck.into()).insert(PulledBy {
+            station: *station,
+            module: pulled_by.module,
+            step: pulled_by.step,
+        });
     }
 }
 
@@ -399,7 +404,6 @@ pub(crate) fn spawn_station_from_save_data(
         inventory: next.inventory.map(|x| x.items),
         shipyard,
         production,
-        recycling: next.recycling,
         workforce: Workforce {
             happiness: next.workforce.happiness.min(Workforce::MAX_HAPPINESS),
             supplied_until: next.workforce.supplied_until.into_iter().collect(),

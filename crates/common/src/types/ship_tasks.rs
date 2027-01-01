@@ -228,7 +228,7 @@ pub enum RequestAccessGoal {
 }
 
 /// Ships with this task drop the wreck they are [Tugging](crate::components::Tugging) close to a station, which
-/// [pulls it in](crate::components::PulledBy) from there. Ships hold on to the wreck for as long as this is somewhere in their
+/// [pulls it in](crate::components::PulledBy) from there as soon as it has time for that. Ships hold on to the wreck for as long as this is somewhere in their
 /// queue.
 #[derive(Clone, Debug)]
 pub struct RecycleWreck {

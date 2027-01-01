@@ -84,7 +84,7 @@ Ships leave a [cargo crate](../../docs/design/map.md#cargo-crates) behind in thr
 Ships that are docked or inside a gate don't leave anything behind.
 
 #### Tugging wrecks
-`RecycleWreck` is the only task that's ever requested. It adds a `TugWreck` if the ship doesn't have the wreck yet, which attaches it with the `TuggedBy` relationship (common). As soon as the wreck is within range of the station, the ship replaces that with `PulledBy`, and `wrecks` (simulation) takes care of the rest. It also adds that to every other wreck close to a station.
+`RecycleWreck` is the only task that's ever requested. It adds a `TugWreck` if the ship doesn't have the wreck yet, which attaches it with the `TuggedBy` relationship (common). As soon as the wreck is within range of the station, the ship lets go of it, and `wrecks` (simulation) takes care of the rest. Nobody else touches a wreck that belongs to a recycling module (`PulledBy`), and recyclers also ignore those which are only waiting for one.
 
 `tractor_beams` takes care of everything in between: Ships with a wreck get an `Engine` that also has to move the weight of the wreck, no matter what they are doing, and let go of it as soon as there's no `RecycleWreck` for it inside their queue anymore. So nothing that changes the tasks of a ship has to know about wrecks.
 

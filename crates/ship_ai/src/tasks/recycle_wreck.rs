@@ -9,7 +9,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Commands, Entity, Query, With};
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
-use common::components::{PulledBy, Ship, TuggedBy, Wreck};
+use common::components::{Ship, TuggedBy, Wreck};
 use common::constants;
 use common::constants::BevyResult;
 use common::types::entity_wrappers::ShipEntity;
@@ -87,11 +87,9 @@ impl TaskLifecycle for RecycleWreck {
         ships.collect()
     }
 
-    /// That's always the station the ship was told to go to, even if another one is closer.
+    /// The station pulls it in once one of its modules has nothing else to do.
     fn on_completed(_ship: ShipEntity, task: &Self, commands: &mut Commands) -> BevyResult {
-        let mut wreck = commands.get_entity(task.wreck.into())?;
-        let station = task.station;
-        wreck.remove::<TuggedBy>().insert(PulledBy { station });
+        commands.get_entity(task.wreck.into())?.remove::<TuggedBy>();
         Ok(())
     }
 

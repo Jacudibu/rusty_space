@@ -150,16 +150,18 @@ fn move_tugged_wrecks(
     }
 }
 
-/// Stations might be in orbit, so this always heads for where they are right now.
+/// They stop right next to the station. It might be in orbit, so this always depends on where it is right now.
 fn pull_wrecks_to_stations(
     stations: Query<&SectorPosition, (With<Station>, Without<Wreck>)>,
     mut wrecks: Query<(&PulledBy, &mut SectorPosition), With<Wreck>>,
 ) {
     for (pulled_by, mut position) in &mut wrecks {
         if let Ok(station) = stations.get(pulled_by.station.into()) {
+            let delta = position.local_position - station.local_position;
+            let target = station.local_position
+                + delta.clamp_length_max(constants::DISTANCE_TO_RECYCLED_WRECKS);
             let step = constants::PULL_OF_TRACTOR_BEAM;
-            position.local_position =
-                (position.local_position).move_towards(station.local_position, step);
+            position.local_position = position.local_position.move_towards(target, step);
         }
     }
 }

@@ -20,7 +20,6 @@ use common::components::production_facility::{ProductionFacility, ProductionModu
 use common::components::shipyard::{Shipyard, ShipyardModule};
 use common::components::{
     ConstructionSite, ConstructionSiteStatus, DockingBay, Health, Station, StationExtensions,
-    WreckRecycling,
 };
 use common::events::{InventoryForProductionChangedEvent, StationModulesChangedEvent};
 use common::producers::Producers;
@@ -260,7 +259,6 @@ pub(crate) struct StationComponents {
     pub docking_bay: Option<&'static mut DockingBay>,
     pub production: Option<&'static mut ProductionFacility>,
     pub shipyard: Option<&'static mut Shipyard>,
-    pub recycling: &'static mut WreckRecycling,
 }
 
 impl StationComponentsItem<'_, '_> {

@@ -18,7 +18,7 @@ use common::components::{
     Health, IsDocked, LocalPlayerFaction, OnPlanet, Owner, Player, PulledBy,
     RespawningAsteroidData, Retreat, Rotation, Sector, SectorContents, SectorWithAsteroids,
     SectorWithCelestials, Ship, SimulationScale, Station, StationExtensions, StationIcon, TuggedBy,
-    UnexploredGate, Workforce, Wreck, WreckRecycling,
+    UnexploredGate, Workforce, Wreck,
 };
 use common::session_data::{Fleets, ShipConfigurationManifest, Wars};
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
@@ -509,11 +509,7 @@ struct StationParams<'w, 's> {
             &'static Name,
             &'static Owner,
             &'static Inventory,
-            (
-                Option<&'static DockingBay>,
-                &'static StationExtensions,
-                &'static WreckRecycling,
-            ),
+            (Option<&'static DockingBay>, &'static StationExtensions),
             &'static StationIcon,
             &'static Workforce,
             (
@@ -552,7 +548,7 @@ impl StationParams<'_, '_> {
                     name,
                     owner,
                     inventory,
-                    (docking_bay, extensions, recycling),
+                    (docking_bay, extensions),
                     icon,
                     workforce,
                     (production, shipyard),
@@ -594,7 +590,6 @@ impl StationParams<'_, '_> {
                         .iter()
                         .map(|(id, amount)| (*id, *amount))
                         .collect(),
-                    recycling: recycling.clone(),
                     guns_ready_at: collect_cooldowns(guns),
                     buy_orders: (!has_automatic_orders).then(|| collect_buy_orders(buy_orders)),
                     sell_orders: (!has_automatic_orders).then(|| collect_sell_orders(sell_orders)),
@@ -809,7 +804,13 @@ fn collect_wrecks(
                 position: positions.convert(position),
                 rotation: rotation.as_radians(),
                 tugged_by: tugged_by.and_then(|x| ids.ships.get_id(&x.ship()).copied()),
-                pulled_by: pulled_by.and_then(|x| ids.stations.get_id(&x.station).copied()),
+                pulled_by: pulled_by.and_then(|x| {
+                    Some(PulledBySaveData {
+                        station: *ids.stations.get_id(&x.station)?,
+                        module: x.module,
+                        step: x.step,
+                    })
+                }),
                 parts: wreck.parts().clone(),
                 inventory: collect_inventory(inventory),
             },

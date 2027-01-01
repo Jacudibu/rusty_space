@@ -1,6 +1,7 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Query};
 use common::components::{Owner, Station, StationExtensions};
+use common::constants;
 use common::sector_ownership::SectorOwnership;
 use common::types::entity_wrappers::{ShipEntity, StationEntity};
 use common::types::persistent_entity_id::PersistentStationId;
@@ -23,6 +24,13 @@ pub(crate) fn find_closest_station(
     });
     let closest = stations.min_by_key(|(distance, id, _)| (*distance, *id));
     closest.map(|(distance, _, station)| (distance, station))
+}
+
+/// Whether any of the stations is going to pull in something at this position, even if it has to wait for a while. There's no
+/// need to get it any closer.
+pub(crate) fn is_within_reach(stations: &[RecyclingStation], position: &SectorPosition) -> bool {
+    let range = constants::TRACTOR_BEAM_RANGE_OF_STATIONS;
+    (stations.iter()).any(|(_, _, station)| position.is_within(station, range))
 }
 
 /// Finds stations which are able to take wrecks apart.

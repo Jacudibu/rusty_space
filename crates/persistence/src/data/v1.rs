@@ -1,6 +1,6 @@
 use bevy::prelude::{Resource, Vec2};
+use common::components::RecyclingStep;
 use common::components::StationIcon;
-use common::components::WreckRecycling;
 use common::session_data::ship_configs::{ShipDesign, Version};
 use common::session_data::{
     FleetId, Fleets, ShipConfigId, ShipConfigurationManifest, ShipTemplateId, Wars,
@@ -333,10 +333,17 @@ pub struct WreckSaveData {
     /// Whose tractor beam it's attached to.
     pub tugged_by: Option<PersistentShipId>,
     /// Which station is pulling it in.
-    pub pulled_by: Option<PersistentStationId>,
+    pub pulled_by: Option<PulledBySaveData>,
     /// What can still be recovered from the ship itself.
     pub parts: BTreeMap<ItemId, u32>,
     pub inventory: InventorySaveData,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct PulledBySaveData {
+    pub station: PersistentStationId,
+    pub module: RecyclingModuleId,
+    pub step: Option<RecyclingStep>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -526,8 +533,6 @@ pub struct StationSaveData {
     pub defense_modules: Vec<(DefenseModuleId, u32)>,
     /// The amount of modules for each kind.
     pub recycling_modules: Vec<(RecyclingModuleId, u32)>,
-    /// Wrecks that are being taken apart.
-    pub recycling: WreckRecycling,
     /// When each of the turrets is able to fire again. The order depends on the modules and buildings.
     pub guns_ready_at: Vec<SimulationTimestamp>,
     /// If there are neither buy nor sell orders, what's traded depends on the modules of the station.
