@@ -375,8 +375,9 @@ fn draw_icon_editor(
         kind: IconKind::Ship,
     };
     let items = &context.game_data.items;
+    let ship_modules = &context.game_data.ship_modules;
     let popup = egui::Modal::new(egui::Id::new("Ship Icon")).show(egui, |ui| {
-        editor.draw_for_ship(ui, style, items, &mut draft.icon)
+        editor.draw_for_ship(ui, style, items, ship_modules, &mut draft.icon)
     });
     if popup.inner || popup.should_close() {
         window.icon_editor = None;

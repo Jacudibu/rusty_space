@@ -107,7 +107,9 @@ pub fn update_station_icons(
         {
             let color = match image {
                 IconImage::Item(id) => stock_planner.items[id].color,
-                IconImage::Picture(_) | IconImage::Sign(_) => Color::WHITE,
+                IconImage::Picture(_) | IconImage::Sign(_) | IconImage::ShipModule(_) => {
+                    Color::WHITE
+                }
             };
             let layer = z_layers::STATION_ICON + index as f32 * z_layers::DISTANCE_BETWEEN_ICONS;
             commands.entity(parent).with_child((

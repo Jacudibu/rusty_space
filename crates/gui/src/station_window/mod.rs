@@ -696,9 +696,10 @@ fn draw_icon_editor(
         .context
         .icon_style(&opened.changes.modules.plan(context), current.surface());
     let items = &context.context.game_data.items;
+    let ship_modules = &context.context.game_data.ship_modules;
     let popup = egui::Modal::new(egui::Id::new("Station Icon")).show(egui, |ui| {
         let editor = &mut opened.icon_editor;
-        editor.draw(ui, style, items, &mut icon)
+        editor.draw(ui, style, items, ship_modules, &mut icon)
     });
     if popup.inner || popup.should_close() {
         opened.icon_editor = IconEditor::default();

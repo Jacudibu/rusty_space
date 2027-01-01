@@ -1203,7 +1203,7 @@ fn all_images_are_available_in_both_tabs() {
     click(&mut app, "Change Icon");
     for tab in ["Main Icon", "Sub-Icons (0 of 6)"] {
         click(&mut app, tab);
-        let titles = ["Goods", "Signs", "Everything Else"];
+        let titles = ["Goods", "Signs", "Ship Modules", "Everything Else"];
         let positions = titles.map(|x| find_text(&app, x).top());
         assert!(positions.is_sorted(), "{positions:?}");
     }

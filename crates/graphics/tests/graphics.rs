@@ -48,8 +48,8 @@ use common::types::sector_size::SectorSize;
 use common::types::ship_tasks::MoveToEntity;
 use game_data::{
     ConstructableModuleId, GunKind, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemManifest,
-    REFINED_METALS_PRODUCTION_MODULE_T0_ID, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID,
-    SILICA_ITEM_ID, ShipSize,
+    RECYCLING_MODULE_T1_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID, SHIP_HULL_MINER_ID,
+    SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, ShipSize,
 };
 use graphics::{GraphicsPlugin, PlanetMaterial, SpriteHandles, StarMaterial, z_layers};
 use hexx::Hex;
@@ -411,7 +411,15 @@ fn assert_transform_matches_simulation(app: &App, entity: Entity, z_layer: f32) 
 )]
 #[case::shipyard(
     |x: &mut Builder| { x.with_shipyard(1, SHIPYARD_MODULE_T0_ID); },
-    "sprites/ships/ship_fighter.svg"
+    "sprites/shipyard.svg"
+)]
+#[case::planned_recycling(
+    |x: &mut Builder| {
+        x.with_construction_site(vec![ConstructableModuleId::RecyclingModule(
+            RECYCLING_MODULE_T1_ID,
+        )]);
+    },
+    "sprites/recycling.svg"
 )]
 #[case::planned_modules(
     |x: &mut Builder| { x.with_construction_site(vec![METAL_PRODUCTION]); },
@@ -732,9 +740,15 @@ fn all_images_are_loaded() {
         &sprites.pictures[&IconPicture::Unknown],
         &sprites.pictures[&IconPicture::Fighter],
         &sprites.pictures[&IconPicture::Freighter],
+        &sprites.pictures[&IconPicture::Shipyard],
+        &sprites.pictures[&IconPicture::Recycling],
+        &sprites.pictures[&IconPicture::Attack],
+        &sprites.pictures[&IconPicture::Repair],
+        &sprites.pictures[&IconPicture::Assign],
     ]
     .into_iter()
     .chain(sprites.items.values())
+    .chain(sprites.ship_modules.values())
     .cloned()
     .collect();
 
