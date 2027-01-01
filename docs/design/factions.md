@@ -6,6 +6,7 @@ Everything players do to the universe is a [`PlayerCommand`](../../crates/player
 
 ✅ **Implemented**
 - **Command ships:** A right click opens a menu with everything the selected ships are able to do there: move to that position, follow another ship, mine, harvest gas, dock, exchange goods, drop cargo, help at a construction site, or travel to the next sector. If only some of them are able to do it, the others continue with whatever they were doing. Goods can only be exchanged with stations, construction sites and ships of the same faction, but [cargo crates](map.md#cargo-crates) are there for everyone. Ships have to dock at stations and colonies for that, even if it's about materials for the next building of a colony. Everywhere else, it's enough to be close by.
+- **Choose what to select:** A click selects whatever is in front. If there was more than one thing below the mouse, a small menu also lists everything else, starting with stations. Players can select a single thing, everything of the same kind, or all of it. Clicking anywhere else closes the menu.
 - **Plan their way:** Waypoints can be dragged around on the map, or removed through the same menu.
 - **Cancel tasks**, **drop all cargo** and **destroy ships** in the window of the ship.
 - **[Claim sectors](sector_claiming.md#generators):** Every generator has a box in its window that decides whether traders deliver energy cells to it. The menu for right clicks also sends ships there by hand, as long as they have some on board. Whoever powers a dormant generator owns the sector.

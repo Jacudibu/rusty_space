@@ -6,11 +6,12 @@ use crate::entity_selection::mouse_cursor::MouseCursor;
 use crate::entity_selection::mouse_interaction::{LastMouseInteraction, MouseInteraction};
 use crate::entity_selection::selectables::{ClickableRadius, Selectables};
 use crate::entity_selection::selection::Selection;
+use crate::{ConstructionMode, OpenedSelectionMenu, SelectionMenu};
 use bevy::input::ButtonState;
 use bevy::input::mouse::MouseButtonInput;
 use bevy::prelude::{
     Camera, Commands, Entity, GlobalTransform, InheritedVisibility, MessageReader, MouseButton,
-    Query, Real, Res, ResMut, Single, Time, Vec3, With, Without,
+    Projection, Query, Real, Res, ResMut, Single, State, Time, Vec3, With, Without,
 };
 use common::components::SelectableEntity;
 use common::constants::BevyResult;
@@ -29,6 +30,8 @@ pub(crate) fn process_mouse_clicks(
     camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
     mut selection: Selection,
     caught_clicks: Res<CaughtClicks>,
+    construction_mode: Res<State<ConstructionMode>>,
+    mut selection_menu: ResMut<SelectionMenu>,
 ) -> BevyResult {
     for event in mouse_button_messages.read() {
         if event.button != MouseButton::Left {
@@ -46,14 +49,23 @@ pub(crate) fn process_mouse_clicks(
                     continue;
                 }
 
-                commands.insert_resource(MouseInteraction::new(cursor_world_pos, time.elapsed()));
-
                 selection.clear();
 
-                if let Some((entity, entity_selectable)) =
-                    selectables.below(cursor_world_pos).first().copied()
-                {
-                    if is_double_click(&time, &last_mouse_interaction) {
+                let below = selectables.below(cursor_world_pos);
+                let is_double_click = is_double_click(&time, &last_mouse_interaction);
+                let is_placing_station = construction_mode.get() == &ConstructionMode::On;
+                let candidates = match is_double_click || is_placing_station {
+                    true => Vec::new(),
+                    false => below.iter().map(|(entity, _)| *entity).collect(),
+                };
+                commands.insert_resource(MouseInteraction::new(
+                    cursor_world_pos,
+                    time.elapsed(),
+                    candidates,
+                ));
+
+                if let Some((entity, entity_selectable)) = below.first().copied() {
+                    if is_double_click {
                         process_double_click(
                             &mut selection,
                             &selectables,
@@ -70,7 +82,15 @@ pub(crate) fn process_mouse_clicks(
                     commands.insert_resource(LastMouseInteraction::from(
                         existing_mouse_interaction,
                         time.elapsed(),
-                    ))
+                    ));
+                    if !existing_mouse_interaction.counts_as_drag()
+                        && let Some(screen_position) = mouse_cursor.screen_space
+                    {
+                        selection_menu.open(OpenedSelectionMenu {
+                            screen_position,
+                            entities: existing_mouse_interaction.below.clone(),
+                        });
+                    }
                 }
 
                 commands.remove_resource::<MouseInteraction>();
@@ -151,6 +171,7 @@ pub(crate) fn update_active_mouse_interaction(
     >,
     selected_entities: Query<(Entity, &GlobalTransform, &SelectableEntity), With<EntityIsSelected>>,
     clickable_radius: ClickableRadius,
+    camera: Single<&Projection, With<MainCamera>>,
 ) {
     let Some(mut mouse_interaction) = mouse_interaction else {
         return;
@@ -161,7 +182,11 @@ pub(crate) fn update_active_mouse_interaction(
     };
 
     if let Some(world_space) = mouse_cursor.world_space {
-        mouse_interaction.update(world_space);
+        let pixel_size = match *camera {
+            Projection::Orthographic(x) => x.scale,
+            _ => 1.0,
+        };
+        mouse_interaction.update(world_space, pixel_size);
     }
 
     if mouse_interaction.counts_as_drag() {
@@ -210,8 +235,10 @@ pub(crate) fn update_active_mouse_interaction(
 
 #[cfg(test)]
 mod test {
+    use crate::SelectionMenu;
+    use crate::entity_selection::mouse_interaction::LastMouseInteraction;
     use crate::test_helpers::*;
-    use bevy::prelude::Vec2;
+    use bevy::prelude::{Real, Time, Vec2};
     use common::states::MouseCursorOverUiState;
 
     #[test]
@@ -232,6 +259,36 @@ mod test {
         universe.click(LEFT);
         let selection = [ship, other_ship, station].map(|x| universe.is_selected(x));
         assert_eq!([false, false, true], selection);
+    }
+
+    /// The first click might have opened the menu, as there's something behind the ship.
+    #[test]
+    fn a_double_click_selects_everything_of_the_same_kind() {
+        let mut universe = Universe::new();
+        let [ship, other_ship] = universe.ships;
+        let station = find_by_name(&mut universe.app, "Station");
+        universe.show(station, Vec2::ZERO, 5.0);
+        universe.show(ship, Vec2::ZERO, 10.0);
+        // Only what's visible on the screen counts, and that's tiny without a window
+        universe.show(other_ship, Vec2::new(5.0, 0.0), 10.0);
+        let is_menu_open = |universe: &Universe| {
+            let menu = universe.app.world().resource::<SelectionMenu>();
+            menu.opened().is_some()
+        };
+
+        universe.point_at(LEFT_SECTOR, Vec2::ZERO);
+        universe.click(LEFT);
+        assert!(is_menu_open(&universe));
+        // Ticks take too long for a real one
+        let click_end = universe.app.world().resource::<Time<Real>>().elapsed();
+        universe.app.insert_resource(LastMouseInteraction {
+            counts_as_click: true,
+            click_end,
+        });
+        universe.click(LEFT);
+        assert!(!is_menu_open(&universe));
+        let selection = [ship, other_ship, station].map(|x| universe.is_selected(x));
+        assert_eq!([true, true, false], selection);
     }
 
     #[test]

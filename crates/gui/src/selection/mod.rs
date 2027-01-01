@@ -12,6 +12,7 @@ mod gate;
 mod generator;
 mod our_buildings;
 pub mod role;
+mod selection_menu;
 mod shipyard;
 mod station;
 mod supply_box;
@@ -28,6 +29,7 @@ impl Plugin for SelectionPlugin {
                 counts::draw_selection_counts,
                 details::draw_selection_details,
                 building_picker::draw_building_picker,
+                selection_menu::draw_selection_menu,
             )
                 .run_if(in_state(ApplicationState::InGame)),
         );

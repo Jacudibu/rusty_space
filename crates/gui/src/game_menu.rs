@@ -15,7 +15,7 @@ use common::constants::BevyResult;
 use common::simulation_time::SimulationTime;
 use common::states::ApplicationState;
 use multiplayer::MultiplayerStatus;
-use player_input::{BuildingPicker, ContextMenu};
+use player_input::{BuildingPicker, ContextMenu, SelectionMenu};
 use save_games::{SaveFileStatus, SavedUntil};
 use std::time::Duration;
 
@@ -76,6 +76,7 @@ fn close(mut menu: ResMut<GameMenu>) {
 fn toggle(
     keys: Res<ButtonInput<KeyCode>>,
     context_menu: Res<ContextMenu>,
+    selection_menu: Res<SelectionMenu>,
     station_window: Res<StationWindow>,
     ship_templates: Res<ShipTemplateWindow>,
     building_picker: Res<BuildingPicker>,
@@ -83,6 +84,7 @@ fn toggle(
 ) {
     // The same key also closes these, and that's enough for now
     let is_anything_else_open = context_menu.opened().is_some()
+        || selection_menu.opened().is_some()
         || station_window.is_icon_editor_open()
         || ship_templates.is_icon_editor_open()
         || building_picker.is_active();

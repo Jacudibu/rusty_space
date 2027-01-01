@@ -94,6 +94,7 @@ mod game_menu;
 mod main_menu;
 mod multiplayer_menu;
 mod new_game_menu;
+mod selection_menu;
 mod ship_templates;
 mod workforce;
 

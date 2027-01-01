@@ -36,8 +36,15 @@ impl Selection<'_, '_> {
 
     /// Selects this one, and nothing else.
     pub fn replace_with(&mut self, entity: Entity) {
+        self.replace_with_all([entity]);
+    }
+
+    /// Selects all of these, and nothing else.
+    pub fn replace_with_all(&mut self, entities: impl IntoIterator<Item = Entity>) {
         self.clear();
-        self.add(entity);
+        for entity in entities {
+            self.add(entity);
+        }
     }
 
     pub fn fleet(&self) -> Option<FleetId> {

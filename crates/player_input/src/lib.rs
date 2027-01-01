@@ -7,6 +7,7 @@ mod construction_site_placement;
 mod context_menu;
 mod entity_selection;
 mod pausing;
+mod selection_menu;
 #[cfg(test)]
 mod test_helpers;
 mod waypoints;
@@ -23,6 +24,7 @@ pub use entity_selection::mouse_cursor::{MouseCursor, MouseSectorPosition};
 pub use entity_selection::selected_fleet::{InSelectedFleet, SelectedFleet};
 pub use entity_selection::selected_ships::SelectedShips;
 pub use entity_selection::selection::Selection;
+pub use selection_menu::{OpenedSelectionMenu, SelectionMenu};
 pub use waypoints::{WaypointHandle, WaypointHandles};
 
 /// Lets the player move the camera, select entities, command ships, place stations and pause the game.
@@ -37,6 +39,7 @@ impl Plugin for PlayerInputPlugin {
             context_menu::ContextMenuPlugin,
             entity_selection::plugin::EntitySelectionPlugin,
             pausing::PausingPlugin,
+            selection_menu::SelectionMenuPlugin,
             waypoints::WaypointPlugin,
         ));
     }
