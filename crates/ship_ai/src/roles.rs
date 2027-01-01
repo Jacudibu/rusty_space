@@ -134,7 +134,7 @@ impl AvailableResources<'_, '_> {
         }
 
         if can_fight {
-            roles.push(ShipRole::Guard);
+            roles.extend([ShipRole::Guard, ShipRole::FleetReserve]);
         }
         roles.extend([ShipRole::Trade, ShipRole::HoldPosition]);
         roles
@@ -373,7 +373,10 @@ mod test {
             .run_system_once(move |x: AvailableRoles| x.of(ship.into()))
             .unwrap();
         let default_roles = [ShipRole::Trade, ShipRole::HoldPosition];
-        let expected: Vec<_> = special_role.into_iter().chain(default_roles).collect();
+        let fleet_reserve =
+            (special_role == Some(ShipRole::Guard)).then_some(ShipRole::FleetReserve);
+        let special_roles = special_role.into_iter().chain(fleet_reserve);
+        let expected: Vec<_> = special_roles.chain(default_roles).collect();
         assert_eq!(expected, available_roles);
 
         for role in [
@@ -384,6 +387,7 @@ mod test {
             HARVEST_HYDROGEN,
             ShipRole::HarvestGas { gas: IRON },
             ShipRole::Construct,
+            ShipRole::FleetReserve,
             ShipRole::HoldPosition,
         ] {
             change_role(&mut app, ship, role, false);

@@ -387,7 +387,9 @@ pub enum ShipBehaviorSaveData {
     Fleet {
         fleet: FleetId,
         is_with_fleet: bool,
+        is_replacement: bool,
     },
+    FleetReserve,
     Guard,
     HoldPosition,
 }
@@ -428,10 +430,12 @@ pub struct ShipyardModuleSaveData {
 pub struct ActiveShipyardOrderSaveData {
     pub finished_at: SimulationTimestamp,
     pub ship_config: ShipConfigId,
+    pub fleet: Option<FleetId>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ShipyardSaveData {
+    pub is_supplying_fleets: bool,
     pub queue: Vec<ShipOrder>,
     pub modules: Vec<ShipyardModuleSaveData>,
 }

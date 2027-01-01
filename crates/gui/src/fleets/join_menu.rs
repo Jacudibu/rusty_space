@@ -63,7 +63,7 @@ pub fn draw_join_menu(
             }
         }
         if ui.button("New Fleet").clicked() {
-            window.create_fleet(player_commands, &menu.fleets, ships());
+            window.create_fleet(player_commands, &menu.fleets, ships(), false);
         }
         if warships.iter().any(|(_, fleet)| fleet.is_some()) {
             ui.separator();

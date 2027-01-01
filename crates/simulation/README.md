@@ -37,6 +37,7 @@ Provides systems which handle material and ship production systems. Nothing new 
 If a station has modules of several [tiers](../../docs/design/items_and_progression.md#tiers-of-station-modules), the most advanced ones are the first to get ingredients, and the fastest shipyard module gets to build the next ship.
 
 Shipyards work through their orders from first to last. If there aren't enough materials for the next ship, everything it needs is kept until the rest arrives. Orders behind it don't have to wait for that, but they may only use what's left. Otherwise, cheap ships would always overtake expensive ones.
+Modules that are still idle after that replace the missing ships of fleets once per second (`ships_for_fleets`), without touching the materials for the orders in the queue.
 
 If somebody changes the template of a ship, everything that isn't under construction yet will be built with the [new design](../common/README.md#what-ships-look-like).
 

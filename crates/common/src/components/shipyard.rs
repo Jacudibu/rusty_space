@@ -1,4 +1,4 @@
-use crate::session_data::ShipConfigId;
+use crate::session_data::{FleetId, ShipConfigId, ShipTemplateId};
 use crate::simulation_time::SimulationTimestamp;
 use crate::types::ship_order::ShipOrder;
 use bevy::prelude::Component;
@@ -14,6 +14,19 @@ pub struct Shipyard {
 
     /// The ships which are queued to be built in the near future at this shipyard.
     pub queue: Vec<ShipOrder>,
+
+    /// Whether modules without any orders of their own build whatever our fleets are missing.
+    pub is_supplying_fleets: bool,
+}
+
+impl Default for Shipyard {
+    fn default() -> Self {
+        Self {
+            modules: Default::default(),
+            queue: Default::default(),
+            is_supplying_fleets: true,
+        }
+    }
 }
 
 pub struct ShipyardModule {
@@ -33,10 +46,21 @@ impl Default for ShipyardModule {
     }
 }
 
+impl Shipyard {
+    /// What's being built for fleets right now.
+    pub fn ships_for_fleets(&self) -> impl Iterator<Item = (FleetId, ShipTemplateId)> {
+        let ships = self.modules.values().flat_map(|x| &x.active);
+        ships.filter_map(|x| Some((x.fleet?, x.ship_config.id)))
+    }
+}
+
 /// Holds data detailing one specific ship that's currently being worked on within a shipyard.
 pub struct OngoingShipConstructionOrder {
     /// The [ShipConfigId] of the built ship.
     pub ship_config: ShipConfigId,
+
+    /// Who has requested this ship. It's part of the queue otherwise.
+    pub fleet: Option<FleetId>,
 
     /// A timestamp when this order is supposed to be completed.
     pub finished_at: SimulationTimestamp,

@@ -423,7 +423,7 @@ fn add_module_to_station(
             } else {
                 commands.entity(entity).insert(Shipyard {
                     modules: [(id, ShipyardModule::default())].into(),
-                    queue: Default::default(),
+                    ..Default::default()
                 });
             }
         }

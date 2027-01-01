@@ -33,7 +33,7 @@ Every faction starts with its own transporter, miner, harvester and builder (`St
 - `combat` knows how much damage a gun does to somebody, and how attractive that makes them as a target.
 - `Retreat` is on every ship that flees or needs repairs, and knows where it has to return to.
 - `EnemySearch` finds the best target without comparing everyone. Usually, that's what takes the most time in a large fight, so use it for everything that looks for enemies.
-- `Fleets` are all fleets with their orders. Which ships belong to them is up to the `ShipRole` of each ship.
+- `Fleets` are all fleets with their orders and the ships they want. Which ships belong to them is up to the `ShipRole` of each ship. `FleetRequests` compares both, and knows who gets the next ship.
 - The rules are described in the [docs](../../docs/design/warfare.md#combat), and some of the numbers are part of the `constants`.
 
 ## Who owns a sector

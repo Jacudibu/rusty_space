@@ -176,6 +176,7 @@ impl IndividualStationBuilder {
     fn shipyard(&mut self) -> &mut ShipyardSaveData {
         self.shipyard_modules
             .get_or_insert_with(|| ShipyardSaveData {
+                is_supplying_fleets: true,
                 modules: Vec::new(),
                 queue: Vec::new(),
             })

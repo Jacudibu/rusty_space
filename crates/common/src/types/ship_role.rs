@@ -4,7 +4,7 @@ use crate::types::auto_mine_state::AutoMineState;
 use crate::types::behavior_builder::BehaviorBuilder;
 use crate::types::ship_behaviors::{
     AssignedTradeBehavior, AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior,
-    AutoTradeBehavior, FleetBehavior, GuardBehavior,
+    AutoTradeBehavior, FleetBehavior, FleetReserveBehavior, GuardBehavior,
 };
 use crate::types::trade_assignment::TradeAssignment;
 use bevy::ecs::query::QueryData;
@@ -29,6 +29,8 @@ pub enum ShipRole {
     Construct,
     /// Do whatever this fleet is told to do.
     Fleet(FleetId),
+    /// Stay here until a fleet needs another ship like this one, then join it.
+    FleetReserve,
     /// Attack every enemy inside this sector.
     Guard,
     /// Stay here and wait for orders.
@@ -72,7 +74,9 @@ impl From<ShipRole> for BehaviorBuilder {
                 fleet,
                 // They find out on their own if everybody is already there
                 is_with_fleet: false,
+                is_replacement: false,
             },
+            ShipRole::FleetReserve => BehaviorBuilder::FleetReserve,
             ShipRole::Guard => BehaviorBuilder::Guard,
             ShipRole::HoldPosition => BehaviorBuilder::HoldPosition,
         }
@@ -87,6 +91,7 @@ pub struct CurrentShipRole {
     is_constructing: Has<ShipBehavior<AutoConstructBehavior>>,
     mining: Option<&'static ShipBehavior<AutoMineBehavior>>,
     in_fleet: Option<&'static ShipBehavior<FleetBehavior>>,
+    is_in_reserve: Has<ShipBehavior<FleetReserveBehavior>>,
     is_guarding: Has<ShipBehavior<GuardBehavior>>,
     harvesting: Option<&'static ShipBehavior<AutoHarvestBehavior>>,
 }
@@ -96,7 +101,7 @@ impl CurrentShipRoleItem<'_, '_> {
     pub fn is_working(&self) -> bool {
         !matches!(
             self.get(),
-            ShipRole::Fleet(_) | ShipRole::Guard | ShipRole::HoldPosition
+            ShipRole::Fleet(_) | ShipRole::FleetReserve | ShipRole::Guard | ShipRole::HoldPosition
         )
     }
 
@@ -122,6 +127,8 @@ impl CurrentShipRoleItem<'_, '_> {
             }
         } else if let Some(fleet) = self.fleet() {
             ShipRole::Fleet(fleet)
+        } else if self.is_in_reserve {
+            ShipRole::FleetReserve
         } else if self.is_guarding {
             ShipRole::Guard
         } else {

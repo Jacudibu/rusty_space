@@ -8,7 +8,7 @@ use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::Shipyard;
 use common::components::{Owner, Station};
 use common::events::{InventoryForProductionChangedEvent, ShipWasBuiltEvent};
-use common::session_data::ShipConfigurationManifest;
+use common::session_data::{Fleets, ShipConfigurationManifest};
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime, SimulationTimestamp};
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_id_map::ShipIdMap;
@@ -28,6 +28,7 @@ pub fn check_if_production_is_finished_and_start_new_one(
     mut global_production_state: ResMut<GlobalProductionState>,
     ship_configs: Res<ShipConfigurationManifest>,
     items: Res<ItemManifest>,
+    fleets: Res<Fleets>,
     mut inventory_update_writer: MessageWriter<InventoryForProductionChangedEvent>,
     mut ship_was_built_writer: MessageWriter<ShipWasBuiltEvent>,
     mut producer_query: Query<
@@ -64,6 +65,7 @@ pub fn check_if_production_is_finished_and_start_new_one(
                 &mut next_ids,
                 &ship_configs,
                 &items,
+                &fleets,
                 now,
                 &next,
                 shipyard,
@@ -85,6 +87,7 @@ fn process_finished_ship_production(
     next_ids: &mut NextPersistentIds,
     ship_configs: &ShipConfigurationManifest,
     items: &ItemManifest,
+    fleets: &Fleets,
     now: CurrentSimulationTimestamp,
     next: &SingleProductionState,
     shipyard: Option<Mut<Shipyard>>,
@@ -130,6 +133,20 @@ fn process_finished_ship_production(
         inventory.add_item(AMMUNITION_ITEM_ID, ammunition, items);
     }
 
+    // Whoever has requested this ship might be gone, or behind enemy lines
+    let behavior = order.fleet.map(|id| {
+        let fleet = fleets.get(id).filter(|x| x.owner == owner);
+        match fleet.is_some_and(|x| x.supplies.is_requesting_ships) {
+            true => BehaviorBuilder::Fleet {
+                fleet: id,
+                is_with_fleet: false,
+                is_replacement: true,
+            },
+            false => BehaviorBuilder::FleetReserve,
+        }
+    });
+    let is_on_its_own = behavior.is_none();
+
     let ship = spawn_ship(
         commands,
         next_ids.ship(),
@@ -138,12 +155,14 @@ fn process_finished_ship_production(
         0.0,
         ShipVelocity::default(),
         // The ship AI is going to find something better
-        BehaviorBuilder::HoldPosition,
+        behavior.unwrap_or(BehaviorBuilder::HoldPosition),
         SimulationTimestamp::MIN,
         ship_id_map,
         ship_configuration,
         inventory,
         owner,
     );
-    ship_was_built_writer.write(ShipWasBuiltEvent { ship });
+    if is_on_its_own {
+        ship_was_built_writer.write(ShipWasBuiltEvent { ship });
+    }
 }

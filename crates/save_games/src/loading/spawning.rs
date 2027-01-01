@@ -488,11 +488,14 @@ pub fn convert_behavior_save_data_to_builder_data(value: ShipBehaviorSaveData) -
         ShipBehaviorSaveData::Fleet {
             fleet,
             is_with_fleet,
+            is_replacement,
         } => BehaviorBuilder::Fleet {
             fleet,
             is_with_fleet,
+            is_replacement,
         },
         ShipBehaviorSaveData::Guard => BehaviorBuilder::Guard,
+        ShipBehaviorSaveData::FleetReserve => BehaviorBuilder::FleetReserve,
         ShipBehaviorSaveData::HoldPosition => BehaviorBuilder::HoldPosition,
     }
 }
@@ -522,6 +525,7 @@ pub fn parse_shipyard_save_data(data: ShipyardSaveData) -> Shipyard {
             .map(parse_shipyard_module_save_data)
             .collect(),
         queue: data.queue,
+        is_supplying_fleets: data.is_supplying_fleets,
     }
 }
 
@@ -573,6 +577,7 @@ pub fn parse_active_shipyard_order(
 ) -> OngoingShipConstructionOrder {
     OngoingShipConstructionOrder {
         ship_config: data.ship_config,
+        fleet: data.fleet,
         finished_at: data.finished_at,
     }
 }

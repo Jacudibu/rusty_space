@@ -1,13 +1,13 @@
 //! The list of all fleets, the window of the selected one, and everything else that's about them.
 
 use crate::*;
-use bevy::ecs::system::RunSystemOnce;
 use bevy::platform::collections::HashSet;
+use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard, ShipyardModule};
 use common::session_data::{FleetId, FleetOrder, FleetSupplies, Fleets, Wars};
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::PersistentShipId;
-use player_input::{ContextMenu, InSelectedFleet, OpenedContextMenu, SelectedFleet, Selection};
+use player_input::{ContextMenu, InSelectedFleet, OpenedContextMenu, SelectedFleet};
 
 const FIGHTERS: [&str; 3] = ["Fighter 0", "Fighter 1", "Fighter 2"];
 const OPEN: &str = "Fleets (G)";
@@ -58,6 +58,7 @@ fn join(app: &mut App, ship: Entity, fleet: FleetId) {
     let builder = BehaviorBuilder::Fleet {
         fleet,
         is_with_fleet: true,
+        is_replacement: false,
     };
     let now = SimulationTimestamp::MIN;
     builder.build_and_replace_component(commands.entity(ship), now);
@@ -95,7 +96,7 @@ fn a_click_selects_the_entire_fleet() {
     let (mut app, fleet) = create_universe();
     let station = select(&mut app, "Our Station");
     click(&mut app, OPEN);
-    assert!(is_visible(&app, "1 warship without a fleet"));
+    assert!(is_visible(&app, "No ships in the fleet reserve"));
     assert!(is_visible(&app, "Hull 100 %"));
 
     click(&mut app, "Vanguard");
@@ -284,16 +285,36 @@ fn a_single_ship_joins_with_its_role() {
     assert!(!is_visible(&app, "Fleet: Vanguard"));
 }
 
+/// Opens the editor of a fleet.
+fn edit_fleet(app: &mut App, name: &str) {
+    select_fleet(app, name);
+    click(app, "Edit Fleet");
+}
+
+/// The window is in the center of the screen, everything else is close to its edges.
+fn is_in_editor(rect: &egui::Rect) -> bool {
+    (3_000.0..7_000.0).contains(&rect.left())
+}
+
+fn plan(app: &mut App, fleet: FleetId, fighters: u32) {
+    let mut fleets = app.world_mut().resource_mut::<Fleets>();
+    let fleet = fleets.get_mut(fleet).unwrap();
+    fleet.set_wanted_ships([(FIGHTER_SHIP_CONFIG_ID.id, fighters)]);
+}
+
 #[test]
 fn fleets_can_be_disbanded() {
     let (mut app, fleet) = create_universe();
-    select_fleet(&mut app, "Vanguard");
+    edit_fleet(&mut app, "Vanguard");
+    click(&mut app, "Disband");
+    click(&mut app, "Keep it");
     click(&mut app, "Disband");
     assert!(take_commands(&mut app).is_empty());
-    click(&mut app, "Disband this fleet");
+    click(&mut app, "Really disband?");
     let expected = PlayerCommand::DisbandFleet { fleet };
     assert_eq!(vec![expected], take_commands(&mut app));
     assert!(!is_visible(&app, "Vanguard"));
+    assert!(!is_visible(&app, "Really disband?"));
     assert!(is_visible(&app, "There aren't any fleets."));
 
     app.world_mut().resource_mut::<Fleets>().disband(fleet);
@@ -301,33 +322,130 @@ fn fleets_can_be_disbanded() {
     assert_eq!(None, selected_fleet(&app));
 }
 
-/// Same as a click on empty space.
-fn clear_selection(app: &mut App) {
-    let clear = |mut selection: Selection| selection.clear();
-    app.world_mut().run_system_once(clear).unwrap();
-}
-
-#[rstest]
-#[case::enter(|app: &mut App| press_key(app, KeyCode::Enter, Key::Enter))]
-#[case::click_somewhere_else(clear_selection)]
-fn fleets_can_be_renamed(#[case] finish: fn(&mut App)) {
+#[test]
+fn fleets_can_be_renamed() {
     let (mut app, fleet) = create_universe();
-    select_fleet(&mut app, "Vanguard");
-    let name = find_all(&app, "Vanguard");
-    let name = name.iter().min_by(|a, b| a.left().total_cmp(&b.left()));
-    let end = name.unwrap().right_center();
-    click_at(&mut app, end - egui::vec2(1.0, 0.0));
+    edit_fleet(&mut app, "Vanguard");
+    let names = find_all(&app, "Vanguard");
+    let name = names.iter().find(|x| is_in_editor(x)).unwrap();
+    click_at(&mut app, name.right_center() - egui::vec2(1.0, 0.0));
     send_event(&mut app, egui::Event::Text("s".to_string()));
     run_ticks(&mut app, 3);
     assert!(take_commands(&mut app).is_empty());
 
-    finish(&mut app);
-    run_ticks(&mut app, 3);
+    click(&mut app, "Apply");
     let expected = PlayerCommand::RenameFleet {
         fleet,
         name: "Vanguards".to_string(),
     };
     assert_eq!(vec![expected], take_commands(&mut app));
-    // It's still in the list
-    assert!(is_visible(&app, "Vanguards"));
+    // Nothing is left to be applied
+    click(&mut app, "Apply");
+    assert!(take_commands(&mut app).is_empty());
+}
+
+#[test]
+fn players_decide_what_a_fleet_consists_of() {
+    let (mut app, fleet) = create_universe();
+    // Nobody is spare without a plan
+    edit_fleet(&mut app, "Vanguard");
+    assert!(!is_visible(&app, "2 spare"));
+    for _ in 0..3 {
+        click(&mut app, "+");
+    }
+    assert!(is_visible(&app, "1 missing"));
+    assert!(is_visible(&app, "1 missing ship"));
+    assert!(
+        is_visible(&app, "0 of 0 shipyards") || is_visible(&app, "No shipyard supplies fleets.")
+    );
+    assert!(take_commands(&mut app).is_empty());
+
+    click(&mut app, "Discard");
+    assert!(!is_visible(&app, "1 missing"));
+    click(&mut app, "+");
+    assert!(is_visible(&app, "1 spare ship"));
+    click(&mut app, "Apply");
+    let expected = PlayerCommand::PlanFleet {
+        fleet,
+        ships: [(FIGHTER_SHIP_CONFIG_ID.id, 1)].into(),
+    };
+    assert_eq!(vec![expected], take_commands(&mut app));
+    // It's still pending, but the list knows about it already
+    assert!(is_visible(&app, "2 / 1 ships"));
+}
+
+#[test]
+fn everybody_sees_what_is_missing() {
+    let (mut app, fleet) = create_universe();
+    plan(&mut app, fleet, 5);
+    let ship = find_by_name(&mut app, "Fighter 2");
+    let mut commands = app.world_mut().commands();
+    let now = SimulationTimestamp::MIN;
+    BehaviorBuilder::FleetReserve.build_and_replace_component(commands.entity(ship), now);
+    app.world_mut().flush();
+
+    select_fleet(&mut app, "Vanguard");
+    assert!(is_visible(&app, "2 / 5 ships"));
+    assert!(is_visible(&app, "1 ship in the fleet reserve"));
+    assert!(is_visible(
+        &app,
+        "3 missing, but no shipyard supplies fleets"
+    ));
+
+    click(&mut app, "Request missing ships");
+    let supplies = FleetSupplies {
+        is_requesting_ships: false,
+        ..Default::default()
+    };
+    let expected = PlayerCommand::ChangeFleetSupplies { fleet, supplies };
+    assert_eq!(vec![expected], take_commands(&mut app));
+    assert!(is_visible(&app, "Waiting for orders, requests no ships"));
+    let text = "3 missing, but the fleet doesn't request any";
+    assert!(is_visible(&app, text));
+    click(&mut app, "Request missing ships");
+
+    click(&mut app, "Edit Fleet");
+    assert!(is_visible(&app, "3 missing ships"));
+    let text = "1 is in the reserve or spare elsewhere, and can join.";
+    assert!(is_visible(&app, text));
+    let buttons = find_all(&app, "❌");
+    let button = buttons.iter().find(|x| is_in_editor(x)).unwrap();
+    click_at(&mut app, button.center());
+    assert!(!is_visible(&app, "3 missing ships"));
+}
+
+#[test]
+fn shipyards_show_what_fleets_need() {
+    let (mut app, fleet) = create_universe();
+    plan(&mut app, fleet, 5);
+    let station = select(&mut app, "Our Station");
+    let id = get::<Station>(&app, station).id();
+    let mut shipyard = Shipyard::default();
+    let module = ShipyardModule {
+        amount: 1,
+        active: vec![OngoingShipConstructionOrder {
+            ship_config: FIGHTER_SHIP_CONFIG_ID,
+            fleet: Some(fleet),
+            finished_at: SimulationTimestamp::MAX,
+        }],
+    };
+    shipyard.modules.insert(SHIPYARD_MODULE_T0_ID, module);
+    app.world_mut().entity_mut(station).insert(shipyard);
+    run_ticks(&mut app, 5);
+    let text = visible_text(&app);
+    assert!(text.iter().any(|x| x.contains(" for Vanguard |")));
+    let is_requested = |app: &App| {
+        let text = visible_text(app);
+        text.iter()
+            .any(|x| x.starts_with("2 x ") && x.ends_with(" for Vanguard"))
+    };
+    assert!(is_requested(&app));
+
+    click(&mut app, "Supply fleets with ships");
+    let expected = PlayerCommand::SupplyFleets {
+        station: id,
+        is_enabled: false,
+    };
+    assert_eq!(vec![expected], take_commands(&mut app));
+    assert!(!is_requested(&app));
 }

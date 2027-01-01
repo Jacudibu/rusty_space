@@ -362,6 +362,7 @@ impl Conductor<'_, '_, '_, '_, '_, '_> {
             }
             let has_arrived = ship.sector() == sector;
             ship.behavior.is_with_fleet = has_arrived;
+            ship.behavior.is_replacement &= !has_arrived;
             // They might also follow somebody else because they were told to
             let followed = ship.followed_ship().filter(|x| everyone.contains(x));
             if followed.is_some_and(|x| has_arrived || x != leader) {
@@ -477,6 +478,7 @@ fn choose_leader(members: &mut [MemberItem]) -> Option<(ShipEntity, SectorEntity
         order.then_with(|| a.ship.id().cmp(&b.ship.id()))
     })?;
     leader.behavior.is_with_fleet = true;
+    leader.behavior.is_replacement = false;
     Some((leader.entity.into(), leader.sector()))
 }
 

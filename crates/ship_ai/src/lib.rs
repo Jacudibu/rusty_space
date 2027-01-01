@@ -1,5 +1,6 @@
 mod behaviors;
 mod detours;
+mod fleet_replacements;
 mod fleets;
 mod jettison;
 mod plugin;

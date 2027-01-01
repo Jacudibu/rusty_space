@@ -36,6 +36,12 @@ impl ShipConfiguration {
             computed_stats,
         })
     }
+
+    /// Whether this ship is any good for a fleet.
+    #[must_use]
+    pub fn is_armed(&self) -> bool {
+        !self.computed_stats.guns.is_empty()
+    }
 }
 
 /// The accumulated stats of everything that's part of a [ShipDesign]. Created by calling [ShipDesign::compute_stats].

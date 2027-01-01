@@ -3,10 +3,13 @@
 mod helpers;
 
 use bevy::prelude::{App, Entity, Mut, Name, Vec2};
-use common::commands::TaskInsertionMode;
+use common::commands::{
+    ChangeShipOrdersCommand, ShipOrderChange, SupplyFleetsCommand, TaskInsertionMode,
+};
 use common::components::ship_behavior::ShipBehavior;
+use common::components::shipyard::Shipyard;
 use common::components::{Health, Retreat, Ship};
-use common::events::{ShipIsInTroubleEvent, Trouble};
+use common::events::{InventoryForProductionChangedEvent, ShipIsInTroubleEvent, Trouble};
 use common::session_data::ship_configs::{
     MOCK_TRANSPORT_SHIP_CONFIG_ID as TRANSPORTER, ShipConfigurationComputedStats,
 };
@@ -19,14 +22,15 @@ use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, NextPersistentIds, PersistentFactionId, PersistentShipId,
 };
-use common::types::ship_behaviors::FleetBehavior;
-use common::types::ship_role::ShipRole;
+use common::types::ship_behaviors::{FleetBehavior, FleetReserveBehavior};
+use common::types::ship_role::{CurrentShipRole, ShipRole};
 use economy::Inventory;
 use game_data::{AMMUNITION_ITEM_ID as AMMUNITION, ItemManifest, SHIPYARD_MODULE_T0_ID};
 use helpers::*;
 use persistence::data::ShipBehaviorSaveData::HoldPosition;
 use rstest::rstest;
 use ship_ai::ChangeRoleCommand;
+use std::num::NonZeroU32;
 use test_utils::test_app::{TestApp, add_ship_template};
 
 const FIGHTER: ShipConfigId = ShipConfigId::from_name("test_fighter");
@@ -453,6 +457,242 @@ fn civilians_cannot_join() {
     let (mut app, _) = setup.build();
     let [ship] = ships(&mut app, ["Ship"]);
     assert_eq!(ShipRole::HoldPosition, role_of(&app, ship));
+}
+
+fn plan(app: &mut App, fleet: FleetId, ships: &[(ShipConfigId, u32)]) {
+    let mut fleets = app.world_mut().resource_mut::<Fleets>();
+    let ships = ships.iter().map(|(id, amount)| (id.id, *amount));
+    fleets.get_mut(fleet).unwrap().set_wanted_ships(ships);
+}
+
+fn request_ships(app: &mut App, fleet: FleetId, is_requesting_ships: bool) {
+    let mut fleets = app.world_mut().resource_mut::<Fleets>();
+    let supplies = &mut fleets.get_mut(fleet).unwrap().supplies;
+    supplies.is_requesting_ships = is_requesting_ships;
+}
+
+fn role(app: &mut App, ship: Entity) -> ShipRole {
+    let mut roles = app.world_mut().query::<CurrentShipRole>();
+    roles.get(app.world(), ship).unwrap().get()
+}
+
+/// Enough for several of these ships.
+fn give_materials(app: &mut App, station: Entity, config: ShipConfigId, ships: u32) {
+    let configurations = app.world().resource::<ShipConfigurationManifest>();
+    let stats = &configurations.get_by_id(&config).unwrap().computed_stats;
+    for x in stats.required_materials.clone() {
+        give(app, station, x.item_id, x.amount * ships);
+    }
+    let message = InventoryForProductionChangedEvent::new(station);
+    app.world_mut().write_message(message);
+}
+
+/// Who the ships that are under construction are for.
+fn in_progress(app: &App, station: Entity) -> Vec<(ShipConfigId, Option<FleetId>)> {
+    let modules = get::<Shipyard>(app, station).modules.values();
+    let ships = modules.flat_map(|x| &x.active);
+    ships.map(|x| (x.ship_config, x.fleet)).collect()
+}
+
+fn supply_fleets(app: &mut App, station: Entity, is_enabled: bool) {
+    let station = station.into();
+    app.world_mut().write_message(SupplyFleetsCommand {
+        station,
+        is_enabled,
+    });
+}
+
+#[test]
+fn only_the_reserve_joins_fleets_on_its_own() {
+    let setup = Setup::new()
+        .with_ours("Leader", DESTROYER, right(0.0, 0.0))
+        .with_ours("Idle", FIGHTER, right(50.0, 0.0))
+        .with_ours("Guard", FIGHTER, right(50.0, 50.0))
+        .with_ours("Far", FIGHTER, left(-400.0, 0.0))
+        .with_ours("Close", FIGHTER, right(300.0, 0.0))
+        .with_ours("Other", DESTROYER, left(0.0, 0.0));
+    let us = setup.us;
+    let (mut app, fleet_id) = setup.with_station(us, left(0.0, 200.0)).build();
+    let [idle, guard, far, close, other, station] = ships(
+        &mut app,
+        ["Idle", "Guard", "Far", "Close", "Other", "Station"],
+    );
+    for (ship, role) in [
+        (idle, ShipRole::HoldPosition),
+        (guard, ShipRole::Guard),
+        (far, ShipRole::FleetReserve),
+        (close, ShipRole::FleetReserve),
+        (other, ShipRole::FleetReserve),
+    ] {
+        change_role(&mut app, ship, role);
+    }
+    give_materials(&mut app, station, FIGHTER, 1);
+    plan(&mut app, fleet_id, &[(DESTROYER, 1), (FIGHTER, 1)]);
+    run_ticks(&mut app, 30);
+    let in_fleet = ShipRole::Fleet(fleet_id);
+    let roles = [idle, guard, far, close, other].map(|x| role(&mut app, x));
+    let reserve = ShipRole::FleetReserve;
+    let expected = [
+        ShipRole::HoldPosition,
+        ShipRole::Guard,
+        reserve,
+        in_fleet,
+        reserve,
+    ];
+    assert_eq!(expected, roles);
+    assert!(is_idle(&app, far));
+    // There's no reason to build something that's already there
+    assert!(in_progress(&app, station).is_empty());
+
+    run_until(&mut app, 2_000, "the ship to arrive", |app| {
+        is_with_fleet(app, close)
+    });
+    assert!(!get::<ShipBehavior<FleetBehavior>>(&app, close).is_replacement);
+}
+
+#[test]
+fn spare_ships_stay_until_someone_else_needs_them() {
+    let setup = Setup::new()
+        .with_ours("Ship 1", FIGHTER, left(0.0, 0.0))
+        .with_ours("Ship 2", FIGHTER, left(0.0, 50.0))
+        .with_ours("Ship 3", FIGHTER, left(0.0, 100.0));
+    let us = setup.us;
+    let (mut app, first) = setup.build();
+    let all = ships(&mut app, ["Ship 1", "Ship 2", "Ship 3"]);
+    let count = |app: &mut App, fleet| {
+        run_ticks(app, 30);
+        let roles = all.map(|x| role(app, x));
+        roles
+            .iter()
+            .filter(|x| **x == ShipRole::Fleet(fleet))
+            .count()
+    };
+
+    // Nobody has decided what the first one needs, so it keeps everyone
+    let second = create_fleet(&mut app, us);
+    plan(&mut app, second, &[(FIGHTER, 3)]);
+    assert_eq!(3, count(&mut app, first));
+
+    plan(&mut app, second, &[(DESTROYER, 3)]);
+    plan(&mut app, first, &[(FIGHTER, 1)]);
+    assert_eq!(3, count(&mut app, first));
+
+    plan(&mut app, second, &[(FIGHTER, 3)]);
+    assert_eq!(1, count(&mut app, first));
+    assert_eq!(2, count(&mut app, second));
+}
+
+#[test]
+fn shipyards_replace_missing_ships() {
+    let setup = Setup::new().with_ours("Leader", DESTROYER, right(0.0, 0.0));
+    let us = setup.us;
+    let (mut app, fleet_id) = setup.with_station(us, left(0.0, 0.0)).build();
+    let [station] = ships(&mut app, ["Station"]);
+    give_materials(&mut app, station, FIGHTER, 3);
+    plan(&mut app, fleet_id, &[(DESTROYER, 1), (FIGHTER, 2)]);
+
+    supply_fleets(&mut app, station, false);
+    run_ticks(&mut app, 30);
+    assert!(in_progress(&app, station).is_empty());
+
+    supply_fleets(&mut app, station, true);
+    run_ticks(&mut app, 20);
+    let expected = vec![(FIGHTER, Some(fleet_id))];
+    assert_eq!(expected, in_progress(&app, station));
+
+    let count_present = |app: &mut App| {
+        let mut ships = app.world_mut().query::<&ShipBehavior<FleetBehavior>>();
+        let present = ships.iter(app.world()).filter(|x| x.is_with_fleet);
+        present.count()
+    };
+    run_until(&mut app, 10_000, "everyone to arrive", |app| {
+        count_present(app) == 3
+    });
+    run_ticks(&mut app, 100);
+    assert!(in_progress(&app, station).is_empty());
+    assert_eq!(3, count::<IsShip>(&mut app));
+}
+
+#[test]
+fn orders_of_players_come_first() {
+    let setup = Setup::new().with_ours("Leader", DESTROYER, left(100.0, 0.0));
+    let us = setup.us;
+    let (mut app, fleet_id) = setup.with_station(us, left(0.0, 0.0)).build();
+    let [station] = ships(&mut app, ["Station"]);
+    let order = ShipOrderChange::Add {
+        template: TARGET.id,
+        amount: NonZeroU32::MIN,
+    };
+    app.world_mut().write_message(ChangeShipOrdersCommand {
+        station: station.into(),
+        change: order,
+    });
+    plan(&mut app, fleet_id, &[(DESTROYER, 1), (FIGHTER, 1)]);
+    app.update();
+    give_materials(&mut app, station, TARGET, 1);
+    run_ticks(&mut app, 20);
+    assert_eq!(vec![(TARGET, None)], in_progress(&app, station));
+}
+
+#[test]
+fn nobody_flies_to_fleets_without_requests() {
+    let setup = Setup::new()
+        .with_ours("Leader", DESTROYER, right(400.0, 0.0))
+        .with_ours("Replacement", FIGHTER, left(-400.0, 0.0))
+        .with_ours("Volunteer", FIGHTER, left(-400.0, 50.0));
+    let us = setup.us;
+    let (mut app, fleet_id) = setup.with_station(us, left(0.0, 0.0)).build();
+    let [replacement, volunteer, station] =
+        ships(&mut app, ["Replacement", "Volunteer", "Station"]);
+    change_role(&mut app, replacement, ShipRole::FleetReserve);
+    give_materials(&mut app, station, FIGHTER, 1);
+    let wanted = [(DESTROYER, 1), (FIGHTER, 3)];
+    plan(&mut app, fleet_id, &wanted);
+    run_until(&mut app, 50, "the ship to leave", |app| {
+        in_progress(app, station).len() == 1 && !is_idle(app, replacement)
+    });
+    assert_eq!(ShipRole::Fleet(fleet_id), role(&mut app, replacement));
+
+    request_ships(&mut app, fleet_id, false);
+    run_ticks(&mut app, 5);
+    assert_eq!(ShipRole::FleetReserve, role(&mut app, replacement));
+    assert!(is_idle(&app, replacement));
+    // The player told this one to join
+    assert_eq!(ShipRole::Fleet(fleet_id), role(&mut app, volunteer));
+
+    let reserve = |app: &mut App| {
+        let mut ships = app
+            .world_mut()
+            .query::<&ShipBehavior<FleetReserveBehavior>>();
+        ships.iter(app.world()).count()
+    };
+    run_until(&mut app, 2_000, "the ship to be built", |app| {
+        reserve(app) == 2
+    });
+    request_ships(&mut app, fleet_id, true);
+    run_ticks(&mut app, 20);
+    assert_eq!(0, reserve(&mut app));
+}
+
+#[test]
+fn ships_for_disbanded_fleets_end_up_in_the_reserve() {
+    let setup = Setup::new();
+    let us = setup.us;
+    let (mut app, fleet_id) = setup.with_station(us, left(0.0, 0.0)).build();
+    let [station] = ships(&mut app, ["Station"]);
+    give_materials(&mut app, station, FIGHTER, 1);
+    plan(&mut app, fleet_id, &[(FIGHTER, 1)]);
+    run_ticks(&mut app, 20);
+    assert_eq!(1, in_progress(&app, station).len());
+
+    app.world_mut().resource_mut::<Fleets>().disband(fleet_id);
+    run_until(&mut app, 2_000, "the ship to be built", |app| {
+        count::<IsShip>(app) == 1
+    });
+    let mut ships = app.world_mut().query::<(Entity, &Ship)>();
+    let (ship, _) = ships.single(app.world()).unwrap();
+    run_ticks(&mut app, 5);
+    assert_eq!(ShipRole::FleetReserve, role(&mut app, ship));
 }
 
 /// The fleet might have been about to tell them something else.

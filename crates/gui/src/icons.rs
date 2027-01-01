@@ -66,6 +66,7 @@ pub struct UiIcons {
     /// How large they are inside a sector. The positions of their slots use the same units.
     pub hull_sizes: HashMap<ShipHullId, egui::Vec2>,
     pub ship_modules: HashMap<ShipModuleId, Icon>,
+    pub speed: Icon,
     pub star: Icon,
     pub station: Icon,
 
@@ -203,6 +204,7 @@ fn load_icons(
             .iter()
             .map(|(id, image)| (*id, icon(image)))
             .collect(),
+        speed: icon(&sprites.speed),
         cargo_crate: icon(&sprites.cargo_crate.default),
         gate: icon(&sprites.gate.default),
         generator: icon(&sprites.generator.default),

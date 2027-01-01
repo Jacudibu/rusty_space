@@ -4,7 +4,8 @@ use crate::simulation_time::SimulationTimestamp;
 use crate::types::auto_mine_state::AutoMineState;
 use crate::types::ship_behaviors::{
     AllShipBehaviors, AssignedTradeBehavior, AutoConstructBehavior, AutoHarvestBehavior,
-    AutoMineBehavior, AutoTradeBehavior, FleetBehavior, GuardBehavior, HoldPositionBehavior,
+    AutoMineBehavior, AutoTradeBehavior, FleetBehavior, FleetReserveBehavior, GuardBehavior,
+    HoldPositionBehavior,
 };
 use crate::types::trade_assignment::TradeAssignment;
 use bevy::prelude::EntityCommands;
@@ -29,7 +30,9 @@ pub enum BehaviorBuilder {
     Fleet {
         fleet: FleetId,
         is_with_fleet: bool,
+        is_replacement: bool,
     },
+    FleetReserve,
     Guard,
     HoldPosition,
 }
@@ -81,14 +84,20 @@ impl BehaviorBuilder {
             BehaviorBuilder::Fleet {
                 fleet,
                 is_with_fleet,
+                is_replacement,
             } => {
                 entity_commands.insert(ShipBehavior::new(
                     FleetBehavior {
                         fleet,
                         is_with_fleet,
+                        is_replacement,
                     },
                     next_idle_update,
                 ));
+            }
+            BehaviorBuilder::FleetReserve => {
+                entity_commands
+                    .insert(ShipBehavior::new(FleetReserveBehavior {}, next_idle_update));
             }
             BehaviorBuilder::Guard => {
                 entity_commands.insert(ShipBehavior::new(GuardBehavior {}, next_idle_update));
