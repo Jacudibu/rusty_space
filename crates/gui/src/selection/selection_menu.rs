@@ -171,5 +171,6 @@ fn name_of_group(kind: &SelectableEntity) -> &'static str {
         SelectableEntity::Ship(_) => "Ships",
         SelectableEntity::Asteroid(_) => "Asteroids",
         SelectableEntity::CargoCrate => "Cargo Crates",
+        SelectableEntity::Wreck(_) => "Wrecks",
     }
 }

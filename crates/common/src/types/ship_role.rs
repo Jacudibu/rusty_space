@@ -2,9 +2,10 @@ use crate::components::ship_behavior::ShipBehavior;
 use crate::session_data::FleetId;
 use crate::types::auto_mine_state::AutoMineState;
 use crate::types::behavior_builder::BehaviorBuilder;
+use crate::types::persistent_entity_id::PersistentStationId;
 use crate::types::ship_behaviors::{
     AssignedTradeBehavior, AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior,
-    AutoTradeBehavior, FleetBehavior, FleetReserveBehavior, GuardBehavior,
+    AutoRecycleBehavior, AutoTradeBehavior, FleetBehavior, FleetReserveBehavior, GuardBehavior,
 };
 use crate::types::trade_assignment::TradeAssignment;
 use bevy::ecs::query::QueryData;
@@ -27,6 +28,10 @@ pub enum ShipRole {
     HarvestGas { gas: ItemId },
     /// Help at construction sites.
     Construct,
+    /// Tug wrecks to this station, or to whichever recycling station is the closest to each of them.
+    Recycle {
+        station: Option<PersistentStationId>,
+    },
     /// Do whatever this fleet is told to do.
     Fleet(FleetId),
     /// Stay here until a fleet needs another ship like this one, then join it.
@@ -70,6 +75,7 @@ impl From<ShipRole> for BehaviorBuilder {
                 state,
             },
             ShipRole::Construct => BehaviorBuilder::AutoConstruct,
+            ShipRole::Recycle { station } => BehaviorBuilder::AutoRecycle { station },
             ShipRole::Fleet(fleet) => BehaviorBuilder::Fleet {
                 fleet,
                 // They find out on their own if everybody is already there
@@ -89,6 +95,7 @@ pub struct CurrentShipRole {
     is_trading: Has<ShipBehavior<AutoTradeBehavior>>,
     assigned_trading: Option<&'static ShipBehavior<AssignedTradeBehavior>>,
     is_constructing: Has<ShipBehavior<AutoConstructBehavior>>,
+    recycling: Option<&'static ShipBehavior<AutoRecycleBehavior>>,
     mining: Option<&'static ShipBehavior<AutoMineBehavior>>,
     in_fleet: Option<&'static ShipBehavior<FleetBehavior>>,
     is_in_reserve: Has<ShipBehavior<FleetReserveBehavior>>,
@@ -117,6 +124,10 @@ impl CurrentShipRoleItem<'_, '_> {
             ShipRole::AssignedTrade(behavior.assignment)
         } else if self.is_constructing {
             ShipRole::Construct
+        } else if let Some(behavior) = self.recycling {
+            ShipRole::Recycle {
+                station: behavior.station,
+            }
         } else if let Some(behavior) = self.mining {
             ShipRole::MineAsteroids {
                 ore: behavior.mined_ore,

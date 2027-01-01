@@ -1,7 +1,7 @@
 use crate::retreats::ResupplyFleetCommand;
 use crate::roles::ChangeRoleCommand;
 use crate::task_cancellation::{AbortTasksCommand, CancelTaskCommand};
-use crate::utility::stop_idle_ships;
+use crate::utility::{stop_idle_ships, tractor_beams};
 use crate::waypoints::ChangeWaypointCommand;
 use crate::{
     behaviors, fleet_replacements, fleets, jettison, retreats, roles, ship_destruction,
@@ -10,7 +10,10 @@ use crate::{
 use bevy::app::App;
 use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, Plugin, in_state, on_message};
 use common::commands::{DestroyShipCommand, JettisonCargoCommand, SendSignalCommand};
-use common::events::{CargoWasDroppedEvent, ShipIsInTroubleEvent, ShipWasBuiltEvent};
+use common::events::{
+    CargoWasDroppedEvent, ShipBecameAWreckEvent, ShipIsInTroubleEvent, ShipWasBuiltEvent,
+    WreckWasDeliveredEvent,
+};
 use common::states::SimulationState;
 use common::system_sets::{SimulationSystems, SimulationSystemsPlugin};
 use navigation::DistancesPlugin;
@@ -32,13 +35,16 @@ impl Plugin for ShipAiPlugin {
         app.add_message::<ShipWasBuiltEvent>();
         app.add_message::<JettisonCargoCommand>();
         app.add_message::<CargoWasDroppedEvent>();
+        app.add_message::<ShipBecameAWreckEvent>();
+        app.add_message::<WreckWasDeliveredEvent>();
 
         task_lifecycle::register_all_tasks(app);
 
         app.add_systems(
             FixedUpdate,
             (
-                fleets::limit_speed
+                (fleets::limit_speed, tractor_beams::slow_down_tugging_ships)
+                    .chain()
                     .after(SimulationSystems::Construction)
                     .before(SimulationSystems::TaskUpdate)
                     .run_if(in_state(SimulationState::Running)),
@@ -56,6 +62,7 @@ impl Plugin for ShipAiPlugin {
                     // Nobody gets any tasks from a fleet they've just left. If the fleet is gone, they change their role a tick later.
                     fleets::command_fleets,
                     behaviors::auto_construct::handle_idle_ships,
+                    behaviors::auto_recycle::handle_idle_ships,
                     // They have less to choose from than all other traders, so they go first.
                     behaviors::assigned_trade::handle_idle_ships,
                     behaviors::auto_trade::handle_idle_ships,
@@ -76,6 +83,8 @@ impl Plugin for ShipAiPlugin {
                     .in_set(SimulationSystems::TaskCancellationCommands),
                 (
                     jettison::jettison_cargo,
+                    // All the tasks are final for this tick, and destroyed ships still have to let go
+                    tractor_beams::release_wrecks,
                     ship_destruction::despawn_destroyed_ships,
                 )
                     .chain()

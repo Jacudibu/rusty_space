@@ -1,8 +1,8 @@
 use crate::components::ship_task::ShipTask;
 use crate::types::ship_tasks::{
     Attack, AwaitingSignal, Construct, DockAtEntity, DropCargo, ExchangeWares, Follow, HarvestGas,
-    MineAsteroid, MoveToEntity, MoveToPosition, MoveToSector, Repair, RequestAccess, TransferItems,
-    Undock, UseGate,
+    MineAsteroid, MoveToEntity, MoveToPosition, MoveToSector, RecycleWreck, Repair, RequestAccess,
+    TransferItems, TugWreck, Undock, UseGate,
 };
 use bevy::prelude::{EntityCommands, EntityRef};
 use economy::ExchangeWareData;
@@ -48,6 +48,13 @@ pub enum TaskKind {
     DropCargo {
         data: DropCargo,
     },
+    /// Only the last step of it, the wreck needs to be attached to the ship.
+    RecycleWreck {
+        data: RecycleWreck,
+    },
+    TugWreck {
+        data: TugWreck,
+    },
     /// Unlike all the others, this never ends on its own. Ships stop following as soon as there's something else to do.
     Follow {
         data: Follow,
@@ -92,9 +99,11 @@ macro_rules! impl_all_task_kinds {
             (MoveToEntity, move_to_entity),
             (MoveToPosition, move_to_position),
             (MoveToSector, move_to_sector),
+            (RecycleWreck, recycle_wreck),
             (Repair, repair),
             (RequestAccess, request_access),
             (TransferItems, transfer_items),
+            (TugWreck, tug_wreck),
             (Undock, undock),
             (UseGate, use_gate)
         }

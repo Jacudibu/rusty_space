@@ -61,6 +61,9 @@ impl AutomaticTrades<'_, '_> {
                 [],
             );
             (*buys, *sells) = plan.apply(&mut inventory, items);
+            if !extensions.recycling_modules.is_empty() {
+                sells.add_leftovers(&inventory, items);
+            }
         } else {
             // Someone decided what should be traded, so this may only change how much space there is for it.
             let trades = (

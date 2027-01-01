@@ -32,6 +32,19 @@ impl SellOrderData {
 }
 
 impl SellOrders {
+    /// Also sells everything that isn't part of the [StockPlan](crate::StockPlan) of a station, which is whatever has no storage
+    /// limit. It's just there because somebody has dropped it off, and nobody would ever get rid of it otherwise.
+    pub fn add_leftovers(&mut self, inventory: &Inventory, item_manifest: &ItemManifest) {
+        for (item, element) in inventory.inventory() {
+            if element.current > 0 && element.storage_limit.is_none() {
+                self.orders.entry(*item).or_insert_with(|| {
+                    SellOrderData::new(0, PriceSetting::Dynamic(item_manifest[item].price))
+                });
+            }
+        }
+        self.update(inventory, item_manifest);
+    }
+
     /// Offers everything that's inside the inventory for free. Needs to be called again after every change.
     pub fn give_away(&mut self, inventory: &Inventory, item_manifest: &ItemManifest) {
         self.orders.retain(|item, _| inventory.get(item).is_some());

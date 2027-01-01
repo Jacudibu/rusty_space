@@ -70,7 +70,7 @@ Commands of players remove the `Retreat` (`player_commands`), so they always hav
 There are two tasks for that, and both reserve everything as soon as they are planned (`item_exchange`):
 
 - `ExchangeWares` is for stations and colonies. Ships have to dock there first. The same goes for the construction site of a colony, as soon as it has a spaceport.
-- `TransferItems` is for everything else that has an inventory: ships, all other construction sites, generators, closed gates and cargo crates. It's enough to be close to them. If the target moves away in the meantime, the ship follows it and tries again, and everything stays reserved until then.
+- `TransferItems` is for everything else that has an inventory: ships, all other construction sites, generators, closed gates, cargo crates and wrecks. It's enough to be close to them. If the target moves away in the meantime, the ship follows it and tries again, and everything stays reserved until then.
 
 When a gate opens, there's nothing left to deliver. Ships notice that once it's their turn, and cancel whatever they wanted to do there.
 
@@ -79,9 +79,14 @@ Ships leave a [cargo crate](../../docs/design/map.md#cargo-crates) behind in thr
 
 - `DropCargo` is a task like any other: The ship flies somewhere and leaves a certain amount of a single item there.
 - `JettisonCargoCommand` cancels all tasks and drops everything right away (`jettison`).
-- Destroyed ships leave some of their cargo and materials behind (`ship_destruction`). What that is only depends on the seed of the universe and the id of the ship, so nobody has to tell other players about it.
+- Destroyed ships leave some of their cargo behind (`ship_destruction`). Some of them send a `ShipBecameAWreckEvent` instead, and turn into a [wreck](../../docs/design/map.md#wrecks). What happens only depends on the seed of the universe and the id of the ship, so nobody has to tell other players about it.
 
 Ships that are docked or inside a gate don't leave anything behind.
+
+#### Tugging wrecks
+`RecycleWreck` is the only task that's ever requested. It adds a `TugWreck` if the ship doesn't have the wreck yet, which attaches it with the `TuggedBy` relationship (common). Once it's close to the station, a `WreckWasDeliveredEvent` tells `wrecks` (simulation) to hand it over.
+
+`tractor_beams` takes care of everything in between: Ships with a wreck are slower, no matter what they are doing, and let go of it as soon as there's no `RecycleWreck` for it inside their queue anymore. So nothing that changes the tasks of a ship has to know about wrecks.
 
 #### Adding new ShipTasks
 1. Add a `NewTask` struct in (common) `ship_tasks`

@@ -14,3 +14,7 @@ pub struct AsteroidMiner {
 pub struct GasHarvester {
     pub amount_per_second: u32,
 }
+
+/// A [Ship] with this component may tug wrecks.
+#[derive(Component)]
+pub struct TractorBeam;

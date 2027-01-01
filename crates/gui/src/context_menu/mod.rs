@@ -19,6 +19,7 @@ use common::components::task_queue::TaskQueue;
 use common::constants::BevyResult;
 use common::session_data::{Fleet, FleetId, FleetOrder, Fleets};
 use common::states::ApplicationState;
+use common::types::entity_wrappers::WreckEntity;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentShipId};
 use common::types::ship_role::ShipRole;
 use common::types::trade_assignment::{SuppliedBuilding, TradeAssignment, TradeJob};
@@ -31,6 +32,7 @@ use player_commands::{
 use player_input::{
     ContextMenu, InSelectedFleet, OpenedContextMenu, SelectedFleet, SelectedShips, WaypointHandles,
 };
+use ship_ai::CannotRecycle;
 
 mod exchange;
 mod orders;
@@ -191,6 +193,15 @@ impl MenuContent<'_, '_> {
             let names = ("Exchange Goods", "No space left, and nothing to unload");
             self.draw_exchanges(ui, names, &exchanges, ships.len(), &mut choice);
         }
+        if let Some(wreck) = self.targets.wreck(menu) {
+            self.draw_recycling(ui, wreck, &ships, &mut choice);
+            let exchanges = self.possible_orders.transfers(wreck, &ships);
+            // Most of them don't have any cargo
+            if !exchanges.is_empty() {
+                let names = ("Take Cargo", "Nothing left");
+                self.draw_exchanges(ui, names, &exchanges, ships.len(), &mut choice);
+            }
+        }
         if let Some(position) = self.targets.empty_space(menu) {
             let drops = self.possible_orders.drops(position, &ships);
             // Most clicks are only about where to go
@@ -313,6 +324,35 @@ impl MenuContent<'_, '_> {
             *choice = Some(Choice::GiveTasks(vec![(able_ships, order.task)]));
         }
         true
+    }
+
+    /// It only takes a single ship to get it to a station, so this one doesn't count them.
+    fn draw_recycling(
+        &mut self,
+        ui: &mut Ui,
+        wreck: WreckEntity,
+        ships: &[PersistentShipId],
+        choice: &mut Option<Choice>,
+    ) {
+        let button = Button::image_and_text(self.icons.tug, "Haul to Recycling Station");
+        match self.possible_orders.recycle(wreck, ships) {
+            Ok((ship, task)) => {
+                if ui.add(button).clicked() {
+                    *choice = Some(Choice::GiveTasks(vec![(vec![ship], task)]));
+                }
+            }
+            // That's most of them
+            Err(CannotRecycle::NoTractorBeam) => {}
+            Err(error) => {
+                let reason = match error {
+                    CannotRecycle::NoStation => {
+                        "None of our stations within reach has a recycling module and enough power"
+                    }
+                    _ => "It's out of reach, or another ship is already hauling it",
+                };
+                ui.add_enabled(false, button).on_disabled_hover_text(reason);
+            }
+        }
     }
 
     /// Lists every job in which ships only trade for this building.

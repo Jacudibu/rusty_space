@@ -10,7 +10,7 @@ use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::components::task_queue::TaskQueue;
 use common::components::{
     CargoCrate, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, InSector, Owner, Sector,
-    Station,
+    Station, TuggedBy, Wreck,
 };
 use common::constants::BevyResult;
 use common::sector_ownership::SectorOwnership;
@@ -38,6 +38,7 @@ pub(crate) struct Broker<'w, 's> {
             Option<&'static InSector<Generator>>,
             Option<&'static Gate>,
             Option<&'static CargoCrate>,
+            Option<&'static Wreck>,
         ),
         (
             Or<(
@@ -46,7 +47,10 @@ pub(crate) struct Broker<'w, 's> {
                 With<InSector<Generator>>,
                 With<InSector<Gate>>,
                 With<InSector<CargoCrate>>,
+                With<InSector<Wreck>>,
             )>,
+            // Nobody runs after a wreck that's about to be recycled
+            Without<TuggedBy>,
             Or<(With<DockingBay>, Without<Station>)>,
             Or<(With<BuyOrders>, With<SellOrders>)>,
         ),
@@ -105,17 +109,20 @@ impl Broker<'_, '_> {
         let mut traders: Vec<_> = self
             .traders
             .iter()
-            .map(|(entity, station, site, generator, gate, cargo_crate)| {
-                let sector = generator.and_then(|x| self.sectors.get(x.sector().into()).ok());
-                let id = (
-                    station.map(|x| x.id()),
-                    site.map(|x| x.id),
-                    sector.map(|x| (x.coordinate.x, x.coordinate.y)),
-                    gate.map(|x| x.id()),
-                    cargo_crate.map(|x| x.id()),
-                );
-                (id, entity)
-            })
+            .map(
+                |(entity, station, site, generator, gate, cargo_crate, wreck)| {
+                    let sector = generator.and_then(|x| self.sectors.get(x.sector().into()).ok());
+                    let id = (
+                        station.map(|x| x.id()),
+                        site.map(|x| x.id),
+                        sector.map(|x| (x.coordinate.x, x.coordinate.y)),
+                        gate.map(|x| x.id()),
+                        cargo_crate.map(|x| x.id()),
+                        wreck.map(|x| x.id()),
+                    );
+                    (id, entity)
+                },
+            )
             .collect();
         traders.sort_unstable();
 

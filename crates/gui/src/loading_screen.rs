@@ -82,7 +82,7 @@ fn describe(state: &LoadingState) -> &'static str {
         LoadingState::Gates | LoadingState::UnexploredGates => "Connecting gates",
         LoadingState::Stations => "Building stations",
         LoadingState::Ships => "Launching ships",
-        LoadingState::CargoCrates => "Picking up what's left",
+        LoadingState::CargoCrates | LoadingState::Wrecks => "Picking up what's left",
         LoadingState::References => "Handing out orders",
         LoadingState::Done => "Done",
     }

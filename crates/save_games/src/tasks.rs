@@ -69,6 +69,11 @@ pub(crate) fn collect_task(
         TaskKind::MoveToSector { data } => TaskSaveData::MoveToSector {
             sector: positions.coordinate(data.sector),
         },
+        TaskKind::RecycleWreck { data } => TaskSaveData::RecycleWreck {
+            wreck: targets.ids.wrecks.get_id(&data.wreck).copied(),
+            station: targets.ids.stations.get_id(&data.station).copied(),
+            finishes_at: data.finishes_at,
+        },
         TaskKind::Repair { data } => TaskSaveData::Repair {
             target: targets.ids.stations.get_id(&data.target).copied(),
             finishes_at: data.finishes_at,
@@ -81,6 +86,10 @@ pub(crate) fn collect_task(
         TaskKind::TransferItems { data } => TaskSaveData::TransferItems {
             target: targets.get_id(&data.target),
             data: collect_exchange(data.exchange_data),
+            finishes_at: data.finishes_at,
+        },
+        TaskKind::TugWreck { data } => TaskSaveData::TugWreck {
+            wreck: targets.ids.wrecks.get_id(&data.wreck).copied(),
             finishes_at: data.finishes_at,
         },
         TaskKind::Undock { data } => TaskSaveData::Undock {
@@ -204,6 +213,16 @@ pub(crate) fn create_task(task: TaskSaveData, ids: &AllEntityIdMaps) -> TaskKind
             sector: find_sector(ids, &sector),
         }
         .into(),
+        TaskSaveData::RecycleWreck {
+            wreck,
+            station,
+            finishes_at,
+        } => RecycleWreck {
+            wreck: unwrap_or_destroyed(wreck.and_then(|x| ids.wrecks.get_entity(&x))).into(),
+            station: unwrap_or_destroyed(station.and_then(|x| ids.stations.get_entity(&x))).into(),
+            finishes_at,
+        }
+        .into(),
         TaskSaveData::Repair {
             target,
             finishes_at,
@@ -227,6 +246,11 @@ pub(crate) fn create_task(task: TaskSaveData, ids: &AllEntityIdMaps) -> TaskKind
             finishes_at,
             target: find_target(ids, target),
             exchange_data: create_exchange(data),
+        }
+        .into(),
+        TaskSaveData::TugWreck { wreck, finishes_at } => TugWreck {
+            wreck: unwrap_or_destroyed(wreck.and_then(|x| ids.wrecks.get_entity(&x))).into(),
+            finishes_at,
         }
         .into(),
         TaskSaveData::Undock {

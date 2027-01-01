@@ -1,0 +1,15 @@
+(
+    name: "Recycling",
+    tier: T2,
+    duration: 5000,
+    energy_cells: 20,
+    items: 30,
+    construction: (
+        required_build_power: 1000,
+        required_materials: [
+            (item: "superalloy_item", amount: 80),
+            (item: "composite_item", amount: 40),
+            (item: "control_unit_item", amount: 80),
+        ],
+    ),
+)

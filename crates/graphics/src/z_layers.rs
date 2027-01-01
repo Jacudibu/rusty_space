@@ -8,6 +8,8 @@ pub const GENERATOR: f32 = 5.0;
 pub const PLANET_AND_STARS: f32 = 5.0;
 /// Ships drop these right where they are, and nobody should have to look for them behind something else.
 pub const CARGO_CRATE: f32 = 8.0;
+/// Same here, but crates are smaller, so they'd be hidden behind a wreck.
+pub const WRECK: f32 = 7.0;
 pub const SHIP: f32 = 10.0;
 
 /// Icons are children of the station they belong to, so this is relative to [STATION]. The ones of colonies are on top of

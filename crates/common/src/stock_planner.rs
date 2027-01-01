@@ -9,8 +9,9 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::Res;
 use economy::{ItemFlows, StockPlan, StockUsage};
 use game_data::{
-    AMMUNITION_ITEM_ID, ConstructableModuleId, ConstructableModules, ItemManifest, ProducerId,
-    RecipeData, RecipeElement, RecipeId, RecipeManifest, SPACEPORT_ID, ShipModuleManifest,
+    AMMUNITION_ITEM_ID, ConstructableModuleId, ConstructableModules, ENERGY_CELL_ITEM_ID, ItemId,
+    ItemManifest, ProducerId, RecipeData, RecipeElement, RecipeId, RecipeManifest, SPACEPORT_ID,
+    ShipHullManifest, ShipModuleManifest,
 };
 use std::collections::BTreeSet;
 
@@ -23,6 +24,7 @@ pub struct StockPlanner<'w> {
     workforce_demand: WorkforceDemand<'w>,
     modules: ConstructableModules<'w>,
     pub weapons: Res<'w, ShipModuleManifest>,
+    ship_hulls: Res<'w, ShipHullManifest>,
 }
 
 impl StockPlanner<'_> {
@@ -32,17 +34,21 @@ impl StockPlanner<'_> {
 
     /// What stations look like as long as nobody has decided about it.
     /// Shows something these modules are selling, or a ship if there's nothing but a shipyard.
+    /// Whatever comes out of wrecks is random, so that's not what a station is known for.
     pub fn choose_icon(
         &self,
         modules: impl IntoIterator<Item = ConstructableModuleId>,
     ) -> IconImage {
         let mut has_shipyard = false;
         let mut has_spaceport = false;
+        let mut has_recycling = false;
         let modules = modules.into_iter().inspect(|x| match x {
             ConstructableModuleId::ShipyardModule(_) => has_shipyard = true,
             ConstructableModuleId::PlanetBuilding(id) => has_spaceport |= *id == SPACEPORT_ID,
+            ConstructableModuleId::RecyclingModule(_) => has_recycling = true,
             _ => {}
         });
+        let modules = modules.filter(|x| !matches!(x, ConstructableModuleId::RecyclingModule(_)));
         let plan = self.create_plan(
             None,
             None,
@@ -56,6 +62,7 @@ impl StockPlanner<'_> {
         match items.find(|(_, x)| matches!(x, StockUsage::Sell | StockUsage::SellSurplus)) {
             Some((item, _)) => IconImage::Item(item),
             None if has_shipyard => IconImage::Picture(IconPicture::Fighter),
+            None if has_recycling => IconImage::Sign(IconSign::Nut),
             // There are no other buildings yet
             None if has_spaceport => IconImage::Sign(IconSign::Flag),
             None => IconImage::Picture(IconPicture::Unknown),
@@ -95,6 +102,10 @@ impl StockPlanner<'_> {
                 }
                 ConstructableModuleId::DefenseModule(id) => {
                     extensions.add_defense_module(id);
+                    continue;
+                }
+                ConstructableModuleId::RecyclingModule(id) => {
+                    extensions.add_recycling_module(id);
                     continue;
                 }
                 // These don't need anything to work
@@ -138,6 +149,24 @@ impl StockPlanner<'_> {
             }]);
         }
 
+        for (amount, module) in extensions.installed_recycling_modules(&self.modules) {
+            let recipe = RecipeData {
+                name: module.name.clone(),
+                duration: module.duration,
+                input: vec![RecipeElement {
+                    item_id: ENERGY_CELL_ITEM_ID,
+                    amount: module.energy_cells,
+                }],
+                output: Vec::new(),
+            };
+            flows.add_production(&[&recipe], amount, 100);
+        }
+        if !extensions.recycling_modules.is_empty() {
+            for item in self.parts_of_ships() {
+                flows.add_byproduct(item);
+            }
+        }
+
         for supply in workers.supplies() {
             if workforce.is_none_or(|x| !x.declined_supplies.contains(&supply.item)) {
                 flows.add_supply(
@@ -149,6 +178,17 @@ impl StockPlanner<'_> {
         }
 
         flows.into()
+    }
+
+    /// Everything that might come out of a wreck, apart from its cargo.
+    fn parts_of_ships(&self) -> impl Iterator<Item = ItemId> {
+        let hulls = self
+            .ship_hulls
+            .iter()
+            .flat_map(|(_, x)| &x.required_materials);
+        let modules = self.weapons.iter().flat_map(|(_, x)| x.sizes.values());
+        let modules = modules.flat_map(|x| &x.required_materials);
+        hulls.chain(modules).map(|x| x.item_id)
     }
 
     fn find_recipes<'a>(

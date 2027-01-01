@@ -26,7 +26,7 @@ pub use retreats::ResupplyFleetCommand;
 pub use roles::{AvailableDefaultRoles, AvailableRoles, ChangeRoleCommand};
 pub use task_cancellation::CancelTaskCommand;
 pub use task_kind_extension::TaskKindExt;
-pub use task_requirements::ShipAbilities;
+pub use task_requirements::{CannotRecycle, ShipAbilities};
 pub use utility::docking_places::DockingPlaces;
 pub use utility::item_exchange::ExchangeLimits;
 pub use waypoints::{ChangeWaypointCommand, WaypointChange, WaypointPlanner};

@@ -218,6 +218,12 @@ fn file_names_are_ids() {
     "small: 6, medium: 4, large: 1",
     ""
 )]
+#[case::useless_recycling("recycling_modules/recycling_module_t1.ron", "items: 20,", "items: 0,")]
+#[case::strength_of_tractor_beam(
+    "ship_modules/tractor_beam.ron",
+    "weight: 3,",
+    "weight: 3, strength: 5,"
+)]
 #[case::same_name_twice("cluster_names.ron", "\"Vega\"", "\"Rigel\"")]
 fn mistakes_are_rejected(#[case] file: &str, #[case] from: &str, #[case] to: &str) {
     // Tests run at the same time, so each of them needs a directory of its own

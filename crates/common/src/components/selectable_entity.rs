@@ -15,6 +15,7 @@ pub enum SelectableEntity {
     Ship(ShipConfigId),
     Star,
     Station,
+    Wreck(ShipConfigId),
 }
 
 pub const RADIUS_CURSOR: f32 = 4.0;
@@ -37,7 +38,7 @@ impl SelectableEntity {
             SelectableEntity::Gate => RADIUS_GATE,
             SelectableEntity::Generator => RADIUS_GENERATOR,
             SelectableEntity::Celestial => RADIUS_PLANET,
-            SelectableEntity::Ship(_) => RADIUS_SHIP,
+            SelectableEntity::Ship(_) | SelectableEntity::Wreck(_) => RADIUS_SHIP,
             SelectableEntity::Star => RADIUS_STAR,
             SelectableEntity::Station => RADIUS_STATION,
         }

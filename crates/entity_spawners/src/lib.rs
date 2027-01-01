@@ -7,3 +7,4 @@ mod spawn_generator;
 pub mod spawn_sector;
 pub mod spawn_ship;
 pub mod spawn_station;
+pub mod spawn_wreck;

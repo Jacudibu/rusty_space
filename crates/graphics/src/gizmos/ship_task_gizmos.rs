@@ -188,6 +188,14 @@ fn draw_gizmos_for_task(
             draw_line_to_entity(data.target.into());
             None
         }
+        TaskKind::TugWreck { data } => {
+            draw_line_to_entity(data.wreck.into());
+            None
+        }
+        TaskKind::RecycleWreck { data } => {
+            draw_line_to_entity(data.station.into());
+            None
+        }
         TaskKind::AwaitingSignal { .. }
         | TaskKind::DropCargo { .. }
         | TaskKind::ExchangeWares { .. }

@@ -1,0 +1,15 @@
+(
+    name: "Recycling",
+    tier: T1,
+    duration: 10000,
+    energy_cells: 20,
+    items: 20,
+    construction: (
+        required_build_power: 1000,
+        required_materials: [
+            (item: "steel_beam_item", amount: 80),
+            (item: "panel_item", amount: 40),
+            (item: "machine_part_item", amount: 80),
+        ],
+    ),
+)

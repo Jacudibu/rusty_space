@@ -4,7 +4,9 @@ use crate::station_window::WARNING_COLOR;
 use bevy::prelude::Entity;
 use bevy_egui::egui::{self, Ui};
 use common::components::production_facility::ProductionFacility;
-use common::components::{ConstructionSiteStatus, DockingBay, Station, StationExtensions};
+use common::components::{
+    ConstructionSiteStatus, DockingBay, Station, StationExtensions, WreckRecycling,
+};
 use economy::{BuyOrders, SellOrders, TradeOrder};
 use game_data::Constructable;
 use player_input::Selection;
@@ -74,6 +76,7 @@ pub fn draw_extensions(ui: &mut Ui, context: &DetailsContext, extensions: &Stati
     if extensions.storage_modules.is_empty()
         && extensions.docking_modules.is_empty()
         && extensions.defense_modules.is_empty()
+        && extensions.recycling_modules.is_empty()
         && extensions.buildings.is_empty()
     {
         return;
@@ -93,6 +96,31 @@ pub fn draw_extensions(ui: &mut Ui, context: &DetailsContext, extensions: &Stati
     for (amount, module) in extensions.installed_defense_modules(modules) {
         ui.label(format!("  {amount}x {}", module.name_with_tier()));
     }
+    for (amount, module) in extensions.installed_recycling_modules(modules) {
+        ui.label(format!("  {amount}x {}", module.name_with_tier()));
+    }
+}
+
+pub fn draw_recycling(ui: &mut Ui, context: &DetailsContext, recycling: &WreckRecycling) {
+    if recycling.is_idle() {
+        return;
+    }
+    let now = context.simulation_time.now();
+    ui.heading("Recycling");
+    for run in &recycling.runs {
+        let amount: u32 = run.items.values().sum();
+        ui.label(if now.has_passed(run.finished_at) {
+            format!("    -> {amount} items are waiting for storage space")
+        } else {
+            let seconds = now.remaining_time(run.finished_at).as_secs() + 1;
+            format!("    -> {amount} items in {seconds}")
+        });
+    }
+    ui.label(format!(
+        "  Wrecks: {}, {} items left",
+        recycling.wrecks.len(),
+        recycling.remaining_items()
+    ));
 }
 
 pub fn draw_production(ui: &mut Ui, context: &DetailsContext, production: &ProductionFacility) {

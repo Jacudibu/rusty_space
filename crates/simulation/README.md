@@ -29,10 +29,12 @@ Creates the entire cluster of sectors behind a gate as soon as it opens, togethe
 Uses up energy cells, and decides who owns which [sector](../../docs/design/sector_claiming.md#generators). As soon as a generator runs dry, its sector becomes neutral. The first delivery after that claims the sector, together with all of its stations.
 
 ### physics
-Moves ships and everything in orbit. Ships have to stop at the border of their [sector](../../docs/design/map.md).
+Moves ships and everything in orbit. Ships have to stop at the border of their [sector](../../docs/design/map.md). [Wrecks](../../docs/design/map.md#wrecks) follow the ship they are attached to, even through gates.
 
 ### production
 Provides systems which handle material and ship production systems. Nothing new gets started in stations without power, but whatever is already running gets finished.
+
+`recycling` takes the wrecks apart that have been delivered by `wrecks`.
 
 If a station has modules of several [tiers](../../docs/design/items_and_progression.md#tiers-of-station-modules), the most advanced ones are the first to get ingredients, and the fastest shipyard module gets to build the next ship.
 
@@ -55,3 +57,6 @@ Removes [modules](../../docs/design/items_and_progression.md#tearing-down-module
 
 ### workforce
 Uses up what the [workers](../../docs/design/workforce_and_crew/overview.md) of a station want once per second, and changes their happiness. `production` asks them how long something is going to take.
+
+### wrecks
+Turns destroyed ships into [wrecks](../../docs/design/map.md#wrecks) if `ship_destruction` (ship_ai) tells it to, and hands them over to a station once they've been tugged there. They never disappear on their own.

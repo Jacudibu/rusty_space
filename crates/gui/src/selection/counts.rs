@@ -20,6 +20,8 @@ struct SelectableCount {
     pub ships: HashMap<ShipHullId, u32>,
     pub planets: u32,
     pub stars: u32,
+    /// Counted like the ships they used to be.
+    pub wrecks: HashMap<ShipHullId, u32>,
 }
 
 impl SelectableCount {
@@ -34,6 +36,7 @@ impl SelectableCount {
             stations: 0,
             planets: 0,
             stars: 0,
+            wrecks: icons.wrecks.keys().map(|id| (*id, 0)).collect(),
         }
     }
 
@@ -46,6 +49,7 @@ impl SelectableCount {
             + self.stars
             + self.planets
             + self.cargo_crates
+            + self.wrecks.values().sum::<u32>()
     }
 
     pub fn add(
@@ -65,6 +69,10 @@ impl SelectableCount {
             }
             SelectableEntity::Star => self.stars += 1,
             SelectableEntity::Station => self.stations += 1,
+            SelectableEntity::Wreck(id) => {
+                let hull = ship_configurations.get_by_id(id).unwrap().design.hull;
+                *self.wrecks.get_mut(&hull).unwrap() += 1;
+            }
         }
         self
     }
@@ -131,6 +139,10 @@ pub fn draw_selection_counts(
 
                     ui.add(images.asteroids[id]);
                     ui.label(format!("x {}", count));
+                }
+                for (id, count) in counts.wrecks.iter().filter(|(_, count)| **count > 0) {
+                    ui.add(images.wrecks[id]);
+                    ui.label(format!("x {count}"));
                 }
                 if counts.cargo_crates > 0 {
                     ui.add(images.cargo_crate);

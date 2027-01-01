@@ -17,7 +17,8 @@ use common::components::{
     ConstructionSite, DockingBay, Faction, FoundingDeadline, Gate, GateConnection, Generator, Guns,
     Health, IsDocked, LocalPlayerFaction, OnPlanet, Owner, Player, RespawningAsteroidData, Retreat,
     Rotation, Sector, SectorContents, SectorWithAsteroids, SectorWithCelestials, Ship,
-    SimulationScale, Station, StationExtensions, StationIcon, UnexploredGate, Workforce,
+    SimulationScale, Station, StationExtensions, StationIcon, TuggedBy, UnexploredGate, Workforce,
+    Wreck, WreckRecycling,
 };
 use common::session_data::{Fleets, ShipConfigurationManifest, Wars};
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
@@ -35,7 +36,8 @@ use common::types::persistent_entity_id::{
 use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::{
     AssignedTradeBehavior, AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior,
-    AutoTradeBehavior, FleetBehavior, FleetReserveBehavior, GuardBehavior, HoldPositionBehavior,
+    AutoRecycleBehavior, AutoTradeBehavior, FleetBehavior, FleetReserveBehavior, GuardBehavior,
+    HoldPositionBehavior,
 };
 use common::types::universe_seed::UniverseSeed;
 use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
@@ -54,12 +56,14 @@ pub fn create_snapshot(world: &mut World) -> UniverseSaveData {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect(
     session: SessionParams,
     sectors: SectorParams,
     stations: StationParams,
     ships: ShipParams,
     cargo_crates: Query<(&CargoCrate, &SectorPosition, &Inventory)>,
+    wrecks: Query<WreckData>,
     positions: Positions,
     ids: AllEntityIdMaps,
 ) -> UniverseSaveData {
@@ -74,6 +78,7 @@ fn collect(
         stations: stations.collect(&positions, &ids),
         ships: ships.collect(&positions, &targets),
         cargo_crates: collect_cargo_crates(cargo_crates, &positions),
+        wrecks: collect_wrecks(wrecks, &positions, &ids),
     }
 }
 
@@ -504,7 +509,11 @@ struct StationParams<'w, 's> {
             &'static Name,
             &'static Owner,
             &'static Inventory,
-            (Option<&'static DockingBay>, &'static StationExtensions),
+            (
+                Option<&'static DockingBay>,
+                &'static StationExtensions,
+                &'static WreckRecycling,
+            ),
             &'static StationIcon,
             &'static Workforce,
             (
@@ -543,7 +552,7 @@ impl StationParams<'_, '_> {
                     name,
                     owner,
                     inventory,
-                    (docking_bay, extensions),
+                    (docking_bay, extensions, recycling),
                     icon,
                     workforce,
                     (production, shipyard),
@@ -580,6 +589,12 @@ impl StationParams<'_, '_> {
                         .iter()
                         .map(|(id, amount)| (*id, *amount))
                         .collect(),
+                    recycling_modules: extensions
+                        .recycling_modules
+                        .iter()
+                        .map(|(id, amount)| (*id, *amount))
+                        .collect(),
+                    recycling: recycling.clone(),
                     guns_ready_at: collect_cooldowns(guns),
                     buy_orders: (!has_automatic_orders).then(|| collect_buy_orders(buy_orders)),
                     sell_orders: (!has_automatic_orders).then(|| collect_sell_orders(sell_orders)),
@@ -771,6 +786,36 @@ fn collect_cargo_crates(
     result
 }
 
+type WreckData = (
+    &'static Wreck,
+    &'static SectorPosition,
+    &'static Rotation,
+    &'static Inventory,
+    Option<&'static TuggedBy>,
+);
+
+fn collect_wrecks(
+    wrecks: Query<WreckData>,
+    positions: &Positions,
+    ids: &AllEntityIdMaps,
+) -> Vec<WreckSaveData> {
+    let mut result: Vec<_> = wrecks
+        .iter()
+        .map(
+            |(wreck, position, rotation, inventory, tugged_by)| WreckSaveData {
+                id: wreck.id(),
+                config_id: wreck.config_id(),
+                position: positions.convert(position),
+                rotation: rotation.as_radians(),
+                tugged_by: tugged_by.and_then(|x| ids.ships.get_id(&x.ship()).copied()),
+                inventory: collect_inventory(inventory),
+            },
+        )
+        .collect();
+    result.sort_by_key(|x| x.id);
+    result
+}
+
 #[derive(SystemParam)]
 struct ShipParams<'w, 's> {
     ships: Query<'w, 's, EntityRef<'static>, With<Ship>>,
@@ -861,6 +906,10 @@ fn collect_behavior(entity: EntityRef) -> Option<(ShipBehaviorSaveData, Simulati
     }
     if let Some(x) = entity.get::<ShipBehavior<AutoConstructBehavior>>() {
         return Some((ShipBehaviorSaveData::AutoConstruct, x.next_idle_update));
+    }
+    if let Some(x) = entity.get::<ShipBehavior<AutoRecycleBehavior>>() {
+        let behavior = ShipBehaviorSaveData::AutoRecycle { station: x.station };
+        return Some((behavior, x.next_idle_update));
     }
     if let Some(x) = entity.get::<ShipBehavior<AutoMineBehavior>>() {
         let behavior = ShipBehaviorSaveData::AutoMine {

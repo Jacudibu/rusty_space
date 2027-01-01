@@ -1,5 +1,6 @@
 use bevy::prelude::{Resource, Vec2};
 use common::components::StationIcon;
+use common::components::WreckRecycling;
 use common::session_data::ship_configs::{ShipDesign, Version};
 use common::session_data::{
     FleetId, Fleets, ShipConfigId, ShipConfigurationManifest, ShipTemplateId, Wars,
@@ -13,7 +14,7 @@ use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::{
     NextPersistentIds, PersistentAsteroidId, PersistentCargoCrateId, PersistentCelestialId,
     PersistentConstructionSiteId, PersistentEntityId, PersistentFactionId, PersistentGateId,
-    PersistentPlayerId, PersistentShipId, PersistentStationId,
+    PersistentPlayerId, PersistentShipId, PersistentStationId, PersistentWreckId,
 };
 use common::types::queued_module::QueuedModule;
 use common::types::sector_size::SectorSize;
@@ -25,7 +26,7 @@ use common::types::universe_seed::UniverseSeed;
 use economy::PriceSetting;
 use game_data::{
     AsteroidDataId, ConstructableModuleId, DefenseModuleId, DockingModuleId, ItemId,
-    PlanetBuildingId, ProducerId, RecipeId, ShipyardModuleId, StorageModuleId,
+    PlanetBuildingId, ProducerId, RecipeId, RecyclingModuleId, ShipyardModuleId, StorageModuleId,
 };
 use hexx::Hex;
 use serde::{Deserialize, Serialize};
@@ -44,6 +45,7 @@ pub struct UniverseSaveData {
     pub stations: Vec<StationSaveData>,
     pub ships: Vec<ShipSaveData>,
     pub cargo_crates: Vec<CargoCrateSaveData>,
+    pub wrecks: Vec<WreckSaveData>,
 }
 
 /// Everything that isn't located somewhere inside the universe.
@@ -317,6 +319,21 @@ pub struct CargoCrateSaveData {
     pub inventory: InventorySaveData,
 }
 
+/// What's left of a destroyed ship.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct WreckSaveData {
+    pub id: PersistentWreckId,
+    /// What kind of ship it was.
+    pub config_id: ShipConfigId,
+    /// Same as for the ship if it's being tugged through a gate.
+    pub position: LocalHexPosition,
+    /// In radians.
+    pub rotation: f32,
+    /// Whose tractor beam it's attached to.
+    pub tugged_by: Option<PersistentShipId>,
+    pub inventory: InventorySaveData,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ShipSaveData {
     pub id: PersistentShipId,
@@ -378,6 +395,9 @@ pub enum ShipBehaviorSaveData {
         assignment: TradeAssignment,
     },
     AutoConstruct,
+    AutoRecycle {
+        station: Option<PersistentStationId>,
+    },
     AutoMine {
         mined_ore: ItemId,
         state: AutoMineStateSaveData,
@@ -499,6 +519,10 @@ pub struct StationSaveData {
     pub docking_modules: Vec<(DockingModuleId, u32)>,
     /// The amount of modules for each kind.
     pub defense_modules: Vec<(DefenseModuleId, u32)>,
+    /// The amount of modules for each kind.
+    pub recycling_modules: Vec<(RecyclingModuleId, u32)>,
+    /// Wrecks that are being taken apart.
+    pub recycling: WreckRecycling,
     /// When each of the turrets is able to fire again. The order depends on the modules and buildings.
     pub guns_ready_at: Vec<SimulationTimestamp>,
     /// If there are neither buy nor sell orders, what's traded depends on the modules of the station.
@@ -596,6 +620,11 @@ pub enum TaskSaveData {
     MoveToSector {
         sector: Hex,
     },
+    RecycleWreck {
+        wreck: Option<PersistentWreckId>,
+        station: Option<PersistentStationId>,
+        finishes_at: SimulationTimestamp,
+    },
     Repair {
         target: Option<PersistentStationId>,
         finishes_at: SimulationTimestamp,
@@ -609,6 +638,10 @@ pub enum TaskSaveData {
     TransferItems {
         target: Option<PersistentEntityId>,
         data: ExchangeWareSaveData,
+        finishes_at: SimulationTimestamp,
+    },
+    TugWreck {
+        wreck: Option<PersistentWreckId>,
         finishes_at: SimulationTimestamp,
     },
     Undock {

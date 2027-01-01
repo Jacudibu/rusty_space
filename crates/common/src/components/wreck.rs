@@ -1,0 +1,63 @@
+use crate::session_data::ShipConfigId;
+use crate::types::entity_wrappers::{ShipEntity, WreckEntity};
+use crate::types::persistent_entity_id::{ComponentWithPersistentId, PersistentWreckId};
+use bevy::prelude::{Component, Entity};
+
+/// What's left of a destroyed ship. It doesn't belong to anybody, and never disappears on its own.
+///
+/// Everyone may take the cargo that's still inside, but its parts are only available to those who tug it to a station with a
+/// recycling module.
+#[derive(Component)]
+#[component(immutable)]
+pub struct Wreck {
+    id: PersistentWreckId,
+    /// What kind of ship it used to be. Decides which parts it's made of.
+    config_id: ShipConfigId,
+}
+
+impl Wreck {
+    pub fn new(id: PersistentWreckId, config_id: ShipConfigId) -> Self {
+        Self { id, config_id }
+    }
+
+    pub fn config_id(&self) -> ShipConfigId {
+        self.config_id
+    }
+}
+
+impl ComponentWithPersistentId<Wreck> for Wreck {
+    #[inline]
+    fn id(&self) -> PersistentWreckId {
+        self.id
+    }
+}
+
+/// The [Wreck] with this is attached to the tractor beam of a ship, and follows it wherever it goes.
+///
+/// This is a [Bevy relationship](bevy::ecs::relationship), so the ship always has a matching [Tugging] component. Every ship
+/// only has a single wreck, and it lets go of the previous one if it takes another.
+#[derive(Component)]
+#[component(immutable)]
+#[relationship(relationship_target = Tugging)]
+pub struct TuggedBy(Entity);
+
+impl TuggedBy {
+    pub fn new(ship: ShipEntity) -> Self {
+        Self(ship.into())
+    }
+
+    pub fn ship(&self) -> ShipEntity {
+        self.0.into()
+    }
+}
+
+/// The wreck that's currently attached to the tractor beam of this ship. Managed by Bevy, see [TuggedBy].
+#[derive(Component)]
+#[relationship_target(relationship = TuggedBy)]
+pub struct Tugging(Entity);
+
+impl Tugging {
+    pub fn wreck(&self) -> WreckEntity {
+        self.0.into()
+    }
+}

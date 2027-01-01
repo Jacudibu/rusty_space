@@ -1,14 +1,15 @@
 use crate::physics::gate_curves::update_transit_curves;
 use crate::physics::orbit_system::orbit_system;
 use bevy::prelude::{
-    App, FixedPostUpdate, IntoScheduleConfigs, Plugin, Query, Res, Time, With, Without, in_state,
-    warn,
+    App, Commands, Entity, FixedPostUpdate, IntoScheduleConfigs, Plugin, Query, Res, Time, With,
+    Without, in_state, warn,
 };
 use common::components::constant_velocity::ConstantVelocity;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
-use common::components::{InSector, IsDocked, Rotation, Sector, Ship};
+use common::components::{InSector, IsDocked, Rotation, Sector, Ship, TuggedBy, Wreck};
+use common::constants;
 use common::states::SimulationState;
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
@@ -22,6 +23,7 @@ impl Plugin for PhysicsPlugin {
             FixedPostUpdate,
             (
                 move_ships,
+                move_tugged_wrecks,
                 move_constant_stuff,
                 orbit_system,
                 update_transit_curves,
@@ -70,6 +72,63 @@ fn move_ships(
             }
         },
     );
+}
+
+/// Wrecks trail behind the ship as if there was a rope between them. Those which are further away are pulled closer bit by bit.
+///
+/// They follow the ship through gates, where they aren't part of any sector either.
+#[allow(clippy::type_complexity)]
+fn move_tugged_wrecks(
+    mut commands: Commands,
+    map_layout: Res<MapLayout>,
+    sectors: Query<&Sector>,
+    ships: Query<(&SectorPosition, Option<&InSector<Ship>>), (With<Ship>, Without<Wreck>)>,
+    mut wrecks: Query<
+        (
+            Entity,
+            &TuggedBy,
+            &mut SectorPosition,
+            Option<&InSector<Wreck>>,
+        ),
+        With<Wreck>,
+    >,
+) {
+    for (entity, tugged_by, mut position, in_sector) in &mut wrecks {
+        let Ok((ship, sector_of_ship)) = ships.get(tugged_by.ship().into()) else {
+            continue;
+        };
+        let Some(current_position) = position.relative_to(ship.sector, &sectors) else {
+            continue;
+        };
+
+        let offset = current_position - ship.local_position;
+        let distance = offset.length();
+        let mut new_position = current_position;
+        if distance > constants::DISTANCE_TO_TUGGED_WRECK {
+            // Ships inside gates are way faster than that
+            let new_distance = (distance.min(constants::DISTANCE_TO_TUGGED_WRECK * 2.0)
+                - constants::PULL_OF_TRACTOR_BEAM)
+                .max(constants::DISTANCE_TO_TUGGED_WRECK);
+            new_position = ship.local_position + offset * (new_distance / distance);
+        }
+        if sector_of_ship.is_some()
+            && let Ok(sector) = sectors.get(ship.sector.into())
+            && !map_layout.is_within_sector(sector.size, new_position)
+        {
+            new_position = map_layout.closest_position_within_sector(sector.size, new_position);
+        }
+        *position = SectorPosition::new(ship.sector, new_position);
+
+        let sector = sector_of_ship.map(|x| x.sector());
+        if sector == in_sector.map(|x| x.sector()) {
+            continue;
+        }
+        let mut wreck = commands.entity(entity);
+        match sector {
+            Some(sector) => wreck.insert(InSector::<Wreck>::new(sector)),
+            None => wreck.remove::<InSector<Wreck>>(),
+        };
+    }
 }
 
 /// All targets are inside of the sector, so there's no reason to leave it.

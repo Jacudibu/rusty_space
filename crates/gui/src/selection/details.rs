@@ -25,7 +25,7 @@ use common::components::{
     Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, FoundingDeadline, Gate,
     Generator, Guns, HasColony, Health, OnPlanet, Owner, PlanetSurface, Retreat, Sector,
     SectorWithAsteroids, SelectableEntity, Ship, Station, StationExtensions, Sunlight,
-    UnexploredGate, Workforce,
+    UnexploredGate, Workforce, Wreck, WreckRecycling,
 };
 use common::constants::BevyResult;
 use common::energy_demand::EnergyDemand;
@@ -78,6 +78,8 @@ pub struct SelectableComponents {
     pub docking_bay: Option<&'static DockingBay>,
     pub generator: Option<&'static Generator>,
     pub is_cargo_crate: Has<CargoCrate>,
+    pub wreck: Option<&'static Wreck>,
+    pub recycling: Option<&'static WreckRecycling>,
     pub gate: Option<&'static Gate>,
     pub closed_gate: Option<&'static ClosedGate>,
     pub unexplored_gate: Option<&'static UnexploredGate>,
@@ -295,10 +297,18 @@ fn draw_details(
     } else if item.station.is_some() && !item.on_planet {
         ui.label("No Docking Bay");
     }
+    if let Some(wreck) = item.wreck {
+        draw_parts(ui, context, wreck);
+    }
     // Gates have already listed everything they need
     if let Some(inventory) = item.inventory.filter(|_| item.gate.is_none()) {
         if item.is_cargo_crate {
             draw_content(ui, context, inventory);
+        } else if item.wreck.is_some() {
+            // Most of them don't have any cargo
+            if inventory.total_used_space() > 0 {
+                draw_content(ui, context, inventory);
+            }
         } else {
             draw_inventory(ui, context, inventory);
         }
@@ -318,7 +328,10 @@ fn draw_details(
     if let Some(workforce) = item.workforce {
         workforce::draw_workforce(ui, context, item, workforce, our_station, player_commands);
     }
-    if item.gate.is_none() && !item.is_cargo_crate {
+    if let Some(recycling) = item.recycling {
+        station::draw_recycling(ui, context, recycling);
+    }
+    if item.gate.is_none() && !item.is_cargo_crate && item.wreck.is_none() {
         station::draw_orders(ui, context, item.buy_orders, item.sell_orders);
     }
     if let Some(shipyard) = item.shipyard
@@ -438,6 +451,22 @@ fn draw_inventory(ui: &mut Ui, context: &DetailsContext, inventory: &Inventory) 
 }
 
 /// There's nothing else to know about a cargo crate. It has enough space for everything, and wants nothing in return.
+/// What a recycling module would get out of it.
+fn draw_parts(ui: &mut Ui, context: &DetailsContext, wreck: &Wreck) {
+    let templates = context.ship_templates.get();
+    let Some(configuration) = templates.get_by_id(&wreck.config_id()) else {
+        return;
+    };
+    ui.heading("Parts");
+    ui.label("Ships with a tractor beam can haul it to a recycling station");
+    for (item, amount) in configuration.computed_stats.recyclable_materials() {
+        ui.horizontal(|ui| {
+            ui.add(context.icons.items[&item]);
+            ui.label(format!("{amount}x {}", context.game_data.items[item].name));
+        });
+    }
+}
+
 fn draw_content(ui: &mut Ui, context: &DetailsContext, inventory: &Inventory) {
     ui.heading("Content");
     for (item, amount) in inventory.inventory() {

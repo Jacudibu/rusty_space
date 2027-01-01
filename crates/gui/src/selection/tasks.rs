@@ -111,6 +111,10 @@ fn draw_task(ui: &mut Ui, context: &DetailsContext, task: &TaskKind) {
         TaskKind::Repair { data } => {
             format!("Repairs at {}", context.name_of(data.target))
         }
+        TaskKind::TugWreck { .. } => "Attaching a wreck".to_string(),
+        TaskKind::RecycleWreck { data } => {
+            format!("Haul wreck to {}", context.name_of(data.station))
+        }
         TaskKind::Construct { data } => {
             format!("Constructing {}", context.name_of(data.target))
         }

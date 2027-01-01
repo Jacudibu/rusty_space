@@ -7,7 +7,7 @@ use bevy::prelude::{
 use common::components::celestials::Celestial;
 use common::components::{
     Asteroid, CargoCrate, ConstructionSite, Faction, Gate, GateConnection, Generator,
-    LocalPlayerFaction, Player, Sector, Ship, Station,
+    LocalPlayerFaction, Player, Sector, Ship, Station, Wreck,
 };
 use common::session_data::{
     ShipConfigId, ShipConfiguration, ShipConfigurationManifest, ShipTemplate,
@@ -40,6 +40,7 @@ pub fn load_universe(world: &mut World, data: UniverseSaveData) {
     insert_collection(world, data.stations);
     insert_collection(world, data.ships);
     insert_collection(world, data.cargo_crates);
+    insert_collection(world, data.wrecks);
 
     world
         .resource_mut::<NextState<ApplicationState>>()
@@ -65,6 +66,7 @@ pub(crate) fn unload_universe(
             With<Sector>,
             With<Ship>,
             With<Station>,
+            With<Wreck>,
         )>,
     >,
     mut time: ResMut<Time<Virtual>>,

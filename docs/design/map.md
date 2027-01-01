@@ -145,15 +145,27 @@ If there's more than one gate that leads to the same cluster, only one of them o
 ### Cargo Crates
 ✅ **Implemented** ([#148](https://github.com/Jacudibu/rusty_space/issues/148))
 
-Whatever is left behind drifts through space inside a cargo crate. That happens for three reasons:
+Whatever is left behind drifts through space inside a cargo crate. That happens for four reasons:
 
 - **Dropped cargo:** Players tell their ships to leave something at a certain position with the menu for right clicks, or to drop everything right away with a button in the window of the ship. The latter also cancels everything the ship was about to do. In both cases, the crate ends up right behind the ship.
-- **Destroyed ships and stations:** A random part of the cargo and of the materials they were made of survives, up to half of each.
+- **Destroyed ships:** A random part of the cargo survives, up to half of each item. Some ships leave a [wreck](#wrecks) instead of a crate, with the cargo still inside.
+- **Destroyed stations:** Same here, but that also includes the materials they were made of.
 - **Opened gates:** If a [gate](#gates) is opened from the other side, nobody needs the goods that have already been delivered to this one.
 
 Crates have space for everything. Anyone may put something inside or take it out again, no matter who has left it there. For traders, it's just another place that sells goods, only that they don't cost anything. That includes our own ones, so whatever we drop might be gone soon.
 
 If there's already a crate nearby, new cargo ends up in there. Crates only disappear once they are empty. There's no space for them inside a station or a gate, so ships can't drop anything in there, and nothing is left if they are destroyed.
+
+### Wrecks
+✅ **Implemented** ([#158](https://github.com/Jacudibu/rusty_space/issues/158))
+
+30 % of all destroyed ships leave a wreck behind instead of a cargo crate, even if they didn't have any cargo. All that's left to see is a colorless, transparent outline of their hull. Wrecks don't belong to anybody, and stay until somebody takes care of them.
+
+- **Cargo:** Whatever has survived is still inside, and anyone may take it out right there. It's not possible to put anything inside.
+- **Parts:** The ship itself can only be recycled. For that, a ship with a [tractor beam](ship_configuration.md#tools) has to tug the wreck to one of its own stations with a [recycling module](stations.md#recycling), and it's 90 % slower in the meantime. Traveling through gates takes as long as always.
+- If the ship gets something else to do, retreats or is destroyed, the wreck stays where it is, and anyone may continue from there. Only if that happens inside a gate, both of them are gone.
+
+Players tell a ship to do that with the menu for right clicks, which always chooses the station that's the closest to the wreck. [Recyclers](factions.md#what-can-a-faction-do) do it on their own.
 
 ### Sector Ownership
 ✅ **Implemented**

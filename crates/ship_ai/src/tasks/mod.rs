@@ -10,9 +10,11 @@ mod mine_asteroid;
 mod move_to_entity;
 mod move_to_position;
 mod move_to_sector;
+mod recycle_wreck;
 mod repair;
 mod request_access;
 mod transfer_items;
+mod tug_wreck;
 mod undock;
 mod use_gate;
 

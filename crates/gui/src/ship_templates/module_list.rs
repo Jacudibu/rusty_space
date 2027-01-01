@@ -106,6 +106,7 @@ fn describe(version: &ShipModuleVersion) -> String {
         ShipModuleEffect::MineAsteroids(strength) => format!("Mines {strength} ore per second"),
         ShipModuleEffect::HarvestGas(strength) => format!("Harvests {strength} gas per second"),
         ShipModuleEffect::Construct(strength) => format!("+{strength} build power"),
+        ShipModuleEffect::TugWrecks => "Hauls wrecks to recycling stations".to_string(),
         ShipModuleEffect::Shield(strength) => format!("+{strength} shield"),
         ShipModuleEffect::Armor(strength) => format!("+{strength} hull"),
         ShipModuleEffect::Engine(percentage) => format!("+{percentage}% speed and acceleration"),

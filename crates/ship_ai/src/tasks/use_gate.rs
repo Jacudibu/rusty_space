@@ -4,6 +4,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Commands, CubicCurve, Entity, Query, Res, Time, Vec2, With};
 use common::components::ship_task::ShipTask;
 use common::components::ship_velocity::ShipVelocity;
+use common::components::task_queue::TaskQueue;
 use common::components::{GateExit, InSector, Sector, Ship};
 use common::constants::BevyResult;
 use common::events::task_events::CancelledTaskState;
@@ -97,6 +98,8 @@ pub struct EnterSectorParams<'w, 's> {
     commands: Commands<'w, 's>,
     velocities: Query<'w, 's, &'static mut ShipVelocity>,
     in_sector: Query<'w, 's, (), With<InSector<Ship>>>,
+    /// Ships which are about to be destroyed have already lost theirs.
+    task_queues: Query<'w, 's, (), With<TaskQueue>>,
 }
 
 impl EnterSectorParams<'_, '_> {
@@ -168,6 +171,8 @@ impl TaskLifecycle for UseGate {
         match state {
             // We didn't even get to enter the gate
             CancelledTaskState::Active if params.in_sector.contains(ship.into()) => Ok(()),
+            // It's gone together with everything that's still inside the gate
+            CancelledTaskState::Active if !params.task_queues.contains(ship.into()) => Ok(()),
             CancelledTaskState::Active => params.enter_sector(ship, task),
             CancelledTaskState::Queued => Ok(()),
         }

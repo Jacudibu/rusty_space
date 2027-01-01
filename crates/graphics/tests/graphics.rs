@@ -48,7 +48,8 @@ use common::types::sector_size::SectorSize;
 use common::types::ship_tasks::MoveToEntity;
 use game_data::{
     ConstructableModuleId, GunKind, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemManifest,
-    REFINED_METALS_PRODUCTION_MODULE_T0_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, ShipSize,
+    REFINED_METALS_PRODUCTION_MODULE_T0_ID, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID,
+    SILICA_ITEM_ID, ShipSize,
 };
 use graphics::{GraphicsPlugin, PlanetMaterial, SpriteHandles, StarMaterial, z_layers};
 use hexx::Hex;
@@ -159,6 +160,7 @@ fn create_app_with_everything() -> App {
         faction,
     );
     app.add_cargo_crate(right(100.0, -200.0), vec![(IRON_ORE_ITEM_ID, 5)]);
+    app.add_wreck(MOCK_MINING_SHIP_CONFIG_ID, right(0.0, -200.0), Vec::new());
     app.build()
 }
 
@@ -185,6 +187,16 @@ fn everything_has_a_sprite() {
         .query_filtered::<(Entity, &SelectableEntity), With<Sprite>>()
         .iter(app.world())
     {
+        if let SelectableEntity::Wreck(_) = selectable {
+            // Its image is generated, so there's no file for it
+            let handles = app.world().resource::<SpriteHandles>();
+            let sprite = &handles.wrecks[&SHIP_HULL_MINER_ID];
+            assert_eq!(sprite.default, get::<Sprite>(&app, entity).image);
+            assert_eq!(Color::WHITE, get::<Sprite>(&app, entity).color);
+            assert_transform_matches_simulation(&app, entity, z_layers::WRECK);
+            found += 1;
+            continue;
+        }
         let (image, z_layer, color) = match selectable {
             SelectableEntity::Asteroid(_) => (
                 "sprites/asteroids/iron_asteroid.svg",
@@ -211,6 +223,7 @@ fn everything_has_a_sprite() {
             SelectableEntity::Ship(_) => {
                 ("sprites/ships/ship_civilian.svg", z_layers::SHIP, faction)
             }
+            SelectableEntity::Wreck(_) => unreachable!(),
             SelectableEntity::Station => ("sprites/station.svg", z_layers::STATION, faction),
         };
         assert_eq!(image, image_of(&app, entity));
@@ -218,8 +231,8 @@ fn everything_has_a_sprite() {
         assert_transform_matches_simulation(&app, entity, z_layer);
         found += 1;
     }
-    // Asteroid, station, cargo crate, two gates, two generators and two ships
-    assert_eq!(9, found);
+    // Asteroid, station, cargo crate, wreck, two gates, two generators and two ships
+    assert_eq!(10, found);
 
     let site = single::<ConstructionSite>(&mut app);
     assert_eq!("sprites/construction_site.svg", image_of(&app, site));

@@ -1,7 +1,7 @@
 use crate::simulation_time::SimulationTimestamp;
 use crate::types::entity_wrappers::{
     AsteroidEntity, CelestialEntity, ConstructionSiteEntity, GateEntity, SectorEntity, ShipEntity,
-    StationEntity, TypedEntity,
+    StationEntity, TypedEntity, WreckEntity,
 };
 use crate::types::gate_traversal_state::GateTraversalState;
 use crate::types::sector_position::SectorPosition;
@@ -227,6 +227,43 @@ pub enum RequestAccessGoal {
     PlanetOrbit,
 }
 
+/// Ships with this task are handing over the wreck they are [Tugging](crate::components::Tugging) to a station that's going to
+/// recycle it. Ships hold on to the wreck for as long as this is somewhere in their queue.
+#[derive(Clone, Debug)]
+pub struct RecycleWreck {
+    pub wreck: WreckEntity,
+    pub station: StationEntity,
+    /// The [SimulationTimestamp] at which the station takes over.
+    pub finishes_at: SimulationTimestamp,
+}
+impl ShipTaskData for RecycleWreck {}
+impl RecycleWreck {
+    pub fn new(wreck: WreckEntity, station: StationEntity) -> Self {
+        Self {
+            wreck,
+            station,
+            finishes_at: SimulationTimestamp::MAX,
+        }
+    }
+}
+
+/// Ships with this task are attaching a wreck to their tractor beam. Always followed by [RecycleWreck].
+#[derive(Clone, Debug)]
+pub struct TugWreck {
+    pub wreck: WreckEntity,
+    /// The [SimulationTimestamp] at which the ship is able to move on.
+    pub finishes_at: SimulationTimestamp,
+}
+impl ShipTaskData for TugWreck {}
+impl TugWreck {
+    pub fn new(wreck: WreckEntity) -> Self {
+        Self {
+            wreck,
+            finishes_at: SimulationTimestamp::MAX,
+        }
+    }
+}
+
 /// Ships with this task are moving items from their own cargo bay to something right next to them, or the other way around.
 /// There's no need to dock for that. Only stations and colonies insist on it, see [ExchangeWares].
 #[derive(Clone, Debug)]
@@ -234,7 +271,7 @@ pub struct TransferItems {
     /// The [SimulationTimestamp] at which everything is going to be on the other side.
     pub finishes_at: SimulationTimestamp,
 
-    /// Another ship, a construction site, a closed gate, a generator or a cargo crate.
+    /// Another ship, a construction site, a closed gate, a generator, a cargo crate or a wreck.
     pub target: TypedEntity,
 
     /// What's transferred, from the point of view of the ship with this task.

@@ -15,6 +15,7 @@ mod planet_climate_data;
 mod price_range;
 mod production_module_data;
 mod recipe_data;
+mod recycling_module_data;
 mod serde_ids;
 mod ship_hull_data;
 mod ship_module_data;
@@ -80,13 +81,16 @@ pub use {
         REFINED_METALS_RECIPE_T0_ID, RecipeData, RecipeElement, RecipeId, RecipeManifest,
         SILICA_RECIPE_T0_ID, SOLAR_ENERGY_RECIPE_T0_ID, WAFERS_RECIPE_T0_ID,
     },
+    recycling_module_data::{
+        RECYCLING_MODULE_T1_ID, RecyclingModuleData, RecyclingModuleId, RecyclingModuleManifest,
+    },
     ship_hull_data::{
         SHIP_HULL_MINER_ID, SHIP_HULL_TRANSPORT_ID, ShipHullData, ShipHullId, ShipHullManifest,
     },
     ship_module_data::{
         BayKind, CARGO_BAY_ID, CONSTRUCTION_TOOL_ID, GAS_COLLECTOR_ID, GAS_TANK_ID, GunKind,
         ORE_BAY_ID, ORE_MINING_LASER_ID, ShipModuleData, ShipModuleEffect, ShipModuleId,
-        ShipModuleManifest, ShipModuleVersion,
+        ShipModuleManifest, ShipModuleVersion, TRACTOR_BEAM_ID,
     },
     shipyard_module_data::{
         SHIPYARD_MODULE_T0_ID, ShipyardModuleData, ShipyardModuleId, ShipyardModuleManifest,
@@ -104,6 +108,7 @@ pub enum ConstructableModuleId {
     StorageModule(StorageModuleId),
     DockingModule(DockingModuleId),
     DefenseModule(DefenseModuleId),
+    RecyclingModule(RecyclingModuleId),
     /// Unlike everything else in here, these can only be built on planets.
     PlanetBuilding(PlanetBuildingId),
 }
@@ -146,6 +151,8 @@ pub enum ModuleKind {
     DockingBay,
     /// The weapon that's used by its turrets.
     Defense(ShipModuleId),
+    /// Takes wrecks apart.
+    Recycling,
     /// There are no better versions of these, so each of them is something else.
     PlanetBuilding(PlanetBuildingId),
 }
@@ -172,6 +179,7 @@ pub struct GameData<'w> {
     pub storage_modules: Res<'w, StorageModuleManifest>,
     pub docking_modules: Res<'w, DockingModuleManifest>,
     pub defense_modules: Res<'w, DefenseModuleManifest>,
+    pub recycling_modules: Res<'w, RecyclingModuleManifest>,
     pub asteroids: Res<'w, AsteroidManifest>,
     pub planet_buildings: Res<'w, PlanetBuildingManifest>,
     pub planet_climates: Res<'w, PlanetClimateManifest>,
@@ -197,6 +205,7 @@ pub struct ConstructableModules<'w> {
     pub storage_modules: Res<'w, StorageModuleManifest>,
     pub docking_modules: Res<'w, DockingModuleManifest>,
     pub defense_modules: Res<'w, DefenseModuleManifest>,
+    pub recycling_modules: Res<'w, RecyclingModuleManifest>,
     pub planet_buildings: Res<'w, PlanetBuildingManifest>,
     planet_climates: Res<'w, PlanetClimateManifest>,
 }
@@ -209,6 +218,7 @@ impl ConstructableModules<'_> {
         let storage = self.storage_modules.iter();
         let docking = self.docking_modules.iter();
         let defense = self.defense_modules.iter();
+        let recycling = self.recycling_modules.iter();
 
         let mut result: Vec<_> = production
             .map(|(id, _)| ConstructableModuleId::ProductionModule(*id))
@@ -216,6 +226,7 @@ impl ConstructableModules<'_> {
             .chain(storage.map(|(id, _)| ConstructableModuleId::StorageModule(*id)))
             .chain(docking.map(|(id, _)| ConstructableModuleId::DockingModule(*id)))
             .chain(defense.map(|(id, _)| ConstructableModuleId::DefenseModule(*id)))
+            .chain(recycling.map(|(id, _)| ConstructableModuleId::RecyclingModule(*id)))
             .filter_map(|id| Some((id, self.find(&id)?)))
             .filter(|(_, module)| module.tier() == Some(tier))
             .map(|(id, module)| (id, module.name()))
@@ -277,6 +288,7 @@ impl ConstructableModules<'_> {
             ConstructableModuleId::DefenseModule(id) => {
                 ModuleKind::Defense(self.defense_modules.get(id)?.turrets.weapon)
             }
+            ConstructableModuleId::RecyclingModule(_) => ModuleKind::Recycling,
             ConstructableModuleId::PlanetBuilding(id) => ModuleKind::PlanetBuilding(*id),
         })
     }
@@ -299,7 +311,8 @@ impl ConstructableModules<'_> {
             ConstructableModuleId::ShipyardModule(_)
             | ConstructableModuleId::StorageModule(_)
             | ConstructableModuleId::DockingModule(_)
-            | ConstructableModuleId::DefenseModule(_) => false,
+            | ConstructableModuleId::DefenseModule(_)
+            | ConstructableModuleId::RecyclingModule(_) => false,
         }
     }
 
@@ -374,6 +387,9 @@ impl ConstructableModules<'_> {
             }
             ConstructableModuleId::DefenseModule(id) => {
                 self.defense_modules.get(id).map(|x| x as _)
+            }
+            ConstructableModuleId::RecyclingModule(id) => {
+                self.recycling_modules.get(id).map(|x| x as _)
             }
             ConstructableModuleId::PlanetBuilding(id) => {
                 self.planet_buildings.get(id).map(|x| x as _)

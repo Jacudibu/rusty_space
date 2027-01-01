@@ -16,8 +16,8 @@ use common::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId
 use economy::{BuyOrders, Inventory, TradeOrder};
 use entity_spawners::spawn_station::create_buy_orders_for_remaining_materials;
 use game_data::{
-    ConstructableModuleId, ConstructableModules, ItemManifest, ProducerId, RecipeElement,
-    RecipeManifest, ShipyardModuleId,
+    ConstructableModuleId, ConstructableModules, ENERGY_CELL_ITEM_ID, ItemManifest, ProducerId,
+    RecipeElement, RecipeManifest, RecyclingModuleId, ShipyardModuleId,
 };
 use std::num::NonZeroU32;
 
@@ -102,6 +102,9 @@ pub(crate) fn tear_down_modules(
             }
             ConstructableModuleId::DefenseModule(id) => {
                 station.extensions.remove_defense_module(id);
+            }
+            ConstructableModuleId::RecyclingModule(id) => {
+                tear_down_recycling(&mut station, id, &modules, &cancelled_production);
             }
         }
 
@@ -276,6 +279,44 @@ fn tear_down_shipyard(
 
     if shipyard.modules.is_empty() {
         commands.entity(station.entity).remove::<Shipyard>();
+    }
+}
+
+/// Idle modules go first. If there are none, whatever was started last goes back into the wreck, which has to wait until there's
+/// another module for it.
+fn tear_down_recycling(
+    station: &mut StationComponentsItem,
+    id: RecyclingModuleId,
+    modules: &ConstructableModules,
+    cancelled_production: &CancelledProduction,
+) {
+    station.extensions.remove_recycling_module(id);
+    let amount = station.extensions.recycling_modules.get(&id);
+    let amount = amount.copied().unwrap_or_default() as usize;
+    if station.recycling.running(&id) <= amount {
+        return;
+    }
+    let index = station.recycling.runs.iter().rposition(|x| x.module == id);
+    let Some(run) = index.map(|x| station.recycling.runs.remove(x)) else {
+        return;
+    };
+
+    let CancelledProduction {
+        items,
+        simulation_time,
+        ..
+    } = cancelled_production;
+    if simulation_time.now().has_passed(run.finished_at) {
+        // These were only waiting for some space
+        for (item, amount) in run.items {
+            station.inventory.add_item(item, amount, items);
+        }
+        return;
+    }
+    station.recycling.wrecks.push_front(run.items);
+    if let Some(module) = modules.recycling_modules.get(&id) {
+        let energy = module.energy_cells;
+        (station.inventory).add_item(ENERGY_CELL_ITEM_ID, energy, items);
     }
 }
 

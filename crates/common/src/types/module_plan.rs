@@ -256,7 +256,9 @@ mod test {
             ConstructableModuleId::ShipyardModule(_) => ModuleKind::Shipyard,
             ConstructableModuleId::StorageModule(_) => ModuleKind::Storage,
             ConstructableModuleId::DockingModule(_) => ModuleKind::DockingBay,
-            ConstructableModuleId::DefenseModule(_) => unreachable!("None of the tests uses these"),
+            ConstructableModuleId::DefenseModule(_) | ConstructableModuleId::RecyclingModule(_) => {
+                unreachable!("None of the tests uses these")
+            }
             ConstructableModuleId::PlanetBuilding(id) => ModuleKind::PlanetBuilding(*id),
         })
     }

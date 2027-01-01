@@ -6,7 +6,7 @@ use common::components::{
     AutomaticTradeOrders, ConstantOrbit, ConstructionSite, ConstructionSiteStatus, DockingBay,
     FoundingDeadline, Health, InSector, NearbyStar, OnPlanet, Owner, SectorWithCelestials,
     SelectableEntity, SimulationScale, Station, StationExtensions, StationIcon, Sunlight,
-    Workforce,
+    Workforce, WreckRecycling,
 };
 use common::constants;
 use common::producers::{ColonyClimate, LocalConditions};
@@ -63,6 +63,8 @@ pub struct StationSpawnData {
     pub guns_ready_at: Vec<SimulationTimestamp>,
     /// Everyone who works on this station.
     pub workforce: Workforce,
+    /// Every wreck this station is taking apart.
+    pub recycling: WreckRecycling,
     /// The owner of the entity.
     pub owner: PersistentFactionId,
 }
@@ -92,6 +94,7 @@ impl StationSpawnData {
             damage: None,
             guns_ready_at: Vec::new(),
             workforce: Default::default(),
+            recycling: Default::default(),
         }
     }
 }
@@ -332,7 +335,10 @@ pub fn spawn_station(
         inventory.add_item(item, amount, &stock_planner.items);
     }
 
-    let (buy_orders, sell_orders) = stock_plan.apply(&mut inventory, &stock_planner.items);
+    let (buy_orders, mut sell_orders) = stock_plan.apply(&mut inventory, &stock_planner.items);
+    if !has_manual_trades && !data.extensions.recycling_modules.is_empty() {
+        sell_orders.add_leftovers(&inventory, &stock_planner.items);
+    }
     entity_commands.insert((buy_orders, sell_orders));
     if !has_manual_trades {
         entity_commands.insert(AutomaticTradeOrders);
@@ -354,7 +360,13 @@ pub fn spawn_station(
         entity_commands.insert(orbit);
     }
 
-    entity_commands.insert((inventory, data.extensions, data.icon, data.workforce));
+    entity_commands.insert((
+        inventory,
+        data.extensions,
+        data.icon,
+        data.workforce,
+        data.recycling,
+    ));
     station_id_map.insert(data.id, entity.into());
     entity.into()
 }

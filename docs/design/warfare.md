@@ -15,7 +15,7 @@ There are no projectiles in the simulation. A weapon that's ready to fire needs 
 - Every gun picks its own target, no matter what the ship is doing. Only [weapons](ship_configuration.md#slots) prefer the one the ship wants to attack, because that's where it's pointing.
 - All guns that are ready fire within the same tick, one after another. If somebody else has already destroyed the target, the gun keeps its shot for the next one.
 - Ships that are docked or inside a gate can't be hit, and don't fire either.
-- Destroyed ships leave some of their cargo and materials behind in a [cargo crate](map.md#cargo-crates).
+- Destroyed ships leave some of their cargo behind in a [cargo crate](map.md#cargo-crates). 30 % of them leave a [wreck](map.md#wrecks) instead, which is the only way to get some of their parts back.
 
 ## Health
 - **Shield:** Takes all damage first. It recharges on its own once the ship hasn't been hit for 10 seconds, and is back at full strength 20 seconds later. Ships without a [shield generator](ship_configuration.md#internal-modules) don't have one.

@@ -1,6 +1,6 @@
 use crate::types::entity_wrappers::{
     AsteroidEntity, CargoCrateEntity, CelestialEntity, ConstructionSiteEntity, GateEntity,
-    GeneratorEntity, SectorEntity, ShipEntity, StationEntity,
+    GeneratorEntity, SectorEntity, ShipEntity, StationEntity, WreckEntity,
 };
 use bevy::prelude::Entity;
 
@@ -16,6 +16,7 @@ pub enum TypedEntity {
     Sector(SectorEntity),
     Ship(ShipEntity),
     Station(StationEntity),
+    Wreck(WreckEntity),
     AnyWithInventory(Entity),
 }
 
@@ -31,6 +32,7 @@ impl From<TypedEntity> for Entity {
             TypedEntity::Sector(inner) => inner.into(),
             TypedEntity::Ship(inner) => inner.into(),
             TypedEntity::Station(inner) => inner.into(),
+            TypedEntity::Wreck(inner) => inner.into(),
             TypedEntity::AnyWithInventory(inner) => inner,
         }
     }
@@ -48,6 +50,7 @@ impl From<&TypedEntity> for Entity {
             TypedEntity::Sector(inner) => inner.into(),
             TypedEntity::Ship(inner) => inner.into(),
             TypedEntity::Station(inner) => inner.into(),
+            TypedEntity::Wreck(inner) => inner.into(),
             TypedEntity::AnyWithInventory(inner) => *inner,
         }
     }
@@ -98,5 +101,11 @@ impl From<StationEntity> for TypedEntity {
 impl From<ConstructionSiteEntity> for TypedEntity {
     fn from(value: ConstructionSiteEntity) -> Self {
         Self::ConstructionSite(value)
+    }
+}
+
+impl From<WreckEntity> for TypedEntity {
+    fn from(value: WreckEntity) -> Self {
+        Self::Wreck(value)
     }
 }

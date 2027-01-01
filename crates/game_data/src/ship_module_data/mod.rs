@@ -15,5 +15,6 @@ create_id_constants!(
     GAS_COLLECTOR,
     GAS_TANK,
     ORE_BAY,
-    ORE_MINING_LASER
+    ORE_MINING_LASER,
+    TRACTOR_BEAM
 );

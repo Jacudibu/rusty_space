@@ -2,10 +2,11 @@ use crate::components::ship_behavior::ShipBehavior;
 use crate::session_data::FleetId;
 use crate::simulation_time::SimulationTimestamp;
 use crate::types::auto_mine_state::AutoMineState;
+use crate::types::persistent_entity_id::PersistentStationId;
 use crate::types::ship_behaviors::{
     AllShipBehaviors, AssignedTradeBehavior, AutoConstructBehavior, AutoHarvestBehavior,
-    AutoMineBehavior, AutoTradeBehavior, FleetBehavior, FleetReserveBehavior, GuardBehavior,
-    HoldPositionBehavior,
+    AutoMineBehavior, AutoRecycleBehavior, AutoTradeBehavior, FleetBehavior, FleetReserveBehavior,
+    GuardBehavior, HoldPositionBehavior,
 };
 use crate::types::trade_assignment::TradeAssignment;
 use bevy::prelude::EntityCommands;
@@ -19,6 +20,9 @@ pub enum BehaviorBuilder {
         assignment: TradeAssignment,
     },
     AutoConstruct,
+    AutoRecycle {
+        station: Option<PersistentStationId>,
+    },
     AutoMine {
         mined_ore: ItemId,
         state: AutoMineState,
@@ -60,6 +64,12 @@ impl BehaviorBuilder {
             BehaviorBuilder::AutoConstruct => {
                 entity_commands.insert(ShipBehavior::new(
                     AutoConstructBehavior {},
+                    next_idle_update,
+                ));
+            }
+            BehaviorBuilder::AutoRecycle { station } => {
+                entity_commands.insert(ShipBehavior::new(
+                    AutoRecycleBehavior { station },
                     next_idle_update,
                 ));
             }

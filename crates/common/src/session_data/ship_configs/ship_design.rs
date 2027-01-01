@@ -76,6 +76,7 @@ impl ShipDesign {
         let mut hull_points = hull.hull_points;
         let mut weight = hull.weight;
         let [mut mining, mut harvesting, mut build_power, mut shield] = [0; 4];
+        let mut can_tug_wrecks = false;
         let [mut engine_boost, mut turning_boost] = [0; 2];
         for module in &modules {
             weight += module.weight;
@@ -85,6 +86,7 @@ impl ShipDesign {
                 ShipModuleEffect::MineAsteroids(strength) => mining += strength,
                 ShipModuleEffect::HarvestGas(strength) => harvesting += strength,
                 ShipModuleEffect::Construct(strength) => build_power += strength,
+                ShipModuleEffect::TugWrecks => can_tug_wrecks = true,
                 ShipModuleEffect::Shield(strength) => shield += strength,
                 ShipModuleEffect::Armor(strength) => hull_points += strength,
                 ShipModuleEffect::Engine(percentage) => engine_boost += percentage,
@@ -115,6 +117,7 @@ impl ShipDesign {
             build_power: some_if_any(build_power),
             asteroid_mining_amount: some_if_any(mining),
             gas_harvesting_amount: some_if_any(harvesting),
+            can_tug_wrecks,
             guns,
             engine: EngineStats::compute_from(hull, weight, engine_boost, turning_boost),
         })

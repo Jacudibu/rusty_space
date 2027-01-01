@@ -10,7 +10,7 @@ use common::components::production_facility::ProductionFacility;
 use common::components::{
     Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, Health,
     IconImage, IconSign, InSector, IsDocked, LocalPlayerFaction, Sector, Ship, ShipIcon, Station,
-    StationIcon, SubIcon,
+    StationIcon, SubIcon, Wreck,
 };
 use common::events::{ShipIsInTroubleEvent, Trouble};
 use common::session_data::ship_configs::{
@@ -48,9 +48,10 @@ use game_data::{
     AMMUNITION_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID,
     DefenseModuleId, ENERGY_CELL_ITEM_ID, GADGET_ITEM_ID, GAS_COLLECTOR_ID, HYDROGEN_ITEM_ID,
     IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemId, MEAL_ITEM_ID, ORE_BAY_ID, ORE_MINING_LASER_ID,
-    PlanetBuildingId, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID,
-    REFINED_METALS_RECIPE_T0_ID, RecipeId, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID,
-    SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, TOOL_ITEM_ID, WAFER_ITEM_ID,
+    PlanetBuildingId, RECYCLING_MODULE_T1_ID, REFINED_METALS_ITEM_ID,
+    REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID, RecipeId,
+    SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, TOOL_ITEM_ID,
+    WAFER_ITEM_ID,
 };
 use hexx::Hex;
 use persistence::data::*;
@@ -65,7 +66,9 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use test_utils::helpers::*;
-use test_utils::test_app::{FIGHTER_SHIP_CONFIG_ID, TestApp, add_ship_template};
+use test_utils::test_app::{
+    FIGHTER_SHIP_CONFIG_ID, TUG_SHIP_CONFIG_ID, TestApp, add_ship_template,
+};
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::gate_builder::closed_gate;
 use universe_builder::sector_builder::SectorAsteroidBuilder;
@@ -321,6 +324,7 @@ fn create_busy_universe() -> App {
     universe
         .stations
         .add(left(200.0, 200.0), "Outpost", faction);
+    add_wrecks(&mut universe, faction);
 
     universe
         .stations
@@ -455,6 +459,41 @@ fn create_busy_universe() -> App {
     app
 }
 
+/// One of them is close to the station, and two others have to get through the gate.
+fn add_wrecks(universe: &mut TestApp, faction: PersistentFactionId) {
+    let station = universe
+        .stations
+        .add(left(200.0, -100.0), "Recycling Station", faction)
+        .with_basic_modules()
+        .with_recycling(2, RECYCLING_MODULE_T1_ID);
+    let energy = (ENERGY_CELL_ITEM_ID, 1_000);
+    station.inventory = Some(InventorySaveData {
+        items: vec![energy],
+    });
+    let id = station.id;
+    for (i, station) in [None, Some(id), None].into_iter().enumerate() {
+        universe.ships.add(
+            TUG_SHIP_CONFIG_ID,
+            left(150.0, -50.0 - 10.0 * i as f32),
+            0.0,
+            format!("Tug {i}"),
+            ShipBehaviorSaveData::AutoRecycle { station },
+            faction,
+        );
+    }
+    let config = MOCK_MINING_SHIP_CONFIG_ID;
+    for (position, items) in [
+        (left(150.0, 50.0), Vec::new()),
+        (left(160.0, -50.0), Vec::new()),
+        (left(170.0, -60.0), Vec::new()),
+        (left(180.0, -40.0), Vec::new()),
+        (right(-200.0, -30.0), vec![(IRON_ORE_ITEM_ID, 3)]),
+        (right(-180.0, -40.0), Vec::new()),
+    ] {
+        universe.add_wreck(config, position, items);
+    }
+}
+
 /// All of them arrive at the same time, and none of them has to wait.
 fn deliver_to_closed_gate(app: &mut App) {
     let world = app.world_mut();
@@ -551,6 +590,8 @@ fn collect_encountered_cases(data: &UniverseSaveData, cases: &mut HashSet<String
             );
             add(!site.inventory.items.is_empty(), "construction materials");
         }
+        add(!station.recycling.wrecks.is_empty(), "wreck at a station");
+        add(!station.recycling.runs.is_empty(), "running recycling");
         let workforce = &station.workforce;
         add(workforce.happiness > 200, "happy workers");
         add(!workforce.supplied_until.is_empty(), "supplied workers");
@@ -567,6 +608,10 @@ fn collect_encountered_cases(data: &UniverseSaveData, cases: &mut HashSet<String
         add(!gate.suppliers.is_empty(), "supplied gate");
     }
     add(!data.cargo_crates.is_empty(), "cargo crate");
+    add(!data.wrecks.is_empty(), "wreck");
+    for wreck in &data.wrecks {
+        add(wreck.tugged_by.is_some(), "tugged wreck");
+    }
     for sector in &data.sectors {
         add(sector.size != SectorSize::NORMAL, "large sector");
         add(sector.owner.is_none(), "neutral sector");
@@ -622,6 +667,7 @@ fn assert_sectors_match_positions(app: &mut App) {
     check::<Generator>(app);
     check::<Ship>(app);
     check::<Station>(app);
+    check::<Wreck>(app);
 }
 
 /// Every iteration continues with the loaded universe, so things would also break if anything that's not part of the
@@ -655,8 +701,10 @@ fn nothing_changes_by_saving_and_loading() {
         "active HarvestGas",
         "active MineAsteroid",
         "active MoveToEntity",
+        "active RecycleWreck",
         "active RequestAccess",
         "active TransferItems",
+        "active TugWreck",
         "active Undock",
         "active UseGate",
         "cargo",
@@ -676,11 +724,15 @@ fn nothing_changes_by_saving_and_loading() {
         "outbound ship",
         "respawning asteroid",
         "running recipe",
+        "running recycling",
         "sector with an owner",
         "ship in between two gates",
         "ship under construction",
         "supplied gate",
         "supplied workers",
+        "tugged wreck",
+        "wreck",
+        "wreck at a station",
     ];
     let missing: Vec<_> = expected_cases
         .iter()
@@ -1313,7 +1365,7 @@ fn loading_speed_does_not_change_the_universe() {
     let (mut slow, slow_frames) = load_with_budget(Duration::ZERO, Duration::ZERO);
     let (mut fast, fast_frames) = load_with_budget(Duration::MAX, Duration::ZERO);
     assert!(slow_frames > entries, "{slow_frames}");
-    assert!(fast_frames <= 10, "{fast_frames}");
+    assert!(fast_frames <= 11, "{fast_frames}");
 
     let start = Instant::now();
     let step = Duration::from_millis(20);

@@ -30,6 +30,7 @@ fn z_layer(entity: &SelectableEntity) -> f32 {
         SelectableEntity::Celestial | SelectableEntity::Star => z_layers::PLANET_AND_STARS,
         SelectableEntity::Ship(_) => z_layers::SHIP,
         SelectableEntity::Station => z_layers::STATION,
+        SelectableEntity::Wreck(_) => z_layers::WRECK,
     }
 }
 

@@ -4,6 +4,7 @@ use crate::task_creation::TaskCreationErrorReason;
 use crate::task_kind_extension::TaskKindExtInternal;
 use crate::utility::docking_places::DockingPlaces;
 use crate::utility::item_exchange::ExchangeLimits;
+use crate::utility::recycling_stations::{RecyclingStations, find_closest_station};
 use crate::utility::shipyards::Shipyards;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Has, Query, Res, With, Without};
@@ -11,14 +12,15 @@ use common::components::celestials::GasGiant;
 use common::components::task_kind::TaskKind;
 use common::components::{
     AsteroidMiner, ConstructionSite, DespawningAsteroid, DockingBay, GasHarvester, Guns, Health,
-    Owner, Ship, Station,
+    Owner, Ship, Station, TractorBeam, TuggedBy, Wreck,
 };
 use common::sector_ownership::SectorOwnership;
 use common::session_data::{ShipConfigurationManifest, Wars};
 use common::types::entity_wrappers::{
-    ConstructionSiteEntity, ShipEntity, StationEntity, TypedEntity,
+    ConstructionSiteEntity, ShipEntity, StationEntity, TypedEntity, WreckEntity,
 };
 use common::types::sector_position::SectorPosition;
+use common::types::ship_tasks::RecycleWreck;
 use economy::{Inventory, TradeIntent};
 use navigation::Distances;
 
@@ -30,7 +32,41 @@ pub struct ShipAbilities<'w, 's> {
     distances: Distances<'w, 's>,
 }
 
+/// Why a ship isn't able to get a wreck to a station.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CannotRecycle {
+    /// None of our stations within reach has a recycling module and enough power for it.
+    NoStation,
+    NoTractorBeam,
+    /// It's gone, or someone else is already tugging it.
+    NotAvailable,
+}
+
 impl ShipAbilities<'_, '_> {
+    /// Returns what the ship would have to do in order to get rid of this wreck, or why it isn't able to.
+    pub fn recycle(
+        &mut self,
+        ship: ShipEntity,
+        wreck: WreckEntity,
+    ) -> Result<RecycleWreck, CannotRecycle> {
+        let position = self.requirements.find_wreck(ship, wreck);
+        let position = position.map_err(|error| match error {
+            TaskCreationErrorReason::ShipIsNotEquippedForThis => CannotRecycle::NoTractorBeam,
+            _ => CannotRecycle::NotAvailable,
+        })?;
+        let stations: Vec<_> = self.requirements.stations.available_to(ship).collect();
+        let (_, station) = find_closest_station(&stations, position, &mut self.distances)
+            .ok_or(CannotRecycle::NoStation)?;
+        Ok(RecycleWreck::new(wreck, station))
+    }
+
+    /// Returns None if there's no way to get there.
+    pub fn distance_to(&mut self, ship: ShipEntity, target: impl Into<Entity>) -> Option<u32> {
+        let from = self.distances.position_of(ship)?;
+        let to = self.distances.position_of(target)?;
+        self.distances.between(from, to)
+    }
+
     /// Uses the same rules that apply once the ship is told to do this, but is a lot faster than planning the way there.
     /// The ship might still have other things to do, in that case it would do this afterwards.
     pub fn is_able_to(&mut self, ship: ShipEntity, task: &TaskKind) -> bool {
@@ -75,6 +111,8 @@ pub(crate) struct TaskRequirements<'w, 's> {
     owners: Query<'w, 's, &'static Owner>,
     health: Query<'w, 's, &'static Health>,
     shipyards: Shipyards<'w, 's>,
+    pub stations: RecyclingStations<'w, 's>,
+    wrecks: Query<'w, 's, Option<&'static TuggedBy>, With<Wreck>>,
     /// Asteroids which are fading out are still there, but nobody should fly to them anymore.
     positions: Query<'w, 's, &'static SectorPosition, Without<DespawningAsteroid>>,
 }
@@ -120,6 +158,28 @@ impl TaskRequirements<'_, '_> {
             return Err(TaskCreationErrorReason::NothingToRepair);
         }
         self.find_docking_bay(target.into())
+    }
+
+    /// Only ships with a tractor beam are able to tug a wreck, and only if nobody else is already doing that.
+    pub fn find_wreck(
+        &self,
+        ship: ShipEntity,
+        wreck: WreckEntity,
+    ) -> Result<SectorPosition, TaskCreationErrorReason> {
+        if !self.equipment.can_tug_wrecks(ship) {
+            return Err(TaskCreationErrorReason::ShipIsNotEquippedForThis);
+        }
+        let tugged_by = self.wrecks.get(wreck.into());
+        let tugged_by = tugged_by.map_err(|_| TaskCreationErrorReason::TargetNotFound)?;
+        if tugged_by.is_some_and(|x| x.ship() != ship) {
+            return Err(TaskCreationErrorReason::TargetIsTuggedBySomeoneElse);
+        }
+        self.find(wreck)
+    }
+
+    pub fn is_tugging(&self, ship: ShipEntity, wreck: WreckEntity) -> bool {
+        let tugged_by = self.wrecks.get(wreck.into()).ok().flatten();
+        tugged_by.is_some_and(|x| x.ship() == ship)
     }
 
     /// Nothing gets built unless the owner of a construction site also owns its sector.
@@ -168,6 +228,7 @@ impl TaskRequirements<'_, '_> {
 pub(crate) struct ShipEquipment<'w, 's> {
     ships: Query<'w, 's, (&'static Ship, Has<AsteroidMiner>, Has<GasHarvester>)>,
     armed_ships: Query<'w, 's, (), (With<Ship>, With<Guns>)>,
+    tugs: Query<'w, 's, (), (With<Ship>, With<TractorBeam>)>,
     configurations: Res<'w, ShipConfigurationManifest>,
 }
 
@@ -182,6 +243,10 @@ impl ShipEquipment<'_, '_> {
 
     pub fn can_fight(&self, ship: ShipEntity) -> bool {
         self.armed_ships.contains(ship.into())
+    }
+
+    pub fn can_tug_wrecks(&self, ship: ShipEntity) -> bool {
+        self.tugs.contains(ship.into())
     }
 
     pub fn can_construct(&self, ship: ShipEntity) -> bool {

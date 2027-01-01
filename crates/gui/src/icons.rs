@@ -12,7 +12,7 @@ use common::session_data::ShipConfigurationManifest;
 use economy::ExchangeWareData;
 use game_data::{
     AsteroidDataId, AsteroidManifest, IRON_ASTEROID_ID, ItemId, ItemManifest, ShipHullId,
-    ShipModuleId,
+    ShipModuleId, TRACTOR_BEAM_ID,
 };
 use graphics::SpriteHandles;
 
@@ -65,6 +65,7 @@ pub struct UiIcons {
     pub ship_hulls: HashMap<ShipHullId, Icon>,
     /// How large they are inside a sector. The positions of their slots use the same units.
     pub hull_sizes: HashMap<ShipHullId, egui::Vec2>,
+    pub wrecks: HashMap<ShipHullId, Icon>,
     pub ship_modules: HashMap<ShipModuleId, Icon>,
     pub speed: Icon,
     pub star: Icon,
@@ -88,6 +89,7 @@ pub struct UiIcons {
     pub sell: Icon,
     pub dock_at: Icon,
     pub undock: Icon,
+    pub tug: Icon,
     /// For asteroids that are already gone. All the others have an icon of their own.
     pub mine: Icon,
 }
@@ -118,6 +120,10 @@ impl UiIcons {
             }
             SelectableEntity::Star => self.star,
             SelectableEntity::Station => self.station,
+            SelectableEntity::Wreck(id) => {
+                let configuration = ship_configurations.get_by_id(id).unwrap();
+                self.wrecks[&configuration.design.hull]
+            }
         }
     }
 
@@ -167,6 +173,7 @@ impl UiIcons {
             TaskKind::Construct { .. } => self.construct,
             TaskKind::Attack { .. } => self.attack,
             TaskKind::Follow { .. } => self.follow,
+            TaskKind::RecycleWreck { .. } | TaskKind::TugWreck { .. } => self.tug,
         }
     }
 }
@@ -191,6 +198,11 @@ fn load_icons(
             .collect(),
         ship_hulls: sprites
             .ship_hulls
+            .iter()
+            .map(|(id, sprite)| (*id, icon(&sprite.default)))
+            .collect(),
+        wrecks: sprites
+            .wrecks
             .iter()
             .map(|(id, sprite)| (*id, icon(&sprite.default)))
             .collect(),
@@ -227,6 +239,7 @@ fn load_icons(
         idle: icon(&sprites.tasks.idle),
         move_to: icon(&sprites.tasks.move_to),
         attack: icon(&sprites.tasks.attack),
+        tug: icon(&sprites.ship_modules[&TRACTOR_BEAM_ID]),
         repair: icon(&sprites.tasks.repair),
         follow: icon(&sprites.tasks.follow),
         dock_at: icon(&sprites.tasks.dock_at),

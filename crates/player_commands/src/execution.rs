@@ -101,6 +101,7 @@ pub(crate) enum PlayerCommandError {
     GateIsAlreadyOpen,
     GateNeedsMoreGoods,
     GatesKeepTheirGoods,
+    NothingFitsIntoWrecks,
     NoSpaceForCrates,
 }
 
@@ -144,6 +145,9 @@ impl Display for PlayerCommandError {
             Self::GateNeedsMoreGoods => write!(f, "The gate still needs more goods"),
             Self::GatesKeepTheirGoods => {
                 write!(f, "Nobody is able to get any goods out of a gate")
+            }
+            Self::NothingFitsIntoWrecks => {
+                write!(f, "Nobody is able to put any goods into a wreck")
             }
             Self::NoSpaceForCrates => {
                 write!(
@@ -390,6 +394,11 @@ impl Permissions<'_, '_> {
         } else if self.ids.cargo_crates.get_id(&target.into()).is_some() {
             // These are there for everyone
             return Ok(());
+        } else if self.ids.wrecks.get_id(&target.into()).is_some() {
+            return match intent {
+                TradeIntent::Buy => Ok(()),
+                TradeIntent::Sell => Err(PlayerCommandError::NothingFitsIntoWrecks),
+            };
         } else {
             return self.check_owner(faction, target);
         };
@@ -573,6 +582,9 @@ pub(crate) fn execute_commands(
             } => permissions.ship(faction, *ship).and_then(|entity| {
                 if let ShipRole::AssignedTrade(assignment) = role {
                     permissions.check_assignment(faction, *assignment)?;
+                }
+                if let ShipRole::Recycle { station: Some(x) } = role {
+                    permissions.station(faction, *x)?;
                 }
                 if let ShipRole::Fleet(fleet) = role {
                     find_fleet(&mut fleets, faction, *fleet)?;

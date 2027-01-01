@@ -6,13 +6,13 @@ use bevy::prelude::{Entity, Query, Res};
 use common::components::{LocalPlayerFaction, Station};
 use common::constants;
 use common::types::entity_id_map::AllEntityIdMaps;
-use common::types::entity_wrappers::{ShipEntity, StationEntity, TypedEntity};
+use common::types::entity_wrappers::{ShipEntity, StationEntity, TypedEntity, WreckEntity};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{PersistentEntityId, PersistentShipId};
 use common::types::ship_tasks::{DockAtEntity, MoveToEntity};
 use economy::{ExchangeWareData, TradeIntent};
 use game_data::ItemId;
-use ship_ai::{DockingPlaces, ShipAbilities};
+use ship_ai::{CannotRecycle, DockingPlaces, ShipAbilities};
 use std::collections::BTreeMap;
 
 /// Tells what the ships of the local player are able to do before any commands are sent.
@@ -77,7 +77,7 @@ impl PossibleOrders<'_, '_> {
         result
     }
 
-    /// Returns everything these ships could take from a cargo crate or another ship, or hand over to it.
+    /// Returns everything these ships could take from a cargo crate, a wreck or another ship, or hand over to it.
     pub fn transfers(
         &mut self,
         target: impl Into<TypedEntity>,
@@ -85,6 +85,47 @@ impl PossibleOrders<'_, '_> {
     ) -> Vec<PossibleExchange> {
         let everything = [TradeIntent::Buy, TradeIntent::Sell];
         self.exchanges_with(target.into(), &everything, ships)
+    }
+
+    /// Returns which of the ships should take this wreck to the closest station that's able to take it apart. It only needs one.
+    pub fn recycle(
+        &mut self,
+        wreck: WreckEntity,
+        ships: &[PersistentShipId],
+    ) -> Result<(PersistentShipId, RequestedTask), CannotRecycle> {
+        let faction = self.faction.faction_id;
+        let mut closest: Option<(u32, PersistentShipId, StationEntity)> = None;
+        let mut error = CannotRecycle::NoTractorBeam;
+        for id in ships {
+            let Ok(ship) = self.permissions.ship(faction, *id) else {
+                continue;
+            };
+            let task = match self.abilities.recycle(ship, wreck) {
+                Ok(task) => task,
+                Err(x) => {
+                    // All the others are only about this wreck
+                    if x != CannotRecycle::NoTractorBeam {
+                        error = x;
+                    }
+                    continue;
+                }
+            };
+            let Some(distance) = self.abilities.distance_to(ship, wreck) else {
+                error = CannotRecycle::NotAvailable;
+                continue;
+            };
+            if closest.is_none_or(|(x, ..)| distance < x) {
+                closest = Some((distance, *id, task.station));
+            }
+        }
+
+        let (_, ship, station) = closest.ok_or(error)?;
+        let target = self.ids.wrecks.get_id(&wreck);
+        let station = self.ids.stations.get_id(&station);
+        let (Some(target), Some(station)) = (target.copied(), station.copied()) else {
+            return Err(CannotRecycle::NotAvailable);
+        };
+        Ok((ship, RequestedTask::RecycleWreck { target, station }))
     }
 
     /// Returns everything these ships could leave behind somewhere in space.
@@ -266,7 +307,7 @@ mod test {
     use bevy::ecs::system::RunSystemOnce;
     use bevy::prelude::{App, Vec2};
     use common::commands::TaskInsertionMode;
-    use common::components::{CargoCrate, Ship};
+    use common::components::{CargoCrate, Ship, StationExtensions, TractorBeam, TuggedBy, Wreck};
     use common::events::CargoWasDroppedEvent;
     use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
     use common::types::entity_id_map::GeneratorIdMap;
@@ -276,7 +317,7 @@ mod test {
     use economy::TradeIntent::{Buy, Sell};
     use game_data::{
         ConstructableModuleId, ENERGY_CELL_ITEM_ID as ENERGY_CELLS, IRON_ORE_ITEM_ID as IRON,
-        SILICA_ITEM_ID as SILICA, STORAGE_MODULE_T0_ID,
+        RECYCLING_MODULE_T1_ID, SILICA_ITEM_ID as SILICA, STORAGE_MODULE_T0_ID,
     };
     use hexx::Hex;
     use persistence::data::ShipBehaviorSaveData;
@@ -301,15 +342,27 @@ mod test {
 
     impl Universe {
         fn new() -> Self {
+            Self::create(false)
+        }
+
+        /// Stations only have power if the sector belongs to them.
+        fn with_power() -> Self {
+            Self::create(true)
+        }
+
+        fn create(is_our_sector: bool) -> Self {
             let mut universe = TestApp::default()
                 .with_one_tick_per_update()
                 .with_setup(|app| {
                     app.add_plugins((PlayerCommandsPlugin, SimulationPlugin, ShipAiPlugin));
                 });
-            universe.sectors.add(LEFT_SECTOR);
-            universe.sectors.add(ISOLATED_SECTOR);
-
             let [player, someone_else] = [PersistentFactionId::next(), PersistentFactionId::next()];
+            let sector = universe.sectors.add(LEFT_SECTOR);
+            if is_our_sector {
+                sector.with_owner(player);
+            }
+            universe.sectors.add(ISOLATED_SECTOR);
+            universe.add_wreck(MOCK_TRANSPORT_SHIP_CONFIG_ID, left(100.0, 0.0), Vec::new());
             for (name, x, owner) in [(STATION, 0.0, player), (OTHER_STATION, 200.0, someone_else)] {
                 let storage_module = ConstructableModuleId::StorageModule(STORAGE_MODULE_T0_ID);
                 universe
@@ -571,6 +624,54 @@ mod test {
         let exchanges = universe.transfers(TypedEntity::CargoCrate(cargo_crate.into()));
         // Three of the ships are able to get there. Silica needs some space as well.
         assert_eq!(vec![(Buy, IRON, 27), (Sell, SILICA, 3)], exchanges);
+    }
+
+    /// The closest ship takes it to the closest station, but only if that one is able to do something with it.
+    #[test]
+    fn wrecks_are_taken_to_a_station_with_a_recycling_module() {
+        let mut universe = Universe::with_power();
+        let wreck: WreckEntity = single::<Wreck>(&mut universe.app).into();
+        let recycle = |universe: &mut Universe| {
+            let ships = universe.ids();
+            let world = universe.app.world_mut();
+            world
+                .run_system_once(move |mut orders: PossibleOrders| orders.recycle(wreck, &ships))
+                .unwrap()
+        };
+        assert_eq!(Err(CannotRecycle::NoTractorBeam), recycle(&mut universe));
+        for ship in universe.ships {
+            universe
+                .app
+                .world_mut()
+                .entity_mut(ship)
+                .insert(TractorBeam);
+        }
+        assert_eq!(Err(CannotRecycle::NoStation), recycle(&mut universe));
+
+        // The one of somebody else doesn't matter
+        for name in [OTHER_STATION, STATION] {
+            assert_eq!(Err(CannotRecycle::NoStation), recycle(&mut universe));
+            let station = universe.find(name);
+            let mut station = universe.app.world_mut().entity_mut(station);
+            let mut extensions = station.get_mut::<StationExtensions>().unwrap();
+            extensions.add_recycling_module(RECYCLING_MODULE_T1_ID);
+        }
+        let ship = universe.ships[1];
+        let position = position_of(&universe.app, wreck.into());
+        universe.app.world_mut().entity_mut(ship).insert(position);
+        let expected = RequestedTask::RecycleWreck {
+            target: get::<Wreck>(&universe.app, wreck.into()).id(),
+            station: {
+                let station = universe.find(STATION);
+                get::<Station>(&universe.app, station).id
+            },
+        };
+        assert_eq!(Ok((universe.ids()[1], expected)), recycle(&mut universe));
+
+        let someone_else = TuggedBy::new(universe.ships[3].into());
+        let mut wreck = (universe.app.world_mut()).entity_mut(Entity::from(wreck));
+        wreck.insert(someone_else);
+        assert_eq!(Err(CannotRecycle::NotAvailable), recycle(&mut universe));
     }
 
     #[test]

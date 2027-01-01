@@ -1,0 +1,15 @@
+(
+    name: "Tractor Beam",
+    icon: "sprites/ship_modules/tractor_beam.svg",
+    fits: [Weapon],
+    effect: TugWrecks,
+    sizes: {
+        S: (
+            weight: 3,
+            required_materials: [
+                (item: "refined_metals_item", amount: 5),
+                (item: "wafer_item", amount: 5),
+            ],
+        ),
+    },
+)

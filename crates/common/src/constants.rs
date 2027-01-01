@@ -87,6 +87,24 @@ pub const ITEM_TRANSFER_RANGE: f32 = 48.0;
 /// How far cargo is away from the center of a ship that has just dropped it. Both are visible that way.
 pub const DISTANCE_TO_DROPPED_CARGO: f32 = 20.0;
 
+/// How many out of 100 destroyed ships leave a wreck behind. The others only drop some of their cargo.
+pub const WRECKS_PER_HUNDRED_SHIPS: u32 = 30;
+
+/// How much of its regular speed a ship has left while it's tugging a wreck.
+pub const SPEED_WHILE_TUGGING: f32 = 0.1;
+
+/// How far a wreck is away from the center of the ship that's tugging it. That's also how far it's able to drift away from it.
+pub const DISTANCE_TO_TUGGED_WRECK: f32 = 24.0;
+
+/// How fast a tractor beam pulls a wreck towards the ship until it's as close as that, in units per tick.
+pub const PULL_OF_TRACTOR_BEAM: f32 = 2.0;
+
+/// How long it takes to attach a wreck to a tractor beam, and to hand it over to a station.
+pub const SECONDS_TO_MOVE_A_WRECK: u64 = 2;
+
+/// Recycling only recovers one out of this many of the materials the ship was built from.
+pub const MATERIALS_PER_RECYCLED_ITEM: u32 = 2;
+
 /// How far leftover goods are away from the center of a gate that has just been opened from the other side. Same as above.
 pub const DISTANCE_TO_LEFTOVERS_OF_GATE: f32 = 28.0;
 

@@ -5,11 +5,13 @@ use common::types::ship_tasks::*;
 use common::{components, impl_all_task_kinds};
 
 macro_rules! impl_task_events {
-    // Bevy only supports up to 15 filters in a row, so the first three are grouped together.
+    // Bevy only supports up to 15 filters in a row, so the first five are grouped together.
     (
         ($first:ident, $snake_case_first:ident),
         ($second:ident, $snake_case_second:ident),
         ($third:ident, $snake_case_third:ident),
+        ($fourth:ident, $snake_case_fourth:ident),
+        ($fifth:ident, $snake_case_fifth:ident),
         $(($variant:ident, $snake_case_variant:ident)),*
     ) => {
         /// Filters out all ships which have a [ShipTask]<TaskData> component.
@@ -21,6 +23,8 @@ macro_rules! impl_task_events {
                     Without<ShipTask<$first>>,
                     Without<ShipTask<$second>>,
                     Without<ShipTask<$third>>,
+                    Without<ShipTask<$fourth>>,
+                    Without<ShipTask<$fifth>>,
                 ),
                 ($(
                     Without<ShipTask<$variant>>,
@@ -38,6 +42,8 @@ macro_rules! impl_task_events {
                         With<ShipTask<$first>>,
                         With<ShipTask<$second>>,
                         With<ShipTask<$third>>,
+                        With<ShipTask<$fourth>>,
+                        With<ShipTask<$fifth>>,
                     )>,
                     $(With<ShipTask<$variant>>,)*
                 )>,
