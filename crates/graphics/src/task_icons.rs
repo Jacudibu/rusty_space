@@ -27,7 +27,7 @@ use player_input::{MainCamera, ShowTaskIcons};
 /// Inside a sector. That's a quarter of the smallest ships.
 const SIZE: f32 = 4.0;
 /// In pixels on the screen. Nobody would be able to recognize anything if they were even smaller than that.
-const MIN_SIZE_ON_SCREEN: f32 = 7.0;
+const MIN_SIZE_ON_SCREEN: f32 = 10.0;
 /// Icons would hide everything else if the camera is even further away. That's the size of a pixel in world space.
 const MAX_PIXEL_SIZE: f32 = 3.0;
 
