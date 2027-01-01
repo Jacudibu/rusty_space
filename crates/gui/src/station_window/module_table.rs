@@ -142,7 +142,10 @@ fn icon_of(context: &PlanContext, kind: ModuleKind) -> Option<Icon> {
         ModuleKind::Defense(weapon) => icons.ship_modules.get(&weapon).copied(),
         ModuleKind::Shipyard => Some(icons.pictures[&IconPicture::Shipyard]),
         ModuleKind::Recycling => Some(icons.pictures[&IconPicture::Recycling]),
-        _ => None,
+        ModuleKind::Storage => Some(icons.pictures[&IconPicture::Storage]),
+        ModuleKind::DockingBay => Some(icons.pictures[&IconPicture::DockingBay]),
+        // These have a table of their own
+        ModuleKind::PlanetBuilding(_) => None,
     }
 }
 

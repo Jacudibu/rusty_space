@@ -742,6 +742,8 @@ fn all_images_are_loaded() {
         &sprites.pictures[&IconPicture::Freighter],
         &sprites.pictures[&IconPicture::Shipyard],
         &sprites.pictures[&IconPicture::Recycling],
+        &sprites.pictures[&IconPicture::Storage],
+        &sprites.pictures[&IconPicture::DockingBay],
         &sprites.pictures[&IconPicture::Attack],
         &sprites.pictures[&IconPicture::Repair],
         &sprites.pictures[&IconPicture::Assign],
