@@ -198,7 +198,7 @@ pub(crate) fn create_stations(
     // The best position is reserved for whoever needs the light of the star
     stations.sort_by_key(|(kind, _)| *kind != StartingStation::SolarFarm);
 
-    let mut positions = map.free_positions(map.starting_area().home).into_iter();
+    let mut positions = map.free_positions(map.home()).into_iter();
     let mut result = StationBuilder::default();
     for (kind, size) in stations {
         let Some(position) = positions.next() else {
@@ -226,7 +226,7 @@ pub(crate) fn create_ships(
     for (i, (kind, number)) in ships.into_iter().enumerate() {
         let angle = angle_between_ships * i as f32;
         let position = PolarCoordinates::new(SHIP_CIRCLE, angle.to_degrees());
-        let position = LocalHexPosition::from_polar(map.starting_area().home, position);
+        let position = LocalHexPosition::from_polar(map.home(), position);
         // Without any rotation, ships are facing upwards
         let rotation = angle - std::f32::consts::FRAC_PI_2;
         let name = format!("{} {number}", kind.name());

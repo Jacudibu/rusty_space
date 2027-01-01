@@ -171,7 +171,7 @@ impl MapGenerator<'_> {
 
     pub(crate) fn plan_without_ores(&self, sector: Hex) -> SectorPlan {
         let mut rng = self.random_features(sector);
-        if sector == self.starting_area().home {
+        if sector == self.home() {
             return SectorPlan::StarSystem(self.plan_home(&mut rng));
         }
 

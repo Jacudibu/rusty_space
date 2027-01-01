@@ -132,7 +132,7 @@ impl MapPreviewParams<'_> {
             is_visible.then(|| PreviewSector {
                 position,
                 summary: map.summary_of(coordinate),
-                is_start: coordinate == map.starting_area().home,
+                is_start: coordinate == map.home(),
                 gates: gates.collect(),
             })
         });

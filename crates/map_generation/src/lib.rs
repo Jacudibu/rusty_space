@@ -26,7 +26,7 @@ pub use gate_costs::GateDistance;
 pub use gates::PlannedGate;
 pub use sectors::{SectorKind, SectorSummary};
 pub use star_systems::{ORBITS, orbits_in};
-pub use start::{HomePlanet, StartingArea, StartingMap};
+pub use start::{HomePlanet, StartingMap};
 
 /// Creates new sectors, and everything inside that hasn't been built by anyone.
 ///
@@ -40,7 +40,6 @@ pub struct MapGenerator<'a> {
     planet_climates: &'a PlanetClimateManifest,
     cluster_names: &'a ClusterNames,
     clusters: Clusters,
-    starting_area: StartingArea,
 }
 
 /// The map of the universe we are in.
@@ -82,7 +81,6 @@ impl MapResources<'_> {
             items: &self.items,
             planet_climates: &self.planet_climates,
             cluster_names: &self.cluster_names,
-            starting_area: StartingArea::new(&clusters),
             clusters,
         }
     }

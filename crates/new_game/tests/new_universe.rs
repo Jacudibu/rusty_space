@@ -175,7 +175,7 @@ fn there_is_always_enough_space_for_all_stations(
         let mut state = SystemState::<MapResources>::new(&mut world);
         let resources = state.get(&world).unwrap();
         let map = resources.generator(UniverseSeed::from_seed(seed), &settings.map);
-        let home = map.starting_area().home;
+        let home = map.home();
         for (i, station) in universe.stations.iter().enumerate() {
             assert_eq!(home, station.position.sector);
             for other in &universe.stations[..i] {

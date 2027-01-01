@@ -11,9 +11,9 @@ The entire map already depends on the `UniverseSeed` and on what players have ch
 - `star_systems`: Stars, planets, and the orbits all of them share. Gates come last and use the space that's left, so that more of them never change anything else.
 - `free_positions`: Where there's enough space for a station when a new game starts.
 - `resources`: Chooses between everything that's part of the [data files](../../assets/data/README.md).
-- `start`: The sectors that already exist when a new game starts, and the planet players start on.
+- `start`: The only sector that already exists when a new game starts, and the planet players start on.
 
-`MapGenerator` is the way to use all of it. Systems get it from `CurrentMap` for the universe we are in, or from `MapResources` for any other seed and settings. The result is save data, just like everything from `universe_builder`. `simulation` spawns an entire cluster (`MapGenerator::cluster_of`) as soon as a gate to it opens, `new_game` adds ships and stations to the first sector, and `gui` uses `MapGenerator::summary_of` for the preview.
+`MapGenerator` is the way to use all of it. Systems get it from `CurrentMap` for the universe we are in, or from `MapResources` for any other seed and settings. The result is save data, just like everything from `universe_builder`. `simulation` spawns everything behind a gate (`MapGenerator::sectors_behind`, usually an entire cluster) as soon as it opens, `new_game` adds ships and stations to the first sector, and `gui` uses `MapGenerator::summary_of` for the preview.
 
 ## Changing something
 - Every purpose has its own variant of `RandomNumbersFor`. Changing the planets doesn't affect any gates that way.

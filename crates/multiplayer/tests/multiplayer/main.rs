@@ -408,7 +408,7 @@ fn new_sectors_are_the_same_for_everyone() {
             .len()
     };
     for client in network.clients.values() {
-        assert!(sectors(client) > 4 + gates.len() / 2);
+        assert!(sectors(client) > 1 + gates.len());
         assert_eq!(sectors(&network.host), sectors(client));
         assert!(assert_same_universe(&network.host, client, start) > 3);
     }

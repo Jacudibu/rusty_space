@@ -74,7 +74,7 @@ impl MapGenerator<'_> {
     /// None if the gates between these two sectors are always open. Both sides always agree on that.
     pub fn distance_of_gate(&self, from: Hex, to: Hex) -> Option<GateDistance> {
         if self.cluster_of(from).contains(&to) {
-            let home = self.starting_area().home;
+            let home = self.home();
             return [from, to]
                 .contains(&home)
                 .then_some(GateDistance::FirstSector);

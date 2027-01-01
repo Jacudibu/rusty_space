@@ -210,15 +210,17 @@ fn every_start_has_all_we_need(#[case] min_size: u32, #[case] max_size: u32) {
             HYDROGEN_ITEM_ID,
             METHANE_ITEM_ID,
         ];
-        let home = map.starting_area().home;
-        let home = start.sectors.iter().find(|x| x.coordinate == home).unwrap();
+        let home = &start.sector;
+        assert_eq!(map.home(), home.coordinate);
         assert_eq!(SectorKind::StarSystem, kind_of(home));
         assert!(
             resources_in(home).is_superset(&BTreeSet::from(required)),
             "{seed}"
         );
-        assert!(start.sectors.iter().all(|x| x.size <= home.size));
-        assert!(start.sectors.iter().all(|x| map.has_sector(x.coordinate)));
+        let cluster = map.cluster_of(home.coordinate);
+        assert!((min_size..=max_size).contains(&(cluster.len() as u32)));
+        assert!(cluster.iter().all(|x| map.size_of(*x) <= home.size));
+        assert!(cluster.iter().all(|x| map.has_sector(*x)));
         let belt = belt_in(home).unwrap();
         for ore in [IRON_ASTEROID_ID, CRYSTAL_ASTEROID_ID, COPPER_ASTEROID_ID] {
             let asteroids = belt.asteroids.iter().filter(|x| x.manifest_id == ore);
@@ -235,8 +237,7 @@ fn every_start_has_all_we_need(#[case] min_size: u32, #[case] max_size: u32) {
 fn every_start_has_a_planet_with_oceans(#[case] min_size: u32, #[case] max_size: u32) {
     for_every_map_with(&with_clusters(min_size, max_size), |map, seed| {
         let start = create_start(map);
-        let home = map.starting_area().home;
-        let home = start.sectors.iter().find(|x| x.coordinate == home).unwrap();
+        let home = &start.sector;
         let planets = celestials_in(home).iter();
         let mut planets =
             planets.filter(|x| matches!(x.kind, CelestialKindSaveData::Terrestrial { .. }));
@@ -270,7 +271,7 @@ fn every_start_has_a_planet_with_oceans(#[case] min_size: u32, #[case] max_size:
 /// How many clusters players have to get to one after another, including this one.
 fn steps_to_clusters(map: &MapGenerator, max_steps: u32) -> HashMap<Hex, u32> {
     let mut result = HashMap::new();
-    let mut newest = map.starting_area().sectors().to_vec();
+    let mut newest = map.cluster_of(map.home());
     for steps in 0..=max_steps {
         result.extend(newest.iter().map(|x| (*x, steps)));
         let next = newest.iter().flat_map(|x| gates_of(*x, map));
@@ -294,7 +295,7 @@ fn gates_get_more_expensive_further_away_from_the_start() {
                 let Some(steps_to) = steps.get(&to) else {
                     continue;
                 };
-                let is_first = [*from, to].contains(&map.starting_area().home);
+                let is_first = [*from, to].contains(&map.home());
                 let is_same_cluster = map.cluster_of(*from).contains(&to);
                 let expected = match steps_from.max(steps_to) {
                     _ if is_same_cluster && is_first => Some(GateDistance::FirstSector),
@@ -352,7 +353,7 @@ fn there_is_always_some_of_it_within_reach(
 ) {
     let mut gates_to_open = Vec::new();
     for_every_map(|map, seed| {
-        let mut known: HashSet<_> = map.starting_area().sectors().iter().copied().collect();
+        let mut known: HashSet<_> = map.cluster_of(map.home()).into_iter().collect();
         let mut newest: Vec<_> = known.iter().copied().collect();
         let mut opened = 0;
         while !newest.iter().any(|x| has_ore(map, *x, ore)) {
@@ -376,48 +377,49 @@ fn has_ore(map: &MapGenerator, sector: Hex, ore: ItemId) -> bool {
 #[case::small(2, 2)]
 #[case::normal(3, 6)]
 #[case::large(8, 8)]
-fn the_start_is_a_single_cluster(#[case] min_size: u32, #[case] max_size: u32) {
+fn the_first_cluster_has_the_right_size(#[case] min_size: u32, #[case] max_size: u32) {
     let mut sizes = HashSet::new();
-    for_every_map_with(&with_clusters(min_size, max_size), |map, seed| {
-        let start = create_start(map);
-        let sectors: Vec<_> = start.sectors.iter().map(|x| x.coordinate).collect();
-        let cluster = map.cluster_of(Hex::ZERO);
-        assert_eq!(cluster.len(), sectors.len(), "{seed}");
-        assert!(cluster.iter().all(|x| sectors.contains(x)), "{seed}");
-        sizes.insert(sectors.len() as u32);
+    for_every_map_with(&with_clusters(min_size, max_size), |map, _| {
+        sizes.insert(map.cluster_of(map.home()).len() as u32);
     });
     assert_eq!(HashSet::from_iter(min_size..=max_size), sizes);
 }
 
+/// Nobody sees more than the first sector until they've opened one of its gates.
 #[rstest]
 #[case::small(2, 2)]
 #[case::normal(3, 6)]
 #[case::large(8, 8)]
-fn gates_lead_to_the_entire_start_but_nothing_else(#[case] min_size: u32, #[case] max_size: u32) {
+fn everything_around_the_start_is_hidden(#[case] min_size: u32, #[case] max_size: u32) {
     for_every_map_with(&with_clusters(min_size, max_size), |map, seed| {
         let start = create_start(map);
-        let sectors: HashSet<_> = start.sectors.iter().map(|x| x.coordinate).collect();
+        let home = map.home();
+        assert_eq!(home, start.sector.coordinate);
+        assert_eq!(map.gates_of(home).len(), start.unexplored_gates.len());
 
-        let mut reachable = HashSet::from([map.starting_area().home]);
-        for _ in 0..sectors.len() {
-            for pair in &start.gate_pairs {
-                let pair_of_sectors = [&pair.from, &pair.to].map(|x| x.position.sector);
-                // Players have to get out of the first sector on their own
-                let is_closed = pair_of_sectors.contains(&map.starting_area().home);
-                assert_eq!(is_closed, pair.from.closed.is_some());
-                assert_eq!(is_closed, pair.to.closed.is_some());
-                if pair_of_sectors.iter().any(|x| reachable.contains(x)) {
-                    reachable.extend(pair_of_sectors);
-                }
-            }
-        }
-        assert_eq!(sectors, reachable, "{seed}");
-
-        assert!(!start.unexplored_gates.is_empty(), "{seed}");
+        let mut reachable = HashSet::from([home]);
         for unexplored in &start.unexplored_gates {
             assert!(unexplored.gate.closed.is_some());
-            assert!(sectors.contains(&unexplored.gate.position.sector));
-            assert!(!sectors.contains(&unexplored.leads_to));
+            assert_eq!(home, unexplored.gate.position.sector);
+            let sectors = map.sectors_behind(unexplored.leads_to);
+            assert!(!sectors.contains(&home), "{seed}");
+            reachable.extend(sectors);
+        }
+        let cluster = map.cluster_of(home);
+        assert!(cluster.iter().all(|x| reachable.contains(x)), "{seed}");
+    });
+}
+
+#[test]
+fn other_clusters_are_revealed_at_once() {
+    for_every_map(|map, seed| {
+        let first_cluster = map.cluster_of(map.home());
+        let mut sectors = sectors_around(map, Hex::ZERO, 8);
+        sectors.retain(|x| !first_cluster.contains(x));
+        for sector in sectors {
+            let actual: HashSet<_> = map.sectors_behind(sector).into_iter().collect();
+            let expected = HashSet::from_iter(map.cluster_of(sector));
+            assert_eq!(expected, actual, "{seed} {sector:?}");
         }
     });
 }
@@ -695,7 +697,7 @@ fn maps_with_nothing_but_branches_do_not_have_any_loops() {
 
 /// Everything players are able to find in there, except for where exactly it is.
 fn contents_of(map: &MapGenerator, sector: Hex) -> impl PartialEq + Debug + use<> {
-    let start = map.starting_area().sectors();
+    let start = map.cluster_of(map.home());
     let features = create_sector(map, sector).features;
     let celestials = features.celestials.into_iter().flat_map(|x| x.celestials);
     (
@@ -807,7 +809,7 @@ fn weird_clusters_are_limited(#[case] min_size: u32, #[case] max_size: u32) {
     let settings = with_clusters(min_size, max_size);
     for_every_map_with(&settings, |map, _| {
         assert!(map.has_sector(Hex::ZERO));
-        assert!(create_start(map).sectors.len() >= 2);
+        assert!(map.cluster_of(map.home()).len() >= 2);
     });
 }
 
@@ -827,13 +829,14 @@ fn players_decide_what_a_gate_costs() {
         for_every_map_with(&settings, |map, _| {
             let start = create_start(map);
             for gate in start.unexplored_gates {
-                let expected = GateDistance::Close.goods(&settings);
-                assert_eq!(expected, gate.gate.closed.unwrap().required_goods);
-            }
-            let inner_gates = start.gate_pairs.into_iter().flat_map(|x| [x.from, x.to]);
-            for gate in inner_gates.filter_map(|x| x.closed) {
-                let expected = GateDistance::FirstSector.goods(&settings);
-                assert_eq!(expected, gate.required_goods);
+                let is_same_cluster = map.cluster_of(map.home()).contains(&gate.leads_to);
+                let distance = if is_same_cluster {
+                    GateDistance::FirstSector
+                } else {
+                    GateDistance::Close
+                };
+                let required_goods = gate.gate.closed.unwrap().required_goods;
+                assert_eq!(distance.goods(&settings), required_goods);
             }
         });
     }
@@ -1150,7 +1153,7 @@ fn some_stars_have_an_asteroid_belt() {
     for_every_map(|map, seed| {
         for coordinate in sectors_around(map, Hex::ZERO, 7) {
             let sector = create_sector(map, coordinate);
-            let is_start = coordinate == map.starting_area().home;
+            let is_start = coordinate == map.home();
             let orbits = orbits_in(sector.size);
             let is_large = kind_of(&sector) == SectorKind::StarSystem && orbits.len() > 2;
             large_systems += usize::from(is_large && !is_start);
@@ -1218,7 +1221,7 @@ fn belt_frequency_only_adds_more_belts() {
         let maps = settings.each_ref().map(|x| resources.generator(seed, x));
         for coordinate in sectors_around(&maps[0], Hex::ZERO, 8) {
             let sectors = maps.each_ref().map(|x| create_sector(x, coordinate));
-            let is_start = coordinate == maps[0].starting_area().home;
+            let is_start = coordinate == maps[0].home();
             let is_star_system = kind_of(&sectors[0]) == SectorKind::StarSystem;
             let has_space = is_star_system && orbits_in(sectors[0].size).len() > 2;
             large_systems += usize::from(has_space && !is_start);
@@ -1386,7 +1389,7 @@ fn seeds_always_lead_to_the_same_map() {
     ];
     assert_eq!(expected.as_slice(), rows);
 
-    let start = map.starting_area().sectors();
+    let start = map.cluster_of(map.home());
     let positions: Vec<_> = start.iter().map(|x| map.position_of(*x)).collect();
     let expected = [(239, -120), (0, 0), (158, -229), (372, -344), (159, 80)];
     assert_eq!(
@@ -1441,7 +1444,8 @@ fn sectors_and_planets_are_named_after_their_cluster() {
             assert_eq!(format!("{cluster_name} {letter}"), map.name_of(*sector));
         }
 
-        for sector in &start.sectors {
+        let sectors = cluster.iter().map(|x| create_sector(map, *x));
+        for sector in &sectors.collect::<Vec<_>>() {
             let name = &sector.name;
             assert_eq!(map.name_of(sector.coordinate), *name, "Seed {seed}");
             let mut celestials: Vec<_> = celestials_in(sector).iter().collect();

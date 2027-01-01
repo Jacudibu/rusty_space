@@ -57,8 +57,8 @@ impl MapGenerator<'_> {
         self.clusters.sector(coordinate).is_some()
     }
 
-    /// All sectors in the same cluster, including this one. They are always created together, because the gates between them
-    /// are open. Only those in the first sector aren't.
+    /// All sectors in the same cluster, including this one. That's not always the same as
+    /// [Self::sectors_behind].
     ///
     /// Always returns something, just like [Self::size_of].
     pub fn cluster_of(&self, sector: Hex) -> Vec<Hex> {
@@ -68,6 +68,25 @@ impl MapGenerator<'_> {
         } else {
             sectors
         }
+    }
+
+    /// Everything players get to by opening a gate that leads to this sector, without having to open another one. So these
+    /// sectors are always created together.
+    ///
+    /// That's an entire [cluster](Self::cluster_of), except for the first one: The [first sector](Self::home) is already there,
+    /// and might have been the only connection between all the others.
+    pub fn sectors_behind(&self, sector: Hex) -> Vec<Hex> {
+        let mut reachable = vec![sector];
+        let mut next = 0;
+        while let Some(from) = reachable.get(next).copied() {
+            next += 1;
+            for to in self.connected_sectors(from) {
+                if !reachable.contains(&to) && self.distance_of_gate(from, to).is_none() {
+                    reachable.push(to);
+                }
+            }
+        }
+        reachable
     }
 
     /// Everything that's at most that far away from the center of the map in global space. Doesn't miss anything, but there

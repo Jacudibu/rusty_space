@@ -337,7 +337,8 @@ mod test {
             );
             let [ships, stations, sectors, _, _] = count_everything(&mut app);
             assert_eq!([3 + 1, 2], [ships, stations]);
-            assert!(sectors >= 3);
+            // Everything else is hidden behind closed gates
+            assert_eq!(1, sectors);
 
             // Something the player hasn't finished before they've left
             let mut mode = app

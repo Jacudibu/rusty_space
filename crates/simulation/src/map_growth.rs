@@ -27,7 +27,7 @@ use persistence::data::GateSaveData;
 
 type OpenedGates = QueryState<&'static UnexploredGate, Without<ClosedGate>>;
 
-/// Creates everything behind the gates that have just been opened. That's always an entire cluster of sectors.
+/// Creates everything behind the gates that have just been opened. That's usually an entire cluster of sectors.
 pub fn create_sectors_behind_opened_gates(
     world: &mut World,
     opened_gates: &mut OpenedGates,
@@ -51,13 +51,13 @@ pub fn create_sectors_behind_opened_gates(
 }
 
 /// Returns everything that has to be created to get to this sector. That might be nothing at all if there was another gate
-/// to the same cluster.
+/// to the same sectors.
 fn find_new_sectors(
     In(coordinate): In<Hex>,
     map: CurrentMap,
     sector_id_map: Res<SectorIdMap>,
 ) -> Vec<Hex> {
-    let mut sectors = map.generator().cluster_of(coordinate);
+    let mut sectors = map.generator().sectors_behind(coordinate);
     sectors.retain(|x| sector_id_map.get_entity(x).is_none());
     sectors
 }
@@ -167,8 +167,8 @@ impl GateSpawner<'_, '_> {
     }
 }
 
-/// All gates between the new sectors are open, because the first sector already exists. Everyone else who already has a gate that leads to one of them gets another
-/// one in return. The remaining ones lead to sectors which don't exist yet.
+/// All gates between the new sectors are open. Everyone else who already has a gate that leads to one of them gets another one
+/// in return. The remaining ones lead to sectors which don't exist yet.
 #[allow(clippy::type_complexity)]
 fn create_gates(
     In(new_sectors): In<Vec<Hex>>,

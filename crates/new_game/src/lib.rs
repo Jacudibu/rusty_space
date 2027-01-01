@@ -79,8 +79,8 @@ pub fn create_random_universe(world: &mut World, settings: &NewGameSettings) -> 
 
     UniverseSaveData {
         session,
-        sectors: start.sectors,
-        gate_pairs: start.gate_pairs,
+        sectors: vec![start.sector],
+        gate_pairs: Vec::new(),
         unexplored_gates: start.unexplored_gates,
         stations,
         ships,

@@ -37,7 +37,7 @@ The rules are always the same. What kind of game it's going to be only depends o
 1. Mine the first asteroids, and bring energy cells to the [generator](design/sector_claiming.md#generators). It's on the other side of the star.
 2. Build stations for refined metals and wafers.
 3. Build a shipyard, and more ships.
-4. Open the [gates](design/map.md#gates) of the first sector. They are a lot cheaper than all the others.
+4. Open the [gates](design/map.md#gates) of the first sector. The ones to its own cluster are a lot cheaper than all the others, but nobody knows what's behind them.
 5. Expand.
 
 Whoever doesn't want to start from almost nothing may choose more ships and some stations, and also what their map is [going to be like](design/map.md#map-settings). With stations, the generator is already running.
