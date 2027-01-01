@@ -67,10 +67,24 @@ pub enum PlayerCommand {
         fleet: FleetId,
         name: String,
     },
-    /// Without an order, the fleet stays where it is.
+    /// Fleets only go after their enemies, and don't escort them.
     GiveFleetOrder {
         fleet: FleetId,
-        order: Option<FleetOrder>,
+        order: FleetOrder,
+        insertion_mode: TaskInsertionMode,
+    },
+    /// Every order has its own id, see [QueuedFleetOrder](common::session_data::QueuedFleetOrder).
+    CancelFleetOrder {
+        fleet: FleetId,
+        order: u32,
+    },
+    /// Forgets all orders. The fleet stays where it is.
+    StopFleet {
+        fleet: FleetId,
+    },
+    /// Everyone who's damaged or doesn't have all of their ammunition flies to a station, and the others wait for them.
+    ResupplyFleet {
+        fleet: FleetId,
     },
     /// Decides when ships are allowed to leave their fleet for a while.
     ChangeFleetSupplies {

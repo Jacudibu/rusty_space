@@ -1,3 +1,4 @@
+use crate::retreats::ResupplyFleetCommand;
 use crate::roles::ChangeRoleCommand;
 use crate::task_cancellation::{AbortTasksCommand, CancelTaskCommand};
 use crate::utility::stop_idle_ships;
@@ -26,6 +27,7 @@ impl Plugin for ShipAiPlugin {
         app.add_message::<CancelTaskCommand>();
         app.add_message::<ChangeWaypointCommand>();
         app.add_message::<ChangeRoleCommand>();
+        app.add_message::<ResupplyFleetCommand>();
         app.add_message::<ShipIsInTroubleEvent>();
         app.add_message::<ShipWasBuiltEvent>();
         app.add_message::<JettisonCargoCommand>();
@@ -43,6 +45,7 @@ impl Plugin for ShipAiPlugin {
                 (
                     // Nobody who retreats does anything else in the meantime
                     retreats::start_retreats.run_if(on_message::<ShipIsInTroubleEvent>),
+                    retreats::resupply_fleets.run_if(on_message::<ResupplyFleetCommand>),
                     retreats::handle_idle_ships,
                     fleet_replacements::turn_around,
                     fleet_replacements::assign_replacements

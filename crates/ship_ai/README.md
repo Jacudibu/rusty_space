@@ -51,9 +51,9 @@ Ships decide one after another, sorted by their persistent id, and take everyone
 `Fleets` (common) knows what every fleet is supposed to do, and `ShipBehavior<FleetBehavior>` which ships belong to it. `command_fleets` (`fleets`) turns the order into tasks for each of them:
 
 - The slowest ship leads. Everyone in the same sector is with the fleet, all others follow the leader until they get there.
-- Ships only get tasks from their fleet while they are idle. So whatever players tell a single ship comes first, and it returns to its fleet once it's done. A new order for the fleet cancels all of that.
+- Ships only get tasks from their fleet while they are idle. So whatever players tell a single ship comes first, and it returns to its fleet once it's done. A new current order for the fleet cancels all of that, but one that's only added to the queue doesn't.
 - `limit_speed` makes sure that nobody arrives before the others.
-- Retreats still work the same way, but it's up to the fleet whether they are allowed (`FleetSupplies`).
+- Retreats still work the same way, but it's up to the fleet whether they are allowed (`FleetSupplies`). `resupply_fleets` (`retreats`) sends away everyone who's missing anything, no matter what's allowed. The fleet doesn't follow its orders until all of them are back (`Fleet::is_resupplying`).
 - `fleet_replacements` sends ships from the reserve or from other fleets wherever somebody is missing. That happens one tick before `simulation` starts to build whoever is still missing after that (`ships_for_fleets`).
 
 #### Fighting

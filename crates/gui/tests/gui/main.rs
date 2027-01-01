@@ -2246,6 +2246,7 @@ fn damaged_ships_show_how_much_is_left() {
     let retreat = Retreat {
         from: position_of(&app, ship),
         next_update: SimulationTimestamp::MAX,
+        is_complete_resupply: false,
     };
     app.world_mut().entity_mut(ship).insert(retreat.clone());
     run_ticks(&mut app, 3);

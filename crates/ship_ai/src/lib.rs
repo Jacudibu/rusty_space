@@ -22,6 +22,7 @@ mod waypoints;
 pub use detours::{PlannedTask, has_tasks_to_finish};
 pub use jettison::IsAbleToJettison;
 pub use plugin::ShipAiPlugin;
+pub use retreats::ResupplyFleetCommand;
 pub use roles::{AvailableDefaultRoles, AvailableRoles, ChangeRoleCommand};
 pub use task_cancellation::CancelTaskCommand;
 pub use task_kind_extension::TaskKindExt;

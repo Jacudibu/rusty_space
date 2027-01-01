@@ -6,8 +6,9 @@ use common::components::ship_behavior::ShipBehavior;
 use common::components::shipyard::Shipyard;
 use common::components::{Engine, Health, LocalPlayerFaction, Owner, Retreat, Ship};
 use common::session_data::{Fleet, FleetId, FleetOrder, Fleets, ShipTemplateId};
-use common::types::entity_id_map::{SectorIdMap, ShipIdMap};
+use common::types::entity_id_map::AllEntityIdMaps;
 use common::types::local_hex_position::LocalHexPosition;
+use common::types::persistent_entity_id::PersistentEntityId;
 use common::types::ship_behaviors::FleetBehavior;
 use common::types::ship_role::{CurrentShipRole, ShipRole};
 use economy::Inventory;
@@ -35,8 +36,7 @@ pub struct FleetOverview<'w, 's> {
     shipyards: Query<'w, 's, (&'static Shipyard, &'static Owner)>,
     templates: ShipTemplates<'w>,
     fleets: Res<'w, Fleets>,
-    sector_ids: Res<'w, SectorIdMap>,
-    ship_ids: Res<'w, ShipIdMap>,
+    ids: AllEntityIdMaps<'w>,
     names: Query<'w, 's, &'static Name>,
 }
 
@@ -113,6 +113,11 @@ impl FleetSummary {
         wanted
             .map(|(id, wanted)| wanted.saturating_sub(self.strength_of(*id).present))
             .sum()
+    }
+
+    /// Whether anybody is damaged or doesn't have all of their ammunition.
+    pub fn needs_supplies(&self) -> bool {
+        self.hull < self.max_hull || self.ammunition < self.max_ammunition
     }
 
     pub fn hull(&self) -> Option<u32> {
@@ -223,22 +228,41 @@ impl FleetOverview<'_, '_> {
         ours.map(|x| x.name.as_str())
     }
 
-    pub fn describe_order(&self, fleet: &Fleet) -> String {
+    /// What the fleet is doing right now.
+    pub fn describe_activity(&self, fleet: &Fleet) -> String {
+        if fleet.is_resupplying() {
+            return "Waiting for repairs and ammunition".to_string();
+        }
         match fleet.order() {
             None => "Waiting for orders".to_string(),
             Some(FleetOrder::Move(position)) => format!("Moving to {}", self.sector(position)),
+            Some(FleetOrder::Attack(target)) => format!("Attacking {}", self.target(target)),
             Some(FleetOrder::Clear(position)) => format!("Clearing {}", self.sector(position)),
             Some(FleetOrder::Defend(position)) => format!("Defending {}", self.sector(position)),
-            Some(FleetOrder::Escort(ship)) => {
-                let ship = self.ship_ids.get_entity(ship).copied();
-                let ship = ship.and_then(|x| self.names.get(x.into()).ok());
-                format!("Escorting {}", ship.map_or("[Destroyed]", |x| x.as_str()))
-            }
+            Some(FleetOrder::Escort(ship)) => format!("Escorting {}", self.target(&(*ship).into())),
         }
     }
 
+    /// Something the fleet is going to do later.
+    pub fn name_of_order(&self, order: &FleetOrder) -> String {
+        match order {
+            FleetOrder::Move(position) => format!("Move to {}", self.sector(position)),
+            FleetOrder::Attack(target) => format!("Attack {}", self.target(target)),
+            FleetOrder::Clear(position) => format!("Clear {}", self.sector(position)),
+            FleetOrder::Defend(position) => format!("Defend {}", self.sector(position)),
+            FleetOrder::Escort(ship) => format!("Escort {}", self.target(&(*ship).into())),
+        }
+    }
+
+    /// The order of a fleet stays the same until its ships have noticed that there's nothing left of the target.
+    fn target(&self, id: &PersistentEntityId) -> &str {
+        let entity = self.ids.get_entity(id);
+        let name = entity.and_then(|x| self.names.get(x.into()).ok());
+        name.map_or("[Destroyed]", |x| x.as_str())
+    }
+
     fn sector(&self, position: &LocalHexPosition) -> &str {
-        let sector = self.sector_ids.get_entity(&position.sector).copied();
+        let sector = self.ids.sectors.get_entity(&position.sector).copied();
         let name = sector.and_then(|x| self.names.get(x.into()).ok());
         name.map_or("[Unknown]", |x| x.as_str())
     }

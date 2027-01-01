@@ -6,7 +6,7 @@ pub mod ship_configs;
 mod wars;
 
 pub use fleet_requests::{FleetRequests, FleetStrengths};
-pub use fleets::{Fleet, FleetId, FleetOrder, FleetSupplies, Fleets};
+pub use fleets::{Fleet, FleetId, FleetOrder, FleetSupplies, Fleets, QueuedFleetOrder};
 pub use ship_configs::{
     ShipConfigId, ShipConfiguration, ShipConfigurationManifest, ShipTemplate,
     ShipTemplateChangedEvent, ShipTemplateId, StartingTemplates,

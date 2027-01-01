@@ -453,6 +453,7 @@ pub(crate) fn spawn_ship_from_save_data(In(next): In<ShipSaveData>, mut args: Sp
         args.commands.entity(entity.into()).insert(Retreat {
             from: retreat.from.to_sector_position(&args.sector_id_map),
             next_update: retreat.next_update,
+            is_complete_resupply: retreat.is_complete_resupply,
         });
     }
 

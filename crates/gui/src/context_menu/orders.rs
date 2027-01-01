@@ -203,7 +203,7 @@ impl Targets<'_, '_> {
             FleetChoice {
                 icon: self.icons.attack,
                 name: "Clear Sector",
-                description: "Destroys everything hostile, including stations, and defends the sector after that",
+                description: "Destroys everything hostile, including stations. Defends the sector after that, unless there's another order",
                 order: FleetOrder::Clear(position.clone()),
             },
             FleetChoice {
@@ -215,16 +215,38 @@ impl Targets<'_, '_> {
         ]
     }
 
+    /// Returns None if there's nothing hostile.
+    pub fn attack(&self, menu: &OpenedContextMenu) -> Option<FleetChoice> {
+        let target = self.get(menu)?;
+        let (name, id, owner) = if let Some(ship) = target.ship {
+            ("Attack Target", ship.id().into(), target.owner?)
+        } else {
+            let (_, station, owner) = self.station_of(&target)?;
+            let name = match target.station {
+                Some(_) => "Attack Target",
+                None => "Bombard Planet",
+            };
+            (name, station.id.into(), owner)
+        };
+        self.is_enemy(owner).then_some(FleetChoice {
+            icon: self.icons.attack,
+            name,
+            description: "Everyone goes after this target, and doesn't stop until it's destroyed",
+            order: FleetOrder::Attack(id),
+        })
+    }
+
+    fn is_enemy(&self, owner: &Owner) -> bool {
+        self.wars
+            .are_enemies(self.faction.faction_id, owner.faction_id)
+    }
+
     /// Returns None if there's nobody who could be escorted.
     pub fn escort(&self, menu: &OpenedContextMenu) -> Option<FleetChoice> {
         let target = self.get(menu)?;
-        let is_enemy = |x: &Owner| {
-            let us = self.faction.faction_id;
-            self.wars.are_enemies(us, x.faction_id)
-        };
         let ship = target
             .ship
-            .filter(|_| !target.owner.is_some_and(is_enemy))?;
+            .filter(|_| !target.owner.is_some_and(|x| self.is_enemy(x)))?;
         Some(FleetChoice {
             icon: self.icons.follow,
             name: "Escort Ship",
