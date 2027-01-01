@@ -3,30 +3,27 @@
 //! This doesn't depend on what the ship is doing. Its tasks only decide where it goes.
 
 use bevy::app::{App, FixedUpdate, Plugin};
-use bevy::ecs::entity::EntityHashMap;
 use bevy::ecs::system::SystemParam;
 use bevy::math::Vec2;
 use bevy::prelude::{
     Entity, IntoScheduleConfigs, MessageWriter, ParamSet, Query, Res, With, Without,
 };
 use bevy::utils::Parallel;
-use common::combat;
 use common::commands::DestroyShipCommand;
 use common::components::ship_task::ShipTask;
 use common::components::{Guns, Health, InSector, IsDocked, Owner, Rotation, Ship};
+use common::enemy_search::EnemySearch;
 use common::events::ShotWasFiredEvent;
 use common::session_data::Wars;
 use common::session_data::ship_configs::GunStats;
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
 use common::system_sets::SimulationSystems;
-use common::types::persistent_entity_id::{
-    ComponentWithPersistentId, PersistentFactionId, PersistentShipId,
-};
+use common::types::entity_wrappers::ShipEntity;
+use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentShipId};
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::Attack;
 use economy::Inventory;
 use game_data::{AMMUNITION_ITEM_ID, ItemManifest};
-use std::collections::BTreeMap;
 
 pub struct CombatPlugin;
 impl Plugin for CombatPlugin {
@@ -44,17 +41,6 @@ impl Plugin for CombatPlugin {
 
 /// Ships inside a gate or a docking bay are out of reach, and aren't able to fire either.
 type IsInSpace = (With<InSector<Ship>>, Without<IsDocked>);
-
-/// Somebody who might get shot at.
-struct Target {
-    id: PersistentShipId,
-    entity: Entity,
-    position: Vec2,
-    health: Health,
-}
-
-/// Everyone who is able to fight, grouped by sector and faction.
-type Targets = EntityHashMap<BTreeMap<PersistentFactionId, Vec<Target>>>;
 
 struct Shot {
     shooter: Entity,
@@ -167,56 +153,41 @@ fn has_ammunition(inventory: &Inventory, gun: &GunStats) -> bool {
 impl Combatants<'_, '_> {
     /// Returns them in the same order on every machine, because it decides who gets to destroy a ship.
     fn choose_shots(&self, wars: &Wars, now: CurrentSimulationTimestamp) -> Vec<Shot> {
-        let targets = self.find_targets();
+        let everyone = self.everyone.iter();
+        let everyone = everyone.map(|(entity, ship, owner, position, health)| {
+            (entity.into(), ship.id(), owner.faction_id, position, health)
+        });
+        let enemies = EnemySearch::new(everyone, now);
         let mut shots = Parallel::<Vec<Shot>>::default();
 
         self.armed.par_iter().for_each(
             |(entity, ship, owner, position, rotation, guns, inventory, attack)| {
-                let Some(factions) = targets.get(&Entity::from(position.sector)) else {
-                    return;
-                };
-                let enemies = || {
-                    let factions = factions.iter();
-                    factions
-                        .filter(|(faction, _)| wars.are_enemies(owner.faction_id, **faction))
-                        .flat_map(|(_, targets)| targets)
-                };
-                if enemies().next().is_none() {
+                if !enemies.has_enemies(owner.faction_id, position.sector, wars) {
                     return;
                 }
-
                 let forward = rotation.forward().as_vec2();
-                let main_target = attack.map(|x| Entity::from(x.target));
+                // Whoever flies the ship has aimed at somebody. Turrets decide on their own.
+                let main_target = attack
+                    .map(|x| x.target)
+                    .and_then(|x| Some((x, self.way_to_enemy(owner, position, x, wars)?)));
                 for (index, gun) in guns.iter().enumerate() {
                     let gun_is_ready = now.has_passed(gun.ready_at);
                     if !gun_is_ready || !has_ammunition(inventory, &gun.stats) {
                         continue;
                     }
                     let gun = &gun.stats;
-                    let in_reach = enemies().filter_map(|target| {
-                        let delta = target.position - position.local_position;
-                        (gun.reaches(forward, delta)).then(|| (target, delta.length()))
+                    let main_target = main_target
+                        .filter(|(_, delta)| gun.arc.is_some() && gun.reaches(forward, *delta))
+                        .map(|(target, _)| target);
+                    let target = main_target.or_else(|| {
+                        enemies.best_target_in_reach(owner.faction_id, position, forward, gun, wars)
                     });
-                    // Whoever flies the ship has aimed at somebody. Turrets decide on their own.
-                    let is_main_target =
-                        |x: &Target| gun.arc.is_some() && Some(x.entity) == main_target;
-                    let target = in_reach
-                        .map(|(target, distance)| {
-                            let rating =
-                                combat::attractiveness([gun], &target.health, distance, now);
-                            (target, rating)
-                        })
-                        .max_by(|(a, rating_of_a), (b, rating_of_b)| {
-                            (is_main_target(a).cmp(&is_main_target(b)))
-                                .then_with(|| rating_of_a.total_cmp(rating_of_b))
-                                .then_with(|| b.id.cmp(&a.id))
-                        });
-                    if let Some((target, _)) = target {
+                    if let Some(target) = target {
                         shots.borrow_local_mut().push(Shot {
                             shooter: entity,
                             shooter_id: ship.id(),
                             gun: index,
-                            target: target.entity,
+                            target: target.into(),
                         });
                     }
                 }
@@ -229,19 +200,17 @@ impl Combatants<'_, '_> {
         result
     }
 
-    fn find_targets(&self) -> Targets {
-        let mut result = Targets::default();
-        for (entity, ship, owner, position, health) in &self.everyone {
-            let sector = result.entry(position.sector.into()).or_default();
-            sector.entry(owner.faction_id).or_default().push(Target {
-                id: ship.id(),
-                entity,
-                position: position.local_position,
-                health: health.clone(),
-            });
-        }
-        // Everyone in there is on the same side
-        result.retain(|_, factions| factions.len() > 1);
-        result
+    /// Returns None unless it's possible to fire at them, as long as they are close enough.
+    fn way_to_enemy(
+        &self,
+        owner: &Owner,
+        position: &SectorPosition,
+        target: ShipEntity,
+        wars: &Wars,
+    ) -> Option<Vec2> {
+        let (_, _, other, target, _) = self.everyone.get(target.into()).ok()?;
+        let is_possible = target.sector == position.sector
+            && wars.are_enemies(owner.faction_id, other.faction_id);
+        is_possible.then(|| target.local_position - position.local_position)
     }
 }

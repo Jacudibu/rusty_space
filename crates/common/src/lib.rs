@@ -9,6 +9,7 @@ pub mod combat;
 pub mod commands;
 pub mod components;
 pub mod constants;
+pub mod enemy_search;
 pub mod energy_demand;
 pub mod events;
 pub mod geometry;

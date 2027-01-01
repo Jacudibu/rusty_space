@@ -43,8 +43,19 @@ impl FiringArc {
     /// - `delta`: From the ship to the target.
     #[must_use]
     pub fn contains(&self, forward: Vec2, delta: Vec2) -> bool {
-        let center = self.direction * forward;
+        let center = self.center(forward);
         center.dot(delta) >= self.min_cos * delta.length()
+    }
+
+    #[must_use]
+    pub fn center(&self, forward: Vec2) -> Vec2 {
+        self.direction * forward
+    }
+
+    /// The cosine of half of its angle.
+    #[must_use]
+    pub fn min_cos(&self) -> f32 {
+        self.min_cos
     }
 }
 

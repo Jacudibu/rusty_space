@@ -32,6 +32,19 @@ impl Health {
         }
     }
 
+    #[cfg(test)]
+    #[must_use]
+    pub(crate) fn mock(hull: u32, shield: u32, size: ShipSize) -> Self {
+        Self {
+            hull,
+            max_hull: hull,
+            shield,
+            max_shield: shield,
+            last_hit: SimulationTimestamp::MIN,
+            size,
+        }
+    }
+
     /// Only meant for loading a universe. Otherwise, use [Self::take_hit].
     #[must_use]
     pub fn with_damage(mut self, hull: u32, shield: u32, last_hit: SimulationTimestamp) -> Self {
@@ -86,15 +99,9 @@ impl Health {
         self.shield + recharged.min(missing.into()) as u32
     }
 
-    /// How much of the damage of this gun would get through right now, in percent.
     #[must_use]
-    pub fn vulnerability_to(&self, gun: &GunStats, now: CurrentSimulationTimestamp) -> u32 {
-        let of_layer = if self.shield(now) > 0 {
-            combat::effectiveness_against_shield(gun.kind)
-        } else {
-            combat::effectiveness_against_hull(gun.kind)
-        };
-        of_layer * combat::effectiveness_against_size(gun.kind, gun.size, self.size) / 100
+    pub fn size(&self) -> ShipSize {
+        self.size
     }
 
     /// The shield goes first. If a shot breaks it, what's left of the shot damages the hull.
@@ -131,17 +138,6 @@ mod test {
     use rstest::rstest;
     use std::time::Duration;
 
-    fn health(hull: u32, shield: u32, size: ShipSize) -> Health {
-        Health {
-            hull,
-            max_hull: hull,
-            shield,
-            max_shield: shield,
-            last_hit: SimulationTimestamp::MIN,
-            size,
-        }
-    }
-
     fn time(milliseconds: u64) -> SimulationTime {
         SimulationTime::restore(Duration::from_millis(milliseconds), 0)
     }
@@ -162,7 +158,7 @@ mod test {
         #[case] expected: (u32, u32),
     ) {
         let gun = GunStats::mock(kind, ShipSize::M, 100);
-        let mut target = health(1000, shield, size);
+        let mut target = Health::mock(1000, shield, size);
         target.take_hit(&gun, time(0).now());
         assert_eq!(expected, (target.hull(), target.shield(time(0).now())));
     }
@@ -170,7 +166,7 @@ mod test {
     #[test]
     fn shields_recharge_after_a_while() {
         let gun = GunStats::mock(GunKind::Explosive, ShipSize::M, 1000);
-        let mut target = health(1000, 1000, ShipSize::M);
+        let mut target = Health::mock(1000, 1000, ShipSize::M);
         let hit_at = 5_000;
         target.take_hit(&gun, time(hit_at).now());
 
@@ -197,7 +193,7 @@ mod test {
 
     #[test]
     fn nobody_has_less_than_nothing() {
-        let mut target = health(10, 10, ShipSize::M);
+        let mut target = Health::mock(10, 10, ShipSize::M);
         let gun = GunStats::mock(GunKind::Explosive, ShipSize::M, u32::MAX);
         target.take_hit(&gun, time(0).now());
         assert!(target.is_destroyed());

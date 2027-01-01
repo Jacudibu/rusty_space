@@ -15,7 +15,7 @@ Puts everything that has been dropped into a [cargo crate](../../docs/design/map
 Changes the [modules](../../docs/design/stations.md#station-window) of a station whenever somebody asks for it. `ModulePlan` (common) knows what's going to be built, what's torn down right away, and what has to stay until its replacement is done. `construction_sites` takes care of the building part, and then hands over everything that isn't needed anymore to `tear_down`.
 
 ### combat
-Lets all [guns](../../docs/design/warfare.md#combat) fire that are ready and have an enemy within reach. Everyone chooses their targets at the same time, because that's what takes long with hundreds of ships. After that, the shots are fired one after another, sorted by the id of the ship.
+Lets all [guns](../../docs/design/warfare.md#combat) fire that are ready and have an enemy within reach. Everyone chooses their targets at the same time with an `EnemySearch` (common), because that's what takes long with thousands of ships. After that, the shots are fired one after another, sorted by the id of the ship.
 
 This doesn't depend on tasks. `Attack` (ship_ai) only decides where a ship goes, and which target its forward guns prefer. How much damage a shot does and how attractive a target is are part of `combat` in the common crate. For everything that's only there for the looks, there's the `ShotWasFiredEvent`.
 
