@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 /// Something that can be ordered at a shipyard.
 ///
 /// Keeps track of all versions which have been created over time, as ships don't change just because somebody has come
-/// up with a better design. Older versions which are no longer in use could be deleted without anything breaking.
+/// up with a better design. Older versions which are no longer in use by any ship or wreck could be deleted without anything breaking.
 #[derive(Clone)]
 pub struct ShipTemplate {
     /// Nobody else is able to order or change it.

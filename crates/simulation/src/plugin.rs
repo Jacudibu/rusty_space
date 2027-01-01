@@ -1,6 +1,6 @@
 use crate::{
     asteroids, cargo_crates, combat, construction_sites, gates, generators, physics, production,
-    station_destruction,
+    station_destruction, wrecks,
 };
 use bevy::prelude::{App, Plugin, Time};
 use bevy::time::Fixed;
@@ -24,6 +24,7 @@ impl Plugin for SimulationPlugin {
             physics::plugin::PhysicsPlugin,
             production::plugin::ProductionPlugin,
             station_destruction::StationDestructionPlugin,
+            wrecks::WreckPlugin,
         ));
     }
 }

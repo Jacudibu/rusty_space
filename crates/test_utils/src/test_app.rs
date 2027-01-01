@@ -15,16 +15,19 @@ use common::types::entity_id_map::{FactionIdMap, PlayerIdMap};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::{
-    NextPersistentIds, PersistentCargoCrateId, PersistentFactionId,
+    NextPersistentIds, PersistentCargoCrateId, PersistentFactionId, PersistentWreckId,
 };
 use common::types::precomputed_orbit_directions::PrecomputedOrbitDirections;
 use common::types::ship_role::ShipRole;
 use common::types::universe_seed::UniverseSeed;
-use game_data::{GameData, ItemId, ShipHullId, ShipHullManifest, ShipModuleId};
+use game_data::{
+    GameData, ItemId, REFINED_METALS_ITEM_ID, ShipHullId, ShipHullManifest, ShipModuleId,
+    WAFER_ITEM_ID,
+};
 use map_generation::CurrentMap;
 use persistence::data::{
     CargoCrateSaveData, InventorySaveData, SaveDataCollection, ShipBehaviorSaveData,
-    UnexploredGateSaveData,
+    UnexploredGateSaveData, WreckSaveData,
 };
 use save_games::SaveGamesPlugin;
 use std::iter::repeat;
@@ -37,6 +40,9 @@ use universe_builder::station_builder::StationBuilder;
 
 /// Tests are always executed within the directory of their respective crate, so this needs to be absolute.
 const GAME_DATA_DIRECTORY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/data");
+
+/// What's left of every wreck that's part of a test, no matter which ship it was.
+pub const WRECK_PARTS: [(ItemId, u32); 2] = [(REFINED_METALS_ITEM_ID, 20), (WAFER_ITEM_ID, 15)];
 
 type AppSetup = Box<dyn FnOnce(&mut App)>;
 
@@ -51,6 +57,7 @@ pub struct TestApp {
     pub stations: StationBuilder,
     pub ships: ShipBuilder,
     pub cargo_crates: Vec<CargoCrateSaveData>,
+    pub wrecks: Vec<WreckSaveData>,
     setups: Vec<AppSetup>,
     is_multi_threaded: bool,
 }
@@ -159,6 +166,25 @@ impl TestApp {
         });
     }
 
+    /// A wreck that nobody has touched yet.
+    pub fn add_wreck(
+        &mut self,
+        config_id: ShipConfigId,
+        position: LocalHexPosition,
+        items: Vec<(ItemId, u32)>,
+    ) {
+        self.wrecks.push(WreckSaveData {
+            id: PersistentWreckId::next(),
+            config_id,
+            position,
+            rotation: 0.0,
+            tugged_by: None,
+            pulled_by: None,
+            parts: WRECK_PARTS.into(),
+            inventory: InventorySaveData { items },
+        });
+    }
+
     /// Transforms the TestApp into a Bevy app, including the minimal set of resources and plugins necessary to run logic.
     pub fn build(mut self) -> App {
         self.app.init_resource::<PrecomputedOrbitDirections>();
@@ -185,6 +211,8 @@ impl TestApp {
         self.app.insert_resource(SaveDataCollection {
             data: self.cargo_crates,
         });
+        self.app
+            .insert_resource(SaveDataCollection { data: self.wrecks });
 
         self.app.add_plugins(SaveGamesPlugin);
         for setup in self.setups {
@@ -224,11 +252,16 @@ pub fn use_mock_ship_templates(app: &mut App, faction: PersistentFactionId) {
     app.insert_resource(templates);
     let someone_else = PersistentFactionId::next();
     add_ship_template(app, FIGHTER_SHIP_CONFIG_ID, someone_else, FIGHTER, 100);
+    add_ship_template(app, TUG_SHIP_CONFIG_ID, someone_else, TUG, 0);
 }
 
 /// A small, armed ship that's always available. It never shows up as somebody's template.
 pub const FIGHTER_SHIP_CONFIG_ID: ShipConfigId = ShipConfigId::from_name("mock_fighter");
 const FIGHTER: &[&str] = &["fighter", "kinetic_gun", "kinetic_gun", "shield_generator"];
+
+/// A small ship with a tractor beam, which isn't anybody's template either.
+pub const TUG_SHIP_CONFIG_ID: ShipConfigId = ShipConfigId::from_name("mock_tug");
+const TUG: &[&str] = &["fighter", "tractor_beam"];
 
 /// # Arguments
 /// - `parts`: The hull, and a module for every slot. Those at the end may be missing.

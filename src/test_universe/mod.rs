@@ -36,6 +36,7 @@ pub fn create(world: &World, settings: &Settings) -> UniverseSaveData {
         stations,
         ships,
         cargo_crates: Vec::new(),
+        wrecks: Vec::new(),
     }
 }
 

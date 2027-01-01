@@ -103,6 +103,10 @@ pub(crate) fn tear_down_modules(
             ConstructableModuleId::DefenseModule(id) => {
                 station.extensions.remove_defense_module(id);
             }
+            ConstructableModuleId::RecyclingModule(id) => {
+                // Wrecks notice on their own that there aren't enough modules for all of them anymore
+                station.extensions.remove_recycling_module(id);
+            }
         }
 
         modules_changed_writer.write(StationModulesChangedEvent {

@@ -332,7 +332,10 @@ pub fn spawn_station(
         inventory.add_item(item, amount, &stock_planner.items);
     }
 
-    let (buy_orders, sell_orders) = stock_plan.apply(&mut inventory, &stock_planner.items);
+    let (buy_orders, mut sell_orders) = stock_plan.apply(&mut inventory, &stock_planner.items);
+    if !has_manual_trades && !data.extensions.recycling_modules.is_empty() {
+        sell_orders.add_leftovers(&inventory, &stock_planner.items);
+    }
     entity_commands.insert((buy_orders, sell_orders));
     if !has_manual_trades {
         entity_commands.insert(AutomaticTradeOrders);

@@ -13,7 +13,9 @@ use common::components::interaction_queue::InteractionQueue;
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::{QueuedTask, TaskQueue};
-use common::components::{CargoCrate, ConstructionSite, DockingBay, InSector, IsDocked, Ship};
+use common::components::{
+    CargoCrate, ConstructionSite, DockingBay, InSector, IsDocked, Ship, Wreck,
+};
 use common::energy_demand::EnergyDemand;
 use common::session_data::ShipConfigurationManifest;
 use common::types::entity_id_map::AllEntityIdMaps;
@@ -63,6 +65,7 @@ type InventoryQuery<'w, 's> = Query<
         Option<&'static mut BuyOrders>,
         Option<&'static mut SellOrders>,
         Has<CargoCrate>,
+        Has<Wreck>,
     ),
 >;
 
@@ -271,7 +274,7 @@ impl RestoreReferencesArgs<'_, '_> {
             let Some(station) = self.find(&trade.station.into()) else {
                 continue;
             };
-            let Ok((_, Some(mut buy_orders), Some(mut sell_orders), _)) =
+            let Ok((_, Some(mut buy_orders), Some(mut sell_orders), ..)) =
                 self.inventories.get_mut(station)
             else {
                 continue;
@@ -291,12 +294,13 @@ impl RestoreReferencesArgs<'_, '_> {
             }
         }
 
-        for (inventory, buy_orders, sell_orders, is_cargo_crate) in &mut self.inventories {
+        for (inventory, buy_orders, sell_orders, is_cargo_crate, is_wreck) in &mut self.inventories
+        {
             if let Some(mut buy_orders) = buy_orders {
                 buy_orders.update(&inventory, &self.items);
             }
             if let Some(mut sell_orders) = sell_orders {
-                if is_cargo_crate {
+                if is_cargo_crate || is_wreck {
                     sell_orders.give_away(&inventory, &self.items);
                 } else {
                     sell_orders.update(&inventory, &self.items);

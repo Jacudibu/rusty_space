@@ -2,7 +2,7 @@ use crate::session_data::ship_configs::EngineStats;
 use bevy::prelude::Component;
 
 /// A component for all entities which can move through space on their own, holding all relevant values.
-#[derive(Component)]
+#[derive(Component, Clone, Debug, PartialEq)]
 #[component(immutable)]
 pub struct Engine {
     pub max_speed: f32,

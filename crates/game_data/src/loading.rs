@@ -3,8 +3,9 @@ use crate::{
     AsteroidData, COLD_CLIMATE_ID, ClusterNames, ConstructableSiteData, DefenseModuleData,
     DockingModuleData, HOT_CLIMATE_ID, Id, ItemData, ItemId, MOLTEN_CLIMATE_ID, PlanetBuildingData,
     PlanetBuildingKind, PlanetClimateData, ProductionModuleData, RecipeData, RecipeElement,
-    SPACEPORT_ID, ShipHullData, ShipModuleData, ShipModuleEffect, ShipSlotKind, ShipSlotMount,
-    ShipyardModuleData, StorageModuleData, TEMPERATE_CLIMATE_ID, TurretSet,
+    RecyclingModuleData, SPACEPORT_ID, ShipHullData, ShipModuleData, ShipModuleEffect,
+    ShipSlotKind, ShipSlotMount, ShipyardModuleData, StorageModuleData, TEMPERATE_CLIMATE_ID,
+    TurretSet,
 };
 use bevy::prelude::World;
 use std::ffi::OsStr;
@@ -114,6 +115,7 @@ pub(crate) struct DataFolders {
     storage_modules: Manifest<StorageModuleData>,
     docking_modules: Manifest<DockingModuleData>,
     defense_modules: Manifest<DefenseModuleData>,
+    recycling_modules: Manifest<RecyclingModuleData>,
     asteroids: Manifest<AsteroidData>,
     planet_buildings: Manifest<PlanetBuildingData>,
     planet_climates: Manifest<PlanetClimateData>,
@@ -132,6 +134,7 @@ impl DataFolders {
             storage_modules: Manifest::load(directory)?,
             docking_modules: Manifest::load(directory)?,
             defense_modules: Manifest::load(directory)?,
+            recycling_modules: Manifest::load(directory)?,
             asteroids: Manifest::load(directory)?,
             planet_buildings: Manifest::load(directory)?,
             planet_climates: Manifest::load(directory)?,
@@ -149,6 +152,7 @@ impl DataFolders {
         world.insert_resource(self.storage_modules);
         world.insert_resource(self.docking_modules);
         world.insert_resource(self.defense_modules);
+        world.insert_resource(self.recycling_modules);
         world.insert_resource(self.asteroids);
         world.insert_resource(self.planet_buildings);
         world.insert_resource(self.planet_climates);
@@ -215,6 +219,14 @@ impl DataFolders {
         self.defense_modules.validate(|module| {
             self.check_construction(&module.constructable_data)?;
             self.check_turrets(&module.turrets)
+        })?;
+
+        self.recycling_modules.validate(|module| {
+            self.check_construction(&module.constructable_data)?;
+            check(
+                module.duration > 0 && module.items > 0,
+                "It would never recover anything",
+            )
         })?;
 
         self.asteroids.validate(|asteroid| {
@@ -352,6 +364,7 @@ impl DataFolders {
                     cooldown,
                     ..
                 } => damage > 0 && range > 0 && cooldown > 0,
+                ShipModuleEffect::TugWrecks => true,
                 ShipModuleEffect::MineAsteroids(x)
                 | ShipModuleEffect::HarvestGas(x)
                 | ShipModuleEffect::Construct(x)

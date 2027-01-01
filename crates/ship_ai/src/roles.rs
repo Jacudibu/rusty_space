@@ -44,18 +44,20 @@ pub struct AvailableRoles<'w, 's> {
 }
 
 impl AvailableRoles<'_, '_> {
-    /// Whether the ship is equipped for this. Whoever is able to trade can also do that for a single building,
+    /// Whether the ship is equipped for this. Whoever is able to trade or recycle can also do that for a single building,
     /// and whoever is able to fight can be a part of a fleet.
     fn includes(&self, ship: ShipEntity, role: ShipRole) -> bool {
         let role = match role {
             ShipRole::AssignedTrade(_) => ShipRole::Trade,
             ShipRole::Fleet(_) => ShipRole::Guard,
+            ShipRole::Recycle { .. } => ShipRole::Recycle { station: None },
             role => role,
         };
         self.of(ship).contains(&role)
     }
 
     /// Everything this ship is equipped for, as long as its ore or gas can be found somewhere in this universe.
+    /// The role [ShipRole::Recycle] is only listed without a station.
     /// Doesn't list [ShipRole::AssignedTrade], which is possible for everyone who is able to trade,
     /// and [ShipRole::Fleet], which is possible for everyone who is able to guard something.
     pub fn of(&self, ship: ShipEntity) -> Vec<ShipRole> {
@@ -63,6 +65,7 @@ impl AvailableRoles<'_, '_> {
             self.equipment.can_construct(ship),
             self.equipment.can_mine_asteroids(ship),
             self.equipment.can_harvest_gas(ship),
+            self.equipment.can_tug_wrecks(ship),
             self.equipment.can_fight(ship),
         )
     }
@@ -94,6 +97,7 @@ impl AvailableDefaultRoles<'_, '_> {
             can_construct,
             can_mine_asteroids,
             can_harvest_gas,
+            stats.can_tug_wrecks,
             can_fight,
         );
         roles.extend(fixed_roles.into_iter().map(DefaultShipRole::from));
@@ -114,6 +118,7 @@ impl AvailableResources<'_, '_> {
         can_construct: bool,
         can_mine_asteroids: bool,
         can_harvest_gas: bool,
+        can_tug_wrecks: bool,
         can_fight: bool,
     ) -> Vec<ShipRole> {
         let mut roles = Vec::new();
@@ -133,6 +138,9 @@ impl AvailableResources<'_, '_> {
             roles.extend(gases.iter().map(|x| ShipRole::HarvestGas { gas: **x }));
         }
 
+        if can_tug_wrecks {
+            roles.push(ShipRole::Recycle { station: None });
+        }
         if can_fight {
             roles.extend([ShipRole::Guard, ShipRole::FleetReserve]);
         }

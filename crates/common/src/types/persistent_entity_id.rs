@@ -1,6 +1,6 @@
 use crate::components::celestials::Celestial;
 use crate::components::{
-    Asteroid, CargoCrate, ConstructionSite, Faction, Gate, Player, Ship, Station,
+    Asteroid, CargoCrate, ConstructionSite, Faction, Gate, Player, Ship, Station, Wreck,
 };
 use crate::session_data::{FleetId, ShipTemplateId};
 use crate::types::queued_module::{NEXT_QUEUED_MODULE_ID, QueuedModule, QueuedModuleId};
@@ -34,6 +34,7 @@ pub enum PersistentEntityId {
     Sector(Hex),
     Ship(PersistentShipId),
     Station(PersistentStationId),
+    Wreck(PersistentWreckId),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -102,6 +103,11 @@ impl_typed_persistent_entity_id!(Ship, NEXT_SHIP_ID);
 pub type PersistentStationId = TypedPersistentEntityId<Station>;
 impl_traits!(PersistentStationId, Station);
 impl_typed_persistent_entity_id!(Station, NEXT_STATION_ID);
+
+/// A [PersistentEntityId] for [Wreck]s.
+pub type PersistentWreckId = TypedPersistentEntityId<Wreck>;
+impl_traits!(PersistentWreckId, Wreck);
+impl_typed_persistent_entity_id!(Wreck, NEXT_WRECK_ID);
 
 /// A [PersistentEntityId] for [ConstructionSite]s.
 pub type PersistentConstructionSiteId = TypedPersistentEntityId<ConstructionSite>;
@@ -215,7 +221,8 @@ impl_next_persistent_ids!(
         NEXT_CONSTRUCTION_SITE_ID
     ),
     (player, PersistentPlayerId, NEXT_PLAYER_ID),
-    (faction, PersistentFactionId, NEXT_FACTION_ID)
+    (faction, PersistentFactionId, NEXT_FACTION_ID),
+    (wreck, PersistentWreckId, NEXT_WRECK_ID)
 );
 
 impl<T: Component> TypedPersistentEntityId<T> {

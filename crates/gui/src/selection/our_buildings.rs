@@ -1,7 +1,10 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Name, Query, Res};
-use common::components::{Generator, InSector, LocalPlayerFaction, Owner, Sector, Station};
+use common::components::{
+    Generator, InSector, LocalPlayerFaction, Owner, Sector, Station, StationExtensions,
+};
 use common::types::entity_id_map::{SectorIdMap, StationIdMap};
+use common::types::persistent_entity_id::PersistentStationId;
 use common::types::trade_assignment::{SuppliedBuilding, TradeJob};
 
 /// Knows which buildings the ships of the local player could work for.
@@ -9,7 +12,7 @@ use common::types::trade_assignment::{SuppliedBuilding, TradeJob};
 #[allow(clippy::type_complexity)]
 pub struct OurBuildings<'w, 's> {
     faction: Res<'w, LocalPlayerFaction>,
-    stations: Query<'w, 's, (&'static Station, &'static Owner)>,
+    stations: Query<'w, 's, (&'static Station, &'static Owner, &'static StationExtensions)>,
     generators: Query<
         'w,
         's,
@@ -34,8 +37,8 @@ impl OurBuildings<'_, '_> {
         let mut stations: Vec<_> = self
             .stations
             .iter()
-            .filter(|(_, owner)| self.faction.owns(owner))
-            .map(|(station, _)| station.id)
+            .filter(|(_, owner, _)| self.faction.owns(owner))
+            .map(|(station, ..)| station.id)
             .collect();
         stations.sort_unstable();
         let mut sectors: Vec<_> = self
@@ -60,6 +63,23 @@ impl OurBuildings<'_, '_> {
         // Buildings with the same name stay in the same order
         buildings.sort_by(|(a, _), (b, _)| a.cmp(b));
         buildings
+    }
+
+    /// Every station that's able to take wrecks apart, in the same order as in [Self::for_job].
+    pub fn with_recycling_modules(&self) -> Vec<(String, PersistentStationId)> {
+        let stations = self.stations.iter().filter(|(_, owner, extensions)| {
+            self.faction.owns(owner) && !extensions.recycling_modules.is_empty()
+        });
+        let mut stations: Vec<_> = stations
+            .map(|(station, ..)| {
+                (
+                    self.name_of(SuppliedBuilding::Station(station.id)),
+                    station.id,
+                )
+            })
+            .collect();
+        stations.sort();
+        stations
     }
 
     /// It might be gone already. All generators share the same name, so their sector is more important.

@@ -16,3 +16,4 @@ mod station_repairs;
 mod stations;
 mod tear_down;
 mod workforce;
+mod wrecks;

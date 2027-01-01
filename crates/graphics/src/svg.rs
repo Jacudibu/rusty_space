@@ -3,13 +3,14 @@
 use bevy::asset::io::Reader;
 use bevy::asset::{AssetLoader, LoadContext, RenderAssetUsages};
 use bevy::image::{Image, ImageSampler, ImageSamplerDescriptor};
-use bevy::math::{UVec2, Vec2};
+use bevy::math::{IVec2, UVec2, Vec2};
 use bevy::prelude::BevyError;
 use bevy::reflect::TypePath;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-use resvg::tiny_skia::{Pixmap, Transform};
+use resvg::tiny_skia::{Pixmap, PixmapPaint, Transform};
 use resvg::usvg::{Options, Resolvers, Tree};
 use serde::{Deserialize, Serialize};
+use std::f32::consts::TAU;
 use std::path::Path;
 
 /// One unit inside an SVG equals one unit inside a sector. This is the amount of pixels we are using for each of them.
@@ -70,8 +71,17 @@ fn premultiply(image: &mut Image) {
     }
 }
 
+/// The color of an [outline](Svg::into_outline).
+const OUTLINE_COLOR: [f32; 4] = [0.85, 0.85, 0.85, 0.6];
+
+/// How thick an [outline](Svg::into_outline) is.
+const OUTLINE_WIDTH: f32 = 1.0;
+
 /// An .svg file which hasn't been turned into an image yet.
-pub struct Svg(Tree);
+pub struct Svg {
+    tree: Tree,
+    is_outline: bool,
+}
 
 impl Svg {
     pub fn read(path: &Path) -> Result<Self, BevyError> {
@@ -86,11 +96,10 @@ impl Svg {
     }
 
     fn parse(data: &[u8]) -> Result<Self, BevyError> {
-        let svg = Self(Tree::from_data(
-            data,
-            &Options::default(),
-            &Resolvers::default(),
-        )?);
+        let svg = Self {
+            tree: Tree::from_data(data, &Options::default(), &Resolvers::default())?,
+            is_outline: false,
+        };
         let size = svg.size();
         if size.max_element() > MAX_SIZE {
             return Err(format!(
@@ -102,9 +111,15 @@ impl Svg {
         Ok(svg)
     }
 
+    /// Only leaves a gray, transparent line along the edge of whatever is inside this image.
+    pub fn into_outline(mut self) -> Self {
+        self.is_outline = true;
+        self
+    }
+
     /// The size at which this should be displayed.
     pub fn size(&self) -> Vec2 {
-        Vec2::new(self.0.size().width(), self.0.size().height())
+        Vec2::new(self.tree.size().width(), self.tree.size().height())
     }
 
     pub fn rasterize(&self, pixels_per_unit: f32) -> Image {
@@ -133,11 +148,16 @@ impl Svg {
             let transform = Transform::from_scale(scale.x, scale.y);
 
             draw_border(&mut pixmap, transform);
-            resvg::render(
-                &self.0,
-                transform.pre_translate(border, border),
-                &mut pixmap.as_mut(),
-            );
+            let transform = transform.pre_translate(border, border);
+            if self.is_outline {
+                let mut shape = Pixmap::new(pixels.x, pixels.y).expect("The size is limited");
+                resvg::render(&self.tree, transform, &mut shape.as_mut());
+                let outline = outline_of(&shape, OUTLINE_WIDTH * scale.min_element());
+                let paint = PixmapPaint::default();
+                pixmap.draw_pixmap(0, 0, outline.as_ref(), &paint, Transform::identity(), None);
+            } else {
+                resvg::render(&self.tree, transform, &mut pixmap.as_mut());
+            }
             data.extend(pixmap.take_demultiplied());
         }
 
@@ -156,6 +176,50 @@ impl Svg {
         image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor::linear());
         image
     }
+}
+
+/// Every pixel is part of the outline if there's something that isn't part of the shape within this distance.
+fn outline_of(shape: &Pixmap, width: f32) -> Pixmap {
+    /// How many neighbors are checked for each pixel. Shapes are usually a lot larger than the outline, so that's enough.
+    const DIRECTIONS: usize = 16;
+    let offsets: [IVec2; DIRECTIONS] = std::array::from_fn(|i| {
+        let angle = i as f32 / DIRECTIONS as f32 * TAU;
+        // Otherwise there wouldn't be anything left in the smallest versions
+        (Vec2::from_angle(angle) * width.max(1.0))
+            .round()
+            .as_ivec2()
+    });
+    let size = UVec2::new(shape.width(), shape.height()).as_ivec2();
+    let alpha_at = |position: IVec2| {
+        let is_inside = position.cmpge(IVec2::ZERO).all() && position.cmplt(size).all();
+        let index = (position.y * size.x + position.x) as usize;
+        if is_inside {
+            shape.data()[index * 4 + 3]
+        } else {
+            0
+        }
+    };
+
+    let mut outline = Pixmap::new(shape.width(), shape.height()).expect("It's the same size");
+    for (index, pixel) in outline
+        .data_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .enumerate()
+    {
+        let position = IVec2::new(index as i32 % size.x, index as i32 / size.x);
+        let alpha = alpha_at(position);
+        if alpha == 0 {
+            continue;
+        }
+        let neighbors = offsets.iter().map(|x| alpha_at(position + *x));
+        let coverage = alpha.saturating_sub(neighbors.min().unwrap_or(0));
+        let [red, green, blue, opacity] = OUTLINE_COLOR;
+        // Colors inside a pixmap are premultiplied
+        *pixel = [red, green, blue, 1.0].map(|x| (x * opacity * coverage as f32) as u8);
+    }
+    outline
 }
 
 #[cfg(test)]
@@ -267,6 +331,25 @@ mod test {
         assert_eq!(RED, color_at(3.5, 3.5));
         assert_eq!(RED, color_at(15.5, 28.5));
         assert_eq!(TRANSPARENT, color_at(16.5, 28.5));
+    }
+
+    #[test]
+    fn outlines_are_empty_inside() {
+        let svg = half_red(32, 32).into_outline();
+        let image = svg.rasterize(PIXELS_PER_UNIT);
+        let largest = |x: f32, y: f32| colors_at(&image, x / 32.0, y / 32.0)[0];
+        for (x, y) in [(0.5, 16.0), (15.5, 16.0), (8.0, 0.5), (8.0, 31.5)] {
+            let [red, green, blue, alpha] = largest(x, y);
+            assert!(red == green && green == blue, "{x}, {y}");
+            assert!((100..200).contains(&alpha), "{x}, {y}");
+        }
+        for (x, y) in [(8.0, 16.0), (1.5, 16.0), (16.5, 16.0), (24.0, 0.5)] {
+            assert_eq!(TRANSPARENT, largest(x, y), "{x}, {y}");
+        }
+
+        // It's still possible to select them
+        let image = highlighted_corners::generate(&svg, PIXELS_PER_UNIT);
+        assert_eq!(WHITE, colors_at(&image, 0.01, 0.01)[0]);
     }
 
     #[test]

@@ -11,12 +11,12 @@ use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::{
     PersistentAsteroidId, PersistentCelestialId, PersistentConstructionSiteId, PersistentEntityId,
-    PersistentFactionId, PersistentShipId, PersistentStationId,
+    PersistentFactionId, PersistentShipId, PersistentStationId, PersistentWreckId,
 };
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::{
     Attack, Construct, DockAtEntity, DropCargo, Follow, HarvestGas, MineAsteroid, MoveToEntity,
-    MoveToPosition, MoveToSector, Repair,
+    MoveToPosition, MoveToSector, RecycleWreck, Repair,
 };
 use economy::ExchangeWareData;
 use game_data::{ItemId, ItemManifest};
@@ -73,6 +73,11 @@ pub enum RequestedTask {
     },
     MoveToSector {
         sector: Hex,
+    },
+    /// Takes the wreck to one of our stations, which takes it apart. Ships need a tractor beam for that.
+    RecycleWreck {
+        target: PersistentWreckId,
+        station: PersistentStationId,
     },
     /// Docks at one of our shipyards, which repairs as much as it has materials for.
     Repair {
@@ -149,6 +154,11 @@ impl TaskResolver<'_, '_> {
                 sector: self.sector(*sector)?,
             }
             .into(),
+            RequestedTask::RecycleWreck { target, station } => {
+                let wreck = found(self.ids.wrecks.get_entity(target), target)?;
+                let station = found(self.ids.stations.get_entity(station), station)?;
+                RecycleWreck::new(wreck, station).into()
+            }
             RequestedTask::Repair { target } => {
                 Repair::new(found(self.ids.stations.get_entity(target), target)?).into()
             }
@@ -227,7 +237,7 @@ mod test {
     use common::commands::TaskInsertionMode;
     use common::components::celestials::{Celestial, GasGiant, Star};
     use common::components::{
-        Asteroid, CargoCrate, ConstructionSite, LocalPlayerFaction, Owner, Ship, Station,
+        Asteroid, CargoCrate, ConstructionSite, LocalPlayerFaction, Owner, Ship, Station, Wreck,
     };
     use common::session_data::Wars;
     use common::session_data::ship_configs::{
@@ -244,14 +254,15 @@ mod test {
     use economy::ExchangeWareData::{Buy, Sell};
     use game_data::{
         ConstructableModuleId, ENERGY_CELL_ITEM_ID as ENERGY_CELLS, HYDROGEN_ITEM_ID as HYDROGEN,
-        IRON_ORE_ITEM_ID as IRON, SILICA_ITEM_ID as SILICA, STORAGE_MODULE_T0_ID,
+        IRON_ORE_ITEM_ID as IRON, RECYCLING_MODULE_T1_ID, SILICA_ITEM_ID as SILICA,
+        STORAGE_MODULE_T0_ID,
     };
-    use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
+    use persistence::data::{CelestialKindSaveData, InventorySaveData, ShipBehaviorSaveData};
     use rstest::rstest;
     use ship_ai::ShipAiPlugin;
     use simulation::plugin::SimulationPlugin;
     use test_utils::helpers::*;
-    use test_utils::test_app::{FIGHTER_SHIP_CONFIG_ID, TestApp};
+    use test_utils::test_app::{FIGHTER_SHIP_CONFIG_ID, TUG_SHIP_CONFIG_ID, TestApp};
     use universe_builder::celestial_builder::SectorCelestialBuilder;
 
     const TRANSPORTER: &str = "Transporter";
@@ -259,6 +270,7 @@ mod test {
     const HARVESTER: &str = "Harvester";
     const BUILDER: &str = "Builder";
     const FIGHTER: &str = "Fighter";
+    const TUG: &str = "Tug";
     /// Except for the fighter, which is only necessary for a single task.
     const EVERYONE: [&str; 4] = [TRANSPORTER, MINER, HARVESTER, BUILDER];
     /// There's no way to get there, because its only gate is closed.
@@ -281,6 +293,7 @@ mod test {
         /// Belongs to someone else as well.
         other_ship: PersistentShipId,
         transporter: PersistentShipId,
+        wreck: PersistentWreckId,
     }
 
     impl TestUniverse {
@@ -327,7 +340,9 @@ mod test {
                 universe
                     .stations
                     .add(left(x, 200.0), name, owner)
-                    .with_basic_modules();
+                    .with_basic_modules()
+                    .with_recycling(1, RECYCLING_MODULE_T1_ID)
+                    .inventory = Some(InventorySaveData::default());
             }
             for (index, (name, config)) in [
                 (TRANSPORTER, MOCK_TRANSPORT_SHIP_CONFIG_ID),
@@ -361,7 +376,20 @@ mod test {
                 ShipBehaviorSaveData::HoldPosition,
                 PersistentFactionId::next(),
             );
+            universe.ships.add(
+                TUG_SHIP_CONFIG_ID,
+                left(-40.0, 0.0),
+                0.0,
+                TUG,
+                ShipBehaviorSaveData::HoldPosition,
+                owner,
+            );
             universe.add_cargo_crate(left(0.0, -50.0), vec![(IRON, 100)]);
+            universe.add_wreck(
+                MOCK_MINING_SHIP_CONFIG_ID,
+                left(50.0, -50.0),
+                vec![(IRON, 100)],
+            );
 
             let mut app = universe.build();
             app.insert_resource(LocalPlayerFaction { faction_id: owner });
@@ -380,6 +408,7 @@ mod test {
             let [transporter, other_ship] =
                 [TRANSPORTER, "Other Ship"].map(|x| find_by_name(&mut app, x));
             let cargo_crate = single::<CargoCrate>(&mut app);
+            let wreck = single::<Wreck>(&mut app);
             app.world_mut().write_message(IssuedPlayerCommand {
                 faction: owner,
                 command: PlayerCommand::ChangeModules {
@@ -415,6 +444,7 @@ mod test {
                 other_ship: get::<Ship>(&app, other_ship).id(),
                 cargo_crate: get::<CargoCrate>(&app, cargo_crate).id(),
                 transporter: get::<Ship>(&app, transporter).id(),
+                wreck: get::<Wreck>(&app, wreck).id(),
                 app,
             }
         }
@@ -510,6 +540,7 @@ mod test {
     #[case::load_from_a_crate(|x: &TestUniverse| exchange(x.cargo_crate, Buy(IRON, 1)), &EVERYONE)]
     #[case::unload_into_a_crate(|x: &TestUniverse| exchange(x.cargo_crate, Sell(SILICA, 1)), &EVERYONE)]
     #[case::unload_onto_our_ship(|x: &TestUniverse| exchange(x.transporter, Sell(IRON, 1)), &[MINER, HARVESTER, BUILDER])]
+    #[case::load_from_a_wreck(|x: &TestUniverse| exchange(x.wreck, Buy(IRON, 1)), &EVERYONE)]
     #[case::drop_cargo(|_: &TestUniverse| drop(left(50.0, 0.0), IRON, 1), &EVERYONE)]
     #[case::drop_cargo_elsewhere(|_: &TestUniverse| drop(right(50.0, 0.0), IRON, 1), &EVERYONE)]
     #[case::move_to_entity(|x: &TestUniverse| RequestedTask::MoveToEntity { target: x.star.into() }, &EVERYONE)]
@@ -557,6 +588,8 @@ mod test {
     #[case::giving_to_the_ship_of_someone_else(|x: &TestUniverse| exchange(x.other_ship, Sell(IRON, 1)))]
     #[case::missing_crate(|_: &TestUniverse| exchange(PersistentCargoCrateId::next(), Buy(IRON, 1)))]
     #[case::taking_something_that_is_not_in_the_crate(|x: &TestUniverse| exchange(x.cargo_crate, Buy(SILICA, 1)))]
+    #[case::putting_something_into_a_wreck(|x: &TestUniverse| exchange(x.wreck, Sell(IRON, 1)))]
+    #[case::missing_wreck(|_: &TestUniverse| exchange(PersistentWreckId::next(), Buy(IRON, 1)))]
     #[case::dropping_nothing(|_: &TestUniverse| drop(left(50.0, 0.0), IRON, 0))]
     #[case::dropping_something_that_is_not_there(|_: &TestUniverse| drop(left(50.0, 0.0), HYDROGEN, 1))]
     #[case::dropping_an_unknown_item(|_: &TestUniverse| drop(left(50.0, 0.0), ItemId::from_name("unknown"), 1))]
@@ -571,6 +604,24 @@ mod test {
         let mut universe = TestUniverse::new();
         let task = create_task(&universe);
         assert!(universe.who_is_able_to(task).is_empty());
+    }
+
+    #[test]
+    fn only_ships_with_a_tractor_beam_recycle_and_only_at_our_stations() {
+        let mut universe = TestUniverse::new();
+        let everyone = [TRANSPORTER, MINER, HARVESTER, BUILDER, FIGHTER, TUG];
+        let task = |wreck, station| RequestedTask::RecycleWreck {
+            target: wreck,
+            station,
+        };
+        let (wreck, station) = (universe.wreck, universe.other_station);
+        assert!(universe.who_of(everyone, task(wreck, station)).is_empty());
+        let missing = task(PersistentWreckId::next(), universe.station);
+        assert!(universe.who_of(everyone, missing).is_empty());
+        let missing = task(wreck, PersistentStationId::next());
+        assert!(universe.who_of(everyone, missing).is_empty());
+        let possible = task(wreck, universe.station);
+        assert_eq!(vec![TUG], universe.who_of(everyone, possible));
     }
 
     #[test]

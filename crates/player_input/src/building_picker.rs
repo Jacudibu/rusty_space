@@ -9,7 +9,7 @@ use bevy::prelude::{
     Resource, State, in_state,
 };
 use common::components::{
-    Generator, HasColony, InSector, LocalPlayerFaction, Owner, Sector, Station,
+    Generator, HasColony, InSector, LocalPlayerFaction, Owner, Sector, Station, StationExtensions,
 };
 use common::states::{ApplicationState, MouseCursorOverUiState};
 use common::types::trade_assignment::{SuppliedBuilding, TradeJob};
@@ -38,19 +38,33 @@ pub struct BuildingPicker {
     picked: Option<(Entity, SuppliedBuilding)>,
 }
 
+/// What a ship is going to do for the building.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum BuildingJob {
+    /// Takes wrecks there. Only possible for stations which are able to take them apart.
+    Recycle,
+    Trade(TradeJob),
+}
+
+impl From<TradeJob> for BuildingJob {
+    fn from(job: TradeJob) -> Self {
+        Self::Trade(job)
+    }
+}
+
 struct ActivePicker {
     ship: Entity,
-    job: TradeJob,
+    job: BuildingJob,
     hovered: Option<SuppliedBuilding>,
 }
 
 impl BuildingPicker {
     /// Only buildings that have a use for this job can be picked.
-    pub fn start(&mut self, ship: Entity, job: TradeJob) {
+    pub fn start(&mut self, ship: Entity, job: impl Into<BuildingJob>) {
         self.picked = None;
         self.active = Some(ActivePicker {
             ship,
-            job,
+            job: job.into(),
             hovered: None,
         });
     }
@@ -68,7 +82,7 @@ impl BuildingPicker {
     }
 
     /// What the ship is going to do for the building. None if this isn't active.
-    pub fn job(&self) -> Option<TradeJob> {
+    pub fn job(&self) -> Option<BuildingJob> {
         self.active.as_ref().map(|x| x.job)
     }
 
@@ -89,6 +103,7 @@ impl BuildingPicker {
 pub struct AssignableBuildings<'w, 's> {
     faction: Res<'w, LocalPlayerFaction>,
     stations: Query<'w, 's, (&'static Station, &'static Owner)>,
+    extensions: Query<'w, 's, &'static StationExtensions>,
     colonies: Query<'w, 's, &'static HasColony>,
     generators: Query<'w, 's, (&'static InSector<Generator>, Option<&'static Owner>)>,
     sectors: Query<'w, 's, &'static Sector>,
@@ -107,6 +122,19 @@ impl AssignableBuildings<'_, '_> {
         let (station, owner) = self.stations.get(colony.unwrap_or(entity)).ok()?;
         let is_ours = self.faction.owns(owner);
         is_ours.then_some(SuppliedBuilding::Station(station.id))
+    }
+
+    /// Returns None if this isn't the right building for the job.
+    fn for_job(&self, entity: Entity, job: BuildingJob) -> Option<SuppliedBuilding> {
+        let building = self.get(entity)?;
+        let is_useful = match job {
+            BuildingJob::Trade(job) => job.assign_to(building).is_some(),
+            BuildingJob::Recycle => {
+                let extensions = self.extensions.get(entity);
+                extensions.is_ok_and(|x| !x.recycling_modules.is_empty())
+            }
+        };
+        is_useful.then_some(building)
     }
 }
 
@@ -149,8 +177,7 @@ fn pick_building(
     // Ships are often in front of the building, and nobody is able to pick those
     active.hovered = below
         .iter()
-        .filter_map(|(entity, _)| buildings.get(*entity))
-        .find(|x| active.job.assign_to(*x).is_some());
+        .find_map(|(entity, _)| buildings.for_job(*entity, active.job));
 
     let is_click = |button| buttons.just_pressed(button) && !caught_clicks.contains(button);
     let left_click = is_click(MouseButton::Left);
@@ -178,6 +205,7 @@ mod test {
     use crate::test_helpers::*;
     use bevy::prelude::Vec2;
     use common::types::entity_id_map::GeneratorIdMap;
+    use game_data::RECYCLING_MODULE_T1_ID;
     use hexx::Hex;
     use rstest::rstest;
 
@@ -187,7 +215,7 @@ mod test {
     const VOID: Vec2 = Vec2::new(300.0, 0.0);
 
     /// Only our first ship is selected, and it's in front of our station.
-    fn create_universe(job: TradeJob) -> (Universe, Entity, SuppliedBuilding) {
+    fn create_universe(job: impl Into<BuildingJob>) -> (Universe, Entity, SuppliedBuilding) {
         let mut universe = Universe::new();
         let [ship, other_ship] = universe.ships;
         universe.deselect(other_ship);
@@ -254,6 +282,22 @@ mod test {
         click_at(&mut universe, GENERATOR);
         let expected = SuppliedBuilding::Generator(LEFT_SECTOR);
         assert_eq!(Some(expected), picker(&mut universe).take_picked(ship));
+    }
+
+    #[test]
+    fn recyclers_need_a_station_with_a_recycling_module() {
+        let (mut universe, ship, station) = create_universe(BuildingJob::Recycle);
+        for position in [GENERATOR, OTHER_STATION, STATION] {
+            click_at(&mut universe, position);
+            assert!(picker(&mut universe).is_active_for(ship));
+        }
+
+        let entity = find_by_name(&mut universe.app, "Station");
+        let mut entity = universe.app.world_mut().entity_mut(entity);
+        let mut extensions = entity.get_mut::<StationExtensions>().unwrap();
+        extensions.add_recycling_module(RECYCLING_MODULE_T1_ID);
+        click_at(&mut universe, STATION);
+        assert_eq!(Some(station), picker(&mut universe).take_picked(ship));
     }
 
     #[rstest]

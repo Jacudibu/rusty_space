@@ -3,7 +3,7 @@ use common::components::ship_velocity::ShipVelocity;
 use common::components::task_queue::TaskQueue;
 use common::components::{
     AsteroidMiner, Engine, GasHarvester, Guns, Health, InSector, Owner, Rotation, SelectableEntity,
-    Ship, SimulationScale,
+    Ship, SimulationScale, TractorBeam,
 };
 use common::session_data::ShipConfiguration;
 use common::simulation_time::SimulationTimestamp;
@@ -83,6 +83,10 @@ pub fn spawn_ship(
         entity_commands.insert(GasHarvester {
             amount_per_second: gas_harvesting_amount,
         });
+    }
+
+    if ship_configuration.computed_stats.can_tug_wrecks {
+        entity_commands.insert(TractorBeam);
     }
 
     if let Some(guns) = Guns::new(&ship_configuration.computed_stats.guns) {

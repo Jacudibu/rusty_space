@@ -61,10 +61,11 @@ pub fn draw_modules(ui: &mut Ui, context: &PlanContext, draft: &mut Draft) {
             shown.sort_by_key(|x| match x.kind {
                 ModuleKind::Production(_) => 0,
                 ModuleKind::Shipyard => 1,
-                ModuleKind::Defense(_) => 2,
-                ModuleKind::DockingBay => 3,
-                ModuleKind::Storage => 4,
-                ModuleKind::PlanetBuilding(_) => 5,
+                ModuleKind::Recycling => 2,
+                ModuleKind::Defense(_) => 3,
+                ModuleKind::DockingBay => 4,
+                ModuleKind::Storage => 5,
+                ModuleKind::PlanetBuilding(_) => 6,
             });
             for line in shown {
                 ui.push_id(line.kind, |ui| draw_name(ui, context, line));
@@ -231,7 +232,7 @@ fn step_size(ui: &Ui) -> u32 {
 }
 
 /// Enough for everything there is so far, as long as the screen isn't too small.
-const MISSING_HEIGHT: f32 = 600.0;
+const MISSING_HEIGHT: f32 = 640.0;
 const BUTTON_SIZE: egui::Vec2 = egui::vec2(20.0, 20.0);
 
 /// Why it isn't possible to have one less of them.
@@ -279,6 +280,7 @@ fn draw_output(ui: &mut Ui, context: &PlanContext, line: &ModuleLine, plan: &Mod
         ModuleKind::Storage => " space",
         ModuleKind::DockingBay => " ships",
         ModuleKind::Defense(_) => " damage",
+        ModuleKind::Recycling => " items",
     };
     let text = format!("{}{unit}", format_number(after));
     match change_color(before, after) {
@@ -306,10 +308,21 @@ fn output_of(
         });
         return modules.sum();
     }
+    if kind == ModuleKind::Recycling {
+        let modules = modules.iter().filter_map(|(id, amount)| {
+            let ConstructableModuleId::RecyclingModule(id) = id else {
+                return None;
+            };
+            let module = context.context.modules.recycling_modules.get(id)?;
+            Some(module.items_per_minute() * *amount as f32)
+        });
+        return modules.sum();
+    }
     let capacity = |module: &ConstructableModuleId| match module {
         ConstructableModuleId::ProductionModule(_)
         | ConstructableModuleId::PlanetBuilding(_)
-        | ConstructableModuleId::DefenseModule(_) => None,
+        | ConstructableModuleId::DefenseModule(_)
+        | ConstructableModuleId::RecyclingModule(_) => None,
         ConstructableModuleId::ShipyardModule(id) => {
             data.shipyard_modules.get(id).map(|x| x.build_speed)
         }

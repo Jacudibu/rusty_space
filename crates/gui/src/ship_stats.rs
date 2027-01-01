@@ -33,4 +33,7 @@ pub fn draw_ship_stats(ui: &mut Ui, stats: &ShipConfigurationComputedStats) {
     if let Some(build_power) = stats.build_power {
         ui.label(format!("Build Power: {build_power}"));
     }
+    if stats.can_tug_wrecks {
+        ui.label("Tractor Beam");
+    }
 }

@@ -24,7 +24,7 @@ use common::components::task_queue::TaskQueue;
 use common::components::{
     AsteroidMiner, ClosedGate, Faction, Gate, Generator, Health, IconImage, IconPicture, IconSign,
     IsDocked, LocalPlayerFaction, Owner, Retreat, Sector, SectorWithAsteroids, Ship, ShipIcon,
-    Station, StationIcon, SubIcon, UnexploredGate,
+    Station, StationIcon, SubIcon, TractorBeam, UnexploredGate, Wreck,
 };
 use common::constants;
 use common::events::StationWasPlacedEvent;
@@ -52,8 +52,8 @@ use economy::{Inventory, TradeIntent};
 use game_data::{
     COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, ConstructableModules,
     DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID, ItemManifest, ModuleKind,
-    PlanetBuildingId, ProductionModuleId, REFINED_METALS_ITEM_ID, RecipeId, SHIPYARD_MODULE_T0_ID,
-    SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, WAFER_ITEM_ID,
+    PlanetBuildingId, ProductionModuleId, RECYCLING_MODULE_T1_ID, REFINED_METALS_ITEM_ID, RecipeId,
+    SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, WAFER_ITEM_ID,
 };
 use graphics::{GraphicsPlugin, SpriteHandles};
 use gui::{GuiPlugin, PlayerNamePath, QuicksavePath};
@@ -80,7 +80,7 @@ use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::time::Duration;
 use test_utils::helpers::*;
-use test_utils::test_app::{FIGHTER_SHIP_CONFIG_ID, TestApp, use_mock_ship_templates};
+use test_utils::test_app::{FIGHTER_SHIP_CONFIG_ID, TestApp, WRECK_PARTS, use_mock_ship_templates};
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::gate_builder::closed_gate;
 use universe_builder::station_builder::IndividualStationBuilder;
@@ -803,6 +803,45 @@ fn ships_can_be_assigned_to_a_building() {
     click(&mut app, "Seller");
     assert!(take_commands(&mut app).is_empty());
     assert!(is_visible(&app, "Choose one"));
+}
+
+/// They don't need a station, but only the ones that are able to do something with a wreck are available.
+#[test]
+fn recyclers_may_have_a_station() {
+    let mut app = create_app_with(
+        |station| {
+            station.with_recycling(1, RECYCLING_MODULE_T1_ID);
+        },
+        |universe, player| {
+            universe
+                .stations
+                .add(left(0.0, 200.0), "Useless Station", player)
+                .with_basic_modules();
+        },
+    );
+    let station = find_by_name(&mut app, "Our Station");
+    let station = get::<Station>(&app, station).id;
+    let ship = select(&mut app, "Our Ship");
+    set_paused(&mut app, true);
+    run_ticks(&mut app, 5);
+    click(&mut app, "Hold Position");
+    assert!(!is_visible(&app, "Recycler"));
+    press_escape(&mut app);
+    app.world_mut().entity_mut(ship).insert(TractorBeam);
+    run_ticks(&mut app, 5);
+
+    click(&mut app, "Hold Position");
+    click(&mut app, "Recycler");
+    let role = |station| ShipRole::Recycle { station };
+    let expected = vec![change_role(&app, ship, role(None), false)];
+    assert_eq!(expected, take_commands(&mut app));
+
+    click(&mut app, "Closest to the wreck");
+    assert!(!is_visible(&app, "Their Station"));
+    assert!(!is_visible(&app, "Useless Station"));
+    click(&mut app, "Our Station");
+    let expected = vec![change_role(&app, ship, role(Some(station)), false)];
+    assert_eq!(expected, take_commands(&mut app));
 }
 
 const PICK: &str = "Pick station";
@@ -2297,6 +2336,27 @@ fn ships_drop_everything_with_a_single_click() {
     deselect(&mut app, ship);
     select(&mut app, "Their Ship");
     assert!(!is_visible(&app, "Drop All Cargo"));
+}
+
+#[test]
+fn wrecks_tell_what_is_left_of_them() {
+    let config = MOCK_MINING_SHIP_CONFIG_ID;
+    for cargo in [Vec::new(), vec![(SILICA_ITEM_ID, 3)]] {
+        let mut app = create_app_with(
+            |_| {},
+            |universe, _| universe.add_wreck(config, left(50.0, 0.0), cargo.clone()),
+        );
+        let wreck = single::<Wreck>(&mut app);
+        let name = app.world().get::<Name>(wreck).unwrap().to_string();
+        select(&mut app, &name);
+        assert!(is_visible(&app, "Parts"));
+        for (item, amount) in WRECK_PARTS {
+            let name = &app.world().resource::<ItemManifest>()[item].name;
+            assert!(is_visible(&app, &format!("{amount}x {name}")));
+        }
+        assert_eq!(!cargo.is_empty(), is_visible(&app, "Silica x 3"));
+        assert!(!is_visible(&app, "Sell"));
+    }
 }
 
 #[test]

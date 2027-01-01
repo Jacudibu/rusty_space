@@ -6,13 +6,14 @@ use bevy_egui::egui::Ui;
 use common::components::celestials::{Celestial, GasGiant};
 use common::components::{
     Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, Gate, GateExit, Generator,
-    HasColony, InSector, LocalPlayerFaction, Owner, Sector, SelectableEntity, Ship, Station,
+    HasColony, InSector, LocalPlayerFaction, Owner, Sector, SelectableEntity, Ship, Station, Wreck,
 };
 use common::sector_ownership::SectorOwnership;
 use common::session_data::{FleetOrder, ShipConfigurationManifest, Wars};
 use common::types::entity_id_map::SectorIdMap;
 use common::types::entity_wrappers::{
     CargoCrateEntity, GateEntity, GeneratorEntity, SectorEntity, ShipEntity, StationEntity,
+    WreckEntity,
 };
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::persistent_entity_id::{
@@ -60,6 +61,7 @@ pub struct TargetComponents {
     owner: Option<&'static Owner>,
     asteroid: Option<&'static Asteroid>,
     cargo_crate: Option<&'static CargoCrate>,
+    wreck: Option<&'static Wreck>,
     celestial: Option<&'static Celestial>,
     gas_giant: Option<&'static GasGiant>,
     gate: Option<&'static Gate>,
@@ -149,6 +151,11 @@ impl Targets<'_, '_> {
     pub fn cargo_crate(&self, menu: &OpenedContextMenu) -> Option<CargoCrateEntity> {
         let target = self.get(menu)?;
         target.cargo_crate.map(|_| target.entity.into())
+    }
+
+    pub fn wreck(&self, menu: &OpenedContextMenu) -> Option<WreckEntity> {
+        let target = self.get(menu)?;
+        target.wreck.map(|_| target.entity.into())
     }
 
     /// Returns None if there's something else.
@@ -266,6 +273,7 @@ impl Targets<'_, '_> {
             .map(|(sector, _)| PersistentEntityId::Generator(sector.coordinate));
         let ship = target.ship.map(|x| x.id().into());
         let station = target.station.map(|x| x.id.into());
+        let wreck = target.wreck.map(|x| x.id().into());
         asteroid
             .or(cargo_crate)
             .or(celestial)
@@ -273,6 +281,7 @@ impl Targets<'_, '_> {
             .or(generator)
             .or(ship)
             .or(station)
+            .or(wreck)
     }
 
     /// Everything else that makes sense in here. Our ships might not be able to do that, though.

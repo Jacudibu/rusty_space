@@ -4,7 +4,7 @@
 //! Behind the battlefield, both of them have a sector with shipyards that are full of materials and ammunition. Damaged ships
 //! retreat to these, and return to their fleet after that. There's also a colony on a planet, which can be bombarded. All of them have some turrets, so that takes a
 //! while. Nobody builds any new ships, so whoever is
-//! destroyed won't be replaced.
+//! destroyed won't be replaced. As soon as the battlefield is safe, both sides haul the wrecks to one of their shipyards.
 
 use crate::settings::Settings;
 use bevy::color::{ColorToComponents, Srgba};
@@ -17,20 +17,22 @@ use common::session_data::{
 };
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_settings::MapSettings;
-use common::types::persistent_entity_id::{PersistentCelestialId, PersistentFactionId};
+use common::types::persistent_entity_id::{
+    PersistentCelestialId, PersistentFactionId, PersistentWreckId,
+};
 use common::types::sector_size::SectorSize;
 use common::types::ship_role::ShipRole;
 use common::types::universe_seed::UniverseSeed;
 use game_data::{
-    AMMUNITION_ITEM_ID, DefenseModuleId, DockingModuleId, IRON_ORE_ITEM_ID, ItemManifest,
-    PlanetBuildingId, PlanetBuildingManifest, SHIPYARD_MODULE_T0_ID, ShipHullId, ShipModuleId,
-    StorageModuleId, StorageModuleManifest,
+    AMMUNITION_ITEM_ID, DefenseModuleId, DockingModuleId, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID,
+    ItemManifest, PlanetBuildingId, PlanetBuildingManifest, RecyclingModuleId,
+    SHIPYARD_MODULE_T0_ID, ShipHullId, ShipModuleId, StorageModuleId, StorageModuleManifest,
 };
 use hexx::Hex;
 use new_game::create_session;
 use persistence::data::{
     CelestialKindSaveData, FactionSaveData, InventorySaveData, SessionSaveData,
-    ShipBehaviorSaveData, ShipSaveData, ShipTemplateSaveData, UniverseSaveData,
+    ShipBehaviorSaveData, ShipSaveData, ShipTemplateSaveData, UniverseSaveData, WreckSaveData,
 };
 use std::collections::BTreeMap;
 use std::f32::consts::PI;
@@ -61,6 +63,12 @@ const SHIPYARDS: [Vec2; 3] = [
     Vec2::new(150.0, 0.0),
     Vec2::new(0.0, 250.0),
 ];
+/// One of every kind. The battle might take a while, and the salvagers don't have anything else to do until then.
+const WRECKS: [Vec2; 3] = [
+    Vec2::new(-100.0, -150.0),
+    Vec2::new(-100.0, -200.0),
+    Vec2::new(-150.0, -250.0),
+];
 /// Behind the shipyards.
 const PLANET: Vec2 = Vec2::new(450.0, 0.0);
 const BUILDINGS: [&str; 3] = ["solar_power_plant", "farm", "meal_factory"];
@@ -79,6 +87,17 @@ const DEFENSES: [&str; 3] = [
 ];
 const DEFENSES_PER_SHIPYARD: u32 = 2;
 const DEFENSE_BUILDING: PlanetBuildingId = PlanetBuildingId::from_name("beam_defense");
+
+/// Hauls wrecks to the first shipyard, because that's the only one which is able to take them apart.
+const SALVAGER: &str = "Salvager";
+const SALVAGER_HULL: &str = "ship_hull_fighter";
+const SALVAGER_MODULES: [Option<&str>; 3] = [Some("tractor_beam"), None, Some("thrusters")];
+/// There are at least two of them on every side.
+const SHIPS_PER_SALVAGER: u32 = 50;
+const RECYCLING: RecyclingModuleId = RecyclingModuleId::from_name("recycling_module_t2");
+const RECYCLING_MODULES: u32 = 4;
+/// Enough for all the wrecks of a normal fleet.
+const ENERGY_FOR_RECYCLING: u32 = 10_000;
 
 struct Warship {
     name: &'static str,
@@ -164,6 +183,10 @@ impl Warship {
     }
 }
 
+fn salvager_template(faction: PersistentFactionId) -> ShipConfigId {
+    ShipConfigId::from_name(&format!("{SALVAGER}_of_faction_{faction}"))
+}
+
 pub fn create(world: &World, settings: &Settings) -> UniverseSaveData {
     let [us, them] = [(); 2].map(|_| PersistentFactionId::next());
     let mut sectors = SectorBuilder::default();
@@ -177,6 +200,7 @@ pub fn create(world: &World, settings: &Settings) -> UniverseSaveData {
     let templates = create_templates(world, [us, them]);
     let mut stations = StationBuilder::default();
     let mut gate_pairs = GatePairBuilder::default();
+    let mut wrecks = Vec::new();
     for (faction, side, coordinate) in [(us, -1.0, HOMES[0]), (them, 1.0, HOMES[1])] {
         let planet = PersistentCelestialId::next();
         let planet_position = PLANET * Vec2::new(side, 1.0);
@@ -197,6 +221,43 @@ pub fn create(world: &World, settings: &Settings) -> UniverseSaveData {
             add_supplies(shipyard, world, &templates, faction, settings.warships);
             let defense = DefenseModuleId::from_name(DEFENSES[i]);
             shipyard.with_defense(DEFENSES_PER_SHIPYARD, defense);
+            if i == 0 {
+                shipyard.with_recycling(RECYCLING_MODULES, RECYCLING);
+                let energy = (ENERGY_CELL_ITEM_ID, ENERGY_FOR_RECYCLING);
+                let inventory = shipyard.inventory.as_mut();
+                inventory.expect("It has supplies").items.push(energy);
+            }
+        }
+        for i in 0..2 + settings.warships / SHIPS_PER_SALVAGER {
+            let (row, column) = (i / 10, i % 10);
+            let offset = Vec2::new(
+                side * (50.0 + 20.0 * row as f32),
+                20.0 * column as f32 - 90.0,
+            );
+            ships.add(
+                salvager_template(faction),
+                LocalHexPosition::new(coordinate, offset),
+                side * PI / 2.0,
+                SALVAGER,
+                ShipBehaviorSaveData::AutoRecycle { station: None },
+                faction,
+            );
+        }
+        for (i, position) in WRECKS.into_iter().enumerate() {
+            let config_id = WARSHIPS[i].template(faction);
+            let stats = &templates.get_by_id(&config_id).unwrap().computed_stats;
+            let materials = stats.building_materials.iter();
+            wrecks.push(WreckSaveData {
+                id: PersistentWreckId::next(),
+                config_id,
+                // That's the average
+                parts: materials.map(|x| (x.item_id, x.amount / 5)).collect(),
+                position: LocalHexPosition::new(coordinate, position * Vec2::new(side, 1.0)),
+                rotation: i as f32,
+                tugged_by: None,
+                pulled_by: None,
+                inventory: InventorySaveData::default(),
+            });
         }
         let position = LocalHexPosition::new(coordinate, planet_position);
         let colony = stations.add(position, "Colony", faction);
@@ -232,6 +293,7 @@ pub fn create(world: &World, settings: &Settings) -> UniverseSaveData {
         stations: stations.build().data,
         ships,
         cargo_crates: Vec::new(),
+        wrecks,
     }
 }
 
@@ -282,6 +344,20 @@ fn create_templates(
     let mut templates = ShipConfigurationManifest::default();
     for faction in factions {
         templates.add_starting_templates(faction, hulls, modules);
+        let salvager = ShipDesign {
+            name: SALVAGER.into(),
+            hull: ShipHullId::from_name(SALVAGER_HULL),
+            modules: (SALVAGER_MODULES.iter())
+                .map(|x| x.map(ShipModuleId::from_name))
+                .collect(),
+            ammunition: 0,
+            role: ShipRole::Recycle { station: None }.into(),
+            icon: ShipIcon::default(),
+        };
+        let id = salvager_template(faction);
+        let configuration = ShipConfiguration::new(id, salvager, hulls, modules);
+        let configuration = configuration.unwrap_or_else(|x| panic!("{SALVAGER}: {x}"));
+        templates.insert(id.id, ShipTemplate::new(faction, configuration));
         for warship in &WARSHIPS {
             let id = warship.template(faction);
             let configuration = ShipConfiguration::new(id, warship.design(), hulls, modules);

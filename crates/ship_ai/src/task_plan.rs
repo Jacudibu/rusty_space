@@ -97,9 +97,11 @@ impl TaskPlanner<'_, '_> {
                 | TaskKind::ExchangeWares { .. }
                 | TaskKind::HarvestGas { .. }
                 | TaskKind::MineAsteroid { .. }
+                | TaskKind::RecycleWreck { .. }
                 | TaskKind::Repair { .. }
                 | TaskKind::RequestAccess { .. }
-                | TaskKind::TransferItems { .. } => {}
+                | TaskKind::TransferItems { .. }
+                | TaskKind::TugWreck { .. } => {}
             }
         }
 
@@ -233,16 +235,19 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
 
     /// Adds all the necessary tasks to stop right next to the provided entity.
     pub fn move_to_entity(&mut self, target: TypedEntity) -> BevyResult {
-        let position = self.position_of(target)?;
-        self.move_to_sector(position.sector, Some(position.local_position))?;
-
-        self.push(MoveToEntity {
+        self.move_like(MoveToEntity {
             target,
             stop_at_target: true,
             desired_distance_to_target: constants::DOCKING_DISTANCE_TO_STATION,
-        });
-        self.state.position = position;
+        })
+    }
 
+    /// Same as [Self::move_to_entity], but the task decides how close the ship gets.
+    pub fn move_like(&mut self, task: MoveToEntity) -> BevyResult {
+        let position = self.position_of(task.target)?;
+        self.move_to_sector(position.sector, Some(position.local_position))?;
+        self.push(task);
+        self.state.position = position;
         Ok(())
     }
 

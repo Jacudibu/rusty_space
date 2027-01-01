@@ -47,6 +47,8 @@ pub enum ShipModuleEffect {
     HarvestGas(u32),
     /// The build power.
     Construct(u32),
+    /// Tugs the wrecks of other ships. It either works or it doesn't.
+    TugWrecks,
     /// The capacity of the shield.
     Shield(u32),
     /// Additional hull points.
@@ -108,6 +110,7 @@ enum EffectKind {
     MineAsteroids,
     HarvestGas,
     Construct,
+    TugWrecks,
     Shield,
     Armor,
     Engine,
@@ -163,6 +166,7 @@ impl VersionInFile {
                 kind: takes,
                 capacity: take(&mut self.capacity, "capacity")?,
             },
+            EffectKind::TugWrecks => ShipModuleEffect::TugWrecks,
             kind => {
                 let strength = take(&mut self.strength, "strength")?;
                 match kind {
@@ -173,7 +177,9 @@ impl VersionInFile {
                     EffectKind::Armor => ShipModuleEffect::Armor(strength),
                     EffectKind::Engine => ShipModuleEffect::Engine(strength),
                     EffectKind::Thrusters => ShipModuleEffect::Thrusters(strength),
-                    EffectKind::Gun { .. } | EffectKind::Bay { .. } => unreachable!(),
+                    EffectKind::Gun { .. } | EffectKind::Bay { .. } | EffectKind::TugWrecks => {
+                        unreachable!()
+                    }
                 }
             }
         };

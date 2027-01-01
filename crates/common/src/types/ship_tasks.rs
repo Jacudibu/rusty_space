@@ -1,7 +1,7 @@
 use crate::simulation_time::SimulationTimestamp;
 use crate::types::entity_wrappers::{
     AsteroidEntity, CelestialEntity, ConstructionSiteEntity, GateEntity, SectorEntity, ShipEntity,
-    StationEntity, TypedEntity,
+    StationEntity, TypedEntity, WreckEntity,
 };
 use crate::types::gate_traversal_state::GateTraversalState;
 use crate::types::sector_position::SectorPosition;
@@ -227,6 +227,38 @@ pub enum RequestAccessGoal {
     PlanetOrbit,
 }
 
+/// Ships with this task drop the wreck they are [Tugging](crate::components::Tugging) close to a station, which
+/// [pulls it in](crate::components::PulledBy) from there as soon as it has time for that. Ships hold on to the wreck for as long as this is somewhere in their
+/// queue.
+#[derive(Clone, Debug)]
+pub struct RecycleWreck {
+    pub wreck: WreckEntity,
+    pub station: StationEntity,
+}
+impl ShipTaskData for RecycleWreck {}
+impl RecycleWreck {
+    pub fn new(wreck: WreckEntity, station: StationEntity) -> Self {
+        Self { wreck, station }
+    }
+}
+
+/// Ships with this task are attaching a wreck to their tractor beam. Always followed by [RecycleWreck].
+#[derive(Clone, Debug)]
+pub struct TugWreck {
+    pub wreck: WreckEntity,
+    /// The [SimulationTimestamp] at which the ship is able to move on.
+    pub finishes_at: SimulationTimestamp,
+}
+impl ShipTaskData for TugWreck {}
+impl TugWreck {
+    pub fn new(wreck: WreckEntity) -> Self {
+        Self {
+            wreck,
+            finishes_at: SimulationTimestamp::MAX,
+        }
+    }
+}
+
 /// Ships with this task are moving items from their own cargo bay to something right next to them, or the other way around.
 /// There's no need to dock for that. Only stations and colonies insist on it, see [ExchangeWares].
 #[derive(Clone, Debug)]
@@ -234,7 +266,7 @@ pub struct TransferItems {
     /// The [SimulationTimestamp] at which everything is going to be on the other side.
     pub finishes_at: SimulationTimestamp,
 
-    /// Another ship, a construction site, a closed gate, a generator or a cargo crate.
+    /// Another ship, a construction site, a closed gate, a generator, a cargo crate or a wreck.
     pub target: TypedEntity,
 
     /// What's transferred, from the point of view of the ship with this task.

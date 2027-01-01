@@ -10,7 +10,7 @@ Behaviors of ships and everything else that's part of the simulation doesn't nee
 
 Ships check on their own whether they are able to do something (`TaskLifecycle::check` in `ship_ai`), so behaviors can't get around it either. If a command is meant for many ships, those that can't do it continue with whatever they were doing.
 
-Everyone may fly wherever they want, but goods can only be exchanged with stations, construction sites and ships of the same faction. Cargo crates are there for everybody. So are dormant generators, but only to deliver something.
+Everyone may fly wherever they want, but goods can only be exchanged with stations, construction sites and ships of the same faction. Cargo crates are there for everybody, and so is the cargo inside of wrecks. So are dormant generators, but only to deliver something.
 
 New stations can only be placed in sectors of the same faction. They are empty at first, and `StationWasPlacedEvent` (common) tells everyone who wants to continue with that which id they've got. `ConstructionSitePositions` checks that together with everything else that might be in the way, and `ModuleRequirements` knows which modules only work close to a star. Players change all the modules of a station at once, and `ModulePlan` (common) knows what's going to happen because of that. If any of it isn't possible, nothing changes at all.
 

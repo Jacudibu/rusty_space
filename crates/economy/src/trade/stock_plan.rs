@@ -15,6 +15,8 @@ pub enum StockUsage {
     BuyMissing,
     /// We need it ourselves, but production exceeds our demand.
     SellSurplus,
+    /// We need it from time to time, but nobody knows whether there's going to be enough of it or way too much.
+    Balance,
     /// Production and demand cancel each other out, so there's nothing to trade.
     Internal,
 }
@@ -86,7 +88,7 @@ impl StockPlan {
             let quarter = self.storage_share(&item_id, capacity, items) / 4;
             let amount = match usage {
                 StockUsage::Buy | StockUsage::BuyMissing => quarter,
-                StockUsage::Internal => quarter * 2,
+                StockUsage::Internal | StockUsage::Balance => quarter * 2,
                 StockUsage::Sell | StockUsage::SellSurplus => quarter * 3,
             };
             (item_id, amount)
@@ -125,6 +127,7 @@ impl StockPlan {
                 StockUsage::Sell => (None, Some(0)),
                 StockUsage::BuyMissing => (Some(buffer), None),
                 StockUsage::SellSurplus => (None, Some(buffer)),
+                StockUsage::Balance => (Some(buffer), Some(buffer)),
                 StockUsage::Internal => (None, None),
             };
 
@@ -161,6 +164,8 @@ struct ItemFlow {
     consumed_by_workers: u64,
     /// How much of it the workers want to have in stock.
     supply: u32,
+    /// Whether there might suddenly be lots of it.
+    is_byproduct: bool,
 }
 
 impl ItemFlows {
@@ -195,6 +200,11 @@ impl ItemFlows {
         }
     }
 
+    /// Adds something that shows up every now and then, without anybody being able to tell how much of it.
+    pub fn add_byproduct(&mut self, item_id: ItemId) {
+        self.flows.entry(item_id).or_default().is_byproduct = true;
+    }
+
     /// Adds something that's used up by workers. Unless there's any other use for it, there's no need to store more than
     /// the given amount.
     pub fn add_supply(&mut self, item_id: ItemId, amount_per_minute: u32, amount_in_stock: u32) {
@@ -210,6 +220,8 @@ impl ItemFlows {
 impl From<ItemFlows> for StockPlan {
     fn from(value: ItemFlows) -> Self {
         let get_usage = |flow: &ItemFlow| match (flow.produced, flow.consumed) {
+            (0, 0) if flow.is_byproduct => StockUsage::Sell,
+            (0, _) if flow.is_byproduct => StockUsage::Balance,
             (0, _) => StockUsage::Buy,
             (_, 0) => StockUsage::Sell,
             (produced, consumed) if produced < consumed => StockUsage::BuyMissing,
@@ -356,6 +368,35 @@ mod test {
             Some(StockUsage::SellSurplus),
             StockPlan::from(flows).get(&ITEM_WITH_SIZE_2_ID)
         );
+    }
+
+    #[rstest]
+    #[case::nobody_needs_it(0, Some(StockUsage::Sell), None, Some(80))]
+    #[case::also_in_demand(1, Some(StockUsage::Balance), None, Some(30))]
+    fn byproducts_are_sold(
+        item_manifest: &ItemManifest,
+        #[case] demand: usize,
+        #[case] expected: Option<StockUsage>,
+        #[case] expected_to_buy: Option<u32>,
+        #[case] expected_to_sell: Option<u32>,
+    ) {
+        let material = RecipeElement {
+            item_id: ITEM_WITH_SIZE_1_ID,
+            amount: 1,
+        };
+        let mut flows = ItemFlows::default();
+        flows.add_byproduct(ITEM_WITH_SIZE_1_ID);
+        flows.add_occasional_demand(&vec![material; demand]);
+        let plan = StockPlan::from(flows);
+        assert_eq!(expected, plan.get(&ITEM_WITH_SIZE_1_ID));
+
+        let mut inventory = Inventory::new(100);
+        inventory.add_item(ITEM_WITH_SIZE_1_ID, 80, item_manifest);
+        let (buys, sells) = plan.apply(&mut inventory, item_manifest);
+        let bought = buys.orders().get(&ITEM_WITH_SIZE_1_ID).map(|x| x.amount);
+        assert_eq!(expected_to_buy, bought.filter(|x| *x > 0));
+        let sold = sells.orders().get(&ITEM_WITH_SIZE_1_ID).map(|x| x.amount);
+        assert_eq!(expected_to_sell, sold);
     }
 
     /// A station with two products, and workers who want something else.

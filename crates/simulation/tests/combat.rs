@@ -4,7 +4,9 @@ use bevy::math::Vec2;
 use bevy::prelude::{App, Entity, With};
 use common::commands::TaskInsertionMode;
 use common::components::task_kind::TaskKind;
-use common::components::{CargoCrate, Guns, Health, IsDocked, Owner, Rotation, Ship, Station};
+use common::components::{
+    CargoCrate, Guns, Health, IsDocked, Owner, Rotation, Ship, Station, Wreck,
+};
 use common::session_data::{ShipConfigId, Wars};
 use common::simulation_time::SimulationTime;
 use common::types::entity_wrappers::TypedEntity;
@@ -278,7 +280,7 @@ fn docked_ships_are_safe() {
 }
 
 #[test]
-fn destroyed_ships_leave_a_crate() {
+fn destroyed_ships_leave_something_behind() {
     let mut app = create_duel(KINETIC, UNARMED, 100.0).build();
     let [us, _] = us_and_them(&mut app);
     run_until(&mut app, 1_000, "the end of the fight", |app| {
@@ -286,7 +288,10 @@ fn destroyed_ships_leave_a_crate() {
     });
     assert!(app.world().get_entity(us).is_ok());
     run_ticks(&mut app, 2);
-    assert_eq!(1, count::<With<CargoCrate>>(&mut app));
+    // Which one depends on the id of the ship, and that's a different one whenever other tests run at the same time
+    let crates = count::<With<CargoCrate>>(&mut app);
+    let wrecks = count::<With<Wreck>>(&mut app);
+    assert_eq!(1, crates + wrecks);
 }
 
 /// It's the closest one, and the only one that could shoot back. But the other one is what the player has asked for.

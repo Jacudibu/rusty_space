@@ -11,8 +11,8 @@ use common::components::production_facility::{
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard, ShipyardModule};
 use common::components::{
-    FoundingDeadline, Guns, Health, PlanetSurface, Retreat, Sector, SectorWithCelestials,
-    SimulationScale, StationExtensions, UnexploredGate, Workforce,
+    FoundingDeadline, Guns, Health, PlanetSurface, PulledBy, Retreat, Rotation, Sector,
+    SectorWithCelestials, SimulationScale, StationExtensions, TuggedBy, UnexploredGate, Workforce,
 };
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::SimulationTime;
@@ -21,7 +21,7 @@ use common::types::auto_mine_state::AutoMineState;
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_id_map::{
     AsteroidIdMap, CargoCrateIdMap, CelestialIdMap, ConstructionSiteIdMap, GateIdMap,
-    GeneratorIdMap, SectorIdMap, ShipIdMap, StationIdMap,
+    GeneratorIdMap, SectorIdMap, ShipIdMap, StationIdMap, WreckIdMap,
 };
 use common::types::map_layout::MapLayout;
 use common::types::module_counts::ModuleCounts;
@@ -35,6 +35,7 @@ use entity_spawners::spawn_ship::{create_inventory, spawn_ship};
 use entity_spawners::spawn_station::{
     ColonySpawnData, ConstructionSiteSpawnData, StationSpawnData, spawn_station,
 };
+use entity_spawners::spawn_wreck::spawn_wreck;
 use game_data::{
     AsteroidManifest, BuildingCosts, ConstructableModules, ItemManifest, ProducerId,
     ShipyardModuleId,
@@ -44,7 +45,7 @@ use persistence::data::{
     ActiveShipyardOrderSaveData, AutoMineStateSaveData, CargoCrateSaveData, GatePairSaveData,
     GateSaveData, ProductionModuleSaveData, ProductionSaveData, SaveDataCollection, SectorSaveData,
     ShipBehaviorSaveData, ShipSaveData, ShipyardModuleSaveData, ShipyardSaveData, StationSaveData,
-    UnexploredGateSaveData,
+    UnexploredGateSaveData, WreckSaveData,
 };
 use std::time::Duration;
 
@@ -277,6 +278,41 @@ pub(crate) fn spawn_cargo_crate_from_save_data(
     );
 }
 
+pub(crate) fn spawn_wreck_from_save_data(
+    In(next): In<WreckSaveData>,
+    mut commands: Commands,
+    mut wreck_id_map: ResMut<WreckIdMap>,
+    sector_id_map: Res<SectorIdMap>,
+    ship_id_map: Res<ShipIdMap>,
+    station_id_map: Res<StationIdMap>,
+    items: Res<ItemManifest>,
+) {
+    let sector = sector_id_map.id_to_entity()[&next.position.sector];
+    let wreck = spawn_wreck(
+        &mut commands,
+        &mut wreck_id_map,
+        &items,
+        next.id,
+        next.config_id,
+        SectorPosition::new(sector, next.position.local_position),
+        Rotation::from_radians(next.rotation),
+        next.parts,
+        next.inventory.items,
+    );
+    if let Some(ship) = next.tugged_by.and_then(|x| ship_id_map.get_entity(&x)) {
+        commands.entity(wreck.into()).insert(TuggedBy::new(*ship));
+    }
+    if let Some(pulled_by) = next.pulled_by
+        && let Some(station) = station_id_map.get_entity(&pulled_by.station)
+    {
+        commands.entity(wreck.into()).insert(PulledBy {
+            station: *station,
+            module: pulled_by.module,
+            step: pulled_by.step,
+        });
+    }
+}
+
 #[derive(SystemParam)]
 pub(crate) struct SpawnStationArgs<'w, 's> {
     commands: Commands<'w, 's>,
@@ -344,6 +380,7 @@ pub(crate) fn spawn_station_from_save_data(
         storage_modules: next.storage_modules.into_iter().collect(),
         docking_modules: next.docking_modules.into_iter().collect(),
         defense_modules: next.defense_modules.into_iter().collect(),
+        recycling_modules: next.recycling_modules.into_iter().collect(),
         buildings: colony.into_iter().flat_map(|x| x.buildings).collect(),
     };
     let built = ModuleCounts::new(&extensions, production.as_ref(), None);
@@ -475,6 +512,7 @@ pub fn convert_behavior_save_data_to_builder_data(value: ShipBehaviorSaveData) -
             BehaviorBuilder::AssignedTrade { assignment }
         }
         ShipBehaviorSaveData::AutoConstruct => BehaviorBuilder::AutoConstruct,
+        ShipBehaviorSaveData::AutoRecycle { station } => BehaviorBuilder::AutoRecycle { station },
         ShipBehaviorSaveData::AutoMine { mined_ore, state } => BehaviorBuilder::AutoMine {
             mined_ore,
             state: convert_auto_mine_state(state),

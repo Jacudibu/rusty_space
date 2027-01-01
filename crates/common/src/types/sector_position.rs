@@ -27,6 +27,12 @@ impl SectorPosition {
         }
     }
 
+    /// Always false if they aren't in the same sector.
+    pub fn is_within(&self, other: &Self, range: f32) -> bool {
+        let distance_squared = (self.local_position).distance_squared(other.local_position);
+        self.sector == other.sector && distance_squared <= range * range
+    }
+
     /// Returns the same position as seen from the center of another sector, or None if one of them doesn't exist.
     ///
     /// Nothing gets rounded if it's the same sector.

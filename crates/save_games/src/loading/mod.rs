@@ -2,7 +2,7 @@ use self::references::PendingReferences;
 use self::spawning::{
     CurrentStep, spawn_all, spawn_cargo_crate_from_save_data, spawn_gates_from_save_data,
     spawn_sector_from_save_data, spawn_ship_from_save_data, spawn_station_from_save_data,
-    spawn_unexplored_gate_from_save_data,
+    spawn_unexplored_gate_from_save_data, spawn_wreck_from_save_data,
 };
 use bevy::app::{App, Plugin, Update};
 use bevy::prelude::{
@@ -15,11 +15,11 @@ use common::session_data::ShipConfigurationManifest;
 use common::states::ApplicationState;
 use common::types::entity_id_map::{
     AsteroidIdMap, CargoCrateIdMap, CelestialIdMap, ConstructionSiteIdMap, FactionIdMap, GateIdMap,
-    GeneratorIdMap, PlayerIdMap, SectorIdMap, ShipIdMap, StationIdMap,
+    GeneratorIdMap, PlayerIdMap, SectorIdMap, ShipIdMap, StationIdMap, WreckIdMap,
 };
 use persistence::data::{
     CargoCrateSaveData, GatePairSaveData, SaveDataCollection, SectorSaveData, ShipSaveData,
-    StationSaveData, UnexploredGateSaveData,
+    StationSaveData, UnexploredGateSaveData, WreckSaveData,
 };
 
 mod references;
@@ -40,6 +40,7 @@ pub enum LoadingState {
     Stations,
     Ships,
     CargoCrates,
+    Wrecks,
     References,
     Done,
 }
@@ -54,7 +55,8 @@ impl LoadingState {
             LoadingState::UnexploredGates => LoadingState::Stations,
             LoadingState::Stations => LoadingState::Ships,
             LoadingState::Ships => LoadingState::CargoCrates,
-            LoadingState::CargoCrates => LoadingState::References,
+            LoadingState::CargoCrates => LoadingState::Wrecks,
+            LoadingState::Wrecks => LoadingState::References,
             LoadingState::References => LoadingState::Done,
             LoadingState::Done => panic!("We are already done, there is no next state!"),
         }
@@ -93,6 +95,7 @@ impl Plugin for LoadingPlugin {
                 spawn_all(spawn_ship_from_save_data).run_if(in_state(LoadingState::Ships)),
                 spawn_all(spawn_cargo_crate_from_save_data)
                     .run_if(in_state(LoadingState::CargoCrates)),
+                spawn_all(spawn_wreck_from_save_data).run_if(in_state(LoadingState::Wrecks)),
                 references::restore_references
                     .run_if(in_state(LoadingState::References))
                     .run_if(CurrentStep::has_taken_long_enough),
@@ -140,6 +143,7 @@ fn init(
     stations: Res<SaveDataCollection<StationSaveData>>,
     ships: Res<SaveDataCollection<ShipSaveData>>,
     cargo_crates: Res<SaveDataCollection<CargoCrateSaveData>>,
+    wrecks: Res<SaveDataCollection<WreckSaveData>>,
 ) {
     commands.insert_resource(SectorIdMap::default());
     commands.insert_resource(AsteroidIdMap::default());
@@ -150,6 +154,7 @@ fn init(
     commands.insert_resource(ConstructionSiteIdMap::default());
     commands.insert_resource(ShipIdMap::default());
     commands.insert_resource(CargoCrateIdMap::default());
+    commands.insert_resource(WreckIdMap::default());
 
     commands.insert_resource(PendingReferences::default());
 
@@ -160,7 +165,8 @@ fn init(
             + unexplored_gates.data.len()
             + stations.data.len()
             + ships.data.len()
-            + cargo_crates.data.len(),
+            + cargo_crates.data.len()
+            + wrecks.data.len(),
     });
 
     next_state.set(state.next());
@@ -177,6 +183,7 @@ fn done(mut commands: Commands, mut next_state: ResMut<NextState<ApplicationStat
     commands.remove_resource::<SaveDataCollection<StationSaveData>>();
     commands.remove_resource::<SaveDataCollection<ShipSaveData>>();
     commands.remove_resource::<SaveDataCollection<CargoCrateSaveData>>();
+    commands.remove_resource::<SaveDataCollection<WreckSaveData>>();
 
     next_state.set(ApplicationState::InGame);
 }

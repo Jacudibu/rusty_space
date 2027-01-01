@@ -40,7 +40,7 @@ impl WorkforceDemand<'_> {
         result
     }
 
-    /// Storage, docking and defense modules don't have any workers, and neither do spaceports.
+    /// Storage, docking, defense and recycling modules don't have any workers, and neither do spaceports.
     pub fn add_module(&self, workers: &mut Workers, module: ConstructableModuleId, amount: u32) {
         let utilities = match module {
             ConstructableModuleId::ProductionModule(id) => {
@@ -54,7 +54,8 @@ impl WorkforceDemand<'_> {
             }
             ConstructableModuleId::StorageModule(_)
             | ConstructableModuleId::DockingModule(_)
-            | ConstructableModuleId::DefenseModule(_) => None,
+            | ConstructableModuleId::DefenseModule(_)
+            | ConstructableModuleId::RecyclingModule(_) => None,
         };
         if let Some(utilities) = utilities {
             *workers.modules_by_utilities.entry(utilities).or_default() += amount;

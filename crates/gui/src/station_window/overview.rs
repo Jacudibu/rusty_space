@@ -124,7 +124,8 @@ fn find_producer(
         ModuleKind::Shipyard
         | ModuleKind::Storage
         | ModuleKind::DockingBay
-        | ModuleKind::Defense(_) => false,
+        | ModuleKind::Defense(_)
+        | ModuleKind::Recycling => false,
     });
     let available = lines.flat_map(|x| x.tiers.iter().flatten().copied());
     let mut available: Vec<_> = available
@@ -169,7 +170,10 @@ fn draw_other_demand(
     let names = |is_supply: bool| {
         let items = plan.items().filter(|(item, usage)| {
             plan.is_supply(item) == is_supply
-                && matches!(usage, StockUsage::Buy | StockUsage::BuyMissing)
+                && matches!(
+                    usage,
+                    StockUsage::Buy | StockUsage::BuyMissing | StockUsage::Balance
+                )
                 && !balance.iter().any(|(x, _)| x == item)
         });
         let mut names: Vec<_> = items
@@ -181,12 +185,18 @@ fn draw_other_demand(
     let has_shipyard =
         (amounts.keys()).any(|x| matches!(x, ConstructableModuleId::ShipyardModule(_)));
     let has_turrets = (amounts.keys()).any(|x| context.modules.turrets_of(x).is_some());
-    let buyer = match (has_shipyard, has_turrets) {
-        (true, true) => "ships and turrets",
-        (false, true) => "turrets",
-        (_, false) => "ships",
-    };
-    for (buyer, names) in [(buyer, names(false)), ("workers", names(true))] {
+    let has_recycling =
+        (amounts.keys()).any(|x| matches!(x, ConstructableModuleId::RecyclingModule(_)));
+    let buyers = [
+        (has_shipyard, "ships"),
+        (has_turrets, "turrets"),
+        (has_recycling, "recycling"),
+    ];
+    let buyers: Vec<_> = (buyers.iter())
+        .filter_map(|(is_there, name)| is_there.then_some(*name))
+        .collect();
+    let buyers = buyers.join(" and ");
+    for (buyer, names) in [(buyers.as_str(), names(false)), ("workers", names(true))] {
         if !names.is_empty() {
             ui.label(format!("Buys for its {buyer}: {names}"));
         }

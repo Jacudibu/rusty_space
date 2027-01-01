@@ -4,7 +4,7 @@ use crate::*;
 use bevy::platform::collections::HashSet;
 use common::commands::TaskInsertionMode;
 use common::components::celestials::{Celestial, GasGiant};
-use common::components::{Asteroid, CargoCrate, ConstructionSite, Gate, Owner};
+use common::components::{Asteroid, CargoCrate, ConstructionSite, Gate, Owner, Wreck};
 use common::session_data::ship_configs::MOCK_CONSTRUCTION_SHIP_CONFIG_ID;
 use common::session_data::{ShipConfigId, Wars};
 use common::types::entity_id_map::GeneratorIdMap;
@@ -13,13 +13,13 @@ use common::types::persistent_entity_id::{PersistentEntityId, PersistentShipId};
 use economy::ExchangeWareData;
 use game_data::{
     ENERGY_CELL_ITEM_ID as ENERGY_CELLS, HYDROGEN_ITEM_ID as HYDROGEN, IRON_ORE_ITEM_ID as IRON,
-    SILICA_ITEM_ID as SILICA,
+    RECYCLING_MODULE_T1_ID, SILICA_ITEM_ID as SILICA,
 };
 use hexx::Hex;
 use persistence::data::CelestialKindSaveData;
 use player_commands::{RequestedTask, Waypoint};
 use player_input::{ContextMenu, OpenedContextMenu};
-use test_utils::test_app::FIGHTER_SHIP_CONFIG_ID;
+use test_utils::test_app::{FIGHTER_SHIP_CONFIG_ID, TUG_SHIP_CONFIG_ID};
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 
 const EVERYONE: [&str; 4] = ["Our Ship", "Our Miner", "Our Harvester", "Our Builder"];
@@ -926,6 +926,54 @@ fn goods_can_be_transferred_between_our_ships() {
     select(&mut app, "Our Miner");
     open_menu(&mut app, Some("Our Miner"));
     assert!(!is_visible(&app, "Exchange Goods"));
+}
+
+#[test]
+fn a_single_ship_hauls_a_wreck() {
+    let mut app = create_app_with(
+        |station| {
+            station.with_recycling(1, RECYCLING_MODULE_T1_ID);
+        },
+        |universe, player| {
+            let config = MOCK_MINING_SHIP_CONFIG_ID;
+            universe.add_wreck(config, left(50.0, 0.0), vec![(IRON, 5)]);
+            for i in 0..2 {
+                universe.ships.add(
+                    TUG_SHIP_CONFIG_ID,
+                    left(50.0, 50.0 + 50.0 * i as f32),
+                    0.0,
+                    format!("Tug {i}"),
+                    ShipBehaviorSaveData::HoldPosition,
+                    player,
+                );
+            }
+        },
+    );
+    const HAUL: &str = "Haul to Recycling Station";
+    let wreck = single::<Wreck>(&mut app);
+    let name = app.world().get::<Name>(wreck).unwrap().to_string();
+
+    // Everyone is able to take the cargo
+    let ship = select(&mut app, "Our Ship");
+    open_menu(&mut app, Some(&name));
+    assert!(is_visible(&app, "Take Cargo"));
+    assert!(!is_visible(&app, HAUL));
+    deselect(&mut app, ship);
+
+    select(&mut app, "Tug 0");
+    select(&mut app, "Tug 1");
+    open_menu(&mut app, Some(&name));
+    click(&mut app, HAUL);
+    let station = find_by_name(&mut app, "Our Station");
+    let expected = PlayerCommand::GiveTask {
+        ships: vec![id_of(&mut app, "Tug 0")],
+        task: RequestedTask::RecycleWreck {
+            target: get::<Wreck>(&app, wreck).id(),
+            station: get::<Station>(&app, station).id,
+        },
+        insertion_mode: TaskInsertionMode::Append,
+    };
+    assert_eq!(vec![expected], take_commands(&mut app));
 }
 
 #[test]

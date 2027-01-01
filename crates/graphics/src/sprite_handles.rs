@@ -25,6 +25,8 @@ pub struct SpriteHandles {
     pub station: SelectableSprite,
     pub asteroids: HashMap<AsteroidDataId, SelectableSprite>,
     pub ship_hulls: HashMap<ShipHullId, SelectableSprite>,
+    /// Only the outlines of the [hulls](Self::ship_hulls), without any color.
+    pub wrecks: HashMap<ShipHullId, SelectableSprite>,
     pub ship_modules: HashMap<ShipModuleId, Handle<Image>>,
     /// How fast ships are.
     pub speed: Handle<Image>,
@@ -132,6 +134,17 @@ impl ImageLoader<'_> {
                 selected: Handle::default(),
                 size: ICON_SIZE,
             },
+        }
+    }
+
+    fn load_outline(&mut self, path: &Path, used_by: &Path) -> SelectableSprite {
+        // There's already an error about the original image if this fails
+        let svg = self.read(path, used_by).unwrap_or(Svg::empty(ICON_SIZE));
+        let svg = svg.into_outline();
+        SelectableSprite {
+            default: self.images.add(svg.rasterize(self.pixels_per_unit)),
+            selected: (self.images).add(highlighted_corners::generate(&svg, self.pixels_per_unit)),
+            size: svg.size(),
         }
     }
 
@@ -273,6 +286,11 @@ impl SpriteHandles {
                 ImageLoader::load_selectable,
             ),
             ship_hulls: loader.load_ship_hulls(world.resource::<ShipHullManifest>()),
+            wrecks: loader.load_all(
+                world.resource::<ShipHullManifest>(),
+                |x| &x.sprite,
+                ImageLoader::load_outline,
+            ),
             ship_modules: loader.load_all(
                 world.resource::<ShipModuleManifest>(),
                 |x| &x.icon,
@@ -334,6 +352,10 @@ impl SpriteHandles {
                 &self.ship_hulls[&configuration.design.hull]
             }
             SelectableEntity::Station => &self.station,
+            SelectableEntity::Wreck(id) => {
+                let configuration = ship_configurations.get_by_id(id).unwrap();
+                &self.wrecks[&configuration.design.hull]
+            }
         })
     }
 }

@@ -1,6 +1,7 @@
 use crate::components::ship_behavior::ShipBehavior;
 use crate::session_data::FleetId;
 use crate::types::auto_mine_state::AutoMineState;
+use crate::types::persistent_entity_id::PersistentStationId;
 use crate::types::trade_assignment::TradeAssignment;
 use game_data::ItemId;
 
@@ -31,6 +32,13 @@ pub struct AutoMineBehavior {
     pub state: AutoMineState,
 }
 impl ShipBehaviorData for AutoMineBehavior {}
+
+/// Ships with this behavior will tug wrecks to stations which are able to recycle them.
+pub struct AutoRecycleBehavior {
+    /// If there's none, every wreck ends up at the station that's the closest to it.
+    pub station: Option<PersistentStationId>,
+}
+impl ShipBehaviorData for AutoRecycleBehavior {}
 
 /// Ships with this behavior will attempt to buy low and sell high.
 pub struct AutoTradeBehavior {}
@@ -64,6 +72,7 @@ pub type AllShipBehaviors = (
     ShipBehavior<AutoConstructBehavior>,
     ShipBehavior<AutoHarvestBehavior>,
     ShipBehavior<AutoMineBehavior>,
+    ShipBehavior<AutoRecycleBehavior>,
     ShipBehavior<AutoTradeBehavior>,
     ShipBehavior<FleetBehavior>,
     ShipBehavior<FleetReserveBehavior>,

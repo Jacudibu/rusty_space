@@ -48,6 +48,7 @@ The rules are always the same. What kind of game it's going to be only depends o
 - Ancient [generators](design/sector_claiming.md#generators) that need energy cells all the time. Whoever delivers them owns the sector, and all the stations inside
 - Closed [gates](design/map.md#gates) that open once somebody has delivered enough goods, and can't be closed again. The map grows whenever that happens
 - [Cargo crates](design/map.md#cargo-crates) with everything that's been dropped, or that's left of a destroyed ship. Everyone may take it
+- [Wrecks](design/map.md#wrecks) of destroyed ships. Tractor beams tug them to a station that [recycles](design/stations.md#recycling) them
 - [Combat](design/warfare.md#combat) between ships, with shields, ammunition and visible shots. Damaged ships retreat and get [repaired](design/warfare.md#repairs), and civilians flee. Stations and colonies can be [destroyed](design/warfare.md#buildings), but also [defend themselves](design/warfare.md#defenses). So far, that's only possible in a universe for testing, because there's no way to start a war
 - A main menu to start a new game, to continue the latest one, or to join somebody else
 - Saving and loading

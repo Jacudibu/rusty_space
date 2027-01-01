@@ -53,7 +53,7 @@ The **pea shooter** is the only exception, for everyone who isn't able to make t
 - **Mining Laser:** Only ships equipped with one can mine asteroids. They are too weak to hurt anyone, but perfect for cutting defenseless rocks floating through space.
 - **Gas Collector:** Works like a vacuum cleaner. Only ships equipped with one can harvest from gas giants.
 - **Construction Tool:** Only ships equipped with one can help to build stations.
-- 🛠️ **Planned:** **Tractor Beam:** Useless in combat, but it can pull [wrecks](https://github.com/Jacudibu/rusty_space/issues/158) to a station that recycles them.
+- **Tractor Beam:** Useless in combat, but only ships equipped with one can tug [wrecks](map.md#wrecks) to a station that recycles them.
 
 ## Internal Modules
 

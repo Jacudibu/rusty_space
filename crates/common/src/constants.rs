@@ -87,6 +87,32 @@ pub const ITEM_TRANSFER_RANGE: f32 = 48.0;
 /// How far cargo is away from the center of a ship that has just dropped it. Both are visible that way.
 pub const DISTANCE_TO_DROPPED_CARGO: f32 = 20.0;
 
+/// How many out of 100 destroyed ships leave a wreck behind. The others only drop some of their cargo.
+pub const WRECKS_PER_HUNDRED_SHIPS: u32 = 30;
+
+/// How close ships have to get to the center of a wreck to attach it.
+pub const TRACTOR_BEAM_RANGE: f32 = 12.0;
+
+/// How fast tractor beams move a wreck, in units per tick. If it belongs to a ship, its speed is added to that.
+pub const PULL_OF_TRACTOR_BEAM: f32 = 2.0;
+
+/// How long it takes to attach a wreck to the tractor beam of a ship.
+pub const SECONDS_TO_ATTACH_A_WRECK: u64 = 2;
+
+/// Recycling modules pull in wrecks that are this close to the center of their station. That's three times as wide as the
+/// station itself.
+pub const TRACTOR_BEAM_RANGE_OF_STATIONS: f32 = 96.0;
+
+/// How close ships get to the center of a station before they let go of a wreck. It's trailing behind them, so this needs to be
+/// a lot less than the range of the station.
+pub const DISTANCE_TO_DROP_WRECKS: f32 = TRACTOR_BEAM_RANGE_OF_STATIONS / 3.0;
+
+/// How far wrecks are away from the center of a station while they're being taken apart, which is right next to it.
+pub const DISTANCE_TO_RECYCLED_WRECKS: f32 = 32.0;
+
+/// How much can be recovered from a wreck, as a percentage of all the materials the ship was built from.
+pub const RECYCLABLE_PERCENTAGE: RangeInclusive<u32> = 10..=30;
+
 /// How far leftover goods are away from the center of a gate that has just been opened from the other side. Same as above.
 pub const DISTANCE_TO_LEFTOVERS_OF_GATE: f32 = 28.0;
 

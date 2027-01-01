@@ -8,8 +8,8 @@ use common::types::queued_module::{QueuedModule, QueuedModuleId};
 use common::types::ship_order::{ShipOrder, ShipOrderId};
 use game_data::{
     ConstructableModuleId, DOCKING_MODULE_T0_ID, DefenseModuleId, DockingModuleId, ItemId,
-    PlanetBuildingId, ProducerId, RecipeId, SPACEPORT_ID, STORAGE_MODULE_T0_ID, ShipyardModuleId,
-    StorageModuleId,
+    PlanetBuildingId, ProducerId, RecipeId, RecyclingModuleId, SPACEPORT_ID, STORAGE_MODULE_T0_ID,
+    ShipyardModuleId, StorageModuleId,
 };
 use persistence::data::{
     ColonySaveData, ConstructionSiteSaveData, FoundingSaveData, InventorySaveData,
@@ -71,6 +71,7 @@ impl IndividualStationBuilder {
                 storage_modules: Vec::new(),
                 docking_modules: Vec::new(),
                 defense_modules: Vec::new(),
+                recycling_modules: Vec::new(),
                 guns_ready_at: Vec::new(),
                 inventory: None,
                 docking_bay: Default::default(),
@@ -189,6 +190,11 @@ impl IndividualStationBuilder {
 
     pub fn with_docking(&mut self, amount: u32, module_id: DockingModuleId) -> &mut Self {
         self.docking_modules.push((module_id, amount));
+        self
+    }
+
+    pub fn with_recycling(&mut self, amount: u32, module_id: RecyclingModuleId) -> &mut Self {
+        self.recycling_modules.push((module_id, amount));
         self
     }
 

@@ -1,12 +1,12 @@
 use crate::types::entity_wrappers::{
     AsteroidEntity, CargoCrateEntity, CelestialEntity, ConstructionSiteEntity, FactionEntity,
     GateEntity, GeneratorEntity, PlayerEntity, SectorEntity, ShipEntity, StationEntity,
-    TypedEntity,
+    TypedEntity, WreckEntity,
 };
 use crate::types::persistent_entity_id::{
     PersistentAsteroidId, PersistentCargoCrateId, PersistentCelestialId,
     PersistentConstructionSiteId, PersistentEntityId, PersistentFactionId, PersistentGateId,
-    PersistentPlayerId, PersistentShipId, PersistentStationId,
+    PersistentPlayerId, PersistentShipId, PersistentStationId, PersistentWreckId,
 };
 use bevy::ecs::system::SystemParam;
 use bevy::platform::collections::HashMap;
@@ -18,6 +18,7 @@ use std::hash::Hash;
 pub struct AllEntityIdMaps<'w> {
     pub asteroids: Res<'w, AsteroidIdMap>,
     pub cargo_crates: Res<'w, CargoCrateIdMap>,
+    pub wrecks: Res<'w, WreckIdMap>,
     pub gates: Res<'w, GateIdMap>,
     pub generators: Res<'w, GeneratorIdMap>,
     pub celestials: Res<'w, CelestialIdMap>,
@@ -32,6 +33,7 @@ impl AllEntityIdMaps<'_> {
     pub fn get_id(&self, entity: &TypedEntity) -> Option<PersistentEntityId> {
         match entity {
             TypedEntity::Asteroid(asteroid) => self.asteroids.get_id(asteroid).map(Into::into),
+            TypedEntity::Wreck(wreck) => self.wrecks.get_id(wreck).map(Into::into),
             TypedEntity::CargoCrate(cargo_crate) => {
                 self.cargo_crates.get_id(cargo_crate).map(Into::into)
             }
@@ -64,11 +66,13 @@ impl AllEntityIdMaps<'_> {
                 };
                 let gate = || self.gates.get_id(&entity.into()).map(Into::into);
                 let cargo_crate = || self.cargo_crates.get_id(&entity.into()).map(Into::into);
+                let wreck = || self.wrecks.get_id(&entity.into()).map(Into::into);
                 ship.or_else(station)
                     .or_else(site)
                     .or_else(generator)
                     .or_else(gate)
                     .or_else(cargo_crate)
+                    .or_else(wreck)
             }
         }
     }
@@ -77,6 +81,7 @@ impl AllEntityIdMaps<'_> {
     pub fn get_entity(&self, id: &PersistentEntityId) -> Option<TypedEntity> {
         match id {
             PersistentEntityId::Asteroid(id) => self.asteroids.get_entity(id).map(|x| (*x).into()),
+            PersistentEntityId::Wreck(id) => self.wrecks.get_entity(id).map(|x| (*x).into()),
             PersistentEntityId::CargoCrate(id) => {
                 self.cargo_crates.get_entity(id).map(|x| (*x).into())
             }
@@ -103,6 +108,9 @@ impl AllEntityIdMaps<'_> {
 
 /// Maps [PersistentAsteroidId]s with the [AsteroidEntity]s they are representing.
 pub type AsteroidIdMap = EntityIdMap<PersistentAsteroidId, AsteroidEntity>;
+
+/// Maps [PersistentWreckId]s with the [WreckEntity]s they are representing.
+pub type WreckIdMap = EntityIdMap<PersistentWreckId, WreckEntity>;
 
 /// Maps [PersistentCargoCrateId]s with the [CargoCrateEntity]s they are representing.
 pub type CargoCrateIdMap = EntityIdMap<PersistentCargoCrateId, CargoCrateEntity>;

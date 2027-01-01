@@ -4,6 +4,7 @@ use common::components::ship_velocity::ShipVelocity;
 use common::components::task_queue::TaskQueue;
 use common::components::{
     CargoCrate, ClosedGate, ConstructionSite, Gate, Generator, Health, Rotation, Ship, Station,
+    Wreck,
 };
 use common::types::entity_id_map::GeneratorIdMap;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, NextPersistentIds};
@@ -54,6 +55,7 @@ pub(crate) struct UniverseChecksum<'w, 's> {
     >,
     closed_gates: Query<'w, 's, (&'static Gate, &'static Inventory), With<ClosedGate>>,
     cargo_crates: Query<'w, 's, (&'static CargoCrate, &'static Inventory)>,
+    wrecks: Query<'w, 's, (&'static Wreck, &'static SectorPosition, &'static Inventory)>,
 }
 
 impl UniverseChecksum<'_, '_> {
@@ -104,6 +106,16 @@ impl UniverseChecksum<'_, '_> {
         for (cargo_crate, inventory) in &self.cargo_crates {
             let inventory = hash_inventory(inventory);
             add(hash(&("cargo crate", cargo_crate.id(), inventory)));
+        }
+        for (wreck, position, inventory) in &self.wrecks {
+            let position = position.local_position.to_array().map(f32::to_bits);
+            add(hash(&(
+                "wreck",
+                wreck.id(),
+                position,
+                wreck.parts(),
+                hash_inventory(inventory),
+            )));
         }
         sum
     }

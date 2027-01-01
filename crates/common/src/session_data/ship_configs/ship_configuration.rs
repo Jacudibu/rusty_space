@@ -64,12 +64,29 @@ pub struct ShipConfigurationComputedStats {
     pub build_power: Option<u32>,
     pub asteroid_mining_amount: Option<u32>,
     pub gas_harvesting_amount: Option<u32>,
+    /// Whether there's a tractor beam.
+    pub can_tug_wrecks: bool,
 }
 
 impl ShipConfigurationComputedStats {
     /// Ammunition doesn't fit into any of the special bays.
     pub fn space_for_ammunition(&self, items: &ItemManifest) -> u32 {
         self.cargo_space.everything / items[AMMUNITION_ITEM_ID].size
+    }
+
+    /// What's left of the engine while the ship has to move something else as well. That's the same as if the additional
+    /// weight was a part of it, see [EngineStats::compute_from].
+    #[must_use]
+    pub fn engine_with_load(&self, additional_weight: u32) -> EngineStats {
+        let agility = self.weight as f32 / (self.weight + additional_weight) as f32;
+        let engine = &self.engine;
+        EngineStats {
+            max_speed: engine.max_speed * agility.sqrt(),
+            acceleration: engine.acceleration * agility,
+            deceleration: engine.deceleration * agility,
+            max_angular_speed: engine.max_angular_speed * agility,
+            angular_acceleration: engine.angular_acceleration * agility,
+        }
     }
 }
 

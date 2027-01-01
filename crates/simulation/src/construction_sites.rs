@@ -448,6 +448,7 @@ fn add_module_to_station(
             add_docking_capacity(commands, station, modules, signal_writer);
         }
         ConstructableModuleId::DefenseModule(id) => station.extensions.add_defense_module(id),
+        ConstructableModuleId::RecyclingModule(id) => station.extensions.add_recycling_module(id),
     }
 }
 

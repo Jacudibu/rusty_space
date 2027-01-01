@@ -80,5 +80,6 @@ pub fn create_random_universe(world: &mut World, settings: &NewGameSettings) -> 
         stations,
         ships,
         cargo_crates: Vec::new(),
+        wrecks: Vec::new(),
     }
 }

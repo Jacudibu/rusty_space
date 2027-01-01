@@ -9,3 +9,16 @@ pub enum ShipSize {
     L,
     XL,
 }
+
+impl ShipSize {
+    /// Roughly how far the hull reaches, that's half of the size of its sprite.
+    #[must_use]
+    pub fn radius(self) -> f32 {
+        match self {
+            ShipSize::S => 8.0,
+            ShipSize::M => 12.0,
+            ShipSize::L => 20.0,
+            ShipSize::XL => 32.0,
+        }
+    }
+}

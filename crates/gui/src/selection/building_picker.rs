@@ -5,7 +5,7 @@ use bevy_egui::egui::{CursorIcon, Id, Key, LayerId, PopupAnchor, TextWrapMode, T
 use common::constants::BevyResult;
 use common::states::MouseCursorOverUiState;
 use common::types::trade_assignment::TradeJob;
-use player_input::BuildingPicker;
+use player_input::{BuildingJob, BuildingPicker};
 
 /// Changes what the mouse looks like while the player is looking for a building, and tells them which one they'd pick.
 pub fn draw_building_picker(
@@ -40,8 +40,11 @@ pub fn draw_building_picker(
         match picker.hovered() {
             Some(building) => ui.strong(our_buildings.name_of(building)),
             None => ui.label(match job {
-                TradeJob::Supplier => "Click on a station or generator",
-                TradeJob::Seller | TradeJob::StationTrader => "Click on a station",
+                BuildingJob::Trade(TradeJob::Supplier) => "Click on a station or generator",
+                BuildingJob::Trade(TradeJob::Seller | TradeJob::StationTrader) => {
+                    "Click on a station"
+                }
+                BuildingJob::Recycle => "Click on a station with a recycling module",
             }),
         };
         ui.weak("Esc to cancel");

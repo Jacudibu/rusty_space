@@ -3,6 +3,7 @@ pub(crate) mod plugin;
 pub(crate) mod production_kind;
 mod production_runner;
 mod production_started_event;
+mod recycling;
 mod ship_orders;
 mod ships_for_fleets;
 pub(crate) mod state;

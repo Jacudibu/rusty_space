@@ -1,7 +1,7 @@
 use crate::generators::GeneratorSystems;
 use crate::production::state::GlobalProductionState;
 use crate::production::{
-    inventory_update_event, production_runner, production_started_event, ship_orders,
+    inventory_update_event, production_runner, production_started_event, recycling, ship_orders,
     ships_for_fleets, state,
 };
 use crate::workforce;
@@ -37,6 +37,8 @@ impl Plugin for ProductionPlugin {
                     workforce::update_workforce.run_if(workforce::is_time_to_update),
                     production_runner::check_if_production_is_finished_and_start_new_one,
                     inventory_update_event::start_production_in_new_facilities,
+                    // Frees up some space, and adds new ingredients
+                    recycling::recycle_wrecks,
                     inventory_update_event::handle_inventory_updates,
                     ships_for_fleets::build_ships_for_fleets.run_if(workforce::is_time_to_update),
                     ship_orders::update_stock_of_shipyards,

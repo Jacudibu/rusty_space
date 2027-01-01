@@ -4,14 +4,19 @@ use crate::task_creation::TaskCreationErrorReason;
 use crate::task_plan::TaskPlan;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{BevyError, Entity, Or, Query, Res, With};
-use common::components::{CargoCrate, ClosedGate, ConstructionSite, Generator};
+use common::components::{CargoCrate, ClosedGate, ConstructionSite, Generator, Wreck};
 use common::constants::BevyResult;
 use common::types::entity_wrappers::{ShipEntity, TypedEntity};
 use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders, TradeIntent, TradeOrder};
 use game_data::{ItemId, ItemManifest};
 
-/// These don't want anything that isn't part of their [BuyOrders].
-type OnlyAcceptsDemand = Or<(With<ConstructionSite>, With<Generator>, With<ClosedGate>)>;
+/// These don't want anything that isn't part of their [BuyOrders]. For a [Wreck], that's nothing at all.
+type OnlyAcceptsDemand = Or<(
+    With<ConstructionSite>,
+    With<Generator>,
+    With<ClosedGate>,
+    With<Wreck>,
+)>;
 
 /// Tells how much could be loaded and unloaded before anyone asks a ship to do it.
 ///
@@ -96,13 +101,14 @@ fn limit_of_target(
 
 /// Everything that's needed to keep inventories and the orders depending on them in sync.
 #[derive(SystemParam)]
+#[allow(clippy::type_complexity)]
 pub struct InventoryParams<'w, 's> {
     pub item_manifest: Res<'w, ItemManifest>,
     pub inventories: Query<'w, 's, &'static mut Inventory>,
     pub buy_orders: Query<'w, 's, &'static mut BuyOrders>,
     pub sell_orders: Query<'w, 's, &'static mut SellOrders>,
     demanding: Query<'w, 's, (), OnlyAcceptsDemand>,
-    cargo_crates: Query<'w, 's, (), With<CargoCrate>>,
+    free_for_everyone: Query<'w, 's, (), Or<(With<CargoCrate>, With<Wreck>)>>,
 }
 
 impl InventoryParams<'_, '_> {
@@ -234,7 +240,7 @@ impl InventoryParams<'_, '_> {
             buy_orders.update(&inventory, &self.item_manifest);
         }
         if let Ok(mut sell_orders) = self.sell_orders.get_mut(entity) {
-            if self.cargo_crates.contains(entity) {
+            if self.free_for_everyone.contains(entity) {
                 sell_orders.give_away(&inventory, &self.item_manifest);
             } else {
                 sell_orders.update(&inventory, &self.item_manifest);

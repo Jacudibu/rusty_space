@@ -1,12 +1,12 @@
 use crate::selection::details::{DetailsContext, SelectableComponentsItem};
 use bevy_egui::egui::{Button, ComboBox, Context, Id, Ui};
 use common::session_data::FleetId;
-use common::types::persistent_entity_id::PersistentShipId;
+use common::types::persistent_entity_id::{PersistentShipId, PersistentStationId};
 use common::types::ship_role::{DefaultShipRole, ShipRole};
-use common::types::trade_assignment::{TradeAssignment, TradeJob};
+use common::types::trade_assignment::{SuppliedBuilding, TradeAssignment, TradeJob};
 use game_data::ItemManifest;
 use player_commands::{PlayerCommand, PlayerCommandWriter, SentCommand};
-use player_input::BuildingPicker;
+use player_input::{BuildingJob, BuildingPicker};
 use ship_ai::has_tasks_to_finish;
 
 /// What the player has picked, but the ship doesn't know about yet.
@@ -78,6 +78,13 @@ pub fn draw_role(
             let building = context.our_buildings.name_of(assignment.building());
             ui.label(format!("Building: {building}"));
         }
+        if let ShipRole::Recycle { station: Some(id) } = item.role.get() {
+            let station = SuppliedBuilding::Station(id);
+            ui.label(format!(
+                "Station: {}",
+                context.our_buildings.name_of(station)
+            ));
+        }
         return;
     };
 
@@ -106,7 +113,12 @@ pub fn draw_role(
         .filter(|(_, drawn_at)| drawn_at + 1 >= current_pass)
         .map(|(job, _)| job);
     draw_dropdown(ui, context, item, &mut role, &mut job);
-    draw_building(ui, context, item, &mut role, &mut job, building_picker);
+    match &mut role {
+        ShipRole::Recycle { station } if job.is_none() => {
+            draw_recycling_station(ui, context, item, station, building_picker);
+        }
+        _ => draw_building(ui, context, item, &mut role, &mut job, building_picker),
+    }
     picked.job = job.map(|x| (x, current_pass));
 
     if role != current_role {
@@ -138,6 +150,7 @@ fn is_same_job(a: ShipRole, b: ShipRole) -> bool {
         (ShipRole::AssignedTrade(a), ShipRole::AssignedTrade(b)) => {
             a.job() == b.job() && a.building() == b.building()
         }
+        (ShipRole::Recycle { .. }, ShipRole::Recycle { .. }) => true,
         _ => a == b,
     }
 }
@@ -150,7 +163,12 @@ fn draw_dropdown(
     role: &mut ShipRole,
     job: &mut Option<TradeJob>,
 ) {
-    let previous = job.map_or(RoleOption::from(*role), RoleOption::Job);
+    let previous = match *role {
+        _ if let Some(job) = *job => RoleOption::Job(job),
+        // There's another dropdown for the station
+        ShipRole::Recycle { .. } => RoleOption::Role(ShipRole::Recycle { station: None }),
+        role => RoleOption::from(role),
+    };
     let mut selected = previous;
     ui.horizontal(|ui| {
         ui.label("Role:");
@@ -215,7 +233,7 @@ fn draw_building(
         }
         return;
     };
-    if picker.is_active_for(item.entity) && picker.job() != Some(job) {
+    if picker.is_active_for(item.entity) && picker.job() != Some(job.into()) {
         // The player has changed their mind about the job, but they still need a building
         picker.start(item.entity, job);
     }
@@ -238,19 +256,11 @@ fn draw_building(
                     ui.selectable_value(&mut selected, Some(building), name);
                 }
             });
-        // These lists get long, and players usually know where it is
-        let is_picking = picker.is_active_for(item.entity);
-        let button = Button::new("Pick station").selected(is_picking);
-        let response = ui.add(button).on_hover_text(match job {
+        let hint = match job {
             TradeJob::Supplier => "Click on a station or generator on the map",
             TradeJob::Seller | TradeJob::StationTrader => "Click on a station on the map",
-        });
-        if response.clicked() {
-            match is_picking {
-                true => picker.cancel(),
-                false => picker.start(item.entity, job),
-            }
-        }
+        };
+        draw_picker_button(ui, item, job.into(), hint, picker);
     });
     let mut assignment = match selected.filter(|_| selected != previous) {
         Some(building) => match assignment {
@@ -269,6 +279,59 @@ fn draw_building(
         *role = ShipRole::AssignedTrade(assignment);
         *new_job = None;
     }
+}
+
+/// These lists get long, and players usually know where it is.
+fn draw_picker_button(
+    ui: &mut Ui,
+    item: &SelectableComponentsItem,
+    job: BuildingJob,
+    hint: &str,
+    picker: &mut BuildingPicker,
+) {
+    let is_picking = picker.is_active_for(item.entity);
+    let button = Button::new("Pick station").selected(is_picking);
+    if ui.add(button).on_hover_text(hint).clicked() {
+        match is_picking {
+            true => picker.cancel(),
+            false => picker.start(item.entity, job),
+        }
+    }
+}
+
+/// Recyclers don't need a station, but there might be one that has to get all of the wrecks.
+fn draw_recycling_station(
+    ui: &mut Ui,
+    context: &DetailsContext,
+    item: &SelectableComponentsItem,
+    station: &mut Option<PersistentStationId>,
+    picker: &mut BuildingPicker,
+) {
+    const CLOSEST: &str = "Closest to the wreck";
+    if picker.is_active_for(item.entity) && picker.job() != Some(BuildingJob::Recycle) {
+        // The ship was supposed to do something else
+        picker.cancel();
+    }
+    if let Some(SuppliedBuilding::Station(picked)) = picker.take_picked(item.entity) {
+        *station = Some(picked);
+    }
+    let buildings = &context.our_buildings;
+    let name = station.map_or(CLOSEST.to_string(), |x| {
+        buildings.name_of(SuppliedBuilding::Station(x))
+    });
+    ui.horizontal(|ui| {
+        ui.label("Station:");
+        ComboBox::from_id_salt("recycling station")
+            .selected_text(name)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(station, None, CLOSEST);
+                for (name, id) in buildings.with_recycling_modules() {
+                    ui.selectable_value(station, Some(id), name);
+                }
+            });
+        let hint = "Click on a station with a recycling module on the map";
+        draw_picker_button(ui, item, BuildingJob::Recycle, hint, picker);
+    });
 }
 
 fn name_of_option(context: &DetailsContext, option: RoleOption) -> String {
@@ -328,6 +391,7 @@ fn name_of_role(items: &ItemManifest, role: ShipRole) -> String {
         ShipRole::MineAsteroids { ore } => format!("Mine {}", items[ore].name),
         ShipRole::HarvestGas { gas } => format!("Harvest {}", items[gas].name),
         ShipRole::Construct => "Construct".to_string(),
+        ShipRole::Recycle { .. } => "Recycler".to_string(),
         // Templates can't have one, so this is never the full story
         ShipRole::Fleet(_) => "Fleet".to_string(),
         ShipRole::FleetReserve => "Fleet Reserve".to_string(),

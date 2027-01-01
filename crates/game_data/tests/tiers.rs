@@ -5,8 +5,8 @@ use bevy::prelude::World;
 use game_data::{
     AMMUNITION_ITEM_ID, AsteroidManifest, Constructable, ConstructableModuleId,
     ConstructableModules, ENERGY_CELL_ITEM_ID, GameData, ItemId, ItemManifest,
-    ProductionModuleData, RecipeData, ShipSize, ShipyardModuleManifest, StorageModuleManifest,
-    Tier, TurretSet,
+    ProductionModuleData, RecipeData, RecyclingModuleData, ShipSize, ShipyardModuleManifest,
+    StorageModuleManifest, Tier, TurretSet,
 };
 use rstest::rstest;
 use std::collections::{BTreeMap, BTreeSet};
@@ -157,6 +157,7 @@ fn simple_ship_modules_do_not_need_anything_above_t0() {
             "Mining Laser",
             "Ore Bay",
             "Pea Shooter",
+            "Tractor Beam",
         ] {
             assert!(small.iter().any(|x| x.0 == name), "{name}");
         }
@@ -236,6 +237,22 @@ fn better_defense_modules_do_more_damage() {
                     let damage = |x: TurretSet| x.damage_per_minute(&data.ship_modules);
                     assert!(damage(worse.turrets) < damage(better.turrets));
                 }
+            }
+        }
+    });
+}
+
+#[test]
+fn better_recycling_modules_are_faster_and_need_less_energy() {
+    with_data(|data| {
+        let modules = || data.recycling_modules.iter().map(|(_, x)| x);
+        assert_eq!(2, modules().count());
+        for worse in modules() {
+            for better in modules().filter(|x| x.tier > worse.tier) {
+                let speed = |x: &RecyclingModuleData| x.items as f32 / x.duration as f32;
+                let costs = |x: &RecyclingModuleData| x.energy_cells as f32 / x.items as f32;
+                assert!(speed(worse) < speed(better));
+                assert!(costs(better) < costs(worse));
             }
         }
     });

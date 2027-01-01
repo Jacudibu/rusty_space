@@ -4,8 +4,8 @@ use bevy::prelude::Component;
 use game_data::{
     ConstructableModuleId, ConstructableModules, DefenseModuleData, DefenseModuleId,
     DockingModuleData, DockingModuleId, PlanetBuildingData, PlanetBuildingId, PlanetBuildingKind,
-    SPACEPORT_ID, ShipModuleId, ShipModuleManifest, ShipSize, StorageModuleData, StorageModuleId,
-    TurretSet,
+    RecyclingModuleData, RecyclingModuleId, SPACEPORT_ID, ShipModuleId, ShipModuleManifest,
+    ShipSize, StorageModuleData, StorageModuleId, TurretSet,
 };
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -23,6 +23,8 @@ pub struct StationExtensions {
     pub docking_modules: BTreeMap<DockingModuleId, u32>,
     /// How many modules of each kind there are.
     pub defense_modules: BTreeMap<DefenseModuleId, u32>,
+    /// How many modules of each kind there are. Every wreck knows [which one it belongs to](super::PulledBy).
+    pub recycling_modules: BTreeMap<RecyclingModuleId, u32>,
     /// How many buildings there are that don't produce anything. Always empty for everything that isn't on a planet.
     /// All other buildings are part of the [ProductionFacility](super::production_facility::ProductionFacility).
     pub buildings: BTreeMap<PlanetBuildingId, u32>,
@@ -49,7 +51,7 @@ impl StationExtensions {
         self.buildings.contains_key(&SPACEPORT_ID)
     }
 
-    /// Adds all storage, docking and defense modules, and ignores everything else.
+    /// Adds all storage, docking, defense and recycling modules, and ignores everything else.
     pub fn with_modules(
         mut self,
         modules: impl IntoIterator<Item = ConstructableModuleId>,
@@ -59,6 +61,7 @@ impl StationExtensions {
                 ConstructableModuleId::StorageModule(id) => self.add_storage_module(id),
                 ConstructableModuleId::DockingModule(id) => self.add_docking_module(id),
                 ConstructableModuleId::DefenseModule(id) => self.add_defense_module(id),
+                ConstructableModuleId::RecyclingModule(id) => self.add_recycling_module(id),
                 ConstructableModuleId::ProductionModule(_)
                 | ConstructableModuleId::PlanetBuilding(_)
                 | ConstructableModuleId::ShipyardModule(_) => {}
@@ -79,6 +82,10 @@ impl StationExtensions {
         *self.defense_modules.entry(id).or_default() += 1;
     }
 
+    pub fn add_recycling_module(&mut self, id: RecyclingModuleId) {
+        *self.recycling_modules.entry(id).or_default() += 1;
+    }
+
     pub fn add_building(&mut self, id: PlanetBuildingId) {
         *self.buildings.entry(id).or_default() += 1;
     }
@@ -96,6 +103,11 @@ impl StationExtensions {
     /// Removes a single module, if there is one.
     pub fn remove_defense_module(&mut self, id: DefenseModuleId) {
         remove_one(&mut self.defense_modules, id);
+    }
+
+    /// Removes a single module, if there is one.
+    pub fn remove_recycling_module(&mut self, id: RecyclingModuleId) {
+        remove_one(&mut self.recycling_modules, id);
     }
 
     /// Removes a single building, if there is one.
@@ -203,6 +215,16 @@ impl StationExtensions {
         self.defense_modules
             .iter()
             .filter_map(|(id, amount)| Some((*amount, modules.defense_modules.get(id)?)))
+    }
+
+    /// The amount and definition of every kind of recycling module.
+    pub fn installed_recycling_modules<'a>(
+        &self,
+        modules: &'a ConstructableModules,
+    ) -> impl Iterator<Item = (u32, &'a RecyclingModuleData)> {
+        self.recycling_modules
+            .iter()
+            .filter_map(|(id, amount)| Some((*amount, modules.recycling_modules.get(id)?)))
     }
 
     /// The amount and definition of every kind of building.

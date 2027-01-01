@@ -12,7 +12,7 @@ mod selection_menu;
 mod test_helpers;
 mod waypoints;
 
-pub use building_picker::{AssignableBuildings, BuildingPicker};
+pub use building_picker::{AssignableBuildings, BuildingJob, BuildingPicker};
 pub use camera::{CameraPlugin, CameraSettings, MainCamera};
 pub use caught_clicks::ClickSystems;
 pub use construction_site_placement::{
