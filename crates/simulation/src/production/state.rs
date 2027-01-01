@@ -38,6 +38,11 @@ impl GlobalProductionState {
             .retain(|x| x != value || std::mem::replace(&mut is_removed, true));
     }
 
+    /// Has to be called for everyone who isn't there anymore.
+    pub fn remove_all_of(&mut self, entity: Entity) {
+        self.elements.retain(|x| x.entity != entity);
+    }
+
     /// Removes the next production run that's already finished. The order of runs which finished at the same time is random.
     pub fn pop_finished(
         &mut self,
@@ -113,6 +118,22 @@ impl PartialOrd for SingleProductionState {
 
 #[cfg(test)]
 mod test {
+    #[test]
+    fn forgets_everything_about_destroyed_stations() {
+        let mut state = GlobalProductionState::default();
+        let other = Entity::from_raw_u32(1_234).unwrap();
+        for i in 0..10 {
+            state.insert(run(i));
+            state.insert(SingleProductionState {
+                entity: other,
+                ..run(i)
+            });
+        }
+        state.remove_all_of(run(0).entity);
+        assert_eq!(10, state.elements.len());
+        assert!(state.elements.iter().all(|x| x.entity == other));
+    }
+
     use super::*;
     use game_data::SHIPYARD_MODULE_T0_ID;
     use rstest::rstest;

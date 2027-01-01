@@ -11,6 +11,7 @@ mod map_growth;
 mod physics;
 pub mod plugin;
 mod production;
+mod station_destruction;
 mod stations;
 mod tear_down;
 mod workforce;

@@ -28,7 +28,7 @@ Every faction starts with its own transporter, miner, harvester and builder (`St
 
 ## Who is able to fight
 - `Wars` knows which factions are enemies. By default, everybody is at peace.
-- `Health` is the shield and hull of a ship. The shield is calculated from the time since the last hit, so nothing has to change while it recharges.
+- `Health` is the shield and hull of a ship, or just the hull of a station. The shield is calculated from the time since the last hit, so nothing has to change while it recharges.
 - `Guns` are all guns of a ship, and when they are ready again. Ships without any of them don't have this component.
 - `combat` knows how much damage a gun does to somebody, and how attractive that makes them as a target.
 - `Retreat` is on every ship that flees or needs repairs, and knows where it has to return to.

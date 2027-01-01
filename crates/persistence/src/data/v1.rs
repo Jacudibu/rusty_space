@@ -476,6 +476,8 @@ pub struct StationSaveData {
     pub production_modules: Option<ProductionSaveData>,
     pub shipyard_modules: Option<ShipyardSaveData>,
     pub workforce: WorkforceSaveData,
+    /// None if nobody has fired at it yet.
+    pub damage: Option<DamageSaveData>,
     /// The amount of modules for each kind.
     pub storage_modules: Vec<(StorageModuleId, u32)>,
     /// The amount of modules for each kind.
@@ -528,7 +530,7 @@ pub struct QueuedTaskSaveData {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum TaskSaveData {
     Attack {
-        target: Option<PersistentShipId>,
+        target: Option<PersistentEntityId>,
         pursue: bool,
     },
     AwaitingSignal {

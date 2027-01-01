@@ -798,11 +798,17 @@ fn create_universe_at_war() -> App {
         });
     }
 
+    // It has already been repaired once, and there's nobody around who would attack it
+    let health = get::<Health>(&app, shipyard).clone();
+    let hull = health.max_hull() - 100;
+    let health = health.with_damage(hull, 0, SimulationTimestamp::from(1));
+    app.world_mut().entity_mut(shipyard).insert(health);
+
     for i in [5, 10, 15] {
         let [ship, target] =
             [0, 1].map(|x| find_by_name(&mut app, &format!("Fighter {x} {i}")).into());
         let attack = Attack {
-            target,
+            target: TypedEntity::Ship(target),
             pursue: true,
         };
         command(
@@ -822,6 +828,8 @@ fn wars_continue_after_loading() {
     for i in 0..50 {
         run_ticks(&mut app, 1 + i * 7 % 30);
         let expected = create_snapshot(app.world_mut());
+        let shipyard = &expected.stations[0];
+        assert!(shipyard.damage.is_some_and(|x| x.shield == 0), "{i}");
         for ship in &expected.ships {
             let mut add = |condition: bool, case: &str| {
                 if condition {

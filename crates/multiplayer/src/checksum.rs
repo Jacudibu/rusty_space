@@ -33,7 +33,15 @@ pub(crate) struct UniverseChecksum<'w, 's> {
             &'static Health,
         ),
     >,
-    stations: Query<'w, 's, (&'static Station, &'static Inventory)>,
+    stations: Query<
+        'w,
+        's,
+        (
+            &'static Station,
+            &'static Inventory,
+            Option<&'static Health>,
+        ),
+    >,
     construction_sites: Query<'w, 's, (&'static ConstructionSite, &'static Inventory)>,
     generators: Query<
         'w,
@@ -67,8 +75,14 @@ impl UniverseChecksum<'_, '_> {
             hash_inventory(inventory).hash(&mut hasher);
             add(hasher.finish());
         }
-        for (station, inventory) in &self.stations {
-            add(hash(&("station", station.id(), hash_inventory(inventory))));
+        for (station, inventory, health) in &self.stations {
+            let hull = health.map(|x| x.hull());
+            add(hash(&(
+                "station",
+                station.id(),
+                hash_inventory(inventory),
+                hull,
+            )));
         }
         for (site, inventory) in &self.construction_sites {
             let progress = site.build_order.iter();

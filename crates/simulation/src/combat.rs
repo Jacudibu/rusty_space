@@ -6,19 +6,19 @@ use bevy::app::{App, FixedUpdate, Plugin};
 use bevy::ecs::system::SystemParam;
 use bevy::math::Vec2;
 use bevy::prelude::{
-    Entity, IntoScheduleConfigs, MessageWriter, ParamSet, Query, Res, With, Without,
+    Entity, Has, IntoScheduleConfigs, MessageWriter, ParamSet, Query, Res, With, Without,
 };
 use bevy::utils::Parallel;
-use common::commands::DestroyShipCommand;
+use common::commands::{DestroyShipCommand, DestroyStationCommand};
 use common::components::ship_task::ShipTask;
-use common::components::{Guns, Health, InSector, IsDocked, Owner, Rotation, Ship};
+use common::components::{Guns, Health, InSector, IsDocked, Owner, Rotation, Ship, Station};
 use common::enemy_search::EnemySearch;
 use common::events::{ShipIsInTroubleEvent, ShotWasFiredEvent, Trouble};
 use common::session_data::Wars;
 use common::session_data::ship_configs::GunStats;
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
 use common::system_sets::SimulationSystems;
-use common::types::entity_wrappers::ShipEntity;
+use common::types::entity_wrappers::TypedEntity;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentShipId};
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::Attack;
@@ -31,6 +31,7 @@ impl Plugin for CombatPlugin {
         app.add_message::<ShotWasFiredEvent>();
         app.add_message::<ShipIsInTroubleEvent>();
         app.add_message::<DestroyShipCommand>();
+        app.add_message::<DestroyStationCommand>();
         app.add_systems(
             FixedUpdate,
             fire_guns
@@ -65,6 +66,9 @@ struct Combatants<'w, 's> {
         ),
         IsInSpace,
     >,
+    /// These are only attacked if somebody has asked for that, so nobody destroys them by accident.
+    stations:
+        Query<'w, 's, (&'static Owner, &'static SectorPosition), (With<Station>, With<Health>)>,
     armed: Query<
         'w,
         's,
@@ -88,7 +92,7 @@ fn fire_guns(
     mut queries: ParamSet<(
         Combatants,
         Query<(&mut Guns, &mut Inventory)>,
-        Query<(&mut Health, &SectorPosition)>,
+        Query<(&mut Health, &SectorPosition, Has<Station>)>,
     )>,
     wars: Res<Wars>,
     simulation_time: Res<SimulationTime>,
@@ -96,12 +100,13 @@ fn fire_guns(
     mut shot_writer: MessageWriter<ShotWasFiredEvent>,
     mut trouble_writer: MessageWriter<ShipIsInTroubleEvent>,
     mut destroy_writer: MessageWriter<DestroyShipCommand>,
+    mut destroy_station_writer: MessageWriter<DestroyStationCommand>,
 ) {
     let now = simulation_time.now();
 
     for shot in queries.p0().choose_shots(&wars, now) {
         let mut targets = queries.p2();
-        let Ok((health, position)) = targets.get_mut(shot.target) else {
+        let Ok((health, position, _)) = targets.get_mut(shot.target) else {
             continue;
         };
         // Somebody else was faster, so this gun picks another target during the next tick.
@@ -137,14 +142,20 @@ fn fire_guns(
         }
 
         let mut targets = queries.p2();
-        let Ok((mut health, _)) = targets.get_mut(shot.target) else {
+        let Ok((mut health, _, is_station)) = targets.get_mut(shot.target) else {
             continue;
         };
         let was_under_attack = health.is_under_attack(now);
         let was_badly_damaged = health.is_badly_damaged();
         health.take_hit(&stats, now);
         let ship = shot.target.into();
-        if health.is_destroyed() {
+        if is_station {
+            if health.is_destroyed() {
+                destroy_station_writer.write(DestroyStationCommand {
+                    station: shot.target.into(),
+                });
+            }
+        } else if health.is_destroyed() {
             destroy_writer.write(DestroyShipCommand { ship });
         } else {
             let troubles = [
@@ -182,7 +193,8 @@ impl Combatants<'_, '_> {
 
         self.armed.par_iter().for_each(
             |(entity, ship, owner, position, rotation, guns, inventory, attack)| {
-                if !enemies.has_enemies(owner.faction_id, position.sector, wars) {
+                let has_enemies = enemies.has_enemies(owner.faction_id, position.sector, wars);
+                if !has_enemies && attack.is_none() {
                     return;
                 }
                 let forward = rotation.forward().as_vec2();
@@ -197,11 +209,21 @@ impl Combatants<'_, '_> {
                     }
                     let gun = &gun.stats;
                     let main_target = main_target
-                        .filter(|(_, delta)| gun.arc.is_some() && gun.reaches(forward, *delta))
+                        .filter(|(_, delta)| gun.reaches(forward, *delta))
                         .map(|(target, _)| target);
-                    let target = main_target.or_else(|| {
-                        enemies.best_target_in_reach(owner.faction_id, position, forward, gun, wars)
-                    });
+                    let best_target = || {
+                        let faction = owner.faction_id;
+                        let target =
+                            enemies.best_target_in_reach(faction, position, forward, gun, wars);
+                        target.map(TypedEntity::Ship)
+                    };
+                    let target = if gun.arc.is_some() {
+                        main_target.or_else(best_target)
+                    } else {
+                        // Nobody else would fire at a station, but ships are more dangerous
+                        let is_station = |x: &TypedEntity| matches!(x, TypedEntity::Station(_));
+                        best_target().or(main_target.filter(is_station))
+                    };
                     if let Some(target) = target {
                         shots.borrow_local_mut().push(Shot {
                             shooter: entity,
@@ -225,10 +247,12 @@ impl Combatants<'_, '_> {
         &self,
         owner: &Owner,
         position: &SectorPosition,
-        target: ShipEntity,
+        target: TypedEntity,
         wars: &Wars,
     ) -> Option<Vec2> {
-        let (_, _, other, target, _) = self.everyone.get(target.into()).ok()?;
+        let ship = self.everyone.get(target.into());
+        let ship = ship.map(|(_, _, owner, position, _)| (owner, position));
+        let (other, target) = ship.or_else(|_| self.stations.get(target.into())).ok()?;
         let is_possible = target.sector == position.sector
             && wars.are_enemies(owner.faction_id, other.faction_id);
         is_possible.then(|| target.local_position - position.local_position)

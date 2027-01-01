@@ -6,6 +6,7 @@ use common::components::{Guns, Health, InSector, IsDocked, Owner, Retreat, Ship}
 use common::enemy_search::EnemySearch;
 use common::session_data::Wars;
 use common::simulation_time::SimulationTime;
+use common::types::entity_wrappers::TypedEntity;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
 use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::GuardBehavior;
@@ -59,7 +60,7 @@ pub fn handle_idle_ships(
         task_writer.write(InsertTaskIntoQueueCommand {
             entity: ship.entity,
             task: Attack {
-                target,
+                target: TypedEntity::Ship(target),
                 pursue: false,
             }
             .into(),

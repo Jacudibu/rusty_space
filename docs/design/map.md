@@ -148,7 +148,7 @@ If there's more than one gate that leads to the same cluster, only one of them o
 Whatever is left behind drifts through space inside a cargo crate. That happens for three reasons:
 
 - **Dropped cargo:** Players tell their ships to leave something at a certain position with the menu for right clicks, or to drop everything right away with a button in the window of the ship. The latter also cancels everything the ship was about to do. In both cases, the crate ends up right behind the ship.
-- **Destroyed ships:** A random part of the cargo and of the materials the ship was made of survives, up to half of each.
+- **Destroyed ships and stations:** A random part of the cargo and of the materials they were made of survives, up to half of each.
 - **Opened gates:** If a [gate](#gates) is opened from the other side, nobody needs the goods that have already been delivered to this one.
 
 Crates have space for everything. Anyone may put something inside or take it out again, no matter who has left it there. For traders, it's just another place that sells goods, only that they don't cost anything. That includes our own ones, so whatever we drop might be gone soon.

@@ -6,10 +6,10 @@ use bevy::color::{Alpha, Color, Srgba};
 use bevy::math::Vec2;
 use bevy::prelude::{
     AppGizmoBuilder, GizmoConfig, GizmoConfigGroup, GizmoLineConfig, Gizmos, IntoScheduleConfigs,
-    MessageReader, OnExit, Query, Reflect, Res, ResMut, Resource, Time, Transform, Vec3, With,
+    MessageReader, OnExit, Or, Query, Reflect, Res, ResMut, Resource, Time, Transform, Vec3, With,
     Without, in_state,
 };
-use common::components::{Health, InSector, IsDocked, Sector, Ship};
+use common::components::{Health, InSector, IsDocked, Sector, Ship, Station};
 use common::events::ShotWasFiredEvent;
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::SimulationTime;
@@ -165,21 +165,28 @@ fn draw_shots(mut gizmos: Gizmos<CombatGizmos>, mut shots: ResMut<VisibleShots>,
 #[allow(clippy::type_complexity)]
 fn draw_health(
     mut gizmos: Gizmos<CombatGizmos>,
-    ships: Query<(&Ship, &Health, &Transform), (With<InSector<Ship>>, Without<IsDocked>)>,
+    everyone: Query<
+        (Option<&Ship>, &Health, &Transform),
+        (
+            Or<(With<InSector<Ship>>, With<InSector<Station>>)>,
+            Without<IsDocked>,
+        ),
+    >,
     simulation_time: Res<SimulationTime>,
     sprites: Res<SpriteHandles>,
     configurations: Res<ShipConfigurationManifest>,
 ) {
     let now = simulation_time.now();
-    for (ship, health, transform) in &ships {
+    for (ship, health, transform) in &everyone {
         let shield = health.shield(now);
         if health.hull() == health.max_hull() && shield == health.max_shield() {
             continue;
         }
-        let Some(configuration) = configurations.get_by_id(&ship.config_id()) else {
-            continue;
+        let configuration = ship.and_then(|x| configurations.get_by_id(&x.config_id()));
+        let size = match configuration {
+            Some(configuration) => sprites.ship_hulls[&configuration.design.hull].size,
+            None => sprites.station.size,
         };
-        let size = sprites.ship_hulls[&configuration.design.hull].size;
         let width = size.x;
         let left = transform.translation.truncate()
             + Vec2::new(-width / 2.0, size.max_element() / 2.0 + 2.0);

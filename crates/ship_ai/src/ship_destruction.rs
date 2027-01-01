@@ -21,9 +21,7 @@ use common::types::persistent_entity_id::ComponentWithPersistentId;
 use common::types::sector_position::SectorPosition;
 use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
 use economy::Inventory;
-use game_data::{ItemId, RecipeElement};
-use rand::RngExt;
-use std::collections::BTreeMap;
+use economy::choose_remains;
 
 /// Cancels everything the ship is doing. Also removes its [TaskQueue], so it won't receive any new tasks.
 pub(crate) fn cancel_tasks_of_destroyed_ships(
@@ -117,29 +115,8 @@ pub(crate) fn despawn_destroyed_ships(
     }
 }
 
-/// A random part of the cargo and of whatever the ship was made of survives, up to half of each item.
-///
-/// The random numbers only depend on the ship, so all players end up with the same result.
-fn choose_remains(
-    inventory: &Inventory,
-    materials: &[RecipeElement],
-    mut rng: impl RngExt,
-) -> Vec<(ItemId, u32)> {
-    let cargo = inventory.inventory().iter().map(|(x, y)| (*x, y.current));
-    let materials = materials.iter().map(|x| (x.item_id, x.amount));
-
-    let mut remains = BTreeMap::new();
-    for items in [cargo.collect::<BTreeMap<_, _>>(), materials.collect()] {
-        for (item, amount) in items {
-            *remains.entry(item).or_default() += rng.random_range(0..=amount / 2);
-        }
-    }
-    remains.into_iter().filter(|(_, x)| *x > 0).collect()
-}
-
 #[cfg(test)]
 mod test {
-    use super::choose_remains;
     use crate::test_helpers::*;
     use bevy::prelude::{App, Entity, With};
     use common::commands::DestroyShipCommand;
@@ -150,7 +127,7 @@ mod test {
     use common::types::persistent_entity_id::PersistentShipId;
     use common::types::ship_tasks::*;
     use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
-    use economy::{ExchangeWareData, Inventory};
+    use economy::{ExchangeWareData, Inventory, choose_remains};
     use game_data::{
         IRON_ORE_ITEM_ID, ItemId, ItemManifest, RecipeElement, SILICA_ITEM_ID, WAFER_ITEM_ID,
     };

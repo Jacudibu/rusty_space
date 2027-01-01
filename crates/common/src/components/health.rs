@@ -32,6 +32,19 @@ impl Health {
         }
     }
 
+    /// These don't have a shield, and are as easy to hit as the largest ships.
+    #[must_use]
+    pub fn of_station(hull_points: u32) -> Self {
+        Self {
+            hull: hull_points,
+            max_hull: hull_points,
+            shield: 0,
+            max_shield: 0,
+            last_hit: SimulationTimestamp::MIN,
+            size: ShipSize::XL,
+        }
+    }
+
     #[cfg(test)]
     #[must_use]
     pub(crate) fn mock(hull: u32, shield: u32, size: ShipSize) -> Self {
@@ -103,6 +116,15 @@ impl Health {
     pub fn is_under_attack(&self, now: CurrentSimulationTimestamp) -> bool {
         let is_over = self.last_hit.milliseconds() + constants::SHIELD_RECHARGE_DELAY <= now.get();
         self.last_hit != SimulationTimestamp::MIN && !is_over
+    }
+
+    /// The damage stays the same, no matter whether something has been added or taken away. That's never enough to destroy it.
+    pub fn change_max_hull(&mut self, max_hull: u32) {
+        if self.is_destroyed() {
+            return;
+        }
+        self.hull = max_hull.saturating_sub(self.missing_hull()).max(1);
+        self.max_hull = max_hull.max(1);
     }
 
     /// Only shipyards know how to do that.
@@ -214,6 +236,26 @@ mod test {
             time(start + duration / 2).now(),
         );
         assert_eq!(400, target.shield_after_last_hit());
+    }
+
+    #[rstest]
+    #[case::larger(150, 110)]
+    #[case::smaller(80, 40)]
+    #[case::smaller_than_the_damage(30, 1)]
+    fn damage_does_not_depend_on_the_size_of_the_station(
+        #[case] max_hull: u32,
+        #[case] expected: u32,
+    ) {
+        let health = Health::of_station(100);
+        let mut health = health.with_damage(60, 0, SimulationTimestamp::from(1));
+        health.change_max_hull(max_hull);
+        assert_eq!((expected, max_hull), (health.hull(), health.max_hull()));
+
+        // Whoever is already gone stays that way
+        let gun = GunStats::mock(GunKind::Explosive, ShipSize::M, u32::MAX);
+        health.take_hit(&gun, time(0).now());
+        health.change_max_hull(1_000);
+        assert!(health.is_destroyed());
     }
 
     #[test]

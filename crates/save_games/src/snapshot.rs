@@ -511,7 +511,7 @@ struct StationParams<'w, 's> {
             ),
             (&'static BuyOrders, &'static SellOrders),
             Has<AutomaticTradeOrders>,
-            Option<&'static OnPlanet>,
+            (Option<&'static OnPlanet>, Option<&'static Health>),
         ),
     >,
     construction_sites: Query<
@@ -543,7 +543,7 @@ impl StationParams<'_, '_> {
                     (production, shipyard),
                     (buy_orders, sell_orders),
                     has_automatic_orders,
-                    on_planet,
+                    (on_planet, health),
                 )| StationSaveData {
                     id: station.id,
                     name: name.to_string(),
@@ -558,6 +558,7 @@ impl StationParams<'_, '_> {
                     production_modules: production.map(collect_production),
                     shipyard_modules: shipyard.map(collect_shipyard),
                     workforce: collect_workforce(workforce),
+                    damage: health.and_then(collect_damage),
                     storage_modules: extensions
                         .storage_modules
                         .iter()

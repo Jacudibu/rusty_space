@@ -4,16 +4,17 @@ use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::{
     AutomaticTradeOrders, ConstantOrbit, ConstructionSite, ConstructionSiteStatus, DockingBay,
-    FoundingDeadline, InSector, NearbyStar, OnPlanet, Owner, SectorWithCelestials,
+    FoundingDeadline, Health, InSector, NearbyStar, OnPlanet, Owner, SectorWithCelestials,
     SelectableEntity, SimulationScale, Station, StationExtensions, StationIcon, Sunlight,
     Workforce,
 };
 use common::constants;
 use common::producers::{ColonyClimate, LocalConditions};
-use common::simulation_time::SimulationTime;
+use common::simulation_time::{SimulationTime, SimulationTimestamp};
 use common::stock_planner::StockPlanner;
 use common::types::entity_id_map::{ConstructionSiteIdMap, StationIdMap};
 use common::types::entity_wrappers::{CelestialEntity, ConstructionSiteEntity, StationEntity};
+use common::types::module_counts::ModuleCounts;
 use common::types::persistent_entity_id::{
     NextPersistentIds, PersistentConstructionSiteId, PersistentFactionId, PersistentStationId,
 };
@@ -55,6 +56,8 @@ pub struct StationSpawnData {
     pub production: Option<ProductionFacility>,
     /// The shipyard component for this station.
     pub shipyard: Option<Shipyard>,
+    /// What's left of its hull after the last hit, and when that was. None if it hasn't been hit yet.
+    pub damage: Option<(u32, SimulationTimestamp)>,
     /// Everyone who works on this station.
     pub workforce: Workforce,
     /// The owner of the entity.
@@ -83,6 +86,7 @@ impl StationSpawnData {
             manual_trades: Default::default(),
             production: Default::default(),
             shipyard: Default::default(),
+            damage: None,
             workforce: Default::default(),
         }
     }
@@ -258,11 +262,25 @@ pub fn spawn_station(
 
     match data.colony {
         // Players select the planet instead
-        Some(colony) => commands
-            .entity(entity)
-            .insert((OnPlanet::new(colony.planet), ColonyClimate(colony.climate))),
-        None => commands.entity(entity).insert(SelectableEntity::Station),
-    };
+        Some(colony) => {
+            commands
+                .entity(entity)
+                .insert((OnPlanet::new(colony.planet), ColonyClimate(colony.climate)));
+        }
+        None => {
+            let extensions = &data.extensions;
+            let built =
+                ModuleCounts::new(extensions, data.production.as_ref(), data.shipyard.as_ref());
+            let health = Health::of_station(built.hull_points(modules));
+            let health = match data.damage {
+                Some((hull, last_hit)) => health.with_damage(hull, 0, last_hit),
+                None => health,
+            };
+            commands
+                .entity(entity)
+                .insert((SelectableEntity::Station, health));
+        }
+    }
 
     let construction_site = data.construction_site.map(|construction_site| {
         spawn_construction_site(

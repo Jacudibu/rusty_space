@@ -94,7 +94,7 @@ impl TaskRequirements<'_, '_> {
     pub fn find_enemy(
         &self,
         ship: ShipEntity,
-        target: ShipEntity,
+        target: TypedEntity,
     ) -> Result<SectorPosition, TaskCreationErrorReason> {
         let owners = self.owners.get_many([ship.into(), target.into()]);
         let are_enemies =

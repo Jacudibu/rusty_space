@@ -33,6 +33,8 @@ pub enum SimulationSystems {
     TaskCancellation,
     /// Destroyed ships are removed. All of their tasks have already been cancelled at this point.
     ShipDestruction,
+    /// Destroyed stations are removed. The ships inside of them are free to go.
+    StationDestruction,
     /// Whatever has been dropped ends up inside of cargo crates, and empty ones disappear.
     CargoCrates,
     /// Initialization for all tasks which will be updated for the first time during the next tick.
@@ -67,6 +69,7 @@ impl Plugin for SimulationSystemsPlugin {
                 SimulationSystems::TaskCreation,
                 SimulationSystems::TaskCancellation,
                 SimulationSystems::ShipDestruction,
+                SimulationSystems::StationDestruction,
                 SimulationSystems::CargoCrates,
                 SimulationSystems::TaskStart,
             )
