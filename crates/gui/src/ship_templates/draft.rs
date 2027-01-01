@@ -176,7 +176,11 @@ impl Draft {
     ) -> Result<(ShipDesign, ShipConfigurationComputedStats), ShipDesignError> {
         let mut design = self.design(context);
         let stats = context.stats_of(&design)?;
-        design.check_items(&stats, &context.game_data.items)?;
+        design.check_items(
+            &stats,
+            &context.game_data.items,
+            &context.game_data.ship_modules,
+        )?;
         let available_roles = context.available_roles.of(&stats);
         if !available_roles.contains(&design.role) || self.picked_role.is_none() {
             design.role = available_roles[0];

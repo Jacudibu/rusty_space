@@ -2,6 +2,7 @@ use crate::icons::Icon;
 use crate::station_window::draft::{Draft, PlanContext};
 use crate::station_window::{WARNING_COLOR, building_table, change_color, format_number};
 use bevy_egui::egui::{self, Align, Button, Direction, Layout, RichText, Sense, Ui, UiBuilder};
+use common::components::IconPicture;
 use common::constants::MAX_AMOUNT_OF_A_MODULE;
 use common::types::module_plan::ModulePlan;
 use game_data::{ConstructableModuleId, ModuleKind, ModuleLine, Tier};
@@ -133,12 +134,14 @@ pub(super) fn left_aligned(ui: &mut Ui, width: f32, content: impl FnOnce(&mut Ui
     draw_cell(ui, width, Layout::left_to_right(Align::Center), content);
 }
 
-/// What it makes, or the weapon it uses.
+/// What it makes, the weapon it uses, or an icon of its own.
 fn icon_of(context: &PlanContext, kind: ModuleKind) -> Option<Icon> {
     let icons = &context.context.icons;
     match kind {
         ModuleKind::Production(item) => icons.items.get(&item).copied(),
         ModuleKind::Defense(weapon) => icons.ship_modules.get(&weapon).copied(),
+        ModuleKind::Shipyard => Some(icons.pictures[&IconPicture::Shipyard]),
+        ModuleKind::Recycling => Some(icons.pictures[&IconPicture::Recycling]),
         _ => None,
     }
 }

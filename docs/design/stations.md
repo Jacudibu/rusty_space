@@ -42,7 +42,7 @@ Between 10 % and 30 % of the materials a ship was made of can be recovered, [dep
 
 By default, stations show whatever they are selling. Players can also create their own icon in a popup on top of the station window:
 
-- **Main icon:** Any good, a simple sign such as an arrow, a star or a number, or one of a couple of other things, such as a ship. It can be moved, but always has the same size.
+- **Main icon:** Any good, a simple sign such as an arrow, a star or a number, any ship module, or one of a couple of other things, such as a ship, a shipyard or a cargo crate. It can be moved, but always has the same size.
 - **Sub-icons:** Up to six smaller ones on top of it. They can be all the same things. Players move them with the mouse, and change their size by dragging one of the corners. Whoever drags one of them far out of the station gets rid of it.
 
 Icons always stay inside the outline of the station. Just like the modules, a new icon has to wait for Apply.

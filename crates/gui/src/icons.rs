@@ -100,6 +100,7 @@ impl UiIcons {
             IconImage::Item(id) => self.items[id],
             IconImage::Picture(picture) => self.pictures[picture],
             IconImage::Sign(sign) => self.signs[sign],
+            IconImage::ShipModule(id) => self.ship_modules[id],
         }
     }
 

@@ -177,6 +177,21 @@ impl ImageLoader<'_> {
         }
     }
 
+    fn load_picture(&mut self, picture: &IconPicture) -> Handle<Image> {
+        let path = Path::new(path_of_picture(picture));
+        match picture {
+            // The asset server already has these with premultiplied colors, and only keeps one version of every file.
+            // They wouldn't look right on top of a station.
+            IconPicture::Attack | IconPicture::Repair | IconPicture::Assign => {
+                match self.read(path, this_file()) {
+                    Some(svg) => self.images.add(svg.rasterize(self.pixels_per_unit)),
+                    None => Handle::default(),
+                }
+            }
+            _ => self.load(path, this_file()),
+        }
+    }
+
     /// Loads an image for every entry of a manifest.
     fn load_all<T, IMAGE>(
         &mut self,
@@ -198,6 +213,17 @@ const fn path_of_picture(picture: &IconPicture) -> &'static str {
     match picture {
         IconPicture::Fighter => "sprites/ships/ship_fighter.svg",
         IconPicture::Freighter => "sprites/ships/ship_civilian.svg",
+        IconPicture::Miner => "sprites/ships/ship_miner.svg",
+        IconPicture::Frigate => "sprites/ships/ship_frigate.svg",
+        IconPicture::Destroyer => "sprites/ships/ship_destroyer.svg",
+        IconPicture::LargeTransporter => "sprites/ships/ship_large_transport.svg",
+        IconPicture::Shipyard => "sprites/shipyard.svg",
+        IconPicture::Recycling => "sprites/recycling.svg",
+        IconPicture::CargoCrate => "sprites/cargo_crate.svg",
+        IconPicture::Attack => "sprites/task_icons/attack.svg",
+        IconPicture::Repair => "sprites/task_icons/repair.svg",
+        IconPicture::Assign => "sprites/task_icons/assign.svg",
+        IconPicture::Speed => "sprites/speed.svg",
         IconPicture::Gate => "sprites/gate.svg",
         IconPicture::Generator => "sprites/generator.svg",
         IconPicture::Planet => "sprites/planet.svg",
@@ -319,7 +345,7 @@ impl SpriteHandles {
             },
             construction_site: icon(loader, "sprites/construction_site.svg"),
             pictures: IconPicture::ALL
-                .map(|x| (x, icon(loader, path_of_picture(&x))))
+                .map(|x| (x, loader.load_picture(&x)))
                 .into(),
             signs: IconSign::ALL
                 .map(|x| (x, icon(loader, path_of_sign(&x))))
@@ -332,6 +358,7 @@ impl SpriteHandles {
             IconImage::Item(id) => &self.items[id],
             IconImage::Picture(picture) => &self.pictures[picture],
             IconImage::Sign(sign) => &self.signs[sign],
+            IconImage::ShipModule(id) => &self.ship_modules[id],
         }
     }
 
