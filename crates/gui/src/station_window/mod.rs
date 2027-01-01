@@ -609,7 +609,10 @@ fn draw_header(
 }
 
 /// Looks like any other heading until somebody clicks on it.
-fn draw_name(ui: &mut Ui, current: &str, changed: &mut Option<String>) {
+///
+/// # Returns
+/// Whether the player is done with typing.
+pub fn draw_name(ui: &mut Ui, current: &str, changed: &mut Option<String>) -> bool {
     let mut name = changed.clone().unwrap_or_else(|| current.to_string());
     let text = egui::TextEdit::singleline(&mut name)
         .hint_text(current)
@@ -626,6 +629,7 @@ fn draw_name(ui: &mut Ui, current: &str, changed: &mut Option<String>) {
         // An empty one wouldn't be possible anyway
         changed.take_if(|x| x.trim().is_empty() || x.trim() == current);
     }
+    response.lost_focus()
 }
 
 /// The one in the upper right corner.

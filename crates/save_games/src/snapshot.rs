@@ -19,7 +19,7 @@ use common::components::{
     Rotation, Sector, SectorContents, SectorWithAsteroids, SectorWithCelestials, Ship,
     SimulationScale, Station, StationExtensions, StationIcon, UnexploredGate, Workforce,
 };
-use common::session_data::{ShipConfigurationManifest, Wars};
+use common::session_data::{Fleets, ShipConfigurationManifest, Wars};
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
 use common::types::auto_mine_state::AutoMineState;
 use common::types::entity_id_map::AllEntityIdMaps;
@@ -35,7 +35,7 @@ use common::types::persistent_entity_id::{
 use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::{
     AssignedTradeBehavior, AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior,
-    AutoTradeBehavior, GuardBehavior, HoldPositionBehavior,
+    AutoTradeBehavior, FleetBehavior, GuardBehavior, HoldPositionBehavior,
 };
 use common::types::universe_seed::UniverseSeed;
 use economy::{BuyOrders, Inventory, SellOrders, TradeOrder};
@@ -157,6 +157,7 @@ struct SessionParams<'w, 's> {
     factions: Query<'w, 's, (&'static Faction, &'static Name)>,
     players: Query<'w, 's, (&'static Player, &'static Name)>,
     ship_configurations: Res<'w, ShipConfigurationManifest>,
+    fleets: Res<'w, Fleets>,
     wars: Res<'w, Wars>,
 }
 
@@ -193,6 +194,7 @@ impl SessionParams<'_, '_> {
             factions,
             players,
             local_player_faction: self.local_player_faction.as_ref().map(|x| x.faction_id),
+            fleets: self.fleets.clone(),
             wars: self.wars.clone(),
             ship_templates: ShipTemplateSaveData::from_manifest(&self.ship_configurations),
         }
@@ -868,6 +870,13 @@ fn collect_behavior(entity: EntityRef) -> Option<(ShipBehaviorSaveData, Simulati
         let behavior = ShipBehaviorSaveData::AutoHarvest {
             harvested_gas: x.harvested_gas,
             state: collect_auto_mine_state(x.state),
+        };
+        return Some((behavior, x.next_idle_update));
+    }
+    if let Some(x) = entity.get::<ShipBehavior<FleetBehavior>>() {
+        let behavior = ShipBehaviorSaveData::Fleet {
+            fleet: x.fleet,
+            is_with_fleet: x.is_with_fleet,
         };
         return Some((behavior, x.next_idle_update));
     }

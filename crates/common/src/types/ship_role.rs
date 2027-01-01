@@ -1,9 +1,10 @@
 use crate::components::ship_behavior::ShipBehavior;
+use crate::session_data::FleetId;
 use crate::types::auto_mine_state::AutoMineState;
 use crate::types::behavior_builder::BehaviorBuilder;
 use crate::types::ship_behaviors::{
     AssignedTradeBehavior, AutoConstructBehavior, AutoHarvestBehavior, AutoMineBehavior,
-    AutoTradeBehavior, GuardBehavior,
+    AutoTradeBehavior, FleetBehavior, GuardBehavior,
 };
 use crate::types::trade_assignment::TradeAssignment;
 use bevy::ecs::query::QueryData;
@@ -26,6 +27,8 @@ pub enum ShipRole {
     HarvestGas { gas: ItemId },
     /// Help at construction sites.
     Construct,
+    /// Do whatever this fleet is told to do.
+    Fleet(FleetId),
     /// Attack every enemy inside this sector.
     Guard,
     /// Stay here and wait for orders.
@@ -65,6 +68,11 @@ impl From<ShipRole> for BehaviorBuilder {
                 state,
             },
             ShipRole::Construct => BehaviorBuilder::AutoConstruct,
+            ShipRole::Fleet(fleet) => BehaviorBuilder::Fleet {
+                fleet,
+                // They find out on their own if everybody is already there
+                is_with_fleet: false,
+            },
             ShipRole::Guard => BehaviorBuilder::Guard,
             ShipRole::HoldPosition => BehaviorBuilder::HoldPosition,
         }
@@ -78,6 +86,7 @@ pub struct CurrentShipRole {
     assigned_trading: Option<&'static ShipBehavior<AssignedTradeBehavior>>,
     is_constructing: Has<ShipBehavior<AutoConstructBehavior>>,
     mining: Option<&'static ShipBehavior<AutoMineBehavior>>,
+    in_fleet: Option<&'static ShipBehavior<FleetBehavior>>,
     is_guarding: Has<ShipBehavior<GuardBehavior>>,
     harvesting: Option<&'static ShipBehavior<AutoHarvestBehavior>>,
 }
@@ -85,7 +94,15 @@ pub struct CurrentShipRole {
 impl CurrentShipRoleItem<'_, '_> {
     /// Whether the ship has a job in the economy, instead of just waiting for orders or fighting.
     pub fn is_working(&self) -> bool {
-        !matches!(self.get(), ShipRole::Guard | ShipRole::HoldPosition)
+        !matches!(
+            self.get(),
+            ShipRole::Fleet(_) | ShipRole::Guard | ShipRole::HoldPosition
+        )
+    }
+
+    /// The fleet this ship is a part of.
+    pub fn fleet(&self) -> Option<FleetId> {
+        self.in_fleet.map(|x| x.fleet)
     }
 
     pub fn get(&self) -> ShipRole {
@@ -103,6 +120,8 @@ impl CurrentShipRoleItem<'_, '_> {
             ShipRole::HarvestGas {
                 gas: behavior.harvested_gas,
             }
+        } else if let Some(fleet) = self.fleet() {
+            ShipRole::Fleet(fleet)
         } else if self.is_guarding {
             ShipRole::Guard
         } else {

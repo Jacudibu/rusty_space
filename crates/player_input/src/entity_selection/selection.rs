@@ -1,12 +1,15 @@
+use crate::SelectedFleet;
 use crate::entity_selection::components::EntityIsSelected;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Commands, Entity, Query, With};
+use bevy::prelude::{Commands, Entity, Query, ResMut, With};
+use common::session_data::FleetId;
 
 /// Changes what's selected, no matter whether the player has clicked on the map or on something in a window.
 #[derive(SystemParam)]
 pub struct Selection<'w, 's> {
     commands: Commands<'w, 's>,
     selected: Query<'w, 's, Entity, With<EntityIsSelected>>,
+    fleet: ResMut<'w, SelectedFleet>,
 }
 
 impl Selection<'_, '_> {
@@ -16,6 +19,7 @@ impl Selection<'_, '_> {
     }
 
     pub fn add(&mut self, entity: Entity) {
+        self.set_fleet(None);
         self.commands.entity(entity).insert(EntityIsSelected {});
     }
 
@@ -24,6 +28,7 @@ impl Selection<'_, '_> {
     }
 
     pub fn clear(&mut self) {
+        self.set_fleet(None);
         for entity in &self.selected {
             self.commands.entity(entity).remove::<EntityIsSelected>();
         }
@@ -33,5 +38,21 @@ impl Selection<'_, '_> {
     pub fn replace_with(&mut self, entity: Entity) {
         self.clear();
         self.add(entity);
+    }
+
+    pub fn fleet(&self) -> Option<FleetId> {
+        self.fleet.get()
+    }
+
+    /// Selects this fleet, and nothing else.
+    pub fn replace_with_fleet(&mut self, fleet: FleetId) {
+        self.clear();
+        self.set_fleet(Some(fleet));
+    }
+
+    fn set_fleet(&mut self, fleet: Option<FleetId>) {
+        if self.fleet.0 != fleet {
+            self.fleet.0 = fleet;
+        }
     }
 }

@@ -47,6 +47,14 @@ If something goes wrong along the way, all tasks of the affected ship are cancel
 
 Ships decide one after another, sorted by their persistent id, and take everyone who came before them into account.
 
+#### Fleets
+`Fleets` (common) knows what every fleet is supposed to do, and `ShipBehavior<FleetBehavior>` which ships belong to it. `command_fleets` (`fleets`) turns the order into tasks for each of them:
+
+- The slowest ship leads. Everyone in the same sector is with the fleet, all others follow the leader until they get there.
+- Ships only get tasks from their fleet while they are idle. So whatever players tell a single ship comes first, and it returns to its fleet once it's done. A new order for the fleet cancels all of that.
+- `limit_speed` makes sure that nobody arrives before the others.
+- Retreats still work the same way, but it's up to the fleet whether they are allowed (`FleetSupplies`).
+
 #### Fighting
 `Attack` only takes care of the movement: The ship gets close enough for its weapons, and keeps facing its target. Shots are fired by `combat` (simulation), and that also happens when the ship is doing something completely different. With `pursue`, it follows its target into other sectors. That's the case for everything players have asked for.
 

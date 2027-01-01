@@ -13,13 +13,23 @@ pub fn create_scroll_area(ui: &Ui) -> egui::ScrollArea {
 /// All the others are nothing but empty space, which keeps the size of the scroll bar right.
 ///
 /// Everything inside a row is placed from left to right. There may be something else above and below the rows.
-pub fn draw_visible_rows(ui: &mut Ui, amount: usize, mut draw_row: impl FnMut(&mut Ui, usize)) {
+pub fn draw_visible_rows(ui: &mut Ui, amount: usize, draw_row: impl FnMut(&mut Ui, usize)) {
+    // That's how high egui makes everything that's placed next to each other
+    let row_height = ui.spacing().interact_size.y;
+    draw_visible_rows_of_height(ui, row_height, amount, draw_row);
+}
+
+/// Same as [draw_visible_rows], for rows with more than one line.
+pub fn draw_visible_rows_of_height(
+    ui: &mut Ui,
+    row_height: f32,
+    amount: usize,
+    mut draw_row: impl FnMut(&mut Ui, usize),
+) {
     if amount == 0 {
         return;
     }
 
-    // That's how high egui makes everything that's placed next to each other
-    let row_height = ui.spacing().interact_size.y;
     let distance = row_height + ui.spacing().item_spacing.y;
     let total_height = distance * amount as f32 - ui.spacing().item_spacing.y;
     // Rows use the entire width of the window. It grows with the widest one we've seen, and doesn't shrink

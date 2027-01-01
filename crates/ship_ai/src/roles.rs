@@ -44,17 +44,20 @@ pub struct AvailableRoles<'w, 's> {
 }
 
 impl AvailableRoles<'_, '_> {
-    /// Whether the ship is equipped for this. Whoever is able to trade can also do that for a single building.
+    /// Whether the ship is equipped for this. Whoever is able to trade can also do that for a single building,
+    /// and whoever is able to fight can be a part of a fleet.
     fn includes(&self, ship: ShipEntity, role: ShipRole) -> bool {
         let role = match role {
             ShipRole::AssignedTrade(_) => ShipRole::Trade,
+            ShipRole::Fleet(_) => ShipRole::Guard,
             role => role,
         };
         self.of(ship).contains(&role)
     }
 
     /// Everything this ship is equipped for, as long as its ore or gas can be found somewhere in this universe.
-    /// Doesn't list [ShipRole::AssignedTrade], which is possible for everyone who is able to trade.
+    /// Doesn't list [ShipRole::AssignedTrade], which is possible for everyone who is able to trade,
+    /// and [ShipRole::Fleet], which is possible for everyone who is able to guard something.
     pub fn of(&self, ship: ShipEntity) -> Vec<ShipRole> {
         self.resources.find_roles(
             self.equipment.can_construct(ship),

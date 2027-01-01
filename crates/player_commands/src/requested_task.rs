@@ -4,6 +4,7 @@ use bevy::prelude::{Query, Res};
 use common::components::Sector;
 use common::components::task_kind::TaskKind;
 use common::constants;
+use common::session_data::FleetOrder;
 use common::types::entity_id_map::AllEntityIdMaps;
 use common::types::entity_wrappers::{SectorEntity, TypedEntity};
 use common::types::local_hex_position::LocalHexPosition;
@@ -165,6 +166,15 @@ impl TaskResolver<'_, '_> {
             return Err(PlayerCommandError::NotWithinSector);
         }
         Ok(SectorPosition::new(sector, position.local_position))
+    }
+
+    pub fn check_fleet_order(&self, order: &FleetOrder) -> Result<(), PlayerCommandError> {
+        match order {
+            FleetOrder::Move(position)
+            | FleetOrder::Clear(position)
+            | FleetOrder::Defend(position) => self.position(position).map(|_| ()),
+            FleetOrder::Escort(ship) => self.target(&(*ship).into()).map(|_| ()),
+        }
     }
 
     fn target(&self, id: &PersistentEntityId) -> Result<TypedEntity, PlayerCommandError> {

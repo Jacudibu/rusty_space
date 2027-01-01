@@ -1,3 +1,4 @@
+use crate::fleets::{FleetWindow, JoinMenu, draw_join_menu};
 use crate::icons::{Icon, UiIcons};
 use crate::scroll_area::create_scroll_area;
 use crate::selection::entity_list::{
@@ -28,7 +29,7 @@ use common::components::{
 use common::constants::BevyResult;
 use common::energy_demand::EnergyDemand;
 use common::sector_ownership::SectorOwnership;
-use common::session_data::ShipConfiguration;
+use common::session_data::{Fleets, ShipConfiguration};
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
 use common::types::entity_id_map::FactionIdMap;
 use common::types::persistent_entity_id::{
@@ -92,6 +93,7 @@ pub struct DetailsContext<'w, 's> {
     pub icons: Res<'w, UiIcons>,
     pub constructable_modules: ConstructableModules<'w>,
     pub available_roles: AvailableRoles<'w, 's>,
+    pub fleets: Res<'w, Fleets>,
     pub our_buildings: OurBuildings<'w, 's>,
     pub construction_sites: Query<
         'w,
@@ -146,6 +148,7 @@ pub struct OtherWindows<'w> {
     ship_templates: ResMut<'w, ShipTemplateWindow>,
     station: ResMut<'w, StationWindow>,
     building_picker: ResMut<'w, BuildingPicker>,
+    fleets: ResMut<'w, FleetWindow>,
 }
 
 /// What the window is showing right now.
@@ -156,6 +159,7 @@ pub enum Content {
 }
 
 /// Displays everything there is to know about a single entity, or a list if there's more than one.
+#[allow(clippy::too_many_arguments)]
 pub fn draw_selection_details(
     mut egui: EguiContexts,
     context: DetailsContext,
@@ -164,6 +168,7 @@ pub fn draw_selection_details(
     mut selection: Selection,
     mut player_commands: PlayerCommandWriter,
     mut windows: OtherWindows,
+    join_menu: JoinMenu,
 ) -> BevyResult {
     if selected.is_empty() {
         *last_content = None;
@@ -198,7 +203,9 @@ pub fn draw_selection_details(
                         &mut windows,
                     );
                 } else {
-                    let entities = selection.iter().collect();
+                    let entities: Vec<_> = selection.iter().collect();
+                    let fleets = &mut windows.fleets;
+                    draw_join_menu(ui, &join_menu, &entities, fleets, &mut player_commands);
                     draw_entity_list(ui, &context, entities, &mut selection);
                 }
             });
@@ -248,6 +255,12 @@ fn draw_details(
     if item.ship.is_some() {
         let picker = &mut windows.building_picker;
         role::draw_role(ui, context, item, our_ship, player_commands, picker);
+        if let Some(fleet) = item.role.fleet()
+            && is_ours
+            && ui.button("Select Fleet").clicked()
+        {
+            selection.replace_with_fleet(fleet);
+        }
     }
     if let Some(generator) = item.generator {
         generator::draw_generator(ui, context, item, generator, player_commands);

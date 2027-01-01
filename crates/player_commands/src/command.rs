@@ -5,6 +5,7 @@ use common::commands::ShipOrderChange;
 use common::commands::TaskInsertionMode;
 use common::components::{LocalPlayerFaction, Owner, StationIcon};
 use common::session_data::ship_configs::ShipTemplateChange;
+use common::session_data::{FleetId, FleetOrder, FleetSupplies};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::module_plan::ModuleChanges;
 use common::types::persistent_entity_id::{
@@ -50,6 +51,34 @@ pub enum PlayerCommand {
         role: ShipRole,
         /// Whether the ship should drop everything it's doing, or finish that first.
         cancel_tasks: bool,
+    },
+    /// Ships that aren't equipped for a fight will ignore it. Everyone else drops whatever they are doing.
+    CreateFleet {
+        name: String,
+        ships: Vec<PersistentShipId>,
+    },
+    /// Same as above, but the fleet already exists. To leave it, use [Self::ChangeRole].
+    JoinFleet {
+        fleet: FleetId,
+        ships: Vec<PersistentShipId>,
+    },
+    RenameFleet {
+        fleet: FleetId,
+        name: String,
+    },
+    /// Without an order, the fleet stays where it is.
+    GiveFleetOrder {
+        fleet: FleetId,
+        order: Option<FleetOrder>,
+    },
+    /// Decides when ships are allowed to leave their fleet for a while.
+    ChangeFleetSupplies {
+        fleet: FleetId,
+        supplies: FleetSupplies,
+    },
+    /// Its ships stay where they are and wait for orders.
+    DisbandFleet {
+        fleet: FleetId,
     },
     /// Builds new modules and tears down old ones, all at once. If both of them are of the same
     /// [ModuleKind](game_data::ModuleKind), the old ones stay until the new ones are finished.

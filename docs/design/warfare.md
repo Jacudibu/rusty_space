@@ -73,32 +73,42 @@ There are no repair tools for ships in the field, at least for now.
 - **Guard Sector:** A [role](factions.md#what-can-a-faction-do) for everyone who's armed. They attack all enemy ships inside their sector, then all enemy [stations](#buildings), and stay in there, no matter who flees. If there's nobody, they wait where they are, or get [ammunition](#ammunition) and [repairs](#repairs) if they need any.
 
 # Fleets
-A fleet has a name and any number of ships, and receives orders as a whole. Players add ships to it, and take them out again. It's as fast as its slowest ship, so everybody arrives at the same time.
+✅ **Implemented:** A fleet has a name and any number of ships, and receives orders as a whole. Players add ships to it, and take them out again. It's as fast as its slowest ship, so everybody arrives at the same time.
+
+G opens a list of all fleets. A click selects one of them, and its window shows what it's doing and how it's holding up. All warships that are selected join a new fleet right away.
 
 | Order | What the fleet does |
 |---|---|
-| **Move** | Flies somewhere |
-| **Clear a sector** | Destroys everything hostile in there, including all stations |
+| **Move** | Flies somewhere, and ignores everyone on the way |
+| **Clear a sector** | Destroys everything hostile in there, including all stations. After that, it defends the sector |
 | **Defend a sector** | Waits in there, and attacks everyone hostile who comes in |
-| **Escort** | Follows a ship, and attacks whoever threatens it |
+| **Escort** | Follows a ship, and attacks all enemy ships close to it |
+
+- **Orders** are a right click on the map, just like those of a single ship. Without one, a fleet waits where it is, and attacks everyone hostile in its sector.
+- **Everyone else** has to catch up first: ships that have just joined, or that come back from a shipyard. They fly there one by one, so players have to secure their supply lines.
+- **Supplies:** Players decide for every fleet whether its ships may leave to reload, and whether they may retreat. That's for fleets which are stuck behind enemy lines, where nobody would survive the way back.
+- Fleets without any ships stay around until players disband them. If they do, all of its ships wait for orders.
 
 🛠️ **Planned**, but only for later: [Formations](https://github.com/Jacudibu/rusty_space/issues/37)
 
 ## Fleet Plans
-💡 **Idea** for later
+🛠️ **Planned**
 
 Players decide what a fleet should consist of, for example 40 Swarm Fighters, 10 Patrol Frigates and 2 Siege Destroyers. Whatever is missing gets ordered at a shipyard automatically, and joins the fleet once it's done. That way, losses are replaced without anybody having to think about it.
 
-It's up to the fleet which ships it needs, so [templates](ship_configuration.md#templates) don't know anything about fleets. New warships that nobody has requested just wait for orders.
+It's up to the fleet which ships it needs, so [templates](ship_configuration.md#templates) don't know anything about specific fleets. New warships that nobody has requested just wait for orders.
 
-- Which shipyard builds the ships? The closest one, or the one with the shortest queue?
-- Do replacements fly to the front one by one, or do they gather somewhere safe first?
+- Every shipyard has a toggle whether it builds ships for fleets, which is on by default. All of these share the work.
+- Every fleet has a toggle whether it requests any ships.
+- **Fleet Reserve** is a role for ships that join any fleet which needs them. Everyone else who's idle stays where they are.
+- If players lower the numbers, spare ships stay with their fleet until another one needs them.
+- Replacements fly to the front one by one.
 
 ## What Ships decide on their own
 - ✅ **Implemented:** **Targets:** Whatever their weapons are good against. Close ones come first.
 - ✅ **Implemented:** **Distance:** They stay at the range of their weapons, so ships with missiles hang back while kinetic ones get close. All weapons that point forward should be in range. Turrets only matter if there are none.
-- ✅ **Implemented:** **Retreat:** With less than 30 % of their hull, or without any ammunition, they fly to a shipyard or station of their faction. After that, they return to where they came from. Fleets are going to be the place to return to once they exist.
-  - That's the case for all armed ships that guard a sector or hold their position, even while they attack somebody.
+- ✅ **Implemented:** **Retreat:** With less than 30 % of their hull, or without any ammunition, they fly to a shipyard or station of their faction. After that, they return to where they came from, or to their [fleet](#fleets).
+  - That's the case for all armed ships in a fleet, and for those that guard a sector or hold their position, even while they attack somebody.
   - Without ammunition, ships with beams only leave if a station actually has some. They can still fight.
   - If nobody has the materials to repair them, they wait at their closest station. If there's no station at all, they keep on fighting.
   - Ships only decide to retreat once, in the moment it gets that bad. Whatever players tell them to do after that matters more, even if it's their end.
@@ -112,7 +122,7 @@ It's up to the fleet which ships it needs, so [templates](ship_configuration.md#
 - **Generators and gates** can't be damaged. They're ancient, and nobody knows how they work.
 - ✅ **Implemented:** **Stations** have hull points, and can be destroyed.
   - Every station has 20,000 hull points, and gets another 20,000 for every module, because all of them take equally long to build. That's a lot, so it takes a fleet to destroy one of them. There's no shield, and all weapons treat them like the largest ships.
-  - Ships that guard a sector attack stations and colonies on their own, but only once no enemy ship is left. Everyone else has to be told to do so. Either way, turrets still prefer enemy ships nearby.
+  - Ships that guard a sector, and fleets that aren't on their way somewhere, attack stations and colonies on their own, but only once no enemy ship is left. Everyone else has to be told to do so. Either way, turrets still prefer enemy ships nearby.
   - Docked ships survive, and are free to go. Everything that's under construction is lost.
   - Some of their goods and materials are left behind, just like with [ships](map.md#cargo-crates).
 - ✅ **Implemented:** **Repairs:** See [above](#repairs).
@@ -145,7 +155,7 @@ There's one module for each weapon: Beam, Kinetic and Missile Defense. All of th
 - Nobody works in there, so there's no need for food or tools.
 
 # First Test
-✅ **Implemented:** `cargo run -- --test-war` starts with two fleets of 200 ships in a single large sector. `--test-war 1000` makes them larger. Behind it, each of them has a smaller sector with three shipyards that are full of materials and ammunition, but don't get any new ones, and with a colony that can be bombarded. All of them have defenses.
+✅ **Implemented:** `cargo run -- --test-war` starts with 200 ships on each side in a single large sector, split into a fast and a slow fleet. `--test-war 1000` makes them larger. Behind it, each of them has a smaller sector with three shipyards that are full of materials and ammunition, but don't get any new ones, and with a colony that can be bombarded. All of them have defenses.
 
 🛠️ **Planned:** These smaller sectors should produce lots of resources very fast, and supply the fleets with new ships and ammunition. The factions are at war from the beginning, and don't need an [AI](factions.md#ai-factions) for that. It shows whether combat, supplies and repairs work, and how many ships the simulation can handle.
 
@@ -153,5 +163,4 @@ Real threats come after that: swarms that attack everybody, factions of friends 
 
 # Open Questions
 - How do wars start and end? By default, everybody is at peace, and nothing inside the game changes that yet.
-- What happens to a fleet if all of its ships are gone?
 - A single kind of ammunition is enough for now. Does it stay that way?

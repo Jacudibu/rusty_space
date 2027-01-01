@@ -55,7 +55,8 @@ use hexx::Hex;
 use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData, UnexploredGateSaveData};
 use player_commands::CommandQueuePlugin;
 use player_input::{
-    ConstructionMode, EntityIsSelected, MouseCursor, MouseSectorPosition, PlayerInputPlugin,
+    ConstructionMode, EntityIsSelected, InSelectedFleet, MouseCursor, MouseSectorPosition,
+    PlayerInputPlugin,
 };
 use rstest::rstest;
 use std::path::PathBuf;
@@ -629,6 +630,29 @@ fn selected_entities_are_highlighted() {
     app.update();
     assert_eq!(sprites.default, get::<Sprite>(&app, gates[0]).image);
     assert_eq!(Vec2::splat(32.0), size_of(&app, gates[0]));
+}
+
+/// Nobody should have to care about whether something is selected on its own or because of its fleet.
+#[test]
+fn everything_in_the_selected_fleet_is_highlighted() {
+    let mut app = create_app_with_everything();
+    let mut gates = app.world_mut().query_filtered::<Entity, With<Gate>>();
+    let gate = gates.iter(app.world()).next().unwrap();
+    let default = get::<Sprite>(&app, gate).image.clone();
+    let is_highlighted = |app: &mut App| {
+        app.update();
+        get::<Sprite>(app, gate).image != default
+    };
+    app.world_mut().entity_mut(gate).insert(InSelectedFleet);
+    assert!(is_highlighted(&mut app));
+    app.world_mut().entity_mut(gate).insert(EntityIsSelected {});
+    assert!(is_highlighted(&mut app));
+    app.world_mut().entity_mut(gate).remove::<InSelectedFleet>();
+    assert!(is_highlighted(&mut app));
+    app.world_mut()
+        .entity_mut(gate)
+        .remove::<EntityIsSelected>();
+    assert!(!is_highlighted(&mut app));
 }
 
 /// They don't have a sprite, so it needs to be added on top of them.

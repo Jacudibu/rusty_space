@@ -4,7 +4,7 @@ use bevy::math::Vec2;
 use bevy::prelude::{Entity, Query, With};
 use common::components::{Health, Owner, Station};
 use common::session_data::Wars;
-use common::types::entity_wrappers::StationEntity;
+use common::types::entity_wrappers::{SectorEntity, StationEntity};
 use common::types::persistent_entity_id::{PersistentFactionId, PersistentStationId};
 use common::types::sector_position::SectorPosition;
 
@@ -48,6 +48,11 @@ impl EnemyStations<'_, '_> {
             });
         }
         StationsBySector(result)
+    }
+
+    pub fn owners(&self) -> impl Iterator<Item = (PersistentFactionId, SectorEntity)> {
+        let stations = self.stations.iter();
+        stations.map(|(_, _, owner, position)| (owner.faction_id, position.sector))
     }
 }
 

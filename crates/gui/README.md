@@ -3,7 +3,8 @@ All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 
 - `selection`: Everything that's selected. `counts` is right above the `button_bar`. `details` is the window on the left, and uses `gate`, `generator`, `role`, `shipyard`, `station`, `tasks` and `workforce` for its larger sections. `our_buildings` knows which buildings a ship can be assigned to, and `building_picker` changes the mouse while players are looking for one of them on the map. `entity_list` lists everything that's selected, docked somewhere or waiting in a queue, and a click on one of its rows selects it.
 - `button_bar`: The buttons at the bottom, for everything players would otherwise only find by pressing the right key. New shortcuts that open a window should get a button as well.
-- `context_menu`: Everything the selected ships are able to do with whatever the player has right-clicked on. `orders` knows what makes sense for each kind of target, and `exchange` lists the goods that could be loaded or unloaded. `player_input` takes care of opening and closing it.
+- `context_menu`: Everything the selected ships, or the selected fleet, are able to do with whatever the player has right-clicked on. `orders` knows what makes sense for each kind of target, and `exchange` lists the goods that could be loaded or unloaded. `player_input` takes care of opening and closing it.
+- `fleets`: Everything about entire fleets. `list` has all of them, `selected_fleet` is the window on the left, and `join_menu` lets many ships join at once. `overview` adds up all ships of a fleet.
 - `ship_templates`: Players design their ships in here. Nothing gets sent until they apply it.
   - `draft`: What the player wants to change. There can be several of them, one for each template.
   - `template_list`: Everything they are able to order, and below that everything about the selected one that isn't a module.
@@ -29,12 +30,12 @@ All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 - `performance`: How many frames are drawn and how many ticks are simulated per second, and how long they take. F1 shows or hides it.
 - `loading_screen`: Fills the entire window until the universe has been loaded. Shows our progress and some lore, new texts can be added at the top of that file. Use `cargo run -- --slow-loading` to have enough time to look at it.
 - `background`: What's behind the main menu and the loading screen. Moves with the mouse.
-- `scroll_area`: Windows scroll as soon as they are higher than the screen. Use `draw_visible_rows` for everything that might get long. It only draws the rows that are visible right now, so there's no need for pages.
+- `scroll_area`: Windows scroll as soon as they are higher than the screen. Use `draw_visible_rows` (or `draw_visible_rows_of_height`, if they have more than one line) for everything that might get long. It only draws the rows that are visible right now, so there's no need for pages.
 - `icons`: Turns the images from `graphics` into something egui understands, and gives them the color of whatever they stand for.
 - `input`: Tells everyone else when the mouse is above a window, and ignores shortcuts while the player is typing.
 
 Windows only read the state of the simulation. Buttons send a command through `player_commands`, which checks whether the player is allowed to do that. `PossibleOrders` tells in advance what ships are going to do, so there's no need to repeat any rules in here.
 
-It takes a while until a command is executed if the game is paused, or if it has to get to the host and back first. Nobody would expect that from a queue or a list. So for as long as a command is [pending](../player_commands/README.md#until-it-happens), `shipyard`, `role`, `station_window`, `ship_templates` and everything inside `supply_box` show what they are going to look like. The rules for that are the same ones as in the simulation (`ShipOrderChange::apply`, `ModulePlan::apply` and `ShipTemplateChange::apply` in `common`).
+It takes a while until a command is executed if the game is paused, or if it has to get to the host and back first. Nobody would expect that from a queue or a list. So for as long as a command is [pending](../player_commands/README.md#until-it-happens), `shipyard`, `role`, `fleets`, `station_window`, `ship_templates` and everything inside `supply_box` show what they are going to look like. The rules for that are the same ones as in the simulation (`ShipOrderChange::apply`, `ModulePlan::apply` and `ShipTemplateChange::apply` in `common`).
 
 The tests read the text inside of the windows and click on buttons, all of which works without a screen.

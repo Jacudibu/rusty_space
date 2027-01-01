@@ -1,4 +1,5 @@
 use crate::components::ship_behavior::ShipBehavior;
+use crate::session_data::FleetId;
 use crate::types::auto_mine_state::AutoMineState;
 use crate::types::trade_assignment::TradeAssignment;
 use game_data::ItemId;
@@ -35,6 +36,14 @@ impl ShipBehaviorData for AutoMineBehavior {}
 pub struct AutoTradeBehavior {}
 impl ShipBehaviorData for AutoTradeBehavior {}
 
+/// Ships with this behavior do whatever their fleet is told to do.
+pub struct FleetBehavior {
+    pub fleet: FleetId,
+    /// Whoever isn't there yet has to catch up with the others first.
+    pub is_with_fleet: bool,
+}
+impl ShipBehaviorData for FleetBehavior {}
+
 /// Ships with this behavior will attack every enemy inside their sector.
 pub struct GuardBehavior {}
 impl ShipBehaviorData for GuardBehavior {}
@@ -50,6 +59,7 @@ pub type AllShipBehaviors = (
     ShipBehavior<AutoHarvestBehavior>,
     ShipBehavior<AutoMineBehavior>,
     ShipBehavior<AutoTradeBehavior>,
+    ShipBehavior<FleetBehavior>,
     ShipBehavior<GuardBehavior>,
     ShipBehavior<HoldPositionBehavior>,
 );

@@ -27,7 +27,9 @@ use common::constants::MAX_AMOUNT_OF_A_MODULE;
 use common::events::StationWasPlacedEvent;
 use common::sector_ownership::SectorOwnership;
 use common::session_data::ship_configs::{ShipDesignError, ShipTemplateChange, ShipTemplateError};
-use common::session_data::{ShipConfigurationManifest, ShipTemplateChangedEvent, ShipTemplateId};
+use common::session_data::{
+    Fleet, FleetId, Fleets, ShipConfigurationManifest, ShipTemplateChangedEvent, ShipTemplateId,
+};
 use common::simulation_time::SimulationTime;
 use common::states::SimulationState;
 use common::stock_planner::StockPlanner;
@@ -70,6 +72,7 @@ pub(crate) enum PlayerCommandError {
     ShipDoesNotExist(PersistentShipId),
     StationDoesNotExist(PersistentStationId),
     TargetDoesNotExist(PersistentEntityId),
+    FleetDoesNotExist(FleetId),
     BelongsToSomeoneElse,
     NoShipyard,
     NotWithinSector,
@@ -104,6 +107,7 @@ impl Display for PlayerCommandError {
             Self::ShipDoesNotExist(id) => write!(f, "{id:?} doesn't exist"),
             Self::StationDoesNotExist(id) => write!(f, "{id:?} doesn't exist"),
             Self::TargetDoesNotExist(id) => write!(f, "{id:?} doesn't exist"),
+            Self::FleetDoesNotExist(id) => write!(f, "{id:?} doesn't exist"),
             Self::BelongsToSomeoneElse => write!(f, "It belongs to someone else"),
             Self::NoShipyard => write!(f, "The station doesn't have a shipyard"),
             Self::NotWithinSector => write!(f, "The position isn't within any sector"),
@@ -490,6 +494,7 @@ pub(crate) fn execute_commands(
     modules: ConstructableModules,
     workforce_demand: WorkforceDemand,
     mut ship_templates: ShipTemplates,
+    mut fleets: ResMut<Fleets>,
     mut writers: InternalMessageWriters,
     mut commands: Commands,
 ) {
@@ -547,6 +552,9 @@ pub(crate) fn execute_commands(
                 if let ShipRole::AssignedTrade(assignment) = role {
                     permissions.check_assignment(faction, *assignment)?;
                 }
+                if let ShipRole::Fleet(fleet) = role {
+                    find_fleet(&mut fleets, faction, *fleet)?;
+                }
                 commands.entity(entity.into()).remove::<Retreat>();
                 writers.change_role.write(ChangeRoleCommand {
                     entity,
@@ -555,6 +563,52 @@ pub(crate) fn execute_commands(
                 });
                 Ok(())
             }),
+            PlayerCommand::CreateFleet { name, ships } => check_name(name).map(|_| {
+                let fleet = fleets.create(faction, name.clone(), &mut ship_templates.next_ids);
+                join_fleet(
+                    message,
+                    fleet,
+                    ships,
+                    &permissions,
+                    &mut commands,
+                    &mut writers,
+                );
+            }),
+            PlayerCommand::JoinFleet { fleet, ships } => find_fleet(&mut fleets, faction, *fleet)
+                .map(|_| {
+                    join_fleet(
+                        message,
+                        *fleet,
+                        ships,
+                        &permissions,
+                        &mut commands,
+                        &mut writers,
+                    );
+                }),
+            PlayerCommand::RenameFleet { fleet, name } => find_fleet(&mut fleets, faction, *fleet)
+                .and_then(|fleet| {
+                    check_name(name)?;
+                    fleet.name = name.clone();
+                    Ok(())
+                }),
+            PlayerCommand::GiveFleetOrder { fleet, order } => {
+                find_fleet(&mut fleets, faction, *fleet).and_then(|fleet| {
+                    if let Some(order) = order {
+                        task_resolver.check_fleet_order(order)?;
+                    }
+                    fleet.give_order(order.clone());
+                    Ok(())
+                })
+            }
+            PlayerCommand::ChangeFleetSupplies { fleet, supplies } => {
+                find_fleet(&mut fleets, faction, *fleet).map(|fleet| {
+                    fleet.supplies = *supplies;
+                })
+            }
+            PlayerCommand::DisbandFleet { fleet } => {
+                let exists = find_fleet(&mut fleets, faction, *fleet).map(|_| ());
+                exists.map(|_| fleets.disband(*fleet))
+            }
             PlayerCommand::ChangeModules { station, changes } => {
                 permissions.station(faction, *station).and_then(|station| {
                     permissions.check_module_changes(changes, station, &modules)?;
@@ -685,6 +739,41 @@ fn change_waypoints(
                     entity,
                     task: *task,
                     change,
+                });
+            }
+            Err(error) => warn_about_ignored_command(message, error),
+        }
+    }
+}
+
+fn find_fleet(
+    fleets: &mut Fleets,
+    faction: PersistentFactionId,
+    id: FleetId,
+) -> Result<&mut Fleet, PlayerCommandError> {
+    match fleets.get_mut(id) {
+        Some(fleet) if fleet.owner == faction => Ok(fleet),
+        Some(_) => Err(PlayerCommandError::BelongsToSomeoneElse),
+        None => Err(PlayerCommandError::FleetDoesNotExist(id)),
+    }
+}
+
+fn join_fleet(
+    message: &IssuedPlayerCommand,
+    fleet: FleetId,
+    ships: &[PersistentShipId],
+    permissions: &Permissions,
+    commands: &mut Commands,
+    writers: &mut InternalMessageWriters,
+) {
+    for ship in ships {
+        match permissions.ship(message.faction, *ship) {
+            Ok(entity) => {
+                commands.entity(entity.into()).remove::<Retreat>();
+                writers.change_role.write(ChangeRoleCommand {
+                    entity,
+                    role: ShipRole::Fleet(fleet),
+                    cancel_tasks: true,
                 });
             }
             Err(error) => warn_about_ignored_command(message, error),
@@ -879,6 +968,7 @@ mod test {
     use bevy::prelude::Component;
     use bevy::prelude::{App, State, Vec2, With};
     use common::commands::TaskInsertionMode;
+    use common::components::Guns;
     use common::components::celestials::{Celestial, GasGiant, Planet, Star};
     use common::components::task_kind::TaskKind;
     use common::components::task_queue::TaskQueue;
@@ -890,6 +980,7 @@ mod test {
     use common::session_data::ship_configs::{
         MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipDesign,
     };
+    use common::session_data::{FleetOrder, FleetSupplies};
     use common::simulation_time::SimulationTimestamp;
     use common::types::celestial_mass::{CelestialMass, SolarMass};
     use common::types::entity_id_map::{GateIdMap, GeneratorIdMap, ShipIdMap};
@@ -912,7 +1003,7 @@ mod test {
     use std::collections::BTreeSet;
     use std::num::NonZeroU32;
     use test_utils::helpers::*;
-    use test_utils::test_app::{TestApp, use_mock_ship_templates};
+    use test_utils::test_app::{FIGHTER_SHIP_CONFIG_ID, TestApp, use_mock_ship_templates};
     use universe_builder::celestial_builder::SectorCelestialBuilder;
     use universe_builder::sector_builder::SectorAsteroidBuilder;
 
@@ -2173,10 +2264,143 @@ mod test {
         assert_eq!((before.0, 4), universe.stations_and_modules());
     }
 
+    /// The ship is able to fight now. There's also a fleet, but the ship isn't a part of it yet.
+    fn create_universe_with_fleet() -> (TestUniverse, FleetId) {
+        let mut universe = TestUniverse::new();
+        let ship = universe.ship_entity().unwrap();
+        let templates = universe.app.world().resource::<ShipConfigurationManifest>();
+        let fighter = templates.get_by_id(&FIGHTER_SHIP_CONFIG_ID).unwrap();
+        let guns = Guns::new(&fighter.computed_stats.guns).unwrap();
+        universe.app.world_mut().entity_mut(ship).insert(guns);
+
+        let name = "Vanguard".to_string();
+        let ships = Vec::new();
+        universe.execute(universe.owner, PlayerCommand::CreateFleet { name, ships });
+        let (id, fleet) = fleets(&universe).iter().next().unwrap();
+        assert_eq!(universe.owner, fleet.owner);
+        assert_eq!("Vanguard", fleet.name);
+        (universe, id)
+    }
+
+    fn fleets(universe: &TestUniverse) -> &Fleets {
+        universe.app.world().resource::<Fleets>()
+    }
+
+    fn move_fleet(fleet: FleetId, position: LocalHexPosition) -> PlayerCommand {
+        PlayerCommand::GiveFleetOrder {
+            fleet,
+            order: Some(FleetOrder::Move(position)),
+        }
+    }
+
+    fn escort(fleet: FleetId, ship: PersistentShipId) -> PlayerCommand {
+        PlayerCommand::GiveFleetOrder {
+            fleet,
+            order: Some(FleetOrder::Escort(ship)),
+        }
+    }
+
+    /// Neither with somebody else's fleet, nor with somebody else's ships.
+    #[rstest]
+    #[case::create(|x: &TestUniverse, _| PlayerCommand::CreateFleet {
+        name: "Hammer".to_string(),
+        ships: vec![x.ship],
+    })]
+    #[case::join(|x: &TestUniverse, fleet| PlayerCommand::JoinFleet { fleet, ships: vec![x.ship] })]
+    #[case::change_role(|x: &TestUniverse, fleet| x.change_role(ShipRole::Fleet(fleet)))]
+    #[case::rename(|_: &TestUniverse, fleet| PlayerCommand::RenameFleet {
+        fleet,
+        name: "Hammer".to_string(),
+    })]
+    #[case::give_order(|_: &TestUniverse, fleet| move_fleet(fleet, right(0.0, 0.0)))]
+    #[case::escort(|x: &TestUniverse, fleet| escort(fleet, x.ship))]
+    #[case::change_supplies(|_: &TestUniverse, fleet| PlayerCommand::ChangeFleetSupplies {
+        fleet,
+        supplies: FleetSupplies { is_reloading: false, is_retreating: false },
+    })]
+    #[case::disband(|_: &TestUniverse, fleet| PlayerCommand::DisbandFleet { fleet })]
+    fn only_owners_command_their_fleets(
+        #[case] create_command: fn(&TestUniverse, FleetId) -> PlayerCommand,
+    ) {
+        let (mut universe, fleet) = create_universe_with_fleet();
+        let state = |x: &TestUniverse| {
+            let ours = fleets(x).of(x.owner);
+            let ours: Vec<_> = ours.map(|(id, fleet)| (id, fleet.clone())).collect();
+            (x.role(), ours)
+        };
+        let before = state(&universe);
+        let command = create_command(&universe, fleet);
+        universe.execute(PersistentFactionId::next(), command.clone());
+        assert_eq!(before, state(&universe));
+        universe.execute(universe.owner, command);
+        assert_ne!(before, state(&universe));
+    }
+
+    #[test]
+    fn fleets_have_to_make_sense() {
+        let (mut universe, fleet) = create_universe_with_fleet();
+        let nowhere = LocalHexPosition::new(Hex::new(20, 20), Vec2::ZERO);
+        let missing_ship = NextPersistentIds::after_building_universe().ship();
+        let before = fleets(&universe).clone();
+        for command in [
+            PlayerCommand::CreateFleet {
+                name: " ".to_string(),
+                ships: vec![universe.ship],
+            },
+            PlayerCommand::RenameFleet {
+                fleet,
+                name: String::new(),
+            },
+            move_fleet(fleet, nowhere),
+            escort(fleet, missing_ship),
+        ] {
+            universe.execute(universe.owner, command);
+            assert_eq!(&before, fleets(&universe));
+        }
+        assert_eq!(Some(ShipRole::HoldPosition), universe.role());
+    }
+
+    /// Somebody else might have disbanded it in the meantime.
+    #[test]
+    fn missing_fleets_are_ignored() {
+        let (mut universe, fleet) = create_universe_with_fleet();
+        universe.execute(universe.owner, PlayerCommand::DisbandFleet { fleet });
+        assert!(fleets(&universe).is_empty());
+        for command in [
+            PlayerCommand::JoinFleet {
+                fleet,
+                ships: vec![universe.ship],
+            },
+            universe.change_role(ShipRole::Fleet(fleet)),
+            PlayerCommand::RenameFleet {
+                fleet,
+                name: "Hammer".to_string(),
+            },
+            move_fleet(fleet, right(0.0, 0.0)),
+            PlayerCommand::DisbandFleet { fleet },
+        ] {
+            universe.execute(universe.owner, command);
+            assert!(fleets(&universe).is_empty());
+            assert_eq!(Some(ShipRole::HoldPosition), universe.role());
+        }
+    }
+
+    #[test]
+    fn ships_which_do_not_exist_anymore_do_not_keep_others_from_joining() {
+        let (mut universe, fleet) = create_universe_with_fleet();
+        let missing_ship = NextPersistentIds::after_building_universe().ship();
+        let command = PlayerCommand::JoinFleet {
+            fleet,
+            ships: vec![missing_ship, universe.ship],
+        };
+        universe.execute(universe.owner, command);
+        assert_eq!(Some(ShipRole::Fleet(fleet)), universe.role());
+    }
+
     /// They'll be sent through the network one day.
     #[test]
     fn commands_can_be_serialized() {
-        let universe = TestUniverse::new();
+        let (universe, fleet) = create_universe_with_fleet();
         let waypoint = Waypoint {
             ship: universe.ship,
             task: NextPersistentIds::default().task(),
@@ -2194,6 +2418,17 @@ mod test {
             universe.change_role(ShipRole::MineAsteroids {
                 ore: IRON_ORE_ITEM_ID,
             }),
+            universe.change_role(ShipRole::Fleet(fleet)),
+            PlayerCommand::CreateFleet {
+                name: "Hammer".to_string(),
+                ships: vec![universe.ship],
+            },
+            move_fleet(fleet, right(1.0, 2.0)),
+            escort(fleet, universe.ship),
+            PlayerCommand::ChangeFleetSupplies {
+                fleet,
+                supplies: FleetSupplies::default(),
+            },
             universe.change_modules(&[(MODULE, 1), (SHIPYARD, 0)]),
             universe.order_ships(MINER),
             create_template(digger(DefaultShipRole::MineClosestOre)),

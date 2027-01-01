@@ -18,7 +18,8 @@ use common::session_data::ship_configs::{
     MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipDesign, Version,
 };
 use common::session_data::{
-    ShipConfigId, ShipConfiguration, ShipConfigurationManifest, ShipTemplate, ShipTemplateId, Wars,
+    FleetOrder, Fleets, ShipConfigId, ShipConfiguration, ShipConfigurationManifest, ShipTemplate,
+    ShipTemplateId, Wars,
 };
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
 use common::states::ApplicationState;
@@ -31,7 +32,7 @@ use common::types::map_settings::{
     BeltFrequency, GateFrequency, MapSettings, OreSettings, Percentage,
 };
 use common::types::persistent_entity_id::{
-    PersistentAsteroidId, PersistentFactionId, PersistentGateId,
+    NextPersistentIds, PersistentAsteroidId, PersistentFactionId, PersistentGateId,
 };
 use common::types::sector_position::SectorPosition;
 use common::types::sector_size::SectorSize;
@@ -817,6 +818,34 @@ fn create_universe_at_war() -> App {
     // The first two have to win against each other before they get any help
     wars.start(b, c);
 
+    // The order of the first fleet is about to be done, while the others have to wait for a while
+    for (owner, faction) in factions.into_iter().enumerate() {
+        let position = left(20.0, 30.0);
+        let order = match owner {
+            0 => FleetOrder::Move(position),
+            1 => FleetOrder::Clear(position),
+            _ => FleetOrder::Defend(position),
+        };
+        let fleet = app
+            .world_mut()
+            .resource_scope(|world, mut fleets: Mut<Fleets>| {
+                let mut next_ids = world.resource_mut::<NextPersistentIds>();
+                let id = fleets.create(faction, format!("Fleet {owner}"), &mut next_ids);
+                let fleet = fleets.get_mut(id).unwrap();
+                fleet.give_order(Some(order));
+                fleet.supplies.is_retreating = owner == 0;
+                id
+            });
+        for i in (0..20).filter(|x| x % 5 == 1) {
+            let ship = find_by_name(&mut app, &format!("Fighter {owner} {i}"));
+            app.world_mut().write_message(ChangeRoleCommand {
+                entity: ship.into(),
+                role: ShipRole::Fleet(fleet),
+                cancel_tasks: true,
+            });
+        }
+    }
+
     // Usually, the others make short work of whoever is that damaged
     for i in 0..5 {
         let ship = find_by_name(&mut app, &format!("Fighter 0 {i}"));
@@ -879,6 +908,10 @@ fn wars_continue_after_loading() {
             add(ship.retreat.is_some(), "retreat");
             add(!ship.guns_ready_at.is_empty(), "cooldown");
             add(ship.behavior == ShipBehaviorSaveData::Guard, "guard");
+            if let ShipBehaviorSaveData::Fleet { is_with_fleet, .. } = ship.behavior {
+                add(is_with_fleet, "with fleet");
+                add(!is_with_fleet, "away from fleet");
+            }
             if let Some(task) = &ship.active_task {
                 add(true, &task_name(&task.task));
             }
@@ -890,12 +923,14 @@ fn wars_continue_after_loading() {
     for case in [
         "Attack",
         "Repair",
+        "away from fleet",
         "cooldown",
         "damage",
         "guard",
         "retreat",
         "repairs of stations",
         "turrets",
+        "with fleet",
     ] {
         assert!(cases.contains(case), "{case} is missing: {cases:?}");
     }

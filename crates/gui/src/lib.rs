@@ -3,6 +3,7 @@
 mod background;
 mod button_bar;
 mod context_menu;
+mod fleets;
 mod game_menu;
 mod icon_editor;
 mod icons;
@@ -37,12 +38,12 @@ impl Plugin for GuiPlugin {
         app.add_plugins(EguiPlugin::default());
         app.init_resource::<background::BackgroundView>();
         app.add_systems(Startup, (spawn_egui_camera, set_style).chain());
+        app.add_plugins((icons::IconPlugin, input::InputPlugin));
         app.add_plugins((
             button_bar::ButtonBarPlugin,
             context_menu::ContextMenuPlugin,
+            fleets::FleetPlugin,
             game_menu::GameMenuPlugin,
-            icons::IconPlugin,
-            input::InputPlugin,
             loading_screen::LoadingScreenPlugin,
             main_menu::MainMenuPlugin,
             multiplayer_menu::MultiplayerMenuPlugin,

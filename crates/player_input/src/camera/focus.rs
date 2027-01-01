@@ -1,15 +1,19 @@
-use crate::EntityIsSelected;
 use crate::camera::main_camera::MainCamera;
 use crate::camera::panning::SmoothPanning;
+use crate::{EntityIsSelected, InSelectedFleet};
 use bevy::input::ButtonInput;
 use bevy::math::Vec3Swizzles;
-use bevy::prelude::{Entity, GlobalTransform, KeyCode, Query, Rect, Res, Single, With};
+use bevy::prelude::{Entity, GlobalTransform, KeyCode, Or, Query, Rect, Res, Single, With};
 use common::components::IsDocked;
 
 /// Moves the camera to whatever is selected, but doesn't follow it. If that's more than one thing, it ends up in between all of them.
+#[allow(clippy::type_complexity)]
 pub fn move_camera_to_selection(
     keys: Res<ButtonInput<KeyCode>>,
-    selected: Query<(Entity, Option<&IsDocked>), With<EntityIsSelected>>,
+    selected: Query<
+        (Entity, Option<&IsDocked>),
+        Or<(With<EntityIsSelected>, With<InSelectedFleet>)>,
+    >,
     transforms: Query<&GlobalTransform>,
     mut camera: Single<&mut SmoothPanning, With<MainCamera>>,
 ) {

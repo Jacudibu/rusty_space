@@ -2,9 +2,9 @@
 //! ships the simulation can handle. It's always the same one.
 //!
 //! Behind the battlefield, both of them have a sector with shipyards that are full of materials and ammunition. Damaged ships
-//! retreat to these. There's also a colony on a planet, which can be bombarded. All of them have some turrets, so that takes a
-//! while. Nobody builds any new ships, so whoever
-//! is destroyed won't be replaced.
+//! retreat to these, and return to their fleet after that. There's also a colony on a planet, which can be bombarded. All of them have some turrets, so that takes a
+//! while. Nobody builds any new ships, so whoever is
+//! destroyed won't be replaced.
 
 use crate::settings::Settings;
 use bevy::color::{ColorToComponents, Srgba};
@@ -12,7 +12,7 @@ use bevy::prelude::{Vec2, World};
 use common::components::ShipIcon;
 use common::session_data::ship_configs::ShipDesign;
 use common::session_data::{
-    ShipConfigId, ShipConfiguration, ShipConfigurationManifest, ShipTemplate,
+    FleetOrder, ShipConfigId, ShipConfiguration, ShipConfigurationManifest, ShipTemplate,
 };
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_settings::MapSettings;
@@ -28,8 +28,8 @@ use game_data::{
 use hexx::Hex;
 use new_game::create_session;
 use persistence::data::{
-    CelestialKindSaveData, FactionSaveData, InventorySaveData, ShipBehaviorSaveData, ShipSaveData,
-    ShipTemplateSaveData, UniverseSaveData,
+    CelestialKindSaveData, FactionSaveData, InventorySaveData, SessionSaveData,
+    ShipBehaviorSaveData, ShipSaveData, ShipTemplateSaveData, UniverseSaveData,
 };
 use std::collections::BTreeMap;
 use std::f32::consts::PI;
@@ -89,6 +89,7 @@ struct Warship {
     share: u32,
     /// The distance to other ships.
     spacing: f32,
+    fleet: &'static str,
 }
 
 /// Those in front come first.
@@ -100,6 +101,7 @@ const WARSHIPS: [Warship; 3] = [
         ammunition: 100,
         share: 75,
         spacing: 30.0,
+        fleet: "Vanguard",
     },
     Warship {
         name: "Patrol Frigate",
@@ -114,6 +116,7 @@ const WARSHIPS: [Warship; 3] = [
         ammunition: 300,
         share: 20,
         spacing: 50.0,
+        fleet: "Hammer",
     },
     Warship {
         name: "Siege Destroyer",
@@ -133,6 +136,7 @@ const WARSHIPS: [Warship; 3] = [
         ammunition: 2_400,
         share: 5,
         spacing: 80.0,
+        fleet: "Hammer",
     },
 ];
 
@@ -215,6 +219,8 @@ pub fn create(world: &World, settings: &Settings) -> UniverseSaveData {
     });
     session.ship_templates = ShipTemplateSaveData::from_manifest(&templates);
     session.wars.start(us, them);
+    let mut ships = ships.build().data;
+    create_fleets(&mut session, &mut ships, [us, them]);
 
     UniverseSaveData {
         session,
@@ -223,8 +229,37 @@ pub fn create(world: &World, settings: &Settings) -> UniverseSaveData {
         // There's nowhere else to go
         unexplored_gates: Vec::new(),
         stations: stations.build().data,
-        ships: ships.build().data,
+        ships,
         cargo_crates: Vec::new(),
+    }
+}
+
+/// Fast ships shouldn't have to wait for the slow ones, so every side has more than one fleet.
+/// All of them fight for the sector in the center.
+fn create_fleets(
+    session: &mut SessionSaveData,
+    ships: &mut [ShipSaveData],
+    factions: [PersistentFactionId; 2],
+) {
+    let mut fleets = BTreeMap::new();
+    for faction in factions {
+        for warship in &WARSHIPS {
+            let (all, next_ids) = (&mut session.fleets, &mut session.next_ids);
+            let fleet = *fleets.entry((faction, warship.fleet)).or_insert_with(|| {
+                let id = all.create(faction, warship.fleet.into(), next_ids);
+                let center = LocalHexPosition::new(SECTOR, Vec2::ZERO);
+                let order = FleetOrder::Clear(center);
+                all.get_mut(id).unwrap().give_order(Some(order));
+                id
+            });
+            let template = warship.template(faction);
+            for ship in ships.iter_mut().filter(|x| x.config_id == template) {
+                ship.behavior = ShipBehaviorSaveData::Fleet {
+                    fleet,
+                    is_with_fleet: true,
+                };
+            }
+        }
     }
 }
 
@@ -293,12 +328,13 @@ fn add_fleet(ships: &mut ShipBuilder, faction: PersistentFactionId, side: f32, a
             let ships_in_row = per_row.min(amount - row * per_row);
             let y = (column as f32 - (ships_in_row - 1) as f32 / 2.0) * spacing;
             let x = distance + row as f32 * spacing;
+            // They join their fleet later
             let ship: &mut ShipSaveData = ships.add(
                 warship.template(faction),
                 LocalHexPosition::new(SECTOR, Vec2::new(x * side, y)),
                 side * PI / 2.0,
                 warship.name,
-                ShipBehaviorSaveData::Guard,
+                ShipBehaviorSaveData::HoldPosition,
                 faction,
             );
             ship.inventory.items = vec![(AMMUNITION_ITEM_ID, warship.ammunition)];

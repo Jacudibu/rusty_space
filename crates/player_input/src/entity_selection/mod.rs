@@ -5,6 +5,7 @@ mod mouse_interaction;
 mod mouse_systems;
 pub mod plugin;
 pub(crate) mod selectables;
+pub mod selected_fleet;
 pub mod selected_ships;
 pub mod selection;
 
