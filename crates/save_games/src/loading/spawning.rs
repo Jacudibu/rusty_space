@@ -295,6 +295,7 @@ pub(crate) fn spawn_wreck_from_save_data(
         next.config_id,
         SectorPosition::new(sector, next.position.local_position),
         Rotation::from_radians(next.rotation),
+        next.parts,
         next.inventory.items,
     );
     if let Some(ship) = next.tugged_by.and_then(|x| ship_id_map.get_entity(&x)) {

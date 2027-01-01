@@ -7,6 +7,7 @@ use common::types::persistent_entity_id::PersistentWreckId;
 use common::types::sector_position::SectorPosition;
 use economy::{BuyOrders, Inventory, SellOrders};
 use game_data::{ItemId, ItemManifest};
+use std::collections::BTreeMap;
 
 /// Everyone may take as much of the cargo as they want. Nobody is able to put anything inside, because it's the same as for
 /// construction sites: There's a list of everything they want to have, and this one stays empty.
@@ -19,6 +20,7 @@ pub fn spawn_wreck(
     config_id: ShipConfigId,
     position: SectorPosition,
     rotation: Rotation,
+    parts: BTreeMap<ItemId, u32>,
     content: impl IntoIterator<Item = (ItemId, u32)>,
 ) -> WreckEntity {
     let mut inventory = Inventory::new(u32::MAX);
@@ -30,7 +32,7 @@ pub fn spawn_wreck(
 
     let entity = commands.spawn((
         Name::new("Wreck"),
-        Wreck::new(id, config_id),
+        Wreck::new(id, config_id, parts),
         SelectableEntity::Wreck(config_id),
         InSector::<Wreck>::new(position.sector),
         position,

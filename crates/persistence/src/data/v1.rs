@@ -30,6 +30,7 @@ use game_data::{
 };
 use hexx::Hex;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 use std::time::Duration;
 
@@ -331,6 +332,8 @@ pub struct WreckSaveData {
     pub rotation: f32,
     /// Whose tractor beam it's attached to.
     pub tugged_by: Option<PersistentShipId>,
+    /// What can still be recovered from the ship itself.
+    pub parts: BTreeMap<ItemId, u32>,
     pub inventory: InventorySaveData,
 }
 

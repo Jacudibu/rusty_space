@@ -2,6 +2,8 @@ use crate::session_data::ShipConfigId;
 use crate::types::entity_wrappers::{ShipEntity, WreckEntity};
 use crate::types::persistent_entity_id::{ComponentWithPersistentId, PersistentWreckId};
 use bevy::prelude::{Component, Entity};
+use game_data::ItemId;
+use std::collections::BTreeMap;
 
 /// What's left of a destroyed ship. It doesn't belong to anybody, and never disappears on its own.
 ///
@@ -11,17 +13,31 @@ use bevy::prelude::{Component, Entity};
 #[component(immutable)]
 pub struct Wreck {
     id: PersistentWreckId,
-    /// What kind of ship it used to be. Decides which parts it's made of.
+    /// What kind of ship it used to be.
     config_id: ShipConfigId,
+    /// What a station is able to recover from the ship itself.
+    parts: BTreeMap<ItemId, u32>,
 }
 
 impl Wreck {
-    pub fn new(id: PersistentWreckId, config_id: ShipConfigId) -> Self {
-        Self { id, config_id }
+    pub fn new(
+        id: PersistentWreckId,
+        config_id: ShipConfigId,
+        parts: BTreeMap<ItemId, u32>,
+    ) -> Self {
+        Self {
+            id,
+            config_id,
+            parts,
+        }
     }
 
     pub fn config_id(&self) -> ShipConfigId {
         self.config_id
+    }
+
+    pub fn parts(&self) -> &BTreeMap<ItemId, u32> {
+        &self.parts
     }
 }
 

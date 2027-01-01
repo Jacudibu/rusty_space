@@ -244,9 +244,14 @@ pub fn create(world: &World, settings: &Settings) -> UniverseSaveData {
             );
         }
         for (i, position) in WRECKS.into_iter().enumerate() {
+            let config_id = WARSHIPS[i].template(faction);
+            let stats = &templates.get_by_id(&config_id).unwrap().computed_stats;
+            let materials = stats.building_materials.iter();
             wrecks.push(WreckSaveData {
                 id: PersistentWreckId::next(),
-                config_id: WARSHIPS[i].template(faction),
+                config_id,
+                // That's the average
+                parts: materials.map(|x| (x.item_id, x.amount / 5)).collect(),
                 position: LocalHexPosition::new(coordinate, position * Vec2::new(side, 1.0)),
                 rotation: i as f32,
                 tugged_by: None,

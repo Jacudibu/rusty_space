@@ -7,7 +7,6 @@ use bevy::prelude::{
 };
 use common::components::{Station, Wreck, WreckRecycling};
 use common::events::{ShipBecameAWreckEvent, WreckWasDeliveredEvent};
-use common::session_data::ShipConfigurationManifest;
 use common::system_sets::SimulationSystems;
 use common::types::entity_id_map::WreckIdMap;
 use common::types::persistent_entity_id::NextPersistentIds;
@@ -49,6 +48,7 @@ fn spawn_wrecks(
             message.config_id,
             message.position,
             message.rotation,
+            message.parts.clone(),
             message.items.iter().copied(),
         );
     }
@@ -60,7 +60,6 @@ fn hand_over_wrecks(
     mut messages: MessageReader<WreckWasDeliveredEvent>,
     wrecks: Query<(&Wreck, &Inventory)>,
     mut stations: Query<&mut WreckRecycling, With<Station>>,
-    ship_configs: Res<ShipConfigurationManifest>,
     mut wreck_id_map: ResMut<WreckIdMap>,
 ) {
     let mut already_delivered = EntityHashSet::default();
@@ -78,10 +77,8 @@ fn hand_over_wrecks(
         }
 
         let cargo = (inventory.inventory().iter()).map(|(item, x)| (*item, x.current));
-        let parts = ship_configs.get_by_id(&wreck.config_id());
-        let parts = (parts.into_iter()).flat_map(|x| x.computed_stats.recyclable_materials());
-        let mut content = BTreeMap::<ItemId, u32>::new();
-        for (item, amount) in cargo.chain(parts).filter(|(_, amount)| *amount > 0) {
+        let mut content: BTreeMap<ItemId, u32> = wreck.parts().clone();
+        for (item, amount) in cargo.filter(|(_, amount)| *amount > 0) {
             *content.entry(item).or_default() += amount;
         }
         recycling.add_wreck(content);

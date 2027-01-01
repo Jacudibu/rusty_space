@@ -14,7 +14,7 @@ use common::components::{
 use common::constants;
 use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::{
-    MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipConfigurationManifest,
+    MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
 use common::types::entity_id_map::WreckIdMap;
 use common::types::entity_wrappers::TypedEntity;
@@ -31,7 +31,7 @@ use persistence::data::{InventorySaveData, ShipBehaviorSaveData};
 use rstest::rstest;
 use ship_ai::ChangeRoleCommand;
 use std::collections::BTreeMap;
-use test_utils::test_app::{TUG_SHIP_CONFIG_ID, TestApp};
+use test_utils::test_app::{TUG_SHIP_CONFIG_ID, TestApp, WRECK_PARTS};
 
 const HOLD: ShipBehaviorSaveData = ShipBehaviorSaveData::HoldPosition;
 const RECYCLE: ShipBehaviorSaveData = ShipBehaviorSaveData::AutoRecycle { station: None };
@@ -111,16 +111,9 @@ fn wrecks(app: &mut App) -> usize {
 }
 
 /// Everything that should come out of the wreck, including its cargo.
-fn expected_items(app: &App, iron: u32) -> BTreeMap<ItemId, u32> {
-    let templates = app.world().resource::<ShipConfigurationManifest>();
-    let stats = &templates.get_by_id(&WRECK_OF).unwrap().computed_stats;
-    let mut items: BTreeMap<_, _> = stats.recyclable_materials().collect();
-    *items.entry(IRON).or_default() += iron;
-    for material in &stats.building_materials {
-        let amount = items.get(&material.item_id).copied().unwrap_or_default();
-        assert!(amount <= material.amount, "Nobody should make a profit");
-    }
-    assert!(items.len() > 2);
+fn expected_items(iron: u32) -> BTreeMap<ItemId, u32> {
+    let mut items = BTreeMap::from(WRECK_PARTS);
+    items.insert(IRON, iron);
     items
 }
 
@@ -177,10 +170,10 @@ fn wrecks_are_slowly_tugged_to_the_station() {
 }
 
 #[test]
-fn recycling_takes_energy_and_returns_half_of_the_parts() {
+fn recycling_takes_energy_and_returns_the_parts() {
     let mut app = create_app(RECYCLE, 1_000);
     let [_, station, _] = find(&mut app);
-    let expected = expected_items(&app, 5);
+    let expected = expected_items(5);
     let energy = stored(&app, station, ENERGY);
 
     run_until(&mut app, 2_000, "the delivery", |app| {
@@ -230,7 +223,7 @@ fn nothing_gets_recycled_without_energy() {
 fn items_wait_until_there_is_enough_space() {
     let mut app = create_app(RECYCLE, 1_000);
     let [_, station, _] = find(&mut app);
-    let expected = expected_items(&app, 5);
+    let expected = expected_items(5);
     run_until(&mut app, 2_000, "the delivery", |app| {
         !is_done(app, station)
     });

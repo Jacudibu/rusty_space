@@ -20,7 +20,10 @@ use common::types::persistent_entity_id::{
 use common::types::precomputed_orbit_directions::PrecomputedOrbitDirections;
 use common::types::ship_role::ShipRole;
 use common::types::universe_seed::UniverseSeed;
-use game_data::{GameData, ItemId, ShipHullId, ShipHullManifest, ShipModuleId};
+use game_data::{
+    GameData, ItemId, REFINED_METALS_ITEM_ID, ShipHullId, ShipHullManifest, ShipModuleId,
+    WAFER_ITEM_ID,
+};
 use map_generation::CurrentMap;
 use persistence::data::{
     CargoCrateSaveData, InventorySaveData, SaveDataCollection, ShipBehaviorSaveData,
@@ -37,6 +40,9 @@ use universe_builder::station_builder::StationBuilder;
 
 /// Tests are always executed within the directory of their respective crate, so this needs to be absolute.
 const GAME_DATA_DIRECTORY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/data");
+
+/// What's left of every wreck that's part of a test, no matter which ship it was.
+pub const WRECK_PARTS: [(ItemId, u32); 2] = [(REFINED_METALS_ITEM_ID, 20), (WAFER_ITEM_ID, 15)];
 
 type AppSetup = Box<dyn FnOnce(&mut App)>;
 
@@ -173,6 +179,7 @@ impl TestApp {
             position,
             rotation: 0.0,
             tugged_by: None,
+            parts: WRECK_PARTS.into(),
             inventory: InventorySaveData { items },
         });
     }

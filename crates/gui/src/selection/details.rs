@@ -450,23 +450,19 @@ fn draw_inventory(ui: &mut Ui, context: &DetailsContext, inventory: &Inventory) 
     }
 }
 
-/// There's nothing else to know about a cargo crate. It has enough space for everything, and wants nothing in return.
 /// What a recycling module would get out of it.
 fn draw_parts(ui: &mut Ui, context: &DetailsContext, wreck: &Wreck) {
-    let templates = context.ship_templates.get();
-    let Some(configuration) = templates.get_by_id(&wreck.config_id()) else {
-        return;
-    };
     ui.heading("Parts");
     ui.label("Ships with a tractor beam can haul it to a recycling station");
-    for (item, amount) in configuration.computed_stats.recyclable_materials() {
+    for (item, amount) in wreck.parts() {
         ui.horizontal(|ui| {
-            ui.add(context.icons.items[&item]);
-            ui.label(format!("{amount}x {}", context.game_data.items[item].name));
+            ui.add(context.icons.items[item]);
+            ui.label(format!("{amount}x {}", context.game_data.items[*item].name));
         });
     }
 }
 
+/// There's nothing else to know about a cargo crate. It has enough space for everything, and wants nothing in return.
 fn draw_content(ui: &mut Ui, context: &DetailsContext, inventory: &Inventory) {
     ui.heading("Content");
     for (item, amount) in inventory.inventory() {

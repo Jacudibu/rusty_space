@@ -102,8 +102,8 @@ pub const PULL_OF_TRACTOR_BEAM: f32 = 2.0;
 /// How long it takes to attach a wreck to a tractor beam, and to hand it over to a station.
 pub const SECONDS_TO_MOVE_A_WRECK: u64 = 2;
 
-/// Recycling only recovers one out of this many of the materials the ship was built from.
-pub const MATERIALS_PER_RECYCLED_ITEM: u32 = 2;
+/// How much can be recovered from a wreck, as a percentage of all the materials the ship was built from.
+pub const RECYCLABLE_PERCENTAGE: RangeInclusive<u32> = 10..=30;
 
 /// How far leftover goods are away from the center of a gate that has just been opened from the other side. Same as above.
 pub const DISTANCE_TO_LEFTOVERS_OF_GATE: f32 = 28.0;

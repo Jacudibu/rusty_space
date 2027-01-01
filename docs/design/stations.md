@@ -31,7 +31,7 @@ Recycling modules take [wrecks](map.md#wrecks) apart which were tugged to the st
 | T1 | 20 items every 10 seconds | 20 energy cells each time |
 | T2 | 30 items every 5 seconds | 20 energy cells each time |
 
-Half of all the materials a ship was made of can be recovered, plus all the cargo that's still inside. Ammunition isn't a part of the ship. The station sells everything it has no other use for. If there isn't enough space, the module waits until there is.
+Between 10 % and 30 % of the materials a ship was made of can be recovered, [depending on the wreck](map.md#wrecks), plus all the cargo that's still inside. Ammunition isn't a part of the ship. The station sells everything it has no other use for. If there isn't enough space, the module waits until there is.
 
 If a station is destroyed, so are all the wrecks inside.
 

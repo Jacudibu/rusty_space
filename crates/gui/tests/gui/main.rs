@@ -80,7 +80,7 @@ use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::time::Duration;
 use test_utils::helpers::*;
-use test_utils::test_app::{FIGHTER_SHIP_CONFIG_ID, TestApp, use_mock_ship_templates};
+use test_utils::test_app::{FIGHTER_SHIP_CONFIG_ID, TestApp, WRECK_PARTS, use_mock_ship_templates};
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::gate_builder::closed_gate;
 use universe_builder::station_builder::IndividualStationBuilder;
@@ -2350,6 +2350,10 @@ fn wrecks_tell_what_is_left_of_them() {
         let name = app.world().get::<Name>(wreck).unwrap().to_string();
         select(&mut app, &name);
         assert!(is_visible(&app, "Parts"));
+        for (item, amount) in WRECK_PARTS {
+            let name = &app.world().resource::<ItemManifest>()[item].name;
+            assert!(is_visible(&app, &format!("{amount}x {name}")));
+        }
         assert_eq!(!cargo.is_empty(), is_visible(&app, "Silica x 3"));
         assert!(!is_visible(&app, "Sell"));
     }

@@ -1,11 +1,10 @@
-use crate::constants;
 use crate::session_data::ShipConfigId;
 use crate::session_data::ship_configs::gun_stats::GunStats;
 use crate::session_data::ship_configs::ship_design::{ShipDesign, ShipDesignError};
 use crate::simulation_time::Milliseconds;
 use economy::CargoSpace;
 use game_data::{
-    AMMUNITION_ITEM_ID, ItemId, ItemManifest, RecipeElement, ShipHullData, ShipHullManifest,
+    AMMUNITION_ITEM_ID, ItemManifest, RecipeElement, ShipHullData, ShipHullManifest,
     ShipModuleManifest, ShipSize,
 };
 
@@ -70,14 +69,6 @@ pub struct ShipConfigurationComputedStats {
 }
 
 impl ShipConfigurationComputedStats {
-    /// What can be recovered from a wreck. The ammunition isn't a part of the ship.
-    pub fn recyclable_materials(&self) -> impl Iterator<Item = (ItemId, u32)> {
-        let materials = self.building_materials.iter();
-        let materials =
-            materials.map(|x| (x.item_id, x.amount / constants::MATERIALS_PER_RECYCLED_ITEM));
-        materials.filter(|(_, amount)| *amount > 0)
-    }
-
     /// Ammunition doesn't fit into any of the special bays.
     pub fn space_for_ammunition(&self, items: &ItemManifest) -> u32 {
         self.cargo_space.everything / items[AMMUNITION_ITEM_ID].size

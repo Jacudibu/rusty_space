@@ -808,6 +808,7 @@ fn collect_wrecks(
                 position: positions.convert(position),
                 rotation: rotation.as_radians(),
                 tugged_by: tugged_by.and_then(|x| ids.ships.get_id(&x.ship()).copied()),
+                parts: wreck.parts().clone(),
                 inventory: collect_inventory(inventory),
             },
         )
