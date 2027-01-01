@@ -53,6 +53,8 @@ pub enum IconPicture {
     LargeTransporter,
     Shipyard,
     Recycling,
+    Storage,
+    DockingBay,
     CargoCrate,
     Attack,
     Repair,
@@ -89,7 +91,7 @@ pub enum IconSign {
 }
 
 impl IconPicture {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 20] = [
         Self::Fighter,
         Self::Freighter,
         Self::Miner,
@@ -98,6 +100,8 @@ impl IconPicture {
         Self::LargeTransporter,
         Self::Shipyard,
         Self::Recycling,
+        Self::Storage,
+        Self::DockingBay,
         Self::CargoCrate,
         Self::Attack,
         Self::Repair,
@@ -120,6 +124,8 @@ impl IconPicture {
             Self::LargeTransporter => "Large Transporter",
             Self::Shipyard => "Shipyard",
             Self::Recycling => "Recycling",
+            Self::Storage => "Storage",
+            Self::DockingBay => "Docking Bay",
             Self::CargoCrate => "Cargo Crate",
             Self::Attack => "Attack",
             Self::Repair => "Repair",

@@ -219,6 +219,8 @@ const fn path_of_picture(picture: &IconPicture) -> &'static str {
         IconPicture::LargeTransporter => "sprites/ships/ship_large_transport.svg",
         IconPicture::Shipyard => "sprites/shipyard.svg",
         IconPicture::Recycling => "sprites/recycling.svg",
+        IconPicture::Storage => "sprites/storage.svg",
+        IconPicture::DockingBay => "sprites/docking_bay.svg",
         IconPicture::CargoCrate => "sprites/cargo_crate.svg",
         IconPicture::Attack => "sprites/task_icons/attack.svg",
         IconPicture::Repair => "sprites/task_icons/repair.svg",

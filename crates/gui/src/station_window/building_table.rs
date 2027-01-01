@@ -6,7 +6,7 @@ use crate::station_window::module_table::{
 use crate::station_window::{DECREASE_COLOR, INCREASE_COLOR, change_color, format_number};
 use bevy::color::Color;
 use bevy_egui::egui::{self, Button, RichText, Ui};
-use common::components::IconSign;
+use common::components::{IconPicture, IconSign};
 use common::constants::COLONY_BUILD_POWER;
 use common::types::module_plan::ModulePlan;
 use game_data::{
@@ -135,6 +135,8 @@ fn draw_icon(ui: &mut Ui, context: &PlanContext, building: &Building) {
     let icons = &context.context.icons;
     let icon = match building.data.kind {
         PlanetBuildingKind::Defense { turrets } => icons.ship_modules.get(&turrets.weapon),
+        PlanetBuildingKind::Storage { .. } => icons.pictures.get(&IconPicture::Storage),
+        PlanetBuildingKind::Spaceport { .. } => icons.pictures.get(&IconPicture::DockingBay),
         _ => main_product(context, building).and_then(|x| icons.items.get(&x)),
     };
     match icon {
