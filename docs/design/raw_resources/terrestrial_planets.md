@@ -110,11 +110,19 @@ Only one faction can settle on a planet at the same time, so good ones are worth
 - Colonies stay with their owner, even if somebody else claims the sector around them. That way, there's always a home to start over from.
 
 ### Starting on a Planet
-🛠️ **Planned**, but only for later: Players [start](../../README.md#start) on a planet, instead of somewhere in space with a random assembly of stations. It's always a temperate one with iron and copper ore. A spaceport, a solar power plant, a copper mine and everything it takes to make food (a pump, a farm and a meal factory) are already there. In order to expand, they have to power the generator of their solar system.
+✅ **Implemented** ([#150](https://github.com/Jacudibu/rusty_space/issues/150)): Players [start](../../README.md#start) on a planet. It's always a temperate one with oceans, iron and copper ore, and gets about as much sunlight as Earth. These buildings are already there:
 
-All other buildings need T1 materials, and the first of those come from T0 stations in space. So players also need a couple of ships at the start.
+- A spaceport
+- Three solar power plants
+- A copper mine
+- Everything it takes to make food: a pump, a farm and a meal factory
+- An electrolyzer for hydrogen. Wafers need it, and there's no ship for harvesting gas at the start
 
-With copper on the first planet, there's no need for copper asteroids nearby anymore. They can be hidden behind the first gates instead.
+There are also enough energy cells to wake up the [generator](../sector_claiming.md#generators) of the solar system. The buildings don't do anything before that, so it's the first thing players have to do in order to expand.
+
+All other buildings need T1 materials, and the first of those come from T0 stations in space. So players also start with three ships: one for mining, one for trading and one for building.
+
+💡 **Idea:** With copper on the first planet, there's no need for copper asteroids nearby anymore. They can be hidden behind the first gates instead.
 
 ## Data Files
 There are two folders for planets in [`assets/data`](../../../assets/data/README.md). All numbers in here are placeholders.

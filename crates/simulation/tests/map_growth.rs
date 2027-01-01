@@ -25,7 +25,7 @@ use game_data::{
 };
 use helpers::*;
 use hexx::Hex;
-use map_generation::{CurrentMap, SectorKind, goods_to_open_a_gate};
+use map_generation::{CurrentMap, SectorKind};
 use persistence::data::{ShipBehaviorSaveData, UnexploredGateSaveData};
 use rstest::rstest;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -112,11 +112,11 @@ fn all_unexplored_gates(app: &mut App) -> BTreeMap<PersistentGateId, (Entity, He
 }
 
 /// Everything that's supposed to be there as soon as somebody gets to this sector.
-fn cluster_of(app: &mut App, sector: Hex) -> Vec<Hex> {
+fn sectors_behind(app: &mut App, sector: Hex) -> Vec<Hex> {
     let world = app.world_mut();
     let mut map = SystemState::<CurrentMap>::new(world);
     let map = map.get(world).unwrap();
-    map.generator().cluster_of(sector)
+    map.generator().sectors_behind(sector)
 }
 
 fn kind_of(app: &mut App, sector: Hex) -> SectorKind {
@@ -124,6 +124,14 @@ fn kind_of(app: &mut App, sector: Hex) -> SectorKind {
     let mut map = SystemState::<CurrentMap>::new(world);
     let map = map.get(world).unwrap();
     map.generator().kind_of(sector)
+}
+
+fn goods_to_open(app: &mut App, from: Hex, to: Hex) -> BTreeMap<ItemId, u32> {
+    let world = app.world_mut();
+    let mut map = SystemState::<CurrentMap>::new(world);
+    let map = map.get(world).unwrap();
+    let goods = map.generator().goods_to_open(from, to);
+    goods.into_iter().flatten().collect()
 }
 
 fn fly_to(app: &mut App, ship: Entity, sector: Hex) {
@@ -142,7 +150,7 @@ fn opening_a_gate_creates_the_sector_behind_it() {
     let (mut app, [gate, _]) = create_universe();
     run_ticks(&mut app, 10);
     assert_eq!(2, count::<With<Sector>>(&mut app));
-    assert_eq!(vec![TOP_SECTOR], cluster_of(&mut app, TOP_SECTOR));
+    assert_eq!(vec![TOP_SECTOR], sectors_behind(&mut app, TOP_SECTOR));
 
     open(&mut app, &[gate]);
     assert_eq!(3, count::<With<Sector>>(&mut app));
@@ -169,7 +177,7 @@ fn entire_clusters_are_created_at_once() {
         let sectors_before = count::<With<Sector>>(&mut app);
         open(&mut app, &[gate]);
 
-        let cluster = cluster_of(&mut app, coordinate);
+        let cluster = sectors_behind(&mut app, coordinate);
         largest = largest.max(cluster.len());
         assert_eq!(
             sectors_before + cluster.len(),
@@ -293,7 +301,6 @@ fn new_sectors_follow_the_settings() {
         settings.frequency = Percentage(frequency);
         settings.richness = Percentage(1000);
     }
-    let expected_goods = goods_to_open_a_gate(&settings);
     universe.insert_resource(settings);
     let mut app = universe.build();
 
@@ -301,7 +308,7 @@ fn new_sectors_follow_the_settings() {
         let (_, (gate, coordinate)) = all_unexplored_gates(&mut app).pop_last().unwrap();
         open(&mut app, &[gate]);
         // There's always a star in the largest one
-        let cluster = cluster_of(&mut app, coordinate).into_iter();
+        let cluster = sectors_behind(&mut app, coordinate).into_iter();
         let fields = cluster.filter(|x| kind_of(&mut app, *x) == SectorKind::AsteroidField);
         let field = fields.last().unwrap();
         let sector = find_sector(&mut app, field);
@@ -315,10 +322,11 @@ fn new_sectors_follow_the_settings() {
 
         let sector = find_sector(&mut app, coordinate);
         for gate in gates_in(&app, sector) {
-            if let Some(gate) = app.world().get::<ClosedGate>(gate) {
-                for (item, amount) in expected_goods {
-                    assert_eq!(Some(&amount), gate.required_goods.get(&item));
-                }
+            if is_closed(&app, gate) {
+                let leads_to = get::<UnexploredGate>(&app, gate).leads_to;
+                let expected = goods_to_open(&mut app, coordinate, leads_to);
+                let actual = &get::<ClosedGate>(&app, gate).required_goods;
+                assert_eq!(expected, actual.iter().map(|(k, v)| (*k, *v)).collect());
             }
         }
     }
@@ -356,7 +364,7 @@ fn the_map_never_ends(#[case] gate_frequency: u32, #[values(1, 2, 3)] seed: u64)
         assert!(!gates.is_empty());
         let (_, coordinate) = gates[i * 7 % gates.len()];
         // They don't have to lead to the same sector
-        let cluster = cluster_of(&mut app, coordinate);
+        let cluster = sectors_behind(&mut app, coordinate);
         let gates = gates.into_iter();
         let gates = gates.filter(|(_, leads_to)| cluster.contains(leads_to));
         let (gates, leads_to): (Vec<_>, Vec<_>) = gates.unzip();
@@ -371,7 +379,7 @@ fn the_map_never_ends(#[case] gate_frequency: u32, #[values(1, 2, 3)] seed: u64)
     let sectors = app.world().resource::<SectorIdMap>().id_to_entity().clone();
     assert!(sectors.len() > 4 + 20);
     for (coordinate, sector) in &sectors {
-        let cluster = cluster_of(&mut app, *coordinate);
+        let cluster = sectors_behind(&mut app, *coordinate);
         assert!(cluster.iter().all(|x| sectors.contains_key(x)));
         let gates = gates_in(&app, (*sector).into());
         let leads_to = |gate: &Entity| match exit_of(&app, *gate) {

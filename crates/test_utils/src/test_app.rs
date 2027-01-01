@@ -26,8 +26,8 @@ use game_data::{
 };
 use map_generation::CurrentMap;
 use persistence::data::{
-    CargoCrateSaveData, InventorySaveData, SaveDataCollection, ShipBehaviorSaveData,
-    UnexploredGateSaveData, WreckSaveData,
+    CargoCrateSaveData, GatePairSaveData, InventorySaveData, SaveDataCollection,
+    ShipBehaviorSaveData, UnexploredGateSaveData, WreckSaveData,
 };
 use save_games::SaveGamesPlugin;
 use std::iter::repeat;
@@ -127,14 +127,12 @@ impl TestApp {
             let mut next_ids = NextPersistentIds::after_building_universe();
             let mut state = SystemState::<CurrentMap>::new(world);
             let map = state.get(world).unwrap();
-            let start = map.generator().create_start(owner, &mut next_ids);
+            let start = map.generator().create_start(Some(owner), &mut next_ids);
             world.insert_resource(next_ids);
             world.insert_resource(SaveDataCollection {
-                data: start.sectors,
+                data: vec![start.sector],
             });
-            world.insert_resource(SaveDataCollection {
-                data: start.gate_pairs,
-            });
+            world.insert_resource(SaveDataCollection::<GatePairSaveData> { data: Vec::new() });
             world.insert_resource(SaveDataCollection {
                 data: start.unexplored_gates,
             });

@@ -54,7 +54,7 @@ pub fn choose_seed() -> u64 {
     RandomState::new().hash_one(()) >> 32
 }
 
-/// A random map, and a small base that's just big enough to grow on its own. Unless the player wants to have a larger one.
+/// A random map, a colony, and a few ships that are just enough to grow on their own. Unless the player wants to have more.
 pub fn create_random_universe(world: &mut World, settings: &NewGameSettings) -> UniverseSaveData {
     let seed = UniverseSeed::from_seed(settings.seed);
     info!("The seed of this universe is {seed}");
@@ -66,16 +66,21 @@ pub fn create_random_universe(world: &mut World, settings: &NewGameSettings) -> 
         .expect("Everything required to generate a map should be there by now");
     let map = resources.generator(seed, &settings.map);
 
-    let stations = starting_base::create_stations(&map, &settings.base, faction);
+    let mut stations = starting_base::create_stations(&map, &settings.base, faction);
     let ships = starting_base::create_ships(&map, &settings.base, faction);
     // The builders have their own ids
     let mut session = create_session(world, faction, seed, settings.map.clone());
-    let start = map.create_start(faction, &mut session.next_ids);
+    let owner = settings.base.has_stations().then_some(faction);
+    let start = map.create_start(owner, &mut session.next_ids);
+    let mut colony = starting_base::create_colony(start.home_planet, world.resource(), faction);
+    // Its planet didn't exist any earlier, so the other stations already have their ids
+    colony.id = session.next_ids.station();
+    stations.push(colony);
 
     UniverseSaveData {
         session,
-        sectors: start.sectors,
-        gate_pairs: start.gate_pairs,
+        sectors: vec![start.sector],
+        gate_pairs: Vec::new(),
         unexplored_gates: start.unexplored_gates,
         stations,
         ships,

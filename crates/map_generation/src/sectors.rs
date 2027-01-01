@@ -9,7 +9,7 @@ use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_size::SectorSize;
 use common::types::spectral_class::SpectralClass;
 use common::types::universe_seed::RandomNumbersFor;
-use game_data::{AsteroidDataId, ItemId};
+use game_data::{AsteroidDataId, COBALT_ASTEROID_ID, ItemId};
 use hexx::Hex;
 use persistence::data::SectorSaveData;
 use rand::RngExt;
@@ -171,15 +171,23 @@ impl MapGenerator<'_> {
 
     pub(crate) fn plan_without_ores(&self, sector: Hex) -> SectorPlan {
         let mut rng = self.random_features(sector);
-        if sector == self.starting_area().home {
+        if sector == self.home() {
             return SectorPlan::StarSystem(self.plan_home(&mut rng));
+        }
+
+        if self.clusters.sector_behind_first_gates() == Some(sector) {
+            let field =
+                self.create_random_field(&mut rng, vec![COBALT_ASTEROID_ID], self.size_of(sector));
+            return SectorPlan::AsteroidField(field);
         }
 
         match self.choose_kind(sector, &mut rng) {
             SectorKind::Empty => SectorPlan::Empty,
-            SectorKind::AsteroidField => {
-                SectorPlan::AsteroidField(self.create_random_field(&mut rng, self.size_of(sector)))
-            }
+            SectorKind::AsteroidField => SectorPlan::AsteroidField(self.create_random_field(
+                &mut rng,
+                Vec::new(),
+                self.size_of(sector),
+            )),
             SectorKind::StarSystem => {
                 let gases = sorted_ids(self.items, |x| x.is_gas).into_iter();
                 let gases: Vec<_> = gases.map(|x| (x, self.items[x].gas_frequency)).collect();
@@ -208,6 +216,9 @@ impl MapGenerator<'_> {
 
         if self.clusters.is_largest_in_cluster(sector) {
             return SectorKind::StarSystem;
+        }
+        if self.clusters.sector_behind_first_gates() == Some(sector) {
+            return SectorKind::AsteroidField;
         }
         let shares = &self.settings.sectors;
         let [empty, asteroid_fields, star_systems] =
@@ -261,9 +272,14 @@ impl MapGenerator<'_> {
         (!amounts.is_empty()).then_some(PlannedAsteroidBelt { area, amounts })
     }
 
-    fn create_random_field(&self, rng: &mut ChaCha8Rng, size: SectorSize) -> AsteroidField {
+    fn create_random_field(
+        &self,
+        rng: &mut ChaCha8Rng,
+        guaranteed: Vec<AsteroidDataId>,
+        size: SectorSize,
+    ) -> AsteroidField {
         let total = rng.random_range(ASTEROIDS_PER_FIELD);
-        let amounts = self.choose_asteroids(rng, Vec::new(), total);
+        let amounts = self.choose_asteroids(rng, guaranteed, total);
         self.create_field(rng, amounts, size)
     }
 

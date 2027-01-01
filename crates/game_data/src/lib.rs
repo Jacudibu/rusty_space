@@ -51,8 +51,8 @@ use std::path::Path;
 #[allow(unused)]
 pub use {
     asteroid_data::{
-        AsteroidData, AsteroidDataId, AsteroidManifest, COPPER_ASTEROID_ID, CRYSTAL_ASTEROID_ID,
-        IRON_ASTEROID_ID,
+        AsteroidData, AsteroidDataId, AsteroidManifest, COBALT_ASTEROID_ID, COPPER_ASTEROID_ID,
+        CRYSTAL_ASTEROID_ID, IRON_ASTEROID_ID,
     },
     defense_module_data::{DefenseModuleData, DefenseModuleId, DefenseModuleManifest, TurretSet},
     docking_module_data::{

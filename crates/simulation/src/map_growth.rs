@@ -15,7 +15,6 @@ use common::types::entity_id_map::{
 };
 use common::types::entity_wrappers::GateEntity;
 use common::types::map_layout::MapLayout;
-use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, NextPersistentIds};
 use common::types::sector_position::SectorPosition;
 use economy::{BuyOrders, Inventory};
@@ -28,7 +27,7 @@ use persistence::data::GateSaveData;
 
 type OpenedGates = QueryState<&'static UnexploredGate, Without<ClosedGate>>;
 
-/// Creates everything behind the gates that have just been opened. That's always an entire cluster of sectors.
+/// Creates everything behind the gates that have just been opened. That's usually an entire cluster of sectors.
 pub fn create_sectors_behind_opened_gates(
     world: &mut World,
     opened_gates: &mut OpenedGates,
@@ -52,13 +51,13 @@ pub fn create_sectors_behind_opened_gates(
 }
 
 /// Returns everything that has to be created to get to this sector. That might be nothing at all if there was another gate
-/// to the same cluster.
+/// to the same sectors.
 fn find_new_sectors(
     In(coordinate): In<Hex>,
     map: CurrentMap,
     sector_id_map: Res<SectorIdMap>,
 ) -> Vec<Hex> {
-    let mut sectors = map.generator().cluster_of(coordinate);
+    let mut sectors = map.generator().sectors_behind(coordinate);
     sectors.retain(|x| sector_id_map.get_entity(x).is_none());
     sectors
 }
@@ -168,13 +167,12 @@ impl GateSpawner<'_, '_> {
     }
 }
 
-/// All gates between the new sectors are open. Everyone else who already has a gate that leads to one of them gets another
-/// one in return. The remaining ones lead to sectors which don't exist yet.
+/// All gates between the new sectors are open. Everyone else who already has a gate that leads to one of them gets another one
+/// in return. The remaining ones lead to sectors which don't exist yet.
 #[allow(clippy::type_complexity)]
 fn create_gates(
     In(new_sectors): In<Vec<Hex>>,
     map: CurrentMap,
-    settings: Res<MapSettings>,
     mut next_ids: ResMut<NextPersistentIds>,
     unexplored_gates: Query<(
         Entity,
@@ -198,7 +196,7 @@ fn create_gates(
         };
         let other_side = map.gate(*leads_to, neighbor);
         let other_side = if is_closed {
-            other_side.closed(&mut next_ids, &settings)
+            other_side.build(&mut next_ids, map.goods_to_open(*leads_to, neighbor))
         } else {
             other_side.open(&mut next_ids)
         };
@@ -215,6 +213,7 @@ fn create_gates(
         for gate in map.gates_of(*sector) {
             let leads_to = gate.leads_to;
             let leads_to_name = gates.name_of(leads_to, &map);
+            let goods = map.goods_to_open(*sector, leads_to);
             if new_sectors[..i].contains(&leads_to) {
                 let other_side = map.gate(leads_to, *sector).open(&mut next_ids);
                 if let Some(from) = gates.spawn(&gate.open(&mut next_ids), &leads_to_name)
@@ -224,8 +223,7 @@ fn create_gates(
                 }
             // Older universes might be missing a gate on the other side, there's no way to connect those
             } else if gates.sector_id_map.get_entity(&leads_to).is_none()
-                && let Some(gate) =
-                    gates.spawn(&gate.closed(&mut next_ids, &settings), &leads_to_name)
+                && let Some(gate) = gates.spawn(&gate.build(&mut next_ids, goods), &leads_to_name)
             {
                 let mut commands = gates.commands.entity(gate.entity.into());
                 commands.insert(UnexploredGate {

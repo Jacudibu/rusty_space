@@ -16,7 +16,6 @@ use common::components::task_queue::TaskQueue;
 use common::components::{
     CargoCrate, ClosedGate, Gate, InSector, LocalPlayerFaction, Ship, Station, UnexploredGate,
 };
-use common::constants;
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
@@ -377,7 +376,8 @@ fn new_sectors_are_the_same_for_everyone() {
     let gates = gates.iter(host.world());
     let gates: Vec<_> = gates.map(|(gate, entity, _)| (gate.id(), entity)).collect();
     for (_, entity) in &gates {
-        for (item, amount) in constants::GOODS_TO_OPEN_A_GATE {
+        let goods = get::<ClosedGate>(&host, *entity).required_goods.clone();
+        for (item, amount) in goods {
             give(&mut host, *entity, item, amount);
         }
     }
@@ -408,7 +408,7 @@ fn new_sectors_are_the_same_for_everyone() {
             .len()
     };
     for client in network.clients.values() {
-        assert!(sectors(client) > 4 + gates.len() / 2);
+        assert!(sectors(client) > 1 + gates.len());
         assert_eq!(sectors(&network.host), sectors(client));
         assert!(assert_same_universe(&network.host, client, start) > 3);
     }

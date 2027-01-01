@@ -20,3 +20,8 @@ universe_builder = { workspace = true }
 
 [dev-dependencies]
 rstest = { workspace = true }
+economy = { workspace = true }
+player_commands = { workspace = true }
+ship_ai = { workspace = true }
+simulation = { workspace = true }
+test_utils = { workspace = true }

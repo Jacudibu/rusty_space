@@ -32,9 +32,15 @@ The rules are always the same. What kind of game it's going to be only depends o
 - **Tiny pockets of space:** Every faction starts in its own little corner of an otherwise empty map.
 - **Small fish, huge universe:** Everything has already been developed by others, and players start with a single ship and some money. That needs [AI factions](design/factions.md#ai-factions) first.
 
-🛠️ **Planned**, but only for later: Players start with a [colony on a planet](design/raw_resources/terrestrial_planets.md#starting-on-a-planet), instead of somewhere in space with a random assembly of stations. In order to expand, they have to wake up the generator of their solar system.
+✅ **Implemented:** Every game starts on a [random map](design/map.md#random-maps), in a tiny pocket of space: a single solar system with an asteroid belt. All players have is a [colony on a planet](design/raw_resources/terrestrial_planets.md#starting-on-a-planet), one ship for mining, one for trading and one for building. Nobody else is around yet. This is how they get from there to the rest of the universe:
 
-✅ **Implemented:** Every game starts on a [random map](design/map.md#random-maps), in a tiny pocket of space: a single solar system with an asteroid belt, a couple of ships and stations. By default, they are just enough to open the first gates and to build more ships. Players may choose how many ships there are and how large the stations are, and what their map is [going to be like](design/map.md#map-settings). Nobody else is around yet.
+1. Mine the first asteroids, and bring energy cells to the [generator](design/sector_claiming.md#generators). It's on the other side of the star.
+2. Build stations for refined metals and wafers.
+3. Build a shipyard, and more ships.
+4. Open the [gates](design/map.md#gates) of the first sector. The ones to its own cluster are a lot cheaper than all the others, but nobody knows what's behind them.
+5. Expand.
+
+Whoever doesn't want to start from almost nothing may choose more ships and some stations, and also what their map is [going to be like](design/map.md#map-settings). With stations, the generator is already running.
 
 ## What's already there?
 ✅ **Implemented**
@@ -46,7 +52,7 @@ The rules are always the same. What kind of game it's going to be only depends o
 - [Random maps](design/map.md#random-maps) with asteroids, stars, planets and gas giants. They consist of small clusters, all of them connected by gates
 - [Colonies](design/raw_resources/terrestrial_planets.md#colonies) on planets, with mines, farms, power plants and other buildings that don't exist in space
 - Ancient [generators](design/sector_claiming.md#generators) that need energy cells all the time. Whoever delivers them owns the sector, and all the stations inside
-- Closed [gates](design/map.md#gates) that open once somebody has delivered enough goods, and can't be closed again. The map grows whenever that happens
+- Closed [gates](design/map.md#gates) that open once somebody has delivered enough goods, and can't be closed again. The further away from the start they are, the more advanced goods they need. The map grows whenever one of them opens
 - [Cargo crates](design/map.md#cargo-crates) with everything that's been dropped, or that's left of a destroyed ship. Everyone may take it
 - [Wrecks](design/map.md#wrecks) of destroyed ships. Tractor beams tug them to a station that [recycles](design/stations.md#recycling) them
 - [Combat](design/warfare.md#combat) between ships, with shields, ammunition and visible shots. Damaged ships retreat and get [repaired](design/warfare.md#repairs), and civilians flee. Stations and colonies can be [destroyed](design/warfare.md#buildings), but also [defend themselves](design/warfare.md#defenses). So far, that's only possible in a universe for testing, because there's no way to start a war
@@ -58,7 +64,6 @@ The rules are always the same. What kind of game it's going to be only depends o
 🛠️ **Planned.** The economy comes first, the order of everything else isn't decided yet:
 
 - The rest of the [economy](design/items_and_progression.md) with 44 goods, one more tier of station modules, and [upgrades](design/sector_claiming.md#upgrades) for generators
-- [Starting on a planet](design/raw_resources/terrestrial_planets.md#starting-on-a-planet)
 - [Warfare](design/warfare.md), ships and [fleets](design/warfare.md#fleets) are already able to fight. Fleets also replace their losses. Up next are refits
 - More for [co-op](design/co_op.md). Friends are already able to join each other
 - [AI factions](design/factions.md#ai-factions) that use the same commands as players

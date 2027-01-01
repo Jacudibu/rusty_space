@@ -11,3 +11,4 @@ pub type AsteroidManifest = Manifest<AsteroidData>;
 create_id_constants!(AsteroidDataId, IRON_ASTEROID);
 create_id_constants!(AsteroidDataId, CRYSTAL_ASTEROID);
 create_id_constants!(AsteroidDataId, COPPER_ASTEROID);
+create_id_constants!(AsteroidDataId, COBALT_ASTEROID);

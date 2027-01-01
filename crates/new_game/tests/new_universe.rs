@@ -11,7 +11,7 @@ use new_game::{
     MAX_STATION_SIZE, MapPreset, NewGameSettings, StartingBase, StartingShip, StartingStation,
     create_random_universe,
 };
-use persistence::data::UniverseSaveData;
+use persistence::data::{StationSaveData, UniverseSaveData};
 use rstest::rstest;
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -39,31 +39,33 @@ fn count_ships(universe: &UniverseSaveData) -> BTreeMap<&str, u32> {
 }
 
 fn count_stations(universe: &UniverseSaveData) -> BTreeMap<&str, u32> {
-    count(universe.stations.iter().map(|x| &x.name))
+    count(stations_in_space(universe).map(|x| &x.name))
+}
+
+/// Leaves out the colony.
+fn stations_in_space(universe: &UniverseSaveData) -> impl Iterator<Item = &StationSaveData> {
+    universe.stations.iter().filter(|x| x.colony.is_none())
 }
 
 #[test]
-fn default_base_has_everything_to_build_more_ships() {
+fn players_start_with_almost_nothing() {
     let universe = create_random_universe(&mut create_world(), &NewGameSettings::default());
 
-    let ships = [
-        ("Builder", 1),
-        ("Crystal Miner", 2),
-        ("Harvester", 2),
-        ("Iron Miner", 3),
-        ("Trader", 4),
-    ];
+    let ships = [("Builder", 1), ("Iron Miner", 1), ("Trader", 1)];
     assert_eq!(BTreeMap::from(ships), count_ships(&universe));
 
-    let names: HashSet<_> = universe.stations.iter().map(|x| x.name.as_str()).collect();
-    let expected = [
-        "Crystal Processor",
-        "Forge",
-        "Shipyard",
-        "Solar Farm",
-        "Wafer Fab",
-    ];
-    assert_eq!(HashSet::from(expected), names);
+    let [colony] = &universe.stations[..] else {
+        panic!("There shouldn't be anything except for the colony");
+    };
+    let mut sectors = universe.sectors.iter();
+    let home = sectors.find(|x| x.coordinate == colony.position.sector);
+    let home = home.unwrap();
+    let celestials = &home.features.celestials.as_ref().unwrap().celestials;
+    let planet = colony.colony.as_ref().unwrap().planet;
+    let planet = celestials.iter().find(|x| x.id == planet).unwrap();
+    assert_eq!(planet.name, colony.name);
+    assert_eq!(planet.local_position, colony.position.local_position);
+    assert!(universe.sectors.iter().all(|x| x.owner.is_none()));
 }
 
 #[test]
@@ -86,7 +88,7 @@ fn players_choose_what_they_start_with() {
     assert_eq!(stations, count_stations(&universe));
 
     // They have more of everything instead
-    for station in &universe.stations {
+    for station in stations_in_space(&universe) {
         let (size, modules, goods) = match station.name.as_str() {
             "Forge" => (3, 3, 3 * 250),
             _ => (2, 2 * 4, 2 * 200),
@@ -100,6 +102,31 @@ fn players_choose_what_they_start_with() {
     }
 }
 
+/// Nobody would be able to use their stations otherwise.
+#[test]
+fn whoever_starts_with_stations_already_owns_the_first_sector() {
+    let base = StartingBase {
+        stations: vec![(StartingStation::Forge, 1)],
+        ..Default::default()
+    };
+    let settings = NewGameSettings {
+        base,
+        ..Default::default()
+    };
+    let universe = create_random_universe(&mut create_world(), &settings);
+    for sector in &universe.sectors {
+        let is_home = sector.coordinate == universe.stations[0].position.sector;
+        assert_eq!(is_home, sector.owner.is_some());
+    }
+
+    // All of them have their own id, and so does everything that's built later on
+    let mut ids: HashSet<_> = universe.stations.iter().map(|x| x.id).collect();
+    assert_eq!(2, ids.len());
+    let mut next_ids = universe.session.next_ids;
+    assert!(ids.insert(next_ids.station()));
+}
+
+/// The colony is the only thing that's always there.
 #[test]
 fn it_is_possible_to_start_with_nothing() {
     let settings = NewGameSettings {
@@ -111,7 +138,7 @@ fn it_is_possible_to_start_with_nothing() {
     };
     let universe = create_random_universe(&mut create_world(), &settings);
     assert!(universe.ships.is_empty());
-    assert!(universe.stations.is_empty());
+    assert!(stations_in_space(&universe).next().is_none());
 }
 
 /// Gates take up most of the space, and the largest sector of a small cluster often isn't that large, so having both is the
@@ -140,7 +167,7 @@ fn there_is_always_enough_space_for_all_stations(
         settings.seed = seed;
         let universe = create_random_universe(&mut world, &settings);
         assert_eq!(
-            settings.base.stations.len(),
+            settings.base.stations.len() + 1,
             universe.stations.len(),
             "{seed}"
         );
@@ -148,7 +175,7 @@ fn there_is_always_enough_space_for_all_stations(
         let mut state = SystemState::<MapResources>::new(&mut world);
         let resources = state.get(&world).unwrap();
         let map = resources.generator(UniverseSeed::from_seed(seed), &settings.map);
-        let home = map.starting_area().home;
+        let home = map.home();
         for (i, station) in universe.stations.iter().enumerate() {
             assert_eq!(home, station.position.sector);
             for other in &universe.stations[..i] {
@@ -168,6 +195,7 @@ fn there_is_always_enough_space_for_all_stations(
 fn the_first_solar_farm_always_has_enough_sunlight() {
     let mut world = create_world();
     let mut settings = NewGameSettings::default();
+    settings.base.stations = vec![(StartingStation::SolarFarm, 1)];
     for seed in 0..100 {
         settings.seed = seed;
         let universe = create_random_universe(&mut world, &settings);
@@ -180,9 +208,8 @@ fn the_first_solar_farm_always_has_enough_sunlight() {
             mass: celestials.unwrap().center_mass,
             distance: farm.position.local_position.length(),
         });
-        // Small sectors only have space on the innermost orbit, which gets even more
         assert!(
-            (85..200).contains(&sunlight.percent()),
+            (95..=115).contains(&sunlight.percent()),
             "{seed}: {sunlight}"
         );
     }

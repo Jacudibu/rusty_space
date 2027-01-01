@@ -27,23 +27,31 @@ pub struct StartingBase {
     pub stations: Vec<(StartingStation, u32)>,
 }
 
+impl StartingBase {
+    /// Stations only work in a sector with an owner, so nobody has to claim it first if there are any.
+    pub fn has_stations(&self) -> bool {
+        self.stations.iter().any(|(_, size)| *size > 0)
+    }
+}
+
 impl Default for StartingBase {
-    /// One of everything we need to build ships, and enough of those to open the first gates.
+    /// Almost nothing. Everything else has to be built by the players, with the help of their
+    /// [planet](crate::starting_base::create_colony).
     fn default() -> Self {
         Self {
             ships: vec![
-                (StartingShip::Trader, 4),
-                (StartingShip::IronMiner, 3),
-                (StartingShip::CrystalMiner, 2),
-                (StartingShip::Harvester, 2),
+                (StartingShip::Trader, 1),
+                (StartingShip::IronMiner, 1),
+                (StartingShip::CrystalMiner, 0),
+                (StartingShip::Harvester, 0),
                 (StartingShip::Builder, 1),
             ],
             stations: vec![
-                (StartingStation::Forge, 1),
-                (StartingStation::CrystalProcessor, 1),
-                (StartingStation::WaferFab, 1),
-                (StartingStation::Shipyard, 1),
-                (StartingStation::SolarFarm, 1),
+                (StartingStation::Forge, 0),
+                (StartingStation::CrystalProcessor, 0),
+                (StartingStation::WaferFab, 0),
+                (StartingStation::Shipyard, 0),
+                (StartingStation::SolarFarm, 0),
             ],
         }
     }

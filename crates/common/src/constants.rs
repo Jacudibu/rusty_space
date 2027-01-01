@@ -5,7 +5,6 @@
 
 use crate::simulation_time::Milliseconds;
 use bevy::prelude::Color;
-use game_data::{ItemId, REFINED_METALS_ITEM_ID, WAFER_ITEM_ID};
 use std::ops::{Range, RangeInclusive};
 
 /// Wrapper for [bevy::prelude::Result] to avoid confusion with rust's built-in [Result] type.
@@ -67,10 +66,6 @@ pub const SUPPLY_STORAGE_IN_MINUTES: u32 = 60;
 /// How fast the workers of a station get used to having more or less than before, in tenths of a percent.
 /// It takes a bit more than 8 minutes until unhappy workers are completely happy.
 pub const HAPPINESS_CHANGE_PER_SECOND: u32 = 2;
-
-/// What it takes to open a gate, unless the universe says something else for that one.
-pub const GOODS_TO_OPEN_A_GATE: [(ItemId, u32); 2] =
-    [(REFINED_METALS_ITEM_ID, 400), (WAFER_ITEM_ID, 50)];
 
 pub const SIMULTANEOUS_PLANET_INTERACTIONS: u32 = 8;
 pub const DOCKING_DISTANCE_TO_STATION: f32 = 24.0;

@@ -1,9 +1,8 @@
 use crate::MapGenerator;
 use crate::sectors::SectorPlan;
-use common::constants::{GOODS_TO_OPEN_A_GATE, SECTOR_INCIRCLE_RADIUS};
+use common::constants::SECTOR_INCIRCLE_RADIUS;
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_position::MapPosition;
-use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::polar_coordinates::PolarCoordinates;
 use common::types::sector_size::SectorSize;
@@ -35,15 +34,21 @@ impl PlannedGate {
         open_gate(ids.gate(), self.position.clone())
     }
 
-    pub fn closed(&self, ids: &mut NextPersistentIds, settings: &MapSettings) -> GateSaveData {
-        let goods = goods_to_open_a_gate(settings);
+    pub fn closed(&self, ids: &mut NextPersistentIds, goods: Vec<(ItemId, u32)>) -> GateSaveData {
         closed_gate(ids.gate(), self.position.clone(), goods)
     }
-}
 
-/// There's always at least one of each, no matter how cheap they are.
-pub fn goods_to_open_a_gate(settings: &MapSettings) -> [(ItemId, u32); GOODS_TO_OPEN_A_GATE.len()] {
-    GOODS_TO_OPEN_A_GATE.map(|(item, amount)| (item, settings.gate_cost.of(amount).max(1)))
+    /// Closed if there are any [goods](MapGenerator::goods_to_open) to open it.
+    pub fn build(
+        &self,
+        ids: &mut NextPersistentIds,
+        goods: Option<Vec<(ItemId, u32)>>,
+    ) -> GateSaveData {
+        match goods {
+            Some(goods) => self.closed(ids, goods),
+            None => self.open(ids),
+        }
+    }
 }
 
 impl MapGenerator<'_> {
@@ -52,8 +57,8 @@ impl MapGenerator<'_> {
         self.clusters.sector(coordinate).is_some()
     }
 
-    /// All sectors in the same cluster, including this one. The gates between them are never closed, so they always have to be
-    /// created together.
+    /// All sectors in the same cluster, including this one. That's not always the same as
+    /// [Self::sectors_behind].
     ///
     /// Always returns something, just like [Self::size_of].
     pub fn cluster_of(&self, sector: Hex) -> Vec<Hex> {
@@ -63,6 +68,25 @@ impl MapGenerator<'_> {
         } else {
             sectors
         }
+    }
+
+    /// Everything players get to by opening a gate that leads to this sector, without having to open another one. So these
+    /// sectors are always created together.
+    ///
+    /// That's an entire [cluster](Self::cluster_of), except for the first one: The [first sector](Self::home) is already there,
+    /// and might have been the only connection between all the others.
+    pub fn sectors_behind(&self, sector: Hex) -> Vec<Hex> {
+        let mut reachable = vec![sector];
+        let mut next = 0;
+        while let Some(from) = reachable.get(next).copied() {
+            next += 1;
+            for to in self.connected_sectors(from) {
+                if !reachable.contains(&to) && self.distance_of_gate(from, to).is_none() {
+                    reachable.push(to);
+                }
+            }
+        }
+        reachable
     }
 
     /// Everything that's at most that far away from the center of the map in global space. Doesn't miss anything, but there

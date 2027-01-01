@@ -93,8 +93,11 @@ const GAS_GIANT_CHANCE: f64 = 0.4;
 /// The sun has 100 of these. The lighter a star is, the more of them there are.
 const STELLAR_MASSES: [(u32, RangeInclusive<u32>); 3] =
     [(60, 20..=80), (30, 80..=150), (10, 150..=300)];
-/// The first solar panels should work as well as anyone would expect.
-const STARTING_STELLAR_MASS: RangeInclusive<u32> = 100..=110;
+/// How much brighter the first star may be than it has to be, in percent. The first solar panels should work as well as
+/// anyone would expect.
+const STARTING_BRIGHTNESS: RangeInclusive<u32> = 100..=130;
+/// The planet players start on is about as heavy as earth, so there's always an atmosphere. Same units as [PLANET_MASSES].
+const HOME_PLANET_MASSES: (RangeInclusive<u16>, RangeInclusive<u16>) = (1..=1, 0..=60_000);
 /// Compared to earth, and with 100,000th of it on top. Some are too light for an atmosphere, others are super-earths.
 const PLANET_MASSES: (RangeInclusive<u16>, RangeInclusive<u16>) = (0..=3, 5_000..=60_000);
 /// Compared to earth, which goes from Uranus to something a bit heavier than Jupiter.
@@ -157,23 +160,49 @@ impl StarSystem {
         Self::with_planets(rng, gases, orbits, amount as usize, asteroid_belt)
     }
 
-    /// There's always a gas giant with all of these gases, and another planet.
+    /// There's always a gas giant with all of these gases, and a planet with oceans and these ores. The generator is on the
+    /// same orbit as that planet, but on the other side of the star. In between, there's space for a station.
     ///
-    /// The star is as bright as the sun, and there's space for a station that gets about as much sunlight as earth.
+    /// There isn't always an orbit that's as far away from the star as earth. So the star is as bright as it has to be to get
+    /// the same amount of sunlight on that orbit.
     pub fn for_start(
         rng: &mut ChaCha8Rng,
         gases: &[ItemId],
+        ores: &[ItemId],
         size: SectorSize,
         asteroid_belt: Option<PlannedAsteroidBelt>,
     ) -> Self {
         let orbits = orbits_next_to(asteroid_belt.as_ref(), size);
-        let weighted_gases: Vec<_> = gases.iter().map(|x| (*x, 1)).collect();
-        let mut result = Self::with_planets(rng, &weighted_gases, orbits, 2, asteroid_belt);
-        result.mass = star_mass(rng.random_range(STARTING_STELLAR_MASS));
-        if let Some(planet) = result.planets.first_mut() {
-            *planet = Planet::random_gas_giant(rng, planet.position, gases.to_vec());
+        let home_orbit = most_similar_to_earth(&orbits);
+        let angle: f32 = rng.random_range(0.0..360.0);
+        let on_home_orbit =
+            |offset: f32| PolarCoordinates::new(home_orbit, angle + offset).to_cartesian();
+        let home_planet = Planet {
+            position: on_home_orbit(0.0),
+            mass: EarthMass::from_earth_mass(
+                rng.random_range(HOME_PLANET_MASSES.0),
+                rng.random_range(HOME_PLANET_MASSES.1),
+            ),
+            gases: Vec::new(),
+            ores: ores.to_vec(),
+        };
+        let other_orbits = orbits.iter().filter(|x| **x != home_orbit);
+        let gas_giant_orbit = *other_orbits
+            .choose(rng)
+            .expect("There's always enough space for a second orbit");
+        let gas_giant_angle = rng.random_range(0.0..360.0);
+        let gas_giant_position = PolarCoordinates::new(gas_giant_orbit, gas_giant_angle);
+        let gas_giant =
+            Planet::random_gas_giant(rng, gas_giant_position.to_cartesian(), gases.to_vec());
+
+        Self {
+            mass: star_for_orbit(home_orbit, rng.random_range(STARTING_BRIGHTNESS)),
+            planets: vec![home_planet, gas_giant],
+            generator: on_home_orbit(180.0),
+            free_position: on_home_orbit(90.0),
+            asteroid_belt,
+            orbits,
         }
-        result
     }
 
     fn with_planets(
@@ -211,10 +240,11 @@ impl StarSystem {
         }
     }
 
-    /// Which ones there are depends on how warm it is.
+    /// Which ones there are depends on how warm it is. Planets that already have some of them stay as they are.
     pub fn add_ores(&mut self, rng: &mut ChaCha8Rng, climates: &PlanetClimateManifest) {
         let mass = CelestialMass::SolarMass(self.mass);
-        for planet in self.planets.iter_mut().filter(|x| x.gases.is_empty()) {
+        let planets = self.planets.iter_mut();
+        for planet in planets.filter(|x| x.gases.is_empty() && x.ores.is_empty()) {
             let distance = planet.position.length();
             let climate = Climate::new(Some(NearbyStar { mass, distance }));
             let climate = &climates[climate.id()];
@@ -339,6 +369,21 @@ impl Planet {
 
 fn random_star_mass(rng: &mut ChaCha8Rng) -> SolarMass {
     star_mass(choose_from_ranges(rng, &STELLAR_MASSES))
+}
+
+/// The one where the star has to be the least different from our sun to make it as warm as earth.
+fn most_similar_to_earth(orbits: &[f32]) -> f32 {
+    let difference = |x: &f32| (x / EARTH_DISTANCE).max(EARTH_DISTANCE / x);
+    let orbits = orbits.iter().copied();
+    let orbit = orbits.min_by(|a, b| difference(a).total_cmp(&difference(b)));
+    orbit.expect("Every star has an orbit")
+}
+
+/// Everything on this orbit gets that much sunlight, compared to earth.
+fn star_for_orbit(radius: f32, percentage: u32) -> SolarMass {
+    let relative_distance = radius / EARTH_DISTANCE;
+    let brightness = relative_distance * relative_distance * percentage as f32 * 0.01;
+    star_mass((100.0 * NearbyStar::mass_for_brightness(brightness)).round() as u32)
 }
 
 /// The sun has 100 of these.
