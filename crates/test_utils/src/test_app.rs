@@ -179,6 +179,7 @@ impl TestApp {
             position,
             rotation: 0.0,
             tugged_by: None,
+            pulled_by: None,
             parts: WRECK_PARTS.into(),
             inventory: InventorySaveData { items },
         });

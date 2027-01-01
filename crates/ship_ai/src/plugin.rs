@@ -12,7 +12,6 @@ use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, Plugin, in_state, on_messa
 use common::commands::{DestroyShipCommand, JettisonCargoCommand, SendSignalCommand};
 use common::events::{
     CargoWasDroppedEvent, ShipBecameAWreckEvent, ShipIsInTroubleEvent, ShipWasBuiltEvent,
-    WreckWasDeliveredEvent,
 };
 use common::states::SimulationState;
 use common::system_sets::{SimulationSystems, SimulationSystemsPlugin};
@@ -36,7 +35,6 @@ impl Plugin for ShipAiPlugin {
         app.add_message::<JettisonCargoCommand>();
         app.add_message::<CargoWasDroppedEvent>();
         app.add_message::<ShipBecameAWreckEvent>();
-        app.add_message::<WreckWasDeliveredEvent>();
 
         task_lifecycle::register_all_tasks(app);
 

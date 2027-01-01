@@ -11,8 +11,8 @@ use common::components::production_facility::{
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard, ShipyardModule};
 use common::components::{
-    FoundingDeadline, Guns, Health, PlanetSurface, Retreat, Rotation, Sector, SectorWithCelestials,
-    SimulationScale, StationExtensions, TuggedBy, UnexploredGate, Workforce,
+    FoundingDeadline, Guns, Health, PlanetSurface, PulledBy, Retreat, Rotation, Sector,
+    SectorWithCelestials, SimulationScale, StationExtensions, TuggedBy, UnexploredGate, Workforce,
 };
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::SimulationTime;
@@ -284,6 +284,7 @@ pub(crate) fn spawn_wreck_from_save_data(
     mut wreck_id_map: ResMut<WreckIdMap>,
     sector_id_map: Res<SectorIdMap>,
     ship_id_map: Res<ShipIdMap>,
+    station_id_map: Res<StationIdMap>,
     items: Res<ItemManifest>,
 ) {
     let sector = sector_id_map.id_to_entity()[&next.position.sector];
@@ -300,6 +301,10 @@ pub(crate) fn spawn_wreck_from_save_data(
     );
     if let Some(ship) = next.tugged_by.and_then(|x| ship_id_map.get_entity(&x)) {
         commands.entity(wreck.into()).insert(TuggedBy::new(*ship));
+    }
+    if let Some(station) = (next.pulled_by).and_then(|x| station_id_map.get_entity(&x)) {
+        let station = *station;
+        commands.entity(wreck.into()).insert(PulledBy { station });
     }
 }
 

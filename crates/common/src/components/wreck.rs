@@ -1,5 +1,5 @@
 use crate::session_data::ShipConfigId;
-use crate::types::entity_wrappers::{ShipEntity, WreckEntity};
+use crate::types::entity_wrappers::{ShipEntity, StationEntity, WreckEntity};
 use crate::types::persistent_entity_id::{ComponentWithPersistentId, PersistentWreckId};
 use bevy::prelude::{Component, Entity};
 use game_data::ItemId;
@@ -76,4 +76,12 @@ impl Tugging {
     pub fn wreck(&self) -> WreckEntity {
         self.0.into()
     }
+}
+
+/// The [Wreck] with this is on its way to a station, which has its own tractor beam and is going to recycle it.
+/// Nobody else may take it in the meantime, so wrecks never have this and [TuggedBy] at once.
+#[derive(Component, Copy, Clone, Debug, PartialEq, Eq)]
+#[component(immutable)]
+pub struct PulledBy {
+    pub station: StationEntity,
 }

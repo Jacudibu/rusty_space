@@ -9,7 +9,7 @@ use bevy::prelude::{Commands, Entity, MessageWriter, Query, Res, Without};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
-use common::components::{Owner, TuggedBy, Wreck};
+use common::components::{Owner, PulledBy, TuggedBy, Wreck};
 use common::simulation_time::SimulationTime;
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_id_map::StationIdMap;
@@ -20,8 +20,9 @@ use common::types::ship_behaviors::AutoRecycleBehavior;
 use common::types::ship_tasks::RecycleWreck;
 use navigation::Distances;
 
-/// Wrecks that nobody has attached to a tractor beam yet.
-type FreeWrecks<'w, 's> = Query<'w, 's, (Entity, &'static Wreck), Without<TuggedBy>>;
+/// Wrecks that aren't attached to any tractor beam yet, neither that of a ship nor that of a station.
+type FreeWrecks<'w, 's> =
+    Query<'w, 's, (Entity, &'static Wreck), (Without<TuggedBy>, Without<PulledBy>)>;
 
 #[allow(clippy::too_many_arguments)]
 pub fn handle_idle_ships(

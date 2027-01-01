@@ -255,6 +255,7 @@ pub fn create(world: &World, settings: &Settings) -> UniverseSaveData {
                 position: LocalHexPosition::new(coordinate, position * Vec2::new(side, 1.0)),
                 rotation: i as f32,
                 tugged_by: None,
+                pulled_by: None,
                 inventory: InventorySaveData::default(),
             });
         }

@@ -348,7 +348,7 @@ impl MenuContent<'_, '_> {
                     CannotRecycle::NoStation => {
                         "None of our stations within reach has a recycling module and enough power"
                     }
-                    _ => "It's out of reach, or another ship is already hauling it",
+                    _ => "It's out of reach, or already on its way to a station",
                 };
                 ui.add_enabled(false, button).on_disabled_hover_text(reason);
             }

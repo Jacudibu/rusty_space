@@ -13,17 +13,7 @@ use common::types::sector_position::SectorPosition;
 
 /// Whether the ship is close enough to attach a wreck.
 pub(crate) fn is_wreck_in_range(ship: &SectorPosition, wreck: &SectorPosition) -> bool {
-    is_within(ship, wreck, constants::TRACTOR_BEAM_RANGE)
-}
-
-/// Whether the ship is close enough to hand a wreck over to a station.
-pub(crate) fn is_station_in_range(ship: &SectorPosition, station: &SectorPosition) -> bool {
-    is_within(ship, station, constants::ITEM_TRANSFER_RANGE)
-}
-
-fn is_within(ship: &SectorPosition, target: &SectorPosition, range: f32) -> bool {
-    let distance_squared = (ship.local_position).distance_squared(target.local_position);
-    ship.sector == target.sector && distance_squared <= range * range
+    ship.is_within(wreck, constants::TRACTOR_BEAM_RANGE)
 }
 
 /// Tells how much a wreck slows a ship down. It's as heavy as the ship it used to be.

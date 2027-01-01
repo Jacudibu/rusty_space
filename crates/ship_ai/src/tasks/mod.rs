@@ -23,7 +23,7 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::constants;
 use common::events::task_events::AllTaskStartedMessageWriters;
-use common::types::entity_wrappers::{ShipEntity, TypedEntity, WreckEntity};
+use common::types::entity_wrappers::{ShipEntity, StationEntity, TypedEntity, WreckEntity};
 use common::types::ship_tasks::MoveToEntity;
 
 /// Applies the next task in the queue to be the new active task, or sets it to None if the queue is empty.
@@ -56,6 +56,15 @@ pub(crate) fn move_next_to(target: impl Into<TypedEntity>) -> TaskKind {
         desired_distance_to_target: constants::DOCKING_DISTANCE_TO_STATION,
     }
     .into()
+}
+
+/// Ships don't have to slow down for that, because the station takes care of everything else.
+pub(crate) fn move_wreck_to(station: StationEntity) -> MoveToEntity {
+    MoveToEntity {
+        target: station.into(),
+        stop_at_target: false,
+        desired_distance_to_target: constants::DISTANCE_TO_DROP_WRECKS,
+    }
 }
 
 #[cfg(test)]

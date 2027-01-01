@@ -227,23 +227,18 @@ pub enum RequestAccessGoal {
     PlanetOrbit,
 }
 
-/// Ships with this task are handing over the wreck they are [Tugging](crate::components::Tugging) to a station that's going to
-/// recycle it. Ships hold on to the wreck for as long as this is somewhere in their queue.
+/// Ships with this task drop the wreck they are [Tugging](crate::components::Tugging) close to a station, which
+/// [pulls it in](crate::components::PulledBy) from there. Ships hold on to the wreck for as long as this is somewhere in their
+/// queue.
 #[derive(Clone, Debug)]
 pub struct RecycleWreck {
     pub wreck: WreckEntity,
     pub station: StationEntity,
-    /// The [SimulationTimestamp] at which the station takes over.
-    pub finishes_at: SimulationTimestamp,
 }
 impl ShipTaskData for RecycleWreck {}
 impl RecycleWreck {
     pub fn new(wreck: WreckEntity, station: StationEntity) -> Self {
-        Self {
-            wreck,
-            station,
-            finishes_at: SimulationTimestamp::MAX,
-        }
+        Self { wreck, station }
     }
 }
 

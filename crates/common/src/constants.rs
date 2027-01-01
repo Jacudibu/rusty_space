@@ -93,11 +93,22 @@ pub const WRECKS_PER_HUNDRED_SHIPS: u32 = 30;
 /// How close ships have to get to the center of a wreck to attach it.
 pub const TRACTOR_BEAM_RANGE: f32 = 12.0;
 
-/// How fast a wreck gets to its spot right behind the ship, in units per tick and in addition to the speed of the ship.
+/// How fast tractor beams move a wreck, in units per tick. If it belongs to a ship, its speed is added to that.
 pub const PULL_OF_TRACTOR_BEAM: f32 = 2.0;
 
-/// How long it takes to attach a wreck to a tractor beam, and to hand it over to a station.
-pub const SECONDS_TO_MOVE_A_WRECK: u64 = 2;
+/// How long it takes to attach a wreck to the tractor beam of a ship.
+pub const SECONDS_TO_ATTACH_A_WRECK: u64 = 2;
+
+/// Stations with a recycling module pull in every wreck that's this close to their center. That's three times as wide as the
+/// station itself.
+pub const TRACTOR_BEAM_RANGE_OF_STATIONS: f32 = 96.0;
+
+/// How close ships get to the center of a station before they let go of a wreck. It's trailing behind them, so this needs to be
+/// a lot less than the range of the station.
+pub const DISTANCE_TO_DROP_WRECKS: f32 = TRACTOR_BEAM_RANGE_OF_STATIONS / 3.0;
+
+/// Wrecks have arrived at a station once they are this close to its center.
+pub const DISTANCE_TO_HAND_OVER_WRECKS: f32 = 16.0;
 
 /// How much can be recovered from a wreck, as a percentage of all the materials the ship was built from.
 pub const RECYCLABLE_PERCENTAGE: RangeInclusive<u32> = 10..=30;

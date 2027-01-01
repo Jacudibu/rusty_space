@@ -9,8 +9,8 @@ use bevy::prelude::{Entity, Or, Query, With, Without};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    CargoCrate, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, InSector, Owner, Sector,
-    Station, TuggedBy, Wreck,
+    CargoCrate, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, InSector, Owner,
+    PulledBy, Sector, Station, TuggedBy, Wreck,
 };
 use common::constants::BevyResult;
 use common::sector_ownership::SectorOwnership;
@@ -51,6 +51,7 @@ pub(crate) struct Broker<'w, 's> {
             )>,
             // Nobody runs after a wreck that's about to be recycled
             Without<TuggedBy>,
+            Without<PulledBy>,
             Or<(With<DockingBay>, Without<Station>)>,
             Or<(With<BuyOrders>, With<SellOrders>)>,
         ),

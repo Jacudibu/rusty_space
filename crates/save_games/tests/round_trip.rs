@@ -566,6 +566,12 @@ fn collect_encountered_cases(data: &UniverseSaveData, cases: &mut HashSet<String
         if let Some(task) = active_task {
             add(true, &format!("active {}", task_name(task)));
         }
+        // That one is done as soon as it's active
+        let mut planned_tasks = ship.queued_tasks.iter().map(|x| &x.task);
+        add(
+            planned_tasks.any(|x| matches!(x, TaskSaveData::RecycleWreck { .. })),
+            "planned RecycleWreck",
+        );
         add(ship.docked_at.is_some(), "docked ship");
         add(!ship.inventory.items.is_empty(), "cargo");
         add(
@@ -611,6 +617,7 @@ fn collect_encountered_cases(data: &UniverseSaveData, cases: &mut HashSet<String
     add(!data.wrecks.is_empty(), "wreck");
     for wreck in &data.wrecks {
         add(wreck.tugged_by.is_some(), "tugged wreck");
+        add(wreck.pulled_by.is_some(), "pulled wreck");
     }
     for sector in &data.sectors {
         add(sector.size != SectorSize::NORMAL, "large sector");
@@ -701,7 +708,6 @@ fn nothing_changes_by_saving_and_loading() {
         "active HarvestGas",
         "active MineAsteroid",
         "active MoveToEntity",
-        "active RecycleWreck",
         "active RequestAccess",
         "active TransferItems",
         "active TugWreck",
@@ -730,6 +736,8 @@ fn nothing_changes_by_saving_and_loading() {
         "ship under construction",
         "supplied gate",
         "supplied workers",
+        "planned RecycleWreck",
+        "pulled wreck",
         "tugged wreck",
         "wreck",
         "wreck at a station",

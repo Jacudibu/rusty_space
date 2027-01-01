@@ -2,35 +2,31 @@ use crate::task_creation::{TaskCreationErrorReason, TaskCreationParams};
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::task_requirements::TaskRequirements;
-use crate::tasks::move_next_to;
+use crate::tasks::{move_onto_wreck, move_wreck_to};
 use crate::utility::recycling_stations::RecyclingStations;
 use crate::utility::task_result::TaskResult;
-use crate::utility::tractor_beams::is_station_in_range;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Entity, MessageWriter, Query, Res, With};
+use bevy::prelude::{Commands, Entity, Query, With};
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
-use common::components::{Ship, TuggedBy, Wreck};
+use common::components::{PulledBy, Ship, TuggedBy, Wreck};
 use common::constants;
 use common::constants::BevyResult;
-use common::events::WreckWasDeliveredEvent;
-use common::simulation_time::SimulationTime;
 use common::types::entity_wrappers::ShipEntity;
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::{RecycleWreck, TugWreck};
 
 #[derive(SystemParam)]
 pub struct UpdateParams<'w, 's> {
-    simulation_time: Res<'w, SimulationTime>,
     ships: Query<'w, 's, (Entity, &'static ShipTask<RecycleWreck>), With<Ship>>,
-    wrecks: Query<'w, 's, Option<&'static TuggedBy>, With<Wreck>>,
+    wrecks: Query<'w, 's, (&'static SectorPosition, Option<&'static TuggedBy>), With<Wreck>>,
     positions: Query<'w, 's, &'static SectorPosition>,
     stations: RecyclingStations<'w, 's>,
 }
 
 impl UpdateParams<'_, '_> {
     fn update_ship(&self, ship: ShipEntity, task: &RecycleWreck) -> TaskResult {
-        let Ok(tugged_by) = self.wrecks.get(task.wreck.into()) else {
+        let Ok((position, tugged_by)) = self.wrecks.get(task.wreck.into()) else {
             return TaskResult::Aborted;
         };
         if !self.stations.may_be_used_by(ship, task.station) {
@@ -42,25 +38,21 @@ impl UpdateParams<'_, '_> {
             None => return TaskResult::NeedsNewPlan,
             Some(_) => {}
         }
-        let positions = [ship.into(), task.station.into()].map(|x: Entity| self.positions.get(x));
-        let [Ok(position), Ok(station)] = positions else {
+        let Ok(station) = self.positions.get(task.station.into()) else {
             return TaskResult::Aborted;
         };
-        if !is_station_in_range(position, station) {
-            return TaskResult::NeedsNewPlan;
-        }
-        if self.simulation_time.now().has_passed(task.finishes_at) {
+        if position.is_within(station, constants::TRACTOR_BEAM_RANGE_OF_STATIONS) {
             TaskResult::Finished
         } else {
-            TaskResult::Ongoing
+            TaskResult::NeedsNewPlan
         }
     }
 }
 
 impl TaskLifecycle for RecycleWreck {
-    type StartParams = Res<'static, SimulationTime>;
+    type StartParams = ();
     type UpdateParams = UpdateParams<'static, 'static>;
-    type CompletionParams = MessageWriter<'static, WreckWasDeliveredEvent>;
+    type CompletionParams = Commands<'static, 'static>;
     type CancellationParams = ();
 
     const CAN_BE_CANCELLED_WHILE_ACTIVE: bool = true;
@@ -79,21 +71,11 @@ impl TaskLifecycle for RecycleWreck {
 
     fn create_tasks(self, plan: &mut TaskPlan, params: &mut TaskCreationParams) -> BevyResult {
         if !(params.requirements).is_tugging(plan.ship(), self.wreck) {
-            plan.move_onto_wreck(self.wreck)?;
+            plan.move_like(move_onto_wreck(self.wreck))?;
             plan.push(TugWreck::new(self.wreck));
         }
-        plan.move_to_entity(self.station.into())?;
+        plan.move_like(move_wreck_to(self.station))?;
         plan.push(self);
-        Ok(())
-    }
-
-    fn on_started(
-        _ship: ShipEntity,
-        task: &mut Self,
-        simulation_time: &mut Res<SimulationTime>,
-    ) -> BevyResult {
-        let now = simulation_time.now();
-        task.finishes_at = now.add_seconds(constants::SECONDS_TO_MOVE_A_WRECK);
         Ok(())
     }
 
@@ -105,19 +87,15 @@ impl TaskLifecycle for RecycleWreck {
         ships.collect()
     }
 
-    fn on_completed(
-        _ship: ShipEntity,
-        task: &Self,
-        writer: &mut MessageWriter<WreckWasDeliveredEvent>,
-    ) -> BevyResult {
-        writer.write(WreckWasDeliveredEvent {
-            wreck: task.wreck,
-            station: task.station,
-        });
+    /// That's always the station the ship was told to go to, even if another one is closer.
+    fn on_completed(_ship: ShipEntity, task: &Self, commands: &mut Commands) -> BevyResult {
+        let mut wreck = commands.get_entity(task.wreck.into())?;
+        let station = task.station;
+        wreck.remove::<TuggedBy>().insert(PulledBy { station });
         Ok(())
     }
 
     fn create_tasks_to_resume(self) -> Vec<TaskKind> {
-        vec![move_next_to(self.station), self.into()]
+        vec![move_wreck_to(self.station).into(), self.into()]
     }
 }

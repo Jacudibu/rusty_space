@@ -12,7 +12,6 @@ mod shot_was_fired_event;
 mod station_modules_changed_event;
 mod station_was_placed_event;
 pub mod task_events;
-mod wreck_was_delivered_event;
 
 pub use asteroid_was_fully_mined_event::AsteroidWasFullyMinedEvent;
 pub use cargo_was_dropped_event::CargoWasDroppedEvent;
@@ -25,4 +24,3 @@ pub use ship_was_built_event::ShipWasBuiltEvent;
 pub use shot_was_fired_event::ShotWasFiredEvent;
 pub use station_modules_changed_event::StationModulesChangedEvent;
 pub use station_was_placed_event::StationWasPlacedEvent;
-pub use wreck_was_delivered_event::WreckWasDeliveredEvent;

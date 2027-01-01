@@ -9,7 +9,8 @@ use common::commands::{
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_kind::TaskKind;
 use common::components::{
-    Engine, InSector, Rotation, Ship, Station, TuggedBy, Tugging, Wreck, WreckRecycling,
+    Engine, InSector, Owner, PulledBy, Rotation, Ship, Station, TuggedBy, Tugging, Wreck,
+    WreckRecycling,
 };
 use common::constants;
 use common::session_data::ShipConfigId;
@@ -106,6 +107,11 @@ fn is_tugging(app: &App, ship: Entity) -> bool {
     app.world().get::<Tugging>(ship).is_some()
 }
 
+fn pulled_by(app: &App, wreck: Entity) -> Option<Entity> {
+    let pulled_by = app.world().get::<PulledBy>(wreck);
+    pulled_by.map(|x| x.station.into())
+}
+
 fn wrecks(app: &mut App) -> usize {
     count::<With<Wreck>>(app)
 }
@@ -157,7 +163,7 @@ fn wrecks_slow_ships_down_by_their_weight(#[case] wreck_of: ShipConfigId) {
         app.update();
         ticks += 1;
         assert!(ticks < 1_000, "This takes too long");
-        if app.world().get_entity(wreck).is_err() {
+        if !is_tugging(&app, tug) {
             break;
         }
         fastest = fastest.max(get::<ShipVelocity>(&app, tug).forward);
@@ -172,16 +178,143 @@ fn wrecks_slow_ships_down_by_their_weight(#[case] wreck_of: ShipConfigId) {
         (limit * 0.5..=limit + 0.001).contains(&fastest),
         "{fastest} {limit}"
     );
-    assert!(
-        app.world()
-            .resource::<WreckIdMap>()
-            .get_id(&wreck.into())
-            .is_none()
-    );
-    assert!(!is_tugging(&app, tug));
+
+    // The station takes care of the rest
     assert!(is_idle(&app, tug));
+    assert_eq!(Some(station), pulled_by(&app, wreck));
+    let position_of_station = position_of(&app, station);
+    let distance_to_station = distance(&app, wreck, position_of_station);
+    assert!(
+        distance_to_station <= constants::TRACTOR_BEAM_RANGE_OF_STATIONS,
+        "{distance_to_station}"
+    );
+    assert!(distance_to_station > constants::DISTANCE_TO_HAND_OVER_WRECKS);
     app.update();
     assert_eq!(engine, *get::<Engine>(&app, tug));
+    run_until(&mut app, 50, "the wreck to arrive", |app| {
+        !is_done(app, station)
+    });
+    assert!(app.world().get_entity(wreck).is_err());
+    let ids = app.world().resource::<WreckIdMap>();
+    assert!(ids.get_id(&wreck.into()).is_none());
+}
+
+#[rstest]
+#[case::right_at_the_border(1.0, true)]
+#[case::a_bit_too_far(-1.0, false)]
+fn stations_pull_in_wrecks_without_any_ships(#[case] offset: f32, #[case] is_in_range: bool) {
+    let mut setup = Setup::new();
+    setup.add_station(left(150.0, 0.0), "Station", 1_000);
+    let x = 150.0 - constants::TRACTOR_BEAM_RANGE_OF_STATIONS + offset;
+    setup.add_wreck(x, 5);
+    let mut app = setup.universe.build();
+    let station = find_by_name(&mut app, "Station");
+    let wreck = single::<Wreck>(&mut app);
+    let start = position_of(&app, wreck);
+    run_ticks(&mut app, 20);
+    let way = distance(&app, wreck, start);
+    if !is_in_range {
+        assert_eq!((0.0, None), (way, pulled_by(&app, wreck)));
+        return;
+    }
+    assert!((1.0..=20.0 * constants::PULL_OF_TRACTOR_BEAM).contains(&way));
+    assert!(is_done(&app, station));
+    run_until(&mut app, 50, "the wreck to arrive", |app| {
+        !is_done(app, station)
+    });
+    let total = get::<WreckRecycling>(&app, station).remaining_items();
+    assert_eq!(expected_items(5).values().sum::<u32>(), total);
+    assert_eq!(0, wrecks(&mut app));
+}
+
+#[test]
+fn the_closest_station_pulls_in_the_wreck() {
+    let mut setup = Setup::new();
+    setup.add_station(left(-60.0, 0.0), "Far", 1_000);
+    setup.add_station(left(50.0, 0.0), "Close", 1_000);
+    setup.add_wreck(0.0, 0);
+    let mut app = setup.universe.build();
+    let wreck = single::<Wreck>(&mut app);
+    app.update();
+    let close = find_by_name(&mut app, "Close");
+    assert_eq!(Some(close), pulled_by(&app, wreck));
+}
+
+/// Players might have told the ship to go there for a reason.
+#[test]
+fn dropped_wrecks_belong_to_the_station_the_ship_was_told_to_go_to() {
+    let mut setup = Setup::new();
+    setup.add_station(left(150.0, 0.0), "Station", 1_000);
+    setup.add_station(left(95.0, 35.0), "On the way", 1_000);
+    setup.add_ship(TUG_SHIP_CONFIG_ID, -100.0, "Tug", HOLD);
+    setup.add_wreck(0.0, 0);
+    let mut app = setup.universe.build();
+    let [tug, station, wreck] = find(&mut app);
+    let other = find_by_name(&mut app, "On the way");
+    recycle(&mut app, tug, wreck, station);
+    run_until(&mut app, 2_000, "the ship to drop it", |app| {
+        pulled_by(app, wreck).is_some()
+    });
+    assert_eq!(Some(station), pulled_by(&app, wreck));
+    let [to_station, to_other] = [station, other].map(|x| {
+        let position = position_of(&app, x);
+        distance(&app, wreck, position)
+    });
+    assert!(to_other < to_station, "{to_other} {to_station}");
+    run_until(&mut app, 100, "the delivery", |app| !is_done(app, station));
+    assert!(is_done(&app, other));
+}
+
+#[rstest]
+#[case::destroyed(|app: &mut App, station: Entity| {
+    let station = station.into();
+    app.world_mut().write_message(DestroyStationCommand { station });
+})]
+#[case::without_a_module(|app: &mut App, station: Entity| {
+    app.world_mut().write_message(TearDownModuleCommand {
+        station: station.into(),
+        module: ConstructableModuleId::RecyclingModule(RECYCLING_MODULE_T1_ID),
+    });
+})]
+#[case::without_power(|app: &mut App, station: Entity| {
+    let sector = sector_of(app, station);
+    app.world_mut().entity_mut(sector).remove::<Owner>();
+})]
+fn wrecks_stop_if_the_station_is_unable_to_pull_them(#[case] change: fn(&mut App, Entity)) {
+    let mut setup = Setup::new();
+    setup.add_station(left(150.0, 0.0), "Station", 1_000);
+    setup.add_wreck(60.0, 0);
+    let mut app = setup.universe.build();
+    let station = find_by_name(&mut app, "Station");
+    let wreck = single::<Wreck>(&mut app);
+    run_ticks(&mut app, 5);
+    assert_eq!(Some(station), pulled_by(&app, wreck));
+    change(&mut app, station);
+    run_ticks(&mut app, 3);
+    assert_eq!(None, pulled_by(&app, wreck));
+    let position = position_of(&app, wreck);
+    run_ticks(&mut app, 50);
+    assert_eq!(position, position_of(&app, wreck));
+}
+
+#[test]
+fn ships_keep_their_hands_off_wrecks_that_are_pulled_by_a_station() {
+    let mut setup = Setup::new();
+    setup.add_station(left(150.0, 0.0), "Station", 1_000);
+    setup.add_ship(TUG_SHIP_CONFIG_ID, 50.0, "Tug", HOLD);
+    setup.add_ship(TUG_SHIP_CONFIG_ID, 40.0, "Recycler", RECYCLE);
+    setup.add_wreck(60.0, 0);
+    let mut app = setup.universe.build();
+    let [tug, station, wreck] = find(&mut app);
+    // Even if it's right there already, and the station is the one that's faster
+    recycle(&mut app, tug, wreck, station);
+    run_until(&mut app, 100, "the delivery", |app| {
+        assert!(app.world().get::<TuggedBy>(wreck).is_none());
+        !is_done(app, station)
+    });
+    app.update();
+    let recycler = find_by_name(&mut app, "Recycler");
+    assert!(is_idle(&app, tug) && is_idle(&app, recycler));
 }
 
 #[test]
@@ -298,7 +431,7 @@ fn wrecks_stay_where_they_are_if_the_ship_has_to_do_something_else() {
     run_until(&mut app, 500, "the wreck to be attached", |app| {
         is_tugging(app, tug)
     });
-    run_ticks(&mut app, 50);
+    run_ticks(&mut app, 25);
     app.world_mut().write_message(ChangeRoleCommand {
         entity: tug.into(),
         role: ShipRole::HoldPosition,

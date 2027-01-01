@@ -72,7 +72,6 @@ pub(crate) fn collect_task(
         TaskKind::RecycleWreck { data } => TaskSaveData::RecycleWreck {
             wreck: targets.ids.wrecks.get_id(&data.wreck).copied(),
             station: targets.ids.stations.get_id(&data.station).copied(),
-            finishes_at: data.finishes_at,
         },
         TaskKind::Repair { data } => TaskSaveData::Repair {
             target: targets.ids.stations.get_id(&data.target).copied(),
@@ -213,14 +212,9 @@ pub(crate) fn create_task(task: TaskSaveData, ids: &AllEntityIdMaps) -> TaskKind
             sector: find_sector(ids, &sector),
         }
         .into(),
-        TaskSaveData::RecycleWreck {
-            wreck,
-            station,
-            finishes_at,
-        } => RecycleWreck {
+        TaskSaveData::RecycleWreck { wreck, station } => RecycleWreck {
             wreck: unwrap_or_destroyed(wreck.and_then(|x| ids.wrecks.get_entity(&x))).into(),
             station: unwrap_or_destroyed(station.and_then(|x| ids.stations.get_entity(&x))).into(),
-            finishes_at,
         }
         .into(),
         TaskSaveData::Repair {

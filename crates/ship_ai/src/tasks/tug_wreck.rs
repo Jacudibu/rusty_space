@@ -6,10 +6,10 @@ use crate::tasks::move_onto_wreck;
 use crate::utility::task_result::TaskResult;
 use crate::utility::tractor_beams::is_wreck_in_range;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Commands, Entity, Query, Res, With};
+use bevy::prelude::{Commands, Entity, Has, Query, Res, With};
 use common::components::ship_task::ShipTask;
 use common::components::task_kind::TaskKind;
-use common::components::{TuggedBy, Wreck};
+use common::components::{PulledBy, TuggedBy, Wreck};
 use common::constants;
 use common::constants::BevyResult;
 use common::simulation_time::SimulationTime;
@@ -22,7 +22,16 @@ use common::types::ship_tasks::TugWreck;
 pub struct UpdateParams<'w, 's> {
     simulation_time: Res<'w, SimulationTime>,
     ships: Query<'w, 's, (Entity, &'static ShipTask<TugWreck>, &'static SectorPosition)>,
-    wrecks: Query<'w, 's, (&'static SectorPosition, Option<&'static TuggedBy>), With<Wreck>>,
+    wrecks: Query<
+        'w,
+        's,
+        (
+            &'static SectorPosition,
+            Option<&'static TuggedBy>,
+            Has<PulledBy>,
+        ),
+        With<Wreck>,
+    >,
 }
 
 /// On its own, this isn't of any use, because ships let go of every wreck which they aren't going to recycle.
@@ -43,7 +52,7 @@ impl TaskLifecycle for TugWreck {
     }
 
     fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
-        plan.move_onto_wreck(self.wreck)?;
+        plan.move_like(move_onto_wreck(self.wreck))?;
         plan.push(self);
         Ok(())
     }
@@ -54,7 +63,7 @@ impl TaskLifecycle for TugWreck {
         simulation_time: &mut Res<SimulationTime>,
     ) -> BevyResult {
         let now = simulation_time.now();
-        task.finishes_at = now.add_seconds(constants::SECONDS_TO_MOVE_A_WRECK);
+        task.finishes_at = now.add_seconds(constants::SECONDS_TO_ATTACH_A_WRECK);
         Ok(())
     }
 
@@ -64,11 +73,15 @@ impl TaskLifecycle for TugWreck {
             let ship = ShipEntity::from(entity);
             let result = match params.wrecks.get(task.wreck.into()) {
                 Err(_) => TaskResult::Aborted,
-                Ok((_, Some(x))) if x.ship() != ship => {
+                Ok((_, tugged_by, is_pulled))
+                    if is_pulled || tugged_by.is_some_and(|x| x.ship() != ship) =>
+                {
                     // Somebody else was faster
                     TaskResult::Aborted
                 }
-                Ok((target, _)) if !is_wreck_in_range(position, target) => TaskResult::NeedsNewPlan,
+                Ok((target, ..)) if !is_wreck_in_range(position, target) => {
+                    TaskResult::NeedsNewPlan
+                }
                 Ok(_) if now.has_passed(task.finishes_at) => TaskResult::Finished,
                 Ok(_) => return None,
             };

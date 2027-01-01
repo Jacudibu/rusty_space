@@ -307,7 +307,9 @@ mod test {
     use bevy::ecs::system::RunSystemOnce;
     use bevy::prelude::{App, Vec2};
     use common::commands::TaskInsertionMode;
-    use common::components::{CargoCrate, Ship, StationExtensions, TractorBeam, TuggedBy, Wreck};
+    use common::components::{
+        CargoCrate, PulledBy, Ship, StationExtensions, TractorBeam, TuggedBy, Wreck,
+    };
     use common::events::CargoWasDroppedEvent;
     use common::session_data::ship_configs::MOCK_TRANSPORT_SHIP_CONFIG_ID;
     use common::types::entity_id_map::GeneratorIdMap;
@@ -669,8 +671,14 @@ mod test {
         assert_eq!(Ok((universe.ids()[1], expected)), recycle(&mut universe));
 
         let someone_else = TuggedBy::new(universe.ships[3].into());
-        let mut wreck = (universe.app.world_mut()).entity_mut(Entity::from(wreck));
+        let wreck_entity = Entity::from(wreck);
+        let mut wreck = (universe.app.world_mut()).entity_mut(wreck_entity);
         wreck.insert(someone_else);
+        assert_eq!(Err(CannotRecycle::NotAvailable), recycle(&mut universe));
+
+        let station = universe.find(STATION).into();
+        let mut wreck = (universe.app.world_mut()).entity_mut(wreck_entity);
+        wreck.remove::<TuggedBy>().insert(PulledBy { station });
         assert_eq!(Err(CannotRecycle::NotAvailable), recycle(&mut universe));
     }
 

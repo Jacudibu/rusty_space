@@ -15,10 +15,10 @@ use common::components::task_queue::{QueuedTask, TaskQueue};
 use common::components::{
     Asteroid, AsteroidBelt, AutomaticTradeOrders, CargoCrate, ClosedGate, ConstantOrbit,
     ConstructionSite, DockingBay, Faction, FoundingDeadline, Gate, GateConnection, Generator, Guns,
-    Health, IsDocked, LocalPlayerFaction, OnPlanet, Owner, Player, RespawningAsteroidData, Retreat,
-    Rotation, Sector, SectorContents, SectorWithAsteroids, SectorWithCelestials, Ship,
-    SimulationScale, Station, StationExtensions, StationIcon, TuggedBy, UnexploredGate, Workforce,
-    Wreck, WreckRecycling,
+    Health, IsDocked, LocalPlayerFaction, OnPlanet, Owner, Player, PulledBy,
+    RespawningAsteroidData, Retreat, Rotation, Sector, SectorContents, SectorWithAsteroids,
+    SectorWithCelestials, Ship, SimulationScale, Station, StationExtensions, StationIcon, TuggedBy,
+    UnexploredGate, Workforce, Wreck, WreckRecycling,
 };
 use common::session_data::{Fleets, ShipConfigurationManifest, Wars};
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
@@ -792,6 +792,7 @@ type WreckData = (
     &'static Rotation,
     &'static Inventory,
     Option<&'static TuggedBy>,
+    Option<&'static PulledBy>,
 );
 
 fn collect_wrecks(
@@ -802,12 +803,13 @@ fn collect_wrecks(
     let mut result: Vec<_> = wrecks
         .iter()
         .map(
-            |(wreck, position, rotation, inventory, tugged_by)| WreckSaveData {
+            |(wreck, position, rotation, inventory, tugged_by, pulled_by)| WreckSaveData {
                 id: wreck.id(),
                 config_id: wreck.config_id(),
                 position: positions.convert(position),
                 rotation: rotation.as_radians(),
                 tugged_by: tugged_by.and_then(|x| ids.ships.get_id(&x.ship()).copied()),
+                pulled_by: pulled_by.and_then(|x| ids.stations.get_id(&x.station).copied()),
                 parts: wreck.parts().clone(),
                 inventory: collect_inventory(inventory),
             },

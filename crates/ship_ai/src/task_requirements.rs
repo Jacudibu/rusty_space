@@ -12,7 +12,7 @@ use common::components::celestials::GasGiant;
 use common::components::task_kind::TaskKind;
 use common::components::{
     AsteroidMiner, ConstructionSite, DespawningAsteroid, DockingBay, GasHarvester, Guns, Health,
-    Owner, Ship, Station, TractorBeam, TuggedBy, Wreck,
+    Owner, PulledBy, Ship, Station, TractorBeam, TuggedBy, Wreck,
 };
 use common::sector_ownership::SectorOwnership;
 use common::session_data::{ShipConfigurationManifest, Wars};
@@ -112,7 +112,7 @@ pub(crate) struct TaskRequirements<'w, 's> {
     health: Query<'w, 's, &'static Health>,
     shipyards: Shipyards<'w, 's>,
     pub stations: RecyclingStations<'w, 's>,
-    wrecks: Query<'w, 's, Option<&'static TuggedBy>, With<Wreck>>,
+    wrecks: Query<'w, 's, (Option<&'static TuggedBy>, Has<PulledBy>), With<Wreck>>,
     /// Asteroids which are fading out are still there, but nobody should fly to them anymore.
     positions: Query<'w, 's, &'static SectorPosition, Without<DespawningAsteroid>>,
 }
@@ -160,7 +160,7 @@ impl TaskRequirements<'_, '_> {
         self.find_docking_bay(target.into())
     }
 
-    /// Only ships with a tractor beam are able to tug a wreck, and only if nobody else is already doing that.
+    /// Only ships with a tractor beam are able to tug a wreck, and only if no other ship or station is already doing that.
     pub fn find_wreck(
         &self,
         ship: ShipEntity,
@@ -169,16 +169,18 @@ impl TaskRequirements<'_, '_> {
         if !self.equipment.can_tug_wrecks(ship) {
             return Err(TaskCreationErrorReason::ShipIsNotEquippedForThis);
         }
-        let tugged_by = self.wrecks.get(wreck.into());
-        let tugged_by = tugged_by.map_err(|_| TaskCreationErrorReason::TargetNotFound)?;
-        if tugged_by.is_some_and(|x| x.ship() != ship) {
+        let wreck_data = self.wrecks.get(wreck.into());
+        let (tugged_by, is_pulled) =
+            wreck_data.map_err(|_| TaskCreationErrorReason::TargetNotFound)?;
+        if is_pulled || tugged_by.is_some_and(|x| x.ship() != ship) {
             return Err(TaskCreationErrorReason::TargetIsTuggedBySomeoneElse);
         }
         self.find(wreck)
     }
 
     pub fn is_tugging(&self, ship: ShipEntity, wreck: WreckEntity) -> bool {
-        let tugged_by = self.wrecks.get(wreck.into()).ok().flatten();
+        let wreck = self.wrecks.get(wreck.into());
+        let tugged_by = wreck.ok().and_then(|(tugged_by, _)| tugged_by);
         tugged_by.is_some_and(|x| x.ship() == ship)
     }
 

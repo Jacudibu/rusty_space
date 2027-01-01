@@ -8,7 +8,9 @@ use common::components::constant_velocity::ConstantVelocity;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
-use common::components::{InSector, IsDocked, Rotation, Sector, Ship, TuggedBy, Wreck};
+use common::components::{
+    InSector, IsDocked, PulledBy, Rotation, Sector, Ship, Station, TuggedBy, Wreck,
+};
 use common::constants;
 use common::session_data::{ShipConfigId, ShipConfigurationManifest};
 use common::states::SimulationState;
@@ -27,6 +29,7 @@ impl Plugin for PhysicsPlugin {
                 move_tugged_wrecks,
                 move_constant_stuff,
                 orbit_system,
+                pull_wrecks_to_stations,
                 update_transit_curves,
             )
                 .chain()
@@ -144,6 +147,20 @@ fn move_tugged_wrecks(
             Some(sector) => wreck.insert(InSector::<Wreck>::new(sector)),
             None => wreck.remove::<InSector<Wreck>>(),
         };
+    }
+}
+
+/// Stations might be in orbit, so this always heads for where they are right now.
+fn pull_wrecks_to_stations(
+    stations: Query<&SectorPosition, (With<Station>, Without<Wreck>)>,
+    mut wrecks: Query<(&PulledBy, &mut SectorPosition), With<Wreck>>,
+) {
+    for (pulled_by, mut position) in &mut wrecks {
+        if let Ok(station) = stations.get(pulled_by.station.into()) {
+            let step = constants::PULL_OF_TRACTOR_BEAM;
+            position.local_position =
+                (position.local_position).move_towards(station.local_position, step);
+        }
     }
 }
 

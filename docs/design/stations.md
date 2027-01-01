@@ -24,7 +24,9 @@ A − and a + in the same row belong together: The old modules keep on working u
 ## Recycling
 ✅ **Implemented** ([#158](https://github.com/Jacudibu/rusty_space/issues/158))
 
-Recycling modules take [wrecks](map.md#wrecks) apart which were tugged to the station. Wrecks wait in line, and every module extracts a few items at a time. That needs a lot of energy cells, and the sector needs to have [power](sector_claiming.md#generators). There are no workers involved.
+Recycling modules take [wrecks](map.md#wrecks) apart. Wrecks wait in line, and every module extracts a few items at a time. That needs a lot of energy cells, and the sector needs to have [power](sector_claiming.md#generators). There are no workers involved.
+
+Stations with such a module also have a tractor beam. Its range is three times as wide as the station, and shown as a circle as soon as players select it. Every wreck in there is pulled in, no matter if a ship has dropped it or if the ship was destroyed right there. If several stations are close enough, it goes to the closest one, but ships always hand theirs over to the station they were on their way to. The beam needs power as well. Without it, wrecks stay wherever they are.
 
 | Module | Extracts | Uses |
 |---|---|---|

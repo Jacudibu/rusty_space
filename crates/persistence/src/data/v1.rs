@@ -332,6 +332,8 @@ pub struct WreckSaveData {
     pub rotation: f32,
     /// Whose tractor beam it's attached to.
     pub tugged_by: Option<PersistentShipId>,
+    /// Which station is pulling it in.
+    pub pulled_by: Option<PersistentStationId>,
     /// What can still be recovered from the ship itself.
     pub parts: BTreeMap<ItemId, u32>,
     pub inventory: InventorySaveData,
@@ -626,7 +628,6 @@ pub enum TaskSaveData {
     RecycleWreck {
         wreck: Option<PersistentWreckId>,
         station: Option<PersistentStationId>,
-        finishes_at: SimulationTimestamp,
     },
     Repair {
         target: Option<PersistentStationId>,
