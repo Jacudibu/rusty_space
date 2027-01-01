@@ -722,7 +722,7 @@ fn task_icons_stay_in_the_top_right_corner() {
             assert!((ship.rotation * transform.rotation).angle_between(Quat::IDENTITY) < 0.01);
             (ship.rotation * transform.translation).truncate()
         });
-        assert!(first.x > 8.0 && first.y > 0.0, "{first}");
+        assert!(first.x > 8.0 && first.y > 8.0, "{first}");
         assert!(second.y < first.y);
         assert_close(Vec2::new(first.x, second.y), second);
     }

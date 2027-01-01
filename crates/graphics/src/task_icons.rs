@@ -24,10 +24,10 @@ use economy::{ExchangeWareData, Inventory};
 use game_data::{AMMUNITION_ITEM_ID, AsteroidManifest, ItemId, ItemManifest, TRACTOR_BEAM_ID};
 use player_input::{MainCamera, ShowTaskIcons};
 
-/// Inside a sector. That's half as large as the smallest ships, so there's enough space for two of them.
-const SIZE: f32 = 8.0;
+/// Inside a sector. That's a quarter of the smallest ships.
+const SIZE: f32 = 4.0;
 /// In pixels on the screen. Nobody would be able to recognize anything if they were even smaller than that.
-const MIN_SIZE_ON_SCREEN: f32 = 14.0;
+const MIN_SIZE_ON_SCREEN: f32 = 7.0;
 /// Icons would hide everything else if the camera is even further away. That's the size of a pixel in world space.
 const MAX_PIXEL_SIZE: f32 = 3.0;
 
@@ -417,7 +417,8 @@ pub fn place_task_icons(
             let back: Quat = ship.rotation.inverse();
             let position = Vec3::new(
                 icon.ship_radius + size / 2.0,
-                icon.ship_radius - size * (icon.row as f32 + 0.5),
+                // The first one is right above the corner, so it's next to the health of the ship, and the second one below that
+                icon.ship_radius + size * (0.5 - icon.row as f32),
                 z_layers::TASK_ICON,
             );
             *transform = Transform {
