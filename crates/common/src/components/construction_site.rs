@@ -1,6 +1,7 @@
 use crate::types::entity_wrappers::{ShipEntity, StationEntity};
 use crate::types::persistent_entity_id::PersistentConstructionSiteId;
 use crate::types::queued_module::QueuedModule;
+use crate::types::station_repairs::StationRepairs;
 use bevy::prelude::Component;
 use game_data::{
     BuildingCosts, ConstructableModuleId, ConstructableModules, ConstructableSiteData, ItemId,
@@ -10,7 +11,7 @@ use std::collections::BTreeMap;
 
 /// Marker component for ConstructionSites.
 /// These are always directly owned by a station, but have their own inventory and buy orders.
-/// Build Sites despawn once everything has been built.
+/// Build Sites despawn once everything has been repaired and built.
 #[derive(Component)]
 pub struct ConstructionSite {
     /// The PersistentEntityId of this ConstructionSite.
@@ -19,7 +20,10 @@ pub struct ConstructionSite {
     /// The Station owning this ConstructionSite.
     pub station: StationEntity,
 
-    /// A queue of the modules which still need to be built. There'll always be at least one element within this queue.
+    /// Always happens before anything else gets built.
+    pub repairs: Option<StationRepairs>,
+
+    /// A queue of the modules which still need to be built. It's only empty if there's something to repair.
     pub build_order: Vec<QueuedModule>,
 
     /// How many modules of the station are going to be torn down as soon as everything of the same
@@ -47,9 +51,27 @@ pub struct ConstructionSite {
 }
 
 impl ConstructionSite {
-    /// How much build power has already been applied to the first element inside our [build_order].
+    /// How much build power has already been applied to the [repairs], or the first element inside our [build_order].
     pub fn current_build_progress(&self) -> f32 {
-        self.build_order.first().map_or(0.0, |x| x.progress)
+        self.current_progress()
+            .map_or(0.0, |(progress, _)| progress)
+    }
+
+    /// The build power that has already been applied, and which materials are going to be consumed next.
+    pub fn current_progress(&self) -> Option<(f32, usize)> {
+        if let Some(repairs) = &self.repairs {
+            return Some((repairs.progress, repairs.next_step));
+        }
+        self.build_order.first().map(|x| (x.progress, x.next_step))
+    }
+
+    /// Same as [Self::current_progress], but it can be changed.
+    pub fn current_progress_mut(&mut self) -> Option<(&mut f32, &mut usize)> {
+        if let Some(repairs) = &mut self.repairs {
+            return Some((&mut repairs.progress, &mut repairs.next_step));
+        }
+        let module = self.build_order.first_mut()?;
+        Some((&mut module.progress, &mut module.next_step))
     }
 
     /// Whether construction ships are able to help. Colonies don't need them anymore.
@@ -67,11 +89,14 @@ impl ConstructionSite {
         self.total_build_power_of_ships + self.build_power_of_colony
     }
 
-    /// What it takes to build the first element inside our [build_order].
-    pub fn current_module<'a>(
+    /// What it takes to finish the [repairs], or to build the first element inside our [build_order].
+    pub fn current_job<'a>(
         &self,
         modules: &'a ConstructableModules,
     ) -> Option<Cow<'a, ConstructableSiteData>> {
+        if let Some(repairs) = &self.repairs {
+            return Some(Cow::Owned(repairs.data()));
+        }
         let module = self.build_order.first()?;
         modules.get_with_costs(&module.module, self.costs)
     }

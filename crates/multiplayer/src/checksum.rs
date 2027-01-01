@@ -87,8 +87,10 @@ impl UniverseChecksum<'_, '_> {
         for (site, inventory) in &self.construction_sites {
             let progress = site.build_order.iter();
             let progress: Vec<_> = progress.map(|x| (x.id, x.progress.to_bits())).collect();
+            let repairs = site.repairs.as_ref().map(|x| x.progress.to_bits());
             let inventory = hash_inventory(inventory);
-            add(hash(&("construction site", site.id, progress, inventory)));
+            let site = ("construction site", site.id, repairs, progress, inventory);
+            add(hash(&site));
         }
         for (entity, generator, inventory) in &self.generators {
             let id = self.generator_ids.get_id(&entity.into());

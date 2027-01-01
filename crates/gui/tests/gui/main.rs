@@ -46,6 +46,7 @@ use common::types::persistent_entity_id::{
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::ShipRole;
 use common::types::ship_tasks::Follow;
+use common::types::station_repairs::StationRepairs;
 use common::types::trade_assignment::{SuppliedBuilding, TradeAssignment};
 use economy::{Inventory, TradeIntent};
 use game_data::{
@@ -1404,6 +1405,27 @@ fn started_modules_can_be_built_later() {
     click(&mut app, "Apply 1 change");
     let expected = change_modules(&app, station, [], &[storage(1).0, shipyard]);
     assert_eq!(expected, take_commands(&mut app));
+}
+
+#[test]
+fn repairs_are_part_of_the_build_order() {
+    let add_repairs = |station: &mut IndividualStationBuilder| {
+        station.with_construction_site(Vec::new());
+        station.construction_site.as_mut().unwrap().repairs = Some(StationRepairs {
+            hull_points: 1_000,
+            required_build_power: 200,
+            materials: Vec::new(),
+            progress: 50.0,
+            next_step: 3,
+        });
+    };
+    let mut app = create_app_with(add_repairs, |_, _| {});
+    set_paused(&mut app, true);
+    select(&mut app, "Our Station");
+    assert!(is_visible(&app, "Repairs (50 / 200)"));
+    click(&mut app, "Change Modules");
+    assert!(is_visible(&app, "Repairs, 25 % done"));
+    assert!(!is_visible(&app, "There's nothing to build"));
 }
 
 /// Nothing disappears just because somebody presses a button once too often.

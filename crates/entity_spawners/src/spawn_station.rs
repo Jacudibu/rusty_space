@@ -20,6 +20,7 @@ use common::types::persistent_entity_id::{
 };
 use common::types::queued_module::{QueuedModule, remaining_materials};
 use common::types::sector_position::SectorPosition;
+use common::types::station_repairs::StationRepairs;
 use economy::PriceSetting;
 use economy::{BuyOrderData, BuyOrders, Inventory, StockPlan};
 use game_data::{
@@ -103,7 +104,9 @@ pub struct ColonySpawnData {
 pub struct ConstructionSiteSpawnData {
     /// The [PersistentEntityId] our construction site will have.
     pub id: PersistentConstructionSiteId,
-    /// The modules which should be built. This should never be empty.
+    /// What needs to be done before anything gets built.
+    pub repairs: Option<StationRepairs>,
+    /// The modules which should be built. This should never be empty, unless there's something to repair.
     pub build_order: Vec<QueuedModule>,
     /// What's going to be torn down once these are done. Defaults to nothing.
     pub replaced_modules: BTreeMap<ConstructableModuleId, u32>,
@@ -119,21 +122,28 @@ impl ConstructionSiteSpawnData {
     /// Validates the provided arguments and returns a new instance of [ConstructionSiteSpawnData].
     pub fn new(
         id: PersistentConstructionSiteId,
+        repairs: Option<StationRepairs>,
         build_order: Vec<QueuedModule>,
         costs: Option<BuildingCosts>,
         modules: &ConstructableModules,
         item_manifest: &ItemManifest,
     ) -> Self {
         debug_assert!(
-            build_order.is_empty().not(),
-            "New ConstructionSite build_order should never be empty!"
+            repairs.is_some() || build_order.is_empty().not(),
+            "New ConstructionSites should always have something to do!"
         );
 
-        let buys =
-            create_buy_orders_for_remaining_materials(&build_order, costs, modules, item_manifest);
+        let buys = create_buy_orders_for_remaining_materials(
+            repairs.as_ref(),
+            &build_order,
+            costs,
+            modules,
+            item_manifest,
+        );
 
         Self {
             id,
+            repairs,
             build_order,
             replaced_modules: BTreeMap::new(),
             buys,
@@ -156,7 +166,7 @@ impl ConstructionSiteSpawnData {
             climate,
             existing_buildings: 0,
         };
-        let site = Self::new(id, build_order, Some(costs), modules, item_manifest);
+        let site = Self::new(id, None, build_order, Some(costs), modules, item_manifest);
         let missing_items = count_missing_items(&site.buys, &Inventory::new(u32::MAX));
         Self {
             founding: Some(FoundingDeadline::new(missing_items)),
@@ -175,15 +185,20 @@ pub fn count_missing_items(buy_orders: &BuyOrders, inventory: &Inventory) -> u32
     missing.sum()
 }
 
-/// Creates orders for everything that's still required to finish the provided modules.
+/// Creates orders for everything that's still required to finish the repairs and the provided modules.
 pub fn create_buy_orders_for_remaining_materials(
+    repairs: Option<&StationRepairs>,
     build_order: &[QueuedModule],
     costs: Option<BuildingCosts>,
     modules: &ConstructableModules,
     item_manifest: &ItemManifest,
 ) -> BuyOrders {
+    let mut materials = remaining_materials(build_order, costs, modules);
+    for (item, amount) in repairs.into_iter().flat_map(|x| x.remaining_materials()) {
+        *materials.entry(item).or_default() += amount;
+    }
     BuyOrders {
-        orders: remaining_materials(build_order, costs, modules)
+        orders: materials
             .into_iter()
             .map(|(id, amount)| {
                 let price_setting = PriceSetting::UntilComplete(item_manifest[id].price.max);
@@ -355,6 +370,7 @@ pub fn spawn_construction_site(
     let construction_site = ConstructionSite {
         id: data.id,
         station: station_entity,
+        repairs: data.repairs,
         build_order: data.build_order,
         replaced_modules: data.replaced_modules,
         total_build_power_of_ships: 0,

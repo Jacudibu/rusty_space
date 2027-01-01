@@ -191,7 +191,10 @@ fn draw_build_order(ui: &mut Ui, context: &PlanContext, draft: &mut Draft, plan:
 
     ui.strong("Build Order");
     let order = plan.build_order();
-    if order.is_empty() {
+    if let Some(progress) = context.repairs {
+        ui.label(format!("Repairs, {:.0} % done", progress * 100.0))
+            .on_hover_text("Builders do this first");
+    } else if order.is_empty() {
         ui.label("There's nothing to build");
     }
     // Old modules are gone once the last one of their kind is done

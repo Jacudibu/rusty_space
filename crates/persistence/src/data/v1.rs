@@ -16,6 +16,7 @@ use common::types::persistent_entity_id::{
 use common::types::queued_module::QueuedModule;
 use common::types::sector_size::SectorSize;
 use common::types::ship_order::ShipOrder;
+use common::types::station_repairs::StationRepairs;
 use common::types::task_id::TaskId;
 use common::types::trade_assignment::TradeAssignment;
 use common::types::universe_seed::UniverseSeed;
@@ -438,6 +439,7 @@ pub struct WorkforceSaveData {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ConstructionSiteSaveData {
     pub id: PersistentConstructionSiteId,
+    pub repairs: Option<StationRepairs>,
     pub queue: Vec<QueuedModule>,
     /// What's going to be torn down once everything of the same kind has been built.
     pub replaced_modules: Vec<(ConstructableModuleId, u32)>,

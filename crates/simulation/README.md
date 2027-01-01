@@ -43,6 +43,9 @@ If somebody changes the template of a ship, everything that isn't under construc
 ### station_destruction
 Removes [stations](../../docs/design/warfare.md#buildings) without any hull points, together with everything that belongs to them, and releases docked ships. Everyone else who has something to do there notices on their own that it's gone. Colonies lose one [building](../../docs/design/warfare.md#buildings) after another before that happens. Also takes care of the hull points of stations whose modules have changed.
 
+### station_repairs
+Lets damaged stations ask for [repairs](../../docs/design/warfare.md#repairs) as soon as the fight is over. These are the first job of their construction site, and `construction_sites` takes care of the rest.
+
 ### stations
 Changes the name and the icon of stations, and removes those that never got any modules.
 

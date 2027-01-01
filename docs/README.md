@@ -58,7 +58,7 @@ The rules are always the same. What kind of game it's going to be only depends o
 
 - The rest of the [economy](design/items_and_progression.md) with 44 goods, one more tier of station modules, and [upgrades](design/sector_claiming.md#upgrades) for generators
 - [Starting on a planet](design/raw_resources/terrestrial_planets.md#starting-on-a-planet)
-- [Warfare](design/warfare.md), ships are already able to [fight](design/warfare.md#combat). Up next are repairs of stations, and fleets
+- [Warfare](design/warfare.md), ships are already able to [fight](design/warfare.md#combat). Up next are fleets
 - More for [co-op](design/co_op.md). Friends are already able to join each other
 - [AI factions](design/factions.md#ai-factions) that use the same commands as players
 

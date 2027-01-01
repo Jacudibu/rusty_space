@@ -576,6 +576,7 @@ impl StationParams<'_, '_> {
                         .and_then(|x| self.construction_sites.get(x.into()).ok())
                         .map(|(site, inventory, founding)| ConstructionSiteSaveData {
                             id: site.id,
+                            repairs: site.repairs.clone(),
                             queue: site.build_order.clone(),
                             replaced_modules: site
                                 .replaced_modules

@@ -12,6 +12,7 @@ mod physics;
 pub mod plugin;
 mod production;
 mod station_destruction;
+mod station_repairs;
 mod stations;
 mod tear_down;
 mod workforce;

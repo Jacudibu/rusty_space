@@ -97,6 +97,7 @@ pub(crate) fn change_modules(
             None => {
                 let mut data = ConstructionSiteSpawnData::new(
                     next_ids.construction_site(),
+                    None,
                     build_order,
                     costs,
                     &modules,
@@ -113,7 +114,9 @@ pub(crate) fn change_modules(
                     data,
                 ));
             }
-            Some((entity, (_, _, site_inventory))) if build_order.is_empty() => {
+            Some((entity, (site, _, site_inventory)))
+                if build_order.is_empty() && site.repairs.is_none() =>
+            {
                 station.station.construction_site = None;
                 remove_construction_site(
                     &mut commands,
@@ -131,6 +134,7 @@ pub(crate) fn change_modules(
                 site.build_order = build_order;
                 site.replaced_modules = replaced_modules;
                 **buy_orders = create_buy_orders_for_remaining_materials(
+                    site.repairs.as_ref(),
                     &site.build_order,
                     site.costs,
                     &modules,

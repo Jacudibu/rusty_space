@@ -23,6 +23,7 @@ pub mod ship_order;
 pub mod ship_role;
 pub mod ship_tasks;
 pub mod spectral_class;
+pub mod station_repairs;
 pub mod task_id;
 pub mod trade_assignment;
 pub mod universe_seed;

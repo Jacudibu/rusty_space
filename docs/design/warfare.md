@@ -56,7 +56,12 @@ Ammunition is a regular good in the cargo hold of a ship, and all weapons share 
   - Materials are used as soon as the repairs begin, so they can't be cancelled anymore after that.
   - Ships leave the docking bay once they are done, so it's the turn of the next one.
   - A shipyard can repair as many ships as fit into its docking bays, and still builds new ones at the same time.
-- **Stations** are repaired by builders, through a construction site. Shipyards don't repair stations, not even their own.
+- ✅ **Implemented:** **Stations** are repaired by builders, through a [construction site](stations.md). Shipyards don't repair stations, not even their own.
+  - Damaged stations ask for that on their own, once nobody has fired at them for 10 seconds.
+  - Just like with ships, a full repair costs half of the materials and half of the time it takes to build all of its modules, and less if it isn't damaged as much.
+  - Repairs come before new modules. Hull points return bit by bit, so half-finished repairs already help.
+  - If there's more damage in the meantime, it's repaired right after that.
+  - [Colonies](raw_resources/terrestrial_planets.md#colonies) repair themselves, just like they build everything else. Buildings that are already destroyed don't come back.
 
 There are no repair tools for ships in the field, at least for now.
 
@@ -110,7 +115,7 @@ It's up to the fleet which ships it needs, so [templates](ship_configuration.md#
   - Nobody attacks a station on their own, not even guards. Somebody might want to capture it instead. Once they are told to do so, turrets still prefer enemy ships nearby.
   - Docked ships survive, and are free to go. Everything that's under construction is lost.
   - Some of their goods and materials are left behind, just like with [ships](map.md#cargo-crates).
-- **Repairs:** See [above](#repairs).
+- ✅ **Implemented:** **Repairs:** See [above](#repairs).
 - ✅ **Implemented:** **[Colonies](raw_resources/terrestrial_planets.md#colonies)** can be bombarded, with a right click on their planet. That works like attacking a station, except that they lose their buildings one after another.
   - Every building adds hull points, depending on how long it takes to build: 12,000 to 18,000, or 40,000 for a spaceport.
   - Which building is hit is random, but spaceports are always the last ones. Attackers can't aim at anything in particular.

@@ -333,6 +333,8 @@ struct CurrentState<'a> {
     name: String,
     icon: StationIcon,
     plan: ModulePlan,
+    /// How much of the repairs is done, from 0 to 1. None if there's nothing to repair.
+    repairs: Option<f32>,
     sector: SectorEntity,
     /// None if it doesn't exist yet.
     workforce: Option<&'a Workforce>,
@@ -364,6 +366,7 @@ impl Stations<'_, '_> {
                     name: new.name.clone(),
                     icon: StationIcon::default(),
                     plan: ModulePlan::default(),
+                    repairs: None,
                     sector: *self.sector_ids.get_entity(&new.position.sector)?,
                     workforce: None,
                     conditions: LocalConditions::default(),
@@ -400,6 +403,9 @@ impl Stations<'_, '_> {
                 ModuleCounts::new(extensions, production, shipyard),
                 construction_site,
             ),
+            repairs: construction_site
+                .and_then(|x| x.repairs.as_ref())
+                .map(|x| x.progress / x.required_build_power as f32),
             sector: sector.sector(),
             workforce: Some(workforce),
             conditions: conditions.get(),
@@ -470,6 +476,7 @@ fn draw_station_window(
     let plan_context = PlanContext {
         context: &context,
         base: &current.plan,
+        repairs: current.repairs,
         is_new: opened.is_empty,
         sector: current.sector,
         planet: current.planet.as_ref().map(|x| x.entity),
