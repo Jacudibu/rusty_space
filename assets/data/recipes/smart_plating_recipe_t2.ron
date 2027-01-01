@@ -1,0 +1,11 @@
+(
+    name: "5 ADV + 10 RM + 5 NANO + 3 EC -> 8 PLATE",
+    duration: 7500,
+    input: [
+        (item: "advanced_circuit_item", amount: 5),
+        (item: "refined_metals_item", amount: 10),
+        (item: "carbon_nanotube_item", amount: 5),
+        (item: "energy_cell_item", amount: 3),
+    ],
+    output: [(item: "smart_plating_item", amount: 8)],
+)

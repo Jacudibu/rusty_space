@@ -1,0 +1,11 @@
+(
+    name: "5 LI + 5 COB + 5 GRA + 3 EC -> 8 BAT",
+    duration: 7500,
+    input: [
+        (item: "lithium_item", amount: 5),
+        (item: "cobalt_ore_item", amount: 5),
+        (item: "graphite_item", amount: 5),
+        (item: "energy_cell_item", amount: 3),
+    ],
+    output: [(item: "battery_item", amount: 8)],
+)

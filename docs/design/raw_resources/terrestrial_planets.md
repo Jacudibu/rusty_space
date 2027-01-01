@@ -4,7 +4,7 @@
 So far, all they do is fly in circles around their star. Players can see which ores there are, and settle on them. Colonies start with a spaceport, and players decide about everything else in the [window](#planet-window) of the planet.
 
 ## Resources
-✅ **Implemented:** Planets share some of their resources with asteroids: iron ore, crystal ore, copper ore and ice. But **lithium** and **oil** only exist on planets. 🛠️ **Planned:** Batteries and fusion cores need lithium, so nobody is able to build [T3](../items_and_progression.md#tiers-of-station-modules) without a colony. Everything up to T2 works without planets.
+✅ **Implemented:** Planets share some of their resources with asteroids: iron ore, crystal ore, copper ore and ice. But **lithium** and **oil** only exist on planets. Batteries and fusion cores need lithium, so nobody is able to open the [most expensive gates](../map.md#gates) without a colony. The same is going to be true for [T3 modules](../items_and_progression.md#tiers-of-station-modules). Everything up to T2 works without planets.
 
 There are four kinds of planets, depending on how [warm](../artistic_vision.md#planets-and-stars) they are. Each of them has something that's always there, [buildings](#buildings) that don't work anywhere else, and needs another material for everything that gets built on it. All of these materials contain something from asteroids or gas giants, so no planet can make them on its own:
 

@@ -41,6 +41,8 @@ const COBALT_ASTEROID_ID: AsteroidDataId = AsteroidDataId::from_name("cobalt_ast
 const ICE_ASTEROID_ID: AsteroidDataId = AsteroidDataId::from_name("ice_asteroid");
 const ICE_ITEM_ID: ItemId = ItemId::from_name("ice_item");
 const LITHIUM_ITEM_ID: ItemId = ItemId::from_name("lithium_item");
+const RARE_EARTHS_ASTEROID_ID: AsteroidDataId = AsteroidDataId::from_name("rare_earths_asteroid");
+const RARE_EARTHS_ITEM_ID: ItemId = ItemId::from_name("rare_earths_item");
 const NEW_ASTEROID: AsteroidDataId = AsteroidDataId::from_name("new_asteroid");
 const NEW_ORE: ItemId = ItemId::from_name("new_ore_item");
 const NEW_GAS: ItemId = ItemId::from_name("new_gas_item");
@@ -138,6 +140,7 @@ fn resources_in(sector: &SectorSaveData) -> BTreeSet<ItemId> {
         (COPPER_ASTEROID_ID, COPPER_ORE_ITEM_ID),
         (COBALT_ASTEROID_ID, COBALT_ORE_ITEM_ID),
         (ICE_ASTEROID_ID, ICE_ITEM_ID),
+        (RARE_EARTHS_ASTEROID_ID, RARE_EARTHS_ITEM_ID),
     ];
     let ores = HashMap::from(ores);
     let ores_in_belt = asteroids_in_belt.map(|x| ores[&x.manifest_id]);
@@ -367,6 +370,47 @@ fn there_is_always_some_of_it_within_reach(
     });
     let average = gates_to_open.iter().sum::<u32>() as f32 / gates_to_open.len() as f32;
     assert!(expected_average.contains(&average), "{average}");
+}
+
+/// The gates after that need T3 goods, so everything they are made of has to be somewhere in front of them.
+#[rstest]
+#[case::small(2, 2, 25)]
+#[case::normal(3, 6, 25)]
+#[case::as_few_gates_as_possible(3, 6, 0)]
+#[case::small_with_few_gates(2, 2, 0)]
+fn there_is_everything_for_t3_before_the_most_expensive_gates(
+    #[case] min_size: u32,
+    #[case] max_size: u32,
+    #[case] gate_frequency: u32,
+) {
+    let settings = MapSettings {
+        gate_frequency: GateFrequency(Percentage(gate_frequency)),
+        ..with_clusters(min_size, max_size)
+    };
+    for_every_map_with(&settings, |map, seed| {
+        let mut missing = vec![RARE_EARTHS_ITEM_ID, LITHIUM_ITEM_ID, HELIUM_ITEM_ID];
+        let mut known: HashSet<_> = map.cluster_of(map.home()).into_iter().collect();
+        let mut newest: Vec<_> = known.iter().copied().collect();
+        for _ in 0..=GateDistance::MAX_FAR {
+            for sector in &newest {
+                let sector = create_sector(map, *sector);
+                let mut found = resources_in(&sector);
+                for planet in celestials_in(&sector) {
+                    if let CelestialKindSaveData::Terrestrial { ores } = &planet.kind {
+                        found.extend(ores);
+                    }
+                }
+                missing.retain(|x| !found.contains(x));
+            }
+            if missing.is_empty() {
+                return;
+            }
+            let next = newest.iter().flat_map(|x| gates_of(*x, map));
+            let next: Vec<_> = next.flat_map(|x| map.cluster_of(x)).collect();
+            newest = next.into_iter().filter(|x| known.insert(*x)).collect();
+        }
+        panic!("{seed}: {missing:?}");
+    });
 }
 
 fn has_ore(map: &MapGenerator, sector: Hex, ore: ItemId) -> bool {

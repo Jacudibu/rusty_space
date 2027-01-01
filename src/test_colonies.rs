@@ -56,13 +56,15 @@ const ICE_ORBIT: f32 = ORBITS[3];
 const OUTERMOST_ORBIT: f32 = ORBITS[6];
 
 /// What the colony on the ocean planet already has, on top of its spaceport.
-const BUILDINGS: [&str; 5] = [
+const OCEAN_BUILDINGS: [&str; 5] = [
     "copper_ore_mine",
     "farm",
     "meal_factory",
     "pump",
     "solar_power_plant",
 ];
+/// There's no lithium in space, so nobody would be able to make any batteries without this colony.
+const DESERT_BUILDINGS: [&str; 2] = ["lithium_mine", "solar_power_plant"];
 
 const GASES: [ItemId; 3] = [HYDROGEN_ITEM_ID, METHANE_ITEM_ID, HELIUM_ITEM_ID];
 
@@ -82,12 +84,25 @@ fn ocean_position() -> Vec2 {
     on_orbit(OCEAN_ORBIT, 0.0)
 }
 
+fn desert_position() -> Vec2 {
+    on_orbit(DESERT_ORBIT, 150.0)
+}
+
+/// The planets that already have a colony.
+struct ColonizedPlanets {
+    ocean: PersistentCelestialId,
+    desert: PersistentCelestialId,
+}
+
 pub fn create(world: &World, settings: &Settings) -> UniverseSaveData {
     let faction = PersistentFactionId::next();
     let seed = UniverseSeed::from_seed(42);
-    let ocean_planet = PersistentCelestialId::next();
-    let sector = create_sector(world, settings, faction, &seed, ocean_planet);
-    let stations = create_stations(world, settings, faction, ocean_planet);
+    let planets = ColonizedPlanets {
+        ocean: PersistentCelestialId::next(),
+        desert: PersistentCelestialId::next(),
+    };
+    let sector = create_sector(world, settings, faction, &seed, &planets);
+    let stations = create_stations(world, settings, faction, &planets);
     let ships = create_ships(world, settings, faction);
 
     UniverseSaveData {
@@ -108,7 +123,7 @@ fn create_sector(
     settings: &Settings,
     faction: PersistentFactionId,
     seed: &UniverseSeed,
-    ocean_planet: PersistentCelestialId,
+    planets: &ColonizedPlanets,
 ) -> SectorSaveData {
     let mut sectors = SectorBuilder::default();
     let sector = sectors.add(SECTOR).with_size(SIZE).with_owner(faction);
@@ -127,13 +142,13 @@ fn create_sector(
             vec![IRON_ORE_ITEM_ID, LITHIUM],
         ),
         (
-            new_id(),
+            planets.desert,
             "Desert Planet",
-            on_orbit(DESERT_ORBIT, 150.0),
+            desert_position(),
             vec![CRYSTAL_ORE_ITEM_ID, LITHIUM],
         ),
         (
-            ocean_planet,
+            planets.ocean,
             "Ocean Planet",
             ocean_position(),
             vec![IRON_ORE_ITEM_ID, COPPER_ORE_ITEM_ID],
@@ -216,12 +231,12 @@ fn all_products(world: &World) -> BTreeMap<ItemId, (ProductionModuleId, RecipeId
         .collect()
 }
 
-/// One station for each product, a shipyard, and the colony.
+/// One station for each product, a shipyard, and the colonies.
 fn create_stations(
     world: &World,
     settings: &Settings,
     faction: PersistentFactionId,
-    ocean_planet: PersistentCelestialId,
+    planets: &ColonizedPlanets,
 ) -> Vec<StationSaveData> {
     let storage = most_advanced(world.resource::<StorageModuleManifest>());
     let docking = most_advanced(world.resource::<DockingModuleManifest>());
@@ -233,7 +248,9 @@ fn create_stations(
         (DESERT_ORBIT, 210.0, 60.0, 5),
         (OCEAN_ORBIT, 20.0, 40.0, 8),
         (ICE_ORBIT, 260.0, 40.0, 8),
-        (OUTERMOST_ORBIT, 220.0, 20.0, 9),
+        // On both sides of the gas giant
+        (OUTERMOST_ORBIT, 220.0, 20.0, 8),
+        (OUTERMOST_ORBIT, 40.0, 20.0, 8),
     ];
     let mut positions = positions
         .into_iter()
@@ -269,15 +286,28 @@ fn create_stations(
             .with_production(amount, module, recipe);
     }
 
-    let position = LocalHexPosition::new(SECTOR, ocean_position());
-    let colony = result
-        .add(position, "Ocean Planet", faction)
-        .with_colony(ocean_planet);
-    let buildings = world.resource::<PlanetBuildingManifest>();
-    for name in BUILDINGS {
-        let id = PlanetBuildingId::from_name(name);
-        let recipe = buildings[id].kind.recipe();
-        colony.with_production(1, id, *recipe.expect("All of these produce something"));
+    let all_buildings = world.resource::<PlanetBuildingManifest>();
+    for (planet, name, position, buildings) in [
+        (
+            planets.ocean,
+            "Ocean Planet",
+            ocean_position(),
+            OCEAN_BUILDINGS.as_slice(),
+        ),
+        (
+            planets.desert,
+            "Desert Planet",
+            desert_position(),
+            &DESERT_BUILDINGS,
+        ),
+    ] {
+        let position = LocalHexPosition::new(SECTOR, position);
+        let colony = result.add(position, name, faction).with_colony(planet);
+        for building in buildings {
+            let id = PlanetBuildingId::from_name(building);
+            let recipe = all_buildings[id].kind.recipe();
+            colony.with_production(1, id, *recipe.expect("All of these produce something"));
+        }
     }
 
     result.build().data
@@ -392,14 +422,14 @@ mod test {
 
     /// Otherwise, players would need to wait for something that nobody is ever going to deliver.
     #[test]
-    fn stations_have_everything_they_and_the_colonies_need() {
+    fn stations_and_colonies_have_everything_they_need() {
         let (world, universe) = create_universe();
         let recipes = world.resource::<RecipeManifest>();
         let mut produced: BTreeSet<ItemId> =
             asteroid_kinds(&world).into_iter().map(|x| x.1).collect();
         produced.extend(GASES);
         let mut needed = BTreeSet::new();
-        for station in universe.stations.iter().filter(|x| x.colony.is_none()) {
+        for station in &universe.stations {
             for module in station.production_modules.iter().flat_map(|x| &x.modules) {
                 let recipe = &recipes[module.queued_recipes[0].recipe];
                 produced.extend(recipe.output.iter().map(|x| x.item_id));
@@ -457,15 +487,20 @@ mod test {
     }
 
     #[test]
-    fn the_colony_is_on_its_planet() {
+    fn colonies_are_on_their_planets() {
         let (_, universe) = create_universe();
-        let colony = universe.stations.iter().find(|x| x.colony.is_some());
-        let colony = colony.unwrap();
         let celestials = universe.sectors[0].features.celestials.as_ref().unwrap();
-        let mut planets = celestials.celestials.iter();
-        let planet = planets.find(|x| x.id == colony.colony.as_ref().unwrap().planet);
-        let planet = planet.unwrap();
-        assert_eq!(planet.local_position, colony.position.local_position);
-        assert_eq!(planet.name, colony.name);
+        let mut colonies = 0;
+        for station in &universe.stations {
+            let Some(colony) = &station.colony else {
+                continue;
+            };
+            colonies += 1;
+            let mut planets = celestials.celestials.iter();
+            let planet = planets.find(|x| x.id == colony.planet).unwrap();
+            assert_eq!(planet.local_position, station.position.local_position);
+            assert_eq!(planet.name, station.name);
+        }
+        assert_eq!(2, colonies);
     }
 }

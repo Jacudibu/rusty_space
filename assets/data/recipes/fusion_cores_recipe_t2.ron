@@ -1,0 +1,11 @@
+(
+    name: "5 SUPER + 5 LI + 5 H + 3 EC -> 8 CORE",
+    duration: 7500,
+    input: [
+        (item: "superconductor_item", amount: 5),
+        (item: "lithium_item", amount: 5),
+        (item: "hydrogen_item", amount: 5),
+        (item: "energy_cell_item", amount: 3),
+    ],
+    output: [(item: "fusion_core_item", amount: 8)],
+)

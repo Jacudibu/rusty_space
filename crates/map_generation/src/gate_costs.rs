@@ -32,7 +32,7 @@ const T2_GOODS: &[(ItemId, u32)] = &[
     (ItemId::from_name("composite_item"), 50),
     (ItemId::from_name("control_unit_item"), 50),
 ];
-/// What T3 modules are going to be made of. Nobody is able to make any of that yet, so these gates stay closed until then.
+/// What T3 modules are going to be made of. Made in T2 modules, and it takes a colony to get the lithium for the batteries.
 const T3_GOODS: &[(ItemId, u32)] = &[
     (ItemId::from_name("smart_plating_item"), 100),
     (ItemId::from_name("superconductor_item"), 50),

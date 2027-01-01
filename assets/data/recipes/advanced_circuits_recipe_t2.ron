@@ -1,0 +1,10 @@
+(
+    name: "5 CIRC + 5 NANO + 3 EC -> 8 ADV",
+    duration: 7500,
+    input: [
+        (item: "circuit_item", amount: 5),
+        (item: "carbon_nanotube_item", amount: 5),
+        (item: "energy_cell_item", amount: 3),
+    ],
+    output: [(item: "advanced_circuit_item", amount: 8)],
+)
