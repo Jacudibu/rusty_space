@@ -6,6 +6,7 @@ Everything about how the universe looks. The simulation doesn't know about any o
 - `sprites`: Attaches sprites to whatever has been spawned by the simulation, and hides docked ships.
 - `station_icons`: Draws the icons on top of stations. That's either what their owner has created, or whatever they are selling.
 - `ship_icons`: Draws whatever players have placed on top of the hull in one of their templates.
+- `task_icons`: Draws what ships are up to right next to them, if the player wants to see that. They are children of their ship, but always upright.
 - `celestials`: Planets and stars, the only things that aren't sprites. `planets` and `stars` decide what they look like, based on what the simulation knows about them. `planet.wesl` and `star.wesl` are the shaders that draw them, `pixel_sphere.wesl` is what both have in common, and `materials` is how they receive the result. The shaders also take care of everything that moves: how far a planet has turned, on which side the light is, and the flames around stars. So nothing has to be updated while the game is running.
 - `faction_colors`, `selection`, `asteroid_fading`: Change these sprites depending on what's going on.
 - `construction_site_preview`: Shows where the next station would be placed, and what's in the way.

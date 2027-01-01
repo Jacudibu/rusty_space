@@ -12,8 +12,8 @@ use bevy::input::{ButtonState, InputPlugin};
 use bevy::mesh::{Mesh, Mesh2d};
 use bevy::prelude::{
     App, AppExtStates, Children, Color, Component, Entity, Fixed, FixedUpdate, Gizmo, Handle,
-    MouseButton, Name, NextState, Query, Sprite, Text2d, Time, Transform, Vec2, ViewVisibility,
-    Visibility, Window, With, Without,
+    MouseButton, Name, NextState, Projection, Quat, Query, Sprite, Text2d, Time, Transform, Vec2,
+    ViewVisibility, Visibility, Window, With, Without,
 };
 use bevy::shader::Shader;
 use bevy::sprite_render::MeshMaterial2d;
@@ -24,17 +24,17 @@ use common::components::task_kind::TaskKind;
 use common::components::{
     Asteroid, ClosedGate, ConstantOrbit, ConstructionSite, DespawningAsteroid, Faction, Gate,
     GateConnection, Health, IconImage, IconPicture, IconSign, IsDocked, LocalPlayerFaction, Owner,
-    Rotation, Sector, SelectableEntity, Ship, ShipIcon, SimulationScale, Station, StationIcon,
-    SubIcon,
+    Retreat, Rotation, Sector, SelectableEntity, Ship, ShipIcon, SimulationScale, Station,
+    StationIcon, SubIcon,
 };
 use common::constants;
 use common::constants::NEUTRAL_COLOR;
 use common::events::ShotWasFiredEvent;
-use common::session_data::ShipConfigurationManifest;
 use common::session_data::ship_configs::{
     MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
-use common::simulation_time::SimulationTimestamp;
+use common::session_data::{ShipConfigId, ShipConfigurationManifest};
+use common::simulation_time::{SimulationTime, SimulationTimestamp};
 use common::states::MouseCursorOverUiState;
 use common::types::entity_id_map::{FactionIdMap, GeneratorIdMap};
 use common::types::entity_wrappers::{SectorEntity, TypedEntity};
@@ -45,19 +45,24 @@ use common::types::persistent_entity_id::{
 };
 use common::types::sector_position::SectorPosition;
 use common::types::sector_size::SectorSize;
-use common::types::ship_tasks::MoveToEntity;
+use common::types::ship_tasks::{ExchangeWares, MoveToEntity, Repair};
+use economy::ExchangeWareData;
 use game_data::{
-    ConstructableModuleId, GunKind, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemManifest,
-    REFINED_METALS_PRODUCTION_MODULE_T0_ID, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID,
-    SILICA_ITEM_ID, ShipSize,
+    AMMUNITION_ITEM_ID, ConstructableModuleId, GunKind, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID,
+    ItemManifest, REFINED_METALS_PRODUCTION_MODULE_T0_ID, SHIP_HULL_MINER_ID,
+    SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, ShipSize,
 };
-use graphics::{GraphicsPlugin, PlanetMaterial, SpriteHandles, StarMaterial, z_layers};
+use graphics::{
+    GraphicsPlugin, PlanetMaterial, SpriteHandles, StarMaterial, TaskIconSprite, z_layers,
+};
 use hexx::Hex;
-use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData, UnexploredGateSaveData};
+use persistence::data::{
+    AutoMineStateSaveData, CelestialKindSaveData, ShipBehaviorSaveData, UnexploredGateSaveData,
+};
 use player_commands::CommandQueuePlugin;
 use player_input::{
     ConstructionMode, EntityIsSelected, InSelectedFleet, MouseCursor, MouseSectorPosition,
-    PlayerInputPlugin,
+    PlayerInputPlugin, ShowTaskIcons,
 };
 use rstest::rstest;
 use std::path::PathBuf;
@@ -519,6 +524,200 @@ fn ships_show_the_icon_of_their_template() {
     assert_eq!(Vec2::new(2.0, -4.0), position);
     let size = get::<Sprite>(&app, icon).custom_size;
     assert_eq!(Some(Vec2::splat(3.0)), size);
+}
+
+/// Creates a ship that's waiting for orders, and a player who wants to see what it's up to.
+/// There's no window in here, so nobody else decides whether anything is visible.
+fn create_app_with_task_icons(ship: ShipConfigId, role: ShipBehaviorSaveData) -> (App, Entity) {
+    let (mut universe, faction) = create_test_app();
+    universe.sectors.add(LEFT_SECTOR);
+    let ships = &mut universe.ships;
+    ships.add(ship, left(0.0, 0.0), 1.0, "Ship", role, faction);
+    let stations = &mut universe.stations;
+    stations.add(left(200.0, 0.0), "Station", faction);
+    let mut app = universe.build();
+    run_ticks(&mut app, 2);
+
+    let ship = find_by_name(&mut app, "Ship");
+    let mut entity = app.world_mut().entity_mut(ship);
+    entity.insert(ViewVisibility::VISIBLE);
+    app.insert_resource(ShowTaskIcons(true));
+    (app, ship)
+}
+
+/// From top to bottom.
+fn task_icons_of(app: &mut App, ship: Entity) -> Vec<Entity> {
+    app.update();
+    let children = app.world().get::<Children>(ship);
+    let children = children.into_iter().flatten().copied();
+    children
+        .filter(|x| app.world().get::<TaskIconSprite>(*x).is_some())
+        .collect()
+}
+
+fn assert_task_icons(
+    app: &mut App,
+    ship: Entity,
+    get_expected: impl Fn(&SpriteHandles) -> Vec<Handle<Image>>,
+    is_stuck: bool,
+) {
+    let icons = task_icons_of(app, ship);
+    let icons: Vec<_> = icons.iter().map(|x| get::<Sprite>(app, *x)).collect();
+    let images: Vec<_> = icons.iter().map(|x| x.image.clone()).collect();
+    assert_eq!(get_expected(app.world().resource()), images);
+    let color = icons[0].color.to_srgba();
+    assert_eq!(is_stuck, color.red > 2.0 * color.green, "{color:?}");
+}
+
+#[test]
+fn players_decide_whether_they_want_to_see_what_ships_are_doing() {
+    let role = ShipBehaviorSaveData::HoldPosition;
+    let (mut app, ship) = create_app_with_task_icons(MOCK_TRANSPORT_SHIP_CONFIG_ID, role);
+    assert_eq!(1, task_icons_of(&mut app, ship).len());
+    // Nobody needs to replace them if it's still the same task
+    let icons = task_icons_of(&mut app, ship);
+    assert_eq!(icons, task_icons_of(&mut app, ship));
+
+    app.insert_resource(ShowTaskIcons(false));
+    assert!(task_icons_of(&mut app, ship).is_empty());
+    app.insert_resource(ShowTaskIcons(true));
+    assert_eq!(1, task_icons_of(&mut app, ship).len());
+
+    let mut cameras = app.world_mut().query::<&mut Projection>();
+    let mut camera = cameras.single_mut(app.world_mut()).unwrap();
+    if let Projection::Orthographic(projection) = &mut *camera {
+        projection.scale = 10.0;
+    }
+    assert!(task_icons_of(&mut app, ship).is_empty());
+}
+
+#[test]
+fn ships_show_what_they_are_going_to_do_once_they_arrive() {
+    let role = ShipBehaviorSaveData::HoldPosition;
+    let (mut app, ship) = create_app_with_task_icons(MOCK_TRANSPORT_SHIP_CONFIG_ID, role);
+    assert_task_icons(&mut app, ship, |x| vec![x.tasks_on_map.idle.clone()], false);
+
+    let sector = sector_of(&app, ship);
+    enqueue(&mut app, ship, [move_to(sector, Vec2::X).into()]);
+    assert_task_icons(
+        &mut app,
+        ship,
+        |x| vec![x.tasks_on_map.move_to.clone()],
+        false,
+    );
+
+    let station = TypedEntity::Station(single::<Station>(&mut app).into());
+    let data = ExchangeWareData::Sell(IRON_ORE_ITEM_ID, 1);
+    let sale = ExchangeWares::new(station, data);
+    enqueue(&mut app, ship, [sale.into()]);
+    let expected = |x: &SpriteHandles| {
+        let item = &x.items[&IRON_ORE_ITEM_ID];
+        vec![x.tasks_on_map.sell.clone(), item.clone()]
+    };
+    assert_task_icons(&mut app, ship, expected, false);
+}
+
+#[rstest]
+#[case::nothing_to_mine(AutoMineStateSaveData::Mining)]
+#[case::no_buyer(AutoMineStateSaveData::Trading)]
+fn stuck_ships_show_what_they_would_like_to_do(#[case] state: AutoMineStateSaveData) {
+    let role = ShipBehaviorSaveData::AutoMine {
+        mined_ore: IRON_ORE_ITEM_ID,
+        state,
+    };
+    let (mut app, ship) = create_app_with_task_icons(MOCK_MINING_SHIP_CONFIG_ID, role);
+    let is_mining = matches!(state, AutoMineStateSaveData::Mining);
+    if !is_mining {
+        give(&mut app, ship, IRON_ORE_ITEM_ID, 1);
+    }
+    let expected = |x: &SpriteHandles| {
+        let task = match is_mining {
+            true => &x.asteroids[&IRON_ASTEROID_ID].default,
+            false => &x.tasks_on_map.sell,
+        };
+        vec![task.clone(), x.items[&IRON_ORE_ITEM_ID].clone()]
+    };
+    assert_task_icons(&mut app, ship, expected, true);
+}
+
+#[test]
+fn fleeing_ships_show_the_reason() {
+    let role = ShipBehaviorSaveData::HoldPosition;
+    let reason_for = |ship: ShipConfigId, tasks: Vec<TaskKind>| {
+        let (mut app, ship) = create_app_with_task_icons(ship, role);
+        let position = position_of(&app, ship);
+        let retreat = Retreat::start(position, app.world().resource::<SimulationTime>());
+        app.world_mut().entity_mut(ship).insert(retreat);
+        enqueue(&mut app, ship, tasks);
+        let icons = task_icons_of(&mut app, ship);
+        let icons: Vec<_> = icons.iter().map(|x| get::<Sprite>(&app, *x)).collect();
+        let sprites = app.world().resource::<SpriteHandles>();
+        let tasks = &sprites.tasks_on_map;
+        assert_eq!(tasks.flee, icons[0].image);
+        let reasons = [&tasks.repair, &tasks.no_ammunition, &tasks.peaceful];
+        reasons.iter().position(|x| **x == icons[1].image).unwrap()
+    };
+    let (repair, no_ammunition, peaceful) = (0, 1, 2);
+
+    // Nobody looks at these targets
+    let station = TypedEntity::Station(Entity::PLACEHOLDER.into());
+    let repairs = || Repair::new(Entity::PLACEHOLDER.into()).into();
+    let reload = || {
+        let data = ExchangeWareData::Buy(AMMUNITION_ITEM_ID, 1);
+        ExchangeWares::new(station, data).into()
+    };
+    let (fighter, transport) = (FIGHTER_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID);
+    assert_eq!(repair, reason_for(fighter, vec![reload(), repairs()]));
+    assert_eq!(no_ammunition, reason_for(fighter, vec![reload()]));
+    assert_eq!(repair, reason_for(transport, vec![repairs()]));
+    assert_eq!(peaceful, reason_for(transport, vec![]));
+}
+
+#[test]
+fn warships_without_help_are_stuck() {
+    let role = ShipBehaviorSaveData::HoldPosition;
+    let (mut app, ship) = create_app_with_task_icons(FIGHTER_SHIP_CONFIG_ID, role);
+    let position = position_of(&app, ship);
+    let expected = |x: &SpriteHandles| {
+        let tasks = &x.tasks_on_map;
+        vec![tasks.flee.clone(), tasks.repair.clone()]
+    };
+    for (seconds_until_update, is_stuck) in [(0, false), (2, true)] {
+        // One tick passes until somebody looks at it
+        let now = app.world().resource::<SimulationTime>().now();
+        let next_update = now.add_milliseconds(101 + seconds_until_update * 1000);
+        app.world_mut().entity_mut(ship).insert(Retreat {
+            from: position,
+            next_update,
+            is_complete_resupply: false,
+        });
+        // That's what decides about the reason, and guns without ammunition would be another one
+        give(&mut app, ship, AMMUNITION_ITEM_ID, 1);
+        assert_task_icons(&mut app, ship, expected, is_stuck);
+    }
+}
+
+#[test]
+fn task_icons_stay_in_the_top_right_corner() {
+    let role = ShipBehaviorSaveData::AutoMine {
+        mined_ore: IRON_ORE_ITEM_ID,
+        state: AutoMineStateSaveData::Mining,
+    };
+    let (mut app, ship) = create_app_with_task_icons(MOCK_MINING_SHIP_CONFIG_ID, role);
+    for rotation in [0.0, 2.0, 4.0] {
+        let rotation = Quat::from_rotation_z(rotation);
+        app.world_mut().get_mut::<Transform>(ship).unwrap().rotation = rotation;
+        let icons = task_icons_of(&mut app, ship);
+        let [first, second] = [0, 1].map(|x| {
+            let transform = *get::<Transform>(&app, icons[x]);
+            let ship = get::<Transform>(&app, ship);
+            assert!((ship.rotation * transform.rotation).angle_between(Quat::IDENTITY) < 0.01);
+            (ship.rotation * transform.translation).truncate()
+        });
+        assert!(first.x > 8.0 && first.y > 0.0, "{first}");
+        assert!(second.y < first.y);
+        assert_close(Vec2::new(first.x, second.y), second);
+    }
 }
 
 #[test]

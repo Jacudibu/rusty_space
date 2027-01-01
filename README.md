@@ -23,6 +23,8 @@ Right click on the map to choose what the selected ships should do there. Hold t
 
 To play with friends, one of you hosts their current game in the game menu. Everyone else joins from within the main menu with the IP address of the host. `cargo run -- --host` and `cargo run -- --join <address>` do the same thing right away, and `--name <name>` is what the others call you. Over the internet, the host has to open the UDP port 24550, or all of you use a VPN. Everyone needs the same version of the game.
 
+Alt (the left one) shows or hides icons next to all ships, which tell what they are up to. They turn red if a ship would like to do something, but is unable to.
+
 F1 shows or hides the frame rate and the speed of the simulation.
 
 Items, recipes, modules and ships are defined in [assets/data](assets/data).

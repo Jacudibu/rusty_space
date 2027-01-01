@@ -9,6 +9,7 @@ Everything through which the player interacts with the game world using mouse an
 - `selection_menu`: Remembers everything that was below the mouse when the player has clicked on more than one thing at once, no matter with which button. A left click itself selects whatever is in front, and the next one closes the menu without getting lost, so double clicks still work. `gui` lists what's inside: left clicks select something, and right clicks open the `context_menu` for it.
 - `building_picker`: While this is active, the next click picks the building a ship should work for, without changing the selection. A click on nothing cancels it. `gui` starts it, changes the cursor, and uses whatever has been picked. `AssignableBuildings` knows which buildings are possible.
 - `waypoints`: Every position our selected ships were told to fly to has a handle, which can be dragged around, or removed through the context menu. `graphics` displays them, together with the way the ships would take.
+- `task_icons`: The left Alt key decides whether `graphics` shows what ships are up to.
 - `caught_clicks`: Makes sure that a click is only meant for one of these.
 
 Whoever reacts to clicks belongs into one of the `ClickSystems`. Whatever is in front of everything else comes first: windows, both menus, the building picker, waypoints, and finally everything else on the map. Check `CaughtClicks` before you react to a click, and catch it if nobody else should.

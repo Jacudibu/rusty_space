@@ -31,6 +31,21 @@ Players combine a large icon with several smaller ones, see [stations](stations.
 
 Players can combine a variety of smaller icons to create their own icon for every [template](ship_configuration.md#templates). That way, they can tell apart ships with the same hull but different roles.
 
+### Task Icons
+✅ **Implemented** ([#182](https://github.com/Jacudibu/rusty_space/issues/182))
+
+The left Alt key shows or hides icons in the top right corner of every ship. They are hidden if the camera is too far away.
+
+The first icon is what the ship is going to do. Flying to a station and docking there is only a part of that, so a ship on its way to sell something already shows that it's selling. The second one is below it, and only there if there's more to say:
+
+| Ship | First icon | Second icon |
+|---|---|---|
+| Trades, transfers or drops something | Buy, sell, or a cargo crate | The item |
+| Mines or harvests | The asteroid or a planet | The ore or gas |
+| [Retreats](warfare.md) | Running figure | Why: a wrench for repairs, crossed out rounds if it needs ammunition, a peace sign if it's a civilian |
+
+If a ship has a job but can't find anything to do, such as a miner without a buyer, the first icon is whatever it would like to do, in red. The same goes for warships that are waiting for repairs or ammunition nobody has. Ships without a job aren't stuck, they are just waiting for orders.
+
 ### Planets and stars
 ✅ **Implemented** ([#38](https://github.com/Jacudibu/rusty_space/issues/38))
 
