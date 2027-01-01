@@ -80,8 +80,20 @@ const OUTLINE_WIDTH: f32 = 1.0;
 /// An .svg file which hasn't been turned into an image yet.
 pub struct Svg {
     tree: Tree,
-    is_outline: bool,
+    style: Style,
 }
+
+#[derive(Copy, Clone, PartialEq)]
+enum Style {
+    Filled,
+    /// See [Svg::into_outline].
+    OnlyOutline,
+    /// See [Svg::with_shadow].
+    WithShadow,
+}
+
+/// How far the [shadow](Svg::with_shadow) reaches.
+const SHADOW_WIDTH: f32 = 1.0;
 
 impl Svg {
     pub fn read(path: &Path) -> Result<Self, BevyError> {
@@ -98,7 +110,7 @@ impl Svg {
     fn parse(data: &[u8]) -> Result<Self, BevyError> {
         let svg = Self {
             tree: Tree::from_data(data, &Options::default(), &Resolvers::default())?,
-            is_outline: false,
+            style: Style::Filled,
         };
         let size = svg.size();
         if size.max_element() > MAX_SIZE {
@@ -113,7 +125,13 @@ impl Svg {
 
     /// Only leaves a gray, transparent line along the edge of whatever is inside this image.
     pub fn into_outline(mut self) -> Self {
-        self.is_outline = true;
+        self.style = Style::OnlyOutline;
+        self
+    }
+
+    /// Adds a black border around everything, so it's still visible in front of something that's just as bright.
+    pub fn with_shadow(mut self) -> Self {
+        self.style = Style::WithShadow;
         self
     }
 
@@ -149,13 +167,17 @@ impl Svg {
 
             draw_border(&mut pixmap, transform);
             let transform = transform.pre_translate(border, border);
-            if self.is_outline {
+            if self.style != Style::Filled {
                 let mut shape = Pixmap::new(pixels.x, pixels.y).expect("The size is limited");
                 resvg::render(&self.tree, transform, &mut shape.as_mut());
-                let outline = outline_of(&shape, OUTLINE_WIDTH * scale.min_element());
+                let border = match self.style {
+                    Style::WithShadow => shadow_of(&shape, SHADOW_WIDTH * scale.min_element()),
+                    _ => outline_of(&shape, OUTLINE_WIDTH * scale.min_element()),
+                };
                 let paint = PixmapPaint::default();
-                pixmap.draw_pixmap(0, 0, outline.as_ref(), &paint, Transform::identity(), None);
-            } else {
+                pixmap.draw_pixmap(0, 0, border.as_ref(), &paint, Transform::identity(), None);
+            }
+            if self.style != Style::OnlyOutline {
                 resvg::render(&self.tree, transform, &mut pixmap.as_mut());
             }
             data.extend(pixmap.take_demultiplied());
@@ -180,12 +202,35 @@ impl Svg {
 
 /// Every pixel is part of the outline if there's something that isn't part of the shape within this distance.
 fn outline_of(shape: &Pixmap, width: f32) -> Pixmap {
-    /// How many neighbors are checked for each pixel. Shapes are usually a lot larger than the outline, so that's enough.
+    let [red, green, blue, opacity] = OUTLINE_COLOR;
+    // Colors inside a pixmap are premultiplied
+    let color = [red, green, blue, 1.0].map(|x| x * opacity);
+    compare_with_neighbors(shape, width, color, |alpha, neighbors| {
+        alpha.saturating_sub(neighbors.min().unwrap_or(0))
+    })
+}
+
+/// Every pixel is part of the shadow if there's something that's part of the shape within this distance.
+fn shadow_of(shape: &Pixmap, width: f32) -> Pixmap {
+    compare_with_neighbors(shape, width, [0.0, 0.0, 0.0, 1.0], |alpha, neighbors| {
+        alpha.max(neighbors.max().unwrap_or(0))
+    })
+}
+
+/// Creates an image of the same size in a single (premultiplied) color. `get_coverage` decides how much of it there is, based
+/// on the alpha of a pixel and of those around it.
+fn compare_with_neighbors(
+    shape: &Pixmap,
+    distance: f32,
+    color: [f32; 4],
+    get_coverage: impl Fn(u8, &mut dyn Iterator<Item = u8>) -> u8,
+) -> Pixmap {
+    /// How many neighbors are checked for each pixel. Shapes are usually a lot larger than the distance, so that's enough.
     const DIRECTIONS: usize = 16;
     let offsets: [IVec2; DIRECTIONS] = std::array::from_fn(|i| {
         let angle = i as f32 / DIRECTIONS as f32 * TAU;
         // Otherwise there wouldn't be anything left in the smallest versions
-        (Vec2::from_angle(angle) * width.max(1.0))
+        (Vec2::from_angle(angle) * distance.max(1.0))
             .round()
             .as_ivec2()
     });
@@ -200,26 +245,15 @@ fn outline_of(shape: &Pixmap, width: f32) -> Pixmap {
         }
     };
 
-    let mut outline = Pixmap::new(shape.width(), shape.height()).expect("It's the same size");
-    for (index, pixel) in outline
-        .data_mut()
-        .as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .enumerate()
-    {
+    let mut result = Pixmap::new(shape.width(), shape.height()).expect("It's the same size");
+    let pixels = result.data_mut().as_chunks_mut::<4>().0;
+    for (index, pixel) in pixels.iter_mut().enumerate() {
         let position = IVec2::new(index as i32 % size.x, index as i32 / size.x);
-        let alpha = alpha_at(position);
-        if alpha == 0 {
-            continue;
-        }
-        let neighbors = offsets.iter().map(|x| alpha_at(position + *x));
-        let coverage = alpha.saturating_sub(neighbors.min().unwrap_or(0));
-        let [red, green, blue, opacity] = OUTLINE_COLOR;
-        // Colors inside a pixmap are premultiplied
-        *pixel = [red, green, blue, 1.0].map(|x| (x * opacity * coverage as f32) as u8);
+        let mut neighbors = offsets.iter().map(|x| alpha_at(position + *x));
+        let coverage = get_coverage(alpha_at(position), &mut neighbors);
+        *pixel = color.map(|x| (x * coverage as f32) as u8);
     }
-    outline
+    result
 }
 
 #[cfg(test)]
@@ -350,6 +384,15 @@ mod test {
         // It's still possible to select them
         let image = highlighted_corners::generate(&svg, PIXELS_PER_UNIT);
         assert_eq!(WHITE, colors_at(&image, 0.01, 0.01)[0]);
+    }
+
+    #[test]
+    fn shadows_surround_everything() {
+        let image = half_red(32, 32).with_shadow().rasterize(PIXELS_PER_UNIT);
+        let largest = |x: f32, y: f32| colors_at(&image, x / 32.0, y / 32.0)[0];
+        for (expected, x) in [(RED, 1.0), (RED, 15.5), (BLACK, 16.5), (TRANSPARENT, 17.5)] {
+            assert_eq!(expected, largest(x, 16.0), "{x}");
+        }
     }
 
     #[test]

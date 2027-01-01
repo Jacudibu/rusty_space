@@ -86,7 +86,7 @@ Every crate has a README. Read it before you change something in there.
 1. Struct in `common/src/types/ship_tasks.rs`, variant in `common/src/components/task_kind.rs`
 2. `TaskLifecycle` in `ship_ai/src/tasks/`. If the task can be requested with a command, `check` and `create_tasks` are needed too, nothing reminds you of them. `check` makes sure that the ship has the right equipment, and the UI relies on it to know what to offer. If the target might end up in another sector, return `TaskResult::NeedsNewPlan` when it does.
 3. If players may ask for it, add it to `RequestedTask` in `player_commands`, and to the context menu in `gui`
-4. Follow the compiler: save data in `persistence`, both conversions in `save_games/src/tasks.rs`, gizmo in `graphics`, text and icon in `gui`
+4. Follow the compiler: save data in `persistence`, both conversions in `save_games/src/tasks.rs`, gizmo and task icon in `graphics`, text and icon in `gui`
 5. `add_all_event_writers_for_tests` in `test_utils`
 6. Add it to `save_games/tests/round_trip.rs`, and increase `SAVE_FILE_VERSION`
 7. Tests: the normal case, a ship without the right equipment, cancelled while active, cancelled in the queue, target destroyed, not enough goods or space

@@ -14,7 +14,7 @@ use game_data::{
     AsteroidDataId, AsteroidManifest, Id, ItemId, ItemManifest, Manifest, ShipHullId,
     ShipHullManifest, ShipModuleId, ShipModuleManifest,
 };
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// The images for everything that's displayed inside the universe.
 #[derive(Resource)]
@@ -31,14 +31,17 @@ pub struct SpriteHandles {
     /// How fast ships are.
     pub speed: Handle<Image>,
     pub items: HashMap<ItemId, Handle<Image>>,
+    /// For the UI, which expects premultiplied colors.
     pub tasks: TaskIcons,
+    /// The same images for the map. They have a shadow, because there might be anything behind them.
+    pub tasks_on_map: TaskIcons,
     pub construction_site: Handle<Image>,
     /// Only used for icons. There's a shader for the actual [planets and stars](crate::celestials).
     pub pictures: HashMap<IconPicture, Handle<Image>>,
     pub signs: HashMap<IconSign, Handle<Image>>,
 }
 
-/// What a ship is doing, or wants to do. These are only used by the UI, which expects premultiplied colors.
+/// What a ship is doing, or wants to do.
 pub struct TaskIcons {
     pub assign: Handle<Image>,
     pub awaiting_signal: Handle<Image>,
@@ -53,6 +56,34 @@ pub struct TaskIcons {
     pub move_to: Handle<Image>,
     pub sell: Handle<Image>,
     pub undock: Handle<Image>,
+    pub flee: Handle<Image>,
+    /// Why somebody flees. The others need [repairs](Self::repair).
+    pub no_ammunition: Handle<Image>,
+    pub peaceful: Handle<Image>,
+}
+
+impl TaskIcons {
+    fn load(mut load: impl FnMut(&Path) -> Handle<Image>) -> Self {
+        let mut load = |name: &str| load(Path::new(&format!("sprites/task_icons/{name}.svg")));
+        Self {
+            assign: load("assign"),
+            awaiting_signal: load("awaiting_signal"),
+            buy: load("buy"),
+            cancel: load("cancel"),
+            dock_at: load("dock_at"),
+            exchange: load("exchange"),
+            attack: load("attack"),
+            repair: load("repair"),
+            follow: load("follow"),
+            idle: load("idle"),
+            move_to: load("move_to"),
+            sell: load("sell"),
+            undock: load("undock"),
+            flee: load("flee"),
+            no_ammunition: load("no_ammunition"),
+            peaceful: load("peaceful"),
+        }
+    }
 }
 
 /// Shows up in error messages about images that aren't mentioned in any data file.
@@ -165,14 +196,23 @@ impl ImageLoader<'_> {
         sprites
     }
 
-    fn load_task_icon(&mut self, name: &str) -> Handle<Image> {
-        let path = PathBuf::from(format!("sprites/task_icons/{name}.svg"));
-        match self.read(&path, this_file()) {
+    fn load_premultiplied(&mut self, path: &Path) -> Handle<Image> {
+        match self.read(path, this_file()) {
             Some(_) => self
                 .asset_server
                 .load_builder()
                 .with_settings(|x: &mut SvgSettings| x.is_premultiplied = true)
-                .load(path),
+                .load(path.to_path_buf()),
+            None => Handle::default(),
+        }
+    }
+
+    fn load_with_shadow(&mut self, path: &Path) -> Handle<Image> {
+        match self.read(path, this_file()) {
+            Some(svg) => {
+                let image = svg.with_shadow().rasterize(self.pixels_per_unit);
+                self.images.add(image)
+            }
             None => Handle::default(),
         }
     }
@@ -330,21 +370,8 @@ impl SpriteHandles {
                 ImageLoader::load,
             ),
             speed: icon(loader, "sprites/speed.svg"),
-            tasks: TaskIcons {
-                assign: loader.load_task_icon("assign"),
-                awaiting_signal: loader.load_task_icon("awaiting_signal"),
-                buy: loader.load_task_icon("buy"),
-                cancel: loader.load_task_icon("cancel"),
-                dock_at: loader.load_task_icon("dock_at"),
-                exchange: loader.load_task_icon("exchange"),
-                attack: loader.load_task_icon("attack"),
-                repair: loader.load_task_icon("repair"),
-                follow: loader.load_task_icon("follow"),
-                idle: loader.load_task_icon("idle"),
-                move_to: loader.load_task_icon("move_to"),
-                sell: loader.load_task_icon("sell"),
-                undock: loader.load_task_icon("undock"),
-            },
+            tasks: TaskIcons::load(|path| loader.load_premultiplied(path)),
+            tasks_on_map: TaskIcons::load(|path| loader.load_with_shadow(path)),
             construction_site: icon(loader, "sprites/construction_site.svg"),
             pictures: IconPicture::ALL
                 .map(|x| (x, loader.load_picture(&x)))

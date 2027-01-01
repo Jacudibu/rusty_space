@@ -50,7 +50,7 @@ When a ship is selected, we might want to visualize each TaskGroup as tiny, inte
 ✅ **Implemented**
 
 An individual unit of work. The current task is added to ships entities as `ShipTask<TaskData>` and run in parallel with `par_iter_mut`.
-These aren't visible to the user (besides the current task as an icon), but are used to render the preview gizmo lines on selected ships. As long as there aren't any TaskGroups, players get to see all of them.
+These aren't visible to the user (besides the goal of the ship as an [icon](artistic_vision.md#task-icons)), but are used to render the preview gizmo lines on selected ships. As long as there aren't any TaskGroups, players get to see all of them.
 
 Struct Members vary depending on the Task.
 
