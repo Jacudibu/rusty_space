@@ -9,7 +9,7 @@ use common::session_data::ship_configs::{
 };
 use common::types::persistent_entity_id::PersistentFactionId;
 use game_data::{
-    ConstructableModuleId, GameData, ItemId, ProducerId, ProductionModuleId,
+    ConstructableModuleId, GameData, ItemId, ItemManifest, ProducerId, ProductionModuleId,
     ProductionModuleManifest, RecipeId, RecipeManifest, Tier,
 };
 use helpers::*;
@@ -70,6 +70,11 @@ impl Production {
         resources.extend(recipes.iter().flat_map(|x| &x.input).map(|x| x.item_id));
         for output in recipes.iter().flat_map(|x| &x.output) {
             resources.remove(&output.item_id);
+        }
+        // Otherwise, nobody would notice if a part of the chain is missing
+        let items = world.resource::<ItemManifest>();
+        for item in resources.iter().map(|x| &items[*x]) {
+            assert!(item.is_ore || item.is_gas, "Nobody makes {}", item.name);
         }
         Self {
             modules,
