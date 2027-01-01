@@ -71,7 +71,7 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 | Oil ✅ | Planets (hot) | Polymers, Energy Cells |
 | Hydrogen ✅ | Gas Giants | Polymers, Wafers, Fusion Cores |
 | Methane ✅ | Gas Giants | Graphite, Polymers, Ammunition |
-| Helium | Gas Giants (uncommon) | Coolant, Carbon Nanotubes |
+| Helium ✅ | Gas Giants (uncommon) | Coolant, Carbon Nanotubes |
 
 ✅ **Implemented:** Nobody owns these, every ship with the right tool is able to get them. There's a page for each kind of source: [asteroids](raw_resources/asteroids.md), [gas giants](raw_resources/gas_giants.md), [planets](raw_resources/terrestrial_planets.md).
 
@@ -124,17 +124,17 @@ Very bright stars are [rare](map.md#stars), which makes their sectors more valua
 ### Made in T1 Modules
 | Good | Made of | Used for |
 |---|---|---|
-| Ammonia | Ice, Energy Cells | Coolant |
-| Coolant | Ammonia, Helium, Energy Cells | Superconductors, Shield Emitters, Generator upgrades |
+| Ammonia ✅ | Ice, Energy Cells | Coolant |
+| Coolant ✅ | Ammonia, Helium, Energy Cells | Superconductors, Shield Emitters, Generator upgrades |
 | Graphene ✅ | Graphite, Energy Cells | Composites, Carbon Nanotubes |
 | Superalloys ✅ | Refined Metals, Cobalt Ore, Energy Cells | Engine Parts, T2 modules |
 | Circuits ✅ | Wafers, Copper Wire, Energy Cells | Control Units, Advanced Circuits, Shield Emitters, Weapon Parts, Gadgets, L ships |
 | Composites ✅ | Graphene, Polymers, Energy Cells | T2 modules, L ships |
 | Control Units ✅ | Circuits, Machine Parts, Energy Cells | T2 modules |
-| Engine Parts | Machine Parts, Superalloys, Energy Cells | Ship modules, L and XL ships |
-| Shield Emitters | Circuits, Coolant, Energy Cells | Ship modules, L and XL ships |
-| Weapon Parts | Steel Beams, Circuits, Energy Cells | Ship modules, L and XL ships |
-| Ammunition | Refined Metals, Methane | Combat |
+| Engine Parts ✅ | Machine Parts, Superalloys, Energy Cells | Ship modules, L and XL ships |
+| Shield Emitters ✅ | Circuits, Coolant, Energy Cells | Ship modules, L and XL ships |
+| Weapon Parts ✅ | Steel Beams, Circuits, Energy Cells | Ship modules, L and XL ships |
+| Ammunition ✅ | Refined Metals, Methane | Combat |
 | Tools ✅ | Machine Parts, Polymers | Workers |
 | Lab Supplies ✅ | Silica, Water | Workers |
 | Gadgets ✅ | Circuits, Polymers, Energy Cells | Workers |

@@ -1,0 +1,9 @@
+(
+    name: "10 ICE + 3 EC -> 8 AMM",
+    duration: 7500,
+    input: [
+        (item: "ice_item", amount: 10),
+        (item: "energy_cell_item", amount: 3),
+    ],
+    output: [(item: "ammonia_item", amount: 8)],
+)

@@ -2,7 +2,10 @@ use crate::session_data::ShipConfigId;
 use crate::session_data::ship_configs::ship_design::{ShipDesign, ShipDesignError};
 use crate::simulation_time::Milliseconds;
 use economy::CargoSpace;
-use game_data::{RecipeElement, ShipHullData, ShipHullManifest, ShipModuleManifest, ShipSize};
+use game_data::{
+    AMMUNITION_ITEM_ID, ItemManifest, RecipeElement, ShipHullData, ShipHullManifest,
+    ShipModuleManifest, ShipSize,
+};
 
 /// Defines the individual parts from which a ship is built.
 ///
@@ -38,6 +41,9 @@ impl ShipConfiguration {
 #[derive(Clone)]
 pub struct ShipConfigurationComputedStats {
     pub build_time: Milliseconds,
+    /// The ship itself, without anything that's on board.
+    pub building_materials: Vec<RecipeElement>,
+    /// Everything a shipyard needs for this, including the ammunition.
     pub required_materials: Vec<RecipeElement>,
     pub size: ShipSize,
     pub cargo_space: CargoSpace,
@@ -49,6 +55,13 @@ pub struct ShipConfigurationComputedStats {
     pub build_power: Option<u32>,
     pub asteroid_mining_amount: Option<u32>,
     pub gas_harvesting_amount: Option<u32>,
+}
+
+impl ShipConfigurationComputedStats {
+    /// Ammunition doesn't fit into any of the special bays.
+    pub fn space_for_ammunition(&self, items: &ItemManifest) -> u32 {
+        self.cargo_space.everything / items[AMMUNITION_ITEM_ID].size
+    }
 }
 
 #[derive(Clone)]

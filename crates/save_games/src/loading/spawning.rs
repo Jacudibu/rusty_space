@@ -31,7 +31,7 @@ use economy::StockPlan;
 use entity_spawners::spawn_cargo_crate::spawn_cargo_crate;
 use entity_spawners::spawn_gates::{UnconnectedGate, connect_gates, spawn_gate};
 use entity_spawners::spawn_sector::spawn_sector;
-use entity_spawners::spawn_ship::spawn_ship;
+use entity_spawners::spawn_ship::{create_inventory, spawn_ship};
 use entity_spawners::spawn_station::{
     ColonySpawnData, ConstructionSiteSpawnData, StationSpawnData, spawn_station,
 };
@@ -411,6 +411,8 @@ pub(crate) struct SpawnShipArgs<'w, 's> {
 }
 
 pub(crate) fn spawn_ship_from_save_data(In(next): In<ShipSaveData>, mut args: SpawnShipArgs) {
+    let configuration = args.ship_configurations.get_by_id(&next.config_id);
+    let configuration = configuration.unwrap();
     let entity = spawn_ship(
         &mut args.commands,
         next.id,
@@ -424,7 +426,8 @@ pub(crate) fn spawn_ship_from_save_data(In(next): In<ShipSaveData>, mut args: Sp
         convert_behavior_save_data_to_builder_data(next.behavior),
         next.next_idle_update,
         &mut args.ship_id_map,
-        args.ship_configurations.get_by_id(&next.config_id).unwrap(),
+        configuration,
+        create_inventory(configuration),
         next.owner,
     );
 

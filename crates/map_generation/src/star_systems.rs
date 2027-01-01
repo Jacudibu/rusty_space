@@ -143,9 +143,10 @@ fn orbits_next_to(asteroid_belt: Option<&PlannedAsteroidBelt>, size: SectorSize)
 
 impl StarSystem {
     /// The more orbits there are, the more planets are on them.
+    /// Gases with a higher number show up more often than the others.
     pub fn random(
         rng: &mut ChaCha8Rng,
-        gases: &[ItemId],
+        gases: &[(ItemId, u32)],
         size: SectorSize,
         asteroid_belt: Option<PlannedAsteroidBelt>,
     ) -> Self {
@@ -166,7 +167,8 @@ impl StarSystem {
         asteroid_belt: Option<PlannedAsteroidBelt>,
     ) -> Self {
         let orbits = orbits_next_to(asteroid_belt.as_ref(), size);
-        let mut result = Self::with_planets(rng, gases, orbits, 2, asteroid_belt);
+        let weighted_gases: Vec<_> = gases.iter().map(|x| (*x, 1)).collect();
+        let mut result = Self::with_planets(rng, &weighted_gases, orbits, 2, asteroid_belt);
         result.mass = star_mass(rng.random_range(STARTING_STELLAR_MASS));
         if let Some(planet) = result.planets.first_mut() {
             *planet = Planet::random_gas_giant(rng, planet.position, gases.to_vec());
@@ -176,7 +178,7 @@ impl StarSystem {
 
     fn with_planets(
         rng: &mut ChaCha8Rng,
-        gases: &[ItemId],
+        gases: &[(ItemId, u32)],
         orbits: Vec<f32>,
         amount: usize,
         asteroid_belt: Option<PlannedAsteroidBelt>,
@@ -190,7 +192,8 @@ impl StarSystem {
             .map(|position| {
                 let is_gas_giant = rng.random_bool(GAS_GIANT_CHANCE);
                 if is_gas_giant && !gases.is_empty() {
-                    let gases = choose_resources(rng, gases.to_vec(), |_| 1);
+                    let gases = choose_resources(rng, gases.to_vec(), |x| u64::from(x.1));
+                    let gases = gases.into_iter().map(|x| x.0).collect();
                     Planet::random_gas_giant(rng, position, gases)
                 } else {
                     Planet::random_terrestrial(rng, position)

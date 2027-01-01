@@ -48,6 +48,7 @@ impl StartingTemplates {
             name: "Transport".into(),
             hull: SHIP_HULL_TRANSPORT_ID,
             modules: vec![Some(CARGO_BAY_ID); 2],
+            ammunition: 0,
             role: ShipRole::Trade.into(),
         };
         let miner = ShipDesign {
@@ -60,6 +61,7 @@ impl StartingTemplates {
                 Some(ORE_BAY_ID),
             ]
             .into(),
+            ammunition: 0,
             role: DefaultShipRole::MineClosestOre,
         };
         let harvester = ShipDesign {
@@ -72,12 +74,14 @@ impl StartingTemplates {
                 Some(GAS_TANK_ID),
             ]
             .into(),
+            ammunition: 0,
             role: DefaultShipRole::HarvestClosestGas,
         };
         let builder = ShipDesign {
             name: "Builder".into(),
             hull: SHIP_HULL_MINER_ID,
             modules: vec![Some(CONSTRUCTION_TOOL_ID); 2],
+            ammunition: 0,
             role: ShipRole::Construct.into(),
         };
         [

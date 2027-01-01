@@ -1,0 +1,14 @@
+(
+    name: "Coolant Production",
+    tier: T1,
+    utilities: "lab_supplies_item",
+    available_recipes: ["coolant_recipe_t1"],
+    construction: (
+        required_build_power: 1000,
+        required_materials: [
+            (item: "steel_beam_item", amount: 40),
+            (item: "panel_item", amount: 20),
+            (item: "machine_part_item", amount: 20),
+        ],
+    ),
+)

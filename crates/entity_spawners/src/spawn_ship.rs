@@ -13,6 +13,7 @@ use common::types::entity_wrappers::ShipEntity;
 use common::types::persistent_entity_id::{PersistentFactionId, PersistentShipId};
 use common::types::sector_position::SectorPosition;
 use economy::Inventory;
+use game_data::AMMUNITION_ITEM_ID;
 
 /// Bundles up all components which are strictly required for spawning a ship.
 /// Due to the nature of bundles, this does not include optional components such as [GasHarvester].
@@ -32,6 +33,12 @@ struct ShipSpawnDataBundle {
     simulation_scale: SimulationScale,
 }
 
+/// An empty one, with enough space for whatever this ship is supposed to carry.
+pub fn create_inventory(ship_configuration: &ShipConfiguration) -> Inventory {
+    Inventory::new(ship_configuration.computed_stats.cargo_space)
+        .with_own_supplies(AMMUNITION_ITEM_ID, ship_configuration.design.ammunition)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_ship(
     commands: &mut Commands,
@@ -44,6 +51,7 @@ pub fn spawn_ship(
     next_idle_update: SimulationTimestamp,
     ship_id_map: &mut ShipIdMap,
     ship_configuration: &ShipConfiguration,
+    inventory: Inventory,
     faction: PersistentFactionId,
 ) -> ShipEntity {
     let mut entity_commands = commands.spawn(ShipSpawnDataBundle {
@@ -52,7 +60,7 @@ pub fn spawn_ship(
         in_sector: InSector::new(position.sector),
         engine: Engine::from(&ship_configuration.computed_stats.engine),
         task_queue: TaskQueue::default(),
-        inventory: Inventory::new(ship_configuration.computed_stats.cargo_space),
+        inventory,
         selectable_entity: SelectableEntity::Ship(ship_configuration.id),
         velocity,
         position,

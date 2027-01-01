@@ -31,9 +31,17 @@ pub struct ItemData {
     #[serde(default)]
     pub is_gas: bool,
 
+    /// How many gas giants there are with this, as a percentage of what's normal.
+    #[serde(default = "normal_frequency")]
+    pub gas_frequency: u32,
+
     /// Raw material that's mined on asteroids or planets. Fits into ore bays.
     #[serde(default)]
     pub is_ore: bool,
+}
+
+fn normal_frequency() -> u32 {
+    100
 }
 
 impl ManifestEntry for ItemData {

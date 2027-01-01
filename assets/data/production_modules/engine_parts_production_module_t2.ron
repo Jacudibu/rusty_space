@@ -1,0 +1,14 @@
+(
+    name: "Engine Part Production",
+    tier: T2,
+    utilities: "tool_item",
+    available_recipes: ["engine_parts_recipe_t2"],
+    construction: (
+        required_build_power: 1000,
+        required_materials: [
+            (item: "superalloy_item", amount: 40),
+            (item: "composite_item", amount: 20),
+            (item: "control_unit_item", amount: 20),
+        ],
+    ),
+)

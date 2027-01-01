@@ -4,8 +4,8 @@ use crate::session_data::ship_configs::ship_configuration::{
 use crate::types::ship_role::DefaultShipRole;
 use economy::CargoSpace;
 use game_data::{
-    RecipeElement, ShipHullData, ShipHullId, ShipHullManifest, ShipModuleEffect, ShipModuleId,
-    ShipModuleManifest, ShipModuleVersion,
+    AMMUNITION_ITEM_ID, ItemManifest, RecipeElement, ShipHullData, ShipHullId, ShipHullManifest,
+    ShipModuleEffect, ShipModuleId, ShipModuleManifest, ShipModuleVersion,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -19,6 +19,8 @@ pub struct ShipDesign {
     pub hull: ShipHullId,
     /// What's inside the slots of the hull, in the same order. Not every slot has to be used.
     pub modules: Vec<Option<ShipModuleId>>,
+    /// How much of it new ships have on board.
+    pub ammunition: u32,
     /// What new ships are going to do.
     pub role: DefaultShipRole,
 }
@@ -32,6 +34,7 @@ pub enum ShipDesignError {
     /// It's either the wrong kind of slot, or the module doesn't exist in this size.
     WrongSlot(ShipModuleId),
     NotEnoughSlots,
+    TooMuchAmmunition,
 }
 
 impl Display for ShipDesignError {
@@ -41,6 +44,9 @@ impl Display for ShipDesignError {
             Self::UnknownHull(id) => write!(f, "There's no hull like {id:?}"),
             Self::UnknownModule(id) => write!(f, "There's no module like {id:?}"),
             Self::WrongSlot(id) => write!(f, "The slot doesn't fit the module {id:?}"),
+            Self::TooMuchAmmunition => {
+                write!(f, "There's not enough space for that much ammunition")
+            }
             Self::NotEnoughSlots => write!(f, "The hull doesn't have enough slots"),
         }
     }
@@ -78,6 +84,15 @@ impl ShipDesign {
             }
         }
 
+        let building_materials = Self::sum_materials(hull, &modules);
+        let mut required_materials = building_materials.clone();
+        if self.ammunition > 0 {
+            required_materials.push(RecipeElement {
+                item_id: AMMUNITION_ITEM_ID,
+                amount: self.ammunition,
+            });
+        }
+
         let some_if_any = |strength| (strength > 0).then_some(strength);
         Ok(ShipConfigurationComputedStats {
             size: hull.ship_size,
@@ -86,12 +101,25 @@ impl ShipDesign {
             shield,
             weight,
             build_time: hull.build_time,
-            required_materials: Self::sum_materials(hull, &modules),
+            building_materials,
+            required_materials,
             build_power: some_if_any(build_power),
             asteroid_mining_amount: some_if_any(mining),
             gas_harvesting_amount: some_if_any(harvesting),
             engine: EngineStats::compute_from(hull, weight, engine_boost, turning_boost),
         })
+    }
+
+    /// Everything else in here only depends on the ship itself, so the size of the ammunition needs an extra check.
+    pub fn check_ammunition(
+        &self,
+        stats: &ShipConfigurationComputedStats,
+        items: &ItemManifest,
+    ) -> Result<(), ShipDesignError> {
+        if self.ammunition > stats.space_for_ammunition(items) {
+            return Err(ShipDesignError::TooMuchAmmunition);
+        }
+        Ok(())
     }
 
     /// Everything that isn't an empty slot.
@@ -148,6 +176,7 @@ mod test {
             name: "Miner".to_string(),
             hull: SHIP_HULL_MINER_ID,
             modules: modules.to_vec(),
+            ammunition: 0,
             role: DefaultShipRole::MineClosestOre,
         };
         let stats = design.compute_stats(world.resource(), world.resource());

@@ -1,0 +1,10 @@
+(
+    name: "5 AMM + 5 HE + 3 EC -> 8 COOL",
+    duration: 7500,
+    input: [
+        (item: "ammonia_item", amount: 5),
+        (item: "helium_item", amount: 5),
+        (item: "energy_cell_item", amount: 3),
+    ],
+    output: [(item: "coolant_item", amount: 8)],
+)

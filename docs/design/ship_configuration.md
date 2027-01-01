@@ -91,7 +91,7 @@ That's the difference between a miner and a transporter. The hull of a miner onl
 | Shield Generator | Shield Emitters, Circuits |
 | Engine Booster, Thrusters | Engine Parts, Superalloys |
 
-Nobody is able to make weapon parts, engine parts, shield emitters and ammunition yet, so their [production chains](items_and_progression.md#made-in-t1-modules) have to be built together with this.
+Weapon parts, engine parts and shield emitters are made in [T1 modules](items_and_progression.md#made-in-t1-modules).
 
 # Data Files
 Hulls are in `ship_hulls`, inside of [`assets/data`](../../assets/data/README.md). Every hull has a list of its slots, instead of just their number:
@@ -157,7 +157,7 @@ Players design their own ships, and shipyards can then build any of these templa
 - **Name:** All ships that are built from it have the same one.
 - **Hull**
 - **Modules:** One for every slot of the hull, but slots may also stay empty.
-- 🛠️ **Planned:** **Ammunition**. How much of it new ships carry, and how much they get whenever they [restock](warfare.md#ammunition).
+- **Ammunition:** How much of it new ships already have on board. It has to fit into the regular hold. Traders never sell it, not even those that trade with ammunition. 🛠️ **Planned:** Ships also get this much whenever they [restock](warfare.md#ammunition).
 - 🛠️ **Planned:** **Icon**. The same editor as the one for [stations](stations.md#station-icons), to tell apart different ships with the same hull.
 - **Default role:** What new ships are going to do. It has to fit their equipment, just like any other [role](factions.md#what-can-a-faction-do). Miners and harvesters can also start with whatever is the closest to their shipyard.
 

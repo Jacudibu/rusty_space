@@ -27,6 +27,7 @@ fn design(name: &str, modules: &[Option<ShipModuleId>], role: DefaultShipRole) -
         name: name.to_string(),
         hull: SHIP_HULL_MINER_ID,
         modules: modules.to_vec(),
+        ammunition: 0,
         role,
     }
 }
@@ -92,6 +93,7 @@ fn ships_can_be_designed() {
         ["Name", "Fancy Ship", "", "Hull", "Miner"].as_slice(),
         &[SLOT_1, "Empty", SLOT_2, "Empty"],
         &[SLOT_3, "Empty", SLOT_4, "Empty"],
+        &["Ammunition", "0"],
         &["Default Role", "Trade", "Stats", "Inventory Size: 60"],
     ];
     assert_text_below(&app, "New Template", &expected.concat());
@@ -103,13 +105,9 @@ fn ships_can_be_designed() {
         ["Name", "Digger", "Hull", "Miner"],
         [SLOT_1, "Empty", SLOT_2, "Mining Laser"],
         [SLOT_3, "Empty", SLOT_4, "Empty"],
-        [
-            "Default Role",
-            "Mine Closest Ore",
-            "Stats",
-            "Inventory Size: 60",
-        ],
+        ["Ammunition", "0", "Default Role", "Mine Closest Ore"],
     ];
+    let expected = [&expected.concat()[..], &["Stats", "Inventory Size: 60"]];
     assert_text_below(&app, "New Template", &expected.concat());
     assert!(is_visible(&app, "Ore Mining Strength: 10"));
     let expected = ["55 x Refined Metals", "74 x Wafers", "Save", "Cancel"];

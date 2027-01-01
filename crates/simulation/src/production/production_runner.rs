@@ -16,8 +16,8 @@ use common::types::persistent_entity_id::{
     ComponentWithPersistentId, NextPersistentIds, PersistentFactionId,
 };
 use common::types::sector_position::SectorPosition;
-use entity_spawners::spawn_ship::spawn_ship;
-use game_data::ShipyardModuleId;
+use entity_spawners::spawn_ship::{create_inventory, spawn_ship};
+use game_data::{AMMUNITION_ITEM_ID, ItemManifest, ShipyardModuleId};
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn check_if_production_is_finished_and_start_new_one(
@@ -27,6 +27,7 @@ pub fn check_if_production_is_finished_and_start_new_one(
     simulation_time: Res<SimulationTime>,
     mut global_production_state: ResMut<GlobalProductionState>,
     ship_configs: Res<ShipConfigurationManifest>,
+    items: Res<ItemManifest>,
     mut inventory_update_writer: MessageWriter<InventoryForProductionChangedEvent>,
     mut ship_was_built_writer: MessageWriter<ShipWasBuiltEvent>,
     mut producer_query: Query<
@@ -62,6 +63,7 @@ pub fn check_if_production_is_finished_and_start_new_one(
                 &mut ship_id_map,
                 &mut next_ids,
                 &ship_configs,
+                &items,
                 now,
                 &next,
                 shipyard,
@@ -82,6 +84,7 @@ fn process_finished_ship_production(
     ship_id_map: &mut ResMut<ShipIdMap>,
     next_ids: &mut NextPersistentIds,
     ship_configs: &ShipConfigurationManifest,
+    items: &ItemManifest,
     now: CurrentSimulationTimestamp,
     next: &SingleProductionState,
     shipyard: Option<Mut<Shipyard>>,
@@ -121,6 +124,12 @@ fn process_finished_ship_production(
         return;
     };
 
+    let mut inventory = create_inventory(ship_configuration);
+    let ammunition = ship_configuration.design.ammunition;
+    if ammunition > 0 {
+        inventory.add_item(AMMUNITION_ITEM_ID, ammunition, items);
+    }
+
     let ship = spawn_ship(
         commands,
         next_ids.ship(),
@@ -133,6 +142,7 @@ fn process_finished_ship_production(
         SimulationTimestamp::MIN,
         ship_id_map,
         ship_configuration,
+        inventory,
         owner,
     );
     ship_was_built_writer.write(ShipWasBuiltEvent { ship });

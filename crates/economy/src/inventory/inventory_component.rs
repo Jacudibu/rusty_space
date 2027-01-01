@@ -21,6 +21,9 @@ pub struct Inventory {
     /// Everything is counted as part of its preferred bay, even if that one is too small for it.
     occupied_space: CargoSpace,
 
+    /// What the ship carries for its own use. Nobody sells that on their own.
+    own_supplies: Option<(ItemId, u32)>,
+
     /// Collection containing all items in this inventory.
     inventory: HashMap<ItemId, InventoryElement>,
 }
@@ -31,6 +34,7 @@ impl Inventory {
             capacity: capacity.into(),
             used_space: 0,
             occupied_space: CargoSpace::default(),
+            own_supplies: None,
             inventory: HashMap::new(),
         }
     }
@@ -237,6 +241,20 @@ impl Inventory {
             .map_or(0, InventoryElement::total)
     }
 
+    /// Defines how much of an item is always kept, unless a player decides otherwise. There might be less than that in here.
+    #[must_use]
+    pub fn with_own_supplies(mut self, item_id: ItemId, amount: u32) -> Self {
+        self.own_supplies = Some((item_id, amount));
+        self
+    }
+
+    /// Same as [Self::amount_available_for_sale], but without what's needed on board.
+    pub fn surplus(&self, item_id: &ItemId) -> u32 {
+        let kept = self.own_supplies.filter(|(id, _)| id == item_id);
+        let kept = kept.map_or(0, |(_, amount)| amount);
+        self.amount_available_for_sale(item_id).saturating_sub(kept)
+    }
+
     /// Defines how much of each item should be stored in here at most. Replaces all previous limits.
     /// Items which are already stored or on their way aren't affected.
     pub fn set_storage_limits(&mut self, limits: &BTreeMap<ItemId, u32>) {
@@ -361,6 +379,23 @@ mod test {
         assert_eq!((0, 0), inventory.usage_of(BayKind::Gas));
         let used = others + (ore * 10).saturating_sub(50);
         assert_eq!((used, 25), inventory.usage_of(BayKind::Everything));
+    }
+
+    #[rstest]
+    #[case::nothing_left(5, 0)]
+    #[case::not_even_enough(3, 0)]
+    #[case::cargo(12, 7)]
+    fn own_supplies_are_kept(
+        item_manifest: &ItemManifest,
+        #[case] stored: u32,
+        #[case] surplus: u32,
+    ) {
+        let mut inventory = Inventory::new(25).with_own_supplies(ITEM_WITH_SIZE_1_ID, 5);
+        for item in [ITEM_WITH_SIZE_1_ID, ITEM_WITH_SIZE_2_ID] {
+            inventory.add_item(item, stored, item_manifest);
+        }
+        assert_eq!(surplus, inventory.surplus(&ITEM_WITH_SIZE_1_ID));
+        assert_eq!(stored, inventory.surplus(&ITEM_WITH_SIZE_2_ID));
     }
 
     #[rstest]

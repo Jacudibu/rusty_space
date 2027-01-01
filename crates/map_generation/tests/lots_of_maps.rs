@@ -18,9 +18,9 @@ use common::types::spectral_class::SpectralClass;
 use common::types::universe_seed::UniverseSeed;
 use game_data::{
     AsteroidData, AsteroidDataId, AsteroidManifest, COPPER_ASTEROID_ID, COPPER_ORE_ITEM_ID,
-    CRYSTAL_ASTEROID_ID, CRYSTAL_ORE_ITEM_ID, ClusterNames, GameData, HYDROGEN_ITEM_ID,
-    IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemData, ItemId, ItemManifest, METHANE_ITEM_ID,
-    PriceRange,
+    CRYSTAL_ASTEROID_ID, CRYSTAL_ORE_ITEM_ID, ClusterNames, GameData, HELIUM_ITEM_ID,
+    HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemData, ItemId, ItemManifest,
+    METHANE_ITEM_ID, PriceRange,
 };
 use hexx::Hex;
 use map_generation::{
@@ -1151,8 +1151,9 @@ fn there_is_a_bit_of_everything() {
     // It's supposed to be uncommon
     assert!((0.12..0.2).contains(&share(resources[&COBALT_ORE_ITEM_ID])));
     for gas in [HYDROGEN_ITEM_ID, METHANE_ITEM_ID] {
-        assert!((0.1..0.4).contains(&share(resources[&gas])));
+        assert!((0.08..0.15).contains(&share(resources[&gas])));
     }
+    assert!((0.04..0.07).contains(&share(resources[&HELIUM_ITEM_ID])));
 }
 
 /// There's nothing to change in here if there are more of them in the data files.
@@ -1174,6 +1175,7 @@ fn new_resources_can_be_found() {
         price: PriceRange::new(1, 10),
         size: 1,
         is_gas: true,
+        gas_frequency: 100,
         is_ore: false,
     };
     world.insert_resource(ItemManifest::from_iter([(NEW_GAS, new_gas)]));

@@ -409,6 +409,7 @@ pub(crate) struct ShipTemplates<'w, 's> {
     templates: ResMut<'w, ShipConfigurationManifest>,
     ship_hulls: Res<'w, ShipHullManifest>,
     ship_modules: Res<'w, ShipModuleManifest>,
+    items: Res<'w, ItemManifest>,
     available_roles: AvailableDefaultRoles<'w, 's>,
     next_ids: ResMut<'w, NextPersistentIds>,
     changed_events: MessageWriter<'w, ShipTemplateChangedEvent>,
@@ -422,6 +423,7 @@ impl ShipTemplates<'_, '_> {
     ) -> Result<(), PlayerCommandError> {
         if let Some(design) = change.design() {
             let stats = design.compute_stats(&self.ship_hulls, &self.ship_modules)?;
+            design.check_ammunition(&stats, &self.items)?;
             if !self.available_roles.of(&stats).contains(&design.role) {
                 return Err(PlayerCommandError::NotEquippedFor(design.role));
             }
@@ -1247,6 +1249,7 @@ mod test {
             name: "Digger".to_string(),
             hull: SHIP_HULL_MINER_ID,
             modules: vec![Some(ORE_MINING_LASER_ID)],
+            ammunition: 0,
             role: role.into(),
         }
     }
@@ -1954,6 +1957,10 @@ mod test {
     #[rstest]
     #[case::unknown_hull(ShipDesign {
         hull: ShipHullId::from_name("unknown"),
+        ..digger(ShipRole::Trade)
+    })]
+    #[case::too_much_ammunition(ShipDesign {
+        ammunition: u32::MAX,
         ..digger(ShipRole::Trade)
     })]
     #[case::wrong_equipment(digger(ShipRole::Construct))]

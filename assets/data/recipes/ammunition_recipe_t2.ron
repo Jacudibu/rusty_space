@@ -1,0 +1,9 @@
+(
+    name: "5 RM + 5 CH4 -> 80 AMMO",
+    duration: 7500,
+    input: [
+        (item: "refined_metals_item", amount: 5),
+        (item: "methane_item", amount: 5),
+    ],
+    output: [(item: "ammunition_item", amount: 80)],
+)
