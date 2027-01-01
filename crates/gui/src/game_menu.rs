@@ -1,5 +1,6 @@
 use crate::multiplayer_menu::MultiplayerMenu;
 use crate::save_menu::SaveMenu;
+use crate::ship_templates::ShipTemplateWindow;
 use crate::station_window::StationWindow;
 use bevy::app::{App, AppExit, Plugin};
 use bevy::ecs::system::SystemParam;
@@ -76,12 +77,14 @@ fn toggle(
     keys: Res<ButtonInput<KeyCode>>,
     context_menu: Res<ContextMenu>,
     station_window: Res<StationWindow>,
+    ship_templates: Res<ShipTemplateWindow>,
     building_picker: Res<BuildingPicker>,
     mut menu: ResMut<GameMenu>,
 ) {
     // The same key also closes these, and that's enough for now
     let is_anything_else_open = context_menu.opened().is_some()
         || station_window.is_icon_editor_open()
+        || ship_templates.is_icon_editor_open()
         || building_picker.is_active();
     if keys.just_pressed(TOGGLE_KEY) && (menu.is_open || !is_anything_else_open) {
         *menu = GameMenu {

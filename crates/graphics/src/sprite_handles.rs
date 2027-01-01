@@ -12,7 +12,7 @@ use common::components::{IconImage, IconPicture, IconSign, SelectableEntity};
 use common::session_data::ShipConfigurationManifest;
 use game_data::{
     AsteroidDataId, AsteroidManifest, Id, ItemId, ItemManifest, Manifest, ShipHullId,
-    ShipHullManifest,
+    ShipHullManifest, ShipModuleId, ShipModuleManifest,
 };
 use std::path::{Path, PathBuf};
 
@@ -25,6 +25,7 @@ pub struct SpriteHandles {
     pub station: SelectableSprite,
     pub asteroids: HashMap<AsteroidDataId, SelectableSprite>,
     pub ship_hulls: HashMap<ShipHullId, SelectableSprite>,
+    pub ship_modules: HashMap<ShipModuleId, Handle<Image>>,
     pub items: HashMap<ItemId, Handle<Image>>,
     pub tasks: TaskIcons,
     pub construction_site: Handle<Image>,
@@ -268,6 +269,11 @@ impl SpriteHandles {
                 ImageLoader::load_selectable,
             ),
             ship_hulls: loader.load_ship_hulls(world.resource::<ShipHullManifest>()),
+            ship_modules: loader.load_all(
+                world.resource::<ShipModuleManifest>(),
+                |x| &x.icon,
+                ImageLoader::load,
+            ),
             items: loader.load_all(
                 world.resource::<ItemManifest>(),
                 |x| &x.icon,
@@ -317,7 +323,6 @@ impl SpriteHandles {
             SelectableEntity::Generator => &self.generator,
             SelectableEntity::Celestial | SelectableEntity::Star => return None,
             SelectableEntity::Ship(id) => {
-                // TODO: These sprites should be customizable per config by the user to some degree
                 let configuration = ship_configurations.get_by_id(id).unwrap();
                 &self.ship_hulls[&configuration.design.hull]
             }

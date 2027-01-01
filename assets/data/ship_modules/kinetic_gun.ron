@@ -1,5 +1,6 @@
 (
     name: "Kinetic Gun",
+    icon: "sprites/ship_modules/kinetic_gun.svg",
     fits: [Weapon, Turret],
     effect: Gun(type: Kinetic),
     sizes: {

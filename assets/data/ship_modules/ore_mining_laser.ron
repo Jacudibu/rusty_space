@@ -1,5 +1,6 @@
 (
     name: "Mining Laser",
+    icon: "sprites/ship_modules/ore_mining_laser.svg",
     fits: [Weapon],
     effect: MineAsteroids,
     sizes: {

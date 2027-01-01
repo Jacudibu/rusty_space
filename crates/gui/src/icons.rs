@@ -1,3 +1,4 @@
+use crate::icon_editor::draw_ship_icon;
 use bevy::app::{App, Plugin, Startup};
 use bevy::color::{Color, ColorToPacked};
 use bevy::platform::collections::HashMap;
@@ -11,6 +12,7 @@ use common::session_data::ShipConfigurationManifest;
 use economy::ExchangeWareData;
 use game_data::{
     AsteroidDataId, AsteroidManifest, IRON_ASTEROID_ID, ItemId, ItemManifest, ShipHullId,
+    ShipModuleId,
 };
 use graphics::SpriteHandles;
 
@@ -61,6 +63,9 @@ pub struct UiIcons {
     pub generator: Icon,
     pub planet: Icon,
     pub ship_hulls: HashMap<ShipHullId, Icon>,
+    /// How large they are inside a sector. The positions of their slots use the same units.
+    pub hull_sizes: HashMap<ShipHullId, egui::Vec2>,
+    pub ship_modules: HashMap<ShipModuleId, Icon>,
     pub star: Icon,
     pub station: Icon,
 
@@ -113,6 +118,27 @@ impl UiIcons {
         }
     }
 
+    /// Same as [Self::get_selectable], but ships also have the icon of their template.
+    pub fn draw_selectable(
+        &self,
+        ui: &mut Ui,
+        selectable: &SelectableEntity,
+        ship_configurations: &ShipConfigurationManifest,
+    ) {
+        let icon = self.get_selectable(selectable, ship_configurations);
+        match selectable {
+            SelectableEntity::Ship(id)
+                if let Some(configuration) = ship_configurations.get_by_id(id) =>
+            {
+                let ship_icon = &configuration.design.icon;
+                draw_ship_icon(ui, self, icon, ship_icon, ICON_SIZE[0]);
+            }
+            _ => {
+                ui.add(icon);
+            }
+        }
+    }
+
     pub fn get_task_icon(&self, task: &TaskKind) -> Icon {
         match task {
             TaskKind::UseGate { .. } => self.move_to,
@@ -162,6 +188,16 @@ fn load_icons(
             .ship_hulls
             .iter()
             .map(|(id, sprite)| (*id, icon(&sprite.default)))
+            .collect(),
+        hull_sizes: sprites
+            .ship_hulls
+            .iter()
+            .map(|(id, sprite)| (*id, egui::vec2(sprite.size.x, sprite.size.y)))
+            .collect(),
+        ship_modules: sprites
+            .ship_modules
+            .iter()
+            .map(|(id, image)| (*id, icon(image)))
             .collect(),
         cargo_crate: icon(&sprites.cargo_crate.default),
         gate: icon(&sprites.gate.default),

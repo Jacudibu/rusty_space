@@ -20,8 +20,8 @@ use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::{
-    ClosedGate, ConstantOrbit, ConstructionSite, InSector, OnPlanet, Owner, PlanetSurface,
-    SectorWithCelestials, SelectableEntity, Station, StationExtensions, StationIconError,
+    ClosedGate, ConstantOrbit, ConstructionSite, IconError, InSector, OnPlanet, Owner,
+    PlanetSurface, SectorWithCelestials, SelectableEntity, Station, StationExtensions,
 };
 use common::constants::MAX_AMOUNT_OF_A_MODULE;
 use common::events::StationWasPlacedEvent;
@@ -77,7 +77,7 @@ pub(crate) enum PlayerCommandError {
     UnknownModule(ConstructableModuleId),
     UnknownShip(ShipTemplateId),
     InvalidShipTemplate(ShipTemplateError),
-    InvalidStationIcon(StationIconError),
+    InvalidStationIcon(IconError),
     NotEquippedFor(DefaultShipRole),
     NobodyWants(ItemId),
     NoName,
@@ -423,7 +423,7 @@ impl ShipTemplates<'_, '_> {
     ) -> Result<(), PlayerCommandError> {
         if let Some(design) = change.design() {
             let stats = design.compute_stats(&self.ship_hulls, &self.ship_modules)?;
-            design.check_ammunition(&stats, &self.items)?;
+            design.check_items(&stats, &self.items)?;
             if !self.available_roles.of(&stats).contains(&design.role) {
                 return Err(PlayerCommandError::NotEquippedFor(design.role));
             }
@@ -878,7 +878,7 @@ mod test {
     use common::components::{
         CargoCrate, ConstructionSite, Generator, IsDocked, OnPlanet, Ship, Station, Workforce,
     };
-    use common::components::{IconImage, IconSign, StationIcon, SubIcon};
+    use common::components::{IconImage, IconSign, ShipIcon, StationIcon, SubIcon};
     use common::constants;
     use common::session_data::ship_configs::{
         MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipDesign,
@@ -1250,6 +1250,7 @@ mod test {
             hull: SHIP_HULL_MINER_ID,
             modules: vec![Some(ORE_MINING_LASER_ID)],
             ammunition: 0,
+            icon: ShipIcon::default(),
             role: role.into(),
         }
     }
@@ -1957,6 +1958,16 @@ mod test {
     #[rstest]
     #[case::unknown_hull(ShipDesign {
         hull: ShipHullId::from_name("unknown"),
+        ..digger(ShipRole::Trade)
+    })]
+    #[case::invalid_icon(ShipDesign {
+        icon: ShipIcon {
+            sub_icons: vec![SubIcon {
+                image: IconImage::Sign(IconSign::Star),
+                position: Vec2::new(0.0, 100.0),
+                size: SubIcon::DEFAULT_SIZE,
+            }],
+        },
         ..digger(ShipRole::Trade)
     })]
     #[case::too_much_ammunition(ShipDesign {

@@ -1,5 +1,6 @@
 (
     name: "Shield Generator",
+    icon: "sprites/ship_modules/shield_generator.svg",
     fits: [Internal],
     effect: Shield,
     sizes: {

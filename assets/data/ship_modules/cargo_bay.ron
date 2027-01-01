@@ -1,5 +1,6 @@
 (
     name: "Cargo Bay",
+    icon: "sprites/ship_modules/cargo_bay.svg",
     fits: [Internal],
     effect: Bay(takes: Everything),
     sizes: {

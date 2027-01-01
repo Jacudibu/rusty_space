@@ -2,14 +2,13 @@
 
 mod building_table;
 mod draft;
-mod icon_editor;
 mod module_table;
 mod overview;
 mod production_rates;
 
+use crate::icon_editor::{IconEditor, IconKind, IconStyle, draw_station_icon};
 use crate::icons::UiIcons;
 use crate::station_window::draft::{Draft, PlanContext};
-use crate::station_window::icon_editor::{IconEditor, IconStyle, draw_station_icon};
 use bevy::app::{App, Plugin};
 use bevy::color::Color;
 use bevy::ecs::system::SystemParam;
@@ -45,9 +44,9 @@ const ICON_SIZE: f32 = 64.0;
 /// Wide enough for the table.
 const MAX_SIZE: egui::Vec2 = egui::vec2(790.0, 640.0);
 /// There should be some space left around the window.
-const MAX_PART_OF_SCREEN: f32 = 0.9;
-const FOOTER_HEIGHT: f32 = 44.0;
-const FOOTER_BUTTON_SIZE: egui::Vec2 = egui::vec2(90.0, 26.0);
+pub const MAX_PART_OF_SCREEN: f32 = 0.9;
+pub const FOOTER_HEIGHT: f32 = 44.0;
+pub const FOOTER_BUTTON_SIZE: egui::Vec2 = egui::vec2(90.0, 26.0);
 /// Between the hint for new stations and the top of the screen.
 const HINT_DISTANCE: f32 = 40.0;
 
@@ -56,7 +55,7 @@ pub const WARNING_COLOR: Color32 = Color32::ORANGE;
 /// There's going to be more of it.
 const INCREASE_COLOR: Color32 = Color32::from_rgb(0x7c, 0xc4, 0xff);
 /// There's going to be less of it, or the station needs it.
-const DECREASE_COLOR: Color32 = Color32::from_rgb(0xff, 0xb0, 0x4d);
+pub const DECREASE_COLOR: Color32 = Color32::from_rgb(0xff, 0xb0, 0x4d);
 
 /// Provides a window for our stations. It opens on its own as soon as there's a new one.
 pub struct StationWindowPlugin;
@@ -283,8 +282,10 @@ impl WindowContext<'_, '_> {
                 Some(surface) => self.icons.planet.with_color(color_of(surface)),
                 None => self.icons.station.with_color(color),
             },
-            is_planet: surface.is_some(),
-            automatic_image: self.stock_planner.choose_icon(plan.amounts().into_keys()),
+            kind: IconKind::Station {
+                is_planet: surface.is_some(),
+                automatic_image: self.stock_planner.choose_icon(plan.amounts().into_keys()),
+            },
         }
     }
 }
@@ -621,7 +622,7 @@ fn draw_name(ui: &mut Ui, current: &str, changed: &mut Option<String>) {
 }
 
 /// The one in the upper right corner.
-fn draw_close_button(ui: &mut Ui) -> bool {
+pub fn draw_close_button(ui: &mut Ui) -> bool {
     let text = RichText::new("❌").size(14.0);
     let button = egui::Button::new(text).min_size(egui::Vec2::splat(24.0));
     ui.add(button).on_hover_text("Close").clicked()
@@ -723,7 +724,7 @@ fn change_color(before: f32, after: f32) -> Option<Color32> {
 }
 
 /// Large ones are hard to read without any separators, and nobody cares about more than one decimal.
-fn format_number(number: f32) -> String {
+pub fn format_number(number: f32) -> String {
     let tenths = (number * 10.0).round() as u64;
     let digits = (tenths / 10).to_string();
     let mut result = String::new();

@@ -87,8 +87,7 @@ fn sort_key(context: &DetailsContext, entity: Entity) -> Option<(u8, Option<Pers
 
 /// Describes the entity within a single line.
 pub fn draw_summary(ui: &mut Ui, context: &DetailsContext, item: &SummaryComponentsItem) {
-    let icon = (context.icons).get_selectable(item.selectable, context.ship_templates.get());
-    ui.add(icon);
+    (context.icons).draw_selectable(ui, item.selectable, context.ship_templates.get());
     ui.label(format!("{} ({})", item.name, item.entity));
 
     if let Some(task_queue) = item.task_queue

@@ -1,5 +1,6 @@
 (
     name: "Engine Booster",
+    icon: "sprites/ship_modules/engine_booster.svg",
     fits: [Internal],
     effect: Engine,
     sizes: {

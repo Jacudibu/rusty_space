@@ -9,7 +9,8 @@ use common::components::celestials::Celestial;
 use common::components::production_facility::ProductionFacility;
 use common::components::{
     Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, IconImage,
-    IconSign, InSector, IsDocked, LocalPlayerFaction, Sector, Ship, Station, StationIcon, SubIcon,
+    IconSign, InSector, IsDocked, LocalPlayerFaction, Sector, Ship, ShipIcon, Station, StationIcon,
+    SubIcon,
 };
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
@@ -160,6 +161,13 @@ fn design_ships(app: &mut App, faction: PersistentFactionId) {
                 // There's an empty slot in between
                 modules: vec![Some(weapon), None, Some(ORE_BAY_ID)],
                 ammunition: 7,
+                icon: ShipIcon {
+                    sub_icons: vec![SubIcon {
+                        image: IconImage::Sign(IconSign::Star),
+                        position: Vec2::new(1.5, -12.0),
+                        size: 7.25,
+                    }],
+                },
                 role,
             };
             let id = ShipConfigId { id, version };

@@ -1,5 +1,6 @@
 (
     name: "Thrusters",
+    icon: "sprites/ship_modules/thrusters.svg",
     fits: [Internal],
     effect: Thrusters,
     sizes: {

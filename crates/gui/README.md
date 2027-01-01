@@ -4,11 +4,17 @@ All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 - `selection`: Everything that's selected. `counts` is right above the `button_bar`. `details` is the window on the left, and uses `gate`, `generator`, `role`, `shipyard`, `station`, `tasks` and `workforce` for its larger sections. `our_buildings` knows which buildings a ship can be assigned to, and `building_picker` changes the mouse while players are looking for one of them on the map. `entity_list` lists everything that's selected, docked somewhere or waiting in a queue, and a click on one of its rows selects it.
 - `button_bar`: The buttons at the bottom, for everything players would otherwise only find by pressing the right key. New shortcuts that open a window should get a button as well.
 - `context_menu`: Everything the selected ships are able to do with whatever the player has right-clicked on. `orders` knows what makes sense for each kind of target, and `exchange` lists the goods that could be loaded or unloaded. `player_input` takes care of opening and closing it.
-- `ship_templates`: Players design their ships in here. `list` shows everything they are able to order, and `editor` changes one of these templates. `preview` knows what they are going to look like once everything has been executed.
-- `ship_stats`: What a ship is capable of. Used by `selection` and `ship_templates`.
+- `ship_templates`: Players design their ships in here. Nothing gets sent until they apply it.
+  - `draft`: What the player wants to change. There can be several of them, one for each template.
+  - `template_list`: Everything they are able to order, and below that everything about the selected one that isn't a module.
+  - `ship_view`: The large picture with all slots and firing ranges.
+  - `module_list`: What fits into the selected slot.
+  - `stats`: What the ship is capable of, and what the module below the mouse would change.
+  - `preview`: What all templates are going to look like once everything has been executed.
+- `icon_editor`: What a station looks like on the map, or which images are on top of a ship. `IconOutline` (common) decides how far icons can be moved.
+- `ship_stats`: What a ship is capable of. Used by `selection`.
 - `station_window`: Players decide in here which modules a station consists of, no matter if it's a new or an existing one. `player_input` takes care of placing the new ones, and opens the window right after that. The station doesn't exist until the next tick, so everything that has been decided before that waits for `StationWasPlacedEvent`.
   - `draft`: What the player wants to change, and what the station is going to look like afterwards. Nothing gets sent until they apply it. Never call these rules on your own, `ModulePlan` (common) knows all of them.
-  - `icon_editor`: What the station looks like on the map. `StationOutline` (common) decides how far icons can be moved.
   - `module_table`: One row for each kind of module, and one column for each tier.
   - `overview`: Everything below that table. What's sold and bought, the build order, and what it takes to build all of it.
   - `production_rates`: How much some modules produce and use up per minute.

@@ -3,6 +3,7 @@ use crate::ship_slot::{ShipSlot, ShipSlotKind};
 use crate::{Milliseconds, RecipeElement, ShipSize};
 use serde::{Deserialize, Deserializer};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 /// Something that fits into the slots of a ship.
 #[derive(Deserialize)]
@@ -10,6 +11,8 @@ use std::collections::BTreeMap;
 pub struct ShipModuleData {
     /// What it's called inside the game.
     pub name: String,
+    /// The path of its image.
+    pub icon: PathBuf,
     /// It can be used in any of these.
     pub fits: Vec<ShipSlotKind>,
     /// Slots only take modules of exactly their own size, and not every module exists in all of them.
@@ -89,6 +92,7 @@ impl ShipModuleData {
 #[serde(deny_unknown_fields)]
 struct ShipModuleFile {
     name: String,
+    icon: PathBuf,
     fits: Vec<ShipSlotKind>,
     effect: EffectKind,
     sizes: BTreeMap<ShipSize, VersionInFile>,
@@ -202,6 +206,7 @@ impl TryFrom<ShipModuleFile> for ShipModuleData {
         let sizes = sizes.map(|(size, version)| Ok((size, version.parse(file.effect)?)));
         Ok(Self {
             name: file.name,
+            icon: file.icon,
             fits: file.fits,
             sizes: sizes.collect::<Result<_, String>>()?,
         })

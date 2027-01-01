@@ -125,6 +125,7 @@ Modules have one file each, with separate values for every size they exist in:
 // pea_shooter.ron
 (
     name: "Pea Shooter",
+    icon: "sprites/ship_modules/pea_shooter.svg",
     fits: [Weapon, Turret],
     effect: Gun(type: Kinetic),
     sizes: {
@@ -153,12 +154,12 @@ A module that's missing a size just doesn't show up for slots like that. All num
 # Templates
 ✅ **Implemented**
 
-Players design their own ships, and shipyards can then build any of these templates. T opens the window for it, just like the button next to the orders of a shipyard. It shows what a ship like that would be able to do, and which materials it needs. A template consists of:
+Players design their own ships, and shipyards can then build any of these templates. T opens the [editor](#ship-editor), just like the button next to the orders of a shipyard. A template consists of:
 - **Name:** All ships that are built from it have the same one.
 - **Hull**
 - **Modules:** One for every slot of the hull, but slots may also stay empty.
 - **Ammunition:** How much of it new ships already have on board. It has to fit into the regular hold. Traders never sell it, not even those that trade with ammunition. 🛠️ **Planned:** Ships also get this much whenever they [restock](warfare.md#ammunition).
-- 🛠️ **Planned:** **Icon**. The same editor as the one for [stations](stations.md#station-icons), to tell apart different ships with the same hull.
+- **Icon:** Up to six small images on top of the hull, to tell apart different ships that share the same one. It works like the editor for [stations](stations.md#station-icons), but without a main icon. They are part of the hull, so they also turn around with the ship.
 - **Default role:** What new ships are going to do. It has to fit their equipment, just like any other [role](factions.md#what-can-a-faction-do). Miners and harvesters can also start with whatever is the closest to their shipyard.
 
 There are a couple of rules:
@@ -179,14 +180,12 @@ Ships know which version of a template they were built with. If there's a newer 
 
 
 # Ship Editor
-🛠️ **Planned** ([#131](https://github.com/Jacudibu/rusty_space/issues/131), [#161](https://github.com/Jacudibu/rusty_space/issues/161))
+✅ **Implemented**
 
-✅ **Implemented:** A small window with a dropdown for every part of the ship, see [templates](#templates). This is going to replace it:
-
-- **Left:** All templates. Below them, everything about the selected one: name, hull, default role, ammunition, and a button for the icon editor.
-- **Center:** A large picture of the ship, with every slot in the place where it sits on the hull. A click on one of them opens a list with everything that fits. Firing arcs and ranges are drawn around the ship, with one color per weapon type. Ctrl+click fills all slots of the same kind and size at once.
-- **Right:** All stats: damage against shields and hull, shield, hull points, speed, cargo, and materials. While the mouse is above a module, they show what's going to change, in green or red.
-- **Bottom:** Apply and Discard. Nothing changes before that, just like in the [window for stations](stations.md#station-window).
+- **Left:** All templates, and how many ships there are of each. Below them, everything about the selected one: name, hull, default role, ammunition, and a button for the icon editor.
+- **Center:** A large picture of the ship, with every slot in the place where it sits on the hull. Weapon slots point forward, turrets are round, and internal slots are squares. A click on one of them lists everything that fits below the picture, a right click empties it. Firing arcs and ranges are drawn around the ship, with one color per weapon type. Ranges can be compared with each other, but the ship itself is drawn a lot larger than it would be. Ctrl+click fills all slots of the same kind and size at once, and so does the checkbox above the list.
+- **Right:** All stats: damage for each weapon type, shield, hull points, speed, cargo, and materials. While the mouse is above a module, they show what's going to change, in green or red. 🛠️ **Planned:** Damage against shields and hull, as soon as weapons do any.
+- **Bottom:** Apply and Discard. Nothing changes before that, just like in the [window for stations](stations.md#station-window). Unlike in there, players may work on several templates at once. Those with changes have a star behind their name, and they are still there after closing the window. There's also a warning if something is most likely a mistake, for example guns without ammunition.
 
 # Later
 💡 **Idea**

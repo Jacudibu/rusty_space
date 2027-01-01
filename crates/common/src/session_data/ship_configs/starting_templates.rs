@@ -1,3 +1,4 @@
+use crate::components::ShipIcon;
 use crate::session_data::ShipConfigId;
 use crate::session_data::ship_configs::ship_design::ShipDesign;
 use crate::session_data::ship_configs::{
@@ -50,6 +51,7 @@ impl StartingTemplates {
             modules: vec![Some(CARGO_BAY_ID); 2],
             ammunition: 0,
             role: ShipRole::Trade.into(),
+            icon: ShipIcon::default(),
         };
         let miner = ShipDesign {
             name: "Miner".into(),
@@ -63,6 +65,7 @@ impl StartingTemplates {
             .into(),
             ammunition: 0,
             role: DefaultShipRole::MineClosestOre,
+            icon: ShipIcon::default(),
         };
         let harvester = ShipDesign {
             name: "Harvester".into(),
@@ -76,6 +79,7 @@ impl StartingTemplates {
             .into(),
             ammunition: 0,
             role: DefaultShipRole::HarvestClosestGas,
+            icon: ShipIcon::default(),
         };
         let builder = ShipDesign {
             name: "Builder".into(),
@@ -83,6 +87,7 @@ impl StartingTemplates {
             modules: vec![Some(CONSTRUCTION_TOOL_ID); 2],
             ammunition: 0,
             role: ShipRole::Construct.into(),
+            icon: ShipIcon::default(),
         };
         [
             (self.transporter, transporter),
