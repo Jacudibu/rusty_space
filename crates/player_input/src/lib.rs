@@ -14,7 +14,7 @@ mod test_helpers;
 mod waypoints;
 
 pub use building_picker::{AssignableBuildings, BuildingJob, BuildingPicker};
-pub use camera::{CameraPlugin, CameraSettings, MainCamera};
+pub use camera::{CameraPlugin, CameraSettings, MainCamera, MapOverview};
 pub use caught_clicks::ClickSystems;
 pub use construction_site_placement::{
     ConstructionMode, ConstructionSiteTarget, ConstructionSiteTargetSystems, PlacedStation,

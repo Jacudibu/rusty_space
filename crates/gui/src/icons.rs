@@ -4,7 +4,7 @@ use bevy::color::{Color, ColorToPacked};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{Commands, Handle, Image, Res, Resource};
 use bevy_egui::egui::load::SizedTexture;
-use bevy_egui::egui::{self, Color32, Response, Ui, Widget};
+use bevy_egui::egui::{self, Color32, Painter, Pos2, Rect, Response, Ui, Widget, pos2, vec2};
 use bevy_egui::{EguiContexts, EguiTextureHandle};
 use common::components::task_kind::TaskKind;
 use common::components::{IconImage, IconPicture, IconSign, SelectableEntity};
@@ -32,6 +32,15 @@ impl Icon {
             color: Color32::from_rgb(red, green, blue),
             ..self
         }
+    }
+}
+
+impl Icon {
+    /// Unlike a widget, it can be anywhere and doesn't need any space.
+    pub fn draw(self, painter: &Painter, center: Pos2, size: f32) {
+        let entire_image = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        let rect = Rect::from_center_size(center, vec2(size, size));
+        painter.image(self.texture.id, rect, entire_image, self.color);
     }
 }
 

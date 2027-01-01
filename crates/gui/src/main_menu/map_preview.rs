@@ -1,10 +1,10 @@
 use crate::background::{BUBBLE_BORDER_COLOR, BUBBLE_COLOR};
-use crate::icons::{Icon, UiIcons};
+use crate::icons::UiIcons;
 use bevy::color::Color;
 use bevy::ecs::system::SystemParam;
 use bevy::math::ops;
 use bevy::prelude::{Res, ResMut, Resource, Vec2};
-use bevy_egui::egui::{self, Color32, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, pos2, vec2};
+use bevy_egui::egui::{self, Color32, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, vec2};
 use common::constants::{SECTOR_AREA_PERCENTAGE, SECTOR_SIZE};
 use common::types::map_layout::MapLayout;
 use common::types::map_settings::MapSettings;
@@ -159,7 +159,7 @@ impl MapPreviewParams<'_> {
             SectorKind::StarSystem => {
                 if let Some(class) = summary.star {
                     let star = self.icons.star.with_color(color_of_star(class));
-                    draw_icon(painter, star, center, 18.0 * scale);
+                    star.draw(painter, center, 18.0 * scale);
                 }
                 let planet = self.icons.planet.with_color(PLANET_COLOR);
                 // Always in the same place, no matter which orbit it's on
@@ -167,7 +167,7 @@ impl MapPreviewParams<'_> {
                 for i in 0..summary.gases.len() {
                     let direction = egui::Vec2::angled(0.5 + 1.1 * i as f32);
                     let position = center + 14.0 * scale * direction;
-                    draw_icon(painter, planet, position, 8.0);
+                    planet.draw(painter, position, 8.0);
                 }
             }
         }
@@ -197,7 +197,7 @@ impl MapPreviewParams<'_> {
         for (i, (icon, size)) in icons.iter().enumerate() {
             let distance = radius * ((i as f32 + 0.5) / icons.len() as f32).sqrt();
             let direction = egui::Vec2::angled(i as f32 * GOLDEN_ANGLE);
-            draw_icon(painter, *icon, center + distance * direction, *size);
+            icon.draw(painter, center + distance * direction, *size);
         }
     }
 
@@ -219,7 +219,7 @@ impl MapPreviewParams<'_> {
         let icons = mix(icons);
         for (i, icon) in icons.iter().enumerate() {
             let direction = egui::Vec2::angled(TAU * i as f32 / icons.len() as f32);
-            draw_icon(painter, *icon, center + radius * direction, 4.0);
+            icon.draw(painter, center + radius * direction, 4.0);
         }
     }
 
@@ -263,12 +263,6 @@ fn mix<T: Copy>(amounts: impl Iterator<Item = (T, u32)>) -> Vec<T> {
         .collect();
     result.sort_by(|(a, _), (b, _)| a.total_cmp(b));
     result.into_iter().map(|(_, x)| x).collect()
-}
-
-fn draw_icon(painter: &Painter, icon: Icon, center: Pos2, size: f32) {
-    let entire_image = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-    let rect = Rect::from_center_size(center, vec2(size, size));
-    painter.image(icon.texture.id, rect, entire_image, icon.color);
 }
 
 /// Where everything is on the screen. Just like on the actual map, the start is in the center, and Y goes up.

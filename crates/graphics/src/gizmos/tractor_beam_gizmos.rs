@@ -20,7 +20,7 @@ impl Plugin for TractorBeamGizmoPlugin {
 }
 
 #[derive(Default, Reflect, GizmoConfigGroup)]
-struct TractorBeamGizmos;
+pub(super) struct TractorBeamGizmos;
 
 const BEAM_COLOR: Srgba = Srgba::new(0.6, 0.9, 1.0, 0.5);
 const RANGE_COLOR: Srgba = Srgba::new(0.6, 0.9, 1.0, 0.25);

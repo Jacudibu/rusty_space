@@ -1,6 +1,6 @@
 //! Everything the simulation does with guns happens within a single tick. This is what it looks like afterwards.
 
-use crate::SpriteHandles;
+use crate::{SpriteHandles, overview};
 use bevy::app::{App, Plugin, Update};
 use bevy::color::{Alpha, Color, Srgba};
 use bevy::math::Vec2;
@@ -38,7 +38,9 @@ impl Plugin for CombatGizmoPlugin {
             Update,
             (add_shots, draw_shots, draw_health)
                 .chain()
-                .run_if(in_state(ApplicationState::InGame)),
+                .run_if(in_state(ApplicationState::InGame))
+                // There might be lots of ships with a health bar
+                .run_if(overview::details_are_visible),
         );
         app.add_systems(
             OnExit(ApplicationState::InGame),
@@ -48,7 +50,7 @@ impl Plugin for CombatGizmoPlugin {
 }
 
 #[derive(Default, Reflect, GizmoConfigGroup)]
-struct CombatGizmos;
+pub(super) struct CombatGizmos;
 
 /// How long the burst of a missile is visible, once it has hit something.
 const BURST_DURATION: f32 = 0.2;

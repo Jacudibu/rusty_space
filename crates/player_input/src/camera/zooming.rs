@@ -3,10 +3,10 @@ use crate::camera::main_camera::MainCamera;
 use crate::camera::panning::SmoothPanning;
 use bevy::input::ButtonInput;
 use bevy::input::mouse::MouseWheel;
-use bevy::math::VectorSpace;
+use bevy::math::{VectorSpace, ops};
 use bevy::prelude::{
-    Camera, Component, GlobalTransform, KeyCode, MessageReader, Projection, Real, Res, Single,
-    Time, Transform, Vec2, Window, With,
+    Component, KeyCode, MessageReader, Projection, Real, Res, Single, Time, Transform, Vec2,
+    Window, With,
 };
 use common::constants::BevyResult;
 
@@ -14,8 +14,6 @@ use common::constants::BevyResult;
 const MIN_ZOOM: f32 = 0.25;
 
 /// How far can we zoom out?
-/// TODO: Zoom speed should increase with higher values, as the effect slows down heavily
-/// Might be easiest to use a local value and just write a little converter function to ease view transitions
 const MAX_ZOOM: f32 = 64.0;
 
 /// How swiftly should the zooming motion slow down?
@@ -39,8 +37,7 @@ pub fn zoom_camera_with_buttons(
         return;
     }
 
-    zoom_factor.target += dir * time.delta_secs() * settings.zoom_speed_keyboard;
-    zoom_factor.target = zoom_factor.target.clamp(MIN_ZOOM, MAX_ZOOM);
+    zoom_factor.zoom_out(dir * time.delta_secs() * settings.zoom_speed_keyboard);
 }
 
 pub fn zoom_camera_with_scroll_wheel(
@@ -49,8 +46,7 @@ pub fn zoom_camera_with_scroll_wheel(
     mut zoom_factor: Single<&mut SmoothZooming, With<MainCamera>>,
 ) {
     for event in scroll_event.read() {
-        zoom_factor.target += -event.y * settings.zoom_speed_mouse;
-        zoom_factor.target = zoom_factor.target.clamp(MIN_ZOOM, MAX_ZOOM);
+        zoom_factor.zoom_out(-event.y * settings.zoom_speed_mouse);
     }
 }
 
@@ -60,9 +56,7 @@ pub fn animate_smooth_camera_zoom(
     window: Single<&Window>,
     camera: Single<
         (
-            &Camera,
             &mut Transform,
-            &GlobalTransform,
             &mut Projection,
             &mut SmoothPanning,
             &SmoothZooming,
@@ -70,14 +64,7 @@ pub fn animate_smooth_camera_zoom(
         With<MainCamera>,
     >,
 ) -> BevyResult {
-    let (
-        camera,
-        mut camera_transform,
-        camera_global_transform,
-        mut projection,
-        mut smooth_pan,
-        smooth_zoom,
-    ) = camera.into_inner();
+    let (mut camera_transform, mut projection, mut smooth_pan, smooth_zoom) = camera.into_inner();
     let Projection::Orthographic(ref mut projection) = *projection else {
         return Err("Zooming non-orthographic projections is not supported!".into());
     };
@@ -88,13 +75,12 @@ pub fn animate_smooth_camera_zoom(
     // Don't pan to cursor while we the camera is being moved through other means, that feels weird
     let pan_to_mouse = smooth_pan.is_not_needed_this_frame(camera_transform.translation);
 
-    let cursor_world_pos_before = if pan_to_mouse {
+    // In world space, from the center of the camera
+    let offset_of_cursor = if pan_to_mouse {
         // TODO: Consider caching cursor pos and reuse it in case mouse movement delta is too big
-        let logical_cursor_pos = window
-            .cursor_position()
-            .unwrap_or_else(|| window.size() * 0.5);
-
-        camera.viewport_to_world_2d(camera_global_transform, logical_cursor_pos)?
+        let center = window.size() * 0.5;
+        let offset = window.cursor_position().unwrap_or(center) - center;
+        Vec2::new(offset.x, -offset.y) * projection.scale
     } else {
         Vec2::default()
     };
@@ -111,8 +97,7 @@ pub fn animate_smooth_camera_zoom(
 
     if pan_to_mouse {
         let ratio = projection.scale / old_scale;
-        let cam_xy = camera_global_transform.translation().truncate();
-        let delta = (1.0 - ratio) * (cursor_world_pos_before - cam_xy);
+        let delta = (1.0 - ratio) * offset_of_cursor;
         camera_transform.translation.x += delta.x;
         camera_transform.translation.y += delta.y;
         smooth_pan.target.x += delta.x;
@@ -134,8 +119,83 @@ impl Default for SmoothZooming {
 }
 
 impl SmoothZooming {
+    /// Every step feels the same, no matter how far away the camera already is. Negative steps zoom in.
+    fn zoom_out(&mut self, step: f32) {
+        self.target = (self.target * ops::exp(step)).clamp(MIN_ZOOM, MAX_ZOOM);
+    }
+
     /// Returns true if the provided camera translation is close enough to the target location.
     pub fn is_not_needed_this_frame(&self, camera_scale: f32) -> bool {
         (camera_scale - self.target).abs() < 0.0005
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use bevy::ecs::system::RunSystemOnce;
+    use bevy::prelude::{OrthographicProjection, Vec3, World};
+    use bevy::window::WindowResolution;
+    use std::time::Duration;
+
+    /// Nobody should have to scroll forever until the entire map is visible.
+    #[test]
+    fn every_step_has_the_same_effect() {
+        let mut zooming = SmoothZooming::default();
+        for _ in 0..3 {
+            let before = zooming.target;
+            zooming.zoom_out(0.2);
+            assert!((zooming.target / before - ops::exp(0.2)).abs() < 0.001);
+        }
+        zooming.zoom_out(-0.6);
+        assert!((zooming.target - 1.0).abs() < 0.001);
+
+        zooming.zoom_out(100.0);
+        assert_eq!(MAX_ZOOM, zooming.target);
+        zooming.zoom_out(-100.0);
+        assert_eq!(MIN_ZOOM, zooming.target);
+    }
+
+    #[test]
+    fn whatever_is_below_the_mouse_stays_there() {
+        let mut world = World::new();
+        let mut time = Time::<Real>::default();
+        time.advance_by(Duration::from_millis(20));
+        world.insert_resource(time);
+
+        let mut window = Window {
+            resolution: WindowResolution::new(800, 600),
+            ..Default::default()
+        };
+        window.set_cursor_position(Some(Vec2::new(500.0, 200.0)));
+        world.spawn(window);
+        let mut zooming = SmoothZooming::default();
+        zooming.zoom_out(1.0);
+        let camera = (
+            MainCamera,
+            Transform::from_xyz(10.0, 20.0, 0.0),
+            Projection::from(OrthographicProjection::default_2d()),
+            SmoothPanning {
+                target: Vec3::new(10.0, 20.0, 0.0),
+            },
+            zooming,
+        );
+        let camera = world.spawn(camera).id();
+
+        let below_mouse = |world: &World| {
+            let Projection::Orthographic(projection) = world.get(camera).unwrap() else {
+                panic!("It's a 2D game");
+            };
+            let position = world.get::<Transform>(camera).unwrap().translation;
+            position.truncate() + Vec2::new(100.0, 100.0) * projection.scale
+        };
+        let before = below_mouse(&world);
+        for _ in 0..3 {
+            let position = *world.get::<Transform>(camera).unwrap();
+            let result: BevyResult = world.run_system_once(animate_smooth_camera_zoom).unwrap();
+            result.unwrap();
+            assert_ne!(position, *world.get(camera).unwrap());
+            assert!(before.distance(below_mouse(&world)) < 0.01);
+        }
     }
 }

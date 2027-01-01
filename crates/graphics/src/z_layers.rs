@@ -27,6 +27,10 @@ pub const HIGHLIGHTED_CORNERS: f32 = 0.1;
 /// Same here.
 pub const PLANET_NAME: f32 = 0.1;
 
+/// Covers everything above once the camera is far enough away.
+pub const OVERVIEW_SECTOR: f32 = 50.0;
+pub const OVERVIEW_SHIPS: f32 = 60.0;
+
 pub const TRANSPARENT_PREVIEW_ITEM: f32 = 100.0;
 
 /// Sadly linestrip depth seems to be ignored by 2D Cameras. Right now this constant purely exists to avoid magic numbers.

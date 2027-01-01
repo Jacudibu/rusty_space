@@ -16,6 +16,12 @@ impl MapGenerator<'_> {
         format!("{} {}", self.name_of_cluster(cluster), letters(index))
     }
 
+    /// The name that everything in the same cluster starts with. None if the sector isn't part of any cluster.
+    pub fn name_of_cluster_with(&self, sector: Hex) -> Option<String> {
+        let (cluster, _) = self.clusters.place_in_cluster(sector)?;
+        Some(self.name_of_cluster(cluster))
+    }
+
     /// No matter which clusters are found first, each of them already has its own place in the list of all names. Those next to
     /// the start come first, so names are only used again once players are really far away from there.
     fn name_of_cluster(&self, cluster: Hex) -> String {

@@ -56,6 +56,7 @@ Whoever doesn't want to start from almost nothing may choose more ships and some
 - [Cargo crates](design/map.md#cargo-crates) with everything that's been dropped, or that's left of a destroyed ship. Everyone may take it
 - [Wrecks](design/map.md#wrecks) of destroyed ships. Tractor beams tug them to a station that [recycles](design/stations.md#recycling) them
 - [Combat](design/warfare.md#combat) between ships, with shields, ammunition and visible shots. Damaged ships retreat and get [repaired](design/warfare.md#repairs), and civilians flee. Stations and colonies can be [destroyed](design/warfare.md#buildings), but also [defend themselves](design/warfare.md#defenses). So far, that's only possible in a universe for testing, because there's no way to start a war
+- An [overview](design/artistic_vision.md#overview) of the whole map for everyone who zooms out far enough
 - A main menu to start a new game, to continue the latest one, or to join somebody else
 - Saving and loading
 - Playing together with friends, a first version of [co-op](design/co_op.md)

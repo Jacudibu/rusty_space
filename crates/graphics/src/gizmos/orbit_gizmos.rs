@@ -18,7 +18,7 @@ impl Plugin for OrbitGizmoPlugin {
 }
 
 #[derive(Default, Reflect, GizmoConfigGroup)]
-struct OrbitLineGizmos;
+pub(super) struct OrbitLineGizmos;
 
 fn configure(mut config_store: ResMut<GizmoConfigStore>) {
     let (config, _) = config_store.config_mut::<OrbitLineGizmos>();

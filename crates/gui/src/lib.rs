@@ -12,6 +12,7 @@ mod loading_screen;
 mod main_menu;
 mod multiplayer_menu;
 mod notices;
+mod overview;
 mod performance;
 mod save_menu;
 mod scroll_area;
@@ -48,6 +49,7 @@ impl Plugin for GuiPlugin {
             main_menu::MainMenuPlugin,
             multiplayer_menu::MultiplayerMenuPlugin,
             notices::NoticePlugin,
+            overview::OverviewPlugin,
             performance::PerformancePlugin,
             save_menu::SaveMenuPlugin,
             sector_info::SectorInfoPlugin,

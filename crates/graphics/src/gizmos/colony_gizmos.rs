@@ -34,10 +34,10 @@ impl Plugin for ColonyGizmoPlugin {
 }
 
 #[derive(Default, Reflect, GizmoConfigGroup)]
-struct FoundingGizmos;
+pub(super) struct FoundingGizmos;
 
 #[derive(Default, Reflect, GizmoConfigGroup)]
-struct ColonyGizmos;
+pub(super) struct ColonyGizmos;
 
 /// How far away the circle of new colonies is.
 const DISTANCE_TO_PLANET: f32 = 6.0;

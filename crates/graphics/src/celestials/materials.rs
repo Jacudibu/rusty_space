@@ -126,6 +126,7 @@ impl Material2d for StarMaterial {
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::overview::{DotMaterial, DotUniform, add_dot_shader};
     use bevy::DefaultPlugins;
     use bevy::app::PluginGroup;
     use bevy::asset::{AssetServer, Assets, Handle};
@@ -156,6 +157,7 @@ mod test {
                 .disable::<LogPlugin>(),
         );
         add_shaders(&mut app);
+        add_dot_shader(&mut app);
         let ShaderRef::Path(path) = M::fragment_shader() else {
             panic!("It's a file");
         };
@@ -199,6 +201,7 @@ mod test {
     #[rstest]
     #[case::planet(compile_shader::<PlanetMaterial>(), "Planet", PlanetUniform::min_size())]
     #[case::star(compile_shader::<StarMaterial>(), "Star", StarUniform::min_size())]
+    #[case::ship_dots(compile_shader::<DotMaterial>(), "DotSettings", DotUniform::min_size())]
     fn shaders_are_valid_and_expect_the_same_data(
         #[case] module: naga::Module,
         #[case] name: &str,

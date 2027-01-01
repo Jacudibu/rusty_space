@@ -19,6 +19,7 @@ All windows of the game, drawn with [egui](https://github.com/emilk/egui).
   - `module_table`: One row for each kind of module, and one column for each tier.
   - `overview`: Everything below that table. What's sold and bought, the build order, and what it takes to build all of it.
   - `production_rates`: How much some modules produce and use up per minute.
+- `overview`: The summaries of sectors and clusters when the camera is far away. They are behind all windows, and don't react to the mouse.
 - `sector_info`: The position of the mouse, and who owns that sector.
 - `main_menu`: The first thing players see, and everything they are able to do without a universe. Continues the latest save, no matter what its file is called.
   - `new_game`: Lets players change the settings of their next universe, and remembers them until the game is closed. What these are good for is described in the crate `new_game`.

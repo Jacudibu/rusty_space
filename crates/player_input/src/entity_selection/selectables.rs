@@ -1,3 +1,4 @@
+use crate::MapOverview;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, GlobalTransform, InheritedVisibility, Query, Res, Vec2, Vec3};
 use common::components::{RADIUS_CURSOR, SelectableEntity};
@@ -19,6 +20,7 @@ pub(crate) struct Selectables<'w, 's> {
         ),
     >,
     pub clickable_radius: ClickableRadius<'w>,
+    overview: Option<Res<'w, MapOverview>>,
 }
 
 /// Large ships and rich asteroids are a lot larger than usual, and players are able to click on all of them.
@@ -57,7 +59,11 @@ impl Selectables<'_, '_> {
     }
 
     /// Returns everything that's below the mouse. Starts with whatever is in front of everything else, and then with the closest one.
+    /// That's nothing at all in the overview, since nobody would know what they are clicking on.
     pub fn below(&self, cursor: Vec2) -> Vec<(Entity, &SelectableEntity)> {
+        if self.overview.as_ref().is_some_and(|x| x.hides_details()) {
+            return Vec::new();
+        }
         let cursor = cursor.extend(0.0);
         let mut result: Vec<_> = self
             .visible()
@@ -114,6 +120,23 @@ mod test {
             below.map(|(entity, _)| entity).collect::<Vec<_>>()
         });
         assert_eq!(vec![in_front, close, far_away], result.unwrap());
+    }
+
+    #[rstest]
+    #[case::close(1.0, 1)]
+    #[case::still_visible(5.0, 1)]
+    #[case::only_the_overview(10.0, 0)]
+    fn nobody_clicks_on_something_invisible(#[case] pixel_size: f32, #[case] expected: usize) {
+        let mut world = World::new();
+        world.insert_resource(MapOverview::new(pixel_size));
+        world.spawn((
+            SelectableEntity::Station,
+            GlobalTransform::IDENTITY,
+            InheritedVisibility::VISIBLE,
+        ));
+        let amount =
+            world.run_system_once(|selectables: Selectables| selectables.below(Vec2::ZERO).len());
+        assert_eq!(expected, amount.unwrap());
     }
 
     #[rstest]
