@@ -94,6 +94,7 @@ mod game_menu;
 mod main_menu;
 mod multiplayer_menu;
 mod new_game_menu;
+mod selection_menu;
 mod ship_templates;
 mod workforce;
 
@@ -364,6 +365,14 @@ fn click_at(app: &mut App, position: egui::Pos2) {
 fn move_mouse(app: &mut App, position: egui::Pos2) {
     send_event(app, egui::Event::PointerMoved(position));
     app.update();
+}
+
+fn right_click_at(app: &mut App, position: egui::Pos2) {
+    move_mouse(app, position);
+    for pressed in [true, false] {
+        change_mouse_button(app, position, egui::PointerButton::Secondary, pressed);
+    }
+    run_ticks(app, 5);
 }
 
 fn press_mouse_button(app: &mut App, position: egui::Pos2, pressed: bool) {

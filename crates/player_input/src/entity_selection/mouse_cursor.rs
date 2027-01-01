@@ -5,6 +5,7 @@ use bevy::prelude::{
 };
 use common::components::Sector;
 use common::constants::BevyResult;
+use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_layout::MapLayout;
 use common::types::sector_position::SectorPosition;
 use hexx::Hex;
@@ -21,6 +22,14 @@ pub struct MouseCursor {
 
     /// The cursor position converted into a [SectorPosition].
     pub sector_space: Option<MouseSectorPosition>,
+}
+
+impl MouseCursor {
+    /// None if that's outside of all sectors.
+    pub(crate) fn local_hex_position(&self) -> Option<LocalHexPosition> {
+        self.sector_space
+            .map(|x| LocalHexPosition::new(x.coordinates, x.sector_position.local_position))
+    }
 }
 
 /// Component for our [MouseCursor].

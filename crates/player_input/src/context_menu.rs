@@ -1,7 +1,11 @@
 use crate::caught_clicks::{CaughtClicks, ClickSystems};
 use crate::entity_selection::selectables::Selectables;
-use crate::{InSelectedFleet, MouseCursor, SelectedFleet, SelectedShips, WaypointHandles};
+use crate::{
+    InSelectedFleet, MouseCursor, OpenedSelectionMenu, SelectedFleet, SelectedShips, SelectionMenu,
+    WaypointHandles,
+};
 use bevy::app::{App, Plugin, Update};
+use bevy::ecs::system::SystemParam;
 use bevy::input::ButtonInput;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::{
@@ -30,7 +34,7 @@ impl Plugin for ContextMenuPlugin {
     }
 }
 
-/// A right click on the map opens this menu, so the player can choose what the selected ships or their fleet should do there.
+/// A right click on the map or on something in the [SelectionMenu] opens this menu, so the player can choose what the selected ships or their fleet should do there.
 #[derive(Resource, Default)]
 pub struct ContextMenu {
     opened: Option<OpenedContextMenu>,
@@ -76,13 +80,38 @@ fn close(mut menu: ResMut<ContextMenu>) {
 /// Things which are about to vanish are still visible, but there's nothing left to do with them.
 type IsTarget = (With<SelectableEntity>, Without<DespawningAsteroid>);
 
-fn close_context_menu(
+/// Everyone who's going to do whatever the player picks.
+#[derive(SystemParam)]
+pub(crate) struct Listeners<'w, 's> {
+    ships: SelectedShips<'w, 's>,
+    fleet: Res<'w, SelectedFleet>,
+    ships_in_fleet: Query<'w, 's, (), With<InSelectedFleet>>,
+    targets: Query<'w, 's, (), IsTarget>,
+}
+
+impl Listeners<'_, '_> {
+    pub fn is_empty(&self) -> bool {
+        self.ships.is_empty() && self.fleet.is_none()
+    }
+
+    /// Ships can follow each other, but not themselves. Whoever is a part of the fleet is most likely just in the way.
+    pub fn may_target(&self, entity: Entity) -> bool {
+        let mut others = self.ships.iter().filter(|(ship, ..)| *ship != entity);
+        self.targets.contains(entity)
+            && !self.ships_in_fleet.contains(entity)
+            && (!self.fleet.is_none() || others.next().is_some())
+    }
+
+    fn contains(&self, entity: Entity) -> bool {
+        self.ships_in_fleet.contains(entity) || self.ships.iter().any(|(ship, ..)| ship == entity)
+    }
+}
+
+pub(crate) fn close_context_menu(
     buttons: Res<ButtonInput<MouseButton>>,
     mut caught_clicks: ResMut<CaughtClicks>,
     mut menu: ResMut<ContextMenu>,
-    ships: SelectedShips,
-    fleet: Res<SelectedFleet>,
-    targets: Query<(), IsTarget>,
+    listeners: Listeners,
     waypoint_handles: Res<WaypointHandles>,
 ) {
     let Some(opened) = &mut menu.opened else {
@@ -94,8 +123,10 @@ fn close_context_menu(
     let left_click = is_click_outside(MouseButton::Left);
     if left_click
         || is_click_outside(MouseButton::Right)
-        || opened.target.is_some_and(|x| !targets.contains(x))
-        || (ships.is_empty() && fleet.is_none())
+        || opened
+            .target
+            .is_some_and(|x| !listeners.targets.contains(x))
+        || listeners.is_empty()
     {
         menu.close();
     }
@@ -111,18 +142,15 @@ fn open_context_menu(
     caught_clicks: Res<CaughtClicks>,
     mouse_cursor_over_ui: Res<State<MouseCursorOverUiState>>,
     cursor: Res<MouseCursor>,
-    ships: SelectedShips,
-    fleet: Res<SelectedFleet>,
-    ships_in_fleet: Query<(), With<InSelectedFleet>>,
+    listeners: Listeners,
     selectables: Selectables,
-    targets: Query<(), IsTarget>,
     waypoint_handles: Res<WaypointHandles>,
     mut menu: ResMut<ContextMenu>,
+    mut selection_menu: ResMut<SelectionMenu>,
 ) {
     if !buttons.just_released(MouseButton::Right)
         || caught_clicks.contains(MouseButton::Right)
         || mouse_cursor_over_ui.get() == &MouseCursorOverUiState::OverUI
-        || (ships.is_empty() && fleet.is_none())
     {
         return;
     }
@@ -131,28 +159,37 @@ fn open_context_menu(
         return;
     };
 
-    let selected_ships: Vec<_> = ships.iter().map(|(ship, ..)| ship).collect();
-    let candidates: Vec<_> = selectables
+    // Whoever listens is often in front of whatever the player wants to click on.
+    // They might still want to follow each other, though.
+    let (listening, others): (Vec<_>, Vec<_>) = selectables
         .below(world_position)
         .into_iter()
         .map(|(entity, _)| entity)
-        .filter(|x| targets.contains(*x) && !ships_in_fleet.contains(*x))
-        .collect();
-    // Ships are often in front of whatever the player wants to click on. They might still want to follow each other, though.
-    let target = candidates
-        .iter()
-        .find(|x| !selected_ships.contains(x))
-        .or(candidates.first())
-        .filter(|x| selected_ships != [**x])
-        .copied();
+        .filter(|x| listeners.targets.contains(*x))
+        .partition(|x| listeners.contains(*x));
 
-    let position = cursor
-        .sector_space
-        .map(|x| LocalHexPosition::new(x.coordinates, x.sector_position.local_position));
+    let position = cursor.local_hex_position();
     let waypoints = waypoint_handles
         .below(world_position)
         .cloned()
         .unwrap_or_default();
+    if others.len() > 1 {
+        // Only the player knows which one of them they want to click on
+        selection_menu.open(OpenedSelectionMenu {
+            screen_position,
+            position,
+            entities: others,
+            waypoints,
+        });
+        return;
+    }
+    if listeners.is_empty() {
+        return;
+    }
+    let target = others
+        .into_iter()
+        .chain(listening)
+        .find(|x| listeners.may_target(*x));
     if target.is_none() && position.is_none() && waypoints.is_empty() {
         // That's outside of the map
         return;
@@ -335,7 +372,7 @@ mod test {
     }
 
     #[test]
-    fn the_target_is_in_front_of_everything_else() {
+    fn the_target_is_below_the_mouse() {
         let mut universe = Universe::new();
         let station = find_by_name(&mut universe.app, "Station");
         let other_ship = universe.other_ship;
@@ -343,9 +380,9 @@ mod test {
         let menu = right_click(&mut universe, POSITION + NEARBY).unwrap();
         assert_eq!(Some(station), menu.target);
 
+        // It's up to the player which one of them they want
         universe.show(other_ship, POSITION, 10.0);
-        let menu = right_click(&mut universe, POSITION + NEARBY).unwrap();
-        assert_eq!(Some(other_ship), menu.target);
+        assert!(right_click(&mut universe, POSITION + NEARBY).is_none());
         let menu = right_click(&mut universe, OTHER_POSITION).unwrap();
         assert_eq!(None, menu.target);
     }
