@@ -1,3 +1,4 @@
+mod attack;
 mod awaiting_signal;
 mod construct;
 mod dock_at_entity;

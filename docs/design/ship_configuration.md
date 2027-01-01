@@ -1,5 +1,5 @@
 # Ship Configuration
-✅ **Implemented**, but weapons and shields don't do anything yet ([#161](https://github.com/Jacudibu/rusty_space/issues/161))
+✅ **Implemented** ([#161](https://github.com/Jacudibu/rusty_space/issues/161))
 
 A ship is a [hull](#hulls) with slots, and whatever players put into them. That's what decides what it's able to do, and what it's good at in a [war](warfare.md).
 
@@ -45,8 +45,6 @@ Every slot has a size, and only takes modules of exactly that size. The same mod
 All modules have a weight, so armor and large guns make a ship slower. Twice the weight halves how fast it accelerates and turns, but its top speed only drops by about 30 % (that's the square root). Cargo doesn't count, at least for now.
 
 ## Weapons and Turrets
-✅ **Implemented:** They can be designed and built. 🛠️ **Planned:** Shooting at someone.
-
 Beams, kinetic and explosive weapons, see [weapon types](warfare.md#weapon-types). All of them need weapon parts.
 
 The **pea shooter** is the only exception, for everyone who isn't able to make these yet. It's a kinetic weapon made of nothing but scrap, with a shorter range and only a fraction of the damage. It's good enough to scare away another pea shooter, and stands no chance against the real thing. There's only a small one, so larger slots stay empty until there are weapon parts.
@@ -115,7 +113,7 @@ Hulls are in `ship_hulls`, inside of [`assets/data`](../../assets/data/README.md
 
 - **Position:** The same coordinates as inside the SVG file of the hull: `(0, 0)` is the upper left corner, and the nose points upwards. Whoever draws a hull is able to look them up in their graphics program.
 - **Arc:** How many degrees a weapon covers. It points forward, unless there's a `direction: 90`, which would be a gun on the right side. Nothing needs that yet.
-- **Only for the looks:** Positions are used by the editor, and later on for [visible shots](https://github.com/Jacudibu/rusty_space/issues/160). The simulation measures ranges and arcs from the center of the ship. That's a lot cheaper with hundreds of them, and nobody would notice the difference.
+- **Only for the looks:** Positions are used by the editor and for [visible shots](https://github.com/Jacudibu/rusty_space/issues/160). The simulation measures ranges and arcs from the center of the ship. That's a lot cheaper with hundreds of them, and nobody would notice the difference.
 - **Order:** Templates remember which module is in the first slot, which one in the second, and so on. So new slots belong at the end of the list.
 - The game refuses to start if a slot is outside of the image, or if two of them overlap.
 
@@ -184,7 +182,7 @@ Ships know which version of a template they were built with. If there's a newer 
 
 - **Left:** All templates, and how many ships there are of each. Below them, everything about the selected one: name, hull, default role, ammunition, and a button for the icon editor.
 - **Center:** A large picture of the ship, with every slot in the place where it sits on the hull. Weapon slots point forward, turrets are round, and internal slots are squares. A click on one of them lists everything that fits below the picture, a right click empties it. Firing arcs and ranges are drawn around the ship, with one color per weapon type. Ranges can be compared with each other, but the ship itself is drawn a lot larger than it would be. Ctrl+click fills all slots of the same kind and size at once, and so does the checkbox above the list.
-- **Right:** All stats: damage for each weapon type, shield, hull points, speed, cargo, and materials. While the mouse is above a module, they show what's going to change, in green or red. 🛠️ **Planned:** Damage against shields and hull, as soon as weapons do any.
+- **Right:** All stats: damage for each weapon type, shield, hull points, speed, cargo, and materials. While the mouse is above a module, they show what's going to change, in green or red. 🛠️ **Planned:** Damage against shields and hull.
 - **Bottom:** Apply and Discard. Nothing changes before that, just like in the [window for stations](stations.md#station-window). Unlike in there, players may work on several templates at once. Those with changes have a star behind their name, and they are still there after closing the window. There's also a warning if something is most likely a mistake, for example guns without ammunition.
 
 # Later

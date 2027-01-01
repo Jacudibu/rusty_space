@@ -5,7 +5,7 @@
     effect: Gun(type: Beam),
     sizes: {
         S: (
-            damage: 10,
+            damage: 20,
             range: 500,
             cooldown: 1000,
             ammunition: 0,
@@ -16,7 +16,7 @@
             ],
         ),
         M: (
-            damage: 30,
+            damage: 60,
             range: 650,
             cooldown: 1000,
             ammunition: 0,
@@ -27,7 +27,7 @@
             ],
         ),
         L: (
-            damage: 90,
+            damage: 180,
             range: 800,
             cooldown: 1000,
             ammunition: 0,

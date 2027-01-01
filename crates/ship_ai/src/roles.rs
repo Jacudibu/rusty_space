@@ -60,6 +60,7 @@ impl AvailableRoles<'_, '_> {
             self.equipment.can_construct(ship),
             self.equipment.can_mine_asteroids(ship),
             self.equipment.can_harvest_gas(ship),
+            self.equipment.can_fight(ship),
         )
     }
 }
@@ -76,6 +77,8 @@ impl AvailableDefaultRoles<'_, '_> {
         let can_mine_asteroids = stats.asteroid_mining_amount.is_some();
         let can_harvest_gas = stats.gas_harvesting_amount.is_some();
 
+        let can_fight = !stats.guns.is_empty();
+
         let mut roles = Vec::new();
         if can_mine_asteroids {
             roles.push(DefaultShipRole::MineClosestOre);
@@ -84,9 +87,12 @@ impl AvailableDefaultRoles<'_, '_> {
             roles.push(DefaultShipRole::HarvestClosestGas);
         }
         let can_construct = stats.build_power.is_some();
-        let fixed_roles =
-            self.resources
-                .find_roles(can_construct, can_mine_asteroids, can_harvest_gas);
+        let fixed_roles = self.resources.find_roles(
+            can_construct,
+            can_mine_asteroids,
+            can_harvest_gas,
+            can_fight,
+        );
         roles.extend(fixed_roles.into_iter().map(DefaultShipRole::from));
         roles
     }
@@ -105,6 +111,7 @@ impl AvailableResources<'_, '_> {
         can_construct: bool,
         can_mine_asteroids: bool,
         can_harvest_gas: bool,
+        can_fight: bool,
     ) -> Vec<ShipRole> {
         let mut roles = Vec::new();
 
@@ -123,6 +130,9 @@ impl AvailableResources<'_, '_> {
             roles.extend(gases.iter().map(|x| ShipRole::HarvestGas { gas: **x }));
         }
 
+        if can_fight {
+            roles.push(ShipRole::Guard);
+        }
         roles.extend([ShipRole::Trade, ShipRole::HoldPosition]);
         roles
     }
@@ -300,6 +310,7 @@ mod test {
     };
     use persistence::data::CelestialKindSaveData;
     use rstest::rstest;
+    use test_utils::test_app::FIGHTER_SHIP_CONFIG_ID;
     use universe_builder::celestial_builder::SectorCelestialBuilder;
 
     const MINE_IRON: ShipRole = ShipRole::MineAsteroids { ore: IRON };
@@ -348,6 +359,7 @@ mod test {
     #[case::miner(MOCK_MINING_SHIP_CONFIG_ID, Some(MINE_IRON))]
     #[case::harvester(MOCK_HARVESTING_SHIP_CONFIG_ID, Some(HARVEST_HYDROGEN))]
     #[case::builder(MOCK_CONSTRUCTION_SHIP_CONFIG_ID, Some(ShipRole::Construct))]
+    #[case::fighter(FIGHTER_SHIP_CONFIG_ID, Some(ShipRole::Guard))]
     fn ships_only_accept_roles_they_are_equipped_for(
         #[case] config: ShipConfigId,
         #[case] special_role: Option<ShipRole>,

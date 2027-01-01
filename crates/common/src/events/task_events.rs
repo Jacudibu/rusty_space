@@ -2,7 +2,7 @@ use crate::components::task_kind::TaskKind;
 use crate::impl_all_task_kinds;
 use crate::types::entity_wrappers::ShipEntity;
 use crate::types::ship_tasks::{
-    AwaitingSignal, Construct, DockAtEntity, DropCargo, ExchangeWares, Follow, HarvestGas,
+    Attack, AwaitingSignal, Construct, DockAtEntity, DropCargo, ExchangeWares, Follow, HarvestGas,
     MineAsteroid, MoveToEntity, MoveToPosition, MoveToSector, RequestAccess, ShipTaskData,
     TransferItems, Undock, UseGate,
 };

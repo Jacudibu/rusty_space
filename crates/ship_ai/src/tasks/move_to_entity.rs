@@ -33,6 +33,31 @@ impl MovementTarget {
     }
 }
 
+/// Similar to [move_ship], but never arrives: The ship gets close enough, and then keeps facing its target.
+pub(crate) fn approach_and_face(
+    position: &SectorPosition,
+    rotation: &Rotation,
+    target: MovementTarget,
+    engine: &Engine,
+    velocity: &mut ShipVelocity,
+    delta_seconds: f32,
+) {
+    let delta = target.local_position - position.local_position;
+    let missing_rotation = calculate_required_rotation_to_face_target(rotation, &delta);
+    turn_to_target(engine, velocity, delta_seconds, missing_rotation);
+
+    let distance = delta.length() - target.desired_distance;
+    let distance_to_stop = (velocity.forward * velocity.forward) / (2.0 * engine.deceleration);
+    let distance_travelled_this_frame = velocity.forward * delta_seconds;
+    if are_we_facing_the_target(missing_rotation)
+        && distance - distance_travelled_this_frame > distance_to_stop
+    {
+        velocity.accelerate(engine, delta_seconds);
+    } else {
+        velocity.decelerate(engine, delta_seconds);
+    }
+}
+
 /// Adjusts the velocity of a ship so it gets closer to the provided target.
 pub(crate) fn move_ship(
     position: &SectorPosition,

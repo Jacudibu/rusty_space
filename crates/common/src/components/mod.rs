@@ -12,6 +12,8 @@ mod engine;
 mod gate;
 mod gate_connection;
 mod generator;
+mod guns;
+mod health;
 pub mod interaction_queue;
 mod is_docked;
 mod owner;
@@ -38,7 +40,8 @@ mod workforce;
 pub use {
     asteroid::*, automatic_trade_orders::*, cargo_crate::*, closed_gate::*, colony::*,
     constant_orbit::*, construction_site::*, docking_bay::*, engine::Engine, gate::*,
-    gate_connection::*, generator::*, is_docked::*, owner::*, planet_surface::*, rotation::*,
-    sector::*, selectable_entity::*, ship::*, ship_subcomponents::*, simulation_scale::*,
-    station::*, station_extensions::*, station_icon::*, sunlight::*, workforce::*,
+    gate_connection::*, generator::*, guns::*, health::*, is_docked::*, owner::*,
+    planet_surface::*, rotation::*, sector::*, selectable_entity::*, ship::*,
+    ship_subcomponents::*, simulation_scale::*, station::*, station_extensions::*, station_icon::*,
+    sunlight::*, workforce::*,
 };

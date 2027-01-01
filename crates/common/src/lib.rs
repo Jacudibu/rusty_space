@@ -1,10 +1,11 @@
-use crate::session_data::ShipTemplateChangedEvent;
+use crate::session_data::{ShipTemplateChangedEvent, Wars};
 use crate::simulation_time::SimulationTimePlugin;
 use crate::system_sets::SimulationSystemsPlugin;
 use crate::types::map_layout::MapLayout;
 use bevy::app::{App, Plugin};
 use bevy::prelude::AppExtStates;
 
+pub mod combat;
 pub mod commands;
 pub mod components;
 pub mod constants;
@@ -32,6 +33,7 @@ impl Plugin for CommonPlugin {
         app.add_sub_state::<states::MenuState>();
 
         app.init_resource::<MapLayout>();
+        app.init_resource::<Wars>();
         app.add_message::<ShipTemplateChangedEvent>();
 
         SimulationSystemsPlugin::ensure_is_added(app);

@@ -21,14 +21,14 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
     Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, FoundingDeadline, Gate,
-    Generator, HasColony, OnPlanet, Owner, PlanetSurface, Sector, SectorWithAsteroids,
+    Generator, HasColony, Health, OnPlanet, Owner, PlanetSurface, Sector, SectorWithAsteroids,
     SelectableEntity, Ship, Station, StationExtensions, Sunlight, UnexploredGate, Workforce,
 };
 use common::constants::BevyResult;
 use common::energy_demand::EnergyDemand;
 use common::sector_ownership::SectorOwnership;
 use common::session_data::ShipConfiguration;
-use common::simulation_time::SimulationTime;
+use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
 use common::types::entity_id_map::FactionIdMap;
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, NextPersistentIds, PersistentShipId,
@@ -48,6 +48,7 @@ use ship_ai::{AvailableRoles, IsAbleToJettison};
 pub struct SelectableComponents {
     pub entity: Entity,
     pub ship: Option<&'static Ship>,
+    pub health: Option<&'static Health>,
     pub role: CurrentShipRole,
     pub inventory: Option<&'static Inventory>,
     pub asteroid: Option<&'static Asteroid>,
@@ -233,6 +234,9 @@ fn draw_details(
     }
     if let Some(sunlight) = item.sunlight.filter(|_| !item.on_planet) {
         ui.label(format!("Sunlight: {sunlight}"));
+    }
+    if let Some(health) = item.health {
+        draw_health(ui, health, context.simulation_time.now());
     }
     if item.ship.is_some() {
         let picker = &mut windows.building_picker;
@@ -481,6 +485,14 @@ fn draw_celestial(
     }
     if let Some(surface) = planet_surface {
         ui.label(format!("Surface: {surface}"));
+    }
+}
+
+fn draw_health(ui: &mut Ui, health: &Health, now: CurrentSimulationTimestamp) {
+    ui.label(format!("Hull: {} / {}", health.hull(), health.max_hull()));
+    if health.max_shield() > 0 {
+        let shield = health.shield(now);
+        ui.label(format!("Shield: {shield} / {}", health.max_shield()));
     }
 }
 

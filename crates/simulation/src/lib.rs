@@ -2,6 +2,7 @@ mod asteroids;
 mod automatic_trades;
 mod build_orders;
 mod cargo_crates;
+mod combat;
 mod construction_sites;
 mod founding;
 mod gates;

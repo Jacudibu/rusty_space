@@ -21,6 +21,10 @@ pub(crate) fn collect_task(
     targets: &Targets,
 ) -> TaskSaveData {
     match task {
+        TaskKind::Attack { data } => TaskSaveData::Attack {
+            target: targets.ids.ships.get_id(&data.target).copied(),
+            pursue: data.pursue,
+        },
         TaskKind::AwaitingSignal { data } => TaskSaveData::AwaitingSignal {
             from: targets.get_id(&data.from),
             goal: collect_goal(data.goal),
@@ -114,6 +118,11 @@ fn collect_goal(goal: RequestAccessGoal) -> RequestAccessGoalSaveData {
 /// which have been destroyed whilst someone was still referencing them.
 pub(crate) fn create_task(task: TaskSaveData, ids: &AllEntityIdMaps) -> TaskKind {
     match task {
+        TaskSaveData::Attack { target, pursue } => Attack {
+            target: unwrap_or_destroyed(target.and_then(|x| ids.ships.get_entity(&x))).into(),
+            pursue,
+        }
+        .into(),
         TaskSaveData::AwaitingSignal { from, goal } => AwaitingSignal {
             from: find_target(ids, from),
             goal: create_goal(goal),

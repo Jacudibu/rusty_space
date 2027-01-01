@@ -4,7 +4,8 @@ use std::str::FromStr;
 
 pub const USAGE: &str = "Usage: rusty_space [--seed <number>] [--host [port]] [--join <address>]
                    [--name <name>] [--slow-loading]
-                   [--test-universe] [--test-colonies] [--stress-test]
+                   [--test-universe] [--test-colonies] [--test-war [ships]]
+                   [--stress-test]
                    [--<setting> <value>]...
 
 Without any of these, the game starts in its main menu.
@@ -33,6 +34,8 @@ Test universes:
     --test-colonies                     One huge solar system with every kind of planet, and stations
                                         that produce everything. Good to try out colonies.
                                         Settings after this one take precedence.
+    --test-war [ships]                  Two factions clash in one large sector. That's how many ships
+                                        each of them has, 200 by default.
     --stress-test                       Lots of ships, best used with a release build.
                                         Settings after this one take precedence.";
 
@@ -44,6 +47,7 @@ pub enum UniverseKind {
     },
     Test,
     TestColonies,
+    TestWar,
 }
 
 /// Everything that can be changed with command line arguments. The amounts are only used by the test universes.
@@ -55,6 +59,8 @@ pub struct Settings {
     pub mining_ships: u32,
     pub harvesting_ships: u32,
     pub construction_ships: u32,
+    /// Per faction.
+    pub warships: u32,
     pub asteroids_per_sector: u32,
     /// Per station. Lower values here mean ships will spread out more when buying / selling things, but also come to a halt much sooner,
     /// as prices reach an equilibrium and resource consumption just isn't high enough yet.
@@ -75,6 +81,7 @@ impl Default for Settings {
             mining_ships: 20,
             harvesting_ships: 20,
             construction_ships: 20,
+            warships: 200,
             asteroids_per_sector: 400,
             storage_modules: 2,
             slow_loading: false,
@@ -133,6 +140,12 @@ impl Settings {
                     }
                 }
                 "--test-universe" => result.first_universe = Some(UniverseKind::Test),
+                "--test-war" => {
+                    result.first_universe = Some(UniverseKind::TestWar);
+                    if let Some(ships) = arguments.next_if(|x| !x.starts_with("--")) {
+                        result.warships = parse_number(&name, Some(ships))?;
+                    }
+                }
                 "--seed" => seed = Some(parse_number(&name, arguments.next())?),
                 "--slow-loading" => result.slow_loading = true,
                 "--host" => {
@@ -226,6 +239,17 @@ mod test {
             colonies,
             first_universe(&["--test-colonies", "--trade-ships", "5"])
         );
+        let war = Some(UniverseKind::TestWar);
+        assert_eq!(war, first_universe(&["--test-war", "--host"]));
+    }
+
+    #[test]
+    fn wars_have_any_number_of_ships() {
+        let warships = |arguments: &[&str]| parse(arguments).unwrap().warships;
+        assert_eq!(Settings::default().warships, warships(&["--test-war"]));
+        assert_eq!(1_000, warships(&["--test-war", "1000"]));
+        assert_eq!(20, warships(&["--test-war", "20", "--host"]));
+        assert!(parse(&["--test-war", "many"]).is_err());
     }
 
     #[test]

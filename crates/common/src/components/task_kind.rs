@@ -1,6 +1,6 @@
 use crate::components::ship_task::ShipTask;
 use crate::types::ship_tasks::{
-    AwaitingSignal, Construct, DockAtEntity, DropCargo, ExchangeWares, Follow, HarvestGas,
+    Attack, AwaitingSignal, Construct, DockAtEntity, DropCargo, ExchangeWares, Follow, HarvestGas,
     MineAsteroid, MoveToEntity, MoveToPosition, MoveToSector, RequestAccess, TransferItems, Undock,
     UseGate,
 };
@@ -12,6 +12,9 @@ use economy::ExchangeWareData;
 /// If you implement logic for this, consider using a macro with [impl_all_task_kinds] in case every case does the same thing.
 #[derive(Clone)]
 pub enum TaskKind {
+    Attack {
+        data: Attack,
+    },
     /// Indicates that our ship is waiting for an external entity (e.g. a station or the player) to signal the ship to continue with its next task.
     AwaitingSignal {
         data: AwaitingSignal,
@@ -73,6 +76,7 @@ pub enum TaskKind {
 macro_rules! impl_all_task_kinds {
     ($callback:ident) => {
         $callback! {
+            (Attack, attack),
             (AwaitingSignal, awaiting_signal),
             (Construct, construct),
             (DockAtEntity, dock_at_entity),

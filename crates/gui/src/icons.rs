@@ -78,6 +78,7 @@ pub struct UiIcons {
     pub cancel: Icon,
     pub construct: Icon,
     pub exchange: Icon,
+    pub attack: Icon,
     pub follow: Icon,
     pub idle: Icon,
     pub move_to: Icon,
@@ -161,6 +162,7 @@ impl UiIcons {
             TaskKind::DockAtEntity { .. } => self.dock_at,
             TaskKind::Undock { .. } => self.undock,
             TaskKind::Construct { .. } => self.construct,
+            TaskKind::Attack { .. } => self.attack,
             TaskKind::Follow { .. } => self.follow,
         }
     }
@@ -220,6 +222,7 @@ fn load_icons(
         exchange: icon(&sprites.tasks.exchange),
         idle: icon(&sprites.tasks.idle),
         move_to: icon(&sprites.tasks.move_to),
+        attack: icon(&sprites.tasks.attack),
         follow: icon(&sprites.tasks.follow),
         dock_at: icon(&sprites.tasks.dock_at),
         undock: icon(&sprites.tasks.undock),

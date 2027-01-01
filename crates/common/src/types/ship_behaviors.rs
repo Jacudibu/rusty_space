@@ -35,6 +35,10 @@ impl ShipBehaviorData for AutoMineBehavior {}
 pub struct AutoTradeBehavior {}
 impl ShipBehaviorData for AutoTradeBehavior {}
 
+/// Ships with this behavior will attack every enemy inside their sector.
+pub struct GuardBehavior {}
+impl ShipBehaviorData for GuardBehavior {}
+
 /// Ships with this behavior will do nothing on their own.
 pub struct HoldPositionBehavior {}
 impl ShipBehaviorData for HoldPositionBehavior {}
@@ -46,5 +50,6 @@ pub type AllShipBehaviors = (
     ShipBehavior<AutoHarvestBehavior>,
     ShipBehavior<AutoMineBehavior>,
     ShipBehavior<AutoTradeBehavior>,
+    ShipBehavior<GuardBehavior>,
     ShipBehavior<HoldPositionBehavior>,
 );

@@ -2,8 +2,8 @@ use bevy::prelude::{Bundle, Commands, Name};
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    AsteroidMiner, Engine, GasHarvester, InSector, Owner, Rotation, SelectableEntity, Ship,
-    SimulationScale,
+    AsteroidMiner, Engine, GasHarvester, Guns, Health, InSector, Owner, Rotation, SelectableEntity,
+    Ship, SimulationScale,
 };
 use common::session_data::ShipConfiguration;
 use common::simulation_time::SimulationTimestamp;
@@ -31,6 +31,7 @@ struct ShipSpawnDataBundle {
     position: SectorPosition,
     rotation: Rotation,
     simulation_scale: SimulationScale,
+    health: Health,
 }
 
 /// An empty one, with enough space for whatever this ship is supposed to carry.
@@ -66,6 +67,7 @@ pub fn spawn_ship(
         position,
         rotation: Rotation::from_radians(rotation),
         simulation_scale: SimulationScale::default(),
+        health: Health::new(&ship_configuration.computed_stats),
         owner: Owner {
             faction_id: faction,
         },
@@ -81,6 +83,10 @@ pub fn spawn_ship(
         entity_commands.insert(GasHarvester {
             amount_per_second: gas_harvesting_amount,
         });
+    }
+
+    if let Some(guns) = Guns::new(&ship_configuration.computed_stats.guns) {
+        entity_commands.insert(guns);
     }
 
     let entity = entity_commands.id();

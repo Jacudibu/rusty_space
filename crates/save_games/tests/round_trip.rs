@@ -17,7 +17,7 @@ use common::session_data::ship_configs::{
     MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipDesign, Version,
 };
 use common::session_data::{
-    ShipConfigId, ShipConfiguration, ShipConfigurationManifest, ShipTemplate, ShipTemplateId,
+    ShipConfigId, ShipConfiguration, ShipConfigurationManifest, ShipTemplate, ShipTemplateId, Wars,
 };
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
 use common::states::ApplicationState;
@@ -36,17 +36,18 @@ use common::types::sector_position::SectorPosition;
 use common::types::sector_size::SectorSize;
 use common::types::ship_role::{DefaultShipRole, ShipRole};
 use common::types::ship_tasks::{
-    DockAtEntity, DropCargo, ExchangeWares, Follow, MoveToEntity, MoveToSector, TransferItems,
+    Attack, DockAtEntity, DropCargo, ExchangeWares, Follow, MoveToEntity, MoveToSector,
+    TransferItems,
 };
 use common::types::trade_assignment::{SuppliedBuilding, TradeAssignment};
 use economy::{ExchangeWareData, Inventory, PriceSetting};
 use game_data::{
-    CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID,
-    GADGET_ITEM_ID, GAS_COLLECTOR_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemId,
-    MEAL_ITEM_ID, ORE_BAY_ID, ORE_MINING_LASER_ID, PlanetBuildingId, REFINED_METALS_ITEM_ID,
-    REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID, RecipeId,
-    SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, TOOL_ITEM_ID,
-    WAFER_ITEM_ID,
+    AMMUNITION_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID,
+    ENERGY_CELL_ITEM_ID, GADGET_ITEM_ID, GAS_COLLECTOR_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID,
+    IRON_ORE_ITEM_ID, ItemId, MEAL_ITEM_ID, ORE_BAY_ID, ORE_MINING_LASER_ID, PlanetBuildingId,
+    REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID,
+    RecipeId, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID,
+    TOOL_ITEM_ID, WAFER_ITEM_ID,
 };
 use hexx::Hex;
 use persistence::data::*;
@@ -61,7 +62,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use test_utils::helpers::*;
-use test_utils::test_app::TestApp;
+use test_utils::test_app::{FIGHTER_SHIP_CONFIG_ID, TestApp};
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::gate_builder::closed_gate;
 use universe_builder::sector_builder::SectorAsteroidBuilder;
@@ -731,6 +732,94 @@ fn create_universe_with_new_roles() -> App {
     app
 }
 
+/// The fight is neither about to start nor about to end, and some of the ships are only there because of an order.
+fn create_universe_at_war() -> App {
+    let mut universe = create_test_app();
+    universe.sectors.add(LEFT_SECTOR);
+    universe.sectors.add(RIGHT_SECTOR);
+    let gate_pairs = &mut universe.gate_pairs;
+    gate_pairs.add(left(0.0, 450.0), right(0.0, 450.0));
+    let factions = [(); 3].map(|_| PersistentFactionId::next());
+    for (faction, (x, y)) in [(-300.0, 0.0), (300.0, 0.0), (0.0, -300.0)]
+        .into_iter()
+        .enumerate()
+    {
+        for i in 0..20 {
+            let offset = i as f32 * 15.0 - 150.0;
+            let behavior = match i % 5 {
+                0 => ShipBehaviorSaveData::HoldPosition,
+                _ => ShipBehaviorSaveData::Guard,
+            };
+            let ship = universe.ships.add(
+                FIGHTER_SHIP_CONFIG_ID,
+                left(x + offset, y + offset),
+                i as f32,
+                format!("Fighter {faction} {i}"),
+                behavior,
+                factions[faction],
+            );
+            ship.inventory.items = vec![(AMMUNITION_ITEM_ID, 40 + i)];
+        }
+    }
+
+    let mut app = universe.build();
+    app.insert_resource(LocalPlayerFaction {
+        faction_id: factions[0],
+    });
+    let [a, b, c] = factions;
+    let mut wars = app.world_mut().resource_mut::<Wars>();
+    wars.start(a, b);
+    // The first two have to win against each other before they get any help
+    wars.start(b, c);
+
+    for i in [0, 5, 10, 15] {
+        let [ship, target] =
+            [0, 1].map(|x| find_by_name(&mut app, &format!("Fighter {x} {i}")).into());
+        let attack = Attack {
+            target,
+            pursue: true,
+        };
+        command(
+            &mut app,
+            Entity::from(ship),
+            attack,
+            TaskInsertionMode::Append,
+        );
+    }
+    app
+}
+
+#[test]
+fn wars_continue_after_loading() {
+    let mut app = create_universe_at_war();
+    let mut cases = HashSet::new();
+    for i in 0..30 {
+        run_ticks(&mut app, 1 + i * 7 % 30);
+        let expected = create_snapshot(app.world_mut());
+        for ship in &expected.ships {
+            let mut add = |condition: bool, case: &str| {
+                if condition {
+                    cases.insert(case.to_string());
+                }
+            };
+            add(ship.damage.is_some(), "damage");
+            add(!ship.guns_ready_at.is_empty(), "cooldown");
+            add(ship.behavior == ShipBehaviorSaveData::Guard, "guard");
+            if let Some(task) = &ship.active_task {
+                add(true, &task_name(&task.task));
+            }
+        }
+        let actual = load(&mut app, expected.clone());
+        assert_equal(expected, actual, &format!("iteration {i}"));
+    }
+
+    for case in ["Attack", "cooldown", "damage", "guard"] {
+        assert!(cases.contains(case), "{case} is missing: {cases:?}");
+    }
+    let ships = count::<With<Ship>>(&mut app);
+    assert!((1..60).contains(&ships), "{ships} are left");
+}
+
 /// Everybody wants to claim the same sectors, and all of them arrive at the same time.
 fn create_contested_universe() -> App {
     let mut universe = create_test_app();
@@ -898,6 +987,7 @@ fn shuffle_query_order(world: &mut World) {
 #[case::contested(create_contested_universe)]
 #[case::followers(create_universe_with_followers)]
 #[case::new_roles(create_universe_with_new_roles)]
+#[case::war(create_universe_at_war)]
 fn copies_of_a_universe_stay_the_same(#[case] create_universe: fn() -> App) {
     let mut original = create_universe();
     run_ticks(&mut original, 100);

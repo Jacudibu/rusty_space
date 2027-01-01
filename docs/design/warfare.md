@@ -5,16 +5,25 @@ Blowing things up is fun, and a permanent reason to [produce something](running_
 
 Players are commanders. They design ships, send fleets, and keep them supplied. They tell hundreds of ships to clear out a sector, and don't have to aim or dodge with a single one of them.
 
-# Combat
-🛠️ **Planned** ([#29](https://github.com/Jacudibu/rusty_space/issues/29))
+✅ **Implemented:** Ships are able to [fight](#combat) each other, but only between factions that are at war. Right now, that's only the case in a [universe for testing](#first-test).
 
-There are no projectiles in the simulation. A weapon that's ready to fire needs a target within its range and [firing arc](ship_configuration.md#slots), and the damage happens right away. Visible shots could be added [later](https://github.com/Jacudibu/rusty_space/issues/160), but only for the looks.
+# Combat
+✅ **Implemented** ([#29](https://github.com/Jacudibu/rusty_space/issues/29))
+
+There are no projectiles in the simulation. A weapon that's ready to fire needs a target within its range and [firing arc](ship_configuration.md#slots), and the damage happens right away. The [visible shots](https://github.com/Jacudibu/rusty_space/issues/160) are only there for the looks.
+
+- Every gun picks its own target, no matter what the ship is doing. Only [weapons](ship_configuration.md#slots) prefer the one the ship wants to attack, because that's where it's pointing.
+- All guns that are ready fire within the same tick, one after another. If somebody else has already destroyed the target, the gun keeps its shot for the next one.
+- Ships that are docked or inside a gate can't be hit, and don't fire either.
+- Destroyed ships leave some of their cargo and materials behind in a [cargo crate](map.md#cargo-crates).
 
 ## Health
-- **Shield:** Takes all damage first. It recharges on its own once the ship hasn't been hit for a while. Ships without a [shield generator](ship_configuration.md#internal-modules) don't have one.
+- **Shield:** Takes all damage first. It recharges on its own once the ship hasn't been hit for 10 seconds, and is back at full strength 20 seconds later. Ships without a [shield generator](ship_configuration.md#internal-modules) don't have one.
 - **Hull:** Doesn't recover on its own, and has to be [repaired](#repairs). Once it's gone, so is the ship.
 
 Armor isn't a third layer. It's a module that adds hull points, and weight.
+
+Damaged ships have a small bar for each of them above their hull.
 
 ## Weapon Types
 
@@ -24,11 +33,13 @@ Armor isn't a third layer. It's a module that adds hull points, and weight.
 | **Kinetic** | Hull | Shields | Short | Some |
 | **Explosive** | Large, slow ships and stations | Small, fast ships | Long | A lot |
 
-Small ships also take less damage from large weapons, so the main guns of a destroyer are wasted on fighters.
+"Strong" means 150 % of the damage, and "weak" 50 %.
+
+Small ships also take less damage from large weapons, so the main guns of a destroyer are wasted on fighters: a target that's one size smaller than the weapon only takes 40 % of the damage, and one that's two sizes smaller 16 %.
 
 All of these are fixed multipliers. Nothing ever misses by chance: with hundreds of ships it averages out anyway, and this way it's cheaper to simulate and easier to explain.
 
-Together with the [hulls](ship_configuration.md#hulls), that makes mixed fleets worth it: Fighters beat destroyers, destroyers beat frigates, and frigates beat fighters.
+Together with the [hulls](ship_configuration.md#hulls), that makes mixed fleets worth it: Fighters beat destroyers, destroyers beat frigates, and frigates beat fighters. That's the case for fleets that cost about the same, which is 16 fighters for every 4 frigates or a single destroyer. There's a test for that, so it still works after somebody has changed the numbers.
 
 # Supplies
 ## Ammunition
@@ -36,7 +47,7 @@ Ammunition is a regular good in the cargo hold of a ship, and all weapons share 
 
 - ✅ **Implemented:** The [template](ship_configuration.md#templates) decides how much of it a ship should carry. New ships already have it on board, so shipyards need it on top of the materials.
 - Once a ship runs low, it gets more at a station of its own faction.
-- Without ammunition, kinetic and explosive weapons go silent. Beams keep on firing.
+- ✅ **Implemented:** Without ammunition, kinetic and explosive weapons go silent. Beams keep on firing.
 
 🛠️ **Planned**, but only for later: Supply ships. Transporters that belong to a fleet, and hand out ammunition without a station. That's what makes long sieges far away from home possible.
 
@@ -45,6 +56,12 @@ Ammunition is a regular good in the cargo hold of a ship, and all weapons share 
 - **Stations** are repaired by builders, through a construction site. Shipyards don't repair stations, not even their own.
 
 There are no repair tools for ships in the field, at least for now.
+
+# Orders for single Ships
+✅ **Implemented**
+
+- **Attack Target:** A right click on an enemy. Ships follow their target wherever it goes, until nothing is left of it, it docks somewhere, or they run out of ammunition.
+- **Guard Sector:** A [role](factions.md#what-can-a-faction-do) for everyone who's armed. They attack all enemies inside their sector and stay in there, no matter who flees. If there's nobody, they wait where they are.
 
 # Fleets
 A fleet has a name and any number of ships, and receives orders as a whole. Players add ships to it, and take them out again. It's as fast as its slowest ship, so everybody arrives at the same time.
@@ -69,8 +86,8 @@ It's up to the fleet which ships it needs, so [templates](ship_configuration.md#
 - Do replacements fly to the front one by one, or do they gather somewhere safe first?
 
 ## What Ships decide on their own
-- **Targets:** Whatever their weapons are good against. Close ones come first.
-- **Distance:** They stay at the range of their weapons, so ships with missiles hang back while kinetic ones get close.
+- ✅ **Implemented:** **Targets:** Whatever their weapons are good against. Close ones come first.
+- ✅ **Implemented:** **Distance:** They stay at the range of their weapons, so ships with missiles hang back while kinetic ones get close. All weapons that point forward should be in range. Turrets only matter if there are none.
 - **Retreat:** With less than 30 % of their hull, or without any ammunition, they fly to a shipyard or station of their faction, and return to their fleet after that.
 - **Civilians:** Traders, miners and builders flee to the closest friendly station once somebody attacks them, and avoid sectors with enemies.
 
@@ -88,11 +105,13 @@ So there are two ways to get rid of a neighbor:
 🛠️ **Planned**, once ships are able to fight: Stations build their own [turrets](https://github.com/Jacudibu/rusty_space/issues/153). They could be the same ones as those of ships.
 
 # First Test
-An example for developers: One large sector in the middle, where the ships of two factions clash. Behind it, each of them has a smaller sector that produces lots of resources very fast, and supplies its fleet with new ships and ammunition. They're at war from the beginning, and don't need an [AI](factions.md#ai-factions) for that. It shows whether combat, supplies and repairs work, and how many ships the simulation can handle.
+✅ **Implemented:** `cargo run -- --test-war` starts with two fleets of 200 ships in a single large sector. `--test-war 1000` makes them larger.
+
+🛠️ **Planned:** An example for developers: One large sector in the middle, where the ships of two factions clash. Behind it, each of them has a smaller sector that produces lots of resources very fast, and supplies its fleet with new ships and ammunition. They're at war from the beginning, and don't need an [AI](factions.md#ai-factions) for that. It shows whether combat, supplies and repairs work, and how many ships the simulation can handle.
 
 Real threats come after that: swarms that attack everybody, factions of friends in [co-op](co_op.md#factions), and [AI factions](factions.md#ai-factions). All of them are wanted.
 
 # Open Questions
-- How do wars start and end? The first test only has two factions that are always at war.
+- How do wars start and end? By default, everybody is at peace, and nothing inside the game changes that yet.
 - What happens to a fleet if all of its ships are gone?
 - A single kind of ammunition is enough for now. Does it stay that way?

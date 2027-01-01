@@ -1,0 +1,103 @@
+use crate::session_data::ship_configs::GunStats;
+use crate::simulation_time::SimulationTimestamp;
+use bevy::prelude::Component;
+
+/// Everything a ship is able to shoot with. Ships without any guns don't have this.
+#[derive(Component, Clone, Debug)]
+pub struct Guns {
+    guns: Vec<Gun>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Gun {
+    pub stats: GunStats,
+    pub ready_at: SimulationTimestamp,
+}
+
+impl Guns {
+    /// Returns None if there aren't any.
+    #[must_use]
+    pub fn new(stats: &[GunStats]) -> Option<Self> {
+        let guns = stats.iter().map(|stats| Gun {
+            stats: stats.clone(),
+            ready_at: SimulationTimestamp::MIN,
+        });
+        let guns: Vec<_> = guns.collect();
+        (!guns.is_empty()).then_some(Self { guns })
+    }
+
+    /// Only meant for loading a universe.
+    #[must_use]
+    pub fn with_cooldowns(mut self, ready_at: &[SimulationTimestamp]) -> Self {
+        for (gun, ready_at) in self.guns.iter_mut().zip(ready_at) {
+            gun.ready_at = *ready_at;
+        }
+        self
+    }
+
+    /// How far away the ship should stay from its target, so that everything that fires forward is in range.
+    /// Turrets are weaker, so they only count if there's nothing else. Guns without enough ammunition don't count at all.
+    ///
+    /// Returns None if none of them is able to fire anymore.
+    #[must_use]
+    pub fn combat_distance(&self, ammunition: u32) -> Option<f32> {
+        /// Targets usually move, so it shouldn't be right at the limit.
+        const SHARE_OF_RANGE: f32 = 0.8;
+
+        let shortest = |is_turret: bool| {
+            let guns = self.usable_with(ammunition);
+            let guns = guns.filter(|x| x.arc.is_none() == is_turret);
+            guns.map(|x| x.range).min()
+        };
+        let range = shortest(false).or_else(|| shortest(true))?;
+        Some(range as f32 * SHARE_OF_RANGE)
+    }
+
+    /// Everything that's able to fire with this much ammunition on board.
+    pub fn usable_with(&self, ammunition: u32) -> impl Iterator<Item = &GunStats> {
+        let guns = self.guns.iter().map(|x| &x.stats);
+        guns.filter(move |x| x.ammunition <= ammunition)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Gun> {
+        self.guns.iter()
+    }
+
+    pub fn get_mut(&mut self, index: usize) -> Option<&mut Gun> {
+        self.guns.get_mut(index)
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::session_data::ship_configs::FiringArc;
+    use game_data::{GunKind, ShipSize};
+    use rstest::rstest;
+
+    fn gun(range: u32, ammunition: u32, is_turret: bool) -> GunStats {
+        GunStats {
+            range,
+            ammunition,
+            arc: (!is_turret).then(|| FiringArc::new(40.0, 0.0)),
+            ..GunStats::mock(GunKind::Beam, ShipSize::S, 1)
+        }
+    }
+
+    #[rstest]
+    #[case::shortest_weapon(100, Some(400.0))]
+    #[case::not_enough_for_the_shortest_weapon(5, Some(800.0))]
+    #[case::only_turrets(1, Some(80.0))]
+    fn only_guns_with_ammunition_count(#[case] ammunition: u32, #[case] expected: Option<f32>) {
+        let guns = [gun(1000, 5, false), gun(500, 10, false), gun(100, 0, true)];
+        let guns = Guns::new(&guns).unwrap();
+        assert_eq!(expected, guns.combat_distance(ammunition));
+    }
+
+    #[test]
+    fn ships_without_guns_do_not_fight() {
+        assert!(Guns::new(&[]).is_none());
+        let guns = Guns::new(&[gun(100, 5, false)]).unwrap();
+        assert_eq!(None, guns.combat_distance(4));
+    }
+}

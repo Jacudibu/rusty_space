@@ -17,12 +17,10 @@ const ARC_OPACITY: f32 = 0.2;
 
 pub const GUN_KINDS: [GunKind; 3] = [GunKind::Beam, GunKind::Kinetic, GunKind::Explosive];
 
+/// The same as the one of its shots.
 const fn color_of_gun(kind: GunKind) -> Color32 {
-    match kind {
-        GunKind::Beam => Color32::from_rgb(0x5c, 0xc8, 0xff),
-        GunKind::Kinetic => Color32::from_rgb(0xff, 0xd2, 0x4a),
-        GunKind::Explosive => Color32::from_rgb(0xff, 0x7a, 0x4a),
-    }
+    let [r, g, b] = graphics::color_of_gun(kind);
+    Color32::from_rgb(r, g, b)
 }
 
 pub const fn color_of(effect: &ShipModuleEffect) -> Color32 {

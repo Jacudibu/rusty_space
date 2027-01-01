@@ -17,6 +17,8 @@ pub enum SimulationSystems {
     TaskUpdate,
     /// Completed tasks are wrapped up and replaced by the next task in the queue.
     TaskCompletion,
+    /// Guns fire, and whoever has no hull points left is about to be destroyed.
+    Combat,
     /// Stations react to everything which changed their inventories.
     Production,
     /// Asteroids are despawned and respawned.
@@ -57,6 +59,7 @@ impl Plugin for SimulationSystemsPlugin {
                 SimulationSystems::Construction,
                 SimulationSystems::TaskUpdate,
                 SimulationSystems::TaskCompletion,
+                SimulationSystems::Combat,
                 SimulationSystems::Production,
                 SimulationSystems::Asteroids,
                 SimulationSystems::Behaviors,

@@ -6,7 +6,10 @@ use bevy::state::app::StatesPlugin;
 use bevy::time::{TimePlugin, TimeUpdateStrategy};
 use common::CommonPlugin;
 use common::constants;
-use common::session_data::{ShipConfigId, ShipConfigurationManifest};
+use common::session_data::ship_configs::ShipDesign;
+use common::session_data::{
+    ShipConfigId, ShipConfiguration, ShipConfigurationManifest, ShipTemplate,
+};
 use common::states::ApplicationState;
 use common::types::entity_id_map::{FactionIdMap, PlayerIdMap};
 use common::types::local_hex_position::LocalHexPosition;
@@ -15,14 +18,16 @@ use common::types::persistent_entity_id::{
     NextPersistentIds, PersistentCargoCrateId, PersistentFactionId,
 };
 use common::types::precomputed_orbit_directions::PrecomputedOrbitDirections;
+use common::types::ship_role::ShipRole;
 use common::types::universe_seed::UniverseSeed;
-use game_data::{GameData, ItemId};
+use game_data::{GameData, ItemId, ShipHullId, ShipHullManifest, ShipModuleId};
 use map_generation::CurrentMap;
 use persistence::data::{
     CargoCrateSaveData, InventorySaveData, SaveDataCollection, ShipBehaviorSaveData,
     UnexploredGateSaveData,
 };
 use save_games::SaveGamesPlugin;
+use std::iter::repeat;
 use std::path::Path;
 use std::time::Duration;
 use universe_builder::gate_builder::GatePairBuilder;
@@ -217,6 +222,38 @@ pub fn use_mock_ship_templates(app: &mut App, faction: PersistentFactionId) {
     let (hulls, modules) = (world.resource(), world.resource());
     let templates = ShipConfigurationManifest::mock_data(faction, hulls, modules);
     app.insert_resource(templates);
+    let someone_else = PersistentFactionId::next();
+    add_ship_template(app, FIGHTER_SHIP_CONFIG_ID, someone_else, FIGHTER, 100);
+}
+
+/// A small, armed ship that's always available. It never shows up as somebody's template.
+pub const FIGHTER_SHIP_CONFIG_ID: ShipConfigId = ShipConfigId::from_name("mock_fighter");
+const FIGHTER: &[&str] = &["fighter", "kinetic_gun", "kinetic_gun", "shield_generator"];
+
+/// # Arguments
+/// - `parts`: The hull, and a module for every slot. Those at the end may be missing.
+pub fn add_ship_template(
+    app: &mut App,
+    id: ShipConfigId,
+    owner: PersistentFactionId,
+    parts: &[&str],
+    ammunition: u32,
+) {
+    let world = app.world_mut();
+    let hull = ShipHullId::from_name(&format!("ship_hull_{}", parts[0]));
+    let slots = world.resource::<ShipHullManifest>()[&hull].slots.len();
+    let modules = parts[1..].iter().map(|x| Some(ShipModuleId::from_name(x)));
+    let design = ShipDesign {
+        name: parts[0].into(),
+        hull,
+        modules: modules.chain(repeat(None)).take(slots).collect(),
+        ammunition,
+        role: ShipRole::HoldPosition.into(),
+        icon: Default::default(),
+    };
+    let ship = ShipConfiguration::new(id, design, world.resource(), world.resource()).unwrap();
+    let mut templates = world.resource_mut::<ShipConfigurationManifest>();
+    templates.insert(id.id, ShipTemplate::new(owner, ship));
 }
 
 fn still_loading(app: &App) -> bool {

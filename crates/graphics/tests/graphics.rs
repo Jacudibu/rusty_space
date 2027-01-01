@@ -23,12 +23,13 @@ use common::components::celestials::{GasGiant, Planet, Star};
 use common::components::task_kind::TaskKind;
 use common::components::{
     Asteroid, ClosedGate, ConstantOrbit, ConstructionSite, DespawningAsteroid, Faction, Gate,
-    GateConnection, IconImage, IconPicture, IconSign, IsDocked, LocalPlayerFaction, Owner,
+    GateConnection, Health, IconImage, IconPicture, IconSign, IsDocked, LocalPlayerFaction, Owner,
     Rotation, Sector, SelectableEntity, Ship, ShipIcon, SimulationScale, Station, StationIcon,
     SubIcon,
 };
 use common::constants;
 use common::constants::NEUTRAL_COLOR;
+use common::events::ShotWasFiredEvent;
 use common::session_data::ShipConfigurationManifest;
 use common::session_data::ship_configs::{
     MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
@@ -46,8 +47,8 @@ use common::types::sector_position::SectorPosition;
 use common::types::sector_size::SectorSize;
 use common::types::ship_tasks::MoveToEntity;
 use game_data::{
-    ConstructableModuleId, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemManifest,
-    REFINED_METALS_PRODUCTION_MODULE_T0_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID,
+    ConstructableModuleId, GunKind, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemManifest,
+    REFINED_METALS_PRODUCTION_MODULE_T0_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, ShipSize,
 };
 use graphics::{GraphicsPlugin, PlanetMaterial, SpriteHandles, StarMaterial, z_layers};
 use hexx::Hex;
@@ -60,7 +61,7 @@ use rstest::rstest;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use test_utils::helpers::*;
-use test_utils::test_app::TestApp;
+use test_utils::test_app::{FIGHTER_SHIP_CONFIG_ID, TestApp};
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::gate_builder::closed_gate;
 use universe_builder::sector_builder::IndividualSectorBuilder;
@@ -503,6 +504,66 @@ fn ships_show_the_icon_of_their_template() {
 }
 
 #[test]
+fn fights_are_visible() {
+    let (mut universe, faction) = create_test_app();
+    universe.sectors.add(LEFT_SECTOR);
+    for (name, x) in [("Shooter", 0.0), ("Target", 100.0), ("Unharmed", 200.0)] {
+        universe.ships.add(
+            FIGHTER_SHIP_CONFIG_ID,
+            left(x, 0.0),
+            0.0,
+            name,
+            ShipBehaviorSaveData::HoldPosition,
+            faction,
+        );
+    }
+    let mut app = universe.build();
+    run_ticks(&mut app, 2);
+    assert_eq!(Vec::<Vec2>::new(), points_of_combat(&mut app));
+
+    let [shooter, target] = ["Shooter", "Target"].map(|x| find_by_name(&mut app, x));
+    let hit_at = position_of(&app, target);
+    app.world_mut().write_message(ShotWasFiredEvent {
+        shooter: shooter.into(),
+        slot: 0,
+        kind: GunKind::Beam,
+        size: ShipSize::S,
+        hit_at,
+    });
+    let health = get::<Health>(&app, target).clone();
+    let health = health.with_damage(100, 0, SimulationTimestamp::from(0));
+    app.world_mut().entity_mut(target).insert(health);
+    run_ticks(&mut app, 1);
+
+    let [from, to] = [shooter, target].map(|x| position_on_screen(&app, x));
+    let points = points_of_combat(&mut app);
+    let closest_to = |position: Vec2| {
+        let distances = points.iter().map(|x| x.distance(position));
+        distances.min_by(f32::total_cmp).unwrap()
+    };
+    // The gun isn't in the center of the ship
+    assert!((1.0..15.0).contains(&closest_to(from)));
+    assert!(closest_to(to) < 0.1);
+    // Neither of them has a health bar, because it's right above the ship
+    let has_bar = |ship: Vec2| {
+        let is_above = |x: &&Vec2| (4.0..20.0).contains(&(x.y - ship.y)) && x.y > ship.y;
+        points
+            .iter()
+            .filter(is_above)
+            .any(|x| (x.x - ship.x).abs() < 12.0)
+    };
+    assert!(has_bar(to));
+    let unharmed = find_by_name(&mut app, "Unharmed");
+    assert!(!has_bar(position_on_screen(&app, unharmed)));
+
+    // Shots disappear, damage doesn't
+    let shots = points.len();
+    run_ticks(&mut app, 10);
+    let points = points_of_combat(&mut app);
+    assert!(!points.is_empty() && points.len() < shots);
+}
+
+#[test]
 fn selected_entities_are_highlighted() {
     let mut app = create_app_with_everything();
     let gates: Vec<_> = app
@@ -830,6 +891,14 @@ fn all_drawn_points(app: &App) -> Vec<(Vec2, LinearRgba)> {
         );
     }
     result
+}
+
+/// Everything close to the center of the left sector, so that's neither its border nor anything on the other side.
+fn points_of_combat(app: &mut App) -> Vec<Vec2> {
+    let sector = find_sector(app, LEFT_SECTOR);
+    let center = get::<Sector>(app, sector).world_pos;
+    let points = all_drawn_points(app).into_iter().map(|x| x.0);
+    points.filter(|x| x.distance(center) < 250.0).collect()
 }
 
 fn position_on_screen(app: &App, entity: Entity) -> Vec2 {

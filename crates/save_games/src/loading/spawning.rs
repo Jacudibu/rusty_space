@@ -11,7 +11,7 @@ use common::components::production_facility::{
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard, ShipyardModule};
 use common::components::{
-    FoundingDeadline, PlanetSurface, Sector, SectorWithCelestials, SimulationScale,
+    FoundingDeadline, Guns, Health, PlanetSurface, Sector, SectorWithCelestials, SimulationScale,
     StationExtensions, UnexploredGate, Workforce,
 };
 use common::session_data::ShipConfigurationManifest;
@@ -434,6 +434,16 @@ pub(crate) fn spawn_ship_from_save_data(In(next): In<ShipSaveData>, mut args: Sp
     args.commands
         .entity(entity.into())
         .insert(SimulationScale::from(next.scale));
+    let stats = &configuration.computed_stats;
+    if let Some(damage) = next.damage {
+        let health = Health::new(stats);
+        let health = health.with_damage(damage.hull, damage.shield, damage.last_hit);
+        args.commands.entity(entity.into()).insert(health);
+    }
+    if let Some(guns) = Guns::new(&stats.guns) {
+        let guns = guns.with_cooldowns(&next.guns_ready_at);
+        args.commands.entity(entity.into()).insert(guns);
+    }
 
     args.pending
         .inventories
@@ -464,6 +474,7 @@ pub fn convert_behavior_save_data_to_builder_data(value: ShipBehaviorSaveData) -
             harvested_gas,
             state: convert_auto_mine_state(state),
         },
+        ShipBehaviorSaveData::Guard => BehaviorBuilder::Guard,
         ShipBehaviorSaveData::HoldPosition => BehaviorBuilder::HoldPosition,
     }
 }

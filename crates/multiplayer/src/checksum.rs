@@ -3,7 +3,7 @@ use bevy::prelude::{Query, Res, With};
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    CargoCrate, ClosedGate, ConstructionSite, Gate, Generator, Rotation, Ship, Station,
+    CargoCrate, ClosedGate, ConstructionSite, Gate, Generator, Health, Rotation, Ship, Station,
 };
 use common::types::entity_id_map::GeneratorIdMap;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, NextPersistentIds};
@@ -30,6 +30,7 @@ pub(crate) struct UniverseChecksum<'w, 's> {
             &'static ShipVelocity,
             &'static TaskQueue,
             &'static Inventory,
+            &'static Health,
         ),
     >,
     stations: Query<'w, 's, (&'static Station, &'static Inventory)>,
@@ -53,12 +54,13 @@ impl UniverseChecksum<'_, '_> {
         let mut sum = hash(&*self.next_ids);
         let mut add = |hash: u64| sum = sum.wrapping_add(hash);
 
-        for (ship, position, rotation, velocity, tasks, inventory) in &self.ships {
+        for (ship, position, rotation, velocity, tasks, inventory, health) in &self.ships {
             let position = position.local_position.to_array().map(f32::to_bits);
             let movement =
                 [rotation.as_radians(), velocity.forward, velocity.angular].map(f32::to_bits);
             let mut hasher = Fnv1a::default();
             ("ship", ship.id(), position, movement).hash(&mut hasher);
+            (health.hull(), health.shield_after_last_hit()).hash(&mut hasher);
             for task in tasks.iter() {
                 task.id.hash(&mut hasher);
             }

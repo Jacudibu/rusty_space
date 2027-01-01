@@ -1,3 +1,4 @@
+mod gun_stats;
 mod ship_configuration;
 mod ship_configuration_manifest;
 mod ship_design;
@@ -11,8 +12,8 @@ use game_data::{Id, create_id_constants};
 
 use crate::session_data::ship_configs::versioned_id::VersionedId;
 pub use {
-    ship_configuration::EngineStats, ship_configuration::ShipConfiguration,
-    ship_configuration::ShipConfigurationComputedStats,
+    gun_stats::FiringArc, gun_stats::GunStats, ship_configuration::EngineStats,
+    ship_configuration::ShipConfiguration, ship_configuration::ShipConfigurationComputedStats,
     ship_configuration_manifest::ShipConfigurationManifest,
     ship_configuration_manifest::ShipTemplateChangedEvent, ship_design::ShipDesign,
     ship_design::ShipDesignError, ship_template::ShipTemplate,

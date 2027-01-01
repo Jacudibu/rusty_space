@@ -1,4 +1,5 @@
 use crate::session_data::ShipConfigId;
+use crate::session_data::ship_configs::gun_stats::GunStats;
 use crate::session_data::ship_configs::ship_design::{ShipDesign, ShipDesignError};
 use crate::simulation_time::Milliseconds;
 use economy::CargoSpace;
@@ -52,6 +53,8 @@ pub struct ShipConfigurationComputedStats {
     /// The hull and all modules, but no cargo.
     pub weight: u32,
     pub engine: EngineStats,
+    /// In the order of their slots.
+    pub guns: Vec<GunStats>,
     pub build_power: Option<u32>,
     pub asteroid_mining_amount: Option<u32>,
     pub gas_harvesting_amount: Option<u32>,

@@ -6,7 +6,7 @@ An economy-focused 2D space sandbox in Rust and Bevy 0.20. Ships and stations ru
 
 - Rust 1.97.1 or newer: `rustup update stable`
 - Linux packages: `pkg-config libwayland-dev libxkbcommon-dev libasound2-dev libudev-dev`, and `libxkbcommon-x11-0` to run the game on X11
-- `cargo run` opens the main menu, `cargo run -- --seed 42` skips it and always starts on the same random map. `cargo run -- --test-universe` starts a small test universe, `cargo run -- --test-colonies` one huge solar system to try out colonies, `cargo run -- --help` lists its settings
+- `cargo run` opens the main menu, `cargo run -- --seed 42` skips it and always starts on the same random map. `cargo run -- --test-universe` starts a small test universe, `cargo run -- --test-colonies` one huge solar system to try out colonies, `cargo run -- --test-war` two fleets that fight each other, `cargo run -- --help` lists its settings
 - `cargo run -p graphics --example celestials` shows all kinds of planets and stars
 - `cargo run -- --host --name Anna` and `cargo run -- --join 127.0.0.1 --name Ben` try out multiplayer on the same computer
 - While you are working: `cargo test -p <crate>`. The slow ones are `simulation` (economy.rs), `save_games` and the main crate. `cargo nextest run` takes about half the time, if it's installed.
@@ -30,7 +30,7 @@ Every crate has a README. Read it before you change something in there.
 | `crates/common` | Components, persistent ids, simulation time, tasks, ship templates, commands and events, order of a tick |
 | `crates/navigation` | Ways between sectors (`find_path`), estimated distances (`Distances`) |
 | `crates/ship_ai` | Behaviors (what does a ship want), tasks (how does it do that), trade decisions |
-| `crates/simulation` | Production, construction, asteroids, physics, creates new sectors when a gate opens |
+| `crates/simulation` | Production, construction, combat, asteroids, physics, creates new sectors when a gate opens |
 | `crates/entity_spawners` | Creates ships, stations and so on |
 | `crates/persistence` | Format of save files |
 | `crates/save_games` | Universe to save data and back, files, loading a universe |

@@ -14,7 +14,7 @@ use common::types::persistent_entity_id::{
 };
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::{
-    Construct, DockAtEntity, DropCargo, Follow, HarvestGas, MineAsteroid, MoveToEntity,
+    Attack, Construct, DockAtEntity, DropCargo, Follow, HarvestGas, MineAsteroid, MoveToEntity,
     MoveToPosition, MoveToSector,
 };
 use economy::ExchangeWareData;
@@ -29,6 +29,10 @@ use ship_ai::DockingPlaces;
 /// That's also what all the other kinds of tasks are for, so there's no need to ask for any of them.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum RequestedTask {
+    /// Follows the target wherever it goes, and fires at it until nothing is left. Only possible for enemies.
+    Attack {
+        target: PersistentShipId,
+    },
     Construct {
         target: PersistentConstructionSiteId,
     },
@@ -86,6 +90,11 @@ impl TaskResolver<'_, '_> {
     /// Whether a specific ship is able to do this gets checked once it starts planning, see `TaskLifecycle::create_tasks`.
     pub fn resolve(&self, task: &RequestedTask) -> Result<TaskKind, PlayerCommandError> {
         Ok(match task {
+            RequestedTask::Attack { target } => Attack {
+                target: found(self.ids.ships.get_entity(target), target)?,
+                pursue: true,
+            }
+            .into(),
             RequestedTask::Construct { target } => Construct {
                 target: found(self.ids.construction_sites.get_entity(target), target)?,
             }
@@ -187,6 +196,7 @@ mod test {
     use common::components::{
         Asteroid, CargoCrate, ConstructionSite, LocalPlayerFaction, Owner, Ship, Station,
     };
+    use common::session_data::Wars;
     use common::session_data::ship_configs::{
         MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID,
         MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
@@ -208,13 +218,15 @@ mod test {
     use ship_ai::ShipAiPlugin;
     use simulation::plugin::SimulationPlugin;
     use test_utils::helpers::*;
-    use test_utils::test_app::TestApp;
+    use test_utils::test_app::{FIGHTER_SHIP_CONFIG_ID, TestApp};
     use universe_builder::celestial_builder::SectorCelestialBuilder;
 
     const TRANSPORTER: &str = "Transporter";
     const MINER: &str = "Miner";
     const HARVESTER: &str = "Harvester";
     const BUILDER: &str = "Builder";
+    const FIGHTER: &str = "Fighter";
+    /// Except for the fighter, which is only necessary for a single task.
     const EVERYONE: [&str; 4] = [TRANSPORTER, MINER, HARVESTER, BUILDER];
     /// There's no way to get there, because its only gate is closed.
     const ISOLATED_SECTOR: Hex = Hex::new(0, 5);
@@ -301,6 +313,14 @@ mod test {
             }
 
             universe.ships.add(
+                FIGHTER_SHIP_CONFIG_ID,
+                left(-20.0, 0.0),
+                0.0,
+                FIGHTER,
+                ShipBehaviorSaveData::HoldPosition,
+                owner,
+            );
+            universe.ships.add(
                 MOCK_TRANSPORT_SHIP_CONFIG_ID,
                 left(0.0, 50.0),
                 0.0,
@@ -368,7 +388,15 @@ mod test {
 
         /// Tells everyone to do this, and returns the names of all ships that are going to.
         fn who_is_able_to(&mut self, task: RequestedTask) -> Vec<&'static str> {
-            let ships = EVERYONE.map(|x| find_by_name(&mut self.app, x));
+            self.who_of(EVERYONE, task)
+        }
+
+        fn who_of<const N: usize>(
+            &mut self,
+            names: [&'static str; N],
+            task: RequestedTask,
+        ) -> Vec<&'static str> {
+            let ships = names.map(|x| find_by_name(&mut self.app, x));
             let ids = ships.map(|x| get::<Ship>(&self.app, x).id());
 
             // Players get to know that even before they send the command
@@ -392,7 +420,7 @@ mod test {
             self.app.update();
 
             assert_eq!(expected, ships.map(|x| !is_idle(&self.app, x)));
-            let ships = EVERYONE.into_iter().zip(expected);
+            let ships = names.into_iter().zip(expected);
             ships
                 .filter(|(_, is_able)| *is_able)
                 .map(|(name, _)| name)
@@ -510,6 +538,31 @@ mod test {
         let mut universe = TestUniverse::new();
         let task = create_task(&universe);
         assert!(universe.who_is_able_to(task).is_empty());
+    }
+
+    #[test]
+    fn only_armed_ships_attack_and_only_their_enemies() {
+        let mut universe = TestUniverse::new();
+        let attack = RequestedTask::Attack {
+            target: universe.other_ship,
+        };
+        let everyone = [TRANSPORTER, MINER, HARVESTER, BUILDER, FIGHTER];
+        assert!(universe.who_of(everyone, attack.clone()).is_empty());
+
+        let other_ship = find_by_name(&mut universe.app, "Other Ship");
+        let enemy = get::<Owner>(&universe.app, other_ship).faction_id;
+        let mut wars = universe.app.world_mut().resource_mut::<Wars>();
+        wars.start(universe.owner, enemy);
+        assert_eq!(vec![FIGHTER], universe.who_of(everyone, attack));
+
+        let missing = RequestedTask::Attack {
+            target: PersistentShipId::next(),
+        };
+        assert!(universe.who_of([FIGHTER], missing).is_empty());
+        let friend = RequestedTask::Attack {
+            target: universe.transporter,
+        };
+        assert!(universe.who_of([FIGHTER], friend).is_empty());
     }
 
     #[test]
