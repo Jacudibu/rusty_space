@@ -5,7 +5,7 @@ Blowing things up is fun, and a permanent reason to [produce something](running_
 
 Players are commanders. They design ships, send fleets, and keep them supplied. They tell hundreds of ships to clear out a sector, and don't have to aim or dodge with a single one of them.
 
-✅ **Implemented:** Ships are able to [fight](#combat) each other and to destroy [stations](#buildings), but only between factions that are at war. Right now, that's only the case in a [universe for testing](#first-test).
+✅ **Implemented:** Ships are able to [fight](#combat) each other and to destroy [stations and colonies](#buildings), but only between factions that are at war. Right now, that's only the case in a [universe for testing](#first-test).
 
 # Combat
 ✅ **Implemented** ([#29](https://github.com/Jacudibu/rusty_space/issues/29))
@@ -23,7 +23,7 @@ There are no projectiles in the simulation. A weapon that's ready to fire needs 
 
 Armor isn't a third layer. It's a module that adds hull points, and weight.
 
-Damaged ships have a small bar for each of them above their hull, unless they are docked. So do damaged stations.
+Damaged ships have a small bar for each of them above their hull, unless they are docked. So do damaged stations and colonies.
 
 ## Weapon Types
 
@@ -63,7 +63,7 @@ There are no repair tools for ships in the field, at least for now.
 # Orders for single Ships
 ✅ **Implemented**
 
-- **Attack Target:** A right click on an enemy, no matter if it's a ship or a station. Ships follow their target wherever it goes, until nothing is left of it, it docks somewhere, it gets a new owner who isn't an enemy, or they run out of ammunition.
+- **Attack Target**, or **Bombard Planet:** A right click on an enemy, no matter if it's a ship, a station or a colony. Ships follow their target wherever it goes, until nothing is left of it, it docks somewhere, it gets a new owner who isn't an enemy, or they run out of ammunition.
 - **Repair:** A right click on an own shipyard. The ship docks there and gets [repaired](#repairs).
 - **Guard Sector:** A [role](factions.md#what-can-a-faction-do) for everyone who's armed. They attack all enemy ships inside their sector and stay in there, no matter who flees. If there's nobody, they wait where they are, or get [ammunition](#ammunition) and [repairs](#repairs) if they need any.
 
@@ -106,12 +106,16 @@ It's up to the fleet which ships it needs, so [templates](ship_configuration.md#
 # Buildings
 - **Generators and gates** can't be damaged. They're ancient, and nobody knows how they work.
 - ✅ **Implemented:** **Stations** have hull points, and can be destroyed.
-  - Every station has 20,000 hull points, and gets another 20,000 for every module. That's a lot, so it takes a fleet to destroy one of them. There's no shield, and all weapons treat them like the largest ships.
+  - Every station has 20,000 hull points, and gets another 20,000 for every module, because all of them take equally long to build. That's a lot, so it takes a fleet to destroy one of them. There's no shield, and all weapons treat them like the largest ships.
   - Nobody attacks a station on their own, not even guards. Somebody might want to capture it instead. Once they are told to do so, turrets still prefer enemy ships nearby.
   - Docked ships survive, and are free to go. Everything that's under construction is lost.
   - Some of their goods and materials are left behind, just like with [ships](map.md#cargo-crates).
 - **Repairs:** See [above](#repairs).
-- **[Colonies](raw_resources/terrestrial_planets.md#colonies)** are safe for now.
+- ✅ **Implemented:** **[Colonies](raw_resources/terrestrial_planets.md#colonies)** can be bombarded, with a right click on their planet. That works like attacking a station, except that they lose their buildings one after another.
+  - Every building adds hull points, depending on how long it takes to build: 12,000 to 18,000, or 40,000 for a spaceport.
+  - Which building is hit is random, but spaceports are always the last ones. Attackers can't aim at anything in particular.
+  - Once the last spaceport is gone, so is the colony. The planet is free again, and anyone can settle there. Nothing is left behind, because there's no space for a crate on a planet.
+  - Colonies that are still waiting for their first spaceport only have 20,000 hull points.
 
 So there are two ways to get rid of a neighbor:
 - **Raid:** Clear their sector. It's fast, but nothing is left to capture.
@@ -120,7 +124,7 @@ So there are two ways to get rid of a neighbor:
 🛠️ **Planned**, once ships are able to fight: Stations build their own [turrets](https://github.com/Jacudibu/rusty_space/issues/153). They could be the same ones as those of ships.
 
 # First Test
-✅ **Implemented:** `cargo run -- --test-war` starts with two fleets of 200 ships in a single large sector. `--test-war 1000` makes them larger. Behind it, each of them has a smaller sector with three shipyards that are full of materials and ammunition, but don't get any new ones.
+✅ **Implemented:** `cargo run -- --test-war` starts with two fleets of 200 ships in a single large sector. `--test-war 1000` makes them larger. Behind it, each of them has a smaller sector with three shipyards that are full of materials and ammunition, but don't get any new ones, and with a colony that can be bombarded.
 
 🛠️ **Planned:** These smaller sectors should produce lots of resources very fast, and supply the fleets with new ships and ammunition. The factions are at war from the beginning, and don't need an [AI](factions.md#ai-factions) for that. It shows whether combat, supplies and repairs work, and how many ships the simulation can handle.
 

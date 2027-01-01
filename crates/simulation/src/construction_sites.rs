@@ -1,7 +1,7 @@
 use crate::automatic_trades::AutomaticTrades;
 use crate::build_orders::{change_modules, tear_down};
 use crate::founding::{abandon_colonies, update_founding_deadlines};
-use crate::station_destruction::update_hull_points;
+use crate::station_destruction::{destroy_buildings, update_hull_points};
 use crate::stations::{change_station_icons, remove_empty_stations, rename_stations};
 use crate::tear_down::tear_down_modules;
 use crate::workforce::change_supplies;
@@ -60,6 +60,7 @@ impl Plugin for ConstructionSiteUpdaterPlugin {
                     update_founding_deadlines,
                     abandon_colonies,
                     // Some modules are replaced as soon as others are finished. Nobody would remember that in the next tick
+                    destroy_buildings,
                     tear_down_modules,
                     update_hull_points,
                     update_trade_orders,

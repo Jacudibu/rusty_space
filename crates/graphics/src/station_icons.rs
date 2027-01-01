@@ -3,13 +3,13 @@ use bevy::color::Color;
 use bevy::math::Vec2;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::{
-    Added, Changed, Children, Commands, Component, Entity, MessageReader, Name, Or, Query, Res,
-    Sprite, Transform, With,
+    Added, Changed, Children, Commands, Component, Entity, MessageReader, Name, Or, Query,
+    RemovedComponents, Res, Sprite, Transform, With, Without,
 };
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::{
-    ConstructionSite, IconImage, OnPlanet, Station, StationExtensions, StationIcon,
+    ConstructionSite, HasColony, IconImage, OnPlanet, Station, StationExtensions, StationIcon,
 };
 use common::events::StationModulesChangedEvent;
 use common::stock_planner::StockPlanner;
@@ -20,6 +20,21 @@ use game_data::ENERGY_CELL_ITEM_ID;
 /// Part of the icon on top of a station.
 #[derive(Component)]
 pub struct StationIconSprite;
+
+/// The icons of a colony are part of its planet, so they don't disappear on their own once the colony has been destroyed.
+pub fn remove_icons_of_destroyed_colonies(
+    mut commands: Commands,
+    mut without_colony: RemovedComponents<HasColony>,
+    planets: Query<&Children, Without<HasColony>>,
+    icons: Query<(), With<StationIconSprite>>,
+) {
+    for planet in without_colony.read() {
+        let children = planets.get(planet).into_iter().flatten();
+        for child in children.filter(|x| icons.contains(**x)) {
+            commands.entity(*child).despawn();
+        }
+    }
+}
 
 /// Draws the icons again whenever somebody has changed them. Colonies have theirs on top of their planet, as soon as
 /// there's a spaceport.

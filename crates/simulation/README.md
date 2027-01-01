@@ -41,7 +41,7 @@ Shipyards work through their orders from first to last. If there aren't enough m
 If somebody changes the template of a ship, everything that isn't under construction yet will be built with the [new design](../common/README.md#what-ships-look-like).
 
 ### station_destruction
-Removes [stations](../../docs/design/warfare.md#buildings) without any hull points, together with everything that belongs to them, and releases docked ships. Everyone else who has something to do there notices on their own that it's gone. Also takes care of the hull points of stations whose modules have changed.
+Removes [stations](../../docs/design/warfare.md#buildings) without any hull points, together with everything that belongs to them, and releases docked ships. Everyone else who has something to do there notices on their own that it's gone. Colonies lose one [building](../../docs/design/warfare.md#buildings) after another before that happens. Also takes care of the hull points of stations whose modules have changed.
 
 ### stations
 Changes the name and the icon of stations, and removes those that never got any modules.

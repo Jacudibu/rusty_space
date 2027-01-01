@@ -3,6 +3,7 @@ use crate::components::production_facility::ProductionFacility;
 use crate::components::shipyard::Shipyard;
 use crate::constants;
 use game_data::{ConstructableModuleId, ConstructableModules, RecipeElement, SPACEPORT_ID};
+use rand::RngExt;
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 
@@ -83,14 +84,39 @@ impl ModuleCounts {
 
     /// How many hull points a station with these modules has.
     pub fn hull_points(&self, modules: &ConstructableModules) -> u32 {
-        let of_modules = self.iter().map(|(id, amount)| {
-            let build_power = modules.get(&id).map_or(0, |x| x.required_build_power);
-            u64::from(build_power) * u64::from(amount)
-        });
         let of_modules =
-            of_modules.sum::<u64>() * u64::from(constants::HULL_POINTS_PER_BUILD_POWER);
-        let total = u64::from(constants::BASE_HULL_POINTS_OF_STATIONS) + of_modules;
-        total.min(u32::MAX.into()) as u32
+            (self.iter()).map(|(id, amount)| hull_points_of(&id, modules).saturating_mul(amount));
+        of_modules.fold(constants::BASE_HULL_POINTS_OF_STATIONS, u32::saturating_add)
+    }
+
+    /// The building that's going to be destroyed next if somebody bombards the planet, and how much damage that takes.
+    /// It's random, but spaceports are always the last ones. The final one stays for as long as the colony does.
+    pub fn next_target(
+        &self,
+        modules: &ConstructableModules,
+        mut rng: impl RngExt,
+    ) -> Option<(ConstructableModuleId, u32)> {
+        let is_spaceport = |id: &ConstructableModuleId| matches!(id, ConstructableModuleId::PlanetBuilding(id) if *id == SPACEPORT_ID);
+        let (spaceports, others): (Vec<_>, Vec<_>) =
+            self.iter().partition(|(id, _)| is_spaceport(id));
+        let candidates = if others.is_empty() {
+            spaceports
+        } else {
+            others
+        };
+
+        let total = candidates.iter().map(|(_, amount)| amount).sum::<u32>();
+        if total == 0 {
+            return None;
+        }
+        let mut index = rng.random_range(0..total);
+        let (target, _) = candidates.into_iter().find(|(_, amount)| {
+            let is_found = index < *amount;
+            index = index.saturating_sub(*amount);
+            is_found
+        })?;
+        self.check_tear_down(&target).ok()?;
+        Some((target, hull_points_of(&target, modules)))
     }
 
     /// Everything that was used to build these modules in space. The same item might be there more than once.
@@ -144,6 +170,11 @@ impl ModuleCounts {
         }
         Ok(())
     }
+}
+
+fn hull_points_of(id: &ConstructableModuleId, modules: &ConstructableModules) -> u32 {
+    let build_power = modules.get(id).map_or(0, |x| x.required_build_power);
+    build_power.saturating_mul(constants::HULL_POINTS_PER_BUILD_POWER)
 }
 
 fn is_building(id: &ConstructableModuleId) -> bool {

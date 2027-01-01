@@ -39,6 +39,8 @@ pub enum RandomNumbersFor {
     ClusterNames = 10,
     /// What's left of a ship after it has been destroyed.
     Wrecks = 11,
+    /// Which building of a colony is hit by a bombardment.
+    Bombardments = 12,
 }
 
 impl UniverseSeed {
@@ -63,6 +65,17 @@ impl UniverseSeed {
         purpose: RandomNumbersFor,
     ) -> ChaCha8Rng {
         self.create_rng(station.as_u32().to_le_bytes(), [1; 4], purpose)
+    }
+
+    /// Every time a colony loses a building, there are new numbers for the next one.
+    pub fn for_colony(
+        &self,
+        colony: PersistentStationId,
+        buildings: u32,
+        purpose: RandomNumbersFor,
+    ) -> ChaCha8Rng {
+        let colony = colony.as_u32().to_le_bytes();
+        self.create_rng(colony, buildings.to_le_bytes(), purpose)
     }
 
     fn create_rng(&self, x: [u8; 4], y: [u8; 4], purpose: RandomNumbersFor) -> ChaCha8Rng {

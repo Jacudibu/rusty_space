@@ -242,13 +242,16 @@ impl Targets<'_, '_> {
             };
             orders.push(Order::new(icons.gate, format!("Travel to {name}"), task));
         }
-        if let Some(station) = target.station {
+        if let Some((entity, station, _)) = self.station_of(&target) {
+            let name = match target.station {
+                Some(_) => "Attack Target",
+                None => "Bombard Planet",
+            };
             let task = RequestedTask::Attack {
                 target: station.id.into(),
             };
-            orders.push(Order::new(icons.attack, "Attack Target", task));
-        }
-        if let Some((entity, station, _)) = self.station_of(&target) {
+            orders.push(Order::new(icons.attack, name, task));
+
             // There's nowhere to land before the first spaceport is finished
             if self.docking_bays.contains(entity) || target.station.is_some() {
                 let task = RequestedTask::DockAtEntity {
