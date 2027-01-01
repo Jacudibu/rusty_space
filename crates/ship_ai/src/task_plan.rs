@@ -1,4 +1,5 @@
 use crate::task_creation::{TaskCreationError, TaskCreationErrorReason};
+use crate::tasks::move_onto_wreck;
 use bevy::ecs::system::SystemParam;
 use bevy::math::Vec2;
 use bevy::prelude::{BevyError, Entity, Query, Without};
@@ -7,7 +8,7 @@ use common::components::task_queue::QueuedTask;
 use common::components::{DespawningAsteroid, GateExit, IsDocked};
 use common::constants;
 use common::constants::BevyResult;
-use common::types::entity_wrappers::{SectorEntity, ShipEntity, TypedEntity};
+use common::types::entity_wrappers::{SectorEntity, ShipEntity, TypedEntity, WreckEntity};
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::{
     DockAtEntity, MoveToEntity, MoveToPosition, RequestAccess, RequestAccessGoal, Undock, UseGate,
@@ -245,6 +246,15 @@ impl<'a, 'w, 's> TaskPlan<'a, 'w, 's> {
         });
         self.state.position = position;
 
+        Ok(())
+    }
+
+    /// Same as [Self::move_to_entity], but without keeping any distance.
+    pub fn move_onto_wreck(&mut self, wreck: WreckEntity) -> BevyResult {
+        let position = self.position_of(wreck.into())?;
+        self.move_to_sector(position.sector, Some(position.local_position))?;
+        self.push(move_onto_wreck(wreck));
+        self.state.position = position;
         Ok(())
     }
 

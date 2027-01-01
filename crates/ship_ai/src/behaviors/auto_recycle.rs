@@ -4,16 +4,16 @@ use crate::utility::idle_ships::IdleShips;
 use crate::utility::recycling_stations::{
     RecyclingStation, RecyclingStations, find_closest_station,
 };
+use crate::utility::tractor_beams::TowingEngines;
 use bevy::prelude::{Commands, Entity, MessageWriter, Query, Res, Without};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{Owner, TuggedBy, Wreck};
-use common::constants;
 use common::simulation_time::SimulationTime;
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_id_map::StationIdMap;
-use common::types::entity_wrappers::SectorEntity;
+use common::types::entity_wrappers::{SectorEntity, ShipEntity};
 use common::types::persistent_entity_id::ComponentWithPersistentId;
 use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::AutoRecycleBehavior;
@@ -34,6 +34,7 @@ pub fn handle_idle_ships(
     station_ids: Res<StationIdMap>,
     owners: Query<&Owner>,
     danger: DangerSearch,
+    engines: TowingEngines,
     mut distances: Distances,
     mut task_writer: MessageWriter<InsertTaskIntoQueueCommand>,
 ) {
@@ -75,11 +76,13 @@ pub fn handle_idle_ships(
 
         let Some(task) = distances.position_of(ship.entity).and_then(|position| {
             find_wreck(
+                ship.entity.into(),
                 position,
                 &wrecks,
                 &stations,
                 &recyclers,
                 is_safe,
+                &engines,
                 &mut distances,
             )
         }) else {
@@ -96,19 +99,23 @@ pub fn handle_idle_ships(
 }
 
 /// Every wreck goes to the station that's the closest to it. Ships choose whichever wreck gets there first, and the way to the
-/// station is a lot slower than the one to the wreck.
+/// station takes longer if it's a heavy one.
 #[must_use]
+#[allow(clippy::too_many_arguments)]
 fn find_wreck(
+    ship: ShipEntity,
     position: SectorPosition,
     wrecks: &FreeWrecks,
     stations: &[RecyclingStation],
     recyclers: &Assignments,
     is_safe: impl Fn(SectorEntity) -> bool,
+    engines: &TowingEngines,
     distances: &mut Distances,
 ) -> Option<RecycleWreck> {
     if stations.is_empty() {
         return None;
     }
+    let speed = engines.get(ship, None)?.max_speed;
     wrecks
         .iter()
         .filter(|(entity, _)| recyclers.get(*entity) == 0)
@@ -120,7 +127,9 @@ fn find_wreck(
             let way_to_wreck = distances.between(position, wreck_position)?;
             let (way_to_station, station) =
                 find_closest_station(stations, wreck_position, distances)?;
-            let cost = way_to_wreck as f32 + way_to_station as f32 / constants::SPEED_WHILE_TUGGING;
+            let speed_with_wreck = engines.get(ship, Some(entity.into()))?.max_speed;
+            let slowdown = speed / speed_with_wreck;
+            let cost = way_to_wreck as f32 + way_to_station as f32 * slowdown;
             Some(((cost as u64, wreck.id()), entity, station))
         })
         .min_by_key(|(key, ..)| *key)

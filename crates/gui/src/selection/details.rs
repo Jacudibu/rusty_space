@@ -454,6 +454,10 @@ fn draw_inventory(ui: &mut Ui, context: &DetailsContext, inventory: &Inventory) 
 fn draw_parts(ui: &mut Ui, context: &DetailsContext, wreck: &Wreck) {
     ui.heading("Parts");
     ui.label("Ships with a tractor beam can haul it to a recycling station");
+    let templates = context.ship_templates.get();
+    if let Some(configuration) = templates.get_by_id(&wreck.config_id()) {
+        ui.label(format!("Weight: {}", configuration.computed_stats.weight));
+    }
     for (item, amount) in wreck.parts() {
         ui.horizontal(|ui| {
             ui.add(context.icons.items[item]);

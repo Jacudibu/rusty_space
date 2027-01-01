@@ -2,9 +2,9 @@ use crate::task_creation::{TaskCreationErrorReason, TaskCreationParams};
 use crate::task_lifecycle::TaskLifecycle;
 use crate::task_plan::TaskPlan;
 use crate::task_requirements::TaskRequirements;
-use crate::tasks::move_next_to;
+use crate::tasks::move_onto_wreck;
 use crate::utility::task_result::TaskResult;
-use crate::utility::tractor_beams::is_in_range;
+use crate::utility::tractor_beams::is_wreck_in_range;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Commands, Entity, Query, Res, With};
 use common::components::ship_task::ShipTask;
@@ -43,7 +43,7 @@ impl TaskLifecycle for TugWreck {
     }
 
     fn create_tasks(self, plan: &mut TaskPlan, _params: &mut TaskCreationParams) -> BevyResult {
-        plan.move_to_entity(self.wreck.into())?;
+        plan.move_onto_wreck(self.wreck)?;
         plan.push(self);
         Ok(())
     }
@@ -68,7 +68,7 @@ impl TaskLifecycle for TugWreck {
                     // Somebody else was faster
                     TaskResult::Aborted
                 }
-                Ok((target, _)) if !is_in_range(position, target) => TaskResult::NeedsNewPlan,
+                Ok((target, _)) if !is_wreck_in_range(position, target) => TaskResult::NeedsNewPlan,
                 Ok(_) if now.has_passed(task.finishes_at) => TaskResult::Finished,
                 Ok(_) => return None,
             };
@@ -85,6 +85,6 @@ impl TaskLifecycle for TugWreck {
     }
 
     fn create_tasks_to_resume(self) -> Vec<TaskKind> {
-        vec![move_next_to(self.wreck), self.into()]
+        vec![move_onto_wreck(self.wreck).into(), self.into()]
     }
 }

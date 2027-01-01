@@ -90,13 +90,10 @@ pub const DISTANCE_TO_DROPPED_CARGO: f32 = 20.0;
 /// How many out of 100 destroyed ships leave a wreck behind. The others only drop some of their cargo.
 pub const WRECKS_PER_HUNDRED_SHIPS: u32 = 30;
 
-/// How much of its regular speed a ship has left while it's tugging a wreck.
-pub const SPEED_WHILE_TUGGING: f32 = 0.1;
+/// How close ships have to get to the center of a wreck to attach it.
+pub const TRACTOR_BEAM_RANGE: f32 = 12.0;
 
-/// How far a wreck is away from the center of the ship that's tugging it. That's also how far it's able to drift away from it.
-pub const DISTANCE_TO_TUGGED_WRECK: f32 = 24.0;
-
-/// How fast a tractor beam pulls a wreck towards the ship until it's as close as that, in units per tick.
+/// How fast a wreck gets to its spot right behind the ship, in units per tick and in addition to the speed of the ship.
 pub const PULL_OF_TRACTOR_BEAM: f32 = 2.0;
 
 /// How long it takes to attach a wreck to a tractor beam, and to hand it over to a station.

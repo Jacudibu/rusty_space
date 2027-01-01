@@ -2,19 +2,19 @@
 
 mod helpers;
 
-use bevy::prelude::{App, Entity, Vec2, With};
+use bevy::prelude::{App, Entity, With};
 use common::commands::{
     DestroyShipCommand, DestroyStationCommand, TaskInsertionMode, TearDownModuleCommand,
 };
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_kind::TaskKind;
 use common::components::{
-    Engine, InSector, Ship, Station, TuggedBy, Tugging, Wreck, WreckRecycling,
+    Engine, InSector, Rotation, Ship, Station, TuggedBy, Tugging, Wreck, WreckRecycling,
 };
 use common::constants;
 use common::session_data::ShipConfigId;
 use common::session_data::ship_configs::{
-    MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
+    MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipConfigurationManifest,
 };
 use common::types::entity_id_map::WreckIdMap;
 use common::types::entity_wrappers::TypedEntity;
@@ -24,7 +24,7 @@ use common::types::ship_tasks::{RecycleWreck, TransferItems};
 use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders, TradeOrder};
 use game_data::{
     ConstructableModuleId, ENERGY_CELL_ITEM_ID as ENERGY, IRON_ORE_ITEM_ID as IRON, ItemId,
-    RECYCLING_MODULE_T1_ID, RecyclingModuleManifest,
+    RECYCLING_MODULE_T1_ID, RecyclingModuleManifest, ShipSize,
 };
 use helpers::*;
 use persistence::data::{InventorySaveData, ShipBehaviorSaveData};
@@ -121,24 +121,39 @@ fn is_done(app: &App, station: Entity) -> bool {
     get::<WreckRecycling>(app, station).is_idle()
 }
 
-#[test]
-fn wrecks_are_slowly_tugged_to_the_station() {
-    let mut app = create_app(HOLD, 1_000);
+fn weight_of(app: &App, config: ShipConfigId) -> f32 {
+    let templates = app.world().resource::<ShipConfigurationManifest>();
+    let stats = &templates.get_by_id(&config).unwrap().computed_stats;
+    stats.weight as f32
+}
+
+#[rstest]
+#[case::light(TUG_SHIP_CONFIG_ID)]
+#[case::heavy(MOCK_TRANSPORT_SHIP_CONFIG_ID)]
+fn wrecks_slow_ships_down_by_their_weight(#[case] wreck_of: ShipConfigId) {
+    let mut setup = Setup::new();
+    setup.add_station(left(150.0, 0.0), "Station", 1_000);
+    setup.add_ship(TUG_SHIP_CONFIG_ID, -200.0, "Tug", HOLD);
+    let position = left(-100.0, 0.0);
+    setup.universe.add_wreck(wreck_of, position, Vec::new());
+    let mut app = setup.universe.build();
     let [tug, station, wreck] = find(&mut app);
+    let engine = get::<Engine>(&app, tug).clone();
     recycle(&mut app, tug, wreck, station);
 
     let start = position_of(&app, wreck);
     run_until(&mut app, 500, "the wreck to be attached", |app| {
         is_tugging(app, tug)
     });
-    assert_eq!(start, position_of(&app, wreck));
+    assert!(distance(&app, wreck, start) <= constants::PULL_OF_TRACTOR_BEAM);
+    assert!(distance(&app, tug, start) <= constants::TRACTOR_BEAM_RANGE);
 
-    let max_speed = get::<Engine>(&app, tug).max_speed;
-    // It might still have been faster than that
-    run_ticks(&mut app, 20);
+    // Both of them are small ones
+    let distance_to_wreck = 2.0 * ShipSize::S.radius();
+    run_ticks(&mut app, 10);
     let mut fastest = 0.0_f32;
     let mut ticks = 0;
-    while wrecks(&mut app) > 0 {
+    loop {
         app.update();
         ticks += 1;
         assert!(ticks < 1_000, "This takes too long");
@@ -146,11 +161,17 @@ fn wrecks_are_slowly_tugged_to_the_station() {
             break;
         }
         fastest = fastest.max(get::<ShipVelocity>(&app, tug).forward);
-        let distance_to_wreck = distance(&app, wreck, position_of(&app, tug));
-        assert!(distance_to_wreck <= 2.0 * constants::DISTANCE_TO_TUGGED_WRECK);
+        let position = position_of(&app, tug).local_position;
+        let behind = position - get::<Rotation>(&app, tug).forward() * distance_to_wreck;
+        let actual = position_of(&app, wreck).local_position;
+        assert!(actual.distance(behind) < 0.1, "{actual} {behind}");
     }
-    let limit = max_speed * constants::SPEED_WHILE_TUGGING;
-    assert!((limit * 0.9..=limit).contains(&fastest), "{fastest}");
+    let [weight, additional_weight] = [TUG_SHIP_CONFIG_ID, wreck_of].map(|x| weight_of(&app, x));
+    let limit = engine.max_speed * (weight / (weight + additional_weight)).sqrt();
+    assert!(
+        (limit * 0.5..=limit + 0.001).contains(&fastest),
+        "{fastest} {limit}"
+    );
     assert!(
         app.world()
             .resource::<WreckIdMap>()
@@ -159,14 +180,8 @@ fn wrecks_are_slowly_tugged_to_the_station() {
     );
     assert!(!is_tugging(&app, tug));
     assert!(is_idle(&app, tug));
-
-    // It's as fast as before without the wreck
-    let sector = sector_of(&app, tug);
-    let task = move_to(sector, Vec2::new(-200.0, 0.0));
-    command(&mut app, tug, task, TaskInsertionMode::Append);
-    run_until(&mut app, 200, "the ship to speed up", |app| {
-        get::<ShipVelocity>(app, tug).forward > 2.0 * limit
-    });
+    app.update();
+    assert_eq!(engine, *get::<Engine>(&app, tug));
 }
 
 #[test]

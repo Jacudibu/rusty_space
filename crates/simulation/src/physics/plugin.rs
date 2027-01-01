@@ -10,6 +10,7 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{InSector, IsDocked, Rotation, Sector, Ship, TuggedBy, Wreck};
 use common::constants;
+use common::session_data::{ShipConfigId, ShipConfigurationManifest};
 use common::states::SimulationState;
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
@@ -74,43 +75,58 @@ fn move_ships(
     );
 }
 
-/// Wrecks trail behind the ship as if there was a rope between them. Those which are further away are pulled closer bit by bit.
+/// Wrecks are right behind the ship. They need a moment to get there after they've been attached, and whenever it turns around.
 ///
 /// They follow the ship through gates, where they aren't part of any sector either.
 #[allow(clippy::type_complexity)]
 fn move_tugged_wrecks(
     mut commands: Commands,
+    time: Res<Time>,
     map_layout: Res<MapLayout>,
+    configurations: Res<ShipConfigurationManifest>,
     sectors: Query<&Sector>,
-    ships: Query<(&SectorPosition, Option<&InSector<Ship>>), (With<Ship>, Without<Wreck>)>,
-    mut wrecks: Query<
+    ships: Query<
         (
-            Entity,
-            &TuggedBy,
-            &mut SectorPosition,
-            Option<&InSector<Wreck>>,
+            &Ship,
+            &SectorPosition,
+            &Rotation,
+            &ShipVelocity,
+            Option<&InSector<Ship>>,
         ),
-        With<Wreck>,
+        Without<Wreck>,
     >,
+    mut wrecks: Query<(
+        Entity,
+        &Wreck,
+        &TuggedBy,
+        &mut SectorPosition,
+        Option<&InSector<Wreck>>,
+    )>,
 ) {
-    for (entity, tugged_by, mut position, in_sector) in &mut wrecks {
-        let Ok((ship, sector_of_ship)) = ships.get(tugged_by.ship().into()) else {
+    let radius = |id: &ShipConfigId| {
+        let configuration = configurations.get_by_id(id);
+        configuration.map_or(0.0, |x| x.computed_stats.size.radius())
+    };
+
+    for (entity, wreck, tugged_by, mut position, in_sector) in &mut wrecks {
+        let Ok((data, ship, rotation, velocity, sector_of_ship)) =
+            ships.get(tugged_by.ship().into())
+        else {
             continue;
         };
         let Some(current_position) = position.relative_to(ship.sector, &sectors) else {
             continue;
         };
 
-        let offset = current_position - ship.local_position;
-        let distance = offset.length();
-        let mut new_position = current_position;
-        if distance > constants::DISTANCE_TO_TUGGED_WRECK {
+        let distance = radius(&data.config_id()) + radius(&wreck.config_id());
+        let target = ship.local_position - rotation.forward() * distance;
+        let mut new_position = if sector_of_ship.is_some() {
+            let step = velocity.forward * time.delta_secs() + constants::PULL_OF_TRACTOR_BEAM;
+            current_position.move_towards(target, step)
+        } else {
             // Ships inside gates are way faster than that
-            let new_distance = (distance.min(constants::DISTANCE_TO_TUGGED_WRECK * 2.0)
-                - constants::PULL_OF_TRACTOR_BEAM)
-                .max(constants::DISTANCE_TO_TUGGED_WRECK);
-            new_position = ship.local_position + offset * (new_distance / distance);
-        }
+            target
+        };
         if sector_of_ship.is_some()
             && let Ok(sector) = sectors.get(ship.sector.into())
             && !map_layout.is_within_sector(sector.size, new_position)

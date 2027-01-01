@@ -43,7 +43,7 @@ impl Plugin for ShipAiPlugin {
         app.add_systems(
             FixedUpdate,
             (
-                (fleets::limit_speed, tractor_beams::slow_down_tugging_ships)
+                (fleets::limit_speed, tractor_beams::adjust_engines)
                     .chain()
                     .after(SimulationSystems::Construction)
                     .before(SimulationSystems::TaskUpdate)

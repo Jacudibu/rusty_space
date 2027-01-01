@@ -23,7 +23,7 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::constants;
 use common::events::task_events::AllTaskStartedMessageWriters;
-use common::types::entity_wrappers::{ShipEntity, TypedEntity};
+use common::types::entity_wrappers::{ShipEntity, TypedEntity, WreckEntity};
 use common::types::ship_tasks::MoveToEntity;
 
 /// Applies the next task in the queue to be the new active task, or sets it to None if the queue is empty.
@@ -40,6 +40,15 @@ pub fn apply_next_task(
 }
 
 /// Used to resume tasks which require the ship to be close to their target.
+/// Tractor beams don't reach any further than that.
+pub(crate) fn move_onto_wreck(wreck: WreckEntity) -> MoveToEntity {
+    MoveToEntity {
+        target: wreck.into(),
+        stop_at_target: true,
+        desired_distance_to_target: 0.0,
+    }
+}
+
 pub(crate) fn move_next_to(target: impl Into<TypedEntity>) -> TaskKind {
     MoveToEntity {
         target: target.into(),

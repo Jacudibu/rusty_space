@@ -86,7 +86,7 @@ Ships that are docked or inside a gate don't leave anything behind.
 #### Tugging wrecks
 `RecycleWreck` is the only task that's ever requested. It adds a `TugWreck` if the ship doesn't have the wreck yet, which attaches it with the `TuggedBy` relationship (common). Once it's close to the station, a `WreckWasDeliveredEvent` tells `wrecks` (simulation) to hand it over.
 
-`tractor_beams` takes care of everything in between: Ships with a wreck are slower, no matter what they are doing, and let go of it as soon as there's no `RecycleWreck` for it inside their queue anymore. So nothing that changes the tasks of a ship has to know about wrecks.
+`tractor_beams` takes care of everything in between: Ships with a wreck get an `Engine` that also has to move the weight of the wreck, no matter what they are doing, and let go of it as soon as there's no `RecycleWreck` for it inside their queue anymore. So nothing that changes the tasks of a ship has to know about wrecks.
 
 #### Adding new ShipTasks
 1. Add a `NewTask` struct in (common) `ship_tasks`

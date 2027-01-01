@@ -241,4 +241,20 @@ mod test {
         assert!(thrusters.max_angular_speed > empty.max_angular_speed);
         assert!(thrusters.angular_acceleration > empty.angular_acceleration);
     }
+
+    /// It doesn't matter whether the weight is a part of the ship or not.
+    #[test]
+    fn loads_are_as_heavy_as_modules() {
+        let empty = stats_of_miner(&[]);
+        let armor = stats_of_miner(&[None, None, ARMOR]);
+        let loaded = empty.engine_with_load(armor.weight - empty.weight);
+        for (expected, actual) in [
+            (armor.engine.max_speed, loaded.max_speed),
+            (armor.engine.acceleration, loaded.acceleration),
+            (armor.engine.max_angular_speed, loaded.max_angular_speed),
+        ] {
+            assert!((expected - actual).abs() < 0.001, "{expected} {actual}");
+        }
+        assert_eq!(empty.engine.max_speed, empty.engine_with_load(0).max_speed);
+    }
 }

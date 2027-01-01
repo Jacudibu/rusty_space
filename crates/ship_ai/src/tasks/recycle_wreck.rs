@@ -5,7 +5,7 @@ use crate::task_requirements::TaskRequirements;
 use crate::tasks::move_next_to;
 use crate::utility::recycling_stations::RecyclingStations;
 use crate::utility::task_result::TaskResult;
-use crate::utility::tractor_beams::is_in_range;
+use crate::utility::tractor_beams::is_station_in_range;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, MessageWriter, Query, Res, With};
 use common::components::ship_task::ShipTask;
@@ -46,7 +46,7 @@ impl UpdateParams<'_, '_> {
         let [Ok(position), Ok(station)] = positions else {
             return TaskResult::Aborted;
         };
-        if !is_in_range(position, station) {
+        if !is_station_in_range(position, station) {
             return TaskResult::NeedsNewPlan;
         }
         if self.simulation_time.now().has_passed(task.finishes_at) {
@@ -79,7 +79,7 @@ impl TaskLifecycle for RecycleWreck {
 
     fn create_tasks(self, plan: &mut TaskPlan, params: &mut TaskCreationParams) -> BevyResult {
         if !(params.requirements).is_tugging(plan.ship(), self.wreck) {
-            plan.move_to_entity(self.wreck.into())?;
+            plan.move_onto_wreck(self.wreck)?;
             plan.push(TugWreck::new(self.wreck));
         }
         plan.move_to_entity(self.station.into())?;
