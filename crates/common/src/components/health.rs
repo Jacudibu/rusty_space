@@ -85,6 +85,31 @@ impl Health {
         self.hull == 0
     }
 
+    /// How many hull points it takes until it's as good as new.
+    #[must_use]
+    pub fn missing_hull(&self) -> u32 {
+        self.max_hull - self.hull
+    }
+
+    /// Ships in this state retreat.
+    #[must_use]
+    pub fn is_badly_damaged(&self) -> bool {
+        let limit = u64::from(self.max_hull) * u64::from(constants::RETREAT_BELOW_HULL_PERCENTAGE);
+        u64::from(self.hull) * 100 < limit
+    }
+
+    /// Whether it has been hit within the last couple of seconds.
+    #[must_use]
+    pub fn is_under_attack(&self, now: CurrentSimulationTimestamp) -> bool {
+        let is_over = self.last_hit.milliseconds() + constants::SHIELD_RECHARGE_DELAY <= now.get();
+        self.last_hit != SimulationTimestamp::MIN && !is_over
+    }
+
+    /// Only shipyards know how to do that.
+    pub fn repair(&mut self, hull_points: u32) {
+        self.hull = self.hull.saturating_add(hull_points).min(self.max_hull);
+    }
+
     /// What's left of the shield right now. It recharges once there hasn't been a hit for a while.
     #[must_use]
     pub fn shield(&self, now: CurrentSimulationTimestamp) -> u32 {

@@ -21,7 +21,7 @@ use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::{
     ClosedGate, ConstantOrbit, ConstructionSite, IconError, InSector, OnPlanet, Owner,
-    PlanetSurface, SectorWithCelestials, SelectableEntity, Station, StationExtensions,
+    PlanetSurface, Retreat, SectorWithCelestials, SelectableEntity, Station, StationExtensions,
 };
 use common::constants::MAX_AMOUNT_OF_A_MODULE;
 use common::events::StationWasPlacedEvent;
@@ -480,6 +480,9 @@ pub(crate) struct InternalMessageWriters<'w> {
 }
 
 /// Translates commands into messages for the simulation, in case the player is allowed to send them.
+///
+/// Whoever gets an order or another role isn't retreating anymore.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn execute_commands(
     mut messages: MessageReader<IssuedPlayerCommand>,
     permissions: Permissions,
@@ -488,6 +491,7 @@ pub(crate) fn execute_commands(
     workforce_demand: WorkforceDemand,
     mut ship_templates: ShipTemplates,
     mut writers: InternalMessageWriters,
+    mut commands: Commands,
 ) {
     for message in messages.read() {
         let faction = message.faction;
@@ -502,6 +506,7 @@ pub(crate) fn execute_commands(
                     // The other ships shouldn't have to suffer if one of them doesn't exist anymore
                     match permissions.ship(faction, *ship) {
                         Ok(entity) => {
+                            commands.entity(entity.into()).remove::<Retreat>();
                             writers.insert_task.write(InsertTaskIntoQueueCommand {
                                 entity: entity.into(),
                                 task: task.clone(),
@@ -515,6 +520,7 @@ pub(crate) fn execute_commands(
             }),
             PlayerCommand::CancelTask { ship, task } => {
                 permissions.ship(faction, *ship).map(|entity| {
+                    commands.entity(entity.into()).remove::<Retreat>();
                     writers.cancel_task.write(CancelTaskCommand {
                         entity,
                         task: *task,
@@ -541,6 +547,7 @@ pub(crate) fn execute_commands(
                 if let ShipRole::AssignedTrade(assignment) = role {
                     permissions.check_assignment(faction, *assignment)?;
                 }
+                commands.entity(entity.into()).remove::<Retreat>();
                 writers.change_role.write(ChangeRoleCommand {
                     entity,
                     role: *role,
@@ -883,6 +890,7 @@ mod test {
     use common::session_data::ship_configs::{
         MOCK_MINING_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipDesign,
     };
+    use common::simulation_time::SimulationTimestamp;
     use common::types::celestial_mass::{CelestialMass, SolarMass};
     use common::types::entity_id_map::{GateIdMap, GeneratorIdMap, ShipIdMap};
     use common::types::local_hex_position::LocalHexPosition;
@@ -1488,6 +1496,33 @@ mod test {
             universe.execute(universe.owner, command);
             assert_eq!(Some(expected), universe.planned_tasks());
         }
+    }
+
+    /// Otherwise, the ship would only do what it's told once it's done with taking care of itself.
+    #[rstest]
+    #[case::task(|x: &TestUniverse| move_somewhere(vec![x.ship]), false)]
+    #[case::role(|x: &TestUniverse| x.change_role(ShipRole::Trade), false)]
+    #[case::cancelled_task(|x: &TestUniverse| x.cancel_task(0), false)]
+    #[case::something_else(|_: &TestUniverse| place_station(left(0.0, 300.0)), true)]
+    fn orders_end_a_retreat(
+        #[case] create_command: impl Fn(&TestUniverse) -> PlayerCommand,
+        #[case] expected: bool,
+    ) {
+        let mut universe = TestUniverse::new();
+        universe.execute(universe.owner, move_somewhere(vec![universe.ship]));
+        let ship = universe.ship_entity().unwrap();
+        let retreat = Retreat {
+            from: *get(&universe.app, ship),
+            next_update: SimulationTimestamp::MAX,
+        };
+        universe.app.world_mut().entity_mut(ship).insert(retreat);
+
+        let command = create_command(&universe);
+        universe.execute(PersistentFactionId::next(), command.clone());
+        assert!(universe.app.world().get::<Retreat>(ship).is_some());
+        universe.execute(universe.owner, command);
+        let is_retreating = universe.app.world().get::<Retreat>(ship).is_some();
+        assert_eq!(expected, is_retreating);
     }
 
     #[test]

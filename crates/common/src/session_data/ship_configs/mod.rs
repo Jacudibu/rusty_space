@@ -1,4 +1,5 @@
 mod gun_stats;
+mod repairs;
 mod ship_configuration;
 mod ship_configuration_manifest;
 mod ship_design;

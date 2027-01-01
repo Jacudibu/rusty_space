@@ -21,8 +21,9 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
     Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, FoundingDeadline, Gate,
-    Generator, HasColony, Health, OnPlanet, Owner, PlanetSurface, Sector, SectorWithAsteroids,
-    SelectableEntity, Ship, Station, StationExtensions, Sunlight, UnexploredGate, Workforce,
+    Generator, Guns, HasColony, Health, OnPlanet, Owner, PlanetSurface, Retreat, Sector,
+    SectorWithAsteroids, SelectableEntity, Ship, Station, StationExtensions, Sunlight,
+    UnexploredGate, Workforce,
 };
 use common::constants::BevyResult;
 use common::energy_demand::EnergyDemand;
@@ -50,6 +51,8 @@ pub struct SelectableComponents {
     pub ship: Option<&'static Ship>,
     pub health: Option<&'static Health>,
     pub role: CurrentShipRole,
+    pub guns: Has<Guns>,
+    pub is_retreating: Has<Retreat>,
     pub inventory: Option<&'static Inventory>,
     pub asteroid: Option<&'static Asteroid>,
     pub celestial: Option<&'static Celestial>,
@@ -237,6 +240,10 @@ fn draw_details(
     }
     if let Some(health) = item.health {
         draw_health(ui, health, context.simulation_time.now());
+        if item.is_retreating {
+            let is_warship = item.guns && !item.role.is_working();
+            ui.label(if is_warship { "Retreating" } else { "Fleeing" });
+        }
     }
     if item.ship.is_some() {
         let picker = &mut windows.building_picker;

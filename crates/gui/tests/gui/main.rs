@@ -23,8 +23,8 @@ use common::components::shipyard::Shipyard;
 use common::components::task_queue::TaskQueue;
 use common::components::{
     AsteroidMiner, ClosedGate, Faction, Gate, Generator, Health, IconImage, IconPicture, IconSign,
-    IsDocked, LocalPlayerFaction, Owner, Sector, SectorWithAsteroids, Ship, ShipIcon, Station,
-    StationIcon, SubIcon, UnexploredGate,
+    IsDocked, LocalPlayerFaction, Owner, Retreat, Sector, SectorWithAsteroids, Ship, ShipIcon,
+    Station, StationIcon, SubIcon, UnexploredGate,
 };
 use common::constants;
 use common::events::StationWasPlacedEvent;
@@ -2201,9 +2201,20 @@ fn damaged_ships_show_how_much_is_left() {
     assert!(is_visible(&app, &expected));
     assert!(is_visible(&app, &format!("Shield: 0 / {shield}")));
 
+    let retreat = Retreat {
+        from: position_of(&app, ship),
+        next_update: SimulationTimestamp::MAX,
+    };
+    app.world_mut().entity_mut(ship).insert(retreat.clone());
+    run_ticks(&mut app, 3);
+    assert!(is_visible(&app, "Retreating"));
+
     // Not everyone has a shield
     deselect(&mut app, ship);
-    select(&mut app, "Our Ship");
+    let civilian = select(&mut app, "Our Ship");
+    app.world_mut().entity_mut(civilian).insert(retreat);
+    run_ticks(&mut app, 3);
+    assert!(is_visible(&app, "Fleeing"));
     assert!(!is_visible(&app, "Shield: 0 / 0"));
 }
 

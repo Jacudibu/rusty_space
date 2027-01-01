@@ -1,9 +1,9 @@
 use crate::utility::task_filters::ShipIsIdleFilter;
 use bevy::ecs::query::QueryData;
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Entity, Query, Res};
-use common::components::Ship;
+use bevy::prelude::{Entity, Query, Res, Without};
 use common::components::ship_behavior::ShipBehavior;
+use common::components::{Retreat, Ship};
 use common::constants;
 use common::simulation_time::SimulationTime;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
@@ -19,11 +19,11 @@ pub(crate) struct IdleShip<T: ShipBehaviorData + 'static> {
     ship: &'static Ship,
 }
 
-/// All ships with the provided behavior which currently have nothing to do.
+/// All ships with the provided behavior which currently have nothing to do. Those who retreat take care of that first.
 #[derive(SystemParam)]
 pub(crate) struct IdleShips<'w, 's, T: ShipBehaviorData + 'static> {
     simulation_time: Res<'w, SimulationTime>,
-    ships: Query<'w, 's, IdleShip<T>, ShipIsIdleFilter>,
+    ships: Query<'w, 's, IdleShip<T>, (ShipIsIdleFilter, Without<Retreat>)>,
 }
 
 impl<T: ShipBehaviorData + 'static> IdleShips<'_, '_, T> {

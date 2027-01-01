@@ -4,6 +4,7 @@ use crate::task_creation::TaskCreationErrorReason;
 use crate::task_kind_extension::TaskKindExtInternal;
 use crate::utility::docking_places::DockingPlaces;
 use crate::utility::item_exchange::ExchangeLimits;
+use crate::utility::shipyards::Shipyards;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Has, Query, Res, With, Without};
 use common::components::celestials::GasGiant;
@@ -14,7 +15,9 @@ use common::components::{
 };
 use common::sector_ownership::SectorOwnership;
 use common::session_data::{ShipConfigurationManifest, Wars};
-use common::types::entity_wrappers::{ConstructionSiteEntity, ShipEntity, TypedEntity};
+use common::types::entity_wrappers::{
+    ConstructionSiteEntity, ShipEntity, StationEntity, TypedEntity,
+};
 use common::types::sector_position::SectorPosition;
 use economy::{Inventory, TradeIntent};
 use navigation::Distances;
@@ -70,7 +73,8 @@ pub(crate) struct TaskRequirements<'w, 's> {
     ownership: SectorOwnership<'w, 's>,
     wars: Res<'w, Wars>,
     owners: Query<'w, 's, &'static Owner>,
-    attackable: Query<'w, 's, (), With<Health>>,
+    health: Query<'w, 's, &'static Health>,
+    shipyards: Shipyards<'w, 's>,
     /// Asteroids which are fading out are still there, but nobody should fly to them anymore.
     positions: Query<'w, 's, &'static SectorPosition, Without<DespawningAsteroid>>,
 }
@@ -95,10 +99,27 @@ impl TaskRequirements<'_, '_> {
         let owners = self.owners.get_many([ship.into(), target.into()]);
         let are_enemies =
             owners.is_ok_and(|[a, b]| self.wars.are_enemies(a.faction_id, b.faction_id));
-        if !are_enemies || !self.attackable.contains(target.into()) {
+        if !are_enemies || !self.health.contains(target.into()) {
             return Err(TaskCreationErrorReason::TargetIsNoEnemy);
         }
         self.find(target)
+    }
+
+    /// Only shipyards of the same faction do repairs, and only if there's anything to do.
+    pub fn find_shipyard(
+        &self,
+        ship: ShipEntity,
+        target: StationEntity,
+    ) -> Result<SectorPosition, TaskCreationErrorReason> {
+        let owner = self.owners.get(ship.into());
+        if !owner.is_ok_and(|x| self.shipyards.can_repair(x.faction_id, target)) {
+            return Err(TaskCreationErrorReason::TargetIsNoShipyard);
+        }
+        let health = self.health.get(ship.into());
+        if health.is_ok_and(|x| x.missing_hull() == 0) {
+            return Err(TaskCreationErrorReason::NothingToRepair);
+        }
+        self.find_docking_bay(target.into())
     }
 
     /// Nothing gets built unless the owner of a construction site also owns its sector.

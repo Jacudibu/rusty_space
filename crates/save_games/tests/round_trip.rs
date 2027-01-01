@@ -8,10 +8,11 @@ use common::commands::{OpenGateCommand, TaskInsertionMode};
 use common::components::celestials::Celestial;
 use common::components::production_facility::ProductionFacility;
 use common::components::{
-    Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, IconImage,
-    IconSign, InSector, IsDocked, LocalPlayerFaction, Sector, Ship, ShipIcon, Station, StationIcon,
-    SubIcon,
+    Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, Health,
+    IconImage, IconSign, InSector, IsDocked, LocalPlayerFaction, Sector, Ship, ShipIcon, Station,
+    StationIcon, SubIcon,
 };
+use common::events::{ShipIsInTroubleEvent, Trouble};
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_HARVESTING_SHIP_CONFIG_ID, MOCK_MINING_SHIP_CONFIG_ID,
     MOCK_TRANSPORT_SHIP_CONFIG_ID, ShipDesign, Version,
@@ -735,11 +736,17 @@ fn create_universe_with_new_roles() -> App {
 /// The fight is neither about to start nor about to end, and some of the ships are only there because of an order.
 fn create_universe_at_war() -> App {
     let mut universe = create_test_app();
+    let factions = [(); 3].map(|_| PersistentFactionId::next());
+    // Only the first one has somewhere to go once its ships are damaged
     universe.sectors.add(LEFT_SECTOR);
-    universe.sectors.add(RIGHT_SECTOR);
+    universe.sectors.add(RIGHT_SECTOR).with_owner(factions[0]);
+    let shipyard = right(0.0, 200.0);
+    let shipyard = universe.stations.add(shipyard, "Shipyard", factions[0]);
+    shipyard
+        .with_basic_modules()
+        .with_shipyard(1, SHIPYARD_MODULE_T0_ID);
     let gate_pairs = &mut universe.gate_pairs;
     gate_pairs.add(left(0.0, 450.0), right(0.0, 450.0));
-    let factions = [(); 3].map(|_| PersistentFactionId::next());
     for (faction, (x, y)) in [(-300.0, 0.0), (300.0, 0.0), (0.0, -300.0)]
         .into_iter()
         .enumerate()
@@ -766,13 +773,32 @@ fn create_universe_at_war() -> App {
     app.insert_resource(LocalPlayerFaction {
         faction_id: factions[0],
     });
+    let fighter = app.world().resource::<ShipConfigurationManifest>();
+    let fighter = fighter.get_by_id(&FIGHTER_SHIP_CONFIG_ID).unwrap();
+    let materials = fighter.computed_stats.building_materials.clone();
+    let shipyard = find_by_name(&mut app, "Shipyard");
+    for material in materials {
+        give(&mut app, shipyard, material.item_id, 100 * material.amount);
+    }
     let [a, b, c] = factions;
     let mut wars = app.world_mut().resource_mut::<Wars>();
     wars.start(a, b);
     // The first two have to win against each other before they get any help
     wars.start(b, c);
 
-    for i in [0, 5, 10, 15] {
+    // Usually, the others make short work of whoever is that damaged
+    for i in 0..5 {
+        let ship = find_by_name(&mut app, &format!("Fighter 0 {i}"));
+        let health = get::<Health>(&app, ship).clone();
+        let health = health.with_damage(60, 0, SimulationTimestamp::from(1));
+        app.world_mut().entity_mut(ship).insert(health);
+        app.world_mut().write_message(ShipIsInTroubleEvent {
+            ship: ship.into(),
+            trouble: Trouble::BadlyDamaged,
+        });
+    }
+
+    for i in [5, 10, 15] {
         let [ship, target] =
             [0, 1].map(|x| find_by_name(&mut app, &format!("Fighter {x} {i}")).into());
         let attack = Attack {
@@ -793,7 +819,7 @@ fn create_universe_at_war() -> App {
 fn wars_continue_after_loading() {
     let mut app = create_universe_at_war();
     let mut cases = HashSet::new();
-    for i in 0..30 {
+    for i in 0..50 {
         run_ticks(&mut app, 1 + i * 7 % 30);
         let expected = create_snapshot(app.world_mut());
         for ship in &expected.ships {
@@ -803,6 +829,7 @@ fn wars_continue_after_loading() {
                 }
             };
             add(ship.damage.is_some(), "damage");
+            add(ship.retreat.is_some(), "retreat");
             add(!ship.guns_ready_at.is_empty(), "cooldown");
             add(ship.behavior == ShipBehaviorSaveData::Guard, "guard");
             if let Some(task) = &ship.active_task {
@@ -813,7 +840,7 @@ fn wars_continue_after_loading() {
         assert_equal(expected, actual, &format!("iteration {i}"));
     }
 
-    for case in ["Attack", "cooldown", "damage", "guard"] {
+    for case in ["Attack", "Repair", "cooldown", "damage", "guard", "retreat"] {
         assert!(cases.contains(case), "{case} is missing: {cases:?}");
     }
     let ships = count::<With<Ship>>(&mut app);

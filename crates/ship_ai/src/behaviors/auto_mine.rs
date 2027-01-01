@@ -1,5 +1,6 @@
 use crate::utility::assignments::Assignments;
 use crate::utility::broker::Broker;
+use crate::utility::danger::DangerSearch;
 use crate::utility::idle_ships::IdleShips;
 use crate::utility::task_filters::ShipIsBusyFilter;
 use crate::utility::trade_plan::{Income, STOP_COST};
@@ -8,7 +9,7 @@ use bevy::prelude::{Entity, MessageWriter, Query, Res};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
 use common::components::ship_behavior::ShipBehavior;
 use common::components::task_kind::TaskKind;
-use common::components::{Asteroid, InSector, MineableOres, SectorContents};
+use common::components::{Asteroid, InSector, MineableOres, Owner, SectorContents};
 use common::simulation_time::SimulationTime;
 use common::types::auto_mine_state::AutoMineState;
 use common::types::entity_wrappers::{AsteroidEntity, SectorEntity};
@@ -31,12 +32,15 @@ pub fn handle_idle_ships(
     gate_network: GateNetwork,
     all_asteroids: Query<&Asteroid>,
     all_positions: Query<&SectorPosition>,
+    owners: Query<&Owner>,
+    danger: DangerSearch,
     mut broker: Broker,
     mut task_writer: MessageWriter<InsertTaskIntoQueueCommand>,
 ) {
     let now = simulation_time.now();
     let mut market = None;
     let mut claimed_ore = None;
+    let mut found_danger = None;
     let mut ships_without_asteroid = Vec::new();
 
     // Avoids selecting an asteroid which is close to leaving the sector
@@ -60,9 +64,14 @@ pub fn handle_idle_ships(
             AutoMineState::Mining => {
                 let claimed_ore =
                     claimed_ore.get_or_insert_with(|| count_claimed_ore(&broker, &all_asteroids));
+                let danger = found_danger.get_or_insert_with(|| danger.find());
+                let is_safe = owners
+                    .get(ship.entity)
+                    .is_ok_and(|x| !danger.threatens(x.faction_id, ship.position.sector));
                 let asteroids = sector_contents
                     .get(ship.position.sector.into())
                     .into_iter()
+                    .filter(|_| is_safe)
                     .flat_map(|x| x.iter())
                     .filter_map(|entity| Some((entity, all_asteroids.get(entity.into()).ok()?)))
                     .filter(|(_, asteroid)| {
@@ -103,10 +112,12 @@ pub fn handle_idle_ships(
     };
 
     // There's nothing left for these in their current sector, so they have to go somewhere else.
+    let danger = found_danger.unwrap_or_default();
     let mut unclaimed_ore =
         count_unclaimed_ore(asteroids_in_sectors, &claimed_ore, &broker, &busy_miners);
     for (ship, remaining_space) in ships_without_asteroid {
         let ore = ship.behavior.mined_ore;
+        let owner = owners.get(ship.entity).ok();
         let Some(sector) = find_best_sector(
             &ores_in_sectors,
             &unclaimed_ore,
@@ -114,6 +125,7 @@ pub fn handle_idle_ships(
             ship.position.sector,
             ore,
             remaining_space,
+            |sector| owner.is_none_or(|x| !danger.threatens(x.faction_id, sector)),
         ) else {
             continue;
         };
@@ -229,6 +241,7 @@ fn find_best_sector(
     from: SectorEntity,
     ore: ItemId,
     remaining_space: u32,
+    is_safe: impl Fn(SectorEntity) -> bool,
 ) -> Option<SectorEntity> {
     let nearby_sectors = surrounding_sector_search(
         gate_network,
@@ -245,6 +258,9 @@ fn find_best_sector(
         sector, distance, ..
     } in nearby_sectors
     {
+        if !is_safe(sector) {
+            continue;
+        }
         let unclaimed_ore = unclaimed_ore.get(&(sector, ore)).copied().unwrap_or(0);
         let yielded_ore = unclaimed_ore.clamp(0, remaining_space as i64) as u64;
         // Stopping somewhere takes about as long as passing through an entire sector

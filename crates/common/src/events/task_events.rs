@@ -3,7 +3,7 @@ use crate::impl_all_task_kinds;
 use crate::types::entity_wrappers::ShipEntity;
 use crate::types::ship_tasks::{
     Attack, AwaitingSignal, Construct, DockAtEntity, DropCargo, ExchangeWares, Follow, HarvestGas,
-    MineAsteroid, MoveToEntity, MoveToPosition, MoveToSector, RequestAccess, ShipTaskData,
+    MineAsteroid, MoveToEntity, MoveToPosition, MoveToSector, Repair, RequestAccess, ShipTaskData,
     TransferItems, Undock, UseGate,
 };
 use bevy::ecs::system::SystemParam;

@@ -1,10 +1,12 @@
 pub(crate) mod assignments;
 pub(crate) mod broker;
 pub(crate) mod cargo_hatch;
+pub(crate) mod danger;
 pub mod docking_places;
 pub(crate) mod idle_ships;
 pub mod item_exchange;
 pub(crate) mod market;
+pub(crate) mod shipyards;
 pub mod stop_idle_ships;
 pub mod task_filters;
 pub mod task_result;

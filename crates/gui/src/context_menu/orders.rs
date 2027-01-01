@@ -249,6 +249,10 @@ impl Targets<'_, '_> {
                 orders.push(Order::new(icons.dock_at, "Dock", task));
             }
 
+            // Only offered if there's a shipyard, and if any of our ships are damaged
+            let task = RequestedTask::Repair { target: station.id };
+            orders.push(Order::new(icons.repair, "Repair", task));
+
             let construction_site = station.construction_site;
             let construction_site =
                 construction_site.and_then(|x| self.construction_sites.get(x.into()).ok());

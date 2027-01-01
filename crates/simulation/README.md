@@ -17,7 +17,7 @@ Changes the [modules](../../docs/design/stations.md#station-window) of a station
 ### combat
 Lets all [guns](../../docs/design/warfare.md#combat) fire that are ready and have an enemy within reach. Everyone chooses their targets at the same time with an `EnemySearch` (common), because that's what takes long with thousands of ships. After that, the shots are fired one after another, sorted by the id of the ship.
 
-This doesn't depend on tasks. `Attack` (ship_ai) only decides where a ship goes, and which target its forward guns prefer. How much damage a shot does and how attractive a target is are part of `combat` in the common crate. For everything that's only there for the looks, there's the `ShotWasFiredEvent`.
+This doesn't depend on tasks. `Attack` (ship_ai) only decides where a ship goes, and which target its forward guns prefer. How much damage a shot does and how attractive a target is are part of `combat` in the common crate. For everything that's only there for the looks, there's the `ShotWasFiredEvent`. Ships that have a reason to leave the fight get a `ShipIsInTroubleEvent`, and `retreats` (ship_ai) takes care of the rest.
 
 ### gates
 Opens [gates](../../docs/design/map.md#gates) as soon as somebody wants that, and removes everything that isn't needed anymore. Goods on the other side are dropped. Ships which are still on their way or waiting in line notice that on their own.

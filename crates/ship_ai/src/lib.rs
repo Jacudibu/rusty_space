@@ -2,6 +2,7 @@ mod behaviors;
 mod detours;
 mod jettison;
 mod plugin;
+mod retreats;
 mod roles;
 mod ship_destruction;
 mod task_cancellation;

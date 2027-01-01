@@ -2,11 +2,13 @@ use crate::roles::ChangeRoleCommand;
 use crate::task_cancellation::{AbortTasksCommand, CancelTaskCommand};
 use crate::utility::stop_idle_ships;
 use crate::waypoints::ChangeWaypointCommand;
-use crate::{behaviors, jettison, roles, ship_destruction, task_cancellation, task_lifecycle};
+use crate::{
+    behaviors, jettison, retreats, roles, ship_destruction, task_cancellation, task_lifecycle,
+};
 use bevy::app::App;
 use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, Plugin, on_message};
 use common::commands::{DestroyShipCommand, JettisonCargoCommand, SendSignalCommand};
-use common::events::{CargoWasDroppedEvent, ShipWasBuiltEvent};
+use common::events::{CargoWasDroppedEvent, ShipIsInTroubleEvent, ShipWasBuiltEvent};
 use common::system_sets::{SimulationSystems, SimulationSystemsPlugin};
 use navigation::DistancesPlugin;
 
@@ -22,6 +24,7 @@ impl Plugin for ShipAiPlugin {
         app.add_message::<CancelTaskCommand>();
         app.add_message::<ChangeWaypointCommand>();
         app.add_message::<ChangeRoleCommand>();
+        app.add_message::<ShipIsInTroubleEvent>();
         app.add_message::<ShipWasBuiltEvent>();
         app.add_message::<JettisonCargoCommand>();
         app.add_message::<CargoWasDroppedEvent>();
@@ -32,6 +35,9 @@ impl Plugin for ShipAiPlugin {
             FixedUpdate,
             (
                 (
+                    // Nobody who retreats does anything else in the meantime
+                    retreats::start_retreats.run_if(on_message::<ShipIsInTroubleEvent>),
+                    retreats::handle_idle_ships,
                     // Their new behavior needs to be in place before any of the old ones come up with something else to do.
                     roles::choose_roles_of_new_ships.run_if(on_message::<ShipWasBuiltEvent>),
                     roles::change_roles.run_if(on_message::<ChangeRoleCommand>),

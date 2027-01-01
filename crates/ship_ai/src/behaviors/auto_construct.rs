@@ -1,23 +1,27 @@
 use crate::utility::assignments::Assignments;
+use crate::utility::danger::DangerSearch;
 use crate::utility::idle_ships::IdleShips;
 use crate::utility::trade_plan::STOP_COST;
 use bevy::prelude::{Entity, MessageWriter, Query};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
-use common::components::ConstructionSite;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
+use common::components::{ConstructionSite, Owner};
 use common::sector_ownership::SectorOwnership;
-use common::types::entity_wrappers::ConstructionSiteEntity;
+use common::types::entity_wrappers::{ConstructionSiteEntity, SectorEntity};
 use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::AutoConstructBehavior;
 use common::types::ship_tasks::Construct;
 use navigation::Distances;
 
+#[allow(clippy::too_many_arguments)]
 pub fn handle_idle_ships(
     mut ships: IdleShips<AutoConstructBehavior>,
     task_queues: Query<(Entity, &TaskQueue)>,
     all_construction_sites: Query<(Entity, &ConstructionSite)>,
+    owners: Query<&Owner>,
     ownership: SectorOwnership,
+    danger: DangerSearch,
     mut distances: Distances,
     mut task_writer: MessageWriter<InsertTaskIntoQueueCommand>,
 ) {
@@ -31,13 +35,18 @@ pub fn handle_idle_ships(
         _ => None,
     });
 
+    let danger = danger.find();
     for ship in ships {
+        let owner = owners.get(ship.entity).ok();
+        let is_safe =
+            |sector| owner.is_none_or(|owner| !danger.threatens(owner.faction_id, sector));
         let Some(build_site) = distances.position_of(ship.entity).and_then(|position| {
             find_build_site(
                 position,
                 &all_construction_sites,
                 &ownership,
                 &builders,
+                is_safe,
                 &mut distances,
             )
         }) else {
@@ -61,6 +70,7 @@ fn find_build_site(
     all_construction_sites: &Query<(Entity, &ConstructionSite)>,
     ownership: &SectorOwnership,
     builders: &Assignments,
+    is_safe: impl Fn(SectorEntity) -> bool,
     distances: &mut Distances,
 ) -> Option<ConstructionSiteEntity> {
     all_construction_sites
@@ -68,6 +78,9 @@ fn find_build_site(
         .filter(|(_, site)| site.needs_ships() && ownership.has_power(site.station))
         .filter_map(|(entity, site)| {
             let site_position = distances.position_of(entity)?;
+            if !is_safe(site_position.sector) {
+                return None;
+            }
             let distance = distances.between(position, site_position)?;
             let cost = (distance + STOP_COST) as u64 * (builders.get(entity) + 1) as u64;
             Some(((cost, site.id), entity))

@@ -10,12 +10,12 @@ use common::types::local_hex_position::LocalHexPosition;
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::{
     PersistentAsteroidId, PersistentCelestialId, PersistentConstructionSiteId, PersistentEntityId,
-    PersistentShipId,
+    PersistentShipId, PersistentStationId,
 };
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::{
     Attack, Construct, DockAtEntity, DropCargo, Follow, HarvestGas, MineAsteroid, MoveToEntity,
-    MoveToPosition, MoveToSector,
+    MoveToPosition, MoveToSector, Repair,
 };
 use economy::ExchangeWareData;
 use game_data::{ItemId, ItemManifest};
@@ -71,6 +71,10 @@ pub enum RequestedTask {
     },
     MoveToSector {
         sector: Hex,
+    },
+    /// Docks at one of our shipyards, which repairs as much as it has materials for.
+    Repair {
+        target: PersistentStationId,
     },
 }
 
@@ -140,6 +144,9 @@ impl TaskResolver<'_, '_> {
                 sector: self.sector(*sector)?,
             }
             .into(),
+            RequestedTask::Repair { target } => {
+                Repair::new(found(self.ids.stations.get_entity(target), target)?).into()
+            }
         })
     }
 

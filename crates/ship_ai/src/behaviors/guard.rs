@@ -1,7 +1,8 @@
+use crate::retreats::Havens;
 use crate::utility::idle_ships::IdleShips;
-use bevy::prelude::{Entity, MessageWriter, Query, Res, With, Without};
+use bevy::prelude::{Commands, Entity, MessageWriter, Query, Res, With, Without};
 use common::commands::{InsertTaskIntoQueueCommand, TaskInsertionMode};
-use common::components::{Guns, Health, InSector, IsDocked, Owner, Ship};
+use common::components::{Guns, Health, InSector, IsDocked, Owner, Retreat, Ship};
 use common::enemy_search::EnemySearch;
 use common::session_data::Wars;
 use common::simulation_time::SimulationTime;
@@ -12,22 +13,22 @@ use common::types::ship_tasks::Attack;
 use economy::Inventory;
 use game_data::AMMUNITION_ITEM_ID;
 
-/// Ships only attack whoever is in the same sector. Flying somewhere else is up to their owner.
-#[allow(clippy::type_complexity)]
+/// Ships only attack whoever is in the same sector. Flying somewhere else is up to their owner, unless they need repairs or
+/// ammunition and there's nobody to fight.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn handle_idle_ships(
+    mut commands: Commands,
     mut ships: IdleShips<GuardBehavior>,
     guards: Query<(&Owner, &Guns, &Inventory)>,
     everyone: Query<
         (Entity, &Ship, &Owner, &SectorPosition, &Health),
         (With<InSector<Ship>>, Without<IsDocked>),
     >,
+    mut havens: Havens,
     wars: Res<Wars>,
     simulation_time: Res<SimulationTime>,
     mut task_writer: MessageWriter<InsertTaskIntoQueueCommand>,
 ) {
-    if wars.is_empty() {
-        return;
-    }
     let ships = ships.take_due();
     if ships.is_empty() {
         return;
@@ -45,11 +46,14 @@ pub fn handle_idle_ships(
         };
         let ammunition = inventory.available_right_now(&AMMUNITION_ITEM_ID);
         let guns: Vec<_> = guns.usable_with(ammunition).collect();
-        if guns.is_empty() {
-            continue;
-        }
-        let target = enemies.best_target(owner.faction_id, ship.position, &guns, &wars);
-        let Some(target) = target else {
+        let is_able_to_fight = !guns.is_empty() && !wars.is_empty();
+        let target = is_able_to_fight
+            .then(|| enemies.best_target(owner.faction_id, ship.position, &guns, &wars));
+        let Some(target) = target.flatten() else {
+            if havens.should_visit(ship.entity) {
+                let retreat = Retreat::start(*ship.position, &simulation_time);
+                commands.entity(ship.entity).insert(retreat);
+            }
             continue;
         };
         task_writer.write(InsertTaskIntoQueueCommand {

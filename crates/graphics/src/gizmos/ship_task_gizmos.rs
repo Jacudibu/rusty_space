@@ -173,6 +173,7 @@ fn draw_gizmos_for_task(
         | TaskKind::DropCargo { .. }
         | TaskKind::ExchangeWares { .. }
         | TaskKind::MoveToSector { .. }
+        | TaskKind::Repair { .. }
         | TaskKind::RequestAccess { .. }
         | TaskKind::Undock { .. } => None,
     }

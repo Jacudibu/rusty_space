@@ -10,6 +10,7 @@ mod mine_asteroid;
 mod move_to_entity;
 mod move_to_position;
 mod move_to_sector;
+mod repair;
 mod request_access;
 mod transfer_items;
 mod undock;

@@ -23,7 +23,7 @@ There are no projectiles in the simulation. A weapon that's ready to fire needs 
 
 Armor isn't a third layer. It's a module that adds hull points, and weight.
 
-Damaged ships have a small bar for each of them above their hull.
+Damaged ships have a small bar for each of them above their hull, unless they are docked.
 
 ## Weapon Types
 
@@ -46,13 +46,16 @@ Together with the [hulls](ship_configuration.md#hulls), that makes mixed fleets 
 Ammunition is a regular good in the cargo hold of a ship, and all weapons share a single kind of it. That's one of the reasons why every hull has some space for cargo.
 
 - ✅ **Implemented:** The [template](ship_configuration.md#templates) decides how much of it a ship should carry. New ships already have it on board, so shipyards need it on top of the materials.
-- Once a ship runs low, it gets more at a station of its own faction.
+- ✅ **Implemented:** Ships that guard a sector get more at a station of their own faction. They go there once they've got less than half of what their template says and nobody is left to fight, or right away if [nothing is left at all](#what-ships-decide-on-their-own).
 - ✅ **Implemented:** Without ammunition, kinetic and explosive weapons go silent. Beams keep on firing.
 
 🛠️ **Planned**, but only for later: Supply ships. Transporters that belong to a fleet, and hand out ammunition without a station. That's what makes long sieges far away from home possible.
 
 ## Repairs
-- **Ships** are repaired at shipyards, which needs materials. It's always cheaper and faster than building a new one, so retreating is worth it.
+- ✅ **Implemented:** **Ships** are repaired at the shipyards of their own faction, as long as these have [power](sector_claiming.md#generators). It's always cheaper and faster than building a new one, so retreating is worth it: Getting a ship with a single hull point back into shape costs half of its materials and half of the time, and less if it isn't damaged as much. If the shipyard doesn't have enough materials, it repairs as much as it can.
+  - Materials are used as soon as the repairs begin, so they can't be cancelled anymore after that.
+  - Ships leave the docking bay once they are done, so it's the turn of the next one.
+  - A shipyard can repair as many ships as fit into its docking bays, and still builds new ones at the same time.
 - **Stations** are repaired by builders, through a construction site. Shipyards don't repair stations, not even their own.
 
 There are no repair tools for ships in the field, at least for now.
@@ -61,7 +64,8 @@ There are no repair tools for ships in the field, at least for now.
 ✅ **Implemented**
 
 - **Attack Target:** A right click on an enemy. Ships follow their target wherever it goes, until nothing is left of it, it docks somewhere, or they run out of ammunition.
-- **Guard Sector:** A [role](factions.md#what-can-a-faction-do) for everyone who's armed. They attack all enemies inside their sector and stay in there, no matter who flees. If there's nobody, they wait where they are.
+- **Repair:** A right click on an own shipyard. The ship docks there and gets [repaired](#repairs).
+- **Guard Sector:** A [role](factions.md#what-can-a-faction-do) for everyone who's armed. They attack all enemies inside their sector and stay in there, no matter who flees. If there's nobody, they wait where they are, or get [ammunition](#ammunition) and [repairs](#repairs) if they need any.
 
 # Fleets
 A fleet has a name and any number of ships, and receives orders as a whole. Players add ships to it, and take them out again. It's as fast as its slowest ship, so everybody arrives at the same time.
@@ -88,8 +92,14 @@ It's up to the fleet which ships it needs, so [templates](ship_configuration.md#
 ## What Ships decide on their own
 - ✅ **Implemented:** **Targets:** Whatever their weapons are good against. Close ones come first.
 - ✅ **Implemented:** **Distance:** They stay at the range of their weapons, so ships with missiles hang back while kinetic ones get close. All weapons that point forward should be in range. Turrets only matter if there are none.
-- **Retreat:** With less than 30 % of their hull, or without any ammunition, they fly to a shipyard or station of their faction, and return to their fleet after that.
-- **Civilians:** Traders, miners and builders flee to the closest friendly station once somebody attacks them, and avoid sectors with enemies.
+- ✅ **Implemented:** **Retreat:** With less than 30 % of their hull, or without any ammunition, they fly to a shipyard or station of their faction. After that, they return to where they came from. Fleets are going to be the place to return to once they exist.
+  - That's the case for all armed ships that guard a sector or hold their position, even while they attack somebody.
+  - Without ammunition, ships with beams only leave if a station actually has some. They can still fight.
+  - If nobody has the materials to repair them, they wait at their closest station. If there's no station at all, they keep on fighting.
+  - Ships only decide to retreat once, in the moment it gets that bad. Whatever players tell them to do after that matters more, even if it's their end.
+- ✅ **Implemented:** **Civilians:** Everyone else flees to the closest station of their faction once somebody starts to shoot at them, preferably to a sector without enemies. They stay docked until nobody armed is left in that sector, get repairs if that's possible, and continue with their work.
+- ✅ **Implemented:** **Dangerous sectors:** Traders, miners, harvesters and builders don't look for work in sectors with armed enemies.
+- They also don't fly through these sectors if there's another way.
 
 🛠️ **Planned**, but only for later: All of these are just the defaults. [Standing orders](https://github.com/Jacudibu/rusty_space/issues/159) are going to change them for a faction, a template or a single ship.
 
@@ -105,9 +115,9 @@ So there are two ways to get rid of a neighbor:
 🛠️ **Planned**, once ships are able to fight: Stations build their own [turrets](https://github.com/Jacudibu/rusty_space/issues/153). They could be the same ones as those of ships.
 
 # First Test
-✅ **Implemented:** `cargo run -- --test-war` starts with two fleets of 200 ships in a single large sector. `--test-war 1000` makes them larger.
+✅ **Implemented:** `cargo run -- --test-war` starts with two fleets of 200 ships in a single large sector. `--test-war 1000` makes them larger. Behind it, each of them has a smaller sector with three shipyards that are full of materials and ammunition, but don't get any new ones.
 
-🛠️ **Planned:** An example for developers: One large sector in the middle, where the ships of two factions clash. Behind it, each of them has a smaller sector that produces lots of resources very fast, and supplies its fleet with new ships and ammunition. They're at war from the beginning, and don't need an [AI](factions.md#ai-factions) for that. It shows whether combat, supplies and repairs work, and how many ships the simulation can handle.
+🛠️ **Planned:** These smaller sectors should produce lots of resources very fast, and supply the fleets with new ships and ammunition. The factions are at war from the beginning, and don't need an [AI](factions.md#ai-factions) for that. It shows whether combat, supplies and repairs work, and how many ships the simulation can handle.
 
 Real threats come after that: swarms that attack everybody, factions of friends in [co-op](co_op.md#factions), and [AI factions](factions.md#ai-factions). All of them are wanted.
 

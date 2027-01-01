@@ -1,7 +1,7 @@
 use crate::simulation_time::SimulationTimestamp;
 use crate::types::entity_wrappers::{
     AsteroidEntity, CelestialEntity, ConstructionSiteEntity, GateEntity, SectorEntity, ShipEntity,
-    TypedEntity,
+    StationEntity, TypedEntity,
 };
 use crate::types::gate_traversal_state::GateTraversalState;
 use crate::types::sector_position::SectorPosition;
@@ -182,6 +182,28 @@ pub struct MoveToSector {
     pub sector: SectorEntity,
 }
 impl ShipTaskData for MoveToSector {}
+
+/// Ships with this task are repaired by the shipyard they are docked at.
+///
+/// The materials are taken as soon as it starts. If there aren't enough, only a part of the ship is repaired.
+#[derive(Clone, Debug)]
+pub struct Repair {
+    pub target: StationEntity,
+    /// The [SimulationTimestamp] at which the ship is going to be done.
+    pub finishes_at: SimulationTimestamp,
+    /// How much of the hull is being repaired. Unknown until it starts.
+    pub hull_points: u32,
+}
+impl ShipTaskData for Repair {}
+impl Repair {
+    pub fn new(target: StationEntity) -> Self {
+        Self {
+            target,
+            finishes_at: SimulationTimestamp::MAX,
+            hull_points: 0,
+        }
+    }
+}
 
 /// Intermediate task to reserve a spot inside an [`InteractionQueue`] attached to the [`target`].
 ///

@@ -5,8 +5,8 @@ use common::events::task_events::TaskStartedEvent;
 use common::types::entity_wrappers::TypedEntityWrapper;
 use common::types::ship_tasks::{
     Attack, AwaitingSignal, Construct, DockAtEntity, DropCargo, ExchangeWares, Follow, HarvestGas,
-    MineAsteroid, MoveToEntity, MoveToPosition, MoveToSector, RequestAccess, TransferItems, Undock,
-    UseGate,
+    MineAsteroid, MoveToEntity, MoveToPosition, MoveToSector, Repair, RequestAccess, TransferItems,
+    Undock, UseGate,
 };
 
 pub mod helpers;
@@ -31,6 +31,7 @@ pub fn add_all_event_writers_for_tests(app: &mut App) {
     app.add_message::<TaskStartedEvent<MoveToPosition>>();
     app.add_message::<TaskStartedEvent<MoveToSector>>();
     app.add_message::<TaskStartedEvent<MoveToEntity>>();
+    app.add_message::<TaskStartedEvent<Repair>>();
     app.add_message::<TaskStartedEvent<RequestAccess>>();
     app.add_message::<TaskStartedEvent<TransferItems>>();
     app.add_message::<TaskStartedEvent<UseGate>>();

@@ -83,6 +83,11 @@ pub struct CurrentShipRole {
 }
 
 impl CurrentShipRoleItem<'_, '_> {
+    /// Whether the ship has a job in the economy, instead of just waiting for orders or fighting.
+    pub fn is_working(&self) -> bool {
+        !matches!(self.get(), ShipRole::Guard | ShipRole::HoldPosition)
+    }
+
     pub fn get(&self) -> ShipRole {
         if self.is_trading {
             ShipRole::Trade

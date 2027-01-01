@@ -1,3 +1,4 @@
+use crate::utility::danger::Danger;
 use crate::utility::trade_plan::{Income, SalePlan, TradePlan};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::Entity;
@@ -18,6 +19,8 @@ pub struct Market {
     items: BTreeMap<ItemId, ItemOffers>,
     /// The items which are currently listed for each entity.
     listed_items: HashMap<Entity, Vec<ItemId>>,
+    /// Nobody trades with somebody who is in a sector full of enemies.
+    danger: Danger,
 }
 
 #[derive(Default)]
@@ -60,6 +63,19 @@ fn only<'a>(offers: &'a [Offer], entities: Option<&[Entity]>) -> Cow<'a, [Offer]
 }
 
 impl Market {
+    /// Still empty.
+    pub fn new(danger: Danger) -> Self {
+        Self {
+            danger,
+            ..Default::default()
+        }
+    }
+
+    /// Everyone who's in one of these sectors has to wait until our ships don't have to fear anything in there.
+    pub fn danger(&self) -> &Danger {
+        &self.danger
+    }
+
     /// Replaces all offers of the given entity.
     pub fn update(
         &mut self,

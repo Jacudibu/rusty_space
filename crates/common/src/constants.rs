@@ -96,6 +96,16 @@ pub const SHIELD_RECHARGE_DELAY: Milliseconds = 10 * ONE_SECOND_IN_MILLISECONDS;
 /// How long it takes from an empty to a full shield after that.
 pub const SHIELD_RECHARGE_DURATION: Milliseconds = 20 * ONE_SECOND_IN_MILLISECONDS;
 
+/// How much of the materials and the time for a new ship it takes to repair one that's almost destroyed. The rest is less.
+pub const REPAIR_COST_PERCENTAGE: u64 = 50;
+/// Ships retreat if there's less left of their hull.
+pub const RETREAT_BELOW_HULL_PERCENTAGE: u32 = 30;
+/// Guards who have nothing better to do get more ammunition if there's less left of what they usually have on board.
+pub const RESTOCK_BELOW_AMMUNITION_PERCENTAGE: u32 = 50;
+/// Nobody flies to a station that's only able to provide less than this share of the hull or the usual ammunition,
+/// unless there isn't more missing. Otherwise, ships would be on their way all the time.
+pub const WORTH_THE_TRIP_PERCENTAGE: u32 = 10;
+
 pub const SECONDS_BETWEEN_SHIP_BEHAVIOR_IDLE_UPDATES: u64 = 2;
 
 pub mod colors {

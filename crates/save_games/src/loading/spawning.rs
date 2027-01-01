@@ -11,8 +11,8 @@ use common::components::production_facility::{
 use common::components::ship_velocity::ShipVelocity;
 use common::components::shipyard::{OngoingShipConstructionOrder, Shipyard, ShipyardModule};
 use common::components::{
-    FoundingDeadline, Guns, Health, PlanetSurface, Sector, SectorWithCelestials, SimulationScale,
-    StationExtensions, UnexploredGate, Workforce,
+    FoundingDeadline, Guns, Health, PlanetSurface, Retreat, Sector, SectorWithCelestials,
+    SimulationScale, StationExtensions, UnexploredGate, Workforce,
 };
 use common::session_data::ShipConfigurationManifest;
 use common::simulation_time::SimulationTime;
@@ -443,6 +443,12 @@ pub(crate) fn spawn_ship_from_save_data(In(next): In<ShipSaveData>, mut args: Sp
     if let Some(guns) = Guns::new(&stats.guns) {
         let guns = guns.with_cooldowns(&next.guns_ready_at);
         args.commands.entity(entity.into()).insert(guns);
+    }
+    if let Some(retreat) = next.retreat {
+        args.commands.entity(entity.into()).insert(Retreat {
+            from: retreat.from.to_sector_position(&args.sector_id_map),
+            next_update: retreat.next_update,
+        });
     }
 
     args.pending

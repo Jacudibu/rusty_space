@@ -15,7 +15,7 @@ use common::components::task_queue::{QueuedTask, TaskQueue};
 use common::components::{
     Asteroid, AsteroidBelt, AutomaticTradeOrders, CargoCrate, ClosedGate, ConstantOrbit,
     ConstructionSite, DockingBay, Faction, FoundingDeadline, Gate, GateConnection, Generator, Guns,
-    Health, IsDocked, LocalPlayerFaction, OnPlanet, Owner, Player, RespawningAsteroidData,
+    Health, IsDocked, LocalPlayerFaction, OnPlanet, Owner, Player, RespawningAsteroidData, Retreat,
     Rotation, Sector, SectorContents, SectorWithAsteroids, SectorWithCelestials, Ship,
     SimulationScale, Station, StationExtensions, StationIcon, UnexploredGate, Workforce,
 };
@@ -814,6 +814,10 @@ fn collect_ship(
         guns_ready_at: entity
             .get::<Guns>()
             .map_or_else(Vec::new, |guns| guns.iter().map(|x| x.ready_at).collect()),
+        retreat: entity.get::<Retreat>().map(|x| RetreatSaveData {
+            from: positions.convert(&x.from),
+            next_update: x.next_update,
+        }),
     })
 }
 
