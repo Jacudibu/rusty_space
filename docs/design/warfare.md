@@ -70,7 +70,7 @@ There are no repair tools for ships in the field, at least for now.
 
 - **Attack Target**, or **Bombard Planet:** A right click on an enemy, no matter if it's a ship, a station or a colony. Ships follow their target wherever it goes, until nothing is left of it, it docks somewhere, it gets a new owner who isn't an enemy, or they run out of ammunition.
 - **Repair:** A right click on an own shipyard. The ship docks there and gets [repaired](#repairs).
-- **Guard Sector:** A [role](factions.md#what-can-a-faction-do) for everyone who's armed. They attack all enemy ships inside their sector and stay in there, no matter who flees. If there's nobody, they wait where they are, or get [ammunition](#ammunition) and [repairs](#repairs) if they need any.
+- **Guard Sector:** A [role](factions.md#what-can-a-faction-do) for everyone who's armed. They attack all enemy ships inside their sector, then all enemy [stations](#buildings), and stay in there, no matter who flees. If there's nobody, they wait where they are, or get [ammunition](#ammunition) and [repairs](#repairs) if they need any.
 
 # Fleets
 A fleet has a name and any number of ships, and receives orders as a whole. Players add ships to it, and take them out again. It's as fast as its slowest ship, so everybody arrives at the same time.
@@ -112,7 +112,7 @@ It's up to the fleet which ships it needs, so [templates](ship_configuration.md#
 - **Generators and gates** can't be damaged. They're ancient, and nobody knows how they work.
 - ✅ **Implemented:** **Stations** have hull points, and can be destroyed.
   - Every station has 20,000 hull points, and gets another 20,000 for every module, because all of them take equally long to build. That's a lot, so it takes a fleet to destroy one of them. There's no shield, and all weapons treat them like the largest ships.
-  - Nobody attacks a station on their own, not even guards. Somebody might want to capture it instead. Once they are told to do so, turrets still prefer enemy ships nearby.
+  - Ships that guard a sector attack stations and colonies on their own, but only once no enemy ship is left. Everyone else has to be told to do so. Either way, turrets still prefer enemy ships nearby.
   - Docked ships survive, and are free to go. Everything that's under construction is lost.
   - Some of their goods and materials are left behind, just like with [ships](map.md#cargo-crates).
 - ✅ **Implemented:** **Repairs:** See [above](#repairs).
@@ -126,10 +126,26 @@ So there are two ways to get rid of a neighbor:
 - **Raid:** Clear their sector. It's fast, but nothing is left to capture.
 - **Siege:** Defend their sector, so no energy cells get in. Once the [generator](sector_claiming.md#generators) is empty, whoever powers it gets the sector and all of its stations.
 
-🛠️ **Planned**, once ships are able to fight: Stations build their own [turrets](https://github.com/Jacudibu/rusty_space/issues/153). They could be the same ones as those of ships.
+## Defenses
+✅ **Implemented:** Stations and colonies defend themselves with the [weapons](#weapon-types) of ships, which are mounted on turrets. Range, damage and ammunition are the same as on a ship.
+
+There's one module for each weapon: Beam, Kinetic and Missile Defense. All of them have turrets of several sizes, so they are able to deal with small ships as well as large ones.
+
+| Turrets | S | M | L |
+|---|---|---|---|
+| **T1 module** | 6 | 3 | |
+| **T2 module** | 8 | 4 | 2 |
+| **Building on a planet** | 6 | 4 | 1 |
+
+- **Targets:** They fire at every enemy ship within range, and prefer the same ones as the turrets of ships.
+- **Costs:** As much as the same weapons for a ship, and a bit more for everything around them.
+- **Energy:** Five defense modules need as much from the [generator](sector_claiming.md#generators) as a single one of the others. Buildings don't need any.
+- **Power:** Turrets only fire for as long as their faction powers the generator, even those on planets. So starving the generator is a way to get past them.
+- **Ammunition:** Stations and colonies buy it on their own. Those that only have beams don't need any.
+- Nobody works in there, so there's no need for food or tools.
 
 # First Test
-✅ **Implemented:** `cargo run -- --test-war` starts with two fleets of 200 ships in a single large sector. `--test-war 1000` makes them larger. Behind it, each of them has a smaller sector with three shipyards that are full of materials and ammunition, but don't get any new ones, and with a colony that can be bombarded.
+✅ **Implemented:** `cargo run -- --test-war` starts with two fleets of 200 ships in a single large sector. `--test-war 1000` makes them larger. Behind it, each of them has a smaller sector with three shipyards that are full of materials and ammunition, but don't get any new ones, and with a colony that can be bombarded. All of them have defenses.
 
 🛠️ **Planned:** These smaller sectors should produce lots of resources very fast, and supply the fleets with new ships and ammunition. The factions are at war from the beginning, and don't need an [AI](factions.md#ai-factions) for that. It shows whether combat, supplies and repairs work, and how many ships the simulation can handle.
 

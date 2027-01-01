@@ -4,6 +4,7 @@ mod asteroid_data;
 mod cluster_names;
 mod color;
 mod create_id_constants;
+mod defense_module_data;
 mod docking_module_data;
 mod id;
 mod item_data;
@@ -52,6 +53,7 @@ pub use {
         AsteroidData, AsteroidDataId, AsteroidManifest, COPPER_ASTEROID_ID, CRYSTAL_ASTEROID_ID,
         IRON_ASTEROID_ID,
     },
+    defense_module_data::{DefenseModuleData, DefenseModuleId, DefenseModuleManifest, TurretSet},
     docking_module_data::{
         DOCKING_MODULE_T0_ID, DockingModuleData, DockingModuleId, DockingModuleManifest,
     },
@@ -101,6 +103,7 @@ pub enum ConstructableModuleId {
     ShipyardModule(ShipyardModuleId),
     StorageModule(StorageModuleId),
     DockingModule(DockingModuleId),
+    DefenseModule(DefenseModuleId),
     /// Unlike everything else in here, these can only be built on planets.
     PlanetBuilding(PlanetBuildingId),
 }
@@ -141,6 +144,8 @@ pub enum ModuleKind {
     Shipyard,
     Storage,
     DockingBay,
+    /// The weapon that's used by its turrets.
+    Defense(ShipModuleId),
     /// There are no better versions of these, so each of them is something else.
     PlanetBuilding(PlanetBuildingId),
 }
@@ -166,6 +171,7 @@ pub struct GameData<'w> {
     pub shipyard_modules: Res<'w, ShipyardModuleManifest>,
     pub storage_modules: Res<'w, StorageModuleManifest>,
     pub docking_modules: Res<'w, DockingModuleManifest>,
+    pub defense_modules: Res<'w, DefenseModuleManifest>,
     pub asteroids: Res<'w, AsteroidManifest>,
     pub planet_buildings: Res<'w, PlanetBuildingManifest>,
     pub planet_climates: Res<'w, PlanetClimateManifest>,
@@ -190,6 +196,7 @@ pub struct ConstructableModules<'w> {
     shipyard_modules: Res<'w, ShipyardModuleManifest>,
     pub storage_modules: Res<'w, StorageModuleManifest>,
     pub docking_modules: Res<'w, DockingModuleManifest>,
+    pub defense_modules: Res<'w, DefenseModuleManifest>,
     pub planet_buildings: Res<'w, PlanetBuildingManifest>,
     planet_climates: Res<'w, PlanetClimateManifest>,
 }
@@ -201,12 +208,14 @@ impl ConstructableModules<'_> {
         let shipyards = self.shipyard_modules.iter();
         let storage = self.storage_modules.iter();
         let docking = self.docking_modules.iter();
+        let defense = self.defense_modules.iter();
 
         let mut result: Vec<_> = production
             .map(|(id, _)| ConstructableModuleId::ProductionModule(*id))
             .chain(shipyards.map(|(id, _)| ConstructableModuleId::ShipyardModule(*id)))
             .chain(storage.map(|(id, _)| ConstructableModuleId::StorageModule(*id)))
             .chain(docking.map(|(id, _)| ConstructableModuleId::DockingModule(*id)))
+            .chain(defense.map(|(id, _)| ConstructableModuleId::DefenseModule(*id)))
             .filter_map(|id| Some((id, self.find(&id)?)))
             .filter(|(_, module)| module.tier() == Some(tier))
             .map(|(id, module)| (id, module.name()))
@@ -265,6 +274,9 @@ impl ConstructableModules<'_> {
             ConstructableModuleId::ShipyardModule(_) => ModuleKind::Shipyard,
             ConstructableModuleId::StorageModule(_) => ModuleKind::Storage,
             ConstructableModuleId::DockingModule(_) => ModuleKind::DockingBay,
+            ConstructableModuleId::DefenseModule(id) => {
+                ModuleKind::Defense(self.defense_modules.get(id)?.turrets.weapon)
+            }
             ConstructableModuleId::PlanetBuilding(id) => ModuleKind::PlanetBuilding(*id),
         })
     }
@@ -286,7 +298,8 @@ impl ConstructableModules<'_> {
                 .is_some_and(|x| matches!(x.kind, PlanetBuildingKind::SolarPower { .. })),
             ConstructableModuleId::ShipyardModule(_)
             | ConstructableModuleId::StorageModule(_)
-            | ConstructableModuleId::DockingModule(_) => false,
+            | ConstructableModuleId::DockingModule(_)
+            | ConstructableModuleId::DefenseModule(_) => false,
         }
     }
 
@@ -329,6 +342,22 @@ impl ConstructableModules<'_> {
         self.find(id).map(|x| x.get_constructable_data())
     }
 
+    /// The turrets of defense modules and buildings. None if it's anything else.
+    pub fn turrets_of(&self, id: &ConstructableModuleId) -> Option<TurretSet> {
+        match id {
+            ConstructableModuleId::DefenseModule(id) => {
+                self.defense_modules.get(id).map(|x| x.turrets)
+            }
+            ConstructableModuleId::PlanetBuilding(id) => {
+                match self.planet_buildings.get(id)?.kind {
+                    PlanetBuildingKind::Defense { turrets } => Some(turrets),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
     fn find(&self, id: &ConstructableModuleId) -> Option<&dyn Constructable> {
         match id {
             ConstructableModuleId::ProductionModule(id) => {
@@ -342,6 +371,9 @@ impl ConstructableModules<'_> {
             }
             ConstructableModuleId::DockingModule(id) => {
                 self.docking_modules.get(id).map(|x| x as _)
+            }
+            ConstructableModuleId::DefenseModule(id) => {
+                self.defense_modules.get(id).map(|x| x as _)
             }
             ConstructableModuleId::PlanetBuilding(id) => {
                 self.planet_buildings.get(id).map(|x| x as _)

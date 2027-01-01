@@ -73,6 +73,7 @@ pub fn draw_power(ui: &mut Ui, context: &DetailsContext, item: &SelectableCompon
 pub fn draw_extensions(ui: &mut Ui, context: &DetailsContext, extensions: &StationExtensions) {
     if extensions.storage_modules.is_empty()
         && extensions.docking_modules.is_empty()
+        && extensions.defense_modules.is_empty()
         && extensions.buildings.is_empty()
     {
         return;
@@ -87,6 +88,9 @@ pub fn draw_extensions(ui: &mut Ui, context: &DetailsContext, extensions: &Stati
         ui.label(format!("  {amount}x {}", building.name));
     }
     for (amount, module) in extensions.installed_docking_modules(modules) {
+        ui.label(format!("  {amount}x {}", module.name_with_tier()));
+    }
+    for (amount, module) in extensions.installed_defense_modules(modules) {
         ui.label(format!("  {amount}x {}", module.name_with_tier()));
     }
 }

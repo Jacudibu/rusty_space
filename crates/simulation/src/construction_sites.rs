@@ -1,7 +1,7 @@
 use crate::automatic_trades::AutomaticTrades;
 use crate::build_orders::{change_modules, tear_down};
 use crate::founding::{abandon_colonies, update_founding_deadlines};
-use crate::station_destruction::{destroy_buildings, update_hull_points};
+use crate::station_destruction::{destroy_buildings, update_guns, update_hull_points};
 use crate::station_repairs::request_repairs;
 use crate::stations::{change_station_icons, remove_empty_stations, rename_stations};
 use crate::tear_down::tear_down_modules;
@@ -64,6 +64,7 @@ impl Plugin for ConstructionSiteUpdaterPlugin {
                     destroy_buildings,
                     tear_down_modules,
                     update_hull_points,
+                    update_guns,
                     request_repairs,
                     update_trade_orders,
                 )
@@ -446,6 +447,7 @@ fn add_module_to_station(
             station.extensions.add_docking_module(id);
             add_docking_capacity(commands, station, modules, signal_writer);
         }
+        ConstructableModuleId::DefenseModule(id) => station.extensions.add_defense_module(id),
     }
 }
 

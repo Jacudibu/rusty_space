@@ -343,6 +343,7 @@ pub(crate) fn spawn_station_from_save_data(
     let extensions = StationExtensions {
         storage_modules: next.storage_modules.into_iter().collect(),
         docking_modules: next.docking_modules.into_iter().collect(),
+        defense_modules: next.defense_modules.into_iter().collect(),
         buildings: colony.into_iter().flat_map(|x| x.buildings).collect(),
     };
     let built = ModuleCounts::new(&extensions, production.as_ref(), None);
@@ -372,6 +373,7 @@ pub(crate) fn spawn_station_from_save_data(
             declined_supplies: next.workforce.declined_supplies.into_iter().collect(),
         },
         damage: next.damage.map(|x| (x.hull, x.last_hit)),
+        guns_ready_at: next.guns_ready_at,
         manual_trades,
         construction_site: next.construction_site.map(|x| {
             let modules = &args.constructable_modules;

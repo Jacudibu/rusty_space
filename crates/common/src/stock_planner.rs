@@ -1,6 +1,6 @@
 use crate::components::production_facility::ProductionFacility;
 use crate::components::shipyard::Shipyard;
-use crate::components::{IconImage, IconPicture, IconSign, Workforce};
+use crate::components::{IconImage, IconPicture, IconSign, StationExtensions, Workforce};
 use crate::producers::{LocalConditions, Producers};
 use crate::session_data::ShipConfigurationManifest;
 use crate::types::persistent_entity_id::PersistentFactionId;
@@ -9,8 +9,8 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::Res;
 use economy::{ItemFlows, StockPlan, StockUsage};
 use game_data::{
-    ConstructableModuleId, ItemManifest, ProducerId, RecipeData, RecipeId, RecipeManifest,
-    SPACEPORT_ID,
+    AMMUNITION_ITEM_ID, ConstructableModuleId, ConstructableModules, ItemManifest, ProducerId,
+    RecipeData, RecipeElement, RecipeId, RecipeManifest, SPACEPORT_ID, ShipModuleManifest,
 };
 use std::collections::BTreeSet;
 
@@ -21,6 +21,8 @@ pub struct StockPlanner<'w> {
     recipes: Res<'w, RecipeManifest>,
     ship_configurations: Res<'w, ShipConfigurationManifest>,
     workforce_demand: WorkforceDemand<'w>,
+    modules: ConstructableModules<'w>,
+    pub weapons: Res<'w, ShipModuleManifest>,
 }
 
 impl StockPlanner<'_> {
@@ -41,7 +43,15 @@ impl StockPlanner<'_> {
             ConstructableModuleId::PlanetBuilding(id) => has_spaceport |= *id == SPACEPORT_ID,
             _ => {}
         });
-        let plan = self.create_plan(None, None, None, None, LocalConditions::default(), modules);
+        let plan = self.create_plan(
+            None,
+            None,
+            None,
+            None,
+            None,
+            LocalConditions::default(),
+            modules,
+        );
         let mut items = plan.items();
         match items.find(|(_, x)| matches!(x, StockUsage::Sell | StockUsage::SellSurplus)) {
             Some((item, _)) => IconImage::Item(item),
@@ -55,11 +65,13 @@ impl StockPlanner<'_> {
     /// Creates a plan for a station with the provided modules. Without a workforce, new workers get everything they want.
     /// Without an owner, nobody knows which ships are going to be built.
     /// Use `planned_modules` to figure out what's going to happen once they have been built.
+    #[allow(clippy::too_many_arguments)]
     pub fn create_plan(
         &self,
         owner: Option<PersistentFactionId>,
         production: Option<&ProductionFacility>,
         shipyard: Option<&Shipyard>,
+        extensions: Option<&StationExtensions>,
         workforce: Option<&Workforce>,
         conditions: LocalConditions,
         planned_modules: impl IntoIterator<Item = ConstructableModuleId>,
@@ -68,6 +80,9 @@ impl StockPlanner<'_> {
         let mut flows = ItemFlows::default();
         let mut has_shipyard = shipyard.is_some_and(|x| !x.modules.is_empty());
         let mut workers = self.workforce_demand.workers_of(production, shipyard);
+
+        // Everything that's already there and doesn't produce anything
+        let mut extensions = extensions.cloned().unwrap_or_default();
 
         for module in planned_modules {
             self.workforce_demand.add_module(&mut workers, module, 1);
@@ -78,11 +93,18 @@ impl StockPlanner<'_> {
                     has_shipyard = true;
                     continue;
                 }
+                ConstructableModuleId::DefenseModule(id) => {
+                    extensions.add_defense_module(id);
+                    continue;
+                }
                 // These don't need anything to work
                 ConstructableModuleId::StorageModule(_)
                 | ConstructableModuleId::DockingModule(_) => continue,
             };
-            // There aren't any recipes for spaceports
+            if let ProducerId::Building(id) = producer {
+                extensions.add_building(id);
+            }
+            // There aren't any recipes for spaceports and turrets
             let recipes = self.find_recipes(producers.recipes_of(&producer));
             flows.add_production(&recipes, 1, producers.speed_of(&producer, conditions));
         }
@@ -106,6 +128,14 @@ impl StockPlanner<'_> {
                     flows.add_occasional_demand(&ship.computed_stats.required_materials);
                 }
             }
+        }
+
+        let guns = extensions.guns(&self.modules, &self.weapons);
+        if guns.is_some_and(|x| x.need_ammunition()) {
+            flows.add_occasional_demand(&[RecipeElement {
+                item_id: AMMUNITION_ITEM_ID,
+                amount: 1,
+            }]);
         }
 
         for supply in workers.supplies() {

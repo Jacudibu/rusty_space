@@ -4,7 +4,6 @@ use crate::station_window::module_table::{LOST_MATERIALS_HINT, check_less};
 use crate::station_window::{DECREASE_COLOR, INCREASE_COLOR, WARNING_COLOR, format_number};
 use bevy_egui::egui::{self, Align, Layout, Ui};
 use common::components::Workforce;
-use common::constants::ENERGY_CELLS_PER_MODULE_AND_MINUTE;
 use common::types::module_plan::ModulePlan;
 use common::types::queued_module::remaining_materials;
 use economy::StockUsage;
@@ -122,7 +121,10 @@ fn find_producer(
     let lines = lines.iter().filter(|x| match x.kind {
         ModuleKind::Production(product) => product == item,
         ModuleKind::PlanetBuilding(_) => true,
-        ModuleKind::Shipyard | ModuleKind::Storage | ModuleKind::DockingBay => false,
+        ModuleKind::Shipyard
+        | ModuleKind::Storage
+        | ModuleKind::DockingBay
+        | ModuleKind::Defense(_) => false,
     });
     let available = lines.flat_map(|x| x.tiers.iter().flatten().copied());
     let mut available: Vec<_> = available
@@ -158,6 +160,7 @@ fn draw_other_demand(
         Some(context.faction.faction_id),
         None,
         None,
+        None,
         workforce,
         conditions,
         modules,
@@ -175,7 +178,15 @@ fn draw_other_demand(
         names.sort();
         names.join(", ")
     };
-    for (buyer, names) in [("ships", names(false)), ("workers", names(true))] {
+    let has_shipyard =
+        (amounts.keys()).any(|x| matches!(x, ConstructableModuleId::ShipyardModule(_)));
+    let has_turrets = (amounts.keys()).any(|x| context.modules.turrets_of(x).is_some());
+    let buyer = match (has_shipyard, has_turrets) {
+        (true, true) => "ships and turrets",
+        (false, true) => "turrets",
+        (_, false) => "ships",
+    };
+    for (buyer, names) in [(buyer, names(false)), ("workers", names(true))] {
         if !names.is_empty() {
             ui.label(format!("Buys for its {buyer}: {names}"));
         }
@@ -326,8 +337,7 @@ fn draw_required_materials(ui: &mut Ui, context: &PlanContext, plan: &ModulePlan
 }
 
 fn draw_energy(ui: &mut Ui, plan: &ModulePlan) {
-    let before = plan.amount_built() * ENERGY_CELLS_PER_MODULE_AND_MINUTE;
-    let after = plan.amounts().values().sum::<u32>() * ENERGY_CELLS_PER_MODULE_AND_MINUTE;
+    let (before, after) = (plan.energy_built(), plan.energy());
     if before == 0 && after == 0 {
         return;
     }

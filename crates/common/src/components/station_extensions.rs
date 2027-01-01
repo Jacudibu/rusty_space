@@ -1,9 +1,11 @@
-use crate::components::DockingBay;
+use crate::components::{DockingBay, Guns};
+use crate::session_data::ship_configs::GunStats;
 use bevy::prelude::Component;
 use game_data::{
-    ConstructableModuleId, ConstructableModules, DockingModuleData, DockingModuleId,
-    PlanetBuildingData, PlanetBuildingId, PlanetBuildingKind, SPACEPORT_ID, StorageModuleData,
-    StorageModuleId,
+    ConstructableModuleId, ConstructableModules, DefenseModuleData, DefenseModuleId,
+    DockingModuleData, DockingModuleId, PlanetBuildingData, PlanetBuildingId, PlanetBuildingKind,
+    SPACEPORT_ID, ShipModuleId, ShipModuleManifest, ShipSize, StorageModuleData, StorageModuleId,
+    TurretSet,
 };
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -12,13 +14,16 @@ use std::collections::btree_map::Entry;
 ///
 /// The [Inventory](economy::Inventory) and [DockingBay] always need to match what's in here:
 /// There's no storage space without storage modules, and no docking bay without docking modules. Spaceports count as both.
+/// The same goes for [Guns] and everything with turrets.
 #[derive(Component, Clone, Debug, Default)]
 pub struct StationExtensions {
     /// How many modules of each kind there are.
     pub storage_modules: BTreeMap<StorageModuleId, u32>,
     /// How many modules of each kind there are.
     pub docking_modules: BTreeMap<DockingModuleId, u32>,
-    /// How many spaceports and storage buildings there are. Always empty for everything that isn't on a planet.
+    /// How many modules of each kind there are.
+    pub defense_modules: BTreeMap<DefenseModuleId, u32>,
+    /// How many buildings there are that don't produce anything. Always empty for everything that isn't on a planet.
     /// All other buildings are part of the [ProductionFacility](super::production_facility::ProductionFacility).
     pub buildings: BTreeMap<PlanetBuildingId, u32>,
 }
@@ -44,7 +49,7 @@ impl StationExtensions {
         self.buildings.contains_key(&SPACEPORT_ID)
     }
 
-    /// Adds all storage and docking modules, and ignores everything else.
+    /// Adds all storage, docking and defense modules, and ignores everything else.
     pub fn with_modules(
         mut self,
         modules: impl IntoIterator<Item = ConstructableModuleId>,
@@ -53,6 +58,7 @@ impl StationExtensions {
             match module {
                 ConstructableModuleId::StorageModule(id) => self.add_storage_module(id),
                 ConstructableModuleId::DockingModule(id) => self.add_docking_module(id),
+                ConstructableModuleId::DefenseModule(id) => self.add_defense_module(id),
                 ConstructableModuleId::ProductionModule(_)
                 | ConstructableModuleId::PlanetBuilding(_)
                 | ConstructableModuleId::ShipyardModule(_) => {}
@@ -69,6 +75,10 @@ impl StationExtensions {
         *self.docking_modules.entry(id).or_default() += 1;
     }
 
+    pub fn add_defense_module(&mut self, id: DefenseModuleId) {
+        *self.defense_modules.entry(id).or_default() += 1;
+    }
+
     pub fn add_building(&mut self, id: PlanetBuildingId) {
         *self.buildings.entry(id).or_default() += 1;
     }
@@ -83,16 +93,45 @@ impl StationExtensions {
         remove_one(&mut self.docking_modules, id);
     }
 
+    /// Removes a single module, if there is one.
+    pub fn remove_defense_module(&mut self, id: DefenseModuleId) {
+        remove_one(&mut self.defense_modules, id);
+    }
+
     /// Removes a single building, if there is one.
     pub fn remove_building(&mut self, id: PlanetBuildingId) {
         remove_one(&mut self.buildings, id);
     }
 
-    /// Doesn't include any buildings, because those aren't connected to the generator of the sector.
-    pub fn amount_of_modules(&self) -> u32 {
-        let storage: u32 = self.storage_modules.values().sum();
-        let docking: u32 = self.docking_modules.values().sum();
-        storage + docking
+    /// Everything the turrets are able to shoot with, always in the same order. None if there aren't any.
+    pub fn guns(
+        &self,
+        modules: &ConstructableModules,
+        weapons: &ShipModuleManifest,
+    ) -> Option<Guns> {
+        let of_modules = self.installed_defense_modules(modules);
+        let of_modules = of_modules.map(|(amount, module)| (amount, module.turrets));
+        let of_buildings = self.installed_buildings(modules);
+        let of_buildings = of_buildings.filter_map(|(amount, building)| match building.kind {
+            PlanetBuildingKind::Defense { turrets } => Some((amount, turrets)),
+            _ => None,
+        });
+
+        let mut turrets = BTreeMap::<(ShipModuleId, ShipSize), u32>::new();
+        for (modules, set) in of_modules.chain(of_buildings) {
+            let TurretSet { weapon, .. } = set;
+            for (size, amount) in set.amounts() {
+                *turrets.entry((weapon, size)).or_default() += amount * modules;
+            }
+        }
+        let guns = turrets.into_iter().filter_map(|((weapon, size), amount)| {
+            let version = weapons.get(&weapon)?.sizes.get(&size)?;
+            let gun = GunStats::of_turret(size, version)?;
+            Some(std::iter::repeat_n(gun, amount as usize))
+        });
+        let guns = guns.flatten().enumerate();
+        let guns: Vec<_> = guns.map(|(slot, gun)| GunStats { slot, ..gun }).collect();
+        Guns::new(&guns)
     }
 
     pub fn storage_capacity(&self, modules: &ConstructableModules) -> u32 {
@@ -154,6 +193,16 @@ impl StationExtensions {
         self.docking_modules
             .iter()
             .filter_map(|(id, amount)| Some((*amount, modules.docking_modules.get(id)?)))
+    }
+
+    /// The amount and definition of every kind of defense module.
+    pub fn installed_defense_modules<'a>(
+        &self,
+        modules: &'a ConstructableModules,
+    ) -> impl Iterator<Item = (u32, &'a DefenseModuleData)> {
+        self.defense_modules
+            .iter()
+            .filter_map(|(id, amount)| Some((*amount, modules.defense_modules.get(id)?)))
     }
 
     /// The amount and definition of every kind of building.

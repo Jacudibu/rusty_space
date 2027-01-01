@@ -10,7 +10,7 @@ In X4, there's a claim module for every sector, but once that thing is built, th
 
 Factions need to claim a sector in order to build something in there. For that, they have to supply its [generator](sector_claiming.md#generators) with energy cells all the time.
 
-It needs 10 of them per minute, and 2 more for every module that's built in the sector, instead of making stations themselves more expensive. These numbers are just a first guess, and defined in `crates/common/src/constants.rs`. That way, it's cheap to get started, but at some point, it's better to claim another sector than to put everything into a [single one](../notes.md#station-balancing).
+It needs 10 of them per minute, and 2 more for every module that's built in the sector (or for five [defense modules](warfare.md#defenses)), instead of making stations themselves more expensive. These numbers are just a first guess, and defined in `crates/common/src/constants.rs`. That way, it's cheap to get started, but at some point, it's better to claim another sector than to put everything into a [single one](../notes.md#station-balancing).
 
 🛠️ **Planned**, but only for later: Owners can also [upgrade](sector_claiming.md#upgrades) their generators. That's optional, and needs better goods all the time.
 

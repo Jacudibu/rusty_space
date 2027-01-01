@@ -92,22 +92,23 @@ struct VisibleShot {
 fn add_shots(
     mut events: MessageReader<ShotWasFiredEvent>,
     mut shots: ResMut<VisibleShots>,
-    ships: Query<(&Ship, &Transform)>,
+    shooters: Query<(Option<&Ship>, Has<OnPlanet>, &Transform)>,
     sectors: Query<&Sector>,
     sprites: Res<SpriteHandles>,
     configurations: Res<ShipConfigurationManifest>,
     hulls: Res<ShipHullManifest>,
 ) {
     for event in events.read() {
-        // Both ships might have destroyed each other
-        let (Ok((ship, transform)), Ok(sector)) = (
-            ships.get(event.shooter.into()),
+        // Both of them might have destroyed each other
+        let (Ok((ship, is_colony, transform)), Ok(sector)) = (
+            shooters.get(event.shooter.into()),
             sectors.get(event.hit_at.sector.into()),
         ) else {
             continue;
         };
-        let gun = configurations
-            .get_by_id(&ship.config_id())
+        let to = sector.world_pos + event.hit_at.local_position;
+        let gun = ship
+            .and_then(|x| configurations.get_by_id(&x.config_id()))
             .and_then(|configuration| {
                 let hull = configuration.design.hull;
                 let slot = hulls.get(&hull)?.slots.get(event.slot)?;
@@ -115,13 +116,35 @@ fn add_shots(
                 // The y axis of images points downwards
                 Some(Vec3::new(offset.x, -offset.y, 0.0))
             });
+        let from = match gun {
+            Some(gun) => transform.transform_point(gun).truncate(),
+            None => {
+                let radius = if is_colony {
+                    SelectableEntity::Celestial.radius()
+                } else {
+                    sprites.station.size.min_element() / 2.0
+                };
+                position_of_turret(transform.translation.truncate(), radius, event.slot, to)
+            }
+        };
         shots.0.push(VisibleShot {
-            from: (transform.transform_point(gun.unwrap_or_default())).truncate(),
-            to: sector.world_pos + event.hit_at.local_position,
+            from,
+            to,
             kind: event.kind,
             age: Duration::ZERO,
         });
     }
+}
+
+/// Nobody knows where exactly the turrets of a station are. They are spread out over the side that faces the target, so it's
+/// visible that there are several of them.
+fn position_of_turret(center: Vec2, radius: f32, index: usize, target: Vec2) -> Vec2 {
+    const POSITIONS: usize = 7;
+    /// To both sides, in radians.
+    const SPREAD: f32 = 1.0;
+    let side = (index % POSITIONS) as f32 / (POSITIONS - 1) as f32 * 2.0 - 1.0;
+    let direction = (target - center).normalize_or(Vec2::Y);
+    center + Vec2::from_angle(side * SPREAD).rotate(direction) * radius * 0.8
 }
 
 fn draw_shots(mut gizmos: Gizmos<CombatGizmos>, mut shots: ResMut<VisibleShots>, time: Res<Time>) {

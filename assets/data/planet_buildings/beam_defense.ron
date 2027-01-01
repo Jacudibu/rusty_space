@@ -1,0 +1,14 @@
+(
+    name: "Beam Defense",
+    category: Defense,
+    kind: Defense(turrets: (weapon: "beam", small: 6, medium: 4, large: 1)),
+    construction: (
+        required_build_power: 900,
+        required_materials: [
+            (item: "weapon_part_item", amount: 216),
+            (item: "circuit_item", amount: 162),
+            (item: "steel_beam_item", amount: 20),
+            (item: "panel_item", amount: 10),
+        ],
+    ),
+)

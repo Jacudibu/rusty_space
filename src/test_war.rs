@@ -2,7 +2,8 @@
 //! ships the simulation can handle. It's always the same one.
 //!
 //! Behind the battlefield, both of them have a sector with shipyards that are full of materials and ammunition. Damaged ships
-//! retreat to these. There's also a colony on a planet, which can be bombarded. Nobody builds any new ships, so whoever
+//! retreat to these. There's also a colony on a planet, which can be bombarded. All of them have some turrets, so that takes a
+//! while. Nobody builds any new ships, so whoever
 //! is destroyed won't be replaced.
 
 use crate::settings::Settings;
@@ -20,9 +21,9 @@ use common::types::sector_size::SectorSize;
 use common::types::ship_role::ShipRole;
 use common::types::universe_seed::UniverseSeed;
 use game_data::{
-    AMMUNITION_ITEM_ID, DockingModuleId, IRON_ORE_ITEM_ID, ItemManifest, PlanetBuildingId,
-    PlanetBuildingManifest, SHIPYARD_MODULE_T0_ID, ShipHullId, ShipModuleId, StorageModuleId,
-    StorageModuleManifest,
+    AMMUNITION_ITEM_ID, DefenseModuleId, DockingModuleId, IRON_ORE_ITEM_ID, ItemManifest,
+    PlanetBuildingId, PlanetBuildingManifest, SHIPYARD_MODULE_T0_ID, ShipHullId, ShipModuleId,
+    StorageModuleId, StorageModuleManifest,
 };
 use hexx::Hex;
 use new_game::create_session;
@@ -68,6 +69,15 @@ const SHIPS_PER_DOCKING_MODULE: u32 = 50;
 const STOCK: u32 = 2;
 const STORAGE: StorageModuleId = StorageModuleId::from_name("storage_module_t2");
 const DOCKING_BAY: DockingModuleId = DockingModuleId::from_name("docking_module_t2");
+
+/// One of these for every shipyard.
+const DEFENSES: [&str; 3] = [
+    "missile_defense_module_t2",
+    "beam_defense_module_t2",
+    "kinetic_defense_module_t2",
+];
+const DEFENSES_PER_SHIPYARD: u32 = 2;
+const DEFENSE_BUILDING: PlanetBuildingId = PlanetBuildingId::from_name("beam_defense");
 
 struct Warship {
     name: &'static str,
@@ -180,10 +190,14 @@ pub fn create(world: &World, settings: &Settings) -> UniverseSaveData {
             let name = format!("Shipyard {}", i + 1);
             let shipyard = stations.add(position, name, faction);
             add_supplies(shipyard, world, &templates, faction, settings.warships);
+            let defense = DefenseModuleId::from_name(DEFENSES[i]);
+            shipyard.with_defense(DEFENSES_PER_SHIPYARD, defense);
         }
         let position = LocalHexPosition::new(coordinate, planet_position);
         let colony = stations.add(position, "Colony", faction);
-        colony.with_colony(planet);
+        colony
+            .with_colony(planet)
+            .with_buildings(1, DEFENSE_BUILDING);
         let buildings = world.resource::<PlanetBuildingManifest>();
         for name in BUILDINGS {
             let id = PlanetBuildingId::from_name(name);

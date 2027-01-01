@@ -366,10 +366,8 @@ fn generators_do_not_care_about_buildings() {
     let mut universe = TestUniverse::new(TEMPERATE, &[mine]);
     let sector = find_sector(&mut universe.app, LEFT_SECTOR).into();
     let modules = move |demand: EnergyDemand| demand.modules_in(sector);
-    assert_eq!(
-        0,
-        universe.app.world_mut().run_system_once(modules).unwrap()
-    );
+    let modules = universe.app.world_mut().run_system_once(modules);
+    assert_eq!(0, modules.unwrap().cells_per_minute());
 }
 
 /// It's not a product just because some of it is made here.

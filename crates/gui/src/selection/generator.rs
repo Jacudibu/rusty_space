@@ -3,9 +3,27 @@ use crate::selection::supply_box::draw_supply_box;
 use crate::station_window::WARNING_COLOR;
 use bevy_egui::egui::Ui;
 use common::components::Generator;
-use common::constants::{ENERGY_CELLS_PER_MODULE_AND_MINUTE, ENERGY_CELLS_PER_SECTOR_AND_MINUTE};
+use common::constants::{
+    DEFENSE_MODULES_PER_NORMAL_MODULE, ENERGY_CELLS_PER_MODULE_AND_MINUTE,
+    ENERGY_CELLS_PER_SECTOR_AND_MINUTE,
+};
+use common::energy_demand::ConnectedModules;
 use game_data::ENERGY_CELL_ITEM_ID;
 use player_commands::{PlayerCommand, PlayerCommandWriter};
+
+fn describe_demand(modules: ConnectedModules) -> String {
+    let ConnectedModules { normal, defense } = modules;
+    let mut text = format!(
+        "{ENERGY_CELLS_PER_SECTOR_AND_MINUTE} for the sector, and {ENERGY_CELLS_PER_MODULE_AND_MINUTE} for each of the {normal} modules inside"
+    );
+    if defense > 0 {
+        text += &format!(
+            ".\n{defense} defense modules only need as much as {} others",
+            f64::from(defense) / f64::from(DEFENSE_MODULES_PER_NORMAL_MODULE)
+        );
+    }
+    text
+}
 
 /// Tells how long the sector is going to last, and lets the player decide whether anyone should do something about it.
 pub fn draw_generator(
@@ -52,10 +70,7 @@ pub fn draw_generator(
     }
 
     ui.label(format!("Needs {cells_per_minute} energy cells per minute"))
-        .on_hover_text(format!(
-            "{ENERGY_CELLS_PER_SECTOR_AND_MINUTE} for the sector, and {ENERGY_CELLS_PER_MODULE_AND_MINUTE} for each of the {} modules inside",
-            demand.modules_in(sector_entity)
-        ));
+        .on_hover_text(describe_demand(demand.modules_in(sector_entity)));
 
     // Nobody helps their competition
     if item.owner.is_none_or(|x| player_commands.owns(x)) {

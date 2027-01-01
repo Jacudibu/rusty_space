@@ -1,10 +1,10 @@
 use crate::manifest::{Manifest, ManifestEntry};
 use crate::{
-    AsteroidData, COLD_CLIMATE_ID, ClusterNames, ConstructableSiteData, DockingModuleData,
-    HOT_CLIMATE_ID, Id, ItemData, ItemId, MOLTEN_CLIMATE_ID, PlanetBuildingData,
+    AsteroidData, COLD_CLIMATE_ID, ClusterNames, ConstructableSiteData, DefenseModuleData,
+    DockingModuleData, HOT_CLIMATE_ID, Id, ItemData, ItemId, MOLTEN_CLIMATE_ID, PlanetBuildingData,
     PlanetBuildingKind, PlanetClimateData, ProductionModuleData, RecipeData, RecipeElement,
-    SPACEPORT_ID, ShipHullData, ShipModuleData, ShipModuleEffect, ShipSlotMount,
-    ShipyardModuleData, StorageModuleData, TEMPERATE_CLIMATE_ID,
+    SPACEPORT_ID, ShipHullData, ShipModuleData, ShipModuleEffect, ShipSlotKind, ShipSlotMount,
+    ShipyardModuleData, StorageModuleData, TEMPERATE_CLIMATE_ID, TurretSet,
 };
 use bevy::prelude::World;
 use std::ffi::OsStr;
@@ -113,6 +113,7 @@ pub(crate) struct DataFolders {
     shipyard_modules: Manifest<ShipyardModuleData>,
     storage_modules: Manifest<StorageModuleData>,
     docking_modules: Manifest<DockingModuleData>,
+    defense_modules: Manifest<DefenseModuleData>,
     asteroids: Manifest<AsteroidData>,
     planet_buildings: Manifest<PlanetBuildingData>,
     planet_climates: Manifest<PlanetClimateData>,
@@ -130,6 +131,7 @@ impl DataFolders {
             shipyard_modules: Manifest::load(directory)?,
             storage_modules: Manifest::load(directory)?,
             docking_modules: Manifest::load(directory)?,
+            defense_modules: Manifest::load(directory)?,
             asteroids: Manifest::load(directory)?,
             planet_buildings: Manifest::load(directory)?,
             planet_climates: Manifest::load(directory)?,
@@ -146,6 +148,7 @@ impl DataFolders {
         world.insert_resource(self.shipyard_modules);
         world.insert_resource(self.storage_modules);
         world.insert_resource(self.docking_modules);
+        world.insert_resource(self.defense_modules);
         world.insert_resource(self.asteroids);
         world.insert_resource(self.planet_buildings);
         world.insert_resource(self.planet_climates);
@@ -208,6 +211,11 @@ impl DataFolders {
 
         self.ship_modules
             .validate(|module| self.check_ship_module(module))?;
+
+        self.defense_modules.validate(|module| {
+            self.check_construction(&module.constructable_data)?;
+            self.check_turrets(&module.turrets)
+        })?;
 
         self.asteroids.validate(|asteroid| {
             check(
@@ -273,6 +281,7 @@ impl DataFolders {
                         .is_none_or(|x| x.output.iter().any(|x| x.item_id == ore)),
                     "This mine doesn't produce its ore",
                 )?,
+                PlanetBuildingKind::Defense { turrets } => self.check_turrets(&turrets)?,
                 PlanetBuildingKind::Production { .. } | PlanetBuildingKind::SolarPower { .. } => {}
             }
             if let Some(recipe) = building.kind.recipe() {
@@ -353,6 +362,25 @@ impl DataFolders {
                 | ShipModuleEffect::Bay { capacity: x, .. } => x > 0,
             };
             check(is_useful, "One of its sizes doesn't do anything")?;
+        }
+        Ok(())
+    }
+
+    fn check_turrets(&self, turrets: &TurretSet) -> Result<(), &'static str> {
+        let weapon = self.ship_modules.get(&turrets.weapon);
+        let weapon = weapon.ok_or("Its turrets use a weapon that doesn't exist")?;
+        check(
+            weapon.fits.contains(&ShipSlotKind::Turret),
+            "Its weapon doesn't fit on a turret",
+        )?;
+        check(
+            turrets.amounts().next().is_some(),
+            "There aren't any turrets",
+        )?;
+        for (size, _) in turrets.amounts() {
+            let version = weapon.sizes.get(&size);
+            let is_gun = version.is_some_and(|x| matches!(x.effect, ShipModuleEffect::Gun { .. }));
+            check(is_gun, "There's no such weapon for one of the turrets")?;
         }
         Ok(())
     }

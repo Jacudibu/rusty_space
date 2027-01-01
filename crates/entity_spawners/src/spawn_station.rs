@@ -59,6 +59,8 @@ pub struct StationSpawnData {
     pub shipyard: Option<Shipyard>,
     /// What's left of its hull after the last hit, and when that was. None if it hasn't been hit yet.
     pub damage: Option<(u32, SimulationTimestamp)>,
+    /// When each of its turrets is able to fire again. Defaults to right now.
+    pub guns_ready_at: Vec<SimulationTimestamp>,
     /// Everyone who works on this station.
     pub workforce: Workforce,
     /// The owner of the entity.
@@ -88,6 +90,7 @@ impl StationSpawnData {
             production: Default::default(),
             shipyard: Default::default(),
             damage: None,
+            guns_ready_at: Vec::new(),
             workforce: Default::default(),
         }
     }
@@ -257,6 +260,7 @@ pub fn spawn_station(
             Some(data.owner),
             data.production.as_ref(),
             data.shipyard.as_ref(),
+            Some(&data.extensions),
             Some(&data.workforce),
             conditions,
             [],
@@ -309,6 +313,10 @@ pub fn spawn_station(
 
     if let Some(docking_capacity) = data.extensions.docking_capacity(modules) {
         entity_commands.insert(DockingBay::from(docking_capacity));
+    }
+
+    if let Some(guns) = data.extensions.guns(modules, &stock_planner.weapons) {
+        entity_commands.insert(guns.with_cooldowns(&data.guns_ready_at));
     }
 
     let storage_capacity = data.extensions.storage_capacity(modules);

@@ -1,4 +1,5 @@
 use crate::components::ConstructionSite;
+use crate::energy_demand::ConnectedModules;
 use crate::types::module_counts::{ModuleCounts, TearDownError};
 use crate::types::persistent_entity_id::NextPersistentIds;
 use crate::types::queued_module::{QueuedModule, QueuedModuleId};
@@ -67,6 +68,18 @@ impl ModulePlan {
     /// Everything that's there right now, no matter what it is.
     pub fn amount_built(&self) -> u32 {
         self.built.iter().map(|(_, amount)| amount).sum()
+    }
+
+    /// How many energy cells per minute the generator needs for everything that's there right now.
+    pub fn energy_built(&self) -> u32 {
+        let modules: ConnectedModules = self.built.iter().collect();
+        modules.cells_per_minute()
+    }
+
+    /// Same as [Self::energy_built], but for everything the station is going to have.
+    pub fn energy(&self) -> u32 {
+        let modules: ConnectedModules = self.amounts().into_iter().collect();
+        modules.cells_per_minute()
     }
 
     /// How many buildings there are on this planet right now.
@@ -243,6 +256,7 @@ mod test {
             ConstructableModuleId::ShipyardModule(_) => ModuleKind::Shipyard,
             ConstructableModuleId::StorageModule(_) => ModuleKind::Storage,
             ConstructableModuleId::DockingModule(_) => ModuleKind::DockingBay,
+            ConstructableModuleId::DefenseModule(_) => unreachable!("None of the tests uses these"),
             ConstructableModuleId::PlanetBuilding(id) => ModuleKind::PlanetBuilding(*id),
         })
     }

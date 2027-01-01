@@ -2,7 +2,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Entity, Has, Query};
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
-use common::components::{AutomaticTradeOrders, Owner, Workforce};
+use common::components::{AutomaticTradeOrders, Owner, StationExtensions, Workforce};
 use common::producers::LocalConditionsQuery;
 use common::stock_planner::StockPlanner;
 use economy::{BuyOrders, Inventory, SellOrders, StockPlan, TradeOrder};
@@ -18,6 +18,7 @@ pub struct AutomaticTrades<'w, 's> {
             &'static Owner,
             Option<&'static ProductionFacility>,
             Option<&'static Shipyard>,
+            &'static StationExtensions,
             &'static Workforce,
             LocalConditionsQuery,
             &'static mut Inventory,
@@ -36,6 +37,7 @@ impl AutomaticTrades<'_, '_> {
             owner,
             production,
             shipyard,
+            extensions,
             workforce,
             conditions,
             mut inventory,
@@ -53,6 +55,7 @@ impl AutomaticTrades<'_, '_> {
                 Some(owner.faction_id),
                 production,
                 shipyard,
+                Some(extensions),
                 Some(workforce),
                 conditions.get(),
                 [],

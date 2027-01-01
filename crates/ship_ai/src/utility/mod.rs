@@ -3,6 +3,7 @@ pub(crate) mod broker;
 pub(crate) mod cargo_hatch;
 pub(crate) mod danger;
 pub mod docking_places;
+pub(crate) mod enemy_stations;
 pub(crate) mod idle_ships;
 pub mod item_exchange;
 pub(crate) mod market;

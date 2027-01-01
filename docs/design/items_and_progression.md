@@ -31,9 +31,12 @@ Better modules get more out of the same ingredients, and they are faster:
 | **Production** | Twice as fast, and 50 % more out of the same ingredients. Needs energy cells | Four times as fast, and twice as much out of the same ingredients. Needs energy cells |
 | **Storage** | Twice as much space | Four times as much space |
 | **Docking Bays** | Twice as many ships at once | Four times as many ships at once |
+| **[Defenses](warfare.md#defenses)** | The first ones, there are none in T0 | More turrets, and larger ones |
 | **Shipyards** | Twice as fast. Ships still need the same materials | Four times as fast. Ships still need the same materials |
 
-A station can have modules of several tiers. If there aren't enough ingredients for all of them, the most advanced ones go first. New ships are always built in the fastest module that's idle right now. All modules need the same amount of energy from their [generator](sector_claiming.md#generators), no matter which tier they are.
+A station can have modules of several tiers. If there aren't enough ingredients for all of them, the most advanced ones go first. New ships are always built in the fastest module that's idle right now. All modules need the same amount of energy from their [generator](sector_claiming.md#generators), no matter which tier they are. Only [defense modules](warfare.md#defenses) need a lot less.
+
+Defense modules are also the only ones that need goods from their own tier, because weapon parts aren't made in T0 modules.
 
 There's no way to turn a module into a better one. Stations build the new one next to it, and the old one can be torn down [as soon as that's done](stations.md#station-window).
 
@@ -131,7 +134,7 @@ Very bright stars are [rare](map.md#stars), which makes their sectors more valua
 | Circuits ✅ | Wafers, Copper Wire, Energy Cells | Control Units, Advanced Circuits, Shield Emitters, Weapon Parts, Gadgets, L ships |
 | Composites ✅ | Graphene, Polymers, Energy Cells | T2 modules, L ships |
 | Control Units ✅ | Circuits, Machine Parts, Energy Cells | T2 modules |
-| Engine Parts ✅ | Machine Parts, Superalloys, Energy Cells | Ship modules, L and XL ships |
+| Engine Parts ✅ | Machine Parts, Superalloys, Energy Cells | Ship modules, Defense modules, L and XL ships |
 | Shield Emitters ✅ | Circuits, Coolant, Energy Cells | Ship modules, L and XL ships |
 | Weapon Parts ✅ | Steel Beams, Circuits, Energy Cells | Ship modules, L and XL ships |
 | Ammunition ✅ | Refined Metals, Methane | Combat |

@@ -1,6 +1,7 @@
 //! Guns fire at whoever is an enemy, in range, and inside of their arc. The damage is done right away.
 //!
-//! This doesn't depend on what the ship is doing. Its tasks only decide where it goes.
+//! This doesn't depend on what the ship is doing. Its tasks only decide where it goes. Stations and colonies do the same with their
+//! turrets, but only for as long as they have power.
 
 use bevy::app::{App, FixedUpdate, Plugin};
 use bevy::ecs::system::SystemParam;
@@ -13,13 +14,18 @@ use common::commands::{DestroyShipCommand, DestroyStationCommand};
 use common::components::ship_task::ShipTask;
 use common::components::{Guns, Health, InSector, IsDocked, Owner, Rotation, Ship, Station};
 use common::enemy_search::EnemySearch;
-use common::events::{ShipIsInTroubleEvent, ShotWasFiredEvent, Trouble};
+use common::events::{
+    InventoryForProductionChangedEvent, ShipIsInTroubleEvent, ShotWasFiredEvent, Trouble,
+};
+use common::sector_ownership::SectorOwnership;
 use common::session_data::Wars;
 use common::session_data::ship_configs::GunStats;
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
 use common::system_sets::SimulationSystems;
-use common::types::entity_wrappers::TypedEntity;
-use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentShipId};
+use common::types::entity_wrappers::{ShipEntity, TypedEntity};
+use common::types::persistent_entity_id::{
+    ComponentWithPersistentId, PersistentShipId, PersistentStationId,
+};
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::Attack;
 use economy::Inventory;
@@ -32,6 +38,7 @@ impl Plugin for CombatPlugin {
         app.add_message::<ShipIsInTroubleEvent>();
         app.add_message::<DestroyShipCommand>();
         app.add_message::<DestroyStationCommand>();
+        app.add_message::<InventoryForProductionChangedEvent>();
         app.add_systems(
             FixedUpdate,
             fire_guns
@@ -44,9 +51,16 @@ impl Plugin for CombatPlugin {
 /// Ships inside a gate or a docking bay are out of reach, and aren't able to fire either.
 type IsInSpace = (With<InSector<Ship>>, Without<IsDocked>);
 
+/// Ships fire first.
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum ShooterId {
+    Ship(PersistentShipId),
+    Station(PersistentStationId),
+}
+
 struct Shot {
-    shooter: Entity,
-    shooter_id: PersistentShipId,
+    shooter: TypedEntity,
+    shooter_id: ShooterId,
     gun: usize,
     target: Entity,
 }
@@ -66,7 +80,7 @@ struct Combatants<'w, 's> {
         ),
         IsInSpace,
     >,
-    /// These are only attacked if somebody has asked for that, so nobody destroys them by accident.
+    /// These are only attacked by ships which have been told to do so, or by guards without any better target.
     stations:
         Query<'w, 's, (&'static Owner, &'static SectorPosition), (With<Station>, With<Health>)>,
     armed: Query<
@@ -84,6 +98,19 @@ struct Combatants<'w, 's> {
         ),
         IsInSpace,
     >,
+    armed_stations: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static Station,
+            &'static Owner,
+            &'static SectorPosition,
+            &'static Guns,
+            &'static Inventory,
+        ),
+    >,
+    ownership: SectorOwnership<'w, 's>,
 }
 
 /// At first, everyone picks their targets at the same time. After that, all shots are fired one after another.
@@ -101,8 +128,10 @@ fn fire_guns(
     mut trouble_writer: MessageWriter<ShipIsInTroubleEvent>,
     mut destroy_writer: MessageWriter<DestroyShipCommand>,
     mut destroy_station_writer: MessageWriter<DestroyStationCommand>,
+    mut inventory_update_writer: MessageWriter<InventoryForProductionChangedEvent>,
 ) {
     let now = simulation_time.now();
+    let mut last_supplier = None;
 
     for shot in queries.p0().choose_shots(&wars, now) {
         let mut targets = queries.p2();
@@ -116,25 +145,34 @@ fn fire_guns(
         let hit_at = *position;
 
         let mut shooters = queries.p1();
-        let Ok((mut guns, mut inventory)) = shooters.get_mut(shot.shooter) else {
+        let Ok((mut guns, mut inventory)) = shooters.get_mut(shot.shooter.into()) else {
             continue;
         };
         let Some(gun) = guns.get_mut(shot.gun) else {
             continue;
         };
         let stats = gun.stats.clone();
-        // The other guns of this ship might have used up all of it
+        // The other guns might have used up all of it
         if !has_ammunition(&inventory, &stats) {
             continue;
         }
         if stats.ammunition > 0 {
             inventory.remove_item(AMMUNITION_ITEM_ID, stats.ammunition, &items);
             let remaining = inventory.available_right_now(&AMMUNITION_ITEM_ID);
-            if guns.are_out_of_ammunition(remaining) {
-                trouble_writer.write(ShipIsInTroubleEvent {
-                    ship: shot.shooter.into(),
-                    trouble: Trouble::OutOfAmmunition,
-                });
+            match shot.shooter {
+                TypedEntity::Ship(ship) if guns.are_out_of_ammunition(remaining) => {
+                    trouble_writer.write(ShipIsInTroubleEvent {
+                        ship,
+                        trouble: Trouble::OutOfAmmunition,
+                    });
+                }
+                // All of its shots come right after another, and it's enough to buy more once
+                TypedEntity::Station(station) if last_supplier != Some(station) => {
+                    last_supplier = Some(station);
+                    let event = InventoryForProductionChangedEvent::new(station.into());
+                    inventory_update_writer.write(event);
+                }
+                _ => {}
             }
         }
         if let Some(gun) = guns.get_mut(shot.gun) {
@@ -167,7 +205,7 @@ fn fire_guns(
                 .write_batch(troubles.map(|trouble| ShipIsInTroubleEvent { ship, trouble }));
         }
         shot_writer.write(ShotWasFiredEvent {
-            shooter: shot.shooter.into(),
+            shooter: shot.shooter,
             slot: stats.slot,
             kind: stats.kind,
             size: stats.size,
@@ -188,7 +226,9 @@ impl Combatants<'_, '_> {
         let everyone = everyone.map(|(entity, ship, owner, position, health)| {
             (entity.into(), ship.id(), owner.faction_id, position, health)
         });
-        let enemies = EnemySearch::new(everyone, now);
+        let armed_stations = self.armed_stations.iter();
+        let armed_stations = armed_stations.map(|x| (x.2.faction_id, x.3.sector));
+        let enemies = EnemySearch::new(everyone, armed_stations, now);
         let mut shots = Parallel::<Vec<Shot>>::default();
 
         self.armed.par_iter().for_each(
@@ -226,8 +266,41 @@ impl Combatants<'_, '_> {
                     };
                     if let Some(target) = target {
                         shots.borrow_local_mut().push(Shot {
-                            shooter: entity,
-                            shooter_id: ship.id(),
+                            shooter: TypedEntity::Ship(entity.into()),
+                            shooter_id: ShooterId::Ship(ship.id()),
+                            gun: index,
+                            target: target.into(),
+                        });
+                    }
+                }
+            },
+        );
+
+        self.armed_stations.par_iter().for_each(
+            |(entity, station, owner, position, guns, inventory)| {
+                let faction = owner.faction_id;
+                let has_enemies = enemies.has_enemies(faction, position.sector, wars);
+                if !has_enemies || !self.ownership.has_power(entity.into()) {
+                    return;
+                }
+                // Most of them are the same, and right next to each other. So all of them have the same target.
+                let mut previous: Option<(&GunStats, Option<ShipEntity>)> = None;
+                for (index, gun) in guns.iter().enumerate() {
+                    let gun_is_ready = now.has_passed(gun.ready_at);
+                    if !gun_is_ready || !has_ammunition(inventory, &gun.stats) {
+                        continue;
+                    }
+                    let gun = &gun.stats;
+                    let target = match previous {
+                        Some((other, target)) if other.is_same_turret(gun) => target,
+                        // It doesn't matter where they are facing
+                        _ => enemies.best_target_in_reach(faction, position, Vec2::Y, gun, wars),
+                    };
+                    previous = Some((gun, target));
+                    if let Some(target) = target {
+                        shots.borrow_local_mut().push(Shot {
+                            shooter: TypedEntity::Station(entity.into()),
+                            shooter_id: ShooterId::Station(station.id),
                             gun: index,
                             target: target.into(),
                         });

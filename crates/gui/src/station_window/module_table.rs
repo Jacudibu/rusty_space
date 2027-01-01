@@ -1,3 +1,4 @@
+use crate::icons::Icon;
 use crate::station_window::draft::{Draft, PlanContext};
 use crate::station_window::{WARNING_COLOR, building_table, change_color, format_number};
 use bevy_egui::egui::{self, Align, Button, Direction, Layout, RichText, Sense, Ui, UiBuilder};
@@ -60,9 +61,10 @@ pub fn draw_modules(ui: &mut Ui, context: &PlanContext, draft: &mut Draft) {
             shown.sort_by_key(|x| match x.kind {
                 ModuleKind::Production(_) => 0,
                 ModuleKind::Shipyard => 1,
-                ModuleKind::DockingBay => 2,
-                ModuleKind::Storage => 3,
-                ModuleKind::PlanetBuilding(_) => 4,
+                ModuleKind::Defense(_) => 2,
+                ModuleKind::DockingBay => 3,
+                ModuleKind::Storage => 4,
+                ModuleKind::PlanetBuilding(_) => 5,
             });
             for line in shown {
                 ui.push_id(line.kind, |ui| draw_name(ui, context, line));
@@ -130,12 +132,20 @@ pub(super) fn left_aligned(ui: &mut Ui, width: f32, content: impl FnOnce(&mut Ui
     draw_cell(ui, width, Layout::left_to_right(Align::Center), content);
 }
 
+/// What it makes, or the weapon it uses.
+fn icon_of(context: &PlanContext, kind: ModuleKind) -> Option<Icon> {
+    let icons = &context.context.icons;
+    match kind {
+        ModuleKind::Production(item) => icons.items.get(&item).copied(),
+        ModuleKind::Defense(weapon) => icons.ship_modules.get(&weapon).copied(),
+        _ => None,
+    }
+}
+
 fn draw_name(ui: &mut Ui, context: &PlanContext, line: &ModuleLine) {
     left_aligned(ui, NAME_WIDTH, |ui| {
-        if let ModuleKind::Production(item) = &line.kind
-            && let Some(icon) = context.context.icons.items.get(item)
-        {
-            ui.add(*icon);
+        if let Some(icon) = icon_of(context, line.kind) {
+            ui.add(icon);
         }
         ui.label(line.name);
     });
@@ -268,6 +278,7 @@ fn draw_output(ui: &mut Ui, context: &PlanContext, line: &ModuleLine, plan: &Mod
         ModuleKind::Shipyard => " x speed",
         ModuleKind::Storage => " space",
         ModuleKind::DockingBay => " ships",
+        ModuleKind::Defense(_) => " damage",
     };
     let text = format!("{}{unit}", format_number(after));
     match change_color(before, after) {
@@ -288,10 +299,17 @@ fn output_of(
     if let ModuleKind::Production(item) = kind {
         return context.rates(modules.iter().copied()).made(&item);
     }
+    if let ModuleKind::Defense(_) = kind {
+        let modules = modules.iter().filter_map(|(id, amount)| {
+            let turrets = context.context.modules.turrets_of(id)?;
+            Some(turrets.damage_per_minute(&data.ship_modules) * *amount as f32)
+        });
+        return modules.sum();
+    }
     let capacity = |module: &ConstructableModuleId| match module {
-        ConstructableModuleId::ProductionModule(_) | ConstructableModuleId::PlanetBuilding(_) => {
-            None
-        }
+        ConstructableModuleId::ProductionModule(_)
+        | ConstructableModuleId::PlanetBuilding(_)
+        | ConstructableModuleId::DefenseModule(_) => None,
         ConstructableModuleId::ShipyardModule(id) => {
             data.shipyard_modules.get(id).map(|x| x.build_speed)
         }
@@ -312,10 +330,8 @@ fn output_of(
 fn draw_missing(ui: &mut Ui, context: &PlanContext, draft: &mut Draft, missing: &[&ModuleLine]) {
     for line in missing {
         ui.horizontal(|ui| {
-            if let ModuleKind::Production(item) = &line.kind
-                && let Some(icon) = context.context.icons.items.get(item)
-            {
-                ui.add(*icon);
+            if let Some(icon) = icon_of(context, line.kind) {
+                ui.add(icon);
             }
             // It's enough if one of the tiers can be built
             let tiers = line.tiers.iter().flatten();

@@ -5,7 +5,7 @@ use game_data::{ShipSlot, ShipSlotMount};
 /// Everything about a single gun that never changes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GunStats {
-    /// The index of its slot. Tells where the gun is, but that's only for the looks.
+    /// The index of its slot. Tells where the gun is, but that's only for the looks. Turrets of stations just count up.
     pub slot: usize,
     pub kind: GunKind,
     pub size: ShipSize,
@@ -62,6 +62,20 @@ impl FiringArc {
 impl GunStats {
     /// Returns None if that's not a gun.
     pub(super) fn new(index: usize, slot: &ShipSlot, module: &ShipModuleVersion) -> Option<Self> {
+        let arc = match slot.kind {
+            ShipSlotMount::Weapon { arc, direction } => Some(FiringArc::new(arc, direction)),
+            ShipSlotMount::Turret | ShipSlotMount::Internal => None,
+        };
+        Some(Self {
+            slot: index,
+            arc,
+            ..Self::of_turret(slot.size, module)?
+        })
+    }
+
+    /// Something that isn't part of a ship, so there's no slot. Returns None if that's not a gun.
+    #[must_use]
+    pub fn of_turret(size: ShipSize, module: &ShipModuleVersion) -> Option<Self> {
         let ShipModuleEffect::Gun {
             kind,
             damage,
@@ -72,20 +86,26 @@ impl GunStats {
         else {
             return None;
         };
-        let arc = match slot.kind {
-            ShipSlotMount::Weapon { arc, direction } => Some(FiringArc::new(arc, direction)),
-            ShipSlotMount::Turret | ShipSlotMount::Internal => None,
-        };
         Some(Self {
-            slot: index,
+            slot: 0,
             kind,
-            size: slot.size,
+            size,
             damage,
             range,
             cooldown,
             ammunition,
-            arc,
+            arc: None,
         })
+    }
+
+    /// Whether both of them would always choose the same target. Only turrets do that, no matter where they are.
+    #[must_use]
+    pub fn is_same_turret(&self, other: &Self) -> bool {
+        *self
+            == Self {
+                slot: self.slot,
+                ..other.clone()
+            }
     }
 
     /// Whether the target is close enough and inside of the arc.

@@ -30,7 +30,7 @@ const FIGHTER: &[&str] = &["fighter", "kinetic_gun", "kinetic_gun"];
 /// Doesn't have to face anybody.
 const TURRET: &[&str] = &["large_transport", "kinetic_gun"];
 
-/// Our ship and their station are close to each other. There's also one of their ships, but it's unarmed and far away.
+/// Our ship and their station are close to each other.
 fn create_war(ship: &'static [&str], behavior: ShipBehaviorSaveData) -> App {
     let mut universe = TestApp::default().with_one_tick_per_update();
     universe.add_plugins((SimulationPlugin, ShipAiPlugin));
@@ -136,16 +136,19 @@ fn stations_can_take_a_lot() {
     assert!(health.hull() > health.max_hull() * 9 / 10);
 }
 
-/// They might want to capture it instead.
 #[rstest]
-#[case::guards(Guard)]
-#[case::others(HoldPosition)]
-fn nobody_attacks_stations_on_their_own(#[case] behavior: ShipBehaviorSaveData) {
+#[case::guards(Guard, true)]
+#[case::others(HoldPosition, false)]
+fn only_guards_attack_stations_on_their_own(
+    #[case] behavior: ShipBehaviorSaveData,
+    #[case] expected: bool,
+) {
     let mut app = create_war(TURRET, behavior);
     let [ship, station] = find(&mut app);
     run_ticks(&mut app, 300);
-    assert!(is_idle(&app, ship));
-    assert_eq!(0, get::<Health>(&app, station).missing_hull());
+    assert_eq!(expected, !is_idle(&app, ship));
+    let has_been_hit = get::<Health>(&app, station).missing_hull() > 0;
+    assert_eq!(expected, has_been_hit);
 }
 
 #[test]

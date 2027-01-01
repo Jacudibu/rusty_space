@@ -45,11 +45,11 @@ use common::types::trade_assignment::{SuppliedBuilding, TradeAssignment};
 use economy::{ExchangeWareData, Inventory, PriceSetting};
 use game_data::{
     AMMUNITION_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID,
-    ENERGY_CELL_ITEM_ID, GADGET_ITEM_ID, GAS_COLLECTOR_ID, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID,
-    IRON_ORE_ITEM_ID, ItemId, MEAL_ITEM_ID, ORE_BAY_ID, ORE_MINING_LASER_ID, PlanetBuildingId,
-    REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID,
-    RecipeId, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID,
-    TOOL_ITEM_ID, WAFER_ITEM_ID,
+    DefenseModuleId, ENERGY_CELL_ITEM_ID, GADGET_ITEM_ID, GAS_COLLECTOR_ID, HYDROGEN_ITEM_ID,
+    IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemId, MEAL_ITEM_ID, ORE_BAY_ID, ORE_MINING_LASER_ID,
+    PlanetBuildingId, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+    REFINED_METALS_RECIPE_T0_ID, RecipeId, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID,
+    SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, TOOL_ITEM_ID, WAFER_ITEM_ID,
 };
 use hexx::Hex;
 use persistence::data::*;
@@ -747,6 +747,18 @@ fn create_universe_at_war() -> App {
         .with_basic_modules()
         .with_shipyard(1, SHIPYARD_MODULE_T0_ID)
         .with_construction_site(Vec::new());
+    shipyard.with_defense(1, DefenseModuleId::from_name("beam_defense_module_t1"));
+    for i in 0..3 {
+        // Its turrets need something to fire at
+        universe.ships.add(
+            MOCK_TRANSPORT_SHIP_CONFIG_ID,
+            right(100.0 * i as f32, -200.0),
+            0.0,
+            "Lost Transporter",
+            ShipBehaviorSaveData::HoldPosition,
+            factions[1],
+        );
+    }
     let site = shipyard.construction_site.as_mut().unwrap();
     site.inventory.items = vec![(IRON_ORE_ITEM_ID, 5)];
     site.repairs = Some(StationRepairs {
@@ -853,6 +865,10 @@ fn wars_continue_after_loading() {
         if site.is_some_and(|x| x.repairs.as_ref().is_some_and(|x| x.progress > 0.0)) {
             cases.insert("repairs of stations".to_string());
         }
+        let is_ready = |x: &SimulationTimestamp| *x == SimulationTimestamp::MIN;
+        if !shipyard.guns_ready_at.iter().all(is_ready) {
+            cases.insert("turrets".to_string());
+        }
         for ship in &expected.ships {
             let mut add = |condition: bool, case: &str| {
                 if condition {
@@ -879,6 +895,7 @@ fn wars_continue_after_loading() {
         "guard",
         "retreat",
         "repairs of stations",
+        "turrets",
     ] {
         assert!(cases.contains(case), "{case} is missing: {cases:?}");
     }

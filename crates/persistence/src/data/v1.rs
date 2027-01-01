@@ -22,8 +22,8 @@ use common::types::trade_assignment::TradeAssignment;
 use common::types::universe_seed::UniverseSeed;
 use economy::PriceSetting;
 use game_data::{
-    AsteroidDataId, ConstructableModuleId, DockingModuleId, ItemId, PlanetBuildingId, ProducerId,
-    RecipeId, ShipyardModuleId, StorageModuleId,
+    AsteroidDataId, ConstructableModuleId, DefenseModuleId, DockingModuleId, ItemId,
+    PlanetBuildingId, ProducerId, RecipeId, ShipyardModuleId, StorageModuleId,
 };
 use hexx::Hex;
 use serde::{Deserialize, Serialize};
@@ -459,7 +459,7 @@ pub struct FoundingSaveData {
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ColonySaveData {
     pub planet: PersistentCelestialId,
-    /// The amount of spaceports and storage buildings. Everything else is a part of the production modules.
+    /// The amount of spaceports, storage and defense buildings. Everything else is a part of the production modules.
     pub buildings: Vec<(PlanetBuildingId, u32)>,
 }
 
@@ -484,6 +484,10 @@ pub struct StationSaveData {
     pub storage_modules: Vec<(StorageModuleId, u32)>,
     /// The amount of modules for each kind.
     pub docking_modules: Vec<(DockingModuleId, u32)>,
+    /// The amount of modules for each kind.
+    pub defense_modules: Vec<(DefenseModuleId, u32)>,
+    /// When each of the turrets is able to fire again. The order depends on the modules and buildings.
+    pub guns_ready_at: Vec<SimulationTimestamp>,
     /// If there are neither buy nor sell orders, what's traded depends on the modules of the station.
     pub buy_orders: Option<SerializedBuyOrder>,
     pub sell_orders: Option<SerializedSellOrder>,

@@ -1,6 +1,8 @@
 use crate::manifest::ManifestEntry;
 use crate::serde_ids::{id_from_name, ids_from_names, optional_id_from_name};
-use crate::{Constructable, ConstructableSiteData, ItemId, PlanetClimateId, RecipeId, Tier};
+use crate::{
+    Constructable, ConstructableSiteData, ItemId, PlanetClimateId, RecipeId, Tier, TurretSet,
+};
 use serde::Deserialize;
 use std::fmt::{Display, Formatter};
 
@@ -32,10 +34,11 @@ pub enum PlanetBuildingCategory {
     ResourceExtraction,
     #[default]
     Production,
+    Defense,
 }
 
 impl PlanetBuildingCategory {
-    pub const ALL: [Self; 2] = [Self::ResourceExtraction, Self::Production];
+    pub const ALL: [Self; 3] = [Self::ResourceExtraction, Self::Production, Self::Defense];
 }
 
 impl Display for PlanetBuildingCategory {
@@ -43,6 +46,7 @@ impl Display for PlanetBuildingCategory {
         f.write_str(match self {
             Self::ResourceExtraction => "Resource Extraction",
             Self::Production => "Production",
+            Self::Defense => "Defense",
         })
     }
 }
@@ -80,6 +84,8 @@ pub enum PlanetBuildingKind {
         #[serde(deserialize_with = "id_from_name")]
         recipe: RecipeId,
     },
+    /// Fires at everyone who gets too close.
+    Defense { turrets: TurretSet },
 }
 
 /// Why something can't be built on a planet.
@@ -105,7 +111,7 @@ impl PlanetBuildingKind {
             Self::Production { recipe }
             | Self::Mine { recipe, .. }
             | Self::SolarPower { recipe } => Some(recipe),
-            Self::Spaceport { .. } | Self::Storage { .. } => None,
+            Self::Spaceport { .. } | Self::Storage { .. } | Self::Defense { .. } => None,
         }
     }
 }

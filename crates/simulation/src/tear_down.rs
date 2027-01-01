@@ -100,6 +100,9 @@ pub(crate) fn tear_down_modules(
                 station.extensions.remove_docking_module(id);
                 update_capacities(&mut station, &modules, &mut signal_writer);
             }
+            ConstructableModuleId::DefenseModule(id) => {
+                station.extensions.remove_defense_module(id);
+            }
         }
 
         modules_changed_writer.write(StationModulesChangedEvent {
