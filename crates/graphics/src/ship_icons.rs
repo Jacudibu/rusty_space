@@ -26,7 +26,9 @@ pub fn add_icons_to_ships(
         for (index, sub_icon) in design.icon.sub_icons.iter().enumerate() {
             let color = match sub_icon.image {
                 IconImage::Item(id) => items[id].color,
-                IconImage::Picture(_) | IconImage::Sign(_) => Color::WHITE,
+                IconImage::Picture(_) | IconImage::Sign(_) | IconImage::ShipModule(_) => {
+                    Color::WHITE
+                }
             };
             let layer = z_layers::SHIP_ICON + index as f32 * z_layers::DISTANCE_BETWEEN_ICONS;
             commands.entity(entity).with_child((

@@ -1,6 +1,6 @@
 use bevy::math::Vec2;
 use bevy::prelude::Component;
-use game_data::{ItemId, ItemManifest};
+use game_data::{ItemId, ItemManifest, ShipModuleId, ShipModuleManifest};
 use serde::{Deserialize, Serialize};
 use std::fmt::{Display, Formatter};
 
@@ -39,6 +39,7 @@ pub enum IconImage {
     Item(ItemId),
     Picture(IconPicture),
     Sign(IconSign),
+    ShipModule(ShipModuleId),
 }
 
 /// Something that already has an icon elsewhere, but isn't an item.
@@ -46,6 +47,17 @@ pub enum IconImage {
 pub enum IconPicture {
     Fighter,
     Freighter,
+    Miner,
+    Frigate,
+    Destroyer,
+    LargeTransporter,
+    Shipyard,
+    Recycling,
+    CargoCrate,
+    Attack,
+    Repair,
+    Assign,
+    Speed,
     Gate,
     Generator,
     Planet,
@@ -77,9 +89,20 @@ pub enum IconSign {
 }
 
 impl IconPicture {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 18] = [
         Self::Fighter,
         Self::Freighter,
+        Self::Miner,
+        Self::Frigate,
+        Self::Destroyer,
+        Self::LargeTransporter,
+        Self::Shipyard,
+        Self::Recycling,
+        Self::CargoCrate,
+        Self::Attack,
+        Self::Repair,
+        Self::Assign,
+        Self::Speed,
         Self::Gate,
         Self::Generator,
         Self::Planet,
@@ -91,6 +114,17 @@ impl IconPicture {
         match self {
             Self::Fighter => "Fighter",
             Self::Freighter => "Freighter",
+            Self::Miner => "Miner",
+            Self::Frigate => "Frigate",
+            Self::Destroyer => "Destroyer",
+            Self::LargeTransporter => "Large Transporter",
+            Self::Shipyard => "Shipyard",
+            Self::Recycling => "Recycling",
+            Self::CargoCrate => "Cargo Crate",
+            Self::Attack => "Attack",
+            Self::Repair => "Repair",
+            Self::Assign => "Assign",
+            Self::Speed => "Speed",
             Self::Gate => "Gate",
             Self::Generator => "Generator",
             Self::Planet => "Planet",
@@ -153,6 +187,7 @@ pub enum IconError {
     InvalidSize(f32),
     Outside(Vec2),
     UnknownItem(ItemId),
+    UnknownShipModule(ShipModuleId),
 }
 
 impl Display for IconError {
@@ -168,6 +203,7 @@ impl Display for IconError {
                 write!(f, "The icon at {position} is too far outside")
             }
             Self::UnknownItem(id) => write!(f, "There's no item like {id:?}"),
+            Self::UnknownShipModule(id) => write!(f, "There's no ship module like {id:?}"),
         }
     }
 }
@@ -178,12 +214,17 @@ impl StationIcon {
     /// The size of the main icon, which is always the same.
     pub const MAIN_SIZE: f32 = 14.0;
 
-    pub fn check(&self, items: &ItemManifest) -> Result<(), IconError> {
-        check_sub_icons(&self.sub_icons, IconOutline::Station, items)?;
+    pub fn check(
+        &self,
+        items: &ItemManifest,
+        ship_modules: &ShipModuleManifest,
+    ) -> Result<(), IconError> {
+        check_sub_icons(&self.sub_icons, IconOutline::Station, items, ship_modules)?;
         if !IconOutline::Station.contains(self.main_position, Self::MAIN_SIZE) {
             return Err(IconError::Outside(self.main_position));
         }
-        self.main_image.map_or(Ok(()), |x| x.check(items))
+        self.main_image
+            .map_or(Ok(()), |x| x.check(items, ship_modules))
     }
 }
 
@@ -191,8 +232,12 @@ impl ShipIcon {
     /// The width and height of every hull.
     pub const HULL_SIZE: f32 = 32.0;
 
-    pub fn check(&self, items: &ItemManifest) -> Result<(), IconError> {
-        check_sub_icons(&self.sub_icons, IconOutline::Ship, items)
+    pub fn check(
+        &self,
+        items: &ItemManifest,
+        ship_modules: &ShipModuleManifest,
+    ) -> Result<(), IconError> {
+        check_sub_icons(&self.sub_icons, IconOutline::Ship, items, ship_modules)
     }
 }
 
@@ -200,6 +245,7 @@ fn check_sub_icons(
     sub_icons: &[SubIcon],
     outline: IconOutline,
     items: &ItemManifest,
+    ship_modules: &ShipModuleManifest,
 ) -> Result<(), IconError> {
     if sub_icons.len() > SubIcon::MAX_AMOUNT {
         return Err(IconError::TooManySubIcons);
@@ -212,15 +258,22 @@ fn check_sub_icons(
         if !outline.contains(sub_icon.position, sub_icon.size) {
             return Err(IconError::Outside(sub_icon.position));
         }
-        sub_icon.image.check(items)?;
+        sub_icon.image.check(items, ship_modules)?;
     }
     Ok(())
 }
 
 impl IconImage {
-    fn check(&self, items: &ItemManifest) -> Result<(), IconError> {
+    fn check(
+        &self,
+        items: &ItemManifest,
+        ship_modules: &ShipModuleManifest,
+    ) -> Result<(), IconError> {
         match self {
             Self::Item(id) if items.get(id).is_none() => Err(IconError::UnknownItem(*id)),
+            Self::ShipModule(id) if ship_modules.get(id).is_none() => {
+                Err(IconError::UnknownShipModule(*id))
+            }
             _ => Ok(()),
         }
     }

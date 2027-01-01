@@ -281,6 +281,9 @@ fn icons_of_ships_can_be_changed() {
     let first_sign = find_text(&app, "Signs").left_bottom() + egui::vec2(12.0, 16.0);
     click_at(&mut app, first_sign);
     assert!(is_visible(&app, "Icons (1 of 6)"));
+    let first_module = find_text(&app, "Ship Modules").left_bottom() + egui::vec2(12.0, 16.0);
+    click_at(&mut app, first_module);
+    assert!(is_visible(&app, "Icons (2 of 6)"));
 
     // The key for the menu closes one thing at a time
     press_escape(&mut app);
@@ -293,11 +296,18 @@ fn icons_of_ships_can_be_changed() {
     design.modules.resize(4, None);
     let design = ShipDesign {
         icon: ShipIcon {
-            sub_icons: vec![SubIcon {
-                image: IconImage::Sign(IconSign::One),
-                position: Vec2::ZERO,
-                size: SubIcon::DEFAULT_SIZE,
-            }],
+            sub_icons: vec![
+                SubIcon {
+                    image: IconImage::Sign(IconSign::One),
+                    position: Vec2::ZERO,
+                    size: SubIcon::DEFAULT_SIZE,
+                },
+                SubIcon {
+                    image: IconImage::ShipModule(ShipModuleId::from_name("armor_plating")),
+                    position: Vec2::new(0.0, -8.0),
+                    size: SubIcon::DEFAULT_SIZE,
+                },
+            ],
         },
         ..design
     };

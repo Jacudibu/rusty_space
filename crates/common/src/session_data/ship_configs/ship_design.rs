@@ -123,16 +123,19 @@ impl ShipDesign {
         })
     }
 
-    /// The rest of the design that isn't covered by [Self::compute_stats], because it depends on the items.
+    /// The rest of the design that isn't covered by [Self::compute_stats], because it depends on the items, and on what icons may look like.
     pub fn check_items(
         &self,
         stats: &ShipConfigurationComputedStats,
         items: &ItemManifest,
+        ship_modules: &ShipModuleManifest,
     ) -> Result<(), ShipDesignError> {
         if self.ammunition > stats.space_for_ammunition(items) {
             return Err(ShipDesignError::TooMuchAmmunition);
         }
-        self.icon.check(items).map_err(ShipDesignError::InvalidIcon)
+        self.icon
+            .check(items, ship_modules)
+            .map_err(ShipDesignError::InvalidIcon)
     }
 
     /// Everything that isn't an empty slot, together with its slot and the index of it.

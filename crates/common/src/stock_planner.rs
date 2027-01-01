@@ -33,7 +33,7 @@ impl StockPlanner<'_> {
     }
 
     /// What stations look like as long as nobody has decided about it.
-    /// Shows something these modules are selling, or a ship if there's nothing but a shipyard.
+    /// Shows something these modules are selling, or a shipyard if there's nothing else.
     /// Whatever comes out of wrecks is random, so that's not what a station is known for.
     pub fn choose_icon(
         &self,
@@ -61,8 +61,8 @@ impl StockPlanner<'_> {
         let mut items = plan.items();
         match items.find(|(_, x)| matches!(x, StockUsage::Sell | StockUsage::SellSurplus)) {
             Some((item, _)) => IconImage::Item(item),
-            None if has_shipyard => IconImage::Picture(IconPicture::Fighter),
-            None if has_recycling => IconImage::Sign(IconSign::Nut),
+            None if has_shipyard => IconImage::Picture(IconPicture::Shipyard),
+            None if has_recycling => IconImage::Picture(IconPicture::Recycling),
             // There are no other buildings yet
             None if has_spaceport => IconImage::Sign(IconSign::Flag),
             None => IconImage::Picture(IconPicture::Unknown),

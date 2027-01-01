@@ -8,7 +8,7 @@ use bevy_egui::egui::{
 use common::components::{
     IconImage, IconOutline, IconPicture, IconSign, ShipIcon, StationIcon, SubIcon,
 };
-use game_data::ItemManifest;
+use game_data::{ItemManifest, ShipModuleManifest};
 
 /// The size of the hexagon in which players move their icons around.
 const CANVAS_SIZE: f32 = 240.0;
@@ -155,6 +155,7 @@ impl IconEditor {
         ui: &mut Ui,
         style: IconStyle,
         items: &ItemManifest,
+        ship_modules: &ShipModuleManifest,
         icon: &mut ShipIcon,
     ) -> bool {
         // They only have sub-icons, but everything else works in the same way
@@ -162,7 +163,7 @@ impl IconEditor {
             sub_icons: std::mem::take(&mut icon.sub_icons),
             ..Default::default()
         };
-        let is_done = self.draw(ui, style, items, &mut edited);
+        let is_done = self.draw(ui, style, items, ship_modules, &mut edited);
         icon.sub_icons = edited.sub_icons;
         is_done
     }
@@ -173,6 +174,7 @@ impl IconEditor {
         ui: &mut Ui,
         style: IconStyle,
         items: &ItemManifest,
+        ship_modules: &ShipModuleManifest,
         icon: &mut StationIcon,
     ) -> bool {
         let mut is_done = false;
@@ -206,7 +208,7 @@ impl IconEditor {
                 ui.add_space(COLUMN_DISTANCE);
                 ui.vertical(|ui| {
                     ui.set_width(PALETTE_WIDTH);
-                    self.draw_palette(ui, style, items, icon);
+                    self.draw_palette(ui, style, items, ship_modules, icon);
                 });
             });
             ui.separator();
@@ -451,6 +453,7 @@ impl IconEditor {
         ui: &mut Ui,
         style: IconStyle,
         items: &ItemManifest,
+        ship_modules: &ShipModuleManifest,
         icon: &mut StationIcon,
     ) {
         ui.horizontal(|ui| {
@@ -479,6 +482,11 @@ impl IconEditor {
             .map(|(id, item)| (IconImage::Item(*id), item.name.as_str()))
             .collect();
         goods.sort_by_key(|(_, name)| *name);
+        let mut ship_modules: Vec<_> = ship_modules
+            .iter()
+            .map(|(id, module)| (IconImage::ShipModule(*id), module.name.as_str()))
+            .collect();
+        ship_modules.sort_by_key(|(_, name)| *name);
         let pictures = IconPicture::ALL.map(|x| (IconImage::Picture(x), x.name()));
         let signs = IconSign::ALL.map(|x| (IconImage::Sign(x), x.name()));
 
@@ -497,6 +505,7 @@ impl IconEditor {
         let groups = [
             ("Goods", goods.as_slice()),
             ("Signs", signs.as_slice()),
+            ("Ship Modules", ship_modules.as_slice()),
             ("Everything Else", pictures.as_slice()),
         ];
         for (title, images) in groups {

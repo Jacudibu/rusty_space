@@ -198,6 +198,7 @@ pub(crate) struct Permissions<'w, 's> {
     >,
     module_requirements: ModuleRequirements<'w, 's>,
     items: Res<'w, ItemManifest>,
+    ship_modules: Res<'w, ShipModuleManifest>,
     closed_gates: Query<'w, 's, (&'static ClosedGate, &'static Inventory)>,
     ownership: SectorOwnership<'w, 's>,
     able_to_jettison: Query<'w, 's, (), IsAbleToJettison>,
@@ -444,7 +445,7 @@ impl ShipTemplates<'_, '_> {
     ) -> Result<(), PlayerCommandError> {
         if let Some(design) = change.design() {
             let stats = design.compute_stats(&self.ship_hulls, &self.ship_modules)?;
-            design.check_items(&stats, &self.items)?;
+            design.check_items(&stats, &self.items, &self.ship_modules)?;
             if !self.available_roles.of(&stats).contains(&design.role) {
                 return Err(PlayerCommandError::NotEquippedFor(design.role));
             }
@@ -685,7 +686,7 @@ pub(crate) fn execute_commands(
             }
             PlayerCommand::ChangeStationIcon { station, icon } => {
                 permissions.station(faction, *station).and_then(|station| {
-                    let result = icon.check(&permissions.items);
+                    let result = icon.check(&permissions.items, &permissions.ship_modules);
                     result.map_err(PlayerCommandError::InvalidStationIcon)?;
                     writers.change_station_icon.write(ChangeStationIconCommand {
                         station,
@@ -1066,7 +1067,7 @@ mod test {
         DOCKING_MODULE_T0_ID, IRON_ORE_ITEM_ID, MEAL_ITEM_ID, ORE_MINING_LASER_ID,
         PlanetBuildingId, ProductionModuleId, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID,
         SILICA_PRODUCTION_MODULE_T0_ID, SOLAR_PANELS_MODULE_T0_ID, STORAGE_MODULE_T0_ID,
-        ShipHullId, TOOL_ITEM_ID,
+        ShipHullId, ShipModuleId, TOOL_ITEM_ID,
     };
     use hexx::Hex;
     use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
@@ -1872,6 +1873,9 @@ mod test {
             with(|x| x.sub_icons[0].size = f32::NAN),
             with(|x| x.sub_icons = vec![x.sub_icons[0]; 7]),
             with(|x| x.main_image = Some(IconImage::Item(ItemId::from_name("nonsense")))),
+            with(|x| {
+                x.sub_icons[0].image = IconImage::ShipModule(ShipModuleId::from_name("nonsense"))
+            }),
         ];
         for invalid in invalid {
             let command = change(&universe, &invalid);
