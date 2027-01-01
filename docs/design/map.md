@@ -140,7 +140,7 @@ The further away from the start a gate is, the more advanced goods it needs. Wha
 | 3 to 6 clusters | The same for T2 modules: superalloys, composites, control units |
 | All others | The same for T3 modules: smart plating, superconductors, batteries |
 
-The first sector is the only one with closed gates to its own cluster, so that everyone gets to open a cheap one first. Just like everywhere else, nobody sees what's behind them until then. If that sector has open gates to some others of the cluster, they all show up at once. Nobody is able to make the goods for T3 yet, so the map ends over there [for now](items_and_progression.md#made-in-t2-modules).
+The first sector is the only one with closed gates to its own cluster, so that everyone gets to open a cheap one first. Just like everywhere else, nobody sees what's behind them until then. If that sector has open gates to some others of the cluster, they all show up at once. The goods for T3 are [made in T2 modules](items_and_progression.md#made-in-t2-modules). Batteries need lithium, so the map ends at these gates for everyone without a [colony](raw_resources/terrestrial_planets.md#colonies). Rare earths, lithium and helium have always been somewhere in front of them on hundreds of maps, at most five clusters away from the start.
 
 How many goods it takes is one of the [settings](#map-settings), and 100 % is just a first guess, defined in `crates/map_generation/src/gate_costs.rs`. In the test universe, there's a single closed gate to the left of the first sector, and it's a cheap one.
 

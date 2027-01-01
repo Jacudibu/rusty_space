@@ -32,9 +32,19 @@ fn raw_resources(asteroids: &AsteroidManifest, items: &ItemManifest) -> BTreeSet
     ores.chain(gases).collect()
 }
 
-/// Everything that players are able to get their hands on without any modules above the given tier.
+/// What mines on planets dig up. Some of that doesn't exist anywhere else.
+fn ores_on_planets(data: &GameData) -> impl Iterator<Item = ItemId> {
+    let climates = data.planet_climates.iter();
+    climates.flat_map(|(_, x)| x.guaranteed_ores.iter().chain(&x.possible_ores).copied())
+}
+
+/// Everything that players are able to get their hands on without any modules above the given tier. Nobody should need a
+/// colony before they've got T2 modules.
 fn available_goods(data: &GameData, tier: Option<Tier>) -> BTreeSet<ItemId> {
     let mut result = raw_resources(&data.asteroids, &data.items);
+    if tier >= Some(Tier::T2) {
+        result.extend(ores_on_planets(data));
+    }
     let recipes: Vec<_> = (data.production_modules.iter())
         .filter(|(_, x)| Some(x.tier) <= tier)
         .flat_map(|(_, x)| recipes_of(x, data))
@@ -87,6 +97,25 @@ fn modules_are_made_of_goods_from_the_previous_tier(
             assert!(available.contains(&material.item_id), "{name}: {item}");
         }
     }
+}
+
+/// There aren't any T3 modules yet, but the most expensive gates already need what they are going to be made of.
+#[test]
+fn t2_modules_make_everything_for_t3() {
+    with_data(|data| {
+        let t1 = available_goods(data, Some(Tier::T1));
+        let t2 = available_goods(data, Some(Tier::T2));
+        for name in [
+            "smart_plating_item",
+            "superconductor_item",
+            "battery_item",
+            "fusion_core_item",
+        ] {
+            let item = ItemId::from_name(name);
+            assert!(!t1.contains(&item), "{name}");
+            assert!(t2.contains(&item), "{name}");
+        }
+    });
 }
 
 /// Otherwise, they'd never do anything.

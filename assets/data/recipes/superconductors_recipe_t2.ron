@@ -1,0 +1,11 @@
+(
+    name: "5 RARE + 5 WIRE + 5 COOL + 3 EC -> 8 SUPER",
+    duration: 7500,
+    input: [
+        (item: "rare_earths_item", amount: 5),
+        (item: "copper_wire_item", amount: 5),
+        (item: "coolant_item", amount: 5),
+        (item: "energy_cell_item", amount: 3),
+    ],
+    output: [(item: "superconductor_item", amount: 8)],
+)

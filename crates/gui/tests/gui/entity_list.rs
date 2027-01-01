@@ -88,19 +88,6 @@ fn find_row(app: &App, name: &str) -> egui::Rect {
         .1
 }
 
-fn scroll(app: &mut App, position: egui::Pos2, distance: f32) {
-    move_mouse(app, position);
-    let event = egui::Event::MouseWheel {
-        unit: egui::MouseWheelUnit::Point,
-        delta: egui::vec2(0.0, -distance),
-        phase: egui::TouchPhase::Move,
-        modifiers: Default::default(),
-    };
-    send_event(app, event);
-    // It takes a moment, because scrolling is animated
-    run_ticks(app, 20);
-}
-
 #[test]
 fn players_scroll_through_long_lists() {
     let mut app = create_app_with_ships(AMOUNT);

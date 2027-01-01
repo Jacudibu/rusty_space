@@ -95,12 +95,10 @@ fn new_stations_buy_supplies() {
         assert!(!is_visible(app, "Buys Meals"));
     };
 
-    click(&mut app, "+ Add Module");
-    click(&mut app, "Silica Production");
+    add_module(&mut app, "Silica Production");
     click_in_row(&mut app, "Silica Production", "+", 0);
     assert_supplies(&app, "Gadgets, Meals, Tools");
-    click(&mut app, "+ Add Module");
-    click(&mut app, "Wafer Production");
+    add_module(&mut app, "Wafer Production");
     click_in_row(&mut app, "Wafer Production", "+", 0);
     assert_supplies(&app, "Gadgets, Lab Supplies, Meals, Tools");
 }

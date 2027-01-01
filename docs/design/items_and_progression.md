@@ -1,7 +1,7 @@
 # Items and Progression
 Everything players build consists of goods, and the best ones need the longest production chains. The basis for those are the chains of [X4](market_analysis/x4.md), but slightly more complex, and a bit less fantastic. [Prosperous Universe](market_analysis/prosperous_universe.md) helped with the latter, but its many consumables would be too much for us.
 
-✅ **Implemented:** T0, T1 and T2 station modules, and all goods with this mark in the tables below. The other goods only have their [data files](../../assets/data/items) and icons so far. There's no way to get them before something needs them.
+✅ **Implemented:** T0, T1 and T2 station modules, and all goods in the tables below. T2 modules already make everything T3 modules are going to be made of, and the most expensive [gates](map.md#gates) need it as well. Fusion cores don't have any use yet.
 
 ## Tiers of Station Modules
 ✅ **Implemented:** T0, T1 and T2
@@ -54,9 +54,9 @@ That happens right away, and nobody has to be there for it. It also works withou
 💡 **Idea:** Tear down entire stations.
 
 ## Goods
-🛠️ **Planned**
+✅ **Implemented**
 
-These are 44 goods, plus sunlight. Names and recipes may still change while we're building them, and the amounts are completely open. Prices and balance come last, once all of this exists.
+These are 44 goods, plus sunlight. Names and recipes may still change, and the amounts are completely open. Some of the things they are used for don't exist yet. Prices and balance come last, once all of this exists.
 
 There's no need for energy cells in T0 modules. Most of the better ones can't work without them. That's also the case for better versions of T0 modules, except for solar panels. The same goes for buildings on [planets](raw_resources/terrestrial_planets.md#power).
 
@@ -69,7 +69,7 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 | Copper Ore ✅ | Asteroids, Planets | Copper Wire |
 | Ice ✅ | Asteroids, Planets | Water, Ammonia |
 | Cobalt Ore ✅ | Asteroids (uncommon) | Superalloys, Batteries |
-| Rare Earths | Asteroids (rare) | Superconductors |
+| Rare Earths ✅ | Asteroids (rare) | Superconductors |
 | Lithium ✅ | Planets (hot, sometimes molten) | Batteries, Fusion Cores |
 | Oil ✅ | Planets (hot) | Polymers, Energy Cells |
 | Hydrogen ✅ | Gas Giants | Polymers, Wafers, Fusion Cores |
@@ -147,15 +147,15 @@ These need weightlessness, so nobody can make them [on a planet](raw_resources/t
 
 | Good | Made of | Used for |
 |---|---|---|
-| Carbon Nanotubes | Graphene, Helium, Energy Cells | Advanced Circuits, Smart Plating |
-| Advanced Circuits | Circuits, Carbon Nanotubes, Energy Cells | Smart Plating, XL ships |
-| Smart Plating | Advanced Circuits, Refined Metals, Carbon Nanotubes, Energy Cells | T3 modules, XL ships, Gates |
-| Superconductors | Rare Earths, Copper Wire, Coolant, Energy Cells | Fusion Cores, T3 modules, Generator upgrades, Gates |
-| Batteries | Lithium, Cobalt Ore, Graphite, Energy Cells | T3 modules, Gates |
-| Fusion Cores | Superconductors, Lithium, Hydrogen, Energy Cells | XL ships |
+| Carbon Nanotubes ✅ | Graphene, Helium, Energy Cells | Advanced Circuits, Smart Plating |
+| Advanced Circuits ✅ | Circuits, Carbon Nanotubes, Energy Cells | Smart Plating, XL ships |
+| Smart Plating ✅ | Advanced Circuits, Refined Metals, Carbon Nanotubes, Energy Cells | T3 modules, XL ships, Gates |
+| Superconductors ✅ | Rare Earths, Copper Wire, Coolant, Energy Cells | Fusion Cores, T3 modules, Generator upgrades, Gates |
+| Batteries ✅ | Lithium, Cobalt Ore, Graphite, Energy Cells | T3 modules, Gates |
+| Fusion Cores ✅ | Superconductors, Lithium, Hydrogen, Energy Cells | XL ships |
 
 ## Production Chains
-🛠️ **Planned**
+✅ **Implemented**
 
 [![Production chains of all goods, from raw resources to smart plating](production_chains.svg)](production_chains.svg?raw=true)
 

@@ -1,0 +1,7 @@
+(
+    name: "Rare Earths Asteroid",
+    material: "rare_earths_item",
+    amount: (start: 200, end: 500),
+    frequency: 25,
+    sprite: "sprites/asteroids/rare_earths_asteroid.svg",
+)

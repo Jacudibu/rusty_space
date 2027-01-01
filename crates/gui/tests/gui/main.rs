@@ -362,6 +362,29 @@ fn click_at(app: &mut App, position: egui::Pos2) {
     run_ticks(app, 5);
 }
 
+fn scroll(app: &mut App, position: egui::Pos2, distance: f32) {
+    move_mouse(app, position);
+    let event = egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -distance),
+        phase: egui::TouchPhase::Move,
+        modifiers: Default::default(),
+    };
+    send_event(app, event);
+    // It takes a moment, because scrolling is animated
+    run_ticks(app, 20);
+}
+
+/// Chooses something from the list of all modules, which is too long to show all of it at once.
+fn add_module(app: &mut App, name: &str) {
+    click(app, "+ Add Module");
+    if find_all(app, name).is_empty() {
+        let position = find_text(app, "Meal Production").center();
+        scroll(app, position, 1e6);
+    }
+    click(app, name);
+}
+
 fn move_mouse(app: &mut App, position: egui::Pos2) {
     send_event(app, egui::Event::PointerMoved(position));
     app.update();
@@ -1486,8 +1509,7 @@ fn rows_stay_until_they_are_removed() {
     }
     assert!(!is_visible(&app, "Remove"));
 
-    click(&mut app, "+ Add Module");
-    click(&mut app, "Wafer Production");
+    add_module(&mut app, "Wafer Production");
     find_in_row(&app, "Wafer Production", "0", 0);
     assert!(is_visible(&app, "There's nothing to build"));
     click_in_row(&mut app, "Wafer Production", "+", 1);
@@ -1506,8 +1528,7 @@ fn rows_stay_until_they_are_removed() {
     let mut app = create_app();
     select(&mut app, "Our Station");
     click(&mut app, "Change Modules");
-    click(&mut app, "+ Add Module");
-    click(&mut app, "Wafer Production");
+    add_module(&mut app, "Wafer Production");
     assert!(!is_visible(&app, "Apply "), "Nothing has changed");
     set_paused(&mut app, true);
     click_in_row(&mut app, "Storage", "+", 0);
@@ -1518,8 +1539,7 @@ fn rows_stay_until_they_are_removed() {
 #[test]
 fn defense_modules_need_less_energy() {
     let mut app = create_app_with_new_station();
-    click(&mut app, "+ Add Module");
-    click(&mut app, "Kinetic Defense");
+    add_module(&mut app, "Kinetic Defense");
     click_in_row(&mut app, "Kinetic Defense", "+", 0);
     // Six small and three medium turrets fire once per second
     find_in_row(&app, "Kinetic Defense", "18,000 damage", 0);
@@ -1568,8 +1588,7 @@ fn missing_goods_can_be_made_at_the_same_station() {
     let mut app = create_app();
     select(&mut app, "Our Station");
     click(&mut app, "Change Modules");
-    click(&mut app, "+ Add Module");
-    click(&mut app, "Wafer Production");
+    add_module(&mut app, "Wafer Production");
     click_in_row(&mut app, "Wafer Production", "+", 0);
     find_in_row(&app, "Wafer Production", "0 ➡ 1", 0);
     assert!(is_visible(&app, "Sells Wafers"));
@@ -2237,11 +2256,9 @@ fn solar_panels_can_not_be_built_without_a_star() {
     let mut app = create_app();
     select(&mut app, "Our Station");
     click(&mut app, "Change Modules");
-    click(&mut app, "+ Add Module");
-    click(&mut app, "Solar Panels");
+    add_module(&mut app, "Solar Panels");
     assert!(!is_visible(&app, "Solar Panels"), "There's no row for it");
-    click(&mut app, "+ Add Module");
-    click(&mut app, "Wafer Production");
+    add_module(&mut app, "Wafer Production");
     find_in_row(&app, "Wafer Production", "0", 0);
 }
 

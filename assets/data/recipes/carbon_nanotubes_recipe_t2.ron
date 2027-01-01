@@ -1,0 +1,10 @@
+(
+    name: "5 GPH + 5 HE + 3 EC -> 8 NANO",
+    duration: 7500,
+    input: [
+        (item: "graphene_item", amount: 5),
+        (item: "helium_item", amount: 5),
+        (item: "energy_cell_item", amount: 3),
+    ],
+    output: [(item: "carbon_nanotube_item", amount: 8)],
+)
