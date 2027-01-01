@@ -121,9 +121,13 @@ impl MapPreviewParams<'_> {
 
         let sectors = map.sectors_within(radius).filter_map(|coordinate| {
             let position = position_of(coordinate);
-            let cluster = map.cluster_of(coordinate);
             let gates = map.connected_sectors(coordinate).into_iter();
-            let gates = gates.map(|x| (position_of(x), cluster.contains(&x)));
+            let gates = gates.map(|x| {
+                (
+                    position_of(x),
+                    map.distance_of_gate(coordinate, x).is_none(),
+                )
+            });
             let is_visible = visible_area.contains(view.to_screen(position));
             is_visible.then(|| PreviewSector {
                 position,

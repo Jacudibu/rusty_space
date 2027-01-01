@@ -1,5 +1,6 @@
 //! Sectors come in small groups, with nothing but empty space in between. That makes it easier to recognize where you are.
 
+use crate::gate_costs::GateDistance;
 use crate::resources::choose_from_ranges;
 use bevy::platform::collections::HashMap;
 use common::types::map_position::MapPosition;
@@ -10,7 +11,7 @@ use hexx::Hex;
 use rand::prelude::IteratorRandom;
 use rand::rngs::ChaCha8Rng;
 use rand::{Rng, RngExt};
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::ops::RangeInclusive;
 use std::rc::Rc;
 
@@ -75,6 +76,7 @@ pub(crate) struct Clusters {
     origins: Cache<ClusterOrigin>,
     clusters: Cache<Rc<Cluster>>,
     connections: Cache<Rc<Vec<Connection>>>,
+    steps_from_start: OnceCell<HashMap<ClusterCoordinate, u32>>,
 }
 
 /// Remembers something about every cluster we already know.
@@ -162,6 +164,7 @@ impl Clusters {
             origins: Default::default(),
             clusters: Default::default(),
             connections: Default::default(),
+            steps_from_start: Default::default(),
         };
 
         // Players start next to the first star
@@ -250,6 +253,50 @@ impl Clusters {
         let connections = self.connections_of(&cluster);
         let connections = connections.iter().filter(|x| x.from == coordinate);
         connections.map(|x| x.to).collect()
+    }
+
+    /// How many other clusters players have to get to first, including this one. So it's 0 for the first one, and 1 for
+    /// everything that's connected to it.
+    ///
+    /// Doesn't count any further than necessary to find out what a gate [costs](GateDistance), because there's no end.
+    pub fn steps_from_start(&self, sector: Hex) -> u32 {
+        const TOO_FAR: u32 = GateDistance::MAX_FAR + 1;
+        let steps = self.steps_from_start.get_or_init(|| self.count_steps());
+        let cluster = self.cluster_with(sector).map(|x| x.coordinate);
+        let steps = cluster.and_then(|x| steps.get(&x));
+        steps.copied().unwrap_or(TOO_FAR)
+    }
+
+    fn count_steps(&self) -> HashMap<ClusterCoordinate, u32> {
+        let mut result = HashMap::from([(FIRST_CLUSTER, 0)]);
+        let mut newest = vec![FIRST_CLUSTER];
+        for steps in 1..=GateDistance::MAX_FAR {
+            let known = std::mem::take(&mut newest);
+            for cluster in known {
+                for neighbor in cluster.all_neighbors() {
+                    if !result.contains_key(&neighbor) && self.is_connected(cluster, neighbor) {
+                        result.insert(neighbor, steps);
+                        newest.push(neighbor);
+                    }
+                }
+            }
+        }
+        result
+    }
+
+    /// Somewhere in the closest cluster that's connected to the first one. It's never the [largest](Self::is_largest_in_cluster)
+    /// sector of that cluster, and doesn't depend on any of the additional gates.
+    pub fn sector_behind_first_gates(&self) -> Option<Hex> {
+        let neighbors = FIRST_CLUSTER.all_neighbors().into_iter();
+        let neighbors = neighbors.filter(|x| self.way_to_start(*x) == Some(FIRST_CLUSTER));
+        let start = self.origin(FIRST_CLUSTER).center;
+        let mut neighbors: Vec<_> = neighbors.collect();
+        neighbors.sort_by_key(|x| self.origin(*x).center.distance_to(start));
+        neighbors.into_iter().find_map(|x| {
+            let cluster = self.cluster(x);
+            let mut sectors = cluster.sectors.iter().map(|x| x.coordinate);
+            sectors.find(|x| *x != cluster.largest_sector().coordinate)
+        })
     }
 
     /// Only looks at a small part of the map.
@@ -389,8 +436,8 @@ impl Clusters {
             }
         }
         for neighbor in cluster.coordinate.all_neighbors() {
-            let is_required = self.is_connection_required(cluster.coordinate, neighbor);
-            if is_required || self.has_additional_gate(cluster.coordinate, neighbor) {
+            if self.is_connected(cluster.coordinate, neighbor) {
+                let is_required = self.is_connection_required(cluster.coordinate, neighbor);
                 let way = closest_sectors(cluster, &self.cluster(neighbor));
                 result.extend(way.map(|(from, to)| Connection {
                     from,
@@ -402,6 +449,12 @@ impl Clusters {
         // More of the additional gates shouldn't change anything about the others
         result.sort_by_key(|x| !x.is_required);
         result
+    }
+
+    /// Whether there's a gate between two neighbors.
+    fn is_connected(&self, cluster: ClusterCoordinate, neighbor: ClusterCoordinate) -> bool {
+        self.is_connection_required(cluster, neighbor)
+            || self.has_additional_gate(cluster, neighbor)
     }
 
     /// Whether one of them needs the other one to get to the start.

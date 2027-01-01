@@ -103,6 +103,9 @@ impl Climate {
 }
 
 impl NearbyStar {
+    /// Stars get a lot brighter the heavier they are.
+    const BRIGHTNESS_EXPONENT: f32 = 3.5;
+
     /// In Kelvin.
     fn temperature_of_planet(&self) -> f32 {
         EARTH_TEMPERATURE * ops::powf(self.brightness(), 0.25) / self.relative_distance().sqrt()
@@ -117,8 +120,12 @@ impl NearbyStar {
     /// Compared to the sun.
     fn brightness(&self) -> f32 {
         let solar_masses = self.mass.as_stellar_mass() * 0.01;
-        // Stars get a lot brighter the heavier they are
-        ops::powf(solar_masses, 3.5)
+        ops::powf(solar_masses, Self::BRIGHTNESS_EXPONENT)
+    }
+
+    /// How heavy a star needs to be for this brightness, both compared to the sun.
+    pub fn mass_for_brightness(brightness: f32) -> f32 {
+        ops::powf(brightness, 1.0 / Self::BRIGHTNESS_EXPONENT)
     }
 
     /// Compared to earth.

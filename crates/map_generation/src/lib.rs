@@ -6,6 +6,7 @@
 
 mod clusters;
 mod free_positions;
+mod gate_costs;
 mod gates;
 mod names;
 mod resources;
@@ -21,10 +22,11 @@ use common::types::map_settings::MapSettings;
 use common::types::universe_seed::UniverseSeed;
 use game_data::{AsteroidManifest, ClusterNames, ItemManifest, PlanetClimateManifest};
 
-pub use gates::{PlannedGate, goods_to_open_a_gate};
+pub use gate_costs::GateDistance;
+pub use gates::PlannedGate;
 pub use sectors::{SectorKind, SectorSummary};
 pub use star_systems::{ORBITS, orbits_in};
-pub use start::{StartingArea, StartingMap};
+pub use start::{HomePlanet, StartingArea, StartingMap};
 
 /// Creates new sectors, and everything inside that hasn't been built by anyone.
 ///

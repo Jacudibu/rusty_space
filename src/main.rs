@@ -229,8 +229,13 @@ mod test {
 
         wait_until_in_game(&mut app);
         app.insert_resource(MinStepDuration::default());
+        // A new game doesn't have any stations, so the only miner is done as soon as it's full
+        let mut busy_ships = 0;
         for _ in 0..100 {
             app.update();
+            let mut ships = app.world_mut().query_filtered::<&TaskQueue, With<Ship>>();
+            let ships = ships.iter(app.world());
+            busy_ships = busy_ships.max(ships.filter(|x| x.active_task().is_some()).count());
         }
         assert_eq!(&ApplicationState::InGame, application_state(&app));
 
@@ -263,12 +268,6 @@ mod test {
             app.update();
         }
 
-        let busy_ships = app
-            .world_mut()
-            .query_filtered::<&TaskQueue, With<Ship>>()
-            .iter(app.world())
-            .filter(|x| x.active_task().is_some())
-            .count();
         assert!(busy_ships > 0);
         assert!(app.world().resource::<DrawnUiFrames>().0 > 300);
 
@@ -319,7 +318,7 @@ mod test {
                 seed,
                 ..Default::default()
             };
-            // One more than usual
+            // One more than usual, and a station on top of the planet
             settings.base.ships[0].1 += 1;
             settings.base.stations[0].1 += 1;
             settings.map.gate_cost = Percentage(42);
@@ -337,8 +336,7 @@ mod test {
                 app.world().resource::<UniverseSeed>()
             );
             let [ships, stations, sectors, _, _] = count_everything(&mut app);
-            // Larger stations have more modules, but there's still only one of each
-            assert_eq!([12 + 1, 5], [ships, stations]);
+            assert_eq!([3 + 1, 2], [ships, stations]);
             assert!(sectors >= 3);
 
             // Something the player hasn't finished before they've left

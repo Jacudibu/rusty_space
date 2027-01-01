@@ -13,7 +13,7 @@ Every new game starts on a different map. It has no end, but only the sectors th
 - **Seed:** The entire map depends on a single number and on its [settings](#map-settings), no matter which gates get opened first. `cargo run -- --seed 42` always leads to the same map, and the number of any other one is written into the log. Save files contain it as well.
 - **Clusters:** A couple of sectors that are right next to each other. The space between two clusters would usually be large enough for another sector, but there's nothing in there, and no way to get there. Only the lines between two gates lead across it, some of which are a lot longer than others. That doesn't make a difference to ships, they always need the same time to get through a gate.
 - **Sizes:** Every sector has its own [size](#sector-sizes), and the largest ones are easy to recognize from far away. The largest one in every cluster always is a solar system with lots of planets.
-- **Gates:** There's a way to everywhere, but it might be a detour. Within a cluster, there are just enough gates to get from every sector to all the others. The clusters themselves are connected through the two sectors that are closest to each other. On top of that, there are some additional gates, depending on the [gate frequency](#map-settings). Some sectors are dead ends because of that, and others are hubs with lots of gates. Only the gates between two clusters are closed at first, the ones within a cluster are always open. That's why opening a gate creates the entire cluster behind it. There's always at least one more gate to open.
+- **Gates:** There's a way to everywhere, but it might be a detour. Within a cluster, there are just enough gates to get from every sector to all the others. The clusters themselves are connected through the two sectors that are closest to each other. On top of that, there are some additional gates, depending on the [gate frequency](#map-settings). Some sectors are dead ends because of that, and others are hubs with lots of gates. Only the gates between two clusters are closed at first, the ones within a cluster are always open. The [first sector](#gates) is the only exception. That's why opening a gate creates the entire cluster behind it. There's always at least one more gate to open.
 - **Asteroid fields** are the most common sectors. There are always at least two kinds of [asteroids](raw_resources/asteroids.md) in there, sometimes three or four. The amounts are random: it might be about the same of everything, or a lot more of one of them. The larger the sector, the more of them there are. Nobody is able to [build stations](raw_resources/asteroids.md#stations) in there.
 - **Solar systems:** There's one in every cluster, and it's always the largest sector in there. Players can add [more of them](#map-settings). There are one to three [planets](raw_resources/terrestrial_planets.md) or [gas giants](raw_resources/gas_giants.md) around the star, and up to seven of them in the largest sectors. All of them are on the [orbits](#orbits) below. That's also where the gates and the generator are, each of them on a random one. By default, every third system has an [asteroid belt](raw_resources/asteroids.md#asteroid-belts) as well, as long as it has at least three orbits.
 - **Empty sectors** offer lots of space for stations.
@@ -21,7 +21,7 @@ Every new game starts on a different map. It has no end, but only the sectors th
 
 New asteroids and gases show up as soon as they are part of the [data files](../../assets/data/README.md). That only changes sectors which don't exist yet.
 
-Players start in the largest sector of the first cluster, together with all of their ships and stations. That's their [tiny pocket of space](../README.md#start). Like the largest one of any other cluster, it's a solar system. But this one always has a gas giant with hydrogen and methane, and an [asteroid belt](raw_resources/asteroids.md#asteroid-belts) with iron, crystals and copper. That's everything it takes to build all T1 [station modules](items_and_progression.md#tiers-of-station-modules), all in one place. The belt never respawns, so there's a reason to look for more somewhere else. Cobalt and ice might be a couple of gates away. The other sectors of the cluster are as random as everywhere else, and so is the amount of closed gates that lead to the next clusters.
+Players start in the largest sector of the first cluster, together with all of their ships. That's their [tiny pocket of space](../README.md#start). Like the largest one of any other cluster, it's a solar system. But this one always has a temperate planet with oceans, which is where [players start](raw_resources/terrestrial_planets.md#starting-on-a-planet). The [generator](sector_claiming.md#generators) is on the same orbit, right on the other side of the star. There's also a gas giant with hydrogen and methane, and an [asteroid belt](raw_resources/asteroids.md#asteroid-belts) with iron, crystals and copper. That's everything it takes to build all T1 [station modules](items_and_progression.md#tiers-of-station-modules), all in one place. The belt never respawns, so there's a reason to look for more somewhere else. There's always an asteroid field with cobalt in one of the clusters next to the first one, because the [gates](#gates) after that need it. Ice might be further away. The other sectors of the cluster are as random as everywhere else, and so is the amount of closed gates that lead to the next clusters.
 
 The numbers are first guesses, they are defined in `crates/map_generation`, `crates/new_game` and the defaults of `MapSettings`. `cargo run -- --test-universe` still starts in the small test universe, which is always the same.
 
@@ -53,10 +53,10 @@ Players decide what their map is going to be like before they start a new game. 
 - **Asteroid belts:** How many star systems have an [asteroid belt](raw_resources/asteroids.md#asteroid-belts), from 0 to 100 %. Only counts systems with enough space for one. The one players start in always has a belt. A higher frequency only adds more belts, all the others stay the same.
 - **Minimum and maximum cluster size:** How many sectors there are in a [cluster](#random-maps), both between 2 and 8. Every size in between is just as likely as all the others. By default, that's 3 to 6 sectors. The larger the clusters, the more there is to find behind a single closed gate.
 - **Gate frequency:** The odds for a gate between two neighbors that would also be connected without it. That counts for sectors within the same cluster, and for clusters that are next to each other. A lower frequency means more linear connections and dead ends. With 0 %, there's only a single way to everywhere. The default is 25 %. A higher frequency means more possible paths from one sector to another, which also makes it harder to defend something.
-- **Gate cost:** How many goods it takes to open a [gate](#gates) to another cluster.
+- **Gate cost:** How many goods it takes to open a [gate](#gates). Which ones only depends on its distance to the start.
 - **Ores:** Every single one of them has its own frequency (how likely it is to find a field or a belt with it), density (how many asteroids there are in a field or a belt) and richness (how much ore there is in every asteroid, which also makes them larger). Some ores are harder to find than others, even if all of them are at 100 %. The highest possible value is 200 %.
 
-- **Ships and stations:** What players start with. There are up to 1000 ships of every kind, but only one station, so all of them always fit into the first sector. Instead, players choose the size of each station from 1 to 10, or 0 to start without it: a larger one has more modules, storage, docking bays and goods.
+- **Ships and stations:** What players start with, on top of their [planet](raw_resources/terrestrial_planets.md#starting-on-a-planet). By default, that's three ships and no stations. With stations, the generator is already running, otherwise nobody owns the first sector. There are up to 1000 ships of every kind, but only one station, so all of them always fit into the first sector. Instead, players choose the size of each station from 1 to 10, or 0 to start without it: a larger one has more modules, storage, docking bays and goods.
 - **Exchange string:** A short text that contains the seed and everything above, including the ships and stations. Copy it to share a start with somebody else, or paste one to get exactly the same. It looks like `>>>AbCd...<<<`, just like in Factorio. Strings from older versions stop working when there are new settings.
 
 The gate frequency only adds gates. What's inside of a sector always stays the same. There's no setting for the space between clusters. On average, it's a bit wider than a normal sector, and anything beyond that looked too far away.
@@ -90,7 +90,7 @@ Stars have between 0.2 and 3 times the mass of our sun. Their [class and color](
 | A (white) | 1.4 to 2.09 | 9 % |
 | B (light blue) | 2.1 to 3 | 6 % |
 
-In reality, about three out of four stars are red. But the gate network is artificial, so it doesn't have to follow the same odds: the ancients decided which stars they connected. Only the [first one](#random-maps) is always similar to our sun. There are no O stars (blue), because those burn out after a few million years, and the ancients have been gone for a lot longer than that.
+In reality, about three out of four stars are red. But the gate network is artificial, so it doesn't have to follow the same odds: the ancients decided which stars they connected. Only the [first one](#random-maps) is always similar to our sun: it's just as bright as it has to be for the planet players start on. There are no O stars (blue), because those burn out after a few million years, and the ancients have been gone for a lot longer than that.
 
 ### Sector Sizes
 ✅ **Implemented**
@@ -131,14 +131,24 @@ Gates can be closed. Ships don't get through those, and they don't even look for
 
 Every pair of gates knows on its own whether it's open and what it needs. A [huge universe](../README.md#start) that's already developed just starts with lots of open gates, so small fish don't have to care about any of that until they get to its edge.
 
-Right now, every closed gate needs the same goods: refined metals and wafers. How many of them is one of the [settings](#map-settings), and 100 % is just a first guess, defined in `crates/common/src/constants.rs`. In the test universe, there's a single closed gate to the left of the first sector.
+The further away from the start a gate is, the more advanced goods it needs. What counts is how many clusters players have to cross to get there. If a gate is between two of them, it's the one that's further away:
 
-On a [random map](#random-maps), closed gates are the ones that lead to another cluster. Most of the time, nobody has ever seen what's over there, and none of it exists before the gate opens. There's no counterpart on the other side until then, just a line on the map that fades out in the right direction. The details of the gate give a rough hint about the first sector behind it: something bright, lots of rocks, or just darkness. All the others in that cluster are a surprise.
+| Distance | Goods |
+|---|---|
+| From the first sector to the others in its own cluster | Refined metals and a few wafers |
+| 1 to 2 clusters | Everything T1 [modules](items_and_progression.md#tiers-of-station-modules) are made of: steel beams, panels, machine parts |
+| 3 to 6 clusters | The same for T2 modules: superalloys, composites, control units |
+| All others | The same for T3 modules: smart plating, superconductors, batteries |
+
+The first sector is the only one with closed gates to its own cluster, so that everyone gets to open a cheap one first. Nobody is able to make the goods for T3 yet, so the map ends over there [for now](items_and_progression.md#made-in-t2-modules).
+
+How many goods it takes is one of the [settings](#map-settings), and 100 % is just a first guess, defined in `crates/map_generation/src/gate_costs.rs`. In the test universe, there's a single closed gate to the left of the first sector, and it's a cheap one.
+
+On a [random map](#random-maps), most closed gates lead to another cluster. Most of the time, nobody has ever seen what's over there, and none of it exists before the gate opens. There's no counterpart on the other side until then, just a line on the map that fades out in the right direction. The details of the gate give a rough hint about the first sector behind it: something bright, lots of rocks, or just darkness. All the others in that cluster are a surprise.
 
 If there's more than one gate that leads to the same cluster, only one of them opens. The others stay closed, but they get their counterpart.
 
 💡 **Ideas**
-- Gates further away from the start need more goods, or more advanced ones.
 - [Another faction](factions.md#meeting-other-factions) might come through a gate as soon as it opens.
 - If a gate connects two sectors that already exist, players are able to see that, and get a warning when the other side starts to power it.
 

@@ -5,12 +5,13 @@ The entire map already depends on the `UniverseSeed` and on what players have ch
 
 - `clusters`: Where there are sectors at all, how large they are, and which of them are connected. Clusters have a grid of their own, and every one of them only depends on its neighbors. That's why nobody has to know the entire map. The sectors inside of a cluster don't have a grid, see `MapPosition`.
 - `gates`: Where the gates inside of a sector are.
+- `gate_costs`: Which goods it takes to open them, depending on their distance to the start.
 - `names`: What clusters, sectors and planets are called. Every cluster has its own place in the list of names, so nobody has to remember which ones are already in use.
 - `sectors`: What kind of sector it is, and everything inside except for gates. The largest one of every cluster always has a star. For all the others, that depends on their size compared to the sectors around it (`Clusters::compare_size`), which works for all settings: No matter how common large sectors are, it doesn't change how many of the others have a star.
 - `star_systems`: Stars, planets, and the orbits all of them share. Gates come last and use the space that's left, so that more of them never change anything else.
 - `free_positions`: Where there's enough space for a station when a new game starts.
 - `resources`: Chooses between everything that's part of the [data files](../../assets/data/README.md).
-- `start`: The sectors that already exist when a new game starts, and what's always in the first one.
+- `start`: The sectors that already exist when a new game starts, and the planet players start on.
 
 `MapGenerator` is the way to use all of it. Systems get it from `CurrentMap` for the universe we are in, or from `MapResources` for any other seed and settings. The result is save data, just like everything from `universe_builder`. `simulation` spawns an entire cluster (`MapGenerator::cluster_of`) as soon as a gate to it opens, `new_game` adds ships and stations to the first sector, and `gui` uses `MapGenerator::summary_of` for the preview.
 

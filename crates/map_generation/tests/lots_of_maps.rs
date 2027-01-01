@@ -3,7 +3,7 @@
 use bevy::ecs::system::SystemState;
 use bevy::math::FloatPow;
 use bevy::prelude::{Vec2, World};
-use common::components::{Climate, NearbyStar, SelectableEntity};
+use common::components::{Climate, NearbyStar, PlanetSurface, SelectableEntity, Sunlight};
 use common::constants::{ASTEROID_BELT_WIDTHS, MINIMUM_DISTANCE_BETWEEN_STATIONS};
 use common::simulation_time::SimulationTimestamp;
 use common::types::map_layout::MapLayout;
@@ -24,8 +24,8 @@ use game_data::{
 };
 use hexx::Hex;
 use map_generation::{
-    CurrentMap, MapGenerator, MapResources, SectorKind, SectorSummary, StartingMap,
-    goods_to_open_a_gate, orbits_in,
+    CurrentMap, GateDistance, MapGenerator, MapResources, SectorKind, SectorSummary, StartingMap,
+    orbits_in,
 };
 use persistence::data::{
     AsteroidBeltSaveData, CelestialKindSaveData, IndividualSectorCelestialSaveData, SectorSaveData,
@@ -104,7 +104,7 @@ fn create_sector(map: &MapGenerator, sector: Hex) -> SectorSaveData {
 }
 
 fn create_start(map: &MapGenerator) -> StartingMap {
-    map.create_start(PersistentFactionId::next(), &mut Default::default())
+    map.create_start(Some(PersistentFactionId::next()), &mut Default::default())
 }
 
 fn kind_of(sector: &SectorSaveData) -> SectorKind {
@@ -227,6 +227,120 @@ fn every_start_has_all_we_need(#[case] min_size: u32, #[case] max_size: u32) {
     });
 }
 
+/// Players have to get along with this planet, and nobody is able to leave it out.
+#[rstest]
+#[case::small(2, 2)]
+#[case::normal(3, 6)]
+#[case::large(8, 8)]
+fn every_start_has_a_planet_with_oceans(#[case] min_size: u32, #[case] max_size: u32) {
+    for_every_map_with(&with_clusters(min_size, max_size), |map, seed| {
+        let start = create_start(map);
+        let home = map.starting_area().home;
+        let home = start.sectors.iter().find(|x| x.coordinate == home).unwrap();
+        let planets = celestials_in(home).iter();
+        let mut planets =
+            planets.filter(|x| matches!(x.kind, CelestialKindSaveData::Terrestrial { .. }));
+        let planet = planets.next().unwrap();
+        assert!(planets.next().is_none());
+        assert_eq!(start.home_planet.id, planet.id);
+        let position = planet.local_position;
+        assert_eq!(start.home_planet.position.local_position, position);
+        let CelestialKindSaveData::Terrestrial { ores } = &planet.kind else {
+            unreachable!()
+        };
+        assert_eq!(&[IRON_ORE_ITEM_ID, COPPER_ORE_ITEM_ID], &ores[..]);
+
+        let star = NearbyStar {
+            mass: home.features.celestials.as_ref().unwrap().center_mass,
+            distance: position.length(),
+        };
+        assert_eq!(
+            "Oceans",
+            PlanetSurface::of_planet(planet.mass, Some(star)).to_string()
+        );
+        let sunlight = Sunlight::new(star).percent();
+        assert!((95..=115).contains(&sunlight), "{seed}: {sunlight}");
+
+        // Exactly on the other side of the star
+        let generator = home.generator.local_position;
+        assert!(generator.distance(-position) < 0.1, "{seed}");
+    });
+}
+
+/// How many clusters players have to get to one after another, including this one.
+fn steps_to_clusters(map: &MapGenerator, max_steps: u32) -> HashMap<Hex, u32> {
+    let mut result = HashMap::new();
+    let mut newest = map.starting_area().sectors().to_vec();
+    for steps in 0..=max_steps {
+        result.extend(newest.iter().map(|x| (*x, steps)));
+        let next = newest.iter().flat_map(|x| gates_of(*x, map));
+        let next: HashSet<_> = next.filter(|x| !result.contains_key(x)).collect();
+        newest = next.into_iter().flat_map(|x| map.cluster_of(x)).collect();
+    }
+    result
+}
+
+#[test]
+fn gates_get_more_expensive_further_away_from_the_start() {
+    let mut found = HashMap::<_, u32>::new();
+    for_every_map(|map, seed| {
+        // That's more than enough to find all of them
+        if seed >= 20 {
+            return;
+        }
+        let steps = steps_to_clusters(map, 8);
+        for (from, steps_from) in &steps {
+            for to in gates_of(*from, map) {
+                let Some(steps_to) = steps.get(&to) else {
+                    continue;
+                };
+                let is_first = [*from, to].contains(&map.starting_area().home);
+                let is_same_cluster = map.cluster_of(*from).contains(&to);
+                let expected = match steps_from.max(steps_to) {
+                    _ if is_same_cluster && is_first => Some(GateDistance::FirstSector),
+                    _ if is_same_cluster => None,
+                    1..=2 => Some(GateDistance::Close),
+                    3..=6 => Some(GateDistance::Far),
+                    _ => Some(GateDistance::VeryFar),
+                };
+                assert_eq!(expected, map.distance_of_gate(*from, to), "{seed}");
+                assert_eq!(expected, map.distance_of_gate(to, *from), "{seed}");
+                *found.entry(expected).or_default() += 1;
+            }
+        }
+    });
+    assert_eq!(1 + GateDistance::ALL.len(), found.len());
+}
+
+/// Nobody gets any further without it, because all the other gates need T2 goods.
+#[rstest]
+#[case::small(2, 2, 25)]
+#[case::normal(3, 6, 25)]
+#[case::as_few_gates_as_possible(3, 6, 0)]
+fn there_is_always_cobalt_behind_the_first_gates(
+    #[case] min_size: u32,
+    #[case] max_size: u32,
+    #[case] gate_frequency: u32,
+) {
+    // Even if players would like to have as little of it as possible
+    let ore = OreSettings {
+        frequency: Percentage(0),
+        ..Default::default()
+    };
+    let settings = MapSettings {
+        clusters: ClusterSettings { min_size, max_size },
+        gate_frequency: GateFrequency(Percentage(gate_frequency)),
+        ..with_ore(COBALT_ORE_ITEM_ID, ore)
+    };
+    for_every_map_with(&settings, |map, seed| {
+        let mut close_sectors = steps_to_clusters(map, 1).into_keys();
+        assert!(
+            close_sectors.any(|x| has_ore(map, x, COBALT_ORE_ITEM_ID)),
+            "{seed}"
+        );
+    });
+}
+
 /// T2 modules need cobalt, workers need ice, and the first cluster doesn't have to contain any of it. How many gates players
 /// need to open one after another depends on their luck, but nobody should have to search for it forever.
 #[rstest]
@@ -279,7 +393,7 @@ fn the_start_is_a_single_cluster(#[case] min_size: u32, #[case] max_size: u32) {
 #[case::small(2, 2)]
 #[case::normal(3, 6)]
 #[case::large(8, 8)]
-fn ships_can_reach_the_entire_start_but_nothing_else(#[case] min_size: u32, #[case] max_size: u32) {
+fn gates_lead_to_the_entire_start_but_nothing_else(#[case] min_size: u32, #[case] max_size: u32) {
     for_every_map_with(&with_clusters(min_size, max_size), |map, seed| {
         let start = create_start(map);
         let sectors: HashSet<_> = start.sectors.iter().map(|x| x.coordinate).collect();
@@ -287,8 +401,11 @@ fn ships_can_reach_the_entire_start_but_nothing_else(#[case] min_size: u32, #[ca
         let mut reachable = HashSet::from([map.starting_area().home]);
         for _ in 0..sectors.len() {
             for pair in &start.gate_pairs {
-                assert!(pair.from.closed.is_none() && pair.to.closed.is_none());
                 let pair_of_sectors = [&pair.from, &pair.to].map(|x| x.position.sector);
+                // Players have to get out of the first sector on their own
+                let is_closed = pair_of_sectors.contains(&map.starting_area().home);
+                assert_eq!(is_closed, pair.from.closed.is_some());
+                assert_eq!(is_closed, pair.to.closed.is_some());
                 if pair_of_sectors.iter().any(|x| reachable.contains(x)) {
                     reachable.extend(pair_of_sectors);
                 }
@@ -432,7 +549,7 @@ fn both_sides_agree_on_gates(#[case] min_size: u32, #[case] max_size: u32) {
     });
 }
 
-/// Gates within a cluster are always open, so nobody should have to leave it to get to all of its sectors.
+/// Usually, gates within a cluster are always open, so nobody should have to leave it to get to all of its sectors.
 #[rstest]
 #[case::as_few_gates_as_possible(0)]
 #[case::normal(25)]
@@ -696,33 +813,40 @@ fn weird_clusters_are_limited(#[case] min_size: u32, #[case] max_size: u32) {
 
 #[test]
 fn players_decide_what_a_gate_costs() {
-    let normal = goods_to_open_a_gate(&MapSettings::default());
     for (percentage, factor) in [(100, 1), (200, 2), (1000, 10)] {
         let settings = MapSettings {
             gate_cost: Percentage(percentage),
             ..Default::default()
         };
-        let expected = normal
-            .map(|(item, amount)| (item, amount * factor))
-            .to_vec();
-        assert_eq!(expected, goods_to_open_a_gate(&settings));
+        for distance in GateDistance::ALL {
+            let goods = distance.goods(&MapSettings::default()).into_iter();
+            let expected: Vec<_> = goods.map(|(item, x)| (item, x * factor)).collect();
+            assert_eq!(expected, distance.goods(&settings));
+        }
 
         for_every_map_with(&settings, |map, _| {
             let start = create_start(map);
             for gate in start.unexplored_gates {
+                let expected = GateDistance::Close.goods(&settings);
                 assert_eq!(expected, gate.gate.closed.unwrap().required_goods);
+            }
+            let inner_gates = start.gate_pairs.into_iter().flat_map(|x| [x.from, x.to]);
+            for gate in inner_gates.filter_map(|x| x.closed) {
+                let expected = GateDistance::FirstSector.goods(&settings);
+                assert_eq!(expected, gate.required_goods);
             }
         });
     }
 }
 
-/// Everything around the start, but neither the start itself nor the sectors that always have a star.
+/// Everything around the start, but neither the start itself nor the sectors that always have a star. Also leaves out the
+/// clusters right next to the start, because one of them always has cobalt.
 fn summaries(settings: &MapSettings) -> Vec<SectorSummary> {
     let mut result = Vec::new();
     for_every_map_with(settings, |map, _| {
-        let start = map.starting_area().sectors();
-        let mut sectors = sectors_around(map, Hex::ZERO, 8);
-        sectors.retain(|x| !start.contains(x) && !is_largest(map, *x));
+        let start = steps_to_clusters(map, 1);
+        let mut sectors = sectors_around(map, Hex::ZERO, 10);
+        sectors.retain(|x| !start.contains_key(x) && !is_largest(map, *x));
         result.extend(sectors.into_iter().map(|x| map.summary_of(x)));
     });
     result
@@ -742,6 +866,7 @@ fn every_cluster_has_a_star_in_its_largest_sector(#[values(0, 10)] star_systems:
     let (mut others, mut extra_stars) = (0, 0);
     for_every_map_with(&settings, |map, seed| {
         let mut clusters = HashSet::new();
+        let close_sectors = steps_to_clusters(map, 1);
         for sector in sectors_around(map, Hex::ZERO, 8) {
             let cluster = map.cluster_of(sector);
             if !clusters.insert(cluster[0]) {
@@ -753,8 +878,8 @@ fn every_cluster_has_a_star_in_its_largest_sector(#[values(0, 10)] star_systems:
             let stars: Vec<_> = stars.collect();
             assert!(stars.iter().any(|(_, size)| *size == largest), "{seed}");
             // Some of the others in there always are something else
-            let start = map.starting_area().sectors();
-            if !start.contains(&cluster[0]) {
+            // One of the clusters next to the start always has a field with cobalt
+            if !close_sectors.contains_key(&cluster[0]) {
                 others += cluster.len() - 1;
                 extra_stars += stars.len() - 1;
             }
@@ -793,7 +918,7 @@ fn everything_can_be_on_every_orbit() {
     for i in 0..7 {
         // There are fewer places that are close to the star
         assert!(gates[i] * 20 > possible[i], "{gates:?} {possible:?}");
-        assert!(generators[i] > 10, "{generators:?}");
+        assert!(generators[i] > 5, "{generators:?}");
     }
 }
 

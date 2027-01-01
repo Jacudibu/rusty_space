@@ -25,7 +25,7 @@ use game_data::{
 };
 use helpers::*;
 use hexx::Hex;
-use map_generation::{CurrentMap, SectorKind, goods_to_open_a_gate};
+use map_generation::{CurrentMap, SectorKind};
 use persistence::data::{ShipBehaviorSaveData, UnexploredGateSaveData};
 use rstest::rstest;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -124,6 +124,14 @@ fn kind_of(app: &mut App, sector: Hex) -> SectorKind {
     let mut map = SystemState::<CurrentMap>::new(world);
     let map = map.get(world).unwrap();
     map.generator().kind_of(sector)
+}
+
+fn goods_to_open(app: &mut App, from: Hex, to: Hex) -> BTreeMap<ItemId, u32> {
+    let world = app.world_mut();
+    let mut map = SystemState::<CurrentMap>::new(world);
+    let map = map.get(world).unwrap();
+    let goods = map.generator().goods_to_open(from, to);
+    goods.into_iter().flatten().collect()
 }
 
 fn fly_to(app: &mut App, ship: Entity, sector: Hex) {
@@ -293,7 +301,6 @@ fn new_sectors_follow_the_settings() {
         settings.frequency = Percentage(frequency);
         settings.richness = Percentage(1000);
     }
-    let expected_goods = goods_to_open_a_gate(&settings);
     universe.insert_resource(settings);
     let mut app = universe.build();
 
@@ -315,10 +322,11 @@ fn new_sectors_follow_the_settings() {
 
         let sector = find_sector(&mut app, coordinate);
         for gate in gates_in(&app, sector) {
-            if let Some(gate) = app.world().get::<ClosedGate>(gate) {
-                for (item, amount) in expected_goods {
-                    assert_eq!(Some(&amount), gate.required_goods.get(&item));
-                }
+            if is_closed(&app, gate) {
+                let leads_to = get::<UnexploredGate>(&app, gate).leads_to;
+                let expected = goods_to_open(&mut app, coordinate, leads_to);
+                let actual = &get::<ClosedGate>(&app, gate).required_goods;
+                assert_eq!(expected, actual.iter().map(|(k, v)| (*k, *v)).collect());
             }
         }
     }
@@ -389,7 +397,9 @@ fn the_map_never_ends(#[case] gate_frequency: u32, #[values(1, 2, 3)] seed: u64)
         };
         let actual: Vec<_> = gates.iter().map(leads_to).collect();
         for (gate, leads_to) in gates.iter().zip(&actual) {
-            assert!(!is_closed(&app, *gate) || !cluster.contains(leads_to));
+            // Nobody has opened those in the first sector
+            let is_first = [*coordinate, *leads_to].contains(&Hex::ZERO);
+            assert!(!is_closed(&app, *gate) || is_first || !cluster.contains(leads_to));
         }
         let map = map.get(app.world()).unwrap();
         let planned = map.generator().gates_of(*coordinate);

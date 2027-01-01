@@ -97,7 +97,7 @@ Reality is too extreme for that: with the stars and orbits we have, it would be 
 
 Solar power is almost useless around the dimmest stars, no matter how close it is, so everything over there depends on energy cells from somewhere else.
 
-Very bright stars are [rare](map.md#stars), which makes their sectors more valuable: another kind of regional scarcity, besides ores and planets. The star of the first system is always about as bright as the sun, and the first solar panels are on the orbit that's closest to 100 %, so that everyone has a fair start.
+Very bright stars are [rare](map.md#stars), which makes their sectors more valuable: another kind of regional scarcity, besides ores and planets. The star of the first system is always about as bright as the sun, and the planet players [start on](raw_resources/terrestrial_planets.md#starting-on-a-planet) gets close to 100 %, so that everyone has a fair start.
 
 ### Made in T0 Modules
 | Good | Made of | Used for |
@@ -109,9 +109,9 @@ Very bright stars are [rare](map.md#stars), which makes their sectors more valua
 | Water ✅ | Ice | Crops, Meals, Lab Supplies, Hydrogen (on planets) |
 | Graphite ✅ | Methane | Steel Beams, Graphene, Batteries |
 | Polymers ✅ | Methane, Hydrogen | Panels, Composites, Tools, Gadgets |
-| Steel Beams ✅ | Refined Metals, Graphite | Weapon Parts, T1 modules |
-| Panels ✅ | Silica, Polymers | T1 modules |
-| Machine Parts ✅ | Refined Metals, Copper Wire | Control Units, Engine Parts, Tools, T1 modules, Generator upgrades |
+| Steel Beams ✅ | Refined Metals, Graphite | Weapon Parts, T1 modules, Gates |
+| Panels ✅ | Silica, Polymers | T1 modules, Gates |
+| Machine Parts ✅ | Refined Metals, Copper Wire | Control Units, Engine Parts, Tools, T1 modules, Generator upgrades, Gates |
 | Wafers ✅ | Silica, Hydrogen | Circuits, S and M ships, Gates |
 | Crops ✅ | Water | Meals, Polymers (on planets) |
 | Meals ✅ | Crops, Water | Workers |
@@ -130,10 +130,10 @@ Very bright stars are [rare](map.md#stars), which makes their sectors more valua
 | Ammonia ✅ | Ice, Energy Cells | Coolant |
 | Coolant ✅ | Ammonia, Helium, Energy Cells | Superconductors, Shield Emitters, Generator upgrades |
 | Graphene ✅ | Graphite, Energy Cells | Composites, Carbon Nanotubes |
-| Superalloys ✅ | Refined Metals, Cobalt Ore, Energy Cells | Engine Parts, T2 modules |
+| Superalloys ✅ | Refined Metals, Cobalt Ore, Energy Cells | Engine Parts, T2 modules, Gates |
 | Circuits ✅ | Wafers, Copper Wire, Energy Cells | Control Units, Advanced Circuits, Shield Emitters, Weapon Parts, Gadgets, L ships |
-| Composites ✅ | Graphene, Polymers, Energy Cells | T2 modules, L ships |
-| Control Units ✅ | Circuits, Machine Parts, Energy Cells | T2 modules |
+| Composites ✅ | Graphene, Polymers, Energy Cells | T2 modules, L ships, Gates |
+| Control Units ✅ | Circuits, Machine Parts, Energy Cells | T2 modules, Gates |
 | Engine Parts ✅ | Machine Parts, Superalloys, Energy Cells | Ship modules, Defense modules, L and XL ships |
 | Shield Emitters ✅ | Circuits, Coolant, Energy Cells | Ship modules, L and XL ships |
 | Weapon Parts ✅ | Steel Beams, Circuits, Energy Cells | Ship modules, L and XL ships |
@@ -149,9 +149,9 @@ These need weightlessness, so nobody can make them [on a planet](raw_resources/t
 |---|---|---|
 | Carbon Nanotubes | Graphene, Helium, Energy Cells | Advanced Circuits, Smart Plating |
 | Advanced Circuits | Circuits, Carbon Nanotubes, Energy Cells | Smart Plating, XL ships |
-| Smart Plating | Advanced Circuits, Refined Metals, Carbon Nanotubes, Energy Cells | T3 modules, XL ships |
-| Superconductors | Rare Earths, Copper Wire, Coolant, Energy Cells | Fusion Cores, T3 modules, Generator upgrades |
-| Batteries | Lithium, Cobalt Ore, Graphite, Energy Cells | T3 modules |
+| Smart Plating | Advanced Circuits, Refined Metals, Carbon Nanotubes, Energy Cells | T3 modules, XL ships, Gates |
+| Superconductors | Rare Earths, Copper Wire, Coolant, Energy Cells | Fusion Cores, T3 modules, Generator upgrades, Gates |
+| Batteries | Lithium, Cobalt Ore, Graphite, Energy Cells | T3 modules, Gates |
 | Fusion Cores | Superconductors, Lithium, Hydrogen, Energy Cells | XL ships |
 
 ## Production Chains
@@ -173,4 +173,3 @@ At first, everything is available right from the start. Later on, some kind of r
 
 ## Open Questions
 - Combat only has a single kind of ammunition for now. Is that enough once there are [different weapons](warfare.md#weapon-types)?
-- Do [gates](map.md#gates) need more advanced goods the further away they are from the start?

@@ -22,7 +22,7 @@ The further away a belt is from its star, the wider it is: usually 20 to 55 % of
 
 There's no belt in the smallest sectors, because they only have two orbits, and a belt has to be in between two of the remaining ones. The star system players start in is always large enough, and always has one with iron, crystals and copper.
 
-💡 **Idea:** All gates of the first star system are closed at first, even the ones that lead to its own cluster. Opening them could be a part of a tutorial.
+💡 **Idea:** All [gates](../map.md#gates) of the first star system are closed at first, even the ones that lead to its own cluster. Opening them could be a part of a tutorial.
 
 ## Stations
 ✅ **Implemented**
@@ -35,7 +35,7 @@ That leaves empty sectors and solar systems to build something. The ore always h
 
 ## Types
 Scientifically, Asteroids can be classified into 3 overarching Types: C, M and S. Would be fun if we could have all
-three of them to some degree. So far, there's iron ore, crystal ore, copper ore and ice, and only half as many fields with cobalt ore.
+three of them to some degree. So far, there's iron ore, crystal ore, copper ore and ice, and only half as many fields with cobalt ore. But one of those is always [close to the start](../map.md#random-maps).
 
 🛠️ **Planned:** Rare earths are hard to find. What they are used for is part of the [goods](../items_and_progression.md#goods). Everything below is a collection of further ideas.
 

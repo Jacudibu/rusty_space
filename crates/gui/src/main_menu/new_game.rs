@@ -8,7 +8,7 @@ use common::types::map_settings::{
     ClusterSettings, MapSettings, OreSettings, Percentage, SectorShares,
 };
 use game_data::{AsteroidManifest, ItemId, ItemManifest};
-use map_generation::goods_to_open_a_gate;
+use map_generation::GateDistance;
 use new_game::{
     InvalidExchangeString, MAX_SHIPS_PER_KIND, MAX_STATION_SIZE, MapPreset, NewGameSettings,
     StartNewGameCommand, choose_seed, export_settings, import_settings,
@@ -261,12 +261,19 @@ impl NewGameMenu<'_> {
             draw_label(
                 ui,
                 "Gate cost",
-                "How many goods it takes to open a gate. That's what limits how fast you're able to expand.",
+                "How many goods it takes to open a gate. That's what limits how fast you're able to expand.\n\
+                The further away from the start, the more advanced they are.",
             );
             draw_percentage(ui, &mut map.gate_cost, MapSettings::GATE_COSTS);
-            let goods = goods_to_open_a_gate(map);
-            let goods = goods.map(|(item, amount)| format!("{amount} {}", self.items[item].name));
-            ui.weak(goods.join(", "));
+            let goods = |distance: &GateDistance| {
+                let goods = distance.goods(map).into_iter();
+                let goods = goods.map(|(item, x)| format!("{x} {}", self.items[item].name));
+                goods.collect::<Vec<_>>().join(", ")
+            };
+            let all = GateDistance::ALL.iter();
+            let all = all.map(|x| format!("{}: {}", name_of_distance(*x), goods(x)));
+            ui.weak(format!("{} at first", goods(&GateDistance::FirstSector)))
+                .on_hover_text(all.collect::<Vec<_>>().join("\n"));
             ui.end_row();
         });
     }
@@ -463,6 +470,17 @@ fn draw_clusters(ui: &mut Ui, clusters: &mut ClusterSettings) {
         format!("{min_size} to {max_size} sectors")
     });
     ui.end_row();
+}
+
+/// How many clusters players have to get to first.
+fn name_of_distance(distance: GateDistance) -> String {
+    let (close, far) = (GateDistance::MAX_CLOSE, GateDistance::MAX_FAR);
+    match distance {
+        GateDistance::FirstSector => "In the first sector".into(),
+        GateDistance::Close => format!("Up to {close} clusters away"),
+        GateDistance::Far => format!("{} to {far} clusters away", close + 1),
+        GateDistance::VeryFar => "Everywhere else".into(),
+    }
 }
 
 fn draw_label(ui: &mut Ui, name: &str, description: &str) -> Response {

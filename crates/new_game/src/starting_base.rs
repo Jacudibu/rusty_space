@@ -6,13 +6,13 @@ use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::polar_coordinates::PolarCoordinates;
 use game_data::{
     CRYSTAL_ORE_ITEM_ID, DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID, HYDROGEN_ITEM_ID,
-    IRON_ORE_ITEM_ID, ItemId, REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID,
-    REFINED_METALS_RECIPE_T0_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID,
-    SILICA_PRODUCTION_MODULE_T0_ID, SILICA_RECIPE_T0_ID, SOLAR_ENERGY_RECIPE_T0_ID,
+    IRON_ORE_ITEM_ID, ItemId, PlanetBuildingId, PlanetBuildingManifest, REFINED_METALS_ITEM_ID,
+    REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID, SHIPYARD_MODULE_T0_ID,
+    SILICA_ITEM_ID, SILICA_PRODUCTION_MODULE_T0_ID, SILICA_RECIPE_T0_ID, SOLAR_ENERGY_RECIPE_T0_ID,
     SOLAR_PANELS_MODULE_T0_ID, STORAGE_MODULE_T0_ID, WAFER_ITEM_ID, WAFERS_PRODUCTION_MODULE_T0_ID,
     WAFERS_RECIPE_T0_ID,
 };
-use map_generation::MapGenerator;
+use map_generation::{HomePlanet, MapGenerator};
 use persistence::data::{
     AutoMineStateSaveData, InventorySaveData, ShipBehaviorSaveData, ShipSaveData, StationSaveData,
 };
@@ -103,7 +103,8 @@ impl StartingStation {
             _ => "one production module".to_string(),
         };
         format!(
-            "You start with a single one. The number is its size: each step adds {modules}, one storage and one docking bay."
+            "There's never more than one. The number is its size: each step adds {modules}, one storage and one docking bay.\n\
+            If you start with any stations, the generator of the first sector is already running."
         )
     }
 
@@ -150,6 +151,41 @@ impl StartingStation {
             items: stock.iter().map(|(id, x)| (*id, x * size)).collect(),
         });
     }
+}
+
+/// Everything in here already exists on the planet where players start, on top of its spaceport. It's enough to feed its
+/// workers, and to get everything that can't be mined with the first ships: energy cells, copper, and hydrogen made of water.
+/// Without the latter, there wouldn't be any wafers, and nobody would be able to build a ship.
+const BUILDINGS: [(&str, u32); 6] = [
+    ("solar_power_plant", 3),
+    ("copper_ore_mine", 1),
+    ("pump", 1),
+    ("farm", 1),
+    ("meal_factory", 1),
+    ("electrolyzer", 1),
+];
+/// The colony always keeps some of them for its own buildings, and only sells the rest. So that's a bit more than it keeps,
+/// otherwise nobody would be able to claim the first sector for quite a while.
+const ENERGY_CELLS_OF_COLONY: u32 = 1000;
+
+/// Where players start, no matter which ships and stations they have chosen.
+pub(crate) fn create_colony(
+    planet: HomePlanet,
+    buildings: &PlanetBuildingManifest,
+    owner: PersistentFactionId,
+) -> StationSaveData {
+    let HomePlanet { id, name, position } = planet;
+    let mut colony = IndividualStationBuilder::new(position, name, owner);
+    colony.with_colony(id);
+    for (name, amount) in BUILDINGS {
+        let id = PlanetBuildingId::from_name(name);
+        let recipe = buildings[id].kind.recipe();
+        colony.with_production(amount, id, *recipe.expect("All of them produce something"));
+    }
+    colony.inventory = Some(InventorySaveData {
+        items: vec![(ENERGY_CELL_ITEM_ID, ENERGY_CELLS_OF_COLONY)],
+    });
+    colony.build()
 }
 
 /// One of each kind. All of them are in the first sector, next to its star.

@@ -2,10 +2,10 @@ use crate::test_universe::coordinates::{
     BOTTOM_LEFT, CENTER, LEFT, RIGHT, TOP_RIGHT, TOP_RIGHT_TOP_RIGHT,
 };
 use bevy::prelude::Vec2;
-use common::constants::GOODS_TO_OPEN_A_GATE;
 use common::types::local_hex_position::LocalHexPosition;
+use common::types::map_settings::MapSettings;
 use common::types::polar_coordinates::PolarCoordinates;
-use map_generation::ORBITS;
+use map_generation::{GateDistance, ORBITS};
 use persistence::data::GatePairSaveData;
 use universe_builder::gate_builder::GatePairBuilder;
 
@@ -31,7 +31,7 @@ pub fn create_test_data() -> Vec<GatePairSaveData> {
     result.add_closed(
         LocalHexPosition::new(CENTER, Vec2::new(-300.0, -20.0)),
         LocalHexPosition::from_polar(LEFT, PolarCoordinates::new(ORBITS[2], 0.0)),
-        GOODS_TO_OPEN_A_GATE,
+        GateDistance::FirstSector.goods(&MapSettings::default()),
     );
 
     result.build().data

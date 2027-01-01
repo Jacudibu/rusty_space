@@ -127,7 +127,7 @@ impl TestApp {
             let mut next_ids = NextPersistentIds::after_building_universe();
             let mut state = SystemState::<CurrentMap>::new(world);
             let map = state.get(world).unwrap();
-            let start = map.generator().create_start(owner, &mut next_ids);
+            let start = map.generator().create_start(Some(owner), &mut next_ids);
             world.insert_resource(next_ids);
             world.insert_resource(SaveDataCollection {
                 data: start.sectors,
