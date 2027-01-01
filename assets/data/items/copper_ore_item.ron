@@ -4,4 +4,5 @@
     color: "#e6463c",
     price: (min: 5, max: 1000),
     size: 20,
+    is_ore: true,
 )

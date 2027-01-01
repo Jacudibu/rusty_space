@@ -38,7 +38,7 @@ use common::types::ship_role::CurrentShipRole;
 use common::types::spectral_class::SpectralClass;
 use common::workforce_demand::WorkforceDemand;
 use economy::{BuyOrders, Inventory, SellOrders};
-use game_data::{ConstructableModules, GameData};
+use game_data::{BayKind, ConstructableModules, GameData};
 use map_generation::CurrentMap;
 use player_commands::{FreePlanets, PendingCommands, PlayerCommand, PlayerCommandWriter};
 use player_input::{BuildingPicker, EntityIsSelected, Selection};
@@ -388,6 +388,12 @@ fn draw_inventory(ui: &mut Ui, context: &DetailsContext, inventory: &Inventory) 
         inventory.total_used_space(),
         inventory.capacity()
     ));
+    for (bay, name) in [(BayKind::Ore, "Ore"), (BayKind::Gas, "Gas")] {
+        let (used, capacity) = inventory.usage_of(bay);
+        if capacity > 0 {
+            ui.label(format!("{name} only: {used}/{capacity}"));
+        }
+    }
     let inventory = inventory.inventory();
     if inventory.is_empty() {
         ui.label("Empty");

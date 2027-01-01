@@ -202,7 +202,7 @@ fn everything_has_a_sprite() {
                 panic!("Shaders take care of planets and stars")
             }
             SelectableEntity::Ship(id) if *id == MOCK_MINING_SHIP_CONFIG_ID => {
-                ("sprites/ships/ship_fighter.svg", z_layers::SHIP, faction)
+                ("sprites/ships/ship_miner.svg", z_layers::SHIP, faction)
             }
             SelectableEntity::Ship(_) => {
                 ("sprites/ships/ship_civilian.svg", z_layers::SHIP, faction)

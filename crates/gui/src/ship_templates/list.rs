@@ -67,14 +67,13 @@ fn draw_design(ui: &mut Ui, context: &DesignContext, design: &ShipDesign) {
 }
 
 fn describe_equipment(context: &DesignContext, design: &ShipDesign) -> String {
-    if design.weapons.is_empty() {
-        return "-".to_string();
-    }
-
     let mut amounts = BTreeMap::<_, u32>::new();
-    for weapon in &design.weapons {
-        let name = &context.game_data.ship_weapons[*weapon].name;
+    for module in design.modules.iter().flatten() {
+        let name = &context.game_data.ship_modules[*module].name;
         *amounts.entry(name).or_default() += 1;
+    }
+    if amounts.is_empty() {
+        return "-".to_string();
     }
     let amounts: Vec<_> = amounts
         .into_iter()

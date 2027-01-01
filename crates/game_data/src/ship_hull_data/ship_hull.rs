@@ -1,10 +1,11 @@
 use crate::manifest::ManifestEntry;
-use crate::{Milliseconds, RecipeElement, ShipSize};
+use crate::{Milliseconds, RecipeElement, ShipSize, ShipSlot};
 use serde::Deserialize;
 use std::path::PathBuf;
 
 /// Defines the base of a ship.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ShipHullData {
     /// User Facing name thingy
     pub name: String,
@@ -15,11 +16,17 @@ pub struct ShipHullData {
     /// How many items fit into this ship by default.
     pub inventory_size: u32,
 
-    /// Base values for the general maneuverability of this ship hull.
+    /// How much damage it's able to take, without any modules.
+    pub hull_points: u32,
+
+    /// Every module adds to this, which makes the ship slower.
+    pub weight: u32,
+
+    /// What it's capable of as long as there aren't any modules.
     pub maneuverability: ShipManeuverability,
 
-    /// The amount of weapons which can be fitted onto this hull.
-    pub weapon_slots: u8,
+    /// Templates remember which module is in the first slot, in the second one, and so on. So new ones belong at the end.
+    pub slots: Vec<ShipSlot>,
 
     /// Bill of materials required to build this, without modules.
     pub required_materials: Vec<RecipeElement>,
@@ -37,6 +44,7 @@ impl ManifestEntry for ShipHullData {
 
 /// Base values for the engine strength of a ship hull.
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ShipManeuverability {
     pub max_speed: f32,
     pub acceleration: f32,

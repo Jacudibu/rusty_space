@@ -1,0 +1,40 @@
+(
+    name: "Beam",
+    fits: [Weapon, Turret],
+    effect: Gun(type: Beam),
+    sizes: {
+        S: (
+            damage: 10,
+            range: 500,
+            cooldown: 1000,
+            ammunition: 0,
+            weight: 4,
+            required_materials: [
+                (item: "weapon_part_item", amount: 8),
+                (item: "circuit_item", amount: 6),
+            ],
+        ),
+        M: (
+            damage: 30,
+            range: 650,
+            cooldown: 1000,
+            ammunition: 0,
+            weight: 12,
+            required_materials: [
+                (item: "weapon_part_item", amount: 24),
+                (item: "circuit_item", amount: 18),
+            ],
+        ),
+        L: (
+            damage: 90,
+            range: 800,
+            cooldown: 1000,
+            ammunition: 0,
+            weight: 36,
+            required_materials: [
+                (item: "weapon_part_item", amount: 72),
+                (item: "circuit_item", amount: 54),
+            ],
+        ),
+    },
+)

@@ -1,19 +1,19 @@
 # Ship Configuration
-🛠️ **Planned** ([#161](https://github.com/Jacudibu/rusty_space/issues/161))
+✅ **Implemented**, but weapons and shields don't do anything yet ([#161](https://github.com/Jacudibu/rusty_space/issues/161))
 
 A ship is a [hull](#hulls) with slots, and whatever players put into them. That's what decides what it's able to do, and what it's good at in a [war](warfare.md).
 
-✅ **Implemented:** There are only two hulls so far: a transporter without any slots, and a miner with two of them. Tools are the only thing that fits in there. Shipyards need the materials for the hull and all of its tools.
+Shipyards need the materials for the hull and all of its modules. They only keep those in stock that are part of a [template](#templates) of their owner, or of a ship that's still inside their queue.
 
 Slots are the only limit. There's no budget for power or CPU, but one of them could still be added later if designs turn out to be too similar. Until then, there shouldn't be any modules that are just better than others: they need clear strengths and weaknesses, or a high price or weight.
 
 # Hulls
-Every hull has slots, hull points, some space for cargo, and a weight that makes it slower.
+Every hull has slots, hull points, some space for cargo, and a weight. The speed of a hull is the one it has without any modules, and everything that's added to it makes the ship slower.
 
 | Hull | Size | Weapons | Turrets | Internal | Good at |
 |---|---|---|---|---|---|
-| Miner ✅ | S | 2 × S | | 2 × S | Working. Its own hold is small, so it depends on its [bays](#cargo-bays) |
-| Transporter ✅ | S | | | 2 × S | Trading |
+| Miner | S | 2 × S | | 2 × S | Working. Its own hold is small, so it depends on its [bays](#cargo-bays) |
+| Transporter | S | | | 2 × S | Trading |
 | Large Transporter | M | | 1 × S | 3 × M | Trading a lot |
 | Fighter | S | 2 × S | | 1 × S | Cheap and fast, attacks in swarms |
 | Frigate | M | 1 × M | 2 × S | 2 × M | Hunting fighters, escorting traders |
@@ -42,18 +42,20 @@ There are three kinds of slots:
 
 Every slot has a size, and only takes modules of exactly that size. The same module can be used more than once, and the effects are added up. Slots may also stay empty.
 
-All modules have a weight, so armor and large guns make a ship slower. Cargo doesn't count, at least for now.
+All modules have a weight, so armor and large guns make a ship slower. Twice the weight halves how fast it accelerates and turns, but its top speed only drops by about 30 % (that's the square root). Cargo doesn't count, at least for now.
 
 ## Weapons and Turrets
+✅ **Implemented:** They can be designed and built. 🛠️ **Planned:** Shooting at someone.
+
 Beams, kinetic and explosive weapons, see [weapon types](warfare.md#weapon-types). All of them need weapon parts.
 
 The **pea shooter** is the only exception, for everyone who isn't able to make these yet. It's a kinetic weapon made of nothing but scrap, with a shorter range and only a fraction of the damage. It's good enough to scare away another pea shooter, and stands no chance against the real thing. There's only a small one, so larger slots stay empty until there are weapon parts.
 
 ## Tools
-- ✅ **Mining Laser:** Only ships equipped with one can mine asteroids. They are too weak to hurt anyone, but perfect for cutting defenseless rocks floating through space.
-- ✅ **Gas Collector:** Works like a vacuum cleaner. Only ships equipped with one can harvest from gas giants.
-- ✅ **Construction Tool:** Only ships equipped with one can help to build stations.
-- **Tractor Beam:** Useless in combat, but it can pull [wrecks](https://github.com/Jacudibu/rusty_space/issues/158) to a station that recycles them.
+- **Mining Laser:** Only ships equipped with one can mine asteroids. They are too weak to hurt anyone, but perfect for cutting defenseless rocks floating through space.
+- **Gas Collector:** Works like a vacuum cleaner. Only ships equipped with one can harvest from gas giants.
+- **Construction Tool:** Only ships equipped with one can help to build stations.
+- 🛠️ **Planned:** **Tractor Beam:** Useless in combat, but it can pull [wrecks](https://github.com/Jacudibu/rusty_space/issues/158) to a station that recycles them.
 
 ## Internal Modules
 
@@ -70,6 +72,8 @@ The **pea shooter** is the only exception, for everyone who isn't able to make t
 - **Ore Bay:** Only takes ore, but a lot more of it. Ore needs a lot of space, but nobody has to be careful with it.
 - **Gas Tank:** Only takes gas, but a lot more of it.
 
+Ore and gas always go into their own bays first. The rest ends up in the hold, as long as there's space.
+
 That's the difference between a miner and a transporter. The hull of a miner only has a small hold for some ammunition, and its bays decide whether it works with ore or gas. It isn't of any use as a trader. Transporters have a large hold for everything, including ore. With ore bays, they carry more of it than anyone else.
 
 ## Materials
@@ -79,7 +83,9 @@ That's the difference between a miner and a transporter. The hull of a miner onl
 |---|---|
 | Pea shooter, armor plating | Refined Metals, Steel Beams |
 | Kinetic weapons | Weapon Parts, Steel Beams |
-| All kinds of cargo bays | Refined Metals, Panels |
+| All kinds of cargo bays | Refined Metals. Larger ones than S also need Panels |
+| Mining Laser, Construction Tool | Refined Metals |
+| Gas Collector | Silica |
 | Beam weapons | Weapon Parts, Circuits |
 | Explosive weapons | Weapon Parts, Control Units |
 | Shield Generator | Shield Emitters, Circuits |
@@ -103,7 +109,7 @@ Hulls are in `ship_hulls`, inside of [`assets/data`](../../assets/data/README.md
         (kind: Internal, size: M, position: (12, 12)),
         (kind: Internal, size: M, position: (12, 17.5)),
     ],
-    // ...and everything hulls already have, plus hull points and weight
+    // ...and everything else, such as hull points, weight and speed
 )
 ```
 
@@ -133,7 +139,16 @@ Modules have one file each, with separate values for every size they exist in:
 )
 ```
 
-A module that's missing a size just doesn't show up for slots like that. All numbers in here are placeholders.
+A module that's missing a size just doesn't show up for slots like that. All numbers in here are placeholders. What else is needed for each size depends on the effect:
+
+| Effect | Values |
+|---|---|
+| `Gun(type: Beam)`, `Kinetic` or `Explosive` | `damage` and `ammunition` of a single shot, `range`, and the `cooldown` between two shots |
+| `Bay(takes: Everything)`, `Ore` or `Gas` | `capacity` |
+| `MineAsteroids`, `HarvestGas` | `strength`: The amount per second |
+| `Construct` | `strength`: The build power |
+| `Shield`, `Armor` | `strength`: Additional shield or hull points |
+| `Engine`, `Thrusters` | `strength`: Percentage by which the ship gets faster, or turns faster |
 
 # Templates
 ✅ **Implemented**
@@ -141,7 +156,7 @@ A module that's missing a size just doesn't show up for slots like that. All num
 Players design their own ships, and shipyards can then build any of these templates. T opens the window for it, just like the button next to the orders of a shipyard. It shows what a ship like that would be able to do, and which materials it needs. A template consists of:
 - **Name:** All ships that are built from it have the same one.
 - **Hull**
-- **Equipment:** One tool for every slot of the hull, but slots may also stay empty.
+- **Modules:** One for every slot of the hull, but slots may also stay empty.
 - 🛠️ **Planned:** **Ammunition**. How much of it new ships carry, and how much they get whenever they [restock](warfare.md#ammunition).
 - 🛠️ **Planned:** **Icon**. The same editor as the one for [stations](stations.md#station-icons), to tell apart different ships with the same hull.
 - **Default role:** What new ships are going to do. It has to fit their equipment, just like any other [role](factions.md#what-can-a-faction-do). Miners and harvesters can also start with whatever is the closest to their shipyard.

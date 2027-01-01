@@ -1,0 +1,31 @@
+(
+    name: "Thrusters",
+    fits: [Internal],
+    effect: Thrusters,
+    sizes: {
+        S: (
+            strength: 40,
+            weight: 4,
+            required_materials: [
+                (item: "engine_part_item", amount: 6),
+                (item: "superalloy_item", amount: 4),
+            ],
+        ),
+        M: (
+            strength: 40,
+            weight: 12,
+            required_materials: [
+                (item: "engine_part_item", amount: 18),
+                (item: "superalloy_item", amount: 12),
+            ],
+        ),
+        L: (
+            strength: 40,
+            weight: 36,
+            required_materials: [
+                (item: "engine_part_item", amount: 54),
+                (item: "superalloy_item", amount: 36),
+            ],
+        ),
+    },
+)

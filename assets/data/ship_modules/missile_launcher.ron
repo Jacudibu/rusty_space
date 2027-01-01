@@ -1,0 +1,40 @@
+(
+    name: "Missile Launcher",
+    fits: [Weapon, Turret],
+    effect: Gun(type: Explosive),
+    sizes: {
+        S: (
+            damage: 48,
+            range: 900,
+            cooldown: 4000,
+            ammunition: 12,
+            weight: 4,
+            required_materials: [
+                (item: "weapon_part_item", amount: 10),
+                (item: "control_unit_item", amount: 4),
+            ],
+        ),
+        M: (
+            damage: 144,
+            range: 1170,
+            cooldown: 4000,
+            ammunition: 36,
+            weight: 12,
+            required_materials: [
+                (item: "weapon_part_item", amount: 30),
+                (item: "control_unit_item", amount: 12),
+            ],
+        ),
+        L: (
+            damage: 432,
+            range: 1440,
+            cooldown: 4000,
+            ammunition: 108,
+            weight: 36,
+            required_materials: [
+                (item: "weapon_part_item", amount: 90),
+                (item: "control_unit_item", amount: 36),
+            ],
+        ),
+    },
+)

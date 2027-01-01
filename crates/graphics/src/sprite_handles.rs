@@ -130,6 +130,23 @@ impl ImageLoader<'_> {
         }
     }
 
+    /// Slots are drawn on top of the hull, so all of them need to be inside the image.
+    fn load_ship_hulls(
+        &mut self,
+        hulls: &ShipHullManifest,
+    ) -> HashMap<ShipHullId, SelectableSprite> {
+        let sprites = self.load_all(hulls, |x| &x.sprite, Self::load_selectable);
+        for (id, hull) in hulls.iter() {
+            let size = sprites[id].size;
+            if !hull.slots.iter().all(|x| x.is_inside(size)) {
+                let used_by = hulls.file(id).unwrap_or(this_file());
+                let error = "One of the slots is outside of this image".into();
+                self.broken_images.add(&hull.sprite, used_by, error);
+            }
+        }
+        sprites
+    }
+
     fn load_task_icon(&mut self, name: &str) -> Handle<Image> {
         let path = PathBuf::from(format!("sprites/task_icons/{name}.svg"));
         match self.read(&path, this_file()) {
@@ -250,11 +267,7 @@ impl SpriteHandles {
                 |x| &x.sprite,
                 ImageLoader::load_selectable,
             ),
-            ship_hulls: loader.load_all(
-                world.resource::<ShipHullManifest>(),
-                |x| &x.sprite,
-                ImageLoader::load_selectable,
-            ),
+            ship_hulls: loader.load_ship_hulls(world.resource::<ShipHullManifest>()),
             items: loader.load_all(
                 world.resource::<ItemManifest>(),
                 |x| &x.icon,

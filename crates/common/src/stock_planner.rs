@@ -2,22 +2,24 @@ use crate::components::production_facility::ProductionFacility;
 use crate::components::shipyard::Shipyard;
 use crate::components::{IconImage, IconPicture, IconSign, Workforce};
 use crate::producers::{LocalConditions, Producers};
+use crate::session_data::ShipConfigurationManifest;
+use crate::types::persistent_entity_id::PersistentFactionId;
 use crate::workforce_demand::WorkforceDemand;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::Res;
 use economy::{ItemFlows, StockPlan, StockUsage};
 use game_data::{
     ConstructableModuleId, ItemManifest, ProducerId, RecipeData, RecipeId, RecipeManifest,
-    SPACEPORT_ID, ShipHullManifest, ShipWeaponManifest,
+    SPACEPORT_ID,
 };
+use std::collections::BTreeSet;
 
 /// Figures out what stations need to store and trade in order to keep all their modules running, and everyone inside happy.
 #[derive(SystemParam)]
 pub struct StockPlanner<'w> {
     pub items: Res<'w, ItemManifest>,
     recipes: Res<'w, RecipeManifest>,
-    ship_hulls: Res<'w, ShipHullManifest>,
-    ship_weapons: Res<'w, ShipWeaponManifest>,
+    ship_configurations: Res<'w, ShipConfigurationManifest>,
     workforce_demand: WorkforceDemand<'w>,
 }
 
@@ -39,7 +41,7 @@ impl StockPlanner<'_> {
             ConstructableModuleId::PlanetBuilding(id) => has_spaceport |= *id == SPACEPORT_ID,
             _ => {}
         });
-        let plan = self.create_plan(None, None, None, LocalConditions::default(), modules);
+        let plan = self.create_plan(None, None, None, None, LocalConditions::default(), modules);
         let mut items = plan.items();
         match items.find(|(_, x)| matches!(x, StockUsage::Sell | StockUsage::SellSurplus)) {
             Some((item, _)) => IconImage::Item(item),
@@ -51,9 +53,11 @@ impl StockPlanner<'_> {
     }
 
     /// Creates a plan for a station with the provided modules. Without a workforce, new workers get everything they want.
+    /// Without an owner, nobody knows which ships are going to be built.
     /// Use `planned_modules` to figure out what's going to happen once they have been built.
     pub fn create_plan(
         &self,
+        owner: Option<PersistentFactionId>,
         production: Option<&ProductionFacility>,
         shipyard: Option<&Shipyard>,
         workforce: Option<&Workforce>,
@@ -90,13 +94,17 @@ impl StockPlanner<'_> {
         }
 
         if has_shipyard {
-            // Any ship might get designed and ordered at any time, so materials for everything that could be part of one
-            // should be in stock.
-            for (_, hull) in self.ship_hulls.iter() {
-                flows.add_occasional_demand(&hull.required_materials);
-            }
-            for (_, weapon) in self.ship_weapons.iter() {
-                flows.add_occasional_demand(&weapon.required_materials);
+            // These might be ordered at any time, so their materials should already be in stock. There are lots of other
+            // modules, but storing something for all of them would only waste space.
+            let templates = owner.map(|x| self.ship_configurations.available_to(x));
+            let templates = templates.into_iter().flatten().map(|(id, _)| id);
+            // Somebody might have already deleted the templates of these
+            let queue = shipyard.iter().flat_map(|x| &x.queue).map(|x| x.template);
+            let ships: BTreeSet<_> = templates.chain(queue).collect();
+            for ship in ships {
+                if let Some(ship) = self.ship_configurations.get_latest(&ship) {
+                    flows.add_occasional_demand(&ship.computed_stats.required_materials);
+                }
             }
         }
 

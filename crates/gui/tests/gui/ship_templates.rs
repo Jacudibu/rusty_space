@@ -4,7 +4,9 @@ use crate::*;
 use common::session_data::ShipConfigurationManifest;
 use common::session_data::ship_configs::{ShipDesign, ShipTemplateChange};
 use common::types::ship_role::DefaultShipRole;
-use game_data::{GAS_COLLECTOR_ID, ORE_MINING_LASER_ID, SHIP_HULL_MINER_ID, ShipWeaponId};
+use game_data::{
+    GAS_COLLECTOR_ID, ORE_BAY_ID, ORE_MINING_LASER_ID, SHIP_HULL_MINER_ID, ShipModuleId,
+};
 
 fn toggle_window(app: &mut App) {
     press_key(app, KeyCode::KeyT, Key::Character("t".into()));
@@ -15,18 +17,23 @@ fn our_faction(app: &App) -> PersistentFactionId {
     app.world().resource::<LocalPlayerFaction>().faction_id
 }
 
-fn design(name: &str, weapons: &[ShipWeaponId], role: DefaultShipRole) -> ShipDesign {
+const SLOT_1: &str = "Slot 1 (Weapon S)";
+const SLOT_2: &str = "Slot 2 (Weapon S)";
+const SLOT_3: &str = "Slot 3 (Internal S)";
+const SLOT_4: &str = "Slot 4 (Internal S)";
+
+fn design(name: &str, modules: &[Option<ShipModuleId>], role: DefaultShipRole) -> ShipDesign {
     ShipDesign {
         name: name.to_string(),
         hull: SHIP_HULL_MINER_ID,
-        weapons: weapons.to_vec(),
+        modules: modules.to_vec(),
         role,
     }
 }
 
 fn digger(name: &str) -> ShipDesign {
     let role = DefaultShipRole::MineClosestOre;
-    design(name, &[ORE_MINING_LASER_ID], role)
+    design(name, &[None, Some(ORE_MINING_LASER_ID), None, None], role)
 }
 
 /// Nothing executes commands in here, but the result would be the same.
@@ -34,9 +41,9 @@ fn execute(app: &mut App, faction: PersistentFactionId, change: &ShipTemplateCha
     let world = app.world_mut();
     let mut templates = world.resource::<ShipConfigurationManifest>().clone();
     let mut next_ids = world.resource::<NextPersistentIds>().clone();
-    let (hulls, weapons) = (world.resource(), world.resource());
+    let (hulls, modules) = (world.resource(), world.resource());
     change
-        .apply(faction, &mut templates, hulls, weapons, &mut next_ids)
+        .apply(faction, &mut templates, hulls, modules, &mut next_ids)
         .unwrap();
     world.insert_resource(templates);
     world.insert_resource(next_ids);
@@ -83,22 +90,24 @@ fn ships_can_be_designed() {
     let expected = [
         // The text field is still empty, that's only what the ship would be called
         ["Name", "Fancy Ship", "", "Hull", "Miner"].as_slice(),
-        &["Slot 1", "Empty", "Slot 2", "Empty"],
-        &["Default Role", "Trade", "Stats", "Inventory Size: 100"],
+        &[SLOT_1, "Empty", SLOT_2, "Empty"],
+        &[SLOT_3, "Empty", SLOT_4, "Empty"],
+        &["Default Role", "Trade", "Stats", "Inventory Size: 60"],
     ];
     assert_text_below(&app, "New Template", &expected.concat());
 
     click(&mut app, "Fancy Ship");
     send_event(&mut app, egui::Event::Text("Digger".to_string()));
-    pick(&mut app, "Slot 2", "Mining Laser");
+    pick(&mut app, SLOT_2, "Mining Laser");
     let expected = [
         ["Name", "Digger", "Hull", "Miner"],
-        ["Slot 1", "Empty", "Slot 2", "Mining Laser"],
+        [SLOT_1, "Empty", SLOT_2, "Mining Laser"],
+        [SLOT_3, "Empty", SLOT_4, "Empty"],
         [
             "Default Role",
             "Mine Closest Ore",
             "Stats",
-            "Inventory Size: 100",
+            "Inventory Size: 60",
         ],
     ];
     assert_text_below(&app, "New Template", &expected.concat());
@@ -128,17 +137,22 @@ fn only_our_own_templates_are_visible() {
     let harvester = [
         "Harvester",
         "Miner",
-        "2 x Gas Collector",
+        "2 x Gas Collector, 2 x Gas Tank",
         "Harvest Closest Gas",
     ];
-    let miner = ["Miner", "Miner", "2 x Mining Laser", "Mine Closest Ore"];
+    let miner = [
+        "Miner",
+        "Miner",
+        "2 x Mining Laser, 2 x Ore Bay",
+        "Mine Closest Ore",
+    ];
     let ours = [
         "Our Digger",
         "Miner",
         "1 x Mining Laser",
         "Mine Closest Ore",
     ];
-    let transporter = ["Transport", "Transporter", "-", "Trade"];
+    let transporter = ["Transport", "Transporter", "2 x Cargo Bay", "Trade"];
     let mut expected = Vec::new();
     for template in [builder, harvester, miner, ours, transporter] {
         expected.extend(template);
@@ -156,17 +170,23 @@ fn templates_can_be_changed_and_deleted() {
 
     // That's one of those everyone starts with, but there's nothing special about them
     click_button_of_miner(&mut app, "Edit");
-    let expected = ["Name", "Miner", "Hull", "Miner", "Slot 1", "Mining Laser"];
+    let expected = ["Name", "Miner", "Hull", "Miner", SLOT_1, "Mining Laser"];
     assert_text_below(&app, "Change Template", &expected);
-    pick(&mut app, "Slot 1", "Gas Collector");
+    pick(&mut app, SLOT_1, "Gas Collector");
     click(&mut app, "Save");
-    let weapons = [GAS_COLLECTOR_ID, ORE_MINING_LASER_ID];
+    let modules = [
+        GAS_COLLECTOR_ID,
+        ORE_MINING_LASER_ID,
+        ORE_BAY_ID,
+        ORE_BAY_ID,
+    ]
+    .map(Some);
     let expected = ShipTemplateChange::Update {
         template: MINER,
-        design: design("Miner", &weapons, DefaultShipRole::MineClosestOre),
+        design: design("Miner", &modules, DefaultShipRole::MineClosestOre),
     };
     assert_eq!(vec![expected], take_changes(&mut app));
-    let new_equipment = "1 x Gas Collector, 1 x Mining Laser";
+    let new_equipment = "1 x Gas Collector, 1 x Mining Laser, 2 x Ore Bay";
     assert!(is_visible(&app, new_equipment));
 
     click_button_of_miner(&mut app, "Delete");
@@ -203,7 +223,14 @@ fn every_template_can_be_copied() {
     click_button_of_miner(&mut app, "Copy");
     click(&mut app, "Save");
     let role = DefaultShipRole::MineClosestOre;
-    let copy = design("Miner (Copy)", &[ORE_MINING_LASER_ID; 2], role);
+    let modules = [
+        ORE_MINING_LASER_ID,
+        ORE_MINING_LASER_ID,
+        ORE_BAY_ID,
+        ORE_BAY_ID,
+    ]
+    .map(Some);
+    let copy = design("Miner (Copy)", &modules, role);
     let expected = ShipTemplateChange::Create(copy);
     assert_eq!(vec![expected], take_changes(&mut app));
 }
@@ -218,7 +245,7 @@ fn default_roles_fit_the_equipment() {
         .insert(SectorWithAsteroids::new(Vec2::X, ores));
     toggle_window(&mut app);
     click(&mut app, "New Template");
-    pick(&mut app, "Slot 1", "Mining Laser");
+    pick(&mut app, SLOT_1, "Mining Laser");
 
     open_dropdown(&mut app, "Default Role");
     let options = [
@@ -233,15 +260,16 @@ fn default_roles_fit_the_equipment() {
     click(&mut app, "Mine Crystal Ore");
     assert_text_below(&app, "Default Role", &["Mine Crystal Ore"]);
 
-    // This one doesn't have any slots, but nobody has to start all over again just to have a look at it
+    // This one isn't able to mine, but nobody has to start all over again just to have a look at it
     pick(&mut app, "Hull", "Transporter");
-    assert!(!is_visible(&app, "Slot 1"));
+    assert!(!is_visible(&app, SLOT_1));
+    assert_text_below(&app, "Slot 1 (Internal S)", &["Empty"]);
     assert_text_below(&app, "Default Role", &["Trade"]);
     pick(&mut app, "Hull", "Miner");
-    assert_text_below(&app, "Slot 1", &["Mining Laser"]);
+    assert_text_below(&app, SLOT_1, &["Mining Laser"]);
     assert_text_below(&app, "Default Role", &["Mine Crystal Ore"]);
 
-    pick(&mut app, "Slot 1", "Construction Tool");
+    pick(&mut app, SLOT_1, "Construction Tool");
     assert_text_below(&app, "Default Role", &["Construct"]);
 }
 

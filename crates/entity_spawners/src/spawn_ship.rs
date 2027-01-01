@@ -52,7 +52,7 @@ pub fn spawn_ship(
         in_sector: InSector::new(position.sector),
         engine: Engine::from(&ship_configuration.computed_stats.engine),
         task_queue: TaskQueue::default(),
-        inventory: Inventory::new(ship_configuration.computed_stats.inventory_size),
+        inventory: Inventory::new(ship_configuration.computed_stats.cargo_space),
         selectable_entity: SelectableEntity::Ship(ship_configuration.id),
         velocity,
         position,

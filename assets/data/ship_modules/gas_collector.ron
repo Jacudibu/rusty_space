@@ -1,0 +1,12 @@
+(
+    name: "Gas Collector",
+    fits: [Weapon],
+    effect: HarvestGas,
+    sizes: {
+        S: (
+            strength: 10,
+            weight: 3,
+            required_materials: [(item: "silica_item", amount: 5)],
+        ),
+    },
+)

@@ -1,0 +1,40 @@
+(
+    name: "Kinetic Gun",
+    fits: [Weapon, Turret],
+    effect: Gun(type: Kinetic),
+    sizes: {
+        S: (
+            damage: 10,
+            range: 300,
+            cooldown: 1000,
+            ammunition: 4,
+            weight: 4,
+            required_materials: [
+                (item: "weapon_part_item", amount: 8),
+                (item: "steel_beam_item", amount: 10),
+            ],
+        ),
+        M: (
+            damage: 30,
+            range: 390,
+            cooldown: 1000,
+            ammunition: 12,
+            weight: 12,
+            required_materials: [
+                (item: "weapon_part_item", amount: 24),
+                (item: "steel_beam_item", amount: 30),
+            ],
+        ),
+        L: (
+            damage: 90,
+            range: 480,
+            cooldown: 1000,
+            ammunition: 36,
+            weight: 36,
+            required_materials: [
+                (item: "weapon_part_item", amount: 72),
+                (item: "steel_beam_item", amount: 90),
+            ],
+        ),
+    },
+)

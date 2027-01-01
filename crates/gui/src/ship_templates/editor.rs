@@ -3,13 +3,16 @@ use crate::ship_stats::draw_ship_stats;
 use crate::ship_templates::preview::EditableShipTemplates;
 use crate::ship_templates::{DesignContext, ShipTemplateWindow};
 use crate::station_window::WARNING_COLOR;
+use bevy::platform::collections::HashMap;
 use bevy_egui::egui::{AsIdSalt, Button, ComboBox, Grid, TextEdit, Ui};
 use common::session_data::ShipTemplateId;
 use common::session_data::ship_configs::{
     ShipConfigurationComputedStats, ShipDesign, ShipDesignError, ShipTemplateChange,
 };
 use common::types::ship_role::{DefaultShipRole, ShipRole};
-use game_data::{GameData, RecipeElement, SHIP_HULL_MINER_ID, ShipHullId, ShipWeaponId};
+use game_data::{
+    GameData, RecipeElement, SHIP_HULL_MINER_ID, ShipHullId, ShipModuleId, ShipSlot, ShipSlotKind,
+};
 
 const DEFAULT_NAME: &str = "Fancy Ship";
 
@@ -20,8 +23,9 @@ pub struct Draft {
     /// Whatever the player has typed so far, which might be nothing at all.
     entered_name: String,
     hull: ShipHullId,
-    /// Might be more than the hull has, so nothing gets lost if the player only wants to have a look at another one.
-    slots: Vec<Option<ShipWeaponId>>,
+    /// The modules of every hull that was picked so far, so nothing gets lost if the player only wants to have a look at
+    /// another one.
+    modules: HashMap<ShipHullId, Vec<Option<ShipModuleId>>>,
     /// Ignored if a ship like this isn't able to do that.
     picked_role: Option<DefaultShipRole>,
 }
@@ -32,7 +36,7 @@ impl Default for Draft {
             template: None,
             entered_name: String::new(),
             hull: SHIP_HULL_MINER_ID,
-            slots: Vec::new(),
+            modules: HashMap::new(),
             picked_role: None,
         }
     }
@@ -44,7 +48,7 @@ impl Draft {
             template: Some(template),
             entered_name: design.name.clone(),
             hull: design.hull,
-            slots: design.weapons.iter().copied().map(Some).collect(),
+            modules: [(design.hull, design.modules.clone())].into(),
             picked_role: Some(design.role),
         }
     }
@@ -57,26 +61,29 @@ impl Draft {
         }
     }
 
-    /// All slots of the hull, some of which might still be empty.
-    fn slots(&mut self, context: &DesignContext) -> &mut [Option<ShipWeaponId>] {
-        let hull = context.game_data.ship_hulls.get(&self.hull);
-        let amount = hull.map_or(0, |x| x.weapon_slots as usize);
-        if self.slots.len() < amount {
-            self.slots.resize(amount, None);
-        }
-        &mut self.slots[..amount]
+    /// Everything that's inside the slots of the hull, some of which might still be empty.
+    fn modules(&mut self, slots: &[ShipSlot]) -> &mut Vec<Option<ShipModuleId>> {
+        let modules = self.modules.entry(self.hull).or_default();
+        modules.resize(slots.len(), None);
+        modules
     }
 
     fn design(&mut self, context: &DesignContext) -> ShipDesign {
-        let weapons = self.slots(context).iter().copied().flatten().collect();
+        let slots = slots_of(context, self.hull);
+        let modules = self.modules(slots).clone();
         let name = self.entered_name.trim();
         ShipDesign {
             name: if name.is_empty() { DEFAULT_NAME } else { name }.to_string(),
             hull: self.hull,
-            weapons,
+            modules,
             role: self.picked_role.unwrap_or(ShipRole::HoldPosition.into()),
         }
     }
+}
+
+fn slots_of<'a>(context: &'a DesignContext, hull: ShipHullId) -> &'a [ShipSlot] {
+    let hull = context.game_data.ship_hulls.get(&hull);
+    hull.map_or(&[], |x| &x.slots)
 }
 
 /// Lets the player decide about every single part of a ship, and shows what it's going to be capable of.
@@ -138,7 +145,7 @@ fn draw_design(
 ) -> Result<(ShipDesign, ShipConfigurationComputedStats), ShipDesignError> {
     let GameData {
         ship_hulls,
-        ship_weapons,
+        ship_modules,
         ..
     } = &context.game_data;
 
@@ -151,19 +158,20 @@ fn draw_design(
     draw_dropdown(ui, "hull", &mut draft.hull, sort_by_name(hulls));
     ui.end_row();
 
-    let weapons = ship_weapons
-        .iter()
-        .map(|(id, x)| (x.name.clone(), Some(*id)));
-    let mut weapons = sort_by_name(weapons);
-    weapons.insert(0, ("Empty".to_string(), None));
-    for (index, slot) in draft.slots(context).iter_mut().enumerate() {
-        ui.label(format!("Slot {}", index + 1));
-        draw_dropdown(ui, ("slot", index), slot, weapons.clone());
+    let slots = slots_of(context, draft.hull);
+    for (index, (module, slot)) in draft.modules(slots).iter_mut().zip(slots).enumerate() {
+        let kind = ShipSlotKind::from(slot.kind);
+        ui.label(format!("Slot {} ({kind:?} {:?})", index + 1, slot.size));
+        let fitting = ship_modules.iter();
+        let fitting = fitting.filter(|(_, x)| x.version_for(slot).is_some());
+        let mut options = sort_by_name(fitting.map(|(id, x)| (x.name.clone(), Some(*id))));
+        options.insert(0, ("Empty".to_string(), None));
+        draw_dropdown(ui, ("slot", index), module, options);
         ui.end_row();
     }
 
     let mut design = draft.design(context);
-    let stats = design.compute_stats(ship_hulls, ship_weapons)?;
+    let stats = design.compute_stats(ship_hulls, ship_modules)?;
     ui.label("Default Role");
     design.role = draw_role(ui, context, draft, &stats);
     ui.end_row();

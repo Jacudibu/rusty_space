@@ -4,8 +4,8 @@ use bevy::ecs::system::SystemState;
 use bevy::prelude::World;
 use game_data::{
     AsteroidManifest, Constructable, ConstructableModules, ENERGY_CELL_ITEM_ID, GameData, ItemId,
-    ItemManifest, ProductionModuleData, RecipeData, ShipHullManifest, ShipWeaponManifest,
-    ShipyardModuleManifest, StorageModuleManifest, Tier,
+    ItemManifest, ProductionModuleData, RecipeData, ShipSize, ShipyardModuleManifest,
+    StorageModuleManifest, Tier,
 };
 use rstest::rstest;
 use std::collections::BTreeSet;
@@ -98,16 +98,45 @@ fn all_modules_can_be_used() {
     });
 }
 
+/// Better goods lead to larger ships, but nobody needs them to get started.
 #[test]
-fn ships_do_not_need_anything_above_t0() {
+fn hulls_are_made_of_goods_that_fit_their_size() {
+    with_data(|data| {
+        for (_, hull) in data.ship_hulls.iter() {
+            let tier = match hull.ship_size {
+                ShipSize::S | ShipSize::M => Tier::T0,
+                ShipSize::L => Tier::T1,
+                ShipSize::XL => Tier::T2,
+            };
+            let available = available_goods(data, Some(tier));
+            for material in &hull.required_materials {
+                assert!(available.contains(&material.item_id), "{}", hull.name);
+            }
+        }
+    });
+}
+
+/// Everything that's required to mine, trade and build, and at least something to defend it.
+#[test]
+fn simple_ship_modules_do_not_need_anything_above_t0() {
     with_data(|data| {
         let available = available_goods(data, Some(Tier::T0));
-        let hulls: &ShipHullManifest = &data.ship_hulls;
-        let weapons: &ShipWeaponManifest = &data.ship_weapons;
-        let hulls = hulls.iter().flat_map(|(_, x)| &x.required_materials);
-        let weapons = weapons.iter().flat_map(|(_, x)| &x.required_materials);
-        for material in hulls.chain(weapons) {
-            assert!(available.contains(&material.item_id));
+        let modules = data.ship_modules.iter().map(|(_, x)| x);
+        let small: Vec<_> = modules
+            .filter_map(|x| Some((&x.name, x.sizes.get(&ShipSize::S)?)))
+            .filter(|(_, x)| (x.required_materials.iter()).all(|x| available.contains(&x.item_id)))
+            .collect();
+        for name in [
+            "Armor Plating",
+            "Cargo Bay",
+            "Construction Tool",
+            "Gas Collector",
+            "Gas Tank",
+            "Mining Laser",
+            "Ore Bay",
+            "Pea Shooter",
+        ] {
+            assert!(small.iter().any(|x| x.0 == name), "{name}");
         }
     });
 }

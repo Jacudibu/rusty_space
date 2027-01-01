@@ -1,34 +1,36 @@
+use crate::CargoSpace;
 use crate::InventoryElement;
 use crate::TradeIntent;
 use bevy::log::error;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{Component, warn};
-use game_data::{ItemId, ItemManifest, RecipeData};
+use game_data::{BayKind, ItemId, ItemManifest, RecipeData};
 use std::collections::BTreeMap;
 
 /// A component for storing all kinds of items.
 #[derive(Component)]
 pub struct Inventory {
     /// Total storage capacity for this inventory
-    capacity: u32,
+    capacity: CargoSpace,
 
     /// Space that's occupied by items which are inside our inventory right now
     used_space: u32,
 
     /// Space that isn't available for other items: The sum of [InventoryElement::occupied] * size for all items.
     /// Unlike [Self::used_space], this includes incoming goods.
-    occupied_space: u32,
+    /// Everything is counted as part of its preferred bay, even if that one is too small for it.
+    occupied_space: CargoSpace,
 
     /// Collection containing all items in this inventory.
     inventory: HashMap<ItemId, InventoryElement>,
 }
 
 impl Inventory {
-    pub fn new(capacity: u32) -> Self {
+    pub fn new(capacity: impl Into<CargoSpace>) -> Self {
         Self {
-            capacity,
+            capacity: capacity.into(),
             used_space: 0,
-            occupied_space: 0,
+            occupied_space: CargoSpace::default(),
             inventory: HashMap::new(),
         }
     }
@@ -41,19 +43,37 @@ impl Inventory {
     /// The total amount of storage space, no matter whether it's in use.
     #[inline]
     pub fn capacity(&self) -> u32 {
-        self.capacity
+        self.capacity.total()
     }
 
-    /// Changes the total amount of storage space. Doesn't affect any items, even if there's not enough space for them anymore.
+    /// The space inside of these bays, and how much of it is in use. Ore and gas only use up space that's meant for everything
+    /// once their own bays are full.
+    pub fn usage_of(&self, bay: BayKind) -> (u32, u32) {
+        let capacity = self.capacity.of(bay);
+        let used = match bay {
+            BayKind::Everything => {
+                let overflow = |x| {
+                    self.occupied_space
+                        .of(x)
+                        .saturating_sub(self.capacity.of(x))
+                };
+                self.occupied_space.everything + overflow(BayKind::Ore) + overflow(BayKind::Gas)
+            }
+            bay => self.occupied_space.of(bay).min(capacity),
+        };
+        (used, capacity)
+    }
+
+    /// Changes the storage space that takes everything. Doesn't affect any items, even if there's not enough space for them anymore.
     /// Trade orders and storage limits depend on this, so they need to be updated afterwards.
     pub fn set_capacity(&mut self, capacity: u32) {
-        self.capacity = capacity;
+        self.capacity.everything = capacity;
     }
 
     /// The space taken up by stored and incoming items.
     #[inline]
     pub fn total_used_space(&self) -> u32 {
-        self.occupied_space
+        self.occupied_space.total()
     }
 
     /// Calculates how many items with the size of the provided [item_id] still fit into this inventory.
@@ -65,21 +85,30 @@ impl Inventory {
             .get(item_id)
             .map_or(u32::MAX, InventoryElement::remaining_until_limit);
 
-        (self.remaining_space() / item_manifest[item_id].size).min(remaining_until_limit)
+        let item = &item_manifest[item_id];
+        let space = match CargoSpace::preferred_bay_of(item) {
+            BayKind::Everything => self.remaining_space(),
+            bay => {
+                let (used, capacity) = self.usage_of(bay);
+                (capacity - used).saturating_add(self.remaining_space())
+            }
+        };
+        (space / item.size).min(remaining_until_limit)
     }
 
-    /// The space that's neither used nor needed for incoming items.
+    /// The space that's neither used nor needed for incoming items. Doesn't include any bays that are only made for some items.
     #[inline]
     pub fn remaining_space(&self) -> u32 {
-        self.capacity.saturating_sub(self.occupied_space)
+        let (used, capacity) = self.usage_of(BayKind::Everything);
+        capacity.saturating_sub(used)
     }
 
     /// The percentage of used storage space. If there isn't any, it's considered to be full.
     pub fn ratio(&self) -> f32 {
-        if self.capacity == 0 {
+        if self.capacity() == 0 {
             return 1.0;
         }
-        self.total_used_space() as f32 / self.capacity as f32
+        self.total_used_space() as f32 / self.capacity() as f32
     }
 
     pub fn get(&self, item_id: &ItemId) -> Option<&InventoryElement> {
@@ -100,16 +129,20 @@ impl Inventory {
         item_manifest: &ItemManifest,
         modification: impl FnOnce(&mut InventoryElement),
     ) {
-        let size = item_manifest[item_id].size;
+        let item = &item_manifest[item_id];
+        let size = item.size;
+        let occupied_space = self
+            .occupied_space
+            .of_mut(CargoSpace::preferred_bay_of(item));
         let element = self.inventory.entry(item_id).or_default();
 
         self.used_space -= element.current * size;
-        self.occupied_space -= element.occupied() * size;
+        *occupied_space -= element.occupied() * size;
 
         modification(element);
 
         self.used_space += element.current * size;
-        self.occupied_space += element.occupied() * size;
+        *occupied_space += element.occupied() * size;
     }
 
     /// Plans an upcoming trade. Needs to be followed up by either [Self::complete_order] or [Self::cancel_order].
@@ -292,6 +325,56 @@ mod test {
             expected_result,
             inventory.remaining_space_for(&id, item_manifest)
         );
+    }
+
+    /// Ore has a size of 10, everything else has a size of 1.
+    #[rstest]
+    #[case::empty(0, 0, 7, 25)]
+    #[case::ore_bay_is_filled_first(5, 0, 2, 25)]
+    #[case::the_rest_goes_into_the_hold(6, 0, 1, 15)]
+    #[case::full(7, 5, 0, 0)]
+    #[case::hold_is_full(0, 25, 5, 0)]
+    #[case::nobody_wastes_parts_of_the_hold(5, 16, 0, 9)]
+    fn ore_bays(
+        item_manifest: &ItemManifest,
+        #[case] ore: u32,
+        #[case] others: u32,
+        #[case] space_for_ore: u32,
+        #[case] space_for_others: u32,
+    ) {
+        let capacity = CargoSpace {
+            everything: 25,
+            ore: 50,
+            gas: 0,
+        };
+        let mut inventory = Inventory::new(capacity);
+        assert_eq!(75, inventory.capacity());
+        inventory.add_item(ORE_ID, ore, item_manifest);
+        inventory.create_order(ITEM_WITH_SIZE_1_ID, TradeIntent::Buy, others, item_manifest);
+
+        let space_for = |id| inventory.remaining_space_for(&id, item_manifest);
+        assert_eq!(space_for_ore, space_for(ORE_ID));
+        assert_eq!(space_for_others, space_for(ITEM_WITH_SIZE_1_ID));
+        assert_eq!(space_for_others, inventory.remaining_space());
+        assert_eq!(ore * 10 + others, inventory.total_used_space());
+        assert_eq!(((ore * 10).min(50), 50), inventory.usage_of(BayKind::Ore));
+        assert_eq!((0, 0), inventory.usage_of(BayKind::Gas));
+        let used = others + (ore * 10).saturating_sub(50);
+        assert_eq!((used, 25), inventory.usage_of(BayKind::Everything));
+    }
+
+    #[rstest]
+    fn gas_does_not_fit_into_ore_bays(item_manifest: &ItemManifest) {
+        let capacity = CargoSpace {
+            everything: 0,
+            ore: 50,
+            gas: 20,
+        };
+        let inventory = Inventory::new(capacity);
+        assert_eq!(2, inventory.remaining_space_for(&GAS_ID, item_manifest));
+        assert_eq!(5, inventory.remaining_space_for(&ORE_ID, item_manifest));
+        let anything_else = inventory.remaining_space_for(&ITEM_WITH_SIZE_1_ID, item_manifest);
+        assert_eq!(0, anything_else);
     }
 
     fn recipe(output: &[(ItemId, u32)]) -> RecipeData {

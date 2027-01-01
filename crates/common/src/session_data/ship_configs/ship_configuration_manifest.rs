@@ -4,7 +4,7 @@ use crate::session_data::{ShipConfigId, ShipConfiguration, ShipTemplateId};
 use crate::types::persistent_entity_id::PersistentFactionId;
 use bevy::platform::collections::HashMap;
 use bevy::prelude::{Message, Resource};
-use game_data::{ItemId, ShipHullManifest, ShipWeaponManifest};
+use game_data::{ItemId, ShipHullManifest, ShipModuleManifest};
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
@@ -14,10 +14,10 @@ pub struct ShipConfigurationManifest {
     templates: HashMap<ShipTemplateId, ShipTemplate>,
 }
 
-/// There's a new template, or a new version of an existing one.
+/// There's a new template, a new version of an existing one, or it has been deleted.
 #[derive(Message)]
-pub struct ShipConfigurationAddedEvent {
-    pub id: ShipConfigId,
+pub struct ShipTemplateChangedEvent {
+    pub template: ShipTemplateId,
 }
 
 impl ShipConfigurationManifest {
@@ -96,10 +96,10 @@ impl ShipConfigurationManifest {
         &mut self,
         faction: PersistentFactionId,
         ship_hulls: &ShipHullManifest,
-        ship_weapons: &ShipWeaponManifest,
+        ship_modules: &ShipModuleManifest,
     ) {
         let templates = StartingTemplates::of(faction);
-        self.insert_starting_templates(templates, faction, ship_hulls, ship_weapons);
+        self.insert_starting_templates(templates, faction, ship_hulls, ship_modules);
     }
 
     /// The starting templates of a single faction, but their ids are constants (`MOCK_...`). Only meant to be used by tests.
@@ -107,11 +107,11 @@ impl ShipConfigurationManifest {
     pub fn mock_data(
         faction: PersistentFactionId,
         ship_hulls: &ShipHullManifest,
-        ship_weapons: &ShipWeaponManifest,
+        ship_modules: &ShipModuleManifest,
     ) -> Self {
         let mut result = Self::default();
         let templates = StartingTemplates::MOCK;
-        result.insert_starting_templates(templates, faction, ship_hulls, ship_weapons);
+        result.insert_starting_templates(templates, faction, ship_hulls, ship_modules);
         result
     }
 
@@ -120,11 +120,11 @@ impl ShipConfigurationManifest {
         templates: StartingTemplates,
         faction: PersistentFactionId,
         ship_hulls: &ShipHullManifest,
-        ship_weapons: &ShipWeaponManifest,
+        ship_modules: &ShipModuleManifest,
     ) {
         for (id, design) in templates.designs() {
             let name = design.name.clone();
-            let configuration = ShipConfiguration::new(id, design, ship_hulls, ship_weapons)
+            let configuration = ShipConfiguration::new(id, design, ship_hulls, ship_modules)
                 .unwrap_or_else(|error| panic!("{name}: {error}"));
             self.insert(id.id, ShipTemplate::new(faction, configuration));
         }

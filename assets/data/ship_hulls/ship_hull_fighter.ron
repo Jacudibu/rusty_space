@@ -1,0 +1,25 @@
+(
+    name: "Fighter",
+    ship_size: S,
+    inventory_size: 60,
+    hull_points: 300,
+    weight: 30,
+    maneuverability: (
+        max_speed: 200.0,
+        acceleration: 35.0,
+        deceleration: 70.0,
+        max_angular_speed: 2.5,
+        angular_acceleration: 2.5,
+    ),
+    slots: [
+        (kind: Weapon(arc: 40), size: S, position: (5.3, 10.2)),
+        (kind: Weapon(arc: 40), size: S, position: (10.7, 10.2)),
+        (kind: Internal, size: S, position: (8, 6.2)),
+    ],
+    required_materials: [
+        (item: "refined_metals_item", amount: 60),
+        (item: "wafer_item", amount: 60),
+    ],
+    build_time: 5000,
+    sprite: "sprites/ships/ship_fighter.svg",
+)

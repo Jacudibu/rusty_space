@@ -4,7 +4,7 @@ use crate::session_data::{
     ShipConfigId, ShipConfiguration, ShipConfigurationManifest, ShipTemplateId,
 };
 use crate::types::persistent_entity_id::{NextPersistentIds, PersistentFactionId};
-use game_data::{ShipHullManifest, ShipWeaponManifest};
+use game_data::{ShipHullManifest, ShipModuleManifest};
 use serde::{Deserialize, Serialize};
 use std::fmt::{Display, Formatter};
 
@@ -65,13 +65,13 @@ impl ShipTemplateChange {
         faction: PersistentFactionId,
         templates: &mut ShipConfigurationManifest,
         ship_hulls: &ShipHullManifest,
-        ship_weapons: &ShipWeaponManifest,
+        ship_modules: &ShipModuleManifest,
         next_ids: &mut NextPersistentIds,
     ) -> Result<Option<ShipConfigId>, ShipTemplateError> {
         match self {
             Self::Create(design) => {
                 let id = ShipConfigId::initial_version_of(next_ids.ship_template());
-                let version = ShipConfiguration::new(id, design.clone(), ship_hulls, ship_weapons)?;
+                let version = ShipConfiguration::new(id, design.clone(), ship_hulls, ship_modules)?;
                 templates.insert(id.id, ShipTemplate::new(faction, version));
                 Ok(Some(id))
             }
@@ -87,7 +87,7 @@ impl ShipTemplateChange {
                     id: *template_id,
                     version: template.next_version(),
                 };
-                let version = ShipConfiguration::new(id, design.clone(), ship_hulls, ship_weapons)?;
+                let version = ShipConfiguration::new(id, design.clone(), ship_hulls, ship_modules)?;
                 template.add_as_latest(version);
                 Ok(Some(id))
             }
@@ -121,8 +121,8 @@ mod test {
     use crate::types::ship_role::{DefaultShipRole, ShipRole};
     use bevy::prelude::World;
     use game_data::{
-        GAS_COLLECTOR_ID, GameData, ORE_MINING_LASER_ID as LASER, SHIP_HULL_MINER_ID,
-        SHIP_HULL_TRANSPORT_ID, ShipHullId, ShipWeaponId,
+        CARGO_BAY_ID, GAS_COLLECTOR_ID, GameData, ORE_BAY_ID, ORE_MINING_LASER_ID as LASER,
+        SHIP_HULL_MINER_ID, SHIP_HULL_TRANSPORT_ID, ShipHullId, ShipModuleId,
     };
     use rstest::rstest;
     use std::path::Path;
@@ -153,9 +153,9 @@ mod test {
         }
 
         fn add_starting_templates(&mut self, faction: PersistentFactionId) {
-            let (hulls, weapons) = (self.world.resource(), self.world.resource());
+            let (hulls, modules) = (self.world.resource(), self.world.resource());
             self.templates
-                .add_starting_templates(faction, hulls, weapons);
+                .add_starting_templates(faction, hulls, modules);
         }
 
         fn apply(
@@ -187,11 +187,11 @@ mod test {
 
     const STARTING_TEMPLATES: [&str; 4] = ["Builder", "Harvester", "Miner", "Transport"];
 
-    fn design(name: &str, weapons: &[ShipWeaponId]) -> ShipDesign {
+    fn design(name: &str, weapons: &[ShipModuleId]) -> ShipDesign {
         ShipDesign {
             name: name.into(),
             hull: SHIP_HULL_MINER_ID,
-            weapons: weapons.into(),
+            modules: weapons.iter().copied().map(Some).collect(),
             role: DefaultShipRole::MineClosestOre,
         }
     }
@@ -298,23 +298,24 @@ mod test {
     }
 
     const UNKNOWN_HULL: ShipHullId = ShipHullId::from_name("unknown");
-    const UNKNOWN_WEAPON: ShipWeaponId = ShipWeaponId::from_name("unknown");
+    const UNKNOWN_MODULE: ShipModuleId = ShipModuleId::from_name("unknown");
 
     #[rstest]
     #[case::no_name(design("", &[]), ShipDesignError::NoName)]
     #[case::invisible_name(design("  ", &[]), ShipDesignError::NoName)]
-    #[case::too_many_weapons(design("A", &[LASER; 3]), ShipDesignError::NotEnoughSlots)]
-    #[case::no_slots(
-        ShipDesign { hull: SHIP_HULL_TRANSPORT_ID, ..design("A", &[LASER]) },
+    #[case::too_many_weapons(design("A", &[LASER; 3]), ShipDesignError::WrongSlot(LASER))]
+    #[case::bay_outside(design("A", &[ORE_BAY_ID]), ShipDesignError::WrongSlot(ORE_BAY_ID))]
+    #[case::not_enough_slots(
+        ShipDesign { hull: SHIP_HULL_TRANSPORT_ID, ..design("A", &[CARGO_BAY_ID; 3]) },
         ShipDesignError::NotEnoughSlots
     )]
     #[case::unknown_hull(
         ShipDesign { hull: UNKNOWN_HULL, ..design("A", &[]) },
         ShipDesignError::UnknownHull(UNKNOWN_HULL)
     )]
-    #[case::unknown_weapon(
-        design("A", &[LASER, UNKNOWN_WEAPON]),
-        ShipDesignError::UnknownWeapon(UNKNOWN_WEAPON)
+    #[case::unknown_module(
+        design("A", &[LASER, UNKNOWN_MODULE]),
+        ShipDesignError::UnknownModule(UNKNOWN_MODULE)
     )]
     fn impossible_designs_are_rejected(
         #[case] impossible: ShipDesign,

@@ -4,7 +4,7 @@ use crate::entity_selection::DOUBLE_CLICK_TIME;
 use crate::entity_selection::components::EntityIsSelected;
 use crate::entity_selection::mouse_cursor::MouseCursor;
 use crate::entity_selection::mouse_interaction::{LastMouseInteraction, MouseInteraction};
-use crate::entity_selection::selectables::{Selectables, clickable_radius};
+use crate::entity_selection::selectables::{ClickableRadius, Selectables};
 use crate::entity_selection::selection::Selection;
 use bevy::input::ButtonState;
 use bevy::input::mouse::MouseButtonInput;
@@ -113,7 +113,7 @@ fn process_double_click(
                 bottom,
                 top,
                 transform.translation(),
-                clickable_radius(selectable, transform),
+                selectables.clickable_radius.of(selectable, transform),
             )
         })
         .for_each(|(entity, _, _)| {
@@ -150,6 +150,7 @@ pub(crate) fn update_active_mouse_interaction(
         Without<EntityIsSelected>,
     >,
     selected_entities: Query<(Entity, &GlobalTransform, &SelectableEntity), With<EntityIsSelected>>,
+    clickable_radius: ClickableRadius,
 ) {
     let Some(mut mouse_interaction) = mouse_interaction else {
         return;
@@ -182,7 +183,7 @@ pub(crate) fn update_active_mouse_interaction(
                     bottom,
                     top,
                     transform.translation(),
-                    clickable_radius(selectable, transform),
+                    clickable_radius.of(selectable, transform),
                 )
             })
             .for_each(|(entity, _, _, _)| {
@@ -198,7 +199,7 @@ pub(crate) fn update_active_mouse_interaction(
                     bottom,
                     top,
                     transform.translation(),
-                    clickable_radius(selectable, transform),
+                    clickable_radius.of(selectable, transform),
                 )
             })
             .for_each(|(entity, _, _)| {

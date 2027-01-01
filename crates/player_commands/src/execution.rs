@@ -27,9 +27,7 @@ use common::constants::MAX_AMOUNT_OF_A_MODULE;
 use common::events::StationWasPlacedEvent;
 use common::sector_ownership::SectorOwnership;
 use common::session_data::ship_configs::{ShipDesignError, ShipTemplateChange, ShipTemplateError};
-use common::session_data::{
-    ShipConfigurationAddedEvent, ShipConfigurationManifest, ShipTemplateId,
-};
+use common::session_data::{ShipConfigurationManifest, ShipTemplateChangedEvent, ShipTemplateId};
 use common::simulation_time::SimulationTime;
 use common::states::SimulationState;
 use common::stock_planner::StockPlanner;
@@ -56,7 +54,7 @@ use entity_spawners::spawn_station::{
 };
 use game_data::{
     ConstructableModuleId, ConstructableModules, ItemId, ItemManifest, PlanetBuildingError,
-    SPACEPORT_ID, ShipHullManifest, ShipWeaponManifest,
+    SPACEPORT_ID, ShipHullManifest, ShipModuleManifest,
 };
 use hexx::Hex;
 use persistence::data::OrbitSaveData;
@@ -410,10 +408,10 @@ impl Permissions<'_, '_> {
 pub(crate) struct ShipTemplates<'w, 's> {
     templates: ResMut<'w, ShipConfigurationManifest>,
     ship_hulls: Res<'w, ShipHullManifest>,
-    ship_weapons: Res<'w, ShipWeaponManifest>,
+    ship_modules: Res<'w, ShipModuleManifest>,
     available_roles: AvailableDefaultRoles<'w, 's>,
     next_ids: ResMut<'w, NextPersistentIds>,
-    added_events: MessageWriter<'w, ShipConfigurationAddedEvent>,
+    changed_events: MessageWriter<'w, ShipTemplateChangedEvent>,
 }
 
 impl ShipTemplates<'_, '_> {
@@ -423,7 +421,7 @@ impl ShipTemplates<'_, '_> {
         change: &ShipTemplateChange,
     ) -> Result<(), PlayerCommandError> {
         if let Some(design) = change.design() {
-            let stats = design.compute_stats(&self.ship_hulls, &self.ship_weapons)?;
+            let stats = design.compute_stats(&self.ship_hulls, &self.ship_modules)?;
             if !self.available_roles.of(&stats).contains(&design.role) {
                 return Err(PlayerCommandError::NotEquippedFor(design.role));
             }
@@ -433,11 +431,16 @@ impl ShipTemplates<'_, '_> {
             faction,
             &mut self.templates,
             &self.ship_hulls,
-            &self.ship_weapons,
+            &self.ship_modules,
             &mut self.next_ids,
         )?;
-        if let Some(id) = new_version {
-            self.added_events.write(ShipConfigurationAddedEvent { id });
+        let changed_template = match change {
+            ShipTemplateChange::Delete(template) => Some(*template),
+            _ => new_version.map(|x| x.id),
+        };
+        if let Some(template) = changed_template {
+            let event = ShipTemplateChangedEvent { template };
+            self.changed_events.write(event);
         }
         Ok(())
     }
@@ -1243,7 +1246,7 @@ mod test {
         ShipDesign {
             name: "Digger".to_string(),
             hull: SHIP_HULL_MINER_ID,
-            weapons: vec![ORE_MINING_LASER_ID],
+            modules: vec![Some(ORE_MINING_LASER_ID)],
             role: role.into(),
         }
     }

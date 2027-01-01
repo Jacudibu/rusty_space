@@ -25,7 +25,7 @@ use game_data::{
 use helpers::*;
 use persistence::data::{InventorySaveData, ShipBehaviorSaveData};
 use ship_ai::CancelTaskCommand;
-use test_utils::test_app::TestApp;
+use test_utils::test_app::{TestApp, use_mock_ship_templates};
 
 const SHIP_COUNT: usize = 8;
 
@@ -409,8 +409,9 @@ fn create_construction_economy(additional_modules: Vec<ConstructableModuleId>) -
     ];
     modules.extend(additional_modules);
 
-    let mut universe = create_test_app();
     let faction = PersistentFactionId::next();
+    let mut universe =
+        create_test_app().with_setup(move |app| use_mock_ship_templates(app, faction));
     universe
         .sectors
         .add(LEFT_SECTOR)

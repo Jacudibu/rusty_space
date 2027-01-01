@@ -1,0 +1,31 @@
+(
+    name: "Shield Generator",
+    fits: [Internal],
+    effect: Shield,
+    sizes: {
+        S: (
+            strength: 200,
+            weight: 4,
+            required_materials: [
+                (item: "shield_emitter_item", amount: 8),
+                (item: "circuit_item", amount: 6),
+            ],
+        ),
+        M: (
+            strength: 600,
+            weight: 12,
+            required_materials: [
+                (item: "shield_emitter_item", amount: 24),
+                (item: "circuit_item", amount: 18),
+            ],
+        ),
+        L: (
+            strength: 1800,
+            weight: 36,
+            required_materials: [
+                (item: "shield_emitter_item", amount: 72),
+                (item: "circuit_item", amount: 54),
+            ],
+        ),
+    },
+)

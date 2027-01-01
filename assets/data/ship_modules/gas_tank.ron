@@ -1,0 +1,28 @@
+(
+    name: "Gas Tank",
+    fits: [Internal],
+    effect: Bay(takes: Gas),
+    sizes: {
+        S: (
+            capacity: 120,
+            weight: 3,
+            required_materials: [(item: "refined_metals_item", amount: 10)],
+        ),
+        M: (
+            capacity: 480,
+            weight: 9,
+            required_materials: [
+                (item: "refined_metals_item", amount: 30),
+                (item: "panel_item", amount: 10),
+            ],
+        ),
+        L: (
+            capacity: 1920,
+            weight: 27,
+            required_materials: [
+                (item: "refined_metals_item", amount: 90),
+                (item: "panel_item", amount: 30),
+            ],
+        ),
+    },
+)

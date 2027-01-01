@@ -7,8 +7,8 @@ use crate::session_data::ship_configs::{
 use crate::types::persistent_entity_id::PersistentFactionId;
 use crate::types::ship_role::{DefaultShipRole, ShipRole};
 use game_data::{
-    CONSTRUCTION_TOOL_ID, GAS_COLLECTOR_ID, ORE_MINING_LASER_ID, SHIP_HULL_MINER_ID,
-    SHIP_HULL_TRANSPORT_ID,
+    CARGO_BAY_ID, CONSTRUCTION_TOOL_ID, GAS_COLLECTOR_ID, GAS_TANK_ID, ORE_BAY_ID,
+    ORE_MINING_LASER_ID, SHIP_HULL_MINER_ID, SHIP_HULL_TRANSPORT_ID,
 };
 
 /// Everything a faction is able to order when a new universe starts.
@@ -47,25 +47,37 @@ impl StartingTemplates {
         let transporter = ShipDesign {
             name: "Transport".into(),
             hull: SHIP_HULL_TRANSPORT_ID,
-            weapons: vec![],
+            modules: vec![Some(CARGO_BAY_ID); 2],
             role: ShipRole::Trade.into(),
         };
         let miner = ShipDesign {
             name: "Miner".into(),
             hull: SHIP_HULL_MINER_ID,
-            weapons: vec![ORE_MINING_LASER_ID; 2],
+            modules: [
+                Some(ORE_MINING_LASER_ID),
+                Some(ORE_MINING_LASER_ID),
+                Some(ORE_BAY_ID),
+                Some(ORE_BAY_ID),
+            ]
+            .into(),
             role: DefaultShipRole::MineClosestOre,
         };
         let harvester = ShipDesign {
             name: "Harvester".into(),
             hull: SHIP_HULL_MINER_ID,
-            weapons: vec![GAS_COLLECTOR_ID; 2],
+            modules: [
+                Some(GAS_COLLECTOR_ID),
+                Some(GAS_COLLECTOR_ID),
+                Some(GAS_TANK_ID),
+                Some(GAS_TANK_ID),
+            ]
+            .into(),
             role: DefaultShipRole::HarvestClosestGas,
         };
         let builder = ShipDesign {
             name: "Builder".into(),
             hull: SHIP_HULL_MINER_ID,
-            weapons: vec![CONSTRUCTION_TOOL_ID; 2],
+            modules: vec![Some(CONSTRUCTION_TOOL_ID); 2],
             role: ShipRole::Construct.into(),
         };
         [

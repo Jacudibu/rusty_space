@@ -1,0 +1,26 @@
+(
+    name: "Large Transporter",
+    ship_size: M,
+    inventory_size: 1400,
+    hull_points: 1500,
+    weight: 150,
+    maneuverability: (
+        max_speed: 90.0,
+        acceleration: 8.0,
+        deceleration: 24.0,
+        max_angular_speed: 0.8,
+        angular_acceleration: 0.8,
+    ),
+    slots: [
+        (kind: Turret, size: S, position: (12, 3.1)),
+        (kind: Internal, size: M, position: (12, 7.8)),
+        (kind: Internal, size: M, position: (12, 12.6)),
+        (kind: Internal, size: M, position: (12, 17.4)),
+    ],
+    required_materials: [
+        (item: "refined_metals_item", amount: 180),
+        (item: "wafer_item", amount: 220),
+    ],
+    build_time: 15000,
+    sprite: "sprites/ships/ship_large_transport.svg",
+)

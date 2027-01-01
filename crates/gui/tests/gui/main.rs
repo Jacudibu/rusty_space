@@ -1544,7 +1544,7 @@ fn ships_can_be_ordered() {
     let expected = [
         ["1", "x", "Harvester", "Order"].as_slice(),
         &["", "Required", "Missing"],
-        &["Refined Metals", "50", "-"],
+        &["Refined Metals", "70", "-"],
         &["Silica", "10", "10"],
         &["Wafers", "74", "-"],
     ];
@@ -1556,7 +1556,7 @@ fn ships_can_be_ordered() {
     let expected = [
         ["12", "x", "Harvester", "Order"].as_slice(),
         &["", "Required", "Missing"],
-        &["Refined Metals", "600", "500"],
+        &["Refined Metals", "840", "740"],
         &["Silica", "120", "120"],
         &["Wafers", "888", "788"],
     ];
@@ -1581,7 +1581,7 @@ fn the_queue_of_a_shipyard_can_be_changed() {
         ["⬆", "x", "1 x Transport"],
         [
             "Missing Materials",
-            "1150 x Refined Metals",
+            "1570 x Refined Metals",
             "1454 x Wafers",
         ],
     ];
@@ -1620,7 +1620,7 @@ fn materials_for_the_queue_are_not_available_anymore() {
     let expected = [
         ["1", "x", "Builder", "Order"].as_slice(),
         &["", "Required", "Missing"],
-        &["Refined Metals", "60", "10"],
+        &["Refined Metals", "60", "30"],
         &["Wafers", "74", "48"],
     ];
     assert_text_below(&app, "Order Ships", &expected.concat());

@@ -8,7 +8,7 @@ use bevy::app::{App, Plugin};
 use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, OnEnter, on_message};
 use common::commands::ChangeShipOrdersCommand;
 use common::events::{InventoryForProductionChangedEvent, ShipWasBuiltEvent};
-use common::session_data::ShipConfigurationAddedEvent;
+use common::session_data::ShipTemplateChangedEvent;
 use common::states::ApplicationState;
 use common::system_sets::SimulationSystems;
 
@@ -30,11 +30,12 @@ impl Plugin for ProductionPlugin {
                 (
                     ship_orders::change_ship_orders,
                     ship_orders::check_orders_of_changed_templates
-                        .run_if(on_message::<ShipConfigurationAddedEvent>),
+                        .run_if(on_message::<ShipTemplateChangedEvent>),
                     workforce::update_workforce.run_if(workforce::is_time_to_update),
                     production_runner::check_if_production_is_finished_and_start_new_one,
                     inventory_update_event::start_production_in_new_facilities,
                     inventory_update_event::handle_inventory_updates,
+                    ship_orders::update_stock_of_shipyards,
                     production_started_event::on_production_started,
                 )
                     .chain()

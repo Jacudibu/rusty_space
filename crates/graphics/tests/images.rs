@@ -89,7 +89,7 @@ fn all_broken_images_are_listed_at_once() {
     let sprites = assets.join("sprites");
 
     // Typos in two different files, for the same image
-    for (hull, sprite) in [("miner", "ship_fighter"), ("transport", "ship_civilian")] {
+    for (hull, sprite) in [("miner", "ship_miner"), ("transport", "ship_civilian")] {
         let file = data.join(format!("ship_hulls/ship_hull_{hull}.ron"));
         replace(file, sprite, "ship_civlian");
     }
@@ -148,4 +148,23 @@ fn all_broken_images_are_listed_at_once() {
         }
     }
     assert_eq!(None, lines.next());
+}
+
+#[test]
+fn slots_outside_of_the_hull_are_rejected() {
+    let assets = copy_assets("slots_outside_of_the_hull_are_rejected");
+    let hull = "data/ship_hulls/ship_hull_miner.ron";
+    replace(
+        assets.join(hull),
+        "position: (3.8, 5.2)",
+        "position: (1, 3)",
+    );
+
+    let error = load(&assets).err().unwrap().to_string();
+    let lines: Vec<_> = error.lines().skip(1).collect();
+    let expected = [
+        "- sprites/ships/ship_miner.svg: One of the slots is outside of this image".to_string(),
+        format!("    used by {hull}"),
+    ];
+    assert_eq!(expected.as_slice(), lines);
 }
