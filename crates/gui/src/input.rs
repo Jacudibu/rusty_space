@@ -8,6 +8,7 @@ use bevy_egui::input::{EguiWantsInput, egui_wants_any_keyboard_input};
 use bevy_egui::{EguiContexts, EguiInput, EguiPreUpdateSet, egui};
 use common::constants::BevyResult;
 use common::states::{ApplicationState, MouseCursorOverUiState};
+use player_input::{PANNING_KEYS, SelectionMenu};
 
 /// Makes sure that whatever the player does within the UI doesn't affect the map behind it.
 pub struct InputPlugin;
@@ -30,8 +31,27 @@ impl Plugin for InputPlugin {
 }
 
 /// Text fields shouldn't trigger any shortcuts. Egui has its own input handling, so it isn't affected by this.
-fn ignore_shortcuts_while_typing(mut keys: ResMut<ButtonInput<KeyCode>>) {
-    keys.reset_all();
+/// Open menus count as typing as well. But nobody has asked for the [SelectionMenu], so the camera still moves while it's open.
+fn ignore_shortcuts_while_typing(
+    wants_input: Res<EguiWantsInput>,
+    selection_menu: Res<SelectionMenu>,
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+) {
+    if wants_input.wants_keyboard_input() || selection_menu.opened().is_none() {
+        keys.reset_all();
+        return;
+    }
+    let all_keys = keys
+        .get_pressed()
+        .chain(keys.get_just_pressed())
+        .chain(keys.get_just_released());
+    let shortcuts: Vec<_> = all_keys
+        .filter(|x| !PANNING_KEYS.contains(x))
+        .copied()
+        .collect();
+    for key in shortcuts {
+        keys.reset(key);
+    }
 }
 
 /// Egui would use it to select the first button, and that one would catch all other shortcuts from then on.

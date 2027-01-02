@@ -8,6 +8,13 @@ use common::constants::BevyResult;
 /// How quickly the camera movement should come to a halt.
 const MOVEMENT_SLOWDOWN: f32 = 13.0;
 
+const UP: KeyCode = KeyCode::KeyW;
+const DOWN: KeyCode = KeyCode::KeyS;
+const LEFT: KeyCode = KeyCode::KeyA;
+const RIGHT: KeyCode = KeyCode::KeyD;
+/// Everything that moves the camera around.
+pub const PANNING_KEYS: [KeyCode; 4] = [UP, DOWN, LEFT, RIGHT];
+
 pub fn pan_camera(
     settings: Res<CameraSettings>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -16,16 +23,16 @@ pub fn pan_camera(
 ) -> BevyResult {
     let mut dir = Vec3::ZERO;
 
-    if keys.pressed(KeyCode::KeyW) {
+    if keys.pressed(UP) {
         dir.y += 1.0;
     }
-    if keys.pressed(KeyCode::KeyS) {
+    if keys.pressed(DOWN) {
         dir.y -= 1.0;
     }
-    if keys.pressed(KeyCode::KeyA) {
+    if keys.pressed(LEFT) {
         dir.x -= 1.0;
     }
-    if keys.pressed(KeyCode::KeyD) {
+    if keys.pressed(RIGHT) {
         dir.x += 1.0;
     }
 
