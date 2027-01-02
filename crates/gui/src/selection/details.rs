@@ -2,6 +2,7 @@ use crate::fleets::FleetOverview;
 use crate::fleets::{FleetWindow, JoinMenu, draw_join_menu};
 use crate::icons::{Icon, UiIcons};
 use crate::scroll_area::create_scroll_area;
+use crate::selection::assigned_ships::ShipAssignments;
 use crate::selection::entity_list::{
     SummaryComponents, draw_entity_list, draw_ordered_entity_list, draw_summary,
 };
@@ -39,6 +40,7 @@ use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::CurrentShipRole;
 use common::types::spectral_class::SpectralClass;
+use common::types::trade_assignment::SuppliedBuilding;
 use common::upgrade_rules::UpgradeRules;
 use common::workforce_demand::WorkforceDemand;
 use economy::{BuyOrders, Inventory, SellOrders};
@@ -110,6 +112,7 @@ pub struct DetailsContext<'w, 's> {
     pub fleets: Res<'w, Fleets>,
     pub fleet_overview: FleetOverview<'w, 's>,
     pub our_buildings: OurBuildings<'w, 's>,
+    pub ship_assignments: ShipAssignments<'w, 's>,
     pub construction_sites: Query<'w, 's, ConstructionSiteComponents>,
     /// Players select the planet, so these are part of its details.
     pub colonies: Query<'w, 's, SelectableComponents, With<OnPlanet>>,
@@ -286,6 +289,12 @@ fn draw_details(
             upgrade_window,
             player_commands,
         );
+        let sector = (item.position).and_then(|x| context.sectors.get(x.sector.into()).ok());
+        if let Some(sector) = sector {
+            let building = SuppliedBuilding::Generator(sector.coordinate);
+            let ships = context.ship_assignments.of(building);
+            ships.draw_expandable(ui, context, selection);
+        }
     }
     if let Some(gate) = item.gate {
         gate::draw_gate(ui, context, item, gate, player_commands);

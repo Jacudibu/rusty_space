@@ -10,7 +10,7 @@ use crate::selection::widgets::{
     HULL_COLOR, SHIELD_COLOR, STORAGE_COLOR, Value, draw_bar, draw_labeled_value,
     draw_section_button, draw_title, shorten,
 };
-use crate::selection::{colony, goods, role, shipyard, tasks, workforce};
+use crate::selection::{assigned_ships, colony, goods, role, shipyard, tasks, workforce};
 use crate::ship_stats::draw_ship_stats;
 use crate::station_window::WARNING_COLOR;
 use bevy::prelude::Entity;
@@ -19,6 +19,7 @@ use common::components::SelectableEntity;
 use common::types::persistent_entity_id::{
     ComponentWithPersistentId, PersistentShipId, PersistentStationId,
 };
+use common::types::trade_assignment::SuppliedBuilding;
 use economy::Inventory;
 use player_commands::{PlayerCommand, PlayerCommandWriter};
 use player_input::Selection;
@@ -32,6 +33,7 @@ const COLUMN_DISTANCE: f32 = 12.0;
 enum Section {
     Goods,
     DockingBay,
+    AssignedShips,
     ShipConstruction,
     Production,
     Recycling,
@@ -47,6 +49,7 @@ impl Section {
         match self {
             Self::Goods => "Goods",
             Self::DockingBay => "Docking Bay",
+            Self::AssignedShips => assigned_ships::TITLE,
             Self::ShipConstruction => "Ship Construction",
             Self::Production => "Production",
             Self::Recycling => "Recycling",
@@ -266,6 +269,8 @@ fn available_sections(context: &DetailsContext, item: &SelectableComponentsItem)
             (Section::Recycling, has_recycling),
             (Section::Construction, is_building),
             (Section::Modules, has_modules),
+            // Always there, but new stations should start with something more interesting
+            (Section::AssignedShips, item.station.is_some()),
         ]
     };
     let available = sections.into_iter().filter(|(_, exists)| *exists);
@@ -433,6 +438,10 @@ fn draw_overview<'a, 'w, 's>(
         } else if !item.on_planet {
             ui.label("No Docking Bay");
         }
+        if let Some(station) = item.station {
+            let ships = (context.ship_assignments).of(SuppliedBuilding::Station(station.id));
+            draw_button(ui, Section::AssignedShips, &ships.describe());
+        }
         let our_station = our_station(item, player_commands);
         if let Some(workforce) = item.workforce {
             workforce::draw_workforce(
@@ -551,6 +560,12 @@ fn draw_section(
             if let Some(docking_bay) = item.docking_bay {
                 let view = &mut view.docking_bay;
                 station::draw_docking_bay(ui, context, docking_bay, view, selection);
+            }
+        }
+        Section::AssignedShips => {
+            if let Some(station) = item.station {
+                let ships = (context.ship_assignments).of(SuppliedBuilding::Station(station.id));
+                ships.draw(ui, context, selection);
             }
         }
         Section::ShipConstruction => {
