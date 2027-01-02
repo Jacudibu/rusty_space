@@ -1,6 +1,11 @@
 # Stations
 Stations are hexagons with a flat side at the bottom. They consist of [modules](items_and_progression.md#tiers-of-station-modules), and it's up to their owner which ones.
 
+## Overview
+✅ **Implemented**
+
+A click on a station shows the most important things at a glance: its hull, how much storage is in use, who's docked, how happy the [workers](workforce_and_crew/overview.md) are going to be, and whether anything is idle or missing. A click on one of these opens the details next to it. It always starts with the goods, with a single row for everything that's in stock, bought or sold. Ships and colonies work the same way.
+
 ## Station Window
 ✅ **Implemented**
 

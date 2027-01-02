@@ -323,7 +323,8 @@ fn every_template_can_be_deleted() {
     select(&mut app, "Our Station");
     set_paused(&mut app, true);
     run_ticks(&mut app, 5);
-    assert!(is_visible(&app, "Order Ships"));
+    click(&mut app, "Ship Construction");
+    assert!(visible_text(&app).contains(&"Order"));
 
     click(&mut app, "Design Ships (T)");
     for _ in 0..4 {
@@ -331,7 +332,7 @@ fn every_template_can_be_deleted() {
         click(&mut app, "Delete this template");
     }
     assert_eq!(4, take_changes(&mut app).len());
-    assert!(!is_visible(&app, "Order Ships"));
+    assert!(!visible_text(&app).contains(&"Order"));
     assert!(is_visible(&app, "There aren't any templates."));
     click(&mut app, "New Template");
     assert!(is_visible(&app, "Fancy Ship *"));
@@ -432,8 +433,7 @@ fn new_templates_can_be_ordered_during_a_break() {
     let mut app = create_app_with_shipyards(&[]);
     select(&mut app, "Our Station");
     set_paused(&mut app, true);
-    run_ticks(&mut app, 5);
-
+    click(&mut app, "Ship Construction");
     click(&mut app, "Design Ships (T)");
     click(&mut app, "New Template");
     click(&mut app, "Apply");

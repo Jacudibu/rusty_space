@@ -42,7 +42,6 @@ pub fn draw_free_planet(
 
 /// Tells who has settled on a planet, and for how long it's reserved if the spaceport isn't finished yet.
 pub fn draw_owner(ui: &mut Ui, context: &DetailsContext, colony: &SelectableComponentsItem) {
-    ui.separator();
     let faction = colony.owner.and_then(|x| {
         let faction = context.faction_ids.get_entity(&x.faction_id)?;
         Some(context.name_of(faction))

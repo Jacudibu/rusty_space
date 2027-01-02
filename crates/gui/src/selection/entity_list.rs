@@ -14,12 +14,12 @@ use player_input::Selection;
 /// Everything that fits into a single row.
 #[derive(QueryData)]
 pub struct SummaryComponents {
-    entity: Entity,
-    selectable: &'static SelectableEntity,
-    name: &'static Name,
+    pub entity: Entity,
+    pub selectable: &'static SelectableEntity,
+    pub name: &'static Name,
     task_queue: Option<&'static TaskQueue>,
     inventory: Option<&'static Inventory>,
-    ship_velocity: Option<&'static ShipVelocity>,
+    pub ship_velocity: Option<&'static ShipVelocity>,
 }
 
 /// Lists all of them, no matter how many there are. A click on a row selects whatever is in there.

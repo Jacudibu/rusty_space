@@ -170,28 +170,23 @@ fn draw_dropdown(
         role => RoleOption::from(role),
     };
     let mut selected = previous;
-    ui.horizontal(|ui| {
-        ui.label("Role:");
-        ComboBox::from_id_salt("role")
-            .selected_text(name_of_option(context, previous))
-            .show_ui(ui, |ui| {
-                let roles = context.available_roles.of(item.entity.into());
-                let jobs = roles.contains(&ShipRole::Trade).then_some(TradeJob::ALL);
-                // Ships need guns for both of these
-                let can_fight = roles.contains(&ShipRole::Guard);
-                let owner = item.owner.filter(|_| can_fight).map(|x| x.faction_id);
-                let fleets = owner.into_iter().flat_map(|x| context.fleets.of(x));
-                let fleets: Vec<_> = fleets.map(|(id, _)| ShipRole::Fleet(id)).collect();
-                let mut options: Vec<_> = (roles.into_iter().chain(fleets))
-                    .map(RoleOption::Role)
-                    .chain(jobs.into_iter().flatten().map(RoleOption::Job))
-                    .map(|x| (name_of_option(context, x), x))
-                    .collect();
-                options.sort_by(|(a, _), (b, _)| a.cmp(b));
-                for (name, option) in options {
-                    ui.selectable_value(&mut selected, option, name);
-                }
-            });
+    draw_choice(ui, "Role:", &name_of_option(context, previous), |ui| {
+        let roles = context.available_roles.of(item.entity.into());
+        let jobs = roles.contains(&ShipRole::Trade).then_some(TradeJob::ALL);
+        // Ships need guns for both of these
+        let can_fight = roles.contains(&ShipRole::Guard);
+        let owner = item.owner.filter(|_| can_fight).map(|x| x.faction_id);
+        let fleets = owner.into_iter().flat_map(|x| context.fleets.of(x));
+        let fleets: Vec<_> = fleets.map(|(id, _)| ShipRole::Fleet(id)).collect();
+        let mut options: Vec<_> = (roles.into_iter().chain(fleets))
+            .map(RoleOption::Role)
+            .chain(jobs.into_iter().flatten().map(RoleOption::Job))
+            .map(|x| (name_of_option(context, x), x))
+            .collect();
+        options.sort_by(|(a, _), (b, _)| a.cmp(b));
+        for (name, option) in options {
+            ui.selectable_value(&mut selected, option, name);
+        }
     });
     if selected == previous {
         return;
@@ -243,25 +238,20 @@ fn draw_building(
     let name = previous.map_or("Choose one".to_string(), |x| {
         context.our_buildings.name_of(x)
     });
-    ui.horizontal(|ui| {
-        ui.label("Building:");
-        ComboBox::from_id_salt("building")
-            .selected_text(name)
-            .show_ui(ui, |ui| {
-                let buildings = context.our_buildings.for_job(job);
-                if buildings.is_empty() {
-                    ui.label("There aren't any");
-                }
-                for (name, building) in buildings {
-                    ui.selectable_value(&mut selected, Some(building), name);
-                }
-            });
-        let hint = match job {
-            TradeJob::Supplier => "Click on a station or generator on the map",
-            TradeJob::Seller | TradeJob::StationTrader => "Click on a station on the map",
-        };
-        draw_picker_button(ui, item, job.into(), hint, picker);
+    draw_choice(ui, "Building:", &name, |ui| {
+        let buildings = context.our_buildings.for_job(job);
+        if buildings.is_empty() {
+            ui.label("There aren't any");
+        }
+        for (name, building) in buildings {
+            ui.selectable_value(&mut selected, Some(building), name);
+        }
     });
+    let hint = match job {
+        TradeJob::Supplier => "Click on a station or generator on the map",
+        TradeJob::Seller | TradeJob::StationTrader => "Click on a station on the map",
+    };
+    draw_picker_button(ui, item, job.into(), hint, picker);
     let mut assignment = match selected.filter(|_| selected != previous) {
         Some(building) => match assignment {
             Some(assignment) => assignment.change_to(job, building),
@@ -319,18 +309,27 @@ fn draw_recycling_station(
     let name = station.map_or(CLOSEST.to_string(), |x| {
         buildings.name_of(SuppliedBuilding::Station(x))
     });
+    draw_choice(ui, "Station:", &name, |ui| {
+        ui.selectable_value(station, None, CLOSEST);
+        for (name, id) in buildings.with_recycling_modules() {
+            ui.selectable_value(station, Some(id), name);
+        }
+    });
+    let hint = "Click on a station with a recycling module on the map";
+    draw_picker_button(ui, item, BuildingJob::Recycle, hint, picker);
+}
+
+/// All dropdowns have the same width, no matter what's selected.
+fn draw_choice(ui: &mut Ui, label: &str, selected: &str, draw_options: impl FnOnce(&mut Ui)) {
+    const LABEL_WIDTH: f32 = 60.0;
     ui.horizontal(|ui| {
-        ui.label("Station:");
-        ComboBox::from_id_salt("recycling station")
-            .selected_text(name)
-            .show_ui(ui, |ui| {
-                ui.selectable_value(station, None, CLOSEST);
-                for (name, id) in buildings.with_recycling_modules() {
-                    ui.selectable_value(station, Some(id), name);
-                }
-            });
-        let hint = "Click on a station with a recycling module on the map";
-        draw_picker_button(ui, item, BuildingJob::Recycle, hint, picker);
+        let width = ui.label(label).rect.width();
+        ui.add_space(LABEL_WIDTH - width);
+        ComboBox::from_id_salt(label)
+            .width(ui.available_width())
+            .truncate()
+            .selected_text(selected)
+            .show_ui(ui, draw_options);
     });
 }
 

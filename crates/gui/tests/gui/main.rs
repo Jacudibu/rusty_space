@@ -97,6 +97,7 @@ mod main_menu;
 mod multiplayer_menu;
 mod new_game_menu;
 mod overview;
+mod sections;
 mod selection_menu;
 mod ship_templates;
 mod workforce;
@@ -1099,8 +1100,8 @@ fn modules_are_changed_all_at_once() {
     let mut app = create_app();
     set_paused(&mut app, true);
     let station = select(&mut app, "Our Station");
-    assert!(is_visible(&app, "Docking Bay (0/"));
-    assert!(is_visible(&app, "Inventory"));
+    assert!(is_visible(&app, "Docking Bay"));
+    assert!(is_visible(&app, "Goods"));
 
     click(&mut app, "Change Modules");
     assert!(!is_visible(&app, "Undo"));
@@ -1134,7 +1135,7 @@ fn modules_are_changed_all_at_once() {
     assert!(!is_visible(&app, "Build Order"));
     deselect(&mut app, station);
     select(&mut app, "Their Station");
-    assert!(is_visible(&app, "Inventory"));
+    assert!(is_visible(&app, "Goods"));
     assert!(!is_visible(&app, "Change Modules"));
 }
 
@@ -1500,7 +1501,9 @@ fn repairs_are_part_of_the_build_order() {
     let mut app = create_app_with(add_repairs, |_, _| {});
     set_paused(&mut app, true);
     select(&mut app, "Our Station");
-    assert!(is_visible(&app, "Repairs (50 / 200)"));
+    find_text(&app, "25 %");
+    click(&mut app, "Construction");
+    assert_text_below(&app, "Repairs", &["50 / 200"]);
     click(&mut app, "Change Modules");
     assert!(is_visible(&app, "Repairs, 25 % done"));
     assert!(!is_visible(&app, "There's nothing to build"));
@@ -1613,6 +1616,8 @@ fn missing_goods_can_be_made_at_the_same_station() {
     assert_eq!(2, changes.amounts.len());
 }
 
+const SHIP_CONSTRUCTION: &str = "Ship Construction";
+
 /// There are enough materials for a single ship, unless it needs any silica.
 fn create_app_with_shipyards(orders: &[(ShipTemplateId, u32)]) -> App {
     let add_shipyard = |station: &mut IndividualStationBuilder| {
@@ -1662,39 +1667,39 @@ fn ships_can_be_ordered() {
     let mut app = create_app_with_shipyards(&[]);
     let station = select(&mut app, "Our Station");
 
-    // It's the first one in alphabetical order
+    // It's the first one in alphabetical order. Whoever is about to order something wants to know what it takes
+    assert!(!is_visible(&app, "Needed for"));
     click(&mut app, "Builder");
+    assert!(is_visible(&app, "Needed for 1 x Builder"));
     let options = ["Builder", "Harvester", "Miner", "Transport"];
     let text = visible_text(&app);
     assert!(text.ends_with(&options), "{text:?}");
     click(&mut app, "Harvester");
     let expected = [
-        ["1", "x", "Harvester", "Order"].as_slice(),
-        &["", "Required", "Missing"],
-        &["Refined Metals", "70", "-"],
-        &["Silica", "10", "10"],
-        &["Wafers", "74", "-"],
+        ["Item", "Required", "Missing"],
+        ["Refined Metals", "70", "-"],
+        ["Silica", "10", "10"],
+        ["Wafers", "74", "-"],
     ];
-    assert_text_below(&app, "Order Ships", &expected.concat());
+    assert_text_below(&app, "Needed for 1 x Harvester", &expected.concat());
 
     click(&mut app, "1");
     send_event(&mut app, egui::Event::Text("12".to_string()));
     run_ticks(&mut app, 2);
     let expected = [
-        ["12", "x", "Harvester", "Order"].as_slice(),
-        &["", "Required", "Missing"],
-        &["Refined Metals", "840", "740"],
-        &["Silica", "120", "120"],
-        &["Wafers", "888", "788"],
+        ["Item", "Required", "Missing"],
+        ["Refined Metals", "840", "740"],
+        ["Silica", "120", "120"],
+        ["Wafers", "888", "788"],
     ];
-    assert_text_below(&app, "Order Ships", &expected.concat());
+    assert_text_below(&app, "Needed for 12 x Harvester", &expected.concat());
     assert!(take_commands(&mut app).is_empty());
 
     click(&mut app, "Order");
     let expected = vec![order_ships(HARVESTER, 12)];
     assert_eq!(expected, take_ship_order_changes(&mut app, station));
     // Nobody wants to order another dozen by accident
-    assert_text_below(&app, "Order Ships", &["1", "x", "Harvester", "Order"]);
+    assert!(is_visible(&app, "Needed for 1 x Harvester"));
 }
 
 #[test]
@@ -1703,6 +1708,8 @@ fn the_queue_of_a_shipyard_can_be_changed() {
     let station = select(&mut app, "Our Station");
     let queue = &get::<Shipyard>(&app, station).queue;
     let ids: Vec<_> = queue.iter().map(|x| x.id).collect();
+    assert!(is_visible(&app, "missing materials"));
+    click(&mut app, SHIP_CONSTRUCTION);
     let expected = [
         ["⬆", "x", "20 x Miner"],
         ["⬆", "x", "1 x Transport"],
@@ -1732,8 +1739,9 @@ fn the_queue_of_a_shipyard_can_be_changed() {
     deselect(&mut app, station);
 
     select(&mut app, "Their Station");
+    click(&mut app, SHIP_CONSTRUCTION);
     assert_text_below(&app, "Queue", &["20 x Miner", "1 x Transport"]);
-    for text in ["⬆", "x", "Missing Materials", "Order Ships"] {
+    for text in ["⬆", "x", "Missing Materials", "Order"] {
         assert!(!visible_text(&app).contains(&text), "{text}");
     }
 }
@@ -1743,25 +1751,26 @@ fn the_queue_of_a_shipyard_can_be_changed() {
 fn materials_for_the_queue_are_not_available_anymore() {
     let mut app = create_app_with_shipyards(&[(TRANSPORTER, 1)]);
     let station = select(&mut app, "Our Station");
+    assert!(is_visible(&app, "1 in queue"));
+    click(&mut app, SHIP_CONSTRUCTION);
     assert!(!is_visible(&app, "Missing Materials"));
     let expected = [
-        ["1", "x", "Builder", "Order"].as_slice(),
-        &["", "Required", "Missing"],
-        &["Refined Metals", "60", "30"],
-        &["Wafers", "74", "48"],
+        ["Item", "Required", "Missing"],
+        ["Refined Metals", "60", "30"],
+        ["Wafers", "74", "48"],
     ];
-    assert_text_below(&app, "Order Ships", &expected.concat());
+    assert_text_below(&app, "Needed for 1 x Builder", &expected.concat());
 
     let mut shipyard = app.world_mut().get_mut::<Shipyard>(station).unwrap();
     shipyard.queue.clear();
     run_ticks(&mut app, 2);
     let expected = [
-        ["1", "x", "Builder", "Order"].as_slice(),
-        &["", "Required", "Missing"],
-        &["Refined Metals", "60", "-"],
-        &["Wafers", "74", "-"],
+        ["Item", "Required", "Missing"],
+        ["Refined Metals", "60", "-"],
+        ["Wafers", "74", "-"],
     ];
-    assert_text_below(&app, "Order Ships", &expected.concat());
+    assert_text_below(&app, "Needed for 1 x Builder", &expected.concat());
+    assert!(is_visible(&app, "idle"));
 }
 
 /// Commands are only executed once the game continues. Until then, it should look like that has already happened.
@@ -1808,7 +1817,11 @@ fn ships_can_be_ordered_during_a_break() {
     // Nothing executes these commands in here, so this is still the actual queue
     set_paused(&mut app, false);
     run_ticks(&mut app, 5);
-    assert_text_below(&app, "Queue", &[transporter, &["Order Ships"]].concat());
+    assert_text_below(
+        &app,
+        "Queue",
+        &[transporter, &["Needed for 1 x Miner"]].concat(),
+    );
 }
 
 /// In multiplayer, commands have to get to the host and back before they are executed.
@@ -2302,17 +2315,16 @@ fn damaged_ships_show_how_much_is_left() {
         let health = get::<Health>(&app, ship);
         (health.max_hull(), health.max_shield())
     };
-    assert!(is_visible(&app, &format!("Hull: {hull} / {hull}")));
-    assert!(is_visible(&app, &format!("Shield: {shield} / {shield}")));
+    find_text(&app, &format!("{hull} / {hull}"));
+    find_text(&app, &format!("{shield} / {shield}"));
 
     let last_hit = SimulationTimestamp::from(0);
     let health = get::<Health>(&app, ship).clone();
     let health = health.with_damage(hull - 12, 0, last_hit);
     app.world_mut().entity_mut(ship).insert(health);
     run_ticks(&mut app, 3);
-    let expected = format!("Hull: {} / {hull}", hull - 12);
-    assert!(is_visible(&app, &expected));
-    assert!(is_visible(&app, &format!("Shield: 0 / {shield}")));
+    find_text(&app, &format!("{} / {hull}", hull - 12));
+    find_text(&app, &format!("0 / {shield}"));
 
     let retreat = Retreat {
         from: position_of(&app, ship),
@@ -2329,13 +2341,14 @@ fn damaged_ships_show_how_much_is_left() {
     app.world_mut().entity_mut(civilian).insert(retreat);
     run_ticks(&mut app, 3);
     assert!(is_visible(&app, "Fleeing"));
-    assert!(!is_visible(&app, "Shield: 0 / 0"));
+    assert!(!is_visible(&app, "Shield"));
 }
 
 #[test]
 fn ships_drop_everything_with_a_single_click() {
     let mut app = create_app();
     let ship = select(&mut app, "Our Ship");
+    click(&mut app, "Cargo");
     click(&mut app, "Drop All Cargo");
     assert!(take_commands(&mut app).is_empty());
 
@@ -2358,6 +2371,7 @@ fn ships_drop_everything_with_a_single_click() {
 
     deselect(&mut app, ship);
     select(&mut app, "Their Ship");
+    click(&mut app, "Cargo");
     assert!(!is_visible(&app, "Drop All Cargo"));
 }
 

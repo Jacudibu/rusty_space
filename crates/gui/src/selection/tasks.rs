@@ -1,5 +1,5 @@
 use crate::selection::details::DetailsContext;
-use bevy_egui::egui::Ui;
+use bevy_egui::egui::{Align, Label, Layout, Ui};
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::types::persistent_entity_id::PersistentShipId;
@@ -16,11 +16,11 @@ pub fn draw_tasks(
     player_commands: &mut PlayerCommandWriter,
 ) {
     let mut cancelled_task = None;
-    ui.heading("Tasks");
-
     if task_queue.active_task().is_none() {
-        ui.add(context.icons.idle);
-        ui.label("Idle");
+        ui.horizontal(|ui| {
+            ui.add(context.icons.idle);
+            ui.label("Idle");
+        });
     }
 
     for (index, task) in task_queue.iter().enumerate() {
@@ -28,10 +28,15 @@ pub fn draw_tasks(
         let can_be_cancelled = !is_active || task.kind.can_task_be_cancelled_while_active();
 
         ui.horizontal(|ui| {
-            draw_task(ui, context, &task.kind);
-            if can_be_cancelled && our_ship.is_some() && ui.button("x").clicked() {
-                cancelled_task = Some(task.id);
-            }
+            // All buttons are at the same place, no matter how long the text is
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if can_be_cancelled && our_ship.is_some() && ui.button("x").clicked() {
+                    cancelled_task = Some(task.id);
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    draw_task(ui, context, &task.kind);
+                });
+            });
         });
     }
 
@@ -44,7 +49,7 @@ fn draw_task(ui: &mut Ui, context: &DetailsContext, task: &TaskKind) {
     let items = &context.game_data.items;
 
     ui.add(context.icon_of(task));
-    ui.label(match task {
+    let text = match task {
         TaskKind::UseGate { data } => {
             format!("Using gate to {}", context.name_of(data.exit_sector))
         }
@@ -118,5 +123,6 @@ fn draw_task(ui: &mut Ui, context: &DetailsContext, task: &TaskKind) {
         TaskKind::Construct { data } => {
             format!("Constructing {}", context.name_of(data.target))
         }
-    });
+    };
+    ui.add(Label::new(text).truncate());
 }

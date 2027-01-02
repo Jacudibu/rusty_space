@@ -576,8 +576,11 @@ fn shipyards_show_what_fleets_need() {
     shipyard.modules.insert(SHIPYARD_MODULE_T0_ID, module);
     app.world_mut().entity_mut(station).insert(shipyard);
     run_ticks(&mut app, 5);
+    assert!(is_visible(&app, "1 in progress"));
+    click(&mut app, "Ship Construction");
     let text = visible_text(&app);
-    assert!(text.iter().any(|x| x.contains(" for Vanguard |")));
+    let in_progress = text.iter().filter(|x| x.ends_with(" for Vanguard"));
+    assert_eq!(2, in_progress.count(), "One of them is just a request");
     let is_requested = |app: &App| {
         let text = visible_text(app);
         text.iter()

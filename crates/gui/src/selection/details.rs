@@ -6,8 +6,8 @@ use crate::selection::entity_list::{
     SummaryComponents, draw_entity_list, draw_ordered_entity_list, draw_summary,
 };
 use crate::selection::our_buildings::OurBuildings;
-use crate::selection::{colony, gate, generator, role, shipyard, station, tasks, workforce};
-use crate::ship_stats::draw_ship_stats;
+use crate::selection::sections::{self, View};
+use crate::selection::{colony, gate, generator, station};
 use crate::ship_templates::{ShipTemplateWindow, ShipTemplates};
 use crate::station_window::StationWindow;
 use bevy::ecs::query::QueryData;
@@ -29,21 +29,20 @@ use common::components::{
 };
 use common::constants::BevyResult;
 use common::energy_demand::EnergyDemand;
+use common::producers::LocalConditionsQuery;
 use common::sector_ownership::SectorOwnership;
-use common::session_data::{Fleets, ShipConfiguration};
-use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
+use common::session_data::Fleets;
+use common::simulation_time::SimulationTime;
 use common::types::entity_id_map::FactionIdMap;
-use common::types::persistent_entity_id::{
-    ComponentWithPersistentId, NextPersistentIds, PersistentShipId,
-};
+use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::CurrentShipRole;
 use common::types::spectral_class::SpectralClass;
 use common::workforce_demand::WorkforceDemand;
 use economy::{BuyOrders, Inventory, SellOrders};
-use game_data::{BayKind, ConstructableModules, GameData};
+use game_data::{ConstructableModules, GameData};
 use map_generation::CurrentMap;
-use player_commands::{FreePlanets, PendingCommands, PlayerCommand, PlayerCommandWriter};
+use player_commands::{FreePlanets, PendingCommands, PlayerCommandWriter};
 use player_input::{BuildingPicker, EntityIsSelected, Selection};
 use ship_ai::{AvailableRoles, IsAbleToJettison};
 
@@ -62,6 +61,7 @@ pub struct SelectableComponents {
     pub planet: Option<&'static Planet>,
     pub planet_surface: Option<&'static PlanetSurface>,
     pub sunlight: Option<&'static Sunlight>,
+    pub conditions: LocalConditionsQuery,
     pub task_queue: Option<&'static TaskQueue>,
     pub buy_orders: Option<&'static BuyOrders>,
     pub sell_orders: Option<&'static SellOrders>,
@@ -84,6 +84,15 @@ pub struct SelectableComponents {
     pub unexplored_gate: Option<&'static UnexploredGate>,
 }
 
+/// Construction sites buy everything on their own, so they have nothing in common with the goods of their station.
+#[derive(QueryData)]
+pub struct ConstructionSiteComponents {
+    pub site: &'static ConstructionSite,
+    pub inventory: Option<&'static Inventory>,
+    pub buy_orders: Option<&'static BuyOrders>,
+    pub sell_orders: Option<&'static SellOrders>,
+}
+
 /// Everything that's required to describe an entity, no matter what it is.
 #[derive(SystemParam)]
 pub struct DetailsContext<'w, 's> {
@@ -98,15 +107,7 @@ pub struct DetailsContext<'w, 's> {
     pub fleets: Res<'w, Fleets>,
     pub fleet_overview: FleetOverview<'w, 's>,
     pub our_buildings: OurBuildings<'w, 's>,
-    pub construction_sites: Query<
-        'w,
-        's,
-        (
-            &'static ConstructionSite,
-            Option<&'static BuyOrders>,
-            Option<&'static SellOrders>,
-        ),
-    >,
+    pub construction_sites: Query<'w, 's, ConstructionSiteComponents>,
     /// Players select the planet, so these are part of its details.
     pub colonies: Query<'w, 's, SelectableComponents, With<OnPlanet>>,
     /// Only those which are still waiting for their spaceport.
@@ -158,9 +159,9 @@ impl DetailsContext<'_, '_> {
 /// These can be opened from here, or started in case of the picker.
 #[derive(SystemParam)]
 pub struct OtherWindows<'w> {
-    ship_templates: ResMut<'w, ShipTemplateWindow>,
-    station: ResMut<'w, StationWindow>,
-    building_picker: ResMut<'w, BuildingPicker>,
+    pub ship_templates: ResMut<'w, ShipTemplateWindow>,
+    pub station: ResMut<'w, StationWindow>,
+    pub building_picker: ResMut<'w, BuildingPicker>,
     fleets: ResMut<'w, FleetWindow>,
 }
 
@@ -178,6 +179,7 @@ pub fn draw_selection_details(
     context: DetailsContext,
     selected: Query<SelectableComponents, With<EntityIsSelected>>,
     mut last_content: Local<Option<Content>>,
+    mut view: Local<View>,
     mut selection: Selection,
     mut player_commands: PlayerCommandWriter,
     mut windows: OtherWindows,
@@ -191,13 +193,40 @@ pub fn draw_selection_details(
     let details = selected.single().ok();
     let content = (details.as_ref()).map_or(Content::List, |x| Content::Details(x.entity));
     let is_new = last_content.replace(content) != Some(content);
+    if is_new {
+        *view = View::default();
+    }
+
+    let egui = egui.ctx_mut()?;
+    if let Some(item) = &details {
+        // Players select the planet, but it's the colony that has all the interesting things
+        let colony = item.colony;
+        let colony = colony.and_then(|x| context.colonies.get(x.colony().into()).ok());
+        let (owner, planet) = match &colony {
+            Some(colony) => (colony, Some(item)),
+            None => (item, None),
+        };
+        if owner.ship.is_some() || owner.station.is_some() {
+            sections::draw_window(
+                egui,
+                &context,
+                owner,
+                planet,
+                &mut view,
+                &mut selection,
+                &mut player_commands,
+                &mut windows,
+            );
+            return Ok(());
+        }
+    }
 
     egui::Window::new("Selection Details")
         .anchor(Align2::LEFT_CENTER, egui::Vec2::ZERO)
         .title_bar(false)
         .collapsible(false)
         .resizable(false)
-        .show(egui.ctx_mut()?, |ui| {
+        .show(egui, |ui| {
             let mut scroll_area = create_scroll_area(ui);
             if is_new {
                 // Otherwise, it would continue wherever the player has scrolled to before
@@ -207,14 +236,7 @@ pub fn draw_selection_details(
                 // Nobody wants to click on something inside a window that keeps on changing its width
                 ui.set_min_width(ui.available_width());
                 if let Some(item) = &details {
-                    draw_details(
-                        ui,
-                        &context,
-                        item,
-                        &mut selection,
-                        &mut player_commands,
-                        &mut windows,
-                    );
+                    draw_details(ui, &context, item, &mut selection, &mut player_commands);
                 } else {
                     let entities: Vec<_> = selection.iter().collect();
                     let fleets = &mut windows.fleets;
@@ -227,53 +249,23 @@ pub fn draw_selection_details(
     Ok(())
 }
 
+/// Ships, stations and colonies have [several sections](sections), but there's not that much to know about anything else.
 fn draw_details(
     ui: &mut Ui,
     context: &DetailsContext,
     item: &SelectableComponentsItem,
     selection: &mut Selection,
     player_commands: &mut PlayerCommandWriter,
-    windows: &mut OtherWindows,
 ) {
-    let is_ours = item.owner.is_some_and(|x| player_commands.owns(x));
-    let our_ship = item.ship.filter(|_| is_ours).map(|x| x.id());
-    let our_station = item.station.filter(|_| is_ours).map(|x| x.id);
-
     if let Ok(summary) = context.summaries.get(item.entity) {
         ui.horizontal(|ui| draw_summary(ui, context, &summary));
     }
-    if !item.on_planet {
-        draw_sector(ui, context, item);
+    if let Some(sector) = sector_of(context, item) {
+        ui.label(format!("In sector {sector}"));
     }
-    if let Some(celestial) = item.celestial {
-        draw_celestial(ui, celestial, item.is_star, item.planet_surface);
-    }
-    if let Some(planet) = item.planet.filter(|x| !x.ores.is_empty()) {
-        let ores = planet.ores.iter();
-        let ores: Vec<_> = ores
-            .map(|x| context.game_data.items[x].name.as_str())
-            .collect();
-        ui.label(format!("Ores: {}", ores.join(", ")));
-    }
-    if let Some(sunlight) = item.sunlight.filter(|_| !item.on_planet) {
+    draw_celestial(ui, context, item);
+    if let Some(sunlight) = item.sunlight {
         ui.label(format!("Sunlight: {sunlight}"));
-    }
-    if let Some(health) = item.health {
-        draw_health(ui, health, context.simulation_time.now());
-        if item.is_retreating {
-            let is_warship = item.guns && !item.role.is_working();
-            ui.label(if is_warship { "Retreating" } else { "Fleeing" });
-        }
-    }
-    if item.ship.is_some() {
-        let picker = &mut windows.building_picker;
-        role::draw_role(ui, context, item, our_ship, player_commands, picker);
-        if let Some(fleet) = item.role.fleet()
-            && is_ours
-            && ui.button("Select Fleet").clicked()
-        {
-            selection.replace_with_fleet(fleet);
-        }
     }
     if let Some(generator) = item.generator {
         generator::draw_generator(ui, context, item, generator, player_commands);
@@ -281,30 +273,8 @@ fn draw_details(
     if let Some(gate) = item.gate {
         gate::draw_gate(ui, context, item, gate, player_commands);
     }
-    if let Some(station) = item.station {
-        station::draw_power(ui, context, item);
-        // There's nothing to decide about a colony before it has a spaceport
-        let is_new_colony = item.on_planet && item.extensions.is_none_or(|x| !x.has_spaceport());
-        if is_ours && !is_new_colony {
-            let is_open = windows.station.is_open(station.id);
-            let text = if item.on_planet {
-                "Change Buildings"
-            } else {
-                "Change Modules"
-            };
-            let button = egui::Button::new(text).selected(is_open);
-            if ui.add(button).clicked() {
-                windows.station.toggle(station.id);
-            }
-        }
-    }
     if let Some(interaction_queue) = item.interaction_queue {
         draw_interaction_queue(ui, context, interaction_queue, selection);
-    }
-    if let Some(docking_bay) = item.docking_bay {
-        station::draw_docking_bay(ui, context, docking_bay, selection);
-    } else if item.station.is_some() && !item.on_planet {
-        ui.label("No Docking Bay");
     }
     if let Some(wreck) = item.wreck {
         draw_parts(ui, context, wreck);
@@ -320,84 +290,33 @@ fn draw_details(
             }
         } else {
             draw_inventory(ui, context, inventory);
-        }
-        if let Some(ship) = our_ship {
-            draw_drop_button(ui, context, item.entity, ship, inventory, player_commands);
+            station::draw_orders(ui, context, item.buy_orders, item.sell_orders);
         }
     }
     if let Some(asteroid) = item.asteroid {
         draw_asteroid(ui, context, asteroid);
     }
-    if let Some(extensions) = item.extensions {
-        station::draw_extensions(ui, context, extensions);
-    }
-    if let Some(production) = item.production {
-        station::draw_production(ui, context, production);
-    }
-    if let Some(workforce) = item.workforce {
-        workforce::draw_workforce(ui, context, item, workforce, our_station, player_commands);
-    }
-    if let Some(extensions) = item.extensions
-        && !extensions.recycling_modules.is_empty()
-    {
-        station::draw_recycling(ui, context, item.entity.into());
-    }
-    if item.gate.is_none() && !item.is_cargo_crate && item.wreck.is_none() {
-        station::draw_orders(ui, context, item.buy_orders, item.sell_orders);
-    }
-    if let Some(shipyard) = item.shipyard
-        && let Some(inventory) = item.inventory
-    {
-        shipyard::draw_shipyard(
-            ui,
-            context,
-            shipyard,
-            inventory,
-            our_station,
-            player_commands,
-            &mut windows.ship_templates,
-        );
-    }
-    if let Some(ship) = item.ship {
-        let templates = context.ship_templates.get();
-        draw_stats(ui, templates.get_by_id(&ship.config_id()).unwrap());
-    }
-    if let Some(station) = item.station {
-        station::draw_construction_site(ui, context, station);
-    }
-
-    if let Some(task_queue) = item.task_queue {
-        tasks::draw_tasks(ui, context, task_queue, our_ship, player_commands);
-    }
-    if let Some(ship) = our_ship {
-        draw_self_destruct_button(ui, ship, player_commands);
-    }
-
-    if let Some(colony) = item.colony {
-        if let Ok(colony) = context.colonies.get(colony.colony().into()) {
-            colony::draw_owner(ui, context, &colony);
-            draw_details(ui, context, &colony, selection, player_commands, windows);
-        }
-    } else if let Some(celestial) = item.celestial.filter(|_| item.planet.is_some()) {
+    if let Some(celestial) = item.celestial.filter(|_| item.planet.is_some()) {
         colony::draw_free_planet(ui, context, item.entity, celestial, player_commands);
     }
 }
 
-fn draw_sector(ui: &mut Ui, context: &DetailsContext, item: &SelectableComponentsItem) {
+/// None if it's somewhere in between.
+pub fn sector_of<'a>(
+    context: &'a DetailsContext,
+    item: &SelectableComponentsItem,
+) -> Option<&'a str> {
     // Ships inside a gate aren't there yet
     let is_using_gate = item
         .task_queue
         .and_then(|x| x.active_task())
         .is_some_and(|x| matches!(x.kind, TaskKind::UseGate { .. }));
-    if let Some(position) = item.position
-        && !is_using_gate
-    {
-        ui.label(format!("In sector {}", context.name_of(position.sector)));
-    }
+    let position = item.position.filter(|_| !is_using_gate)?;
+    Some(context.name_of(position.sector))
 }
 
 /// Everyone moves up by one row whenever a ship is done, so nobody suddenly appears somewhere else.
-fn draw_interaction_queue(
+pub fn draw_interaction_queue(
     ui: &mut Ui,
     context: &DetailsContext,
     queue: &InteractionQueue,
@@ -438,12 +357,6 @@ fn draw_inventory(ui: &mut Ui, context: &DetailsContext, inventory: &Inventory) 
         inventory.total_used_space(),
         inventory.capacity()
     ));
-    for (bay, name) in [(BayKind::Ore, "Ore"), (BayKind::Gas, "Gas")] {
-        let (used, capacity) = inventory.usage_of(bay);
-        if capacity > 0 {
-            ui.label(format!("{name} only: {used}/{capacity}"));
-        }
-    }
     let inventory = inventory.inventory();
     if inventory.is_empty() {
         ui.label("Empty");
@@ -496,31 +409,6 @@ fn draw_content(ui: &mut Ui, context: &DetailsContext, inventory: &Inventory) {
     }
 }
 
-/// Unlike with the menu for right clicks, there's no need to choose anything. It's gone right away.
-fn draw_drop_button(
-    ui: &mut Ui,
-    context: &DetailsContext,
-    entity: Entity,
-    ship: PersistentShipId,
-    inventory: &Inventory,
-    player_commands: &mut PlayerCommandWriter,
-) {
-    let has_cargo = inventory.inventory().values().any(|x| x.current > 0);
-    let has_space = context.able_to_jettison.contains(entity);
-    let icon = context.icons.cargo_crate;
-    let button = egui::Button::image_and_text(icon, "Drop All Cargo");
-    let response = ui
-        .add_enabled(has_cargo && has_space, button)
-        .on_hover_text("Leaves everything behind right here, and cancels all tasks")
-        .on_disabled_hover_text(match has_cargo {
-            true => "Not possible inside a station or a gate",
-            false => "There's nothing on board",
-        });
-    if response.clicked() {
-        player_commands.send(PlayerCommand::JettisonCargo { ship });
-    }
-}
-
 fn draw_asteroid(ui: &mut Ui, context: &DetailsContext, asteroid: &Asteroid) {
     ui.label(format!(
         "Material: {}",
@@ -535,48 +423,20 @@ fn draw_asteroid(ui: &mut Ui, context: &DetailsContext, asteroid: &Asteroid) {
     ui.label(format!("Amount: {}", asteroid.ore_remaining));
 }
 
-fn draw_celestial(
-    ui: &mut Ui,
-    celestial: &Celestial,
-    is_star: bool,
-    planet_surface: Option<&PlanetSurface>,
-) {
-    ui.label(format!("Mass: {}", celestial.mass));
-    if is_star {
-        ui.label(format!("Class: {}", SpectralClass::new(celestial.mass)));
+/// Doesn't do anything if it's neither a star nor a planet.
+pub fn draw_celestial(ui: &mut Ui, context: &DetailsContext, item: &SelectableComponentsItem) {
+    if let Some(celestial) = item.celestial {
+        ui.label(format!("Mass: {}", celestial.mass));
+        if item.is_star {
+            ui.label(format!("Class: {}", SpectralClass::new(celestial.mass)));
+        }
     }
-    if let Some(surface) = planet_surface {
+    if let Some(surface) = item.planet_surface {
         ui.label(format!("Surface: {surface}"));
     }
-}
-
-fn draw_health(ui: &mut Ui, health: &Health, now: CurrentSimulationTimestamp) {
-    ui.label(format!("Hull: {} / {}", health.hull(), health.max_hull()));
-    if health.max_shield() > 0 {
-        let shield = health.shield(now);
-        ui.label(format!("Shield: {shield} / {}", health.max_shield()));
+    if let Some(planet) = item.planet.filter(|x| !x.ores.is_empty()) {
+        let items = &context.game_data.items;
+        let ores: Vec<_> = planet.ores.iter().map(|x| items[x].name.as_str()).collect();
+        ui.label(format!("Ores: {}", ores.join(", ")));
     }
-}
-
-fn draw_stats(ui: &mut Ui, configuration: &ShipConfiguration) {
-    ui.heading("Stats");
-    ui.label(format!(
-        "Template: {} (v{})",
-        configuration.design.name, configuration.id.version
-    ));
-    draw_ship_stats(ui, &configuration.computed_stats);
-}
-
-fn draw_self_destruct_button(
-    ui: &mut Ui,
-    ship: PersistentShipId,
-    player_commands: &mut PlayerCommandWriter,
-) {
-    ui.separator();
-    // The button is inside a menu, so nobody will press it by accident.
-    ui.menu_button("Self-Destruct", |ui| {
-        if ui.button("Destroy this ship").clicked() {
-            player_commands.send(PlayerCommand::DestroyShip { ship });
-        }
-    });
 }

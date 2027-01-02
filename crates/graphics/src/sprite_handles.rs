@@ -270,6 +270,9 @@ const fn path_of_picture(picture: &IconPicture) -> &'static str {
         IconPicture::Generator => "sprites/generator.svg",
         IconPicture::Planet => "sprites/planet.svg",
         IconPicture::Star => "sprites/star.svg",
+        IconPicture::Unhappy => "sprites/moods/unhappy.svg",
+        IconPicture::Content => "sprites/moods/content.svg",
+        IconPicture::Happy => "sprites/moods/happy.svg",
         IconPicture::Unknown => "sprites/items/unknown.svg",
     }
 }

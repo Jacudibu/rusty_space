@@ -64,6 +64,9 @@ pub enum IconPicture {
     Generator,
     Planet,
     Star,
+    Unhappy,
+    Content,
+    Happy,
     Unknown,
 }
 
@@ -91,7 +94,7 @@ pub enum IconSign {
 }
 
 impl IconPicture {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 23] = [
         Self::Fighter,
         Self::Freighter,
         Self::Miner,
@@ -111,6 +114,9 @@ impl IconPicture {
         Self::Generator,
         Self::Planet,
         Self::Star,
+        Self::Unhappy,
+        Self::Content,
+        Self::Happy,
         Self::Unknown,
     ];
 
@@ -135,6 +141,9 @@ impl IconPicture {
             Self::Generator => "Generator",
             Self::Planet => "Planet",
             Self::Star => "Star",
+            Self::Unhappy => "Unhappy",
+            Self::Content => "Content",
+            Self::Happy => "Happy",
             Self::Unknown => "Unknown",
         }
     }

@@ -1,22 +1,23 @@
 use crate::selection::details::{DetailsContext, SelectableComponentsItem};
 use crate::selection::supply_box::draw_command_box;
+use crate::selection::widgets::{draw_expandable_title, shorten};
 use crate::station_window::WARNING_COLOR;
-use bevy_egui::egui::{Response, Ui};
-use common::components::Workforce;
+use bevy_egui::egui::{Align, Image, Layout, Response, Ui};
+use common::components::{IconPicture, Workforce};
 use common::constants::MILLISECONDS_PER_MINUTE;
 use common::simulation_time::Milliseconds;
 use common::types::persistent_entity_id::PersistentStationId;
-use common::workforce_demand::{Supply, Workers};
+use common::workforce_demand::Supply;
 use player_commands::{PlayerCommand, PlayerCommandWriter};
-use std::cmp::Ordering;
 
-/// Tells how happy the workers are and what they are missing. Owners decide what they get.
+/// Tells how happy the workers are. A click shows what they want, and owners decide whether they get it.
 pub fn draw_workforce(
     ui: &mut Ui,
     context: &DetailsContext,
     item: &SelectableComponentsItem,
     workforce: &Workforce,
     our_station: Option<PersistentStationId>,
+    is_open: &mut bool,
     player_commands: &mut PlayerCommandWriter,
 ) {
     let demand = &context.workforce_demand;
@@ -25,61 +26,96 @@ pub fn draw_workforce(
         return;
     }
 
-    ui.heading("Workforce");
-    draw_happiness(ui, &workers, workforce);
-    for supply in workers.supplies() {
-        ui.horizontal(|ui| {
-            let id = supply.item;
-            let name = &context.game_data.items[id].name;
-            let share = to_percent(workers.happiness_with([supply]));
-            let label = format!("{name} (+{share} %)");
-
-            let is_enabled = !workforce.declined_supplies.contains(&id);
-            let is_enabled = if let Some(station) = our_station {
-                draw_command_box(
-                    ui,
-                    ("supplies for workers", item.entity, id),
-                    &label,
-                    is_enabled,
-                    player_commands,
-                    |is_enabled| PlayerCommand::SupplyWorkforce {
-                        station,
-                        item: id,
-                        is_enabled,
-                    },
-                )
-            } else {
-                ui.label(label);
-                is_enabled
-            };
-            if is_enabled {
-                draw_supply(ui, context, item, workforce, supply).on_hover_text(format!(
-                    "They need {} per minute",
-                    supply.units_per_minute()
-                ));
+    let supplies = workers.supplies();
+    let target = workers.happiness_with(supplies.filter(|x| workforce.is_supplied_with(&x.item)));
+    let (now, target) = (to_percent(workforce.happiness), to_percent(target));
+    let value = match now == target {
+        true => format!("{now} %"),
+        false => format!("{now} % ➡ {target} %"),
+    };
+    let icon = context.icons.pictures[&mood_at(target)];
+    let title = draw_expandable_title(ui, "Workforce", &value, icon, *is_open);
+    let title = title.on_hover_text(format!(
+        "Everything is done {now} % faster.\nCompletely happy workers are twice as fast."
+    ));
+    if title.clicked() {
+        *is_open = !*is_open;
+    }
+    if *is_open {
+        ui.indent("supplies for workers", |ui| {
+            for supply in workers.supplies() {
+                ui.horizontal(|ui| {
+                    draw_supply(
+                        ui,
+                        context,
+                        item,
+                        workforce,
+                        supply,
+                        to_percent(workers.happiness_with([supply])),
+                        our_station,
+                        player_commands,
+                    );
+                });
             }
         });
     }
 }
 
-fn draw_happiness(ui: &mut Ui, workers: &Workers, workforce: &Workforce) {
-    let supplies = workers.supplies();
-    let target = workers.happiness_with(supplies.filter(|x| workforce.is_supplied_with(&x.item)));
-    let happiness = to_percent(workforce.happiness);
-    let change = match workforce.happiness.cmp(&target) {
-        Ordering::Less => format!(", rising to {} %", to_percent(target)),
-        Ordering::Equal => String::new(),
-        Ordering::Greater => format!(", sinking to {} %", to_percent(target)),
+/// How they look like once they are as happy as they can be with what they get.
+fn mood_at(percent: u32) -> IconPicture {
+    match percent {
+        0..=33 => IconPicture::Unhappy,
+        34..=66 => IconPicture::Content,
+        _ => IconPicture::Happy,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_supply(
+    ui: &mut Ui,
+    context: &DetailsContext,
+    item: &SelectableComponentsItem,
+    workforce: &Workforce,
+    supply: Supply,
+    share: u32,
+    our_station: Option<PersistentStationId>,
+    player_commands: &mut PlayerCommandWriter,
+) {
+    let id = supply.item;
+    let label = format!("{} (+{share} %)", context.game_data.items[id].name);
+    let icon = context.icons.items[&id];
+
+    let is_enabled = !workforce.declined_supplies.contains(&id);
+    let is_enabled = if let Some(station) = our_station {
+        draw_command_box(
+            ui,
+            ("supplies for workers", item.entity, id),
+            (Image::from(icon), label),
+            is_enabled,
+            player_commands,
+            |is_enabled| PlayerCommand::SupplyWorkforce {
+                station,
+                item: id,
+                is_enabled,
+            },
+        )
+    } else {
+        ui.add(icon);
+        ui.label(label);
+        is_enabled
     };
-    ui.label(format!("Happiness: {happiness} %{change}"))
-        .on_hover_text("Completely happy workers are twice as fast");
-    if happiness > 0 {
-        ui.label(format!("Everything is done {happiness} % faster"));
+    if is_enabled {
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            draw_remaining_time(ui, context, item, workforce, supply).on_hover_text(format!(
+                "They need {} per minute",
+                supply.units_per_minute()
+            ));
+        });
     }
 }
 
 /// Tells how long it lasts, or that there isn't any.
-fn draw_supply(
+fn draw_remaining_time(
     ui: &mut Ui,
     context: &DetailsContext,
     item: &SelectableComponentsItem,
@@ -95,9 +131,8 @@ fn draw_supply(
     let in_stock = Milliseconds::from(in_stock.map_or(0, |x| x.current));
     let duration = in_use + in_stock * supply.duration_per_unit();
     ui.label(match duration / MILLISECONDS_PER_MINUTE {
-        0 => "less than a minute left".to_string(),
-        1 => "1 minute left".to_string(),
-        minutes => format!("{minutes} minutes left"),
+        0 => "< 1 min".to_string(),
+        minutes => format!("{} min", shorten(minutes as u32)),
     })
 }
 
