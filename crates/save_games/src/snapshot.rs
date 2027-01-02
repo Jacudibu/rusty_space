@@ -137,6 +137,7 @@ impl Positions<'_, '_> {
         self.orbits.get(entity.into()).ok().map(|x| OrbitSaveData {
             radius: x.radius(),
             start_angle: x.start_angle(),
+            is_locked: x.is_locked(),
         })
     }
 
@@ -303,12 +304,21 @@ impl SectorParams<'_, '_> {
             .get(entity.into())
             .expect("Generators should never disappear");
 
+        let goods = inventory.inventory().iter();
+        let goods = goods.map(|(item, element)| (*item, element.current));
+        let mut goods: Vec<_> = goods
+            .filter(|(item, amount)| *item != ENERGY_CELL_ITEM_ID && *amount > 0)
+            .collect();
+        goods.sort_unstable();
+
         GeneratorSaveData {
             local_position: positions.get(entity).local_position,
             orbit: positions.orbit(entity),
             energy_cells: Some(inventory.get(&ENERGY_CELL_ITEM_ID).map_or(0, |x| x.current)),
             cell_lasts_until: generator.cell_lasts_until,
             suppliers: generator.suppliers.iter().copied().collect(),
+            upgrades: generator.upgrades.clone(),
+            goods,
         }
     }
 
@@ -336,6 +346,7 @@ impl SectorParams<'_, '_> {
                     velocity: velocity.velocity(),
                     angular_velocity: velocity.sprite_rotation(),
                     lifetime: asteroid.despawn_timestamp,
+                    origin: asteroid.changed_origin(),
                 },
             )
             .collect();

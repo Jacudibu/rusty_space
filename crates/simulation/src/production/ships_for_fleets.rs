@@ -10,12 +10,14 @@ use common::components::ship_behavior::ShipBehavior;
 use common::components::shipyard::Shipyard;
 use common::components::{Owner, Ship, Station, Workforce};
 use common::sector_ownership::SectorOwnership;
+use common::sector_upgrades::SectorUpgrades;
 use common::session_data::{FleetRequests, FleetStrengths, Fleets, ShipConfigurationManifest};
 use common::simulation_time::SimulationTime;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
+use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::FleetBehavior;
 use economy::{BuyOrders, Inventory, SellOrders};
-use game_data::{ItemId, ItemManifest, ShipyardModuleManifest};
+use game_data::{ItemId, ItemManifest, ShipyardModuleManifest, UpgradeEffect};
 
 pub fn change_supply(
     mut messages: MessageReader<SupplyFleetsCommand>,
@@ -45,11 +47,13 @@ pub fn build_ships_for_fleets(
         Option<&mut BuyOrders>,
         Option<&mut SellOrders>,
         &Workforce,
+        &SectorPosition,
     )>,
     templates: Res<ShipConfigurationManifest>,
     items: Res<ItemManifest>,
     definitions: Res<ShipyardModuleManifest>,
     ownership: SectorOwnership,
+    upgrades: SectorUpgrades,
     simulation_time: Res<SimulationTime>,
     mut started_writer: MessageWriter<ProductionStartedEvent>,
 ) {
@@ -70,8 +74,17 @@ pub fn build_ships_for_fleets(
     let now = simulation_time.now();
     let mut sorted: Vec<_> = shipyards.iter_mut().collect();
     sorted.sort_unstable_by_key(|x| x.1.id());
-    for (entity, _, owner, mut shipyard, mut inventory, buy_orders, sell_orders, workforce) in
-        sorted
+    for (
+        entity,
+        _,
+        owner,
+        mut shipyard,
+        mut inventory,
+        buy_orders,
+        sell_orders,
+        workforce,
+        position,
+    ) in sorted
     {
         if !shipyard.is_supplying_fleets || !ownership.has_power(entity.into()) {
             continue;
@@ -86,6 +99,7 @@ pub fn build_ships_for_fleets(
         };
         shipyard.queue.iter().for_each(|x| keep(&x.template));
 
+        let speed = 100 + upgrades.bonus(position.sector, UpgradeEffect::ProductionSpeed);
         let mut unaffordable = HashSet::new();
         let mut has_started_anything = false;
         while let Some(module) = find_idle_module(&mut shipyard, &definitions) {
@@ -119,6 +133,7 @@ pub fn build_ships_for_fleets(
                 &items,
                 &definitions,
                 workforce,
+                speed,
                 now,
                 &mut started_writer,
             );

@@ -174,7 +174,7 @@ pub(crate) fn spawn_sector_from_save_data(In(next): In<SectorSaveData>, mut args
 
     args.pending
         .generators
-        .push((coordinate, next.generator.energy_cells));
+        .push((coordinate, next.generator.clone()));
 
     for celestial in next.features.celestials.iter().flat_map(|x| &x.celestials) {
         args.pending

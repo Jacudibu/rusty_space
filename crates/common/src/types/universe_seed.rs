@@ -1,8 +1,10 @@
-use crate::types::persistent_entity_id::{PersistentShipId, PersistentStationId};
+use crate::types::persistent_entity_id::{
+    PersistentAsteroidId, PersistentShipId, PersistentStationId,
+};
 use bevy::prelude::Resource;
 use hexx::Hex;
-use rand::SeedableRng;
 use rand::rngs::ChaCha8Rng;
+use rand::{RngExt, SeedableRng};
 use serde::{Deserialize, Serialize};
 use std::fmt::{Display, Formatter};
 
@@ -41,6 +43,8 @@ pub enum RandomNumbersFor {
     Wrecks = 11,
     /// Which building of a colony is hit by a bombardment.
     Bombardments = 12,
+    /// Which asteroids turn into something else because of an [upgrade](game_data::UpgradeEffect::TransmuteAsteroids).
+    Transmutation = 13,
 }
 
 impl UniverseSeed {
@@ -56,6 +60,18 @@ impl UniverseSeed {
     /// Ids are never used twice, so every ship gets its own numbers.
     pub fn for_ship(&self, ship: PersistentShipId, purpose: RandomNumbersFor) -> ChaCha8Rng {
         self.create_rng(ship.as_u32().to_le_bytes(), [0; 4], purpose)
+    }
+
+    /// Whether something happens to an asteroid, with a chance in percent. Asteroids get a new id whenever they come back, so the
+    /// next time might be different.
+    pub fn happens_to_asteroid(
+        &self,
+        asteroid: PersistentAsteroidId,
+        percent: u32,
+        purpose: RandomNumbersFor,
+    ) -> bool {
+        let mut rng = self.create_rng(asteroid.as_u32().to_le_bytes(), [2; 4], purpose);
+        rng.random_range(0..100) < percent
     }
 
     /// Uses other numbers than a ship with the same id.

@@ -54,6 +54,7 @@ pub fn spawn_sector(
                 x.rotation,
                 x.angular_velocity,
                 x.lifetime,
+                x.origin,
             );
         }
 

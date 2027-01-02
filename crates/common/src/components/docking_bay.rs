@@ -20,6 +20,8 @@ pub struct DockingBay {
     undock_queue: VecDeque<ShipEntity>,
     /// Only this many ships may dock/undock at once
     pub simultaneous_inbound_and_outbound_capacity: u32,
+    /// What the [upgrades](crate::sector_upgrades::SectorUpgrades) of the sector add to that, in percent.
+    bonus: u32,
     /// How many ships may be docked at once.
     pub capacity: u32,
     /// All ships which currently hold a slot to dock.
@@ -35,6 +37,7 @@ impl DockingBay {
         Self {
             capacity,
             simultaneous_inbound_and_outbound_capacity,
+            bonus: 0,
             dock_queue: Default::default(),
             undock_queue: Default::default(),
             inbound_ships: Default::default(),
@@ -90,8 +93,22 @@ impl DockingBay {
 
     #[inline]
     pub fn can_support_more_inbound_or_outbound_ships(&self) -> bool {
-        self.simultaneous_inbound_and_outbound_capacity
-            > (self.inbound_ships.len() + self.outbound_ships.len()) as u32
+        self.slots() > (self.inbound_ships.len() + self.outbound_ships.len()) as u32
+    }
+
+    /// How many ships may dock or undock at once, including what's added by upgrades.
+    pub fn slots(&self) -> u32 {
+        self.simultaneous_inbound_and_outbound_capacity * (100 + self.bonus) / 100
+    }
+
+    /// In percent. If there's more room now, this lets waiting ships know. Everyone who already has a slot gets to keep it.
+    pub fn set_bonus(&mut self, bonus: u32, event_writer: &mut MessageWriter<SendSignalCommand>) {
+        self.bonus = bonus;
+        self.notify_next_ships_in_queue(event_writer);
+    }
+
+    pub fn bonus(&self) -> u32 {
+        self.bonus
     }
 
     /// Inbound ships have already been promised a spot, so these need to be counted as well.

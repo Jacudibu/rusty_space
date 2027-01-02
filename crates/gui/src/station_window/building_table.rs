@@ -11,7 +11,7 @@ use common::constants::COLONY_BUILD_POWER;
 use common::types::module_plan::ModulePlan;
 use game_data::{
     ConstructableModuleId, ENERGY_CELL_ITEM_ID, ItemId, ModuleKind, ModuleLine,
-    PlanetBuildingCategory, PlanetBuildingData, PlanetBuildingKind,
+    PlanetBuildingCategory, PlanetBuildingData, PlanetBuildingKind, UpgradeEffect,
 };
 
 const NAME_WIDTH: f32 = 180.0;
@@ -297,7 +297,10 @@ pub fn draw_costs(
             ui.label(format!("{} x {name}", material.amount));
         });
     }
-    let seconds = data.required_build_power.div_ceil(COLONY_BUILD_POWER);
+    let upgrades = &context.context.upgrades;
+    let bonus = upgrades.bonus(context.sector, UpgradeEffect::PlanetBuildPower);
+    let build_power = COLONY_BUILD_POWER * (100 + bonus) / 100;
+    let seconds = data.required_build_power.div_ceil(build_power);
     ui.label(format!("Takes {}", format_duration(seconds)));
 }
 

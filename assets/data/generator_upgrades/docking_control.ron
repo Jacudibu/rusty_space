@@ -1,0 +1,11 @@
+(
+    name: "Docking Control",
+    description: "More ships can dock or undock at the same time, at every station and planet in the sector. That includes harvesters at gas giants.",
+    icon: "sprites/docking_bay.svg",
+    place: Everywhere,
+    effect: DockingSlots,
+    bonuses: [100, 200, 300],
+    goods: [
+        (item: "circuit_item", base: 1, increase: 0.2),
+    ],
+)

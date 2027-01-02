@@ -8,7 +8,7 @@ use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::queued_module::{QueuedModule, QueuedModuleId};
 use game_data::{
     BuildingCosts, ConstructableModuleId, ModuleLine, PlanetBuildingError, PlanetBuildingId,
-    PlanetClimateId,
+    PlanetClimateId, UpgradeEffect,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -133,7 +133,14 @@ impl PlanContext<'_, '_, '_> {
     ) -> ProductionRates {
         let context = self.context;
         let producers = context.stock_planner.producers();
-        ProductionRates::new(&context.game_data, producers, self.conditions, modules)
+        let bonus = (context.upgrades).bonus(self.sector, UpgradeEffect::ProductionSpeed);
+        ProductionRates::new(
+            &context.game_data,
+            producers,
+            self.conditions,
+            bonus,
+            modules,
+        )
     }
 }
 

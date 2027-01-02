@@ -11,8 +11,8 @@ use bevy::prelude::{Mut, Resource, Sprite, World};
 use common::components::{IconImage, IconPicture, IconSign, SelectableEntity};
 use common::session_data::ShipConfigurationManifest;
 use game_data::{
-    AsteroidDataId, AsteroidManifest, Id, ItemId, ItemManifest, Manifest, ShipHullId,
-    ShipHullManifest, ShipModuleId, ShipModuleManifest,
+    AsteroidDataId, AsteroidManifest, GeneratorUpgradeId, GeneratorUpgradeManifest, Id, ItemId,
+    ItemManifest, Manifest, ShipHullId, ShipHullManifest, ShipModuleId, ShipModuleManifest,
 };
 use std::path::Path;
 
@@ -28,6 +28,7 @@ pub struct SpriteHandles {
     /// Only the outlines of the [hulls](Self::ship_hulls), without any color.
     pub wrecks: HashMap<ShipHullId, SelectableSprite>,
     pub ship_modules: HashMap<ShipModuleId, Handle<Image>>,
+    pub generator_upgrades: HashMap<GeneratorUpgradeId, Handle<Image>>,
     /// How fast ships are.
     pub speed: Handle<Image>,
     pub items: HashMap<ItemId, Handle<Image>>,
@@ -365,6 +366,11 @@ impl SpriteHandles {
             ),
             ship_modules: loader.load_all(
                 world.resource::<ShipModuleManifest>(),
+                |x| &x.icon,
+                ImageLoader::load,
+            ),
+            generator_upgrades: loader.load_all(
+                world.resource::<GeneratorUpgradeManifest>(),
                 |x| &x.icon,
                 ImageLoader::load,
             ),

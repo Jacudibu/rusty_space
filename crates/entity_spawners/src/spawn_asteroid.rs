@@ -3,7 +3,7 @@ use bevy::math::Vec2;
 use bevy::prelude::{Commands, Name};
 use common::components::constant_velocity::ConstantVelocity;
 use common::components::{
-    Asteroid, AsteroidBelt, InSector, Rotation, SelectableEntity, SimulationScale,
+    Asteroid, AsteroidBelt, AsteroidOrigin, InSector, Rotation, SelectableEntity, SimulationScale,
 };
 use common::simulation_time::{SimulationTime, SimulationTimestamp};
 use common::types::celestial_mass::CelestialMass;
@@ -28,9 +28,10 @@ pub fn spawn_asteroid(
     rotation: f32,
     angular_velocity: f32,
     despawn_at: SimulationTimestamp,
+    origin: Option<AsteroidOrigin>,
 ) -> AsteroidEntity {
     let manifest = asteroid_manifest.get(&asteroid_data_id).unwrap();
-    let asteroid = Asteroid::new(
+    let mut asteroid = Asteroid::new(
         asteroid_id,
         asteroid_data_id,
         manifest.material,
@@ -38,6 +39,9 @@ pub fn spawn_asteroid(
         ore_max,
         despawn_at,
     );
+    if let Some(origin) = origin {
+        asteroid = asteroid.with_origin(origin);
+    }
     let scale = asteroid.scale_depending_on_current_ore_volume();
 
     let entity = commands
@@ -81,6 +85,7 @@ pub(crate) fn spawn_asteroid_belt(
             x.rotation,
             x.angular_velocity,
             SimulationTimestamp::MAX,
+            None,
         );
         let orbit = create_orbit(x.orbit, x.local_position, center_mass, simulation_time);
         commands.entity(entity.into()).insert(orbit);

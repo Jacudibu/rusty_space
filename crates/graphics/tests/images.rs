@@ -125,7 +125,11 @@ fn all_broken_images_are_listed_at_once() {
             missing.to_string(),
             vec![code, "data/asteroids/iron_asteroid.ron"],
         ),
-        ("planet", "It has a size of 3200x32".to_string(), vec![code]),
+        (
+            "planet",
+            "It has a size of 3200x32".to_string(),
+            vec![code, "data/generator_upgrades/orbital_lock.ron"],
+        ),
         (
             "ships/ship_civlian",
             missing.to_string(),

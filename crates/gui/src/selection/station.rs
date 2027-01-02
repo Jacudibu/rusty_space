@@ -16,6 +16,7 @@ use common::types::persistent_entity_id::ComponentWithPersistentId;
 use economy::{BuyOrders, SellOrders, TradeOrder};
 use game_data::{
     Constructable, ConstructableModuleId, ProducerId, RecipeData, RecipeElement, RecipeId,
+    UpgradeEffect,
 };
 use player_input::Selection;
 use std::collections::BTreeSet;
@@ -81,7 +82,7 @@ pub fn draw_docking_bay(
     let inbound = docking_bay.inbound_ships().iter();
     let moving = inbound.chain(docking_bay.outbound_ships());
     let moving: Vec<_> = moving.map(Entity::from).collect();
-    let limit = docking_bay.simultaneous_inbound_and_outbound_capacity;
+    let limit = docking_bay.slots();
     let title = format!(
         "Docking or undocking right now ({} / {limit})",
         moving.len()
@@ -320,7 +321,11 @@ fn draw_runs(
         // Happiness might have changed since it was started, but it's always close enough
         let duration = (item.workforce).map_or(recipe.duration, |x| x.speed_up(recipe.duration));
         let speed = (context.workforce_demand.producers).speed_of(producer, item.conditions.get());
-        let duration = Sunlight::duration_at(speed, duration).max(1);
+        let duration = Sunlight::duration_at(speed, duration);
+        let bonus = item.position.map_or(0, |x| {
+            (context.sector_upgrades).bonus(x.sector, UpgradeEffect::ProductionSpeed)
+        });
+        let duration = Sunlight::duration_at(100 + bonus, duration).max(1);
         1.0 - remaining.as_millis() as f32 / duration as f32
     });
     draw_bar(ui, progress, STORAGE_COLOR);

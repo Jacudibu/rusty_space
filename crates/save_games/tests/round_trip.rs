@@ -45,13 +45,13 @@ use common::types::station_repairs::StationRepairs;
 use common::types::trade_assignment::{SuppliedBuilding, TradeAssignment};
 use economy::{ExchangeWareData, Inventory, PriceSetting};
 use game_data::{
-    AMMUNITION_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID,
-    DefenseModuleId, ENERGY_CELL_ITEM_ID, GADGET_ITEM_ID, GAS_COLLECTOR_ID, HYDROGEN_ITEM_ID,
-    IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemId, MEAL_ITEM_ID, ORE_BAY_ID, ORE_MINING_LASER_ID,
-    PlanetBuildingId, RECYCLING_MODULE_T1_ID, REFINED_METALS_ITEM_ID,
-    REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID, RecipeId,
-    SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, TOOL_ITEM_ID,
-    WAFER_ITEM_ID,
+    AMMUNITION_ITEM_ID, COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ConstructableModuleId,
+    DOCKING_MODULE_T0_ID, DefenseModuleId, ENERGY_CELL_ITEM_ID, GADGET_ITEM_ID, GAS_COLLECTOR_ID,
+    GeneratorUpgradeId, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemId, MEAL_ITEM_ID,
+    ORE_BAY_ID, ORE_MINING_LASER_ID, PlanetBuildingId, RECYCLING_MODULE_T1_ID,
+    REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID,
+    RecipeId, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID,
+    TOOL_ITEM_ID, WAFER_ITEM_ID,
 };
 use hexx::Hex;
 use persistence::data::*;
@@ -71,7 +71,7 @@ use test_utils::test_app::{
 };
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::gate_builder::closed_gate;
-use universe_builder::sector_builder::SectorAsteroidBuilder;
+use universe_builder::sector_builder::{IndividualSectorBuilder, SectorAsteroidBuilder};
 
 const CHANGED_TEMPLATE: ShipTemplateId = ShipTemplateId::from_name("changed");
 const DELETED_TEMPLATE: ShipTemplateId = ShipTemplateId::from_name("deleted");
@@ -154,6 +154,7 @@ fn asteroids() -> SectorAsteroidBuilder {
             velocity: Vec2::new(0.5, 0.1),
             angular_velocity: 0.0001,
             lifetime: SimulationTimestamp::from(i as u64 * 10_000),
+            origin: None,
         });
     }
     asteroids
@@ -1104,6 +1105,105 @@ fn create_contested_universe() -> App {
     app
 }
 
+fn add_sector<'a>(
+    universe: &'a mut TestApp,
+    owner: PersistentFactionId,
+    x: i32,
+    upgrades: &[(&str, Option<ItemId>)],
+    goods: &[(ItemId, u32)],
+) -> &'a mut IndividualSectorBuilder {
+    let sector = universe.sectors.add(Hex::new(x, 0));
+    sector.with_owner(owner).with_energy_cells(1_000);
+    for (name, ore) in upgrades {
+        let id = GeneratorUpgradeId::from_name(name);
+        sector.generator.upgrades.add(id, *ore);
+    }
+    sector.generator.goods.extend_from_slice(goods);
+    sector
+}
+
+/// Generators have all kinds of upgrades. Some of them are running, and some of them are going to run out of goods.
+fn create_universe_with_upgrades() -> App {
+    let faction = PersistentFactionId::next();
+    let mut universe = create_test_app();
+    let item = ItemId::from_name;
+
+    let mut two_ores = asteroids();
+    two_ores.asteroid_materials.push(COPPER_ORE_ITEM_ID);
+    let copper = Some(COPPER_ORE_ITEM_ID);
+    let upgrades = [
+        ("rich_veins", None),
+        ("transmutation", copper),
+        ("transmutation", copper),
+    ];
+    let goods = [
+        (item("machine_part_item"), 30),
+        (item("lab_supplies_item"), 20),
+        (item("fusion_core_item"), 4),
+    ];
+    add_sector(&mut universe, faction, 0, &upgrades, &goods).with_asteroids(two_ores);
+
+    let goods = [
+        (item("shield_emitter_item"), 5),
+        (item("superconductor_item"), 50),
+    ];
+    add_sector(
+        &mut universe,
+        faction,
+        2,
+        &[("asteroid_deflector", None)],
+        &goods,
+    )
+    .with_asteroids(asteroids());
+
+    let planet = CelestialKindSaveData::Terrestrial {
+        ores: vec![IRON_ORE_ITEM_ID],
+    };
+    let planet = SectorCelestialBuilder::new(planet, Vec2::new(210.0, 0.0));
+    let star = SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
+        .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0)));
+    let upgrades = [
+        ("orbital_lock", None),
+        ("slipstream", None),
+        ("docking_control", None),
+    ];
+    let goods = [
+        (item("engine_part_item"), 5),
+        (item("superconductor_item"), 2),
+        (HYDROGEN_ITEM_ID, 40),
+        (item("circuit_item"), 3),
+    ];
+    add_sector(&mut universe, faction, 4, &upgrades, &goods)
+        .with_celestial(star)
+        .with_celestial(planet);
+
+    let position = |x: f32, y: f32| LocalHexPosition::new(Hex::new(4, 0), Vec2::new(x, y));
+    for y in [-150.0, 150.0] {
+        universe
+            .stations
+            .add(position(0.0, y), "Trader", faction)
+            .with_basic_modules()
+            .with_sells(vec![ENERGY_CELL_ITEM_ID])
+            .with_buys(vec![ENERGY_CELL_ITEM_ID]);
+    }
+    for i in 0..10 {
+        universe.ships.add(
+            MOCK_TRANSPORT_SHIP_CONFIG_ID,
+            position(100.0, i as f32 * 10.0),
+            0.0,
+            "Ship",
+            ShipBehaviorSaveData::AutoTrade,
+            faction,
+        );
+    }
+
+    let mut app = universe.build();
+    app.insert_resource(LocalPlayerFaction {
+        faction_id: faction,
+    });
+    app
+}
+
 /// Something always happens in multiple places at once, and there's always more than one way to do things.
 fn create_symmetric_universe() -> App {
     let mut universe = create_test_app();
@@ -1225,6 +1325,7 @@ fn shuffle_query_order(world: &mut World) {
 #[case::followers(create_universe_with_followers)]
 #[case::new_roles(create_universe_with_new_roles)]
 #[case::war(create_universe_at_war)]
+#[case::upgrades(create_universe_with_upgrades)]
 fn copies_of_a_universe_stay_the_same(#[case] create_universe: fn() -> App) {
     let mut original = create_universe();
     run_ticks(&mut original, 100);

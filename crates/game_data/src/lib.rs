@@ -6,6 +6,7 @@ mod color;
 mod create_id_constants;
 mod defense_module_data;
 mod docking_module_data;
+mod generator_upgrade_data;
 mod id;
 mod item_data;
 mod loading;
@@ -57,6 +58,10 @@ pub use {
     defense_module_data::{DefenseModuleData, DefenseModuleId, DefenseModuleManifest, TurretSet},
     docking_module_data::{
         DOCKING_MODULE_T0_ID, DockingModuleData, DockingModuleId, DockingModuleManifest,
+    },
+    generator_upgrade_data::{
+        GeneratorUpgradeData, GeneratorUpgradeId, GeneratorUpgradeManifest, UpgradeCostFactor,
+        UpgradeEffect, UpgradeGoods, UpgradePlace,
     },
     item_data::{
         AMMUNITION_ITEM_ID, COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ENERGY_CELL_ITEM_ID,
@@ -183,6 +188,7 @@ pub struct GameData<'w> {
     pub asteroids: Res<'w, AsteroidManifest>,
     pub planet_buildings: Res<'w, PlanetBuildingManifest>,
     pub planet_climates: Res<'w, PlanetClimateManifest>,
+    pub generator_upgrades: Res<'w, GeneratorUpgradeManifest>,
 }
 
 impl GameData<'_> {

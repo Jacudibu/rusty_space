@@ -8,7 +8,8 @@ use common::components::ship_velocity::ShipVelocity;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, PersistentShipId};
-use economy::Inventory;
+use economy::{BuyOrders, Inventory, TradeOrder};
+use game_data::ENERGY_CELL_ITEM_ID;
 use player_input::Selection;
 
 /// Everything that fits into a single row.
@@ -19,6 +20,7 @@ pub struct SummaryComponents {
     pub name: &'static Name,
     task_queue: Option<&'static TaskQueue>,
     inventory: Option<&'static Inventory>,
+    buy_orders: Option<&'static BuyOrders>,
     pub ship_velocity: Option<&'static ShipVelocity>,
 }
 
@@ -130,7 +132,19 @@ pub fn draw_summary(ui: &mut Ui, context: &DetailsContext, item: &SummaryCompone
             SelectableEntity::CargoCrate | SelectableEntity::Wreck(_)
         )
     {
-        ui.label(format!("{:.0}%", inventory.ratio() * 100.0));
+        // Every good of a generator has its own limit, and this is the one that matters
+        let energy_cells = (item.buy_orders)
+            .filter(|_| *item.selectable == SelectableEntity::Generator)
+            .and_then(|x| x.orders().get(&ENERGY_CELL_ITEM_ID));
+        let ratio = match energy_cells {
+            Some(order) => {
+                let stored = inventory.get(&ENERGY_CELL_ITEM_ID);
+                let stored = stored.map_or(0, |x| x.current);
+                (stored as f32 / order.buy_up_to.max(1) as f32).min(1.0)
+            }
+            None => inventory.ratio(),
+        };
+        ui.label(format!("{:.0}%", ratio * 100.0));
     }
 
     if let Some(velocity) = item.ship_velocity {

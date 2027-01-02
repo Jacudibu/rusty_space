@@ -1,15 +1,30 @@
-use bevy::prelude::{Query, Res};
-use common::components::ConstantOrbit;
+use bevy::ecs::entity::EntityHashSet;
+use bevy::prelude::{Entity, Query, Res, With};
+use common::components::{ConstantOrbit, SectorWithCelestials};
+use common::sector_upgrades::SectorUpgrades;
 use common::simulation_time::SimulationTime;
 use common::types::precomputed_orbit_directions::PrecomputedOrbitDirections;
 use common::types::sector_position::SectorPosition;
+use game_data::UpgradeEffect;
 
+/// Everything moves around the center of its sector, unless an [upgrade](UpgradeEffect::StopOrbits) keeps it in place.
 pub fn orbit_system(
     time: Res<SimulationTime>,
     orbit_directions: Res<PrecomputedOrbitDirections>,
-    mut orbits: Query<(&ConstantOrbit, &mut SectorPosition)>,
+    sectors: Query<Entity, With<SectorWithCelestials>>,
+    upgrades: SectorUpgrades,
+    mut orbits: Query<(&mut ConstantOrbit, &mut SectorPosition)>,
 ) {
-    orbits.par_iter_mut().for_each(|(orbit, mut position)| {
+    let locked_sectors: EntityHashSet = sectors
+        .iter()
+        .filter(|x| upgrades.is_active((*x).into(), UpgradeEffect::StopOrbits))
+        .collect();
+
+    orbits.par_iter_mut().for_each(|(mut orbit, mut position)| {
+        let is_locked = locked_sectors.contains(&Entity::from(position.sector));
+        if orbit.is_locked() != is_locked {
+            orbit.set_locked(is_locked, &time);
+        }
         position.local_position =
             orbit_directions.local_position(orbit.radius(), orbit.angle_at(&time));
     })
@@ -18,7 +33,7 @@ pub fn orbit_system(
 #[cfg(test)]
 mod test {
     use super::*;
-    use bevy::prelude::{FixedUpdate, Vec2, With};
+    use bevy::prelude::{FixedUpdate, Vec2};
     use common::components::Station;
     use common::types::local_hex_position::LocalHexPosition;
     use common::types::persistent_entity_id::PersistentFactionId;

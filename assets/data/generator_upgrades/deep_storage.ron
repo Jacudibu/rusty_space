@@ -1,0 +1,11 @@
+(
+    name: "Deep Storage",
+    description: "The generator stores enough of everything for 100 minutes instead of 10. Good against sieges and for remote sectors.",
+    icon: "sprites/storage.svg",
+    place: Everywhere,
+    effect: GeneratorStorage,
+    bonuses: [900],
+    goods: [
+        (item: "battery_item", base: 1, increase: 0.1),
+    ],
+)

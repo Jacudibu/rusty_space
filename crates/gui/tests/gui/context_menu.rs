@@ -501,7 +501,7 @@ fn all_selected_ships_can_be_assigned_to_a_building(
 #[case::ours(
     LEFT_SECTOR,
     "Supply Generator",
-    "No energy cells, or no space for them"
+    "Nothing on board that's still needed"
 )]
 #[case::dormant(
     RIGHT_SECTOR,

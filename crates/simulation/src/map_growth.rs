@@ -2,10 +2,10 @@
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{
-    Commands, Entity, Has, In, Name, Query, QueryState, Res, ResMut, With, Without, World,
+    Commands, Entity, Has, In, Name, Query, QueryState, Res, ResMut, Without, World,
 };
 use common::components::{
-    ClosedGate, Gate, Generator, Sector, SectorWithCelestials, UnexploredGate,
+    ClosedGate, Gate, Generator, Owner, Sector, SectorWithCelestials, UnexploredGate,
 };
 use common::constants::BevyResult;
 use common::energy_demand::EnergyDemand;
@@ -98,14 +98,21 @@ fn prepare_generator(
     In(coordinate): In<Hex>,
     sector_id_map: Res<SectorIdMap>,
     generator_id_map: Res<GeneratorIdMap>,
-    mut generators: Query<(&mut Inventory, &mut BuyOrders), With<Generator>>,
+    mut generators: Query<(&Generator, &mut Inventory, &mut BuyOrders, Has<Owner>)>,
     demand: EnergyDemand,
 ) {
     if let Some(sector) = sector_id_map.get_entity(&coordinate)
         && let Some(generator) = generator_id_map.get_entity(&coordinate)
-        && let Ok((mut inventory, mut buy_orders)) = generators.get_mut((*generator).into())
+        && let Ok((generator, mut inventory, mut buy_orders, has_owner)) =
+            generators.get_mut((*generator).into())
     {
-        demand.update_storage(*sector, &mut inventory, &mut buy_orders);
+        demand.update_storage(
+            *sector,
+            generator,
+            !has_owner,
+            &mut inventory,
+            &mut buy_orders,
+        );
     }
 }
 

@@ -4,6 +4,7 @@ mod build_orders;
 mod cargo_crates;
 mod combat;
 mod construction_sites;
+mod docking_slots;
 mod founding;
 mod gates;
 mod generators;

@@ -1,8 +1,7 @@
 use crate::requested_task::RequestedTask;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Message, MessageWriter, Res, ResMut, Resource};
-use common::commands::ShipOrderChange;
-use common::commands::TaskInsertionMode;
+use common::commands::{GeneratorUpgradeChange, ShipOrderChange, TaskInsertionMode};
 use common::components::{LocalPlayerFaction, Owner, StationIcon};
 use common::session_data::ship_configs::ShipTemplateChange;
 use common::session_data::{FleetId, FleetOrder, FleetSupplies, ShipTemplateId};
@@ -132,11 +131,16 @@ pub enum PlayerCommand {
         item: ItemId,
         is_enabled: bool,
     },
-    /// Whether our traders deliver energy cells to the generator of this sector on their own.
+    /// Whether our traders deliver energy cells and goods for upgrades to the generator of this sector on their own.
     /// If it's dormant, they claim the sector that way.
     SupplyGenerator {
         sector: Hex,
         is_enabled: bool,
+    },
+    /// Adds an upgrade to the generator of one of our sectors, or removes one.
+    ChangeGeneratorUpgrades {
+        sector: Hex,
+        change: GeneratorUpgradeChange,
     },
     /// Whether our traders deliver goods to a closed gate on their own.
     SupplyGate {

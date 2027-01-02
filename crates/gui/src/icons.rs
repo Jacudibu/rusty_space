@@ -11,8 +11,8 @@ use common::components::{IconImage, IconPicture, IconSign, SelectableEntity};
 use common::session_data::ShipConfigurationManifest;
 use economy::ExchangeWareData;
 use game_data::{
-    AsteroidDataId, AsteroidManifest, IRON_ASTEROID_ID, ItemId, ItemManifest, ShipHullId,
-    ShipModuleId, TRACTOR_BEAM_ID,
+    AsteroidDataId, AsteroidManifest, GeneratorUpgradeId, IRON_ASTEROID_ID, ItemId, ItemManifest,
+    ShipHullId, ShipModuleId, TRACTOR_BEAM_ID,
 };
 use graphics::SpriteHandles;
 
@@ -76,6 +76,7 @@ pub struct UiIcons {
     pub hull_sizes: HashMap<ShipHullId, egui::Vec2>,
     pub wrecks: HashMap<ShipHullId, Icon>,
     pub ship_modules: HashMap<ShipModuleId, Icon>,
+    pub generator_upgrades: HashMap<GeneratorUpgradeId, Icon>,
     pub speed: Icon,
     pub star: Icon,
     pub station: Icon,
@@ -223,6 +224,11 @@ fn load_icons(
             .collect(),
         ship_modules: sprites
             .ship_modules
+            .iter()
+            .map(|(id, image)| (*id, icon(image)))
+            .collect(),
+        generator_upgrades: sprites
+            .generator_upgrades
             .iter()
             .map(|(id, image)| (*id, icon(image)))
             .collect(),

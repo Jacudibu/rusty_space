@@ -1,6 +1,5 @@
 use bevy::prelude::{Resource, Vec2};
-use common::components::RecyclingStep;
-use common::components::StationIcon;
+use common::components::{AsteroidOrigin, GeneratorUpgrades, RecyclingStep, StationIcon};
 use common::session_data::ship_configs::{ShipDesign, Version};
 use common::session_data::{
     FleetId, Fleets, ShipConfigId, ShipConfigurationManifest, ShipTemplateId, Wars,
@@ -163,6 +162,8 @@ pub struct OrbitSaveData {
     pub radius: f32,
     /// The angle when the simulation started, in degrees. That way it never changes.
     pub start_angle: f64,
+    /// Whether it stays at that angle instead of moving.
+    pub is_locked: bool,
 }
 
 /// The planned trades aren't part of this, as they are derived from the tasks of all ships.
@@ -186,6 +187,8 @@ pub struct AsteroidSaveData {
     pub angular_velocity: f32,
     /// When it's going to leave the sector.
     pub lifetime: SimulationTimestamp,
+    /// What it's going to be next time, or None if nothing has changed it.
+    pub origin: Option<AsteroidOrigin>,
 }
 
 #[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
@@ -308,8 +311,11 @@ pub struct GeneratorSaveData {
     /// If there's nothing specified, there are as many as it's able to store.
     pub energy_cells: Option<u32>,
     pub cell_lasts_until: SimulationTimestamp,
-    /// All factions whose traders deliver energy cells to it on their own.
+    /// All factions whose traders deliver something to it on their own.
     pub suppliers: Vec<PersistentFactionId>,
+    pub upgrades: GeneratorUpgrades,
+    /// Everything else that's stored in there, for its upgrades.
+    pub goods: Vec<(ItemId, u32)>,
 }
 
 /// Something that has been dropped by a ship.

@@ -2,14 +2,18 @@
 //! recycle it anymore. The wreck itself is moved by the physics inside the `simulation` crate.
 
 use bevy::ecs::system::SystemParam;
-use bevy::prelude::{Commands, Entity, Query, Res, With};
+use bevy::prelude::{Commands, Entity, Has, Query, Res, With};
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
-use common::components::{Engine, InSector, Ship, TractorBeam, TuggedBy, Tugging, Wreck};
+use common::components::{
+    Engine, InSector, Owner, Ship, SpeedBonus, TractorBeam, TuggedBy, Tugging, Wreck,
+};
 use common::constants;
+use common::sector_upgrades::SectorUpgrades;
 use common::session_data::ShipConfigurationManifest;
 use common::types::entity_wrappers::{ShipEntity, WreckEntity};
 use common::types::sector_position::SectorPosition;
+use game_data::UpgradeEffect;
 
 /// Whether the ship is close enough to attach a wreck.
 pub(crate) fn is_wreck_in_range(ship: &SectorPosition, wreck: &SectorPosition) -> bool {
@@ -37,13 +41,47 @@ impl TowingEngines<'_, '_> {
 
 /// Compares all of them in every tick, so it doesn't matter how a ship got its wreck or why it's gone. There aren't many ships
 /// with a tractor beam.
+///
+/// The same goes for the [SpeedBonus] of the sector, because there aren't many sectors with one.
+#[allow(clippy::type_complexity)]
 pub(crate) fn adjust_engines(
     mut commands: Commands,
-    ships: Query<(Entity, &Engine, Option<&Tugging>), With<TractorBeam>>,
+    ships: Query<
+        (
+            Entity,
+            &Engine,
+            &Owner,
+            &SectorPosition,
+            Option<&SpeedBonus>,
+            Option<&Tugging>,
+            Has<TractorBeam>,
+        ),
+        With<Ship>,
+    >,
     engines: TowingEngines,
+    upgrades: SectorUpgrades,
 ) {
-    for (entity, current, tugging) in &ships {
+    let sectors = upgrades.sectors_with(UpgradeEffect::ShipSpeed);
+    for (entity, current, owner, position, previous_bonus, tugging, has_tractor_beam) in &ships {
+        let bonus = sectors.get(&Entity::from(position.sector));
+        let bonus = bonus.filter(|(faction, _)| *faction == owner.faction_id);
+        let bonus = bonus.map(|(_, percent)| SpeedBonus(*percent));
+        let has_changed = bonus != previous_bonus.copied();
+        if !has_changed && !has_tractor_beam {
+            continue;
+        }
+        if has_changed {
+            match bonus {
+                Some(bonus) => commands.entity(entity).insert(bonus),
+                None => commands.entity(entity).remove::<SpeedBonus>(),
+            };
+        }
+
         let engine = engines.get(entity.into(), tugging.map(|x| x.wreck()));
+        let engine = engine.map(|x| match bonus {
+            Some(SpeedBonus(percent)) => x.with_speed_bonus(percent),
+            None => x,
+        });
         if let Some(engine) = engine.filter(|x| x != current) {
             commands.entity(entity).insert(engine);
         }

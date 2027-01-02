@@ -11,7 +11,8 @@ use bevy::prelude::{
     Virtual, With, warn,
 };
 use common::commands::{
-    ChangeModulesCommand, ChangeShipOrdersCommand, ChangeStationIconCommand, DestroyShipCommand,
+    ChangeGeneratorUpgradesCommand, ChangeModulesCommand, ChangeShipOrdersCommand,
+    ChangeStationIconCommand, DestroyShipCommand, GeneratorUpgradeChange,
     InsertTaskIntoQueueCommand, JettisonCargoCommand, OpenGateCommand, RemoveEmptyStationCommand,
     RenameStationCommand, ShipOrderChange, SupplyFleetsCommand, SupplyGateCommand,
     SupplyGeneratorCommand, SupplyWorkforceCommand,
@@ -20,7 +21,7 @@ use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::{
-    ClosedGate, ConstantOrbit, ConstructionSite, IconError, InSector, OnPlanet, Owner,
+    ClosedGate, ConstantOrbit, ConstructionSite, Generator, IconError, InSector, OnPlanet, Owner,
     PlanetSurface, Retreat, SectorWithCelestials, SelectableEntity, Station, StationExtensions,
 };
 use common::constants::MAX_AMOUNT_OF_A_MODULE;
@@ -49,14 +50,15 @@ use common::types::persistent_entity_id::{
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::{DefaultShipRole, ShipRole};
 use common::types::trade_assignment::{SuppliedBuilding, TradeAssignment};
+use common::upgrade_rules::{UpgradeError, UpgradeRules};
 use common::workforce_demand::WorkforceDemand;
 use economy::{Inventory, TradeIntent};
 use entity_spawners::spawn_station::{
     ColonySpawnData, ConstructionSiteSpawnData, StationSpawnData, spawn_station,
 };
 use game_data::{
-    ConstructableModuleId, ConstructableModules, ItemId, ItemManifest, PlanetBuildingError,
-    SPACEPORT_ID, ShipHullManifest, ShipModuleManifest,
+    ConstructableModuleId, ConstructableModules, GeneratorUpgradeId, ItemId, ItemManifest,
+    PlanetBuildingError, SPACEPORT_ID, ShipHullManifest, ShipModuleManifest,
 };
 use hexx::Hex;
 use persistence::data::OrbitSaveData;
@@ -98,6 +100,7 @@ pub(crate) enum PlayerCommandError {
     TooManyModules,
     ModuleHasToStay(TearDownError),
     GeneratorsKeepTheirEnergyCells,
+    InvalidUpgrade(UpgradeError),
     GateIsAlreadyOpen,
     GateNeedsMoreGoods,
     GatesKeepTheirGoods,
@@ -139,8 +142,9 @@ impl Display for PlayerCommandError {
             Self::TooManyModules => write!(f, "Nobody needs that many modules"),
             Self::ModuleHasToStay(error) => write!(f, "{error}"),
             Self::GeneratorsKeepTheirEnergyCells => {
-                write!(f, "Nobody is able to get energy cells out of a generator")
+                write!(f, "Nobody is able to get anything out of a generator")
             }
+            Self::InvalidUpgrade(error) => write!(f, "The upgrade can't be added: {error}"),
             Self::GateIsAlreadyOpen => write!(f, "The gate is already open"),
             Self::GateNeedsMoreGoods => write!(f, "The gate still needs more goods"),
             Self::GatesKeepTheirGoods => {
@@ -202,6 +206,8 @@ pub(crate) struct Permissions<'w, 's> {
     closed_gates: Query<'w, 's, (&'static ClosedGate, &'static Inventory)>,
     ownership: SectorOwnership<'w, 's>,
     able_to_jettison: Query<'w, 's, (), IsAbleToJettison>,
+    generators: Query<'w, 's, (&'static Generator, &'static InSector<Generator>)>,
+    upgrade_rules: UpgradeRules<'w, 's>,
 }
 
 impl Permissions<'_, '_> {
@@ -250,6 +256,32 @@ impl Permissions<'_, '_> {
             self.check_owner(faction, entity.into())?;
         }
         Ok(entity)
+    }
+
+    /// Only whoever owns the sector gets to decide about its upgrades.
+    fn own_generator(
+        &self,
+        faction: PersistentFactionId,
+        sector: Hex,
+    ) -> Result<GeneratorEntity, PlayerCommandError> {
+        let generator = self.generator(faction, sector)?;
+        self.check_owner(faction, generator.into())?;
+        Ok(generator)
+    }
+
+    fn check_upgrade(
+        &self,
+        generator: GeneratorEntity,
+        upgrade: &GeneratorUpgradeId,
+        ore: Option<ItemId>,
+    ) -> Result<(), PlayerCommandError> {
+        let Ok((generator, sector)) = self.generators.get(generator.into()) else {
+            return Ok(());
+        };
+        let (sector, upgrades) = (sector.sector(), &generator.upgrades);
+        let result = self.upgrade_rules.check(sector, upgrades, upgrade);
+        let result = result.and(self.upgrade_rules.check_ore(sector, upgrades, upgrade, ore));
+        result.map_err(PlayerCommandError::InvalidUpgrade)
     }
 
     /// Ships only work for our own buildings. Just like above, dormant generators are there for everyone.
@@ -511,6 +543,7 @@ pub(crate) struct InternalMessageWriters<'w> {
     jettison_cargo: MessageWriter<'w, JettisonCargoCommand>,
     supply_workforce: MessageWriter<'w, SupplyWorkforceCommand>,
     supply_generator: MessageWriter<'w, SupplyGeneratorCommand>,
+    change_generator_upgrades: MessageWriter<'w, ChangeGeneratorUpgradesCommand>,
     supply_gate: MessageWriter<'w, SupplyGateCommand>,
     open_gate: MessageWriter<'w, OpenGateCommand>,
 }
@@ -759,6 +792,20 @@ pub(crate) fn execute_commands(
                     });
                 })
             }
+            PlayerCommand::ChangeGeneratorUpgrades { sector, change } => permissions
+                .own_generator(faction, *sector)
+                .and_then(|generator| {
+                    if let GeneratorUpgradeChange::Add { upgrade, ore } = change {
+                        permissions.check_upgrade(generator, upgrade, *ore)?;
+                    }
+                    let command = ChangeGeneratorUpgradesCommand {
+                        generator,
+                        faction,
+                        change: *change,
+                    };
+                    writers.change_generator_upgrades.write(command);
+                    Ok(())
+                }),
             PlayerCommand::SupplyGate { gate, is_enabled } => {
                 permissions.closed_gate(faction, *gate).map(|gate| {
                     writers.supply_gate.write(SupplyGateCommand {
@@ -997,6 +1044,7 @@ pub(crate) fn found_colonies(
             orbit: orbit.map(|x| OrbitSaveData {
                 radius: x.radius(),
                 start_angle: x.start_angle(),
+                is_locked: x.is_locked(),
             }),
             construction_site: Some(site),
             ..StationSpawnData::new(id, name.as_str(), message.faction, *position)
@@ -1064,10 +1112,10 @@ mod test {
     use common::types::ship_role::ShipRole;
     use game_data::SPACEPORT_ID;
     use game_data::{
-        DOCKING_MODULE_T0_ID, IRON_ORE_ITEM_ID, MEAL_ITEM_ID, ORE_MINING_LASER_ID,
-        PlanetBuildingId, ProductionModuleId, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID,
-        SILICA_PRODUCTION_MODULE_T0_ID, SOLAR_PANELS_MODULE_T0_ID, STORAGE_MODULE_T0_ID,
-        ShipHullId, ShipModuleId, TOOL_ITEM_ID,
+        COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, DOCKING_MODULE_T0_ID, IRON_ORE_ITEM_ID,
+        MEAL_ITEM_ID, ORE_MINING_LASER_ID, PlanetBuildingId, ProductionModuleId,
+        SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_PRODUCTION_MODULE_T0_ID,
+        SOLAR_PANELS_MODULE_T0_ID, STORAGE_MODULE_T0_ID, ShipHullId, ShipModuleId, TOOL_ITEM_ID,
     };
     use hexx::Hex;
     use persistence::data::{CelestialKindSaveData, ShipBehaviorSaveData};
@@ -1133,6 +1181,8 @@ mod test {
                 SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
                     .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0)))
             };
+            let mut asteroids = SectorAsteroidBuilder::new();
+            asteroids.asteroid_materials = vec![CRYSTAL_ORE_ITEM_ID, COPPER_ORE_ITEM_ID];
             universe
                 .sectors
                 .add(LEFT_SECTOR)
@@ -1149,7 +1199,7 @@ mod test {
                 .sectors
                 .add(ASTEROID_SECTOR)
                 .with_owner(owner)
-                .with_asteroids(SectorAsteroidBuilder::new());
+                .with_asteroids(asteroids);
             for (sector, size) in [
                 (SMALL_SECTOR, SectorSize::SMALLEST),
                 (LARGE_SECTOR, SectorSize::LARGEST),
@@ -1273,6 +1323,14 @@ mod test {
             get::<Workforce>(&self.app, station)
                 .declined_supplies
                 .clone()
+        }
+
+        /// How many there are of all kinds.
+        fn upgrades(&self, sector: Hex) -> u32 {
+            let ids = self.app.world().resource::<GeneratorIdMap>();
+            let generator = *ids.get_entity(&sector).unwrap();
+            let generator = get::<Generator>(&self.app, generator.into());
+            generator.upgrades.amount()
         }
 
         fn suppliers(&self, sector: Hex) -> Vec<PersistentFactionId> {
@@ -1756,6 +1814,95 @@ mod test {
 
         // There's no such sector
         universe.execute(owner, supply(Hex::new(5, 5), true));
+    }
+
+    /// Unlike with energy cells, there's nothing to decide for anyone else in a neutral sector.
+    #[test]
+    fn only_owners_change_the_upgrades_of_their_generator() {
+        let mut universe = TestUniverse::new();
+        let owner = universe.owner;
+        let add = |sector| change_upgrades(sector, add_upgrade("slipstream", None));
+        let remove = |sector| change_upgrades(sector, remove_upgrade("slipstream"));
+
+        universe.execute(PersistentFactionId::next(), add(LEFT_SECTOR));
+        universe.execute(owner, add(NEUTRAL_SECTOR));
+        for sector in [LEFT_SECTOR, NEUTRAL_SECTOR] {
+            assert_eq!(0, universe.upgrades(sector));
+        }
+        universe.execute(owner, add(LEFT_SECTOR));
+        assert_eq!(1, universe.upgrades(LEFT_SECTOR));
+        universe.execute(PersistentFactionId::next(), remove(LEFT_SECTOR));
+        assert_eq!(1, universe.upgrades(LEFT_SECTOR));
+        universe.execute(owner, remove(LEFT_SECTOR));
+        assert_eq!(0, universe.upgrades(LEFT_SECTOR));
+
+        // There's nothing left, and there's no such sector
+        universe.execute(owner, remove(LEFT_SECTOR));
+        universe.execute(owner, add(Hex::new(50, 50)));
+        universe.execute(owner, remove(Hex::new(50, 50)));
+    }
+
+    /// Each of them has to be possible on its own, after all the previous ones were added.
+    #[rstest]
+    #[case::stacked(LEFT_SECTOR, &[("slipstream", None); 4], 3)]
+    #[case::only_once(LEFT_SECTOR, &[("deep_storage", None); 2], 1)]
+    #[case::three_are_enough(
+        LEFT_SECTOR,
+        &[("slipstream", None), ("overdrive", None), ("deep_storage", None), ("docking_control", None)],
+        3
+    )]
+    #[case::unknown(LEFT_SECTOR, &[("free_energy", None)], 0)]
+    #[case::no_star(LEFT_SECTOR, &[("orbital_lock", None)], 0)]
+    #[case::no_asteroids(STAR_SECTOR, &[("asteroid_deflector", None), ("rich_veins", None)], 0)]
+    #[case::star(STAR_SECTOR, &[("orbital_lock", None), ("planetary_engineering", None)], 2)]
+    #[case::asteroids_are_gone(
+        ASTEROID_SECTOR,
+        &[("asteroid_deflector", None), ("rich_veins", None), ("transmutation", Some(CRYSTAL_ORE_ITEM_ID))],
+        1
+    )]
+    #[case::asteroids_are_needed(ASTEROID_SECTOR, &[("rich_veins", None), ("asteroid_deflector", None)], 1)]
+    #[case::ore(ASTEROID_SECTOR, &[("transmutation", Some(CRYSTAL_ORE_ITEM_ID)); 2], 2)]
+    #[case::without_ore(ASTEROID_SECTOR, &[("transmutation", None)], 0)]
+    #[case::ore_from_somewhere_else(ASTEROID_SECTOR, &[("transmutation", Some(MEAL_ITEM_ID))], 0)]
+    #[case::another_ore(
+        ASTEROID_SECTOR,
+        &[("transmutation", Some(CRYSTAL_ORE_ITEM_ID)), ("transmutation", Some(COPPER_ORE_ITEM_ID))],
+        1
+    )]
+    #[case::useless_ore(ASTEROID_SECTOR, &[("rich_veins", Some(CRYSTAL_ORE_ITEM_ID))], 0)]
+    fn upgrades_have_to_fit(
+        #[case] sector: Hex,
+        #[case] upgrades: &[(&str, Option<ItemId>)],
+        #[case] expected: u32,
+        #[values(true, false)] in_the_same_tick: bool,
+    ) {
+        let mut universe = TestUniverse::new();
+        for (name, ore) in upgrades {
+            let command = change_upgrades(sector, add_upgrade(name, *ore));
+            if in_the_same_tick {
+                let faction = universe.owner;
+                let world = universe.app.world_mut();
+                world.write_message(IssuedPlayerCommand { faction, command });
+            } else {
+                universe.execute(universe.owner, command);
+            }
+        }
+        run_ticks(&mut universe.app, 2);
+        assert_eq!(expected, universe.upgrades(sector));
+    }
+
+    fn change_upgrades(sector: Hex, change: GeneratorUpgradeChange) -> PlayerCommand {
+        PlayerCommand::ChangeGeneratorUpgrades { sector, change }
+    }
+
+    fn add_upgrade(name: &str, ore: Option<ItemId>) -> GeneratorUpgradeChange {
+        let upgrade = GeneratorUpgradeId::from_name(name);
+        GeneratorUpgradeChange::Add { upgrade, ore }
+    }
+
+    fn remove_upgrade(name: &str) -> GeneratorUpgradeChange {
+        let upgrade = GeneratorUpgradeId::from_name(name);
+        GeneratorUpgradeChange::Remove { upgrade }
     }
 
     /// Same as for generators, everyone may open gates in neutral sectors.

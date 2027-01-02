@@ -1,5 +1,6 @@
 use crate::automatic_trades::AutomaticTrades;
 use crate::build_orders::{change_modules, tear_down};
+use crate::docking_slots::update_docking_slots;
 use crate::founding::{abandon_colonies, update_founding_deadlines};
 use crate::station_destruction::{destroy_buildings, update_guns, update_hull_points};
 use crate::station_repairs::request_repairs;
@@ -19,11 +20,13 @@ use common::commands::{
 use common::components::production_facility::{ProductionFacility, ProductionModule};
 use common::components::shipyard::{Shipyard, ShipyardModule};
 use common::components::{
-    ConstructionSite, ConstructionSiteStatus, DockingBay, Health, Station, StationExtensions,
+    ConstructionSite, ConstructionSiteStatus, DockingBay, Health, InSector, OnPlanet, Station,
+    StationExtensions,
 };
 use common::events::{InventoryForProductionChangedEvent, StationModulesChangedEvent};
 use common::producers::Producers;
 use common::sector_ownership::SectorOwnership;
+use common::sector_upgrades::SectorUpgrades;
 use common::system_sets::SimulationSystems;
 use common::types::entity_id_map::ConstructionSiteIdMap;
 use common::types::entity_wrappers::ConstructionSiteEntity;
@@ -31,7 +34,7 @@ use common::types::module_plan::is_any_queued;
 use economy::{BuyOrders, Inventory, TradeOrder};
 use game_data::{
     ConstructableModuleId, ConstructableModules, ConstructableSiteData, ItemId, ItemManifest,
-    ProducerId,
+    ProducerId, UpgradeEffect,
 };
 
 pub struct ConstructionSiteUpdaterPlugin;
@@ -50,6 +53,7 @@ impl Plugin for ConstructionSiteUpdaterPlugin {
             .add_systems(
                 FixedUpdate,
                 (
+                    update_docking_slots,
                     // New construction sites are named after their station
                     rename_stations,
                     change_modules,
@@ -91,6 +95,8 @@ fn construction_site_updater(
     )>,
     mut station_inventories: Query<&mut Inventory, (With<Station>, Without<ConstructionSite>)>,
     mut healths: Query<&mut Health, With<Station>>,
+    colonies: Query<&InSector<Station>, With<OnPlanet>>,
+    upgrades: SectorUpgrades,
     modules: ConstructableModules,
     item_manifest: Res<ItemManifest>,
     ownership: SectorOwnership,
@@ -127,6 +133,9 @@ fn construction_site_updater(
             }
         }
 
+        let bonus = colonies.get(site.station.into()).map_or(0, |x| {
+            upgrades.bonus(x.sector(), UpgradeEffect::PlanetBuildPower)
+        });
         let restored_before = site.repairs.as_ref().map(|x| x.restored());
         let is_finished = progress_construction(
             &mut site,
@@ -135,6 +144,7 @@ fn construction_site_updater(
             &constructable_data,
             &item_manifest,
             delta,
+            bonus,
         );
 
         if let Some(repairs) = &site.repairs
@@ -187,7 +197,7 @@ fn use_own_materials(
     has_used_any
 }
 
-/// Consumes materials and applies build power.
+/// Consumes materials and applies build power. The bonus is in percent.
 ///
 /// # Returns
 /// true if the repairs or the first module in the build order have been completed.
@@ -198,6 +208,7 @@ fn progress_construction(
     constructable_data: &ConstructableSiteData,
     item_manifest: &ItemManifest,
     delta_seconds: f32,
+    bonus: u32,
 ) -> bool {
     if site.needs_ships() && site.construction_ships.is_empty() {
         // There's no need to consume any materials for as long as nobody is there to use them.
@@ -205,7 +216,8 @@ fn progress_construction(
         return false;
     }
 
-    let build_power = site.total_build_power() as f32 * delta_seconds;
+    let build_power = site.total_build_power() * (100 + bonus) / 100;
+    let build_power = build_power as f32 * delta_seconds;
     let Some((progress, next_step)) = site.current_progress_mut() else {
         return false;
     };

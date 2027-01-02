@@ -7,6 +7,7 @@ use crate::selection::entity_list::{
 };
 use crate::selection::our_buildings::OurBuildings;
 use crate::selection::sections::{self, View};
+use crate::selection::upgrade_window::UpgradeWindow;
 use crate::selection::{colony, gate, generator, station};
 use crate::ship_templates::{ShipTemplateWindow, ShipTemplates};
 use crate::station_window::StationWindow;
@@ -24,13 +25,14 @@ use common::components::task_queue::TaskQueue;
 use common::components::{
     Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, FoundingDeadline, Gate,
     Generator, Guns, HasColony, Health, OnPlanet, Owner, PlanetSurface, PulledBy, Retreat, Sector,
-    SectorWithAsteroids, SelectableEntity, Ship, Station, StationExtensions, Sunlight,
-    UnexploredGate, Workforce, Wreck,
+    SectorContents, SectorWithAsteroids, SelectableEntity, Ship, Station, StationExtensions,
+    Sunlight, UnexploredGate, Workforce, Wreck,
 };
 use common::constants::BevyResult;
 use common::energy_demand::EnergyDemand;
 use common::producers::LocalConditionsQuery;
 use common::sector_ownership::SectorOwnership;
+use common::sector_upgrades::SectorUpgrades;
 use common::session_data::Fleets;
 use common::simulation_time::SimulationTime;
 use common::types::entity_id_map::FactionIdMap;
@@ -38,6 +40,7 @@ use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::CurrentShipRole;
 use common::types::spectral_class::SpectralClass;
+use common::upgrade_rules::UpgradeRules;
 use common::workforce_demand::WorkforceDemand;
 use economy::{BuyOrders, Inventory, SellOrders};
 use game_data::{ConstructableModules, GameData};
@@ -119,6 +122,9 @@ pub struct DetailsContext<'w, 's> {
     pub ownership: SectorOwnership<'w, 's>,
     pub sectors: Query<'w, 's, &'static Sector>,
     pub sectors_with_asteroids: Query<'w, 's, (), With<SectorWithAsteroids>>,
+    pub upgrade_rules: UpgradeRules<'w, 's>,
+    pub sector_upgrades: SectorUpgrades<'w, 's>,
+    pub stations_in_sectors: Query<'w, 's, &'static SectorContents<Station>>,
     pub map: CurrentMap<'w>,
     pub wrecks: Query<
         'w,
@@ -163,6 +169,7 @@ pub struct OtherWindows<'w> {
     pub station: ResMut<'w, StationWindow>,
     pub building_picker: ResMut<'w, BuildingPicker>,
     fleets: ResMut<'w, FleetWindow>,
+    upgrades: ResMut<'w, UpgradeWindow>,
 }
 
 /// What the window is showing right now.
@@ -236,7 +243,9 @@ pub fn draw_selection_details(
                 // Nobody wants to click on something inside a window that keeps on changing its width
                 ui.set_min_width(ui.available_width());
                 if let Some(item) = &details {
-                    draw_details(ui, &context, item, &mut selection, &mut player_commands);
+                    let upgrades = &mut windows.upgrades;
+                    let commands = &mut player_commands;
+                    draw_details(ui, &context, item, &mut selection, upgrades, commands);
                 } else {
                     let entities: Vec<_> = selection.iter().collect();
                     let fleets = &mut windows.fleets;
@@ -255,6 +264,7 @@ fn draw_details(
     context: &DetailsContext,
     item: &SelectableComponentsItem,
     selection: &mut Selection,
+    upgrade_window: &mut UpgradeWindow,
     player_commands: &mut PlayerCommandWriter,
 ) {
     if let Ok(summary) = context.summaries.get(item.entity) {
@@ -268,7 +278,14 @@ fn draw_details(
         ui.label(format!("Sunlight: {sunlight}"));
     }
     if let Some(generator) = item.generator {
-        generator::draw_generator(ui, context, item, generator, player_commands);
+        generator::draw_generator(
+            ui,
+            context,
+            item,
+            generator,
+            upgrade_window,
+            player_commands,
+        );
     }
     if let Some(gate) = item.gate {
         gate::draw_gate(ui, context, item, gate, player_commands);
@@ -279,8 +296,9 @@ fn draw_details(
     if let Some(wreck) = item.wreck {
         draw_parts(ui, context, wreck);
     }
-    // Gates have already listed everything they need
-    if let Some(inventory) = item.inventory.filter(|_| item.gate.is_none()) {
+    // Gates and generators have already listed everything they need
+    let has_own_list = item.gate.is_some() || item.generator.is_some();
+    if let Some(inventory) = item.inventory.filter(|_| !has_own_list) {
         if item.is_cargo_crate {
             draw_content(ui, context, inventory);
         } else if item.wreck.is_some() {

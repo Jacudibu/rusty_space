@@ -13,12 +13,15 @@ use bevy::utils::Parallel;
 use common::commands::{DestroyShipCommand, DestroyStationCommand};
 use common::components::ship_behavior::ShipBehavior;
 use common::components::ship_task::ShipTask;
-use common::components::{Guns, Health, InSector, IsDocked, Owner, Rotation, Ship, Station};
+use common::components::{
+    DamageModifiers, Guns, Health, InSector, IsDocked, Owner, Rotation, Ship, Station,
+};
 use common::enemy_search::EnemySearch;
 use common::events::{
     InventoryForProductionChangedEvent, ShipIsInTroubleEvent, ShotWasFiredEvent, Trouble,
 };
 use common::sector_ownership::SectorOwnership;
+use common::sector_upgrades::SectorUpgrades;
 use common::session_data::ship_configs::GunStats;
 use common::session_data::{Fleets, Wars};
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
@@ -31,7 +34,7 @@ use common::types::sector_position::SectorPosition;
 use common::types::ship_behaviors::FleetBehavior;
 use common::types::ship_tasks::Attack;
 use economy::Inventory;
-use game_data::{AMMUNITION_ITEM_ID, ItemManifest};
+use game_data::{AMMUNITION_ITEM_ID, ItemManifest, UpgradeEffect};
 
 pub struct CombatPlugin;
 impl Plugin for CombatPlugin {
@@ -137,6 +140,8 @@ fn fire_guns(
     mut destroy_writer: MessageWriter<DestroyShipCommand>,
     mut destroy_station_writer: MessageWriter<DestroyStationCommand>,
     mut inventory_update_writer: MessageWriter<InventoryForProductionChangedEvent>,
+    owners: Query<&Owner>,
+    upgrades: SectorUpgrades,
 ) {
     let now = simulation_time.now();
     let mut last_supplier = None;
@@ -194,7 +199,17 @@ fn fire_guns(
         let was_under_attack = health.is_under_attack(now);
         let limit = fleets.retreat_limit_of(fleet.map(|x| x.fleet));
         let was_badly_damaged = health.is_badly_damaged(limit);
-        health.take_hit(&stats, now);
+        let bonus_for = |entity: Entity, effect: UpgradeEffect| {
+            let owner = owners.get(entity).ok();
+            owner.map_or(0, |x| {
+                upgrades.bonus_for(x.faction_id, hit_at.sector, effect)
+            })
+        };
+        let modifiers = DamageModifiers {
+            bonus: bonus_for(shot.shooter.into(), UpgradeEffect::Damage),
+            reduction: bonus_for(shot.target, UpgradeEffect::DamageReduction),
+        };
+        health.take_hit(&stats, modifiers, now);
         let ship = shot.target.into();
         if is_station {
             if health.is_destroyed() {

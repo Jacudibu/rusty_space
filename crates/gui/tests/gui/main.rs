@@ -53,7 +53,7 @@ use common::types::trade_assignment::{SuppliedBuilding, TradeAssignment};
 use economy::{Inventory, TradeIntent};
 use game_data::{
     COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, ConstructableModules,
-    DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID, ItemManifest, ModuleKind,
+    DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID, ItemId, ItemManifest, ModuleKind,
     PlanetBuildingId, ProductionModuleId, RECYCLING_MODULE_T1_ID, REFINED_METALS_ITEM_ID, RecipeId,
     SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, WAFER_ITEM_ID,
 };
@@ -93,6 +93,7 @@ mod context_menu;
 mod entity_list;
 mod fleets;
 mod game_menu;
+mod generator_upgrades;
 mod main_menu;
 mod multiplayer_menu;
 mod new_game_menu;
@@ -2057,13 +2058,13 @@ fn generators_tell_how_long_they_last() {
     let mut app = create_app();
     let generator = select(&mut app, GENERATOR);
     // 10 for the sector, and two stations with four modules each
-    assert!(is_visible(&app, "Needs 26 energy cells per minute"));
-    assert!(is_visible(&app, "Lasts for another 3 minutes"));
+    assert!(is_visible(&app, "26 / min"));
+    assert!(is_visible(&app, "The sector lasts for another 3 minutes"));
 
     for (amount, expected) in [
-        (77, "Lasts for another 2 minutes"),
-        (51, "Lasts for another minute"),
-        (25, "Runs dry in less than a minute"),
+        (77, "lasts for another 2 minutes"),
+        (51, "lasts for another minute"),
+        (25, "lasts for less than a minute"),
     ] {
         set_storage_space(&mut app, generator, ENERGY_CELL_ITEM_ID, 260);
         give(&mut app, generator, ENERGY_CELL_ITEM_ID, amount);
@@ -2074,7 +2075,7 @@ fn generators_tell_how_long_they_last() {
     let mut app = create_app_without_power();
     select(&mut app, GENERATOR);
     assert!(is_visible(&app, "Dormant"));
-    assert!(is_visible(&app, "Needs 26 energy cells per minute"));
+    assert!(is_visible(&app, "26 / min"));
 }
 
 /// Nobody should have to claim the sector first to find out about that.
@@ -2120,7 +2121,7 @@ fn players_decide_whether_their_traders_supply_a_generator() {
         .entity_mut(generator)
         .insert(Owner { faction_id });
     run_ticks(&mut app, 5);
-    assert!(is_visible(&app, "Lasts for another"));
+    assert!(is_visible(&app, "lasts for another"));
     assert!(!is_visible(&app, SUPPLY_BOX));
 }
 

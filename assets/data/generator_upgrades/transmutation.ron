@@ -1,0 +1,11 @@
+(
+    name: "Transmutation",
+    description: "Choose one of the ores in this sector. A part of all other asteroids turns into it while entering the sector.",
+    icon: "sprites/task_icons/exchange.svg",
+    place: AsteroidField,
+    effect: TransmuteAsteroids,
+    bonuses: [25, 50, 75],
+    goods: [
+        (item: "fusion_core_item", base: 1),
+    ],
+)

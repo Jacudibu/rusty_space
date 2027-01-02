@@ -1,0 +1,12 @@
+(
+    name: "Slipstream",
+    description: "All of your ships fly faster while they are in this sector. Made for busy trade routes.",
+    icon: "sprites/speed.svg",
+    place: Everywhere,
+    effect: ShipSpeed,
+    bonuses: [25, 40, 50],
+    goods: [
+        (item: "engine_part_item", base: 1, increase: 0.1),
+        (item: "hydrogen_item", base: 4, increase: 0.2),
+    ],
+)

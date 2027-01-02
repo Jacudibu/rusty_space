@@ -1,11 +1,11 @@
 use crate::manifest::{Manifest, ManifestEntry};
 use crate::{
     AsteroidData, COLD_CLIMATE_ID, ClusterNames, ConstructableSiteData, DefenseModuleData,
-    DockingModuleData, HOT_CLIMATE_ID, Id, ItemData, ItemId, MOLTEN_CLIMATE_ID, PlanetBuildingData,
-    PlanetBuildingKind, PlanetClimateData, ProductionModuleData, RecipeData, RecipeElement,
-    RecyclingModuleData, SPACEPORT_ID, ShipHullData, ShipModuleData, ShipModuleEffect,
-    ShipSlotKind, ShipSlotMount, ShipyardModuleData, StorageModuleData, TEMPERATE_CLIMATE_ID,
-    TurretSet,
+    DockingModuleData, GeneratorUpgradeData, HOT_CLIMATE_ID, Id, ItemData, ItemId,
+    MOLTEN_CLIMATE_ID, PlanetBuildingData, PlanetBuildingKind, PlanetClimateData,
+    ProductionModuleData, RecipeData, RecipeElement, RecyclingModuleData, SPACEPORT_ID,
+    ShipHullData, ShipModuleData, ShipModuleEffect, ShipSlotKind, ShipSlotMount,
+    ShipyardModuleData, StorageModuleData, TEMPERATE_CLIMATE_ID, TurretSet, UpgradeEffect,
 };
 use bevy::prelude::World;
 use std::ffi::OsStr;
@@ -119,6 +119,7 @@ pub(crate) struct DataFolders {
     asteroids: Manifest<AsteroidData>,
     planet_buildings: Manifest<PlanetBuildingData>,
     planet_climates: Manifest<PlanetClimateData>,
+    generator_upgrades: Manifest<GeneratorUpgradeData>,
     cluster_names: ClusterNames,
 }
 
@@ -138,6 +139,7 @@ impl DataFolders {
             asteroids: Manifest::load(directory)?,
             planet_buildings: Manifest::load(directory)?,
             planet_climates: Manifest::load(directory)?,
+            generator_upgrades: Manifest::load(directory)?,
             cluster_names: ClusterNames::load(directory)?,
         })
     }
@@ -156,6 +158,7 @@ impl DataFolders {
         world.insert_resource(self.asteroids);
         world.insert_resource(self.planet_buildings);
         world.insert_resource(self.planet_climates);
+        world.insert_resource(self.generator_upgrades);
         world.insert_resource(self.cluster_names);
     }
 
@@ -237,6 +240,34 @@ impl DataFolders {
             check(
                 self.items[asteroid.material].is_ore,
                 "It consists of an item that isn't an ore",
+            )
+        })?;
+
+        self.generator_upgrades.validate(|upgrade| {
+            check(
+                (upgrade.goods.iter()).all(|x| self.items.contains(&x.item_id)),
+                "It needs an item that doesn't exist",
+            )?;
+            check(
+                !upgrade.goods.is_empty() && upgrade.goods.iter().all(|x| x.base > 0),
+                "It needs to cost something, no matter what's inside the sector",
+            )?;
+            let has_bonus = !upgrade.bonuses.is_empty() && !upgrade.bonuses.contains(&0);
+            let is_switch = matches!(
+                upgrade.effect,
+                UpgradeEffect::RemoveAsteroids | UpgradeEffect::StopOrbits
+            );
+            check(
+                has_bonus != is_switch,
+                "It needs some bonuses, unless its effect doesn't have any",
+            )?;
+            let is_percentage = matches!(
+                upgrade.effect,
+                UpgradeEffect::DamageReduction | UpgradeEffect::TransmuteAsteroids
+            );
+            check(
+                !is_percentage || upgrade.bonuses.iter().all(|x| *x <= 100),
+                "Its bonus can't be more than 100 %",
             )
         })?;
 

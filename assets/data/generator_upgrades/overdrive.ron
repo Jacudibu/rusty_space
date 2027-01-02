@@ -1,0 +1,13 @@
+(
+    name: "Overdrive",
+    description: "Everything in the sector that produces goods or ships works faster, and uses up its ingredients faster as well. That includes planets.",
+    icon: "sprites/items/machine_part.svg",
+    place: Everywhere,
+    effect: ProductionSpeed,
+    bonuses: [25, 40, 50],
+    costs_increase_with: StationModulesAndPlanetBuildings,
+    goods: [
+        (item: "coolant_item", base: 2, increase: 0.5),
+        (item: "control_unit_item", base: 1, increase: 0.2),
+    ],
+)

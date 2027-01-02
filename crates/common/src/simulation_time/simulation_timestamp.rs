@@ -61,7 +61,7 @@ impl From<Milliseconds> for CurrentSimulationTimestamp {
 }
 
 /// Represents a specific Timestamp in Milliseconds since session start.
-#[derive(Copy, Clone, Eq, PartialEq, Serialize, Deserialize, Debug)]
+#[derive(Copy, Clone, Eq, PartialEq, Serialize, Deserialize, Debug, Hash)]
 pub struct SimulationTimestamp(Milliseconds);
 
 impl SimulationTimestamp {

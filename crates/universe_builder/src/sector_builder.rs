@@ -1,6 +1,6 @@
 use crate::celestial_builder::SectorCelestialBuilder;
 use bevy::prelude::{Circle, Deref, DerefMut, ShapeSample, Vec2};
-use common::components::SelectableEntity;
+use common::components::{GeneratorUpgrades, SelectableEntity};
 use common::constants;
 use common::shared_logic::calculate_milliseconds_until_asteroid_leaves_hexagon;
 use common::simulation_time::SimulationTimestamp;
@@ -72,6 +72,8 @@ impl IndividualSectorBuilder {
                     energy_cells: Some(0),
                     cell_lasts_until: SimulationTimestamp::MIN,
                     suppliers: Vec::new(),
+                    upgrades: GeneratorUpgrades::default(),
+                    goods: Vec::new(),
                 },
             },
         }
@@ -223,6 +225,7 @@ impl SectorAsteroidBuilder {
                     ore_current: ore,
                     ore_max: ore,
                     lifetime: asteroids.now + despawn_after,
+                    origin: None,
                 });
             }
         }

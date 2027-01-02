@@ -71,6 +71,7 @@ pub struct RespawningAsteroidData {
 }
 
 impl RespawningAsteroidData {
+    /// Whatever upgrades have done to it is gone.
     pub fn new(
         value: &Asteroid,
         velocity: &ConstantVelocity,
@@ -78,8 +79,8 @@ impl RespawningAsteroidData {
     ) -> Self {
         Self {
             id: value.id(),
-            item_id: value.manifest_id(),
-            ore_max: value.ore_max,
+            item_id: value.origin().manifest_id,
+            ore_max: value.origin().ore_max,
             local_respawn_position,
             timestamp: value.despawn_timestamp + constants::ASTEROID_RESPAWN_TIME,
             velocity: velocity.velocity(),

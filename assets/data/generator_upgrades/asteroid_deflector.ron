@@ -1,0 +1,11 @@
+(
+    name: "Asteroid Deflector",
+    description: "Pushes all asteroids out of the sector, so stations can be built here. There is no ore left to mine either.",
+    icon: "sprites/ship_modules/ore_mining_laser.svg",
+    place: AsteroidField,
+    effect: RemoveAsteroids,
+    goods: [
+        (item: "shield_emitter_item", base: 2, increase: 0.2),
+        (item: "superconductor_item", base: 1, increase: 0.1),
+    ],
+)

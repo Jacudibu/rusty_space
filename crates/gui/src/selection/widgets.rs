@@ -187,6 +187,79 @@ fn paint_label_and_value(
     is_shortened
 }
 
+/// Goods that are used up all the time, and how long they are still going to last.
+pub struct Supply<'a> {
+    pub icon: Icon,
+    pub name: &'a str,
+    /// How much of it is needed every minute.
+    pub rate: u32,
+    pub time: &'a str,
+    /// Somebody should bring more of it.
+    pub is_empty: bool,
+    /// How full the storage is, from 0 to 1.
+    pub progress: f32,
+}
+
+pub fn draw_supply(ui: &mut Ui, supply: Supply) -> Response {
+    const HEIGHT: f32 = 28.0;
+    const TIME_WIDTH: f32 = 72.0;
+    const RATE_WIDTH: f32 = 70.0;
+    let size = vec2(ui.available_width(), HEIGHT);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+
+    let color = ui.visuals().text_color();
+    let icon_center = rect.left_center() + vec2(ICON_SIZE / 2.0, 0.0);
+    supply.icon.draw(ui.painter(), icon_center, ICON_SIZE);
+    let name_rect = rect.with_min_x(rect.left() + ICON_SIZE + 6.0);
+    paint_text(ui, name_rect, Align::Min, supply.name, color);
+
+    let time_rect = rect.with_min_x(rect.right() - TIME_WIDTH);
+    let rate_rect = rect.with_max_x(time_rect.left() - 8.0);
+    let rate_rect = rate_rect.with_min_x(rate_rect.right() - RATE_WIDTH);
+    let rate = format!("{} / min", supply.rate);
+    paint_text(ui, rate_rect, Align::Max, &rate, color);
+
+    let bar_top = rect.bottom() - BAR_HEIGHT - 2.0;
+    let time_color = match supply.is_empty {
+        true => WARNING_COLOR,
+        false => color,
+    };
+    let text_rect = time_rect.with_max_y(bar_top);
+    paint_text(ui, text_rect, Align::Max, supply.time, time_color);
+    let bar = Rect::from_min_size(
+        pos2(time_rect.left(), bar_top),
+        vec2(TIME_WIDTH, BAR_HEIGHT),
+    );
+    paint_bar(ui, bar, supply.progress, STORAGE_COLOR);
+    response
+}
+
+/// Takes up the entire width, and looks like there's something missing.
+pub fn draw_empty_slot(ui: &mut Ui, label: &str) -> Response {
+    const HEIGHT: f32 = 32.0;
+    let size = vec2(ui.available_width(), HEIGHT);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), label));
+
+    let visuals = ui.style().interact(&response);
+    if response.hovered() {
+        (ui.painter()).rect_filled(rect, visuals.corner_radius, visuals.weak_bg_fill);
+    }
+    let edge = rect.shrink(0.5);
+    let corners = [
+        edge.left_top(),
+        edge.right_top(),
+        edge.right_bottom(),
+        edge.left_bottom(),
+        edge.left_top(),
+    ];
+    let stroke = Stroke::new(1.0, weak_color(ui));
+    (ui.painter()).extend(Shape::dashed_line(&corners, stroke, 4.0, 4.0));
+    let text_rect = rect.shrink2(vec2(SECTION_PADDING, 0.0));
+    paint_text(ui, text_rect, Align::Min, label, visuals.text_color());
+    response
+}
+
 /// Anything from 0 (empty) to 1 (full).
 pub fn draw_bar(ui: &mut Ui, progress: f32, color: Color32) -> Response {
     let size = vec2(ui.available_width(), BAR_HEIGHT);
@@ -254,7 +327,7 @@ pub fn draw_row<const N: usize>(ui: &mut Ui, columns: &[Column; N], cells: [Cell
 }
 
 /// The one of egui is hard to read on top of a button.
-fn weak_color(ui: &Ui) -> Color32 {
+pub fn weak_color(ui: &Ui) -> Color32 {
     ui.visuals().text_color().gamma_multiply(0.7)
 }
 

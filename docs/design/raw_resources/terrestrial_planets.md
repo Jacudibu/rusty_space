@@ -48,7 +48,7 @@ Players queue up buildings, and the colony builds them on its own, one after ano
 
 - **Materials:** All buildings need at least the materials of [T1 modules](../items_and_progression.md#tiers-of-station-modules).
 - **Rising costs:** There's no limit for the number of buildings, but every one of them makes the next one 10 % more expensive, compared to its original costs. That's the case for all of its materials, and the spaceport counts as well. So it's up to the players how many they want to afford. Every planet counts its own buildings, so it's always worth it to settle on another one.
-- **Build power:** Every building needs a certain amount of it, which decides how long it takes. All planets have the same build power for now, as much as a single construction tool. 💡 **Idea:** Upgrades for it.
+- **Build power:** Every building needs a certain amount of it, which decides how long it takes. All planets have the same build power for now, as much as a single construction tool. ✅ **Implemented:** [Upgrades](../sector_claiming.md#upgrades) for generators increase it.
 - **No tiers:** Unlike station modules, there's only one version of every building. All it takes to unlock them is getting the materials.
 
 Buildings are a [data type of their own](#data-files). Each of them defines which kinds of planets it can be built on.
