@@ -4,6 +4,7 @@ use bevy_egui::EguiPrimaryContextPass;
 use common::states::ApplicationState;
 pub use upgrade_window::UpgradeWindow;
 
+mod assigned_ships;
 mod building_picker;
 mod colony;
 mod counts;
