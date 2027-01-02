@@ -44,7 +44,8 @@ use common::types::entity_wrappers::{SectorEntity, TypedEntity};
 use common::types::map_layout::MapLayout;
 use common::types::map_position::MapPosition;
 use common::types::persistent_entity_id::{
-    PersistentAsteroidId, PersistentFactionId, PersistentGateId, PersistentShipId,
+    ComponentWithPersistentId, PersistentAsteroidId, PersistentFactionId, PersistentGateId,
+    PersistentShipId,
 };
 use common::types::sector_position::SectorPosition;
 use common::types::sector_size::SectorSize;
@@ -69,6 +70,7 @@ use player_input::{
     MouseSectorPosition, PlayerInputPlugin, ShowTaskIcons,
 };
 use rstest::rstest;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use test_utils::helpers::*;
@@ -193,6 +195,15 @@ fn everything_has_a_sprite() {
     let mut app = create_app_with_everything();
     let faction = FACTION_COLOR;
 
+    // Every ship has its own layer, so they don't flicker when they overlap
+    let layers: HashMap<Entity, f32> = app
+        .world_mut()
+        .query::<(Entity, &Ship)>()
+        .iter(app.world())
+        .map(|(entity, ship)| (entity, z_layers::of_ship(ship.id())))
+        .collect();
+    let layer_of_ship = |entity| layers[&entity];
+
     let mut found = 0;
     for (entity, selectable) in app
         .world_mut()
@@ -229,12 +240,16 @@ fn everything_has_a_sprite() {
             SelectableEntity::Celestial | SelectableEntity::Star => {
                 panic!("Shaders take care of planets and stars")
             }
-            SelectableEntity::Ship(id) if *id == MOCK_MINING_SHIP_CONFIG_ID => {
-                ("sprites/ships/ship_miner.svg", z_layers::SHIP, faction)
-            }
-            SelectableEntity::Ship(_) => {
-                ("sprites/ships/ship_civilian.svg", z_layers::SHIP, faction)
-            }
+            SelectableEntity::Ship(id) if *id == MOCK_MINING_SHIP_CONFIG_ID => (
+                "sprites/ships/ship_miner.svg",
+                layer_of_ship(entity),
+                faction,
+            ),
+            SelectableEntity::Ship(_) => (
+                "sprites/ships/ship_civilian.svg",
+                layer_of_ship(entity),
+                faction,
+            ),
             SelectableEntity::Wreck(_) => unreachable!(),
             SelectableEntity::Station => ("sprites/station.svg", z_layers::STATION, faction),
         };
@@ -539,6 +554,15 @@ fn ships_show_the_icon_of_their_template() {
     assert_eq!(Vec2::new(2.0, -4.0), position);
     let size = get::<Sprite>(&app, icon).custom_size;
     assert_eq!(Some(Vec2::splat(3.0)), size);
+
+    // Ships shrink while they are docking, but that must not move the icon into their hull
+    let mut ship_entity = app.world_mut().entity_mut(ship);
+    ship_entity.insert(SimulationScale::from(0.1));
+    run_ticks(&mut app, 3);
+    let hull = *get::<Transform>(&app, ship);
+    assert!(hull.scale.x < 0.25);
+    let icon = hull * *get::<Transform>(&app, icon);
+    assert_eq!(hull.translation.z + z_layers::SHIP_ICON, icon.translation.z);
 }
 
 /// Creates a ship that's waiting for orders, and a player who wants to see what it's up to.

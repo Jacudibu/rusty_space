@@ -4,7 +4,7 @@
 use bevy::ecs::query::QueryData;
 use bevy::math::{Quat, Rot2, Vec2};
 use bevy::prelude::{
-    Component, DetectChanges, Fixed, FloatExt, Local, Query, Ref, Res, Time, Transform, Vec3,
+    Component, DetectChanges, Fixed, FloatExt, Local, Query, Ref, Res, Time, Transform,
     ViewVisibility,
 };
 use common::components::{Rotation, Sector, SimulationScale};
@@ -57,11 +57,12 @@ impl SimulationTransform {
 }
 
 impl GlobalPlacement {
-    /// The z layer never changes.
+    /// The z layer never changes. Neither do the ones of its children, so the icons of ships that shrink while docking stay in
+    /// between their hull and the next ship.
     fn apply_to(&self, transform: &mut Transform) {
         transform.translation = self.translation.extend(transform.translation.z);
         transform.rotation = Quat::from_rotation_z(self.rotation.as_radians());
-        transform.scale = Vec3::splat(self.scale);
+        transform.scale = Vec2::splat(self.scale).extend(1.0);
     }
 }
 

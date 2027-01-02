@@ -12,23 +12,25 @@ use bevy::prelude::{
 use bevy::sprite::Anchor;
 use common::components::{
     ClosedGate, ConstructionSite, FoundingDeadline, IsDocked, OnPlanet, Sector, SelectableEntity,
+    Ship,
 };
 use common::constants;
 use common::session_data::ShipConfigurationManifest;
+use common::types::persistent_entity_id::ComponentWithPersistentId;
 use game_data::{AsteroidManifest, ItemManifest};
 
 /// Nobody should fly there by accident, but it still has to be visible.
 const CLOSED_GATE_COLOR: Color = Color::srgb(0.45, 0.45, 0.45);
 
 /// The only things without an entry in here are construction sites, as nobody is able to select them.
-fn z_layer(entity: &SelectableEntity) -> f32 {
+fn z_layer(entity: &SelectableEntity, ship: Option<&Ship>) -> f32 {
     match entity {
         SelectableEntity::Asteroid(_) => z_layers::ASTEROID,
         SelectableEntity::CargoCrate => z_layers::CARGO_CRATE,
         SelectableEntity::Gate => z_layers::GATE,
         SelectableEntity::Generator => z_layers::GENERATOR,
         SelectableEntity::Celestial | SelectableEntity::Star => z_layers::PLANET_AND_STARS,
-        SelectableEntity::Ship(_) => z_layers::SHIP,
+        SelectableEntity::Ship(_) => ship.map_or(z_layers::SHIP, |x| z_layers::of_ship(x.id())),
         SelectableEntity::Station => z_layers::STATION,
         SelectableEntity::Wreck(_) => z_layers::WRECK,
     }
@@ -48,16 +50,18 @@ pub fn add_sprites_to_selectable_entities(
             &SelectableEntity,
             SimulatedPlacement,
             Has<ClosedGate>,
+            Option<&Ship>,
         ),
         Added<SelectableEntity>,
     >,
     sectors: Query<&Sector>,
 ) {
-    for (entity, selectable, placement, is_closed) in &new_entities {
+    for (entity, selectable, placement, is_closed, ship) in &new_entities {
         let Some(sprite) = sprites.get(selectable, &ship_configurations) else {
             continue;
         };
-        let Some(transforms) = placement.create_transforms(&sectors, z_layer(selectable)) else {
+        let Some(transforms) = placement.create_transforms(&sectors, z_layer(selectable, ship))
+        else {
             continue;
         };
         let color = match selectable {
