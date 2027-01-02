@@ -136,3 +136,19 @@ fn names_do_not_cover_warnings() {
     assert!(is_visible(&app, SECTOR));
     assert!(!is_visible(&app, "Neighbor"));
 }
+
+#[test]
+fn tab_opens_the_overview_instead_of_selecting_a_button() {
+    let mut app = create_app();
+    run_ticks(&mut app, 5);
+    press_key(&mut app, KeyCode::Tab, Key::Tab);
+    run_ticks(&mut app, 30);
+    assert!(is_visible(&app, SECTOR));
+
+    // Shortcuts would be ignored if there was a selected button
+    press_key(&mut app, KeyCode::KeyV, Key::Character("v".into()));
+    assert!(is_visible(&app, "Click on the map to place it"));
+    press_key(&mut app, KeyCode::Tab, Key::Tab);
+    run_ticks(&mut app, 30);
+    assert!(!is_visible(&app, SECTOR));
+}

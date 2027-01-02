@@ -80,7 +80,8 @@ pub fn animate_smooth_camera_zoom(
     }
 
     // Don't pan to cursor while we the camera is being moved through other means, that feels weird
-    let pan_to_mouse = smooth_pan.is_not_needed_this_frame(camera_transform.translation);
+    let pan_to_mouse = !smooth_zoom.ignores_mouse
+        && smooth_pan.is_not_needed_this_frame(camera_transform.translation);
 
     // In world space, from the center of the camera
     let offset_of_cursor = if pan_to_mouse {
@@ -117,18 +118,39 @@ pub fn animate_smooth_camera_zoom(
 #[derive(Component)]
 pub struct SmoothZooming {
     target: f32,
+    /// Whatever is below the mouse stays there otherwise.
+    ignores_mouse: bool,
 }
 
 impl Default for SmoothZooming {
     fn default() -> Self {
-        Self { target: 1.0 }
+        Self {
+            target: 1.0,
+            ignores_mouse: false,
+        }
     }
 }
 
 impl SmoothZooming {
     /// Every step feels the same, no matter how far away the camera already is. Negative steps zoom in.
     fn zoom_out(&mut self, step: f32) {
-        self.target = (self.target * ops::exp(step)).clamp(MIN_ZOOM, MAX_ZOOM);
+        self.zoom_to(self.target * ops::exp(step));
+    }
+
+    /// Needs to know how large a pixel should be in world space.
+    pub fn zoom_to(&mut self, pixel_size: f32) {
+        self.target = pixel_size.clamp(MIN_ZOOM, MAX_ZOOM);
+        self.ignores_mouse = false;
+    }
+
+    /// Same as [Self::zoom_to], but something else decides where the camera is going to be.
+    pub fn zoom_to_center(&mut self, pixel_size: f32) {
+        self.zoom_to(pixel_size);
+        self.ignores_mouse = true;
+    }
+
+    pub fn target(&self) -> f32 {
+        self.target
     }
 
     /// Returns true if the provided camera translation is close enough to the target location.

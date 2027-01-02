@@ -49,7 +49,7 @@ If a ship has a job but can't find anything to do, such as a miner without a buy
 ### Overview
 ✅ **Implemented** ([#5](https://github.com/Jacudibu/rusty_space/issues/5))
 
-Zooming out turns the map into an overview. It's there to see what's going on everywhere at a glance, and to zoom back in somewhere else. There's no button for it, details and overview simply fade into each other. The further away the camera is, the less there is to see:
+Zooming out turns the map into an overview. It's there to see what's going on everywhere at a glance, and to zoom back in somewhere else. Details and overview simply fade into each other. Tab is a shortcut for that: it zooms out to the summaries of all sectors, and back in on the sector below the mouse. The further away the camera is, the less there is to see:
 
 1. Sectors turn into a hexagon in the color of their owner, with a summary in front: their name, the star and its planets, ores, how many stations there are, how much energy is left in the generator, and fleets. Planets with a colony have a ring in the color of whoever owns it. Fleets are wherever most of their ships are.
 2. Once there isn't enough space for that anymore, only the names of entire clusters are left.

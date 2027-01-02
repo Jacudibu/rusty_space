@@ -1,7 +1,7 @@
 # player_input
 Everything through which the player interacts with the game world using mouse and keyboard:
 
-- `camera`: Controls the in-game camera. C moves it to whatever is selected. `MapOverview` knows whether it's so far away that `graphics` and `gui` show an overview instead of all the details.
+- `camera`: Controls the in-game camera. C moves it to whatever is selected, and Tab switches between the overview and the sector below the mouse. `MapOverview` knows whether it's so far away that `graphics` and `gui` show an overview instead of all the details.
 - `entity_selection`: Handles selecting entities with the mouse cursor. Selected entities have a component attached to them, `graphics` uses that to highlight them. Whoever wants to change the selection uses `Selection`, just like the lists in `gui` do. There's either a selection or a `SelectedFleet`, never both. The ships of that fleet are marked with `InSelectedFleet`.
 - `construction_site_placement`: Finds a place for the next station, and creates an empty one over there. `graphics` displays a preview of that. As soon as it's placed, `PlacedStation` tells `gui` to open a window, where players decide what it consists of.
 - `pausing`: Pauses the game.

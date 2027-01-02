@@ -4,7 +4,7 @@ use bevy::prelude::{DetectChangesMut, Projection, ResMut, Resource, Single, With
 
 /// How large a pixel is in world space once the map starts to turn into an overview, and when it's finished.
 /// Stations are about as large as a letter by then, and everything else is even smaller.
-const START: f32 = 4.0;
+pub(super) const START: f32 = 4.0;
 const END: f32 = 6.0;
 
 /// The same thing for the step from sectors to clusters. There wouldn't be enough space for any text inside of a sector.
