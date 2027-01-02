@@ -1702,6 +1702,25 @@ fn ships_can_be_ordered() {
     assert!(is_visible(&app, "Needed for 1 x Harvester"));
 }
 
+/// Players have to know how much they need to deliver.
+#[test]
+fn materials_for_many_ships_have_exact_numbers_in_a_tooltip() {
+    let mut app = create_app_with_shipyards(&[]);
+    select(&mut app, "Our Station");
+    click(&mut app, "Builder");
+    click(&mut app, "Harvester");
+    click(&mut app, "1");
+    send_event(&mut app, egui::Event::Text("999".to_string()));
+    run_ticks(&mut app, 2);
+    find_text(&app, "69.9k");
+
+    let row = find_text(&app, "Refined Metals").center();
+    move_mouse(&mut app, row);
+    run_ticks(&mut app, 10);
+    find_text(&app, "Required: 69930");
+    find_text(&app, "Missing: 69830");
+}
+
 #[test]
 fn the_queue_of_a_shipyard_can_be_changed() {
     let mut app = create_app_with_shipyards(&[(MINER, 20), (TRANSPORTER, 1)]);

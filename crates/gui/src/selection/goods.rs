@@ -71,14 +71,11 @@ pub fn draw_goods_table(
         let stock = element.map_or(0, |x| x.current);
         let limit = element.and_then(|x| x.storage_limit);
         let buys = buy_order(&id).filter(|x| x.amount > 0);
-        // Construction sites buy exactly what they need. Everything else without a limit may use up all the space that's left
         let limit_or_rest = limit.unwrap_or_else(|| {
             let occupied = element.map_or(0, |x| x.occupied());
-            let rest = match buys {
-                Some(order) => order.amount,
-                None => inventory.remaining_space_for(&id, items),
-            };
-            occupied.saturating_add(rest)
+            let still_bought = buy_order(&id).map(|x| x.amount);
+            let remaining_space = inventory.remaining_space_for(&id, items);
+            limit_without_setting(occupied, still_bought, remaining_space)
         });
         let sells = sell_order(&id).filter(|x| x.amount > 0);
         let (trade, price) = match (buys, sells) {
@@ -123,6 +120,12 @@ pub fn draw_goods_table(
             }
         });
     }
+}
+
+/// Construction sites buy exactly what they need, so they are full as soon as there's nothing left to buy.
+/// Everything else may use up all the space.
+fn limit_without_setting(occupied: u32, still_bought: Option<u32>, remaining_space: u32) -> u32 {
+    occupied.saturating_add(still_bought.unwrap_or(remaining_space))
 }
 
 /// What a ship has on board, and what it's going to pick up. There's already some space reserved for that.
@@ -181,5 +184,24 @@ fn draw_planned(ui: &mut Ui, inventory: &Inventory, item: &ItemId) {
     }
     if reserved > 0 {
         ui.label(format!("Reserved by others: {reserved}"));
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case::waiting_for_deliveries(20, Some(80), 100)]
+    #[case::everything_is_there(100, Some(0), 100)]
+    #[case::not_bought_at_all(100, None, 1_000_100)]
+    fn construction_sites_are_full_once_everything_is_there(
+        #[case] occupied: u32,
+        #[case] still_bought: Option<u32>,
+        #[case] expected: u32,
+    ) {
+        let limit = limit_without_setting(occupied, still_bought, 1_000_000);
+        assert_eq!(expected, limit);
     }
 }

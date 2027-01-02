@@ -384,7 +384,8 @@ fn draw_planned_order(
         let left = inventory
             .available_right_now(&item)
             .saturating_sub(in_queue);
-        let missing = match required.saturating_sub(left) {
+        let missing = required.saturating_sub(left);
+        let missing_cell = match missing {
             0 => Cell::Weak("-".to_string()),
             missing => Cell::Warning(shorten(missing)),
         };
@@ -392,9 +393,13 @@ fn draw_planned_order(
         let cells = [
             Cell::Item(icon, name),
             Cell::Text(shorten(required)),
-            missing,
+            missing_cell,
         ];
-        draw_row(ui, &MATERIALS, cells);
+        draw_row(ui, &MATERIALS, cells).on_hover_ui(|ui| {
+            ui.strong(name);
+            ui.label(format!("Required: {required}"));
+            ui.label(format!("Missing: {missing}"));
+        });
     }
 }
 

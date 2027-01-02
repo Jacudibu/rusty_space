@@ -1,8 +1,9 @@
 use crate::icons::Icon;
 use crate::station_window::WARNING_COLOR;
+use bevy_egui::egui::text::{LayoutJob, TextWrapping};
 use bevy_egui::egui::{
-    Align, Align2, Color32, FontSelection, Layout, Painter, Rect, Response, Sense, Shape, Stroke,
-    TextStyle, Ui, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Align2, Color32, FontSelection, Galley, Layout, Painter, Rect, Response, Sense, Shape,
+    Stroke, TextStyle, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
 
 pub const HULL_COLOR: Color32 = Color32::from_rgb(0x57, 0xb0, 0x57);
@@ -65,14 +66,21 @@ pub fn draw_section_button(ui: &mut Ui, label: &str, value: &Value, is_selected:
     };
     let inner = rect.shrink2(vec2(SECTION_PADDING, 0.0));
     let value_rect = inner.with_max_x(inner.right() - MARKER_WIDTH);
-    paint_text(ui, inner, Align::Min, label, visuals.text_color());
-    paint_text(ui, value_rect, Align::Max, &value.text, color);
+    let is_shortened = paint_label_and_value(
+        ui,
+        value_rect,
+        (label, visuals.text_color()),
+        (&value.text, color),
+    );
 
     let tip = inner.right_center();
     let corners = [-4.0, 0.0, 4.0].map(|y: f32| tip + vec2(-y.abs(), y));
     let stroke = Stroke::new(1.5, visuals.text_color());
     painter.add(Shape::line(corners.to_vec(), stroke));
-    response
+    match is_shortened {
+        true => response.on_hover_text(format!("{label}: {}", value.text)),
+        false => response,
+    }
 }
 
 /// Unlike with [draw_section_button], everything that belongs to it is supposed to show up right below.
@@ -133,15 +141,50 @@ pub fn draw_title(ui: &mut Ui, title: &str, draw_buttons: impl FnOnce(&mut Ui)) 
 /// What it is at the left side, and how much there is at the right side.
 pub fn draw_labeled_value(ui: &mut Ui, label: &str, value: &Value) {
     let size = vec2(ui.available_width(), ui.spacing().interact_size.y);
-    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
     let visuals = ui.visuals();
     let color = match value.kind {
         ValueKind::Normal => visuals.text_color(),
         ValueKind::Weak => weak_color(ui),
         ValueKind::Warning => WARNING_COLOR,
     };
-    paint_text(ui, rect, Align::Min, label, visuals.text_color());
-    paint_text(ui, rect, Align::Max, &value.text, color);
+    let label_color = visuals.text_color();
+    if paint_label_and_value(ui, rect, (label, label_color), (&value.text, color)) {
+        response.on_hover_text(format!("{label}: {}", value.text));
+    }
+}
+
+/// Players choose the names of ships and fleets, so there might not be enough space for everything.
+/// The longer one of both gets shortened in this case.
+///
+/// # Returns
+/// Whether anything is missing.
+fn paint_label_and_value(
+    ui: &Ui,
+    rect: Rect,
+    (label, label_color): (&str, Color32),
+    (value, value_color): (&str, Color32),
+) -> bool {
+    const DISTANCE: f32 = 8.0;
+    let font = FontSelection::from(TextStyle::Body).resolve(ui.style());
+    let layout = |text: &str, color, max_width| {
+        let mut job = LayoutJob::simple_singleline(text.to_string(), font.clone(), color);
+        job.wrap = TextWrapping::truncate_at_width(max_width);
+        ui.painter().layout_job(job)
+    };
+    let width = (rect.width() - DISTANCE).max(0.0);
+    let [label_width, value_width] =
+        [label, value].map(|x| layout(x, label_color, f32::INFINITY).size().x);
+    let label = layout(label, label_color, width - value_width.min(width / 2.0));
+    let value = layout(value, value_color, width - label_width.min(width / 2.0));
+
+    let is_shortened = label.elided || value.elided;
+    let top = |galley: &Galley| rect.center().y - galley.size().y / 2.0;
+    let label_position = pos2(rect.left(), top(&label));
+    let value_position = pos2(rect.right() - value.size().x, top(&value));
+    ui.painter().galley(label_position, label, label_color);
+    ui.painter().galley(value_position, value, value_color);
+    is_shortened
 }
 
 /// Anything from 0 (empty) to 1 (full).
@@ -248,7 +291,49 @@ pub fn shorten(number: u32) -> String {
 #[cfg(test)]
 mod test {
     use super::*;
+    use bevy_egui::egui::{Context, RawInput};
     use rstest::rstest;
+
+    /// The label is at the left side, and the value is at the right side.
+    #[rstest]
+    #[case::enough_space("Stats", "Miner (v1)", [false, false])]
+    #[case::long_value("Stats", "The best ship within the entire galaxy (v1)", [false, true])]
+    #[case::long_label("The best ship within the entire galaxy", "1:23", [true, false])]
+    #[case::both(
+        "The best ship within the entire galaxy",
+        "For the best fleet within the entire galaxy",
+        [true, true]
+    )]
+    fn labels_and_values_never_overlap(
+        #[case] label: &str,
+        #[case] value: &str,
+        #[case] expected: [bool; 2],
+    ) {
+        let area = Rect::from_min_size(pos2(10.0, 10.0), vec2(200.0, 20.0));
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 400.0))),
+            ..Default::default()
+        };
+        let mut is_shortened = false;
+        let output = Context::default().run_ui(input, |ui| {
+            let color = Color32::WHITE;
+            is_shortened = paint_label_and_value(ui, area, (label, color), (value, color));
+        });
+        let texts = output.shapes.iter().filter_map(|x| match &x.shape {
+            Shape::Text(text) => Some((text.galley.elided, text.visual_bounding_rect())),
+            _ => None,
+        });
+        let texts: Vec<_> = texts.collect();
+        output.drop_without_applying_deltas();
+
+        let [(label_elided, label), (value_elided, value)] = texts[..] else {
+            panic!("{texts:?}");
+        };
+        assert_eq!(expected, [label_elided, value_elided]);
+        assert_eq!(expected.contains(&true), is_shortened);
+        assert!(area.left() - 1.0 <= label.left() && value.right() <= area.right() + 1.0);
+        assert!(label.right() < value.left(), "{label} {value}");
+    }
 
     #[rstest]
     #[case(0, "0")]
