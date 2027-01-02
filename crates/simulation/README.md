@@ -29,7 +29,7 @@ Creates the entire cluster of sectors behind a gate as soon as it opens, togethe
 Uses up energy cells, and decides who owns which [sector](../../docs/design/sector_claiming.md#generators). As soon as a generator runs dry, its sector becomes neutral. The first delivery after that claims the sector, together with all of its stations.
 
 ### physics
-Moves ships and everything in orbit. Ships that are building something move along with their construction site. Ships have to stop at the border of their [sector](../../docs/design/map.md). [Wrecks](../../docs/design/map.md#wrecks) follow the ship they are attached to, even through gates, or move towards the station whose module is pulling them in.
+Moves ships and everything in orbit. Ships move along with whatever they are building, harvesting, mining or waiting for. Ships have to stop at the border of their [sector](../../docs/design/map.md). [Wrecks](../../docs/design/map.md#wrecks) follow the ship they are attached to, even through gates, or move towards the station whose module is pulling them in.
 
 ### production
 Provides systems which handle material and ship production systems. Nothing new gets started in stations without power, but whatever is already running gets finished.

@@ -321,6 +321,75 @@ fn ships_sharing_an_asteroid_only_receive_the_ore_it_contains() {
     assert_eq!(0, count::<With<Asteroid>>(&mut app));
 }
 
+/// How long these take doesn't matter: there's more than enough to harvest and mine, and nobody else is going to make room.
+#[rstest]
+#[case::harvesting(MOCK_HARVESTING_SHIP_CONFIG_ID, false)]
+#[case::waiting_to_harvest(MOCK_HARVESTING_SHIP_CONFIG_ID, true)]
+#[case::mining(MOCK_MINING_SHIP_CONFIG_ID, false)]
+#[case::waiting_to_dock(MOCK_TRANSPORT_SHIP_CONFIG_ID, true)]
+fn ships_stay_next_to_targets_in_orbit(#[case] config: ShipConfigId, #[case] has_to_wait: bool) {
+    let mut universe = create_test_app();
+    let create = |kind, x| SectorCelestialBuilder::new(kind, Vec2::new(x, 0.0));
+    let sun = CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0));
+    let resources = vec![HYDROGEN_ITEM_ID];
+    universe
+        .sectors
+        .add(LEFT_SECTOR)
+        .with_celestial(create(CelestialKindSaveData::Star, 0.0).with_mass(sun))
+        .with_celestial(create(CelestialKindSaveData::GasGiant { resources }, 130.0))
+        .with_asteroid_belt(iron_asteroid_belt(260.0, &[10_000]));
+    universe
+        .stations
+        .add(left(-130.0, 0.0), "Station", PersistentFactionId::next())
+        .with_basic_modules();
+    universe.add_ship(
+        config,
+        left(0.0, 130.0),
+        "Ship",
+        ShipBehaviorSaveData::HoldPosition,
+    );
+
+    let mut app = universe.build();
+    let ship = find_by_name(&mut app, "Ship");
+    let (target, task): (_, TaskKind) = if config == MOCK_HARVESTING_SHIP_CONFIG_ID {
+        let planet = single::<GasGiant>(&mut app);
+        set_storage_space(&mut app, ship, HYDROGEN_ITEM_ID, 1_000_000);
+        let task = HarvestGas::new(planet.into(), HYDROGEN_ITEM_ID);
+        (planet, task.into())
+    } else if config == MOCK_MINING_SHIP_CONFIG_ID {
+        let asteroid = single::<Asteroid>(&mut app);
+        set_storage_space(&mut app, ship, IRON_ORE_ITEM_ID, 1_000_000);
+        (asteroid, MineAsteroid::new(asteroid.into()).into())
+    } else {
+        let station = find_by_name(&mut app, "Station");
+        let target = TypedEntity::Station(station.into());
+        (station, DockAtEntity { target }.into())
+    };
+    if has_to_wait {
+        let nobody = (DockingBay::new(0, 0), InteractionQueue::new(0));
+        app.world_mut().entity_mut(target).insert(nobody);
+    }
+    command(&mut app, ship, task, TaskInsertionMode::Append);
+
+    let has_arrived = |app: &App| match active_task(app, ship) {
+        Some(TaskKind::AwaitingSignal { .. }) => has_to_wait,
+        Some(TaskKind::HarvestGas { .. } | TaskKind::MineAsteroid { .. }) => !has_to_wait,
+        _ => false,
+    };
+    run_until(&mut app, 3000, "the ship to arrive", |app| has_arrived(app));
+
+    let start = position_of(&app, target);
+    let offset =
+        |app: &App| position_of(app, ship).local_position - position_of(app, target).local_position;
+    let expected = offset(&app);
+    for _ in 0..10 {
+        run_ticks(&mut app, 100);
+        assert!(has_arrived(&app));
+        assert!(offset(&app).distance(expected) < 0.1);
+    }
+    assert!(distance(&app, target, start) > 10.0);
+}
+
 #[test]
 fn harvesters_make_room_for_the_next_ship() {
     let mut universe = create_test_app();
