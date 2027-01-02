@@ -7,16 +7,20 @@ use common::commands::{ChangeModulesCommand, TaskInsertionMode};
 use common::components::production_facility::ProductionFacility;
 use common::components::ship_task::ShipTask;
 use common::components::shipyard::Shipyard;
-use common::components::{ConstructionSite, DockingBay, Guns, IsDocked, SectorContents, Station};
+use common::components::{
+    ConstructionSite, DockingBay, Guns, IsDocked, Sector, SectorContents, Station,
+};
 use common::session_data::ship_configs::{
     MOCK_CONSTRUCTION_SHIP_CONFIG_ID, MOCK_TRANSPORT_SHIP_CONFIG_ID,
 };
 use common::types::celestial_mass::{CelestialMass, SolarMass};
 use common::types::entity_wrappers::TypedEntity;
+use common::types::map_layout::MapLayout;
 use common::types::module_plan::ModuleChanges;
 use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::queued_module::QueuedModule;
-use common::types::ship_tasks::{AwaitingSignal, ExchangeWares};
+use common::types::sector_position::SectorPosition;
+use common::types::ship_tasks::{AwaitingSignal, Construct, ExchangeWares};
 use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders, TradeOrder};
 use game_data::{
     CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID, DefenseModuleId,
@@ -165,13 +169,15 @@ fn finished_stations_can_be_expanded() {
     );
 }
 
+fn add_star(sector: &mut IndividualSectorBuilder) {
+    let star = SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
+        .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0)));
+    sector.with_celestial(star);
+}
+
 #[test]
 fn construction_sites_move_along_with_their_station() {
-    let (mut app, station) = create_app_with(vec![], |sector| {
-        let star = SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
-            .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0)));
-        sector.with_celestial(star);
-    });
+    let (mut app, station) = create_app_with(vec![], add_star);
     let start = position_of(&app, station);
     run_ticks(&mut app, 100);
     change(&mut app, station, &[(METALS, 2)]);
@@ -182,6 +188,68 @@ fn construction_sites_move_along_with_their_station() {
         assert!(distance(&app, station, start) > 1.0);
         assert_eq!(position, position_of(&app, site(&app, station).unwrap()));
     }
+}
+
+/// There's a station in orbit, and a ship which is building something there. It's never done, since there aren't any materials.
+fn create_busy_ship() -> (App, Entity, Entity) {
+    let (mut app, station) = create_app_with(vec![METALS], add_star);
+    let ship = find_by_name(&mut app, "Builder");
+    run_until(&mut app, 2000, "the ship to arrive", |app| {
+        is_building(app, ship)
+    });
+    (app, station, ship)
+}
+
+fn is_building(app: &App, ship: Entity) -> bool {
+    app.world().get::<ShipTask<Construct>>(ship).is_some()
+}
+
+#[test]
+fn ships_move_along_with_whatever_they_are_building() {
+    let (mut app, station, ship) = create_busy_ship();
+
+    let start = position_of(&app, station);
+    let offset = |app: &App| {
+        position_of(app, ship).local_position - position_of(app, station).local_position
+    };
+    let expected = offset(&app);
+    for _ in 0..10 {
+        run_ticks(&mut app, 100);
+        assert!(is_building(&app, ship));
+        assert!(offset(&app).distance(expected) < 0.1);
+    }
+    assert!(distance(&app, station, start) > 15.0);
+
+    // It's on its own again as soon as it's done
+    let site = site(&app, station).unwrap();
+    app.world_mut().entity_mut(site).despawn();
+    run_ticks(&mut app, 50);
+    assert!(!is_building(&app, ship));
+    let position = position_of(&app, ship);
+    run_ticks(&mut app, 100);
+    assert_eq!(position, position_of(&app, ship));
+}
+
+/// The distance to the border depends on the angle, so there's less space on the way from one corner to the next.
+#[test]
+fn ships_stay_inside_of_the_sector_while_building_something() {
+    let (mut app, station, ship) = create_busy_ship();
+    let size = get::<Sector>(&app, sector_of(&app, ship)).size;
+    let outside = Vec2::new(0.0, 10_000.0);
+    let layout = app.world().resource::<MapLayout>();
+    let border = layout.closest_position_within_sector(size, outside);
+    let mut position = app.world_mut().get_mut::<SectorPosition>(ship).unwrap();
+    position.local_position = border;
+
+    // The station moves up at first, and would push the ship over the border
+    let start = position_of(&app, station).local_position;
+    run_ticks(&mut app, 50);
+    assert!(position_of(&app, station).local_position.y > start.y + 1.0);
+    let position = position_of(&app, ship).local_position;
+    let layout = app.world().resource::<MapLayout>();
+    assert!(layout.is_within_sector(size, position));
+    assert!(is_building(&app, ship));
+    assert!(position.distance(border) < 50.0);
 }
 
 #[test]
