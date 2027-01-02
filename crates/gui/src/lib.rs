@@ -2,6 +2,7 @@
 
 mod background;
 mod button_bar;
+mod closed_gates;
 mod context_menu;
 mod fleets;
 mod game_menu;
@@ -15,6 +16,7 @@ mod notices;
 mod overview;
 mod performance;
 mod production_rates;
+mod right_side;
 mod save_menu;
 mod scroll_area;
 mod sector_info;
@@ -44,6 +46,8 @@ impl Plugin for GuiPlugin {
         app.add_plugins((
             icons::IconPlugin,
             input::InputPlugin,
+            right_side::RightSidePlugin,
+            closed_gates::ClosedGatePlugin,
             supply_and_demand::SupplyAndDemandPlugin,
         ));
         app.add_plugins((

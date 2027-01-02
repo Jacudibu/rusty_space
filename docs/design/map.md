@@ -154,6 +154,13 @@ If there's more than one gate that leads to the same cluster, only one of them o
 - [Another faction](factions.md#meeting-other-factions) might come through a gate as soon as it opens.
 - If a gate connects two sectors that already exist, players are able to see that, and get a warning when the other side starts to power it.
 
+### List of Closed Gates
+✅ **Implemented**
+
+A window at the right side of the screen lists every closed gate in all sectors that have been discovered so far. Each of them shows its goods, how many of these are already there or on their way, and a hint about the other side. Players tick the box for their traders and open the gate right in there. A click on a gate selects it.
+
+Gates that are ready come first, followed by the cheapest ones. The ones only somebody else may open are at the end. If both sides of a gate already exist, each of them has its own entry, because they also have their own goods.
+
 ### Cargo Crates
 ✅ **Implemented** ([#148](https://github.com/Jacudibu/rusty_space/issues/148))
 

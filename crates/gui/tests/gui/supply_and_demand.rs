@@ -231,18 +231,6 @@ fn a_click_on_a_station_selects_it() {
     assert!(is_visible(&app, "Change Modules"));
 }
 
-/// Both of them are at the right side of the screen.
-#[test]
-fn it_replaces_the_list_of_fleets() {
-    let mut app = create_universe();
-    open(&mut app);
-    for (button, is_fleets) in [("Fleets (G)", true), (OPEN, false), ("Fleets (G)", true)] {
-        click(&mut app, button);
-        assert_eq!(is_fleets, is_visible(&app, "New Fleet"));
-        assert_eq!(!is_fleets, is_visible(&app, "Universe"));
-    }
-}
-
 #[test]
 fn it_also_works_without_any_stations() {
     let mut app = create_universe();

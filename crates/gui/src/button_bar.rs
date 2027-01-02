@@ -1,3 +1,4 @@
+use crate::closed_gates::ClosedGateWindow;
 use crate::fleets::FleetWindow;
 use crate::game_menu::GameMenu;
 use crate::ship_templates::ShipTemplateWindow;
@@ -38,6 +39,7 @@ fn draw_button_bar(
     mut ship_templates: ResMut<ShipTemplateWindow>,
     mut fleets: ResMut<FleetWindow>,
     mut supply_and_demand: ResMut<SupplyAndDemandWindow>,
+    mut closed_gates: ResMut<ClosedGateWindow>,
     simulation_state: Res<State<SimulationState>>,
     mut game_menu: ResMut<GameMenu>,
     mut player_commands: PlayerCommandWriter,
@@ -68,6 +70,9 @@ fn draw_button_bar(
                 }
                 if is_clicked("Supply and Demand (E)", supply_and_demand.is_open) {
                     supply_and_demand.is_open = !supply_and_demand.is_open;
+                }
+                if is_clicked("Closed Gates (Q)", closed_gates.is_open) {
+                    closed_gates.is_open = !closed_gates.is_open;
                 }
                 let is_paused = simulation_state.get() == &SimulationState::Paused;
                 if is_clicked("Pause (Space)", is_paused) {

@@ -88,6 +88,7 @@ use universe_builder::gate_builder::closed_gate;
 use universe_builder::station_builder::IndividualStationBuilder;
 
 mod button_bar;
+mod closed_gates;
 mod colonies;
 mod context_menu;
 mod entity_list;
@@ -2175,7 +2176,7 @@ fn closed_gates_tell_what_they_need() {
     run_ticks(&mut app, 2);
     assert!(is_visible(&app, "Open"));
     for text in [
-        "Closed",
+        "Closed, so",
         "Required Goods",
         "Silica",
         "Open Gate",
