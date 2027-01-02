@@ -18,6 +18,7 @@ use common::types::entity_wrappers::ShipEntity;
 use common::types::sector_position::SectorPosition;
 use common::types::ship_tasks::TransferItems;
 use economy::{Inventory, TradeIntent};
+use game_data::ENERGY_CELL_ITEM_ID;
 
 #[derive(SystemParam)]
 #[allow(clippy::type_complexity)]
@@ -132,7 +133,9 @@ impl TaskLifecycle for TransferItems {
                 .write(InventoryForProductionChangedEvent::new(entity));
         }
 
+        // Goods for its upgrades don't wake it up
         if task.exchange_data.intent() == TradeIntent::Sell
+            && task.exchange_data.item_id() == ENERGY_CELL_ITEM_ID
             && params.generators.contains(task.target.into())
             && let Ok(owner) = params.owners.get(ship.into())
         {

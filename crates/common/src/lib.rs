@@ -16,6 +16,7 @@ pub mod geometry;
 pub mod interpolation;
 pub mod producers;
 pub mod sector_ownership;
+pub mod sector_upgrades;
 pub mod session_data;
 pub mod shared_logic;
 pub mod simulation_time;
@@ -23,6 +24,7 @@ pub mod states;
 pub mod stock_planner;
 pub mod system_sets;
 pub mod types;
+pub mod upgrade_rules;
 pub mod workforce_demand;
 
 /// Registers all the things inside the common crate.

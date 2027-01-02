@@ -7,12 +7,14 @@ use common::components::{
 };
 use common::constants;
 use common::events::AsteroidWasFullyMinedEvent;
+use common::sector_upgrades::SectorUpgrades;
 use common::simulation_time::{CurrentSimulationTimestamp, Milliseconds, SimulationTime};
 use common::types::entity_id_map::AsteroidIdMap;
 use common::types::entity_wrappers::AsteroidEntity;
 use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
 use common::types::sector_position::SectorPosition;
+use game_data::UpgradeEffect;
 
 /// Asteroids stay around for a moment, so they are able to fade out.
 const DESPAWN_DURATION: Milliseconds = constants::ONE_SECOND_IN_MILLISECONDS;
@@ -145,6 +147,49 @@ pub fn make_asteroids_disappear_when_they_leave_sector(
     }
 }
 
+/// All of them disappear at once, but they are going to come back at the same time and place as if they had just left the sector.
+/// Until then, [respawning::respawn_asteroids] keeps them away.
+pub fn deflect_asteroids(
+    mut commands: Commands,
+    mut sectors: Query<(
+        Entity,
+        &Sector,
+        &mut SectorWithAsteroids,
+        &SectorContents<Asteroid>,
+    )>,
+    asteroids: Query<(&SectorPosition, &Asteroid, &ConstantVelocity)>,
+    upgrades: SectorUpgrades,
+    map_layout: Res<MapLayout>,
+    simulation_time: Res<SimulationTime>,
+) {
+    for (entity, sector, mut asteroid_component, contents) in &mut sectors {
+        if !upgrades.is_active(entity.into(), UpgradeEffect::RemoveAsteroids) {
+            continue;
+        }
+        let edges = map_layout.edges_of(sector.size);
+        for asteroid_entity in contents.iter() {
+            let Ok((position, asteroid, velocity)) = asteroids.get(asteroid_entity.into()) else {
+                continue;
+            };
+            let respawn_position =
+                respawning::calculate_local_asteroid_respawn_position_asteroid_was_mined(
+                    edges,
+                    position.local_position,
+                    velocity.velocity(),
+                );
+            start_despawning(
+                &mut commands,
+                simulation_time.now(),
+                asteroid_entity,
+                &mut asteroid_component,
+                asteroid,
+                velocity,
+                respawn_position,
+            );
+        }
+    }
+}
+
 /// From now on, nobody is able to find this asteroid anymore, as it isn't part of the sector.
 fn start_despawning(
     commands: &mut Commands,
@@ -157,7 +202,7 @@ fn start_despawning(
 ) {
     feature
         .asteroid_respawns
-        .get_mut(&asteroid.ore_item_id)
+        .get_mut(&asteroid.origin().ore_item_id)
         .unwrap()
         .push(std::cmp::Reverse(RespawningAsteroidData::new(
             asteroid,

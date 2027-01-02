@@ -17,6 +17,7 @@ mod sprites;
 mod station_icons;
 mod svg;
 mod task_icons;
+mod upgrade_icons;
 pub mod z_layers;
 
 pub use broken_images::BrokenImages;
@@ -30,6 +31,7 @@ use bevy::prelude::{IntoScheduleConfigs, in_state};
 use common::events::StationModulesChangedEvent;
 use common::states::SimulationState;
 pub use task_icons::{DisplayedTask, TaskIconSprite, TaskSymbol};
+pub use upgrade_icons::UpgradeIconSprite;
 
 /// Attaches sprites to everything that's spawned by the simulation, and keeps them up to date.
 /// The simulation itself doesn't know anything about them, so it runs just fine without this plugin.
@@ -85,6 +87,7 @@ impl Plugin for GraphicsPlugin {
                 ),
                 // Ships have already been turned to where they are facing in this frame
                 (task_icons::update_task_icons, task_icons::place_task_icons).chain(),
+                upgrade_icons::update_upgrade_icons,
             )
                 .chain(),
         );

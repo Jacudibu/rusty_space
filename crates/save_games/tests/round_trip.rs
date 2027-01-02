@@ -7,10 +7,11 @@ use bevy::prelude::{
 use common::commands::{OpenGateCommand, TaskInsertionMode};
 use common::components::celestials::Celestial;
 use common::components::production_facility::ProductionFacility;
+use common::components::ship_velocity::ShipVelocity;
 use common::components::{
-    Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, Health,
-    IconImage, IconSign, InSector, IsDocked, LocalPlayerFaction, Sector, Ship, ShipIcon, Station,
-    StationIcon, SubIcon, Wreck,
+    Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, Engine, Gate, Generator,
+    Health, IconImage, IconSign, InSector, IsDocked, LocalPlayerFaction, Sector, Ship, ShipIcon,
+    Station, StationIcon, SubIcon, Wreck,
 };
 use common::events::{ShipIsInTroubleEvent, Trouble};
 use common::session_data::ship_configs::{
@@ -45,13 +46,13 @@ use common::types::station_repairs::StationRepairs;
 use common::types::trade_assignment::{SuppliedBuilding, TradeAssignment};
 use economy::{ExchangeWareData, Inventory, PriceSetting};
 use game_data::{
-    AMMUNITION_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ConstructableModuleId, DOCKING_MODULE_T0_ID,
-    DefenseModuleId, ENERGY_CELL_ITEM_ID, GADGET_ITEM_ID, GAS_COLLECTOR_ID, HYDROGEN_ITEM_ID,
-    IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemId, MEAL_ITEM_ID, ORE_BAY_ID, ORE_MINING_LASER_ID,
-    PlanetBuildingId, RECYCLING_MODULE_T1_ID, REFINED_METALS_ITEM_ID,
-    REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID, RecipeId,
-    SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID, TOOL_ITEM_ID,
-    WAFER_ITEM_ID,
+    AMMUNITION_ITEM_ID, COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, ConstructableModuleId,
+    DOCKING_MODULE_T0_ID, DefenseModuleId, ENERGY_CELL_ITEM_ID, GADGET_ITEM_ID, GAS_COLLECTOR_ID,
+    GeneratorUpgradeId, HYDROGEN_ITEM_ID, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID, ItemId, MEAL_ITEM_ID,
+    ORE_BAY_ID, ORE_MINING_LASER_ID, PlanetBuildingId, RECYCLING_MODULE_T1_ID,
+    REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID,
+    RecipeId, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID,
+    TOOL_ITEM_ID, WAFER_ITEM_ID,
 };
 use hexx::Hex;
 use persistence::data::*;
@@ -71,7 +72,7 @@ use test_utils::test_app::{
 };
 use universe_builder::celestial_builder::SectorCelestialBuilder;
 use universe_builder::gate_builder::closed_gate;
-use universe_builder::sector_builder::SectorAsteroidBuilder;
+use universe_builder::sector_builder::{IndividualSectorBuilder, SectorAsteroidBuilder};
 
 const CHANGED_TEMPLATE: ShipTemplateId = ShipTemplateId::from_name("changed");
 const DELETED_TEMPLATE: ShipTemplateId = ShipTemplateId::from_name("deleted");
@@ -154,6 +155,7 @@ fn asteroids() -> SectorAsteroidBuilder {
             velocity: Vec2::new(0.5, 0.1),
             angular_velocity: 0.0001,
             lifetime: SimulationTimestamp::from(i as u64 * 10_000),
+            origin: None,
         });
     }
     asteroids
@@ -1104,6 +1106,189 @@ fn create_contested_universe() -> App {
     app
 }
 
+fn add_sector<'a>(
+    universe: &'a mut TestApp,
+    owner: PersistentFactionId,
+    x: i32,
+    upgrades: &[(&str, Option<ItemId>)],
+    goods: &[(ItemId, u32)],
+) -> &'a mut IndividualSectorBuilder {
+    let sector = universe.sectors.add(Hex::new(x, 0));
+    sector.with_owner(owner).with_energy_cells(1_000);
+    for (name, ore) in upgrades {
+        let id = GeneratorUpgradeId::from_name(name);
+        sector.generator.upgrades.add(id, *ore);
+    }
+    sector.generator.goods.extend_from_slice(goods);
+    sector
+}
+
+/// Generators have all kinds of upgrades. Some of them are running, and some of them are going to run out of goods.
+fn create_universe_with_upgrades() -> App {
+    let faction = PersistentFactionId::next();
+    let mut universe = create_test_app();
+    let item = ItemId::from_name;
+
+    let mut two_ores = asteroids();
+    two_ores.asteroid_materials.push(COPPER_ORE_ITEM_ID);
+    let copper = Some(COPPER_ORE_ITEM_ID);
+    let upgrades = [
+        ("rich_veins", None),
+        ("transmutation", copper),
+        ("transmutation", copper),
+    ];
+    let goods = [
+        (item("machine_part_item"), 30),
+        (item("lab_supplies_item"), 20),
+        (item("fusion_core_item"), 4),
+    ];
+    add_sector(&mut universe, faction, 0, &upgrades, &goods).with_asteroids(two_ores);
+
+    let goods = [
+        (item("shield_emitter_item"), 5),
+        (item("superconductor_item"), 50),
+    ];
+    add_sector(
+        &mut universe,
+        faction,
+        2,
+        &[("asteroid_deflector", None)],
+        &goods,
+    )
+    .with_asteroids(asteroids());
+
+    let planet = CelestialKindSaveData::Terrestrial {
+        ores: vec![IRON_ORE_ITEM_ID],
+    };
+    let planet = SectorCelestialBuilder::new(planet, Vec2::new(210.0, 0.0));
+    let star = SectorCelestialBuilder::new(CelestialKindSaveData::Star, Vec2::ZERO)
+        .with_mass(CelestialMass::SolarMass(SolarMass::from_solar_mass(1, 0)));
+    let upgrades = [
+        ("orbital_lock", None),
+        ("slipstream", None),
+        ("docking_control", None),
+    ];
+    let goods = [
+        (item("engine_part_item"), 5),
+        (item("superconductor_item"), 2),
+        (HYDROGEN_ITEM_ID, 40),
+        (item("circuit_item"), 3),
+    ];
+    add_sector(&mut universe, faction, 4, &upgrades, &goods)
+        .with_celestial(star)
+        .with_celestial(planet);
+
+    let position = |x: f32, y: f32| LocalHexPosition::new(Hex::new(4, 0), Vec2::new(x, y));
+    for y in [-150.0, 150.0] {
+        universe
+            .stations
+            .add(position(0.0, y), "Trader", faction)
+            .with_basic_modules()
+            .with_sells(vec![ENERGY_CELL_ITEM_ID])
+            .with_buys(vec![ENERGY_CELL_ITEM_ID]);
+    }
+    for i in 0..10 {
+        universe.ships.add(
+            MOCK_TRANSPORT_SHIP_CONFIG_ID,
+            position(100.0, i as f32 * 10.0),
+            0.0,
+            "Ship",
+            ShipBehaviorSaveData::AutoTrade,
+            faction,
+        );
+    }
+
+    let mut app = universe.build();
+    app.insert_resource(LocalPlayerFaction {
+        faction_id: faction,
+    });
+    app
+}
+
+/// A fleet is on its way, faster than its ships would be on their own.
+fn create_universe_with_fast_fleet() -> App {
+    let faction = PersistentFactionId::next();
+    let mut universe = create_test_app();
+    let goods = [
+        (ItemId::from_name("engine_part_item"), 50),
+        (HYDROGEN_ITEM_ID, 200),
+    ];
+    let upgrades = [("slipstream", None); 3];
+    add_sector(&mut universe, faction, 0, &upgrades, &goods).with_size(SectorSize::LARGEST);
+    let position = |x: f32, y: f32| LocalHexPosition::new(Hex::new(0, 0), Vec2::new(x, y));
+    for i in 0..3 {
+        universe.ships.add(
+            FIGHTER_SHIP_CONFIG_ID,
+            position(-800.0, i as f32 * 20.0),
+            0.0,
+            format!("Fighter {i}"),
+            ShipBehaviorSaveData::HoldPosition,
+            faction,
+        );
+    }
+
+    let mut app = universe.build();
+    app.insert_resource(LocalPlayerFaction {
+        faction_id: faction,
+    });
+    let world = app.world_mut();
+    let fleet = world.resource_scope(|world, mut fleets: Mut<Fleets>| {
+        let mut next_ids = world.resource_mut::<NextPersistentIds>();
+        let id = fleets.create(faction, "Fleet".to_string(), &mut next_ids);
+        let order = FleetOrder::Move(position(800.0, 0.0));
+        let fleet = fleets.get_mut(id).unwrap();
+        fleet.add_order(order, TaskInsertionMode::Append);
+        id
+    });
+    for i in 0..3 {
+        let ship = find_by_name(&mut app, &format!("Fighter {i}"));
+        app.world_mut().write_message(ChangeRoleCommand {
+            entity: ship.into(),
+            role: ShipRole::Fleet(fleet),
+            cancel_tasks: true,
+        });
+    }
+    app
+}
+
+/// Without a deflector, asteroids hit several stations at once. All of them drop something.
+fn create_universe_with_dangerous_asteroids() -> App {
+    let faction = PersistentFactionId::next();
+    let mut universe = create_test_app();
+    let rows = (0..6).map(|i| i as f32 * 100.0 - 250.0);
+    let mut asteroids = asteroids();
+    let template = asteroids.live_asteroids[0].clone();
+    asteroids.live_asteroids = (rows.clone())
+        .map(|y| AsteroidSaveData {
+            id: PersistentAsteroidId::next(),
+            position: Vec2::new(-100.0, y),
+            velocity: Vec2::new(5.0, 0.0),
+            lifetime: SimulationTimestamp::from(600_000),
+            ..template.clone()
+        })
+        .collect();
+    add_sector(&mut universe, faction, 0, &[], &[]).with_asteroids(asteroids);
+    for y in rows {
+        let position = LocalHexPosition::new(Hex::new(0, 0), Vec2::new(50.0, y));
+        (universe
+            .stations
+            .add(position, format!("Outpost {y}"), faction))
+        .with_basic_modules();
+    }
+
+    let mut app = universe.build();
+    app.insert_resource(LocalPlayerFaction {
+        faction_id: faction,
+    });
+    let world = app.world_mut();
+    let mut stations = world.query_filtered::<Entity, With<Station>>();
+    let stations: Vec<_> = stations.iter(world).collect();
+    for station in stations {
+        give(&mut app, station, IRON_ORE_ITEM_ID, 10);
+    }
+    app
+}
+
 /// Something always happens in multiple places at once, and there's always more than one way to do things.
 fn create_symmetric_universe() -> App {
     let mut universe = create_test_app();
@@ -1225,9 +1410,30 @@ fn shuffle_query_order(world: &mut World) {
 #[case::followers(create_universe_with_followers)]
 #[case::new_roles(create_universe_with_new_roles)]
 #[case::war(create_universe_at_war)]
+#[case::upgrades(create_universe_with_upgrades)]
+#[case::dangerous_asteroids(create_universe_with_dangerous_asteroids)]
 fn copies_of_a_universe_stay_the_same(#[case] create_universe: fn() -> App) {
     let mut original = create_universe();
     run_ticks(&mut original, 100);
+    assert_copies_stay_the_same(original);
+}
+
+/// Their bonus isn't part of the save file, but nobody slows down because of that.
+#[test]
+fn copies_of_a_fast_fleet_stay_the_same() {
+    let mut original = create_universe_with_fast_fleet();
+    run_until(&mut original, 200, "the fleet to be fast", |app| {
+        let ship = find_by_name(app, "Fighter 0");
+        let config = get::<Ship>(app, ship).config_id();
+        let manifest = app.world().resource::<ShipConfigurationManifest>();
+        let config = manifest.get_by_id(&config).unwrap();
+        let max_speed = Engine::from(&config.computed_stats.engine_with_load(0)).max_speed;
+        get::<ShipVelocity>(app, ship).forward > max_speed + 20.0
+    });
+    assert_copies_stay_the_same(original);
+}
+
+fn assert_copies_stay_the_same(mut original: App) {
     let snapshot = create_snapshot(original.world_mut());
 
     let mut copy = create_busy_universe();

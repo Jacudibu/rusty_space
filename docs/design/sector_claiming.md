@@ -23,14 +23,15 @@ To take a sector away from somebody else, just keep [blowing up its supplies](wa
 - In a universe that's already developed, a couple of sectors stay neutral, so that newcomers have a place to settle down.
 
 ## Upgrades
-🛠️ **Planned** ([#125](https://github.com/Jacudibu/rusty_space/issues/125))
+✅ **Implemented** ([#125](https://github.com/Jacudibu/rusty_space/issues/125))
 
 Owners can add up to three upgrades to every generator, in order to get more out of its sector. They have to decide what a sector is good at, because there's no space for everything.
 
 - **Costs:** Every upgrade needs its own goods for as long as it runs, on top of the energy cells. They fit what it does, and stronger upgrades need better ones. Just like with energy cells, most upgrades need more of them for every module in the sector.
 - **Always optional:** As soon as one of its goods runs out, an upgrade stops working until there's more. All the others keep on running, unless they need the same good. Energy cells alone are still enough to own a sector, no matter which one it is.
 - **Storage:** Generators always have enough space to run for ten minutes, for energy cells and for all goods of their upgrades. Every good has its own limit, so none of them takes up the space of another one.
-- **Supplies:** The box for traders counts for these goods as well.
+- **Supplies:** The box for traders counts for these goods as well. Nobody is able to get them out again, not even by removing the upgrade.
+- **New owners:** Upgrades stay where they are if a sector changes hands. They don't do anything for as long as it's neutral.
 - **Stacking:** Some upgrades can be added two or three times. Every one of them needs the same amount of goods again, and takes up one of the three places. But most of them add a smaller bonus each time, so that it's worth it to mix them. The table shows the total for one, two and three of them.
 
 | Upgrade | What it does | One / two / three of them | Where | Goods per minute, for each of them |
@@ -47,11 +48,13 @@ Owners can add up to three upgrades to every generator, in order to get more out
 | Slipstream | Ships of the owner are faster | +25 / 40 / 50 % | Everywhere | Engine Parts: 1 + 0.1 per station module<br>Hydrogen: 4 + 0.2 per station module |
 | Docking Control | More ships can dock or undock at the same time, at every station and planet. That includes harvesters at [gas giants](raw_resources/gas_giants.md) | 2x / 3x / 4x | Everywhere | Circuits: 1 + 0.2 per station module |
 
-All of these numbers are just a first guess, and get balanced later.
+All of these numbers are just a first guess, and get balanced later. They're in [generator_upgrades](../../assets/data/generator_upgrades), together with the goods.
 
-- **Asteroid Deflector:** With that, it's possible to build stations in an asteroid field. But if it stops, asteroids come back, and destroy every station they hit. Players get a warning before they remove it. There's nothing left to mine either, so it can't be combined with Rich Veins or Transmutation.
+- **Asteroid Deflector:** With that, it's possible to build stations in an asteroid field. But if it stops, asteroids come back one by one, and destroy every station they hit. Players get a warning before they remove it. There's nothing left to mine either, so it can't be combined with Rich Veins or Transmutation.
 - **Transmutation:** Players choose one of the ores that already exist in the sector, and some of all the other asteroids turn into it. It's a single ore for the whole sector, no matter how many of these upgrades it has.
-- **Next to asteroids:** Ships are able to mine in every sector, no matter who owns it, and nobody is able to build next to [asteroids](raw_resources/asteroids.md#stations) without the Deflector. So upgrades are going to be the reason to own such a sector. Until then, all it does is to decide who opens its [gates](map.md#gates).
+- **Asteroids on their way:** Transmutation and Rich Veins only affect asteroids that enter the sector while the upgrade is running. They stay like that until they leave again.
+- **Overdrive:** It counts for everything that's produced, and for building ships, but not for recycling. Whatever has already been started isn't affected.
+- **Next to asteroids:** Ships are able to mine in every sector, no matter who owns it, and nobody is able to build next to [asteroids](raw_resources/asteroids.md#stations) without the Deflector. So upgrades are the reason to own such a sector, besides deciding who opens its [gates](map.md#gates).
 
 Two other ways didn't work out:
 - If generators needed better goods because of better modules, nobody could switch to the next [tier](items_and_progression.md#tiers-of-station-modules). They'd need goods right away that they aren't able to make yet.
@@ -89,12 +92,12 @@ Reward: Depending on the built station, the sector will have different buffs. Mi
 # Claiming Sectors should not be free.
 ✅ **Implemented:** I like the idea that laying claims to a sector comes with a reoccurring cost, as that keeps the economy busy. It increases with every module that's built in there, to give people yet another reason to expand.
 
-🛠️ **Planned:** Optionally paying more for a greater reward is a very juicy idea as well, that's what [upgrades](#upgrades) are for.
+✅ **Implemented:** Optionally paying more for a greater reward is a very juicy idea as well, that's what [upgrades](#upgrades) are for.
 
 💡 **Idea:** Could also somewhat exponentially increase the cost, instead of adding the same amount for every module.
 
 ## Potential Rewards
 💡 **Idea**
 - ✅ **Implemented:** Other factions cannot claim a sector while it is already claimed. It must first be forced into a neutral state.
-- Increase the amount of ore found in asteroids. 🛠️ **Planned:** That's one of the [upgrades](#upgrades)
-- Buff friendly ships. 🛠️ **Planned:** So are these
+- Increase the amount of ore found in asteroids. ✅ **Implemented:** That's one of the [upgrades](#upgrades)
+- Buff friendly ships. ✅ **Implemented:** So are these

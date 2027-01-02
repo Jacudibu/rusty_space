@@ -6,6 +6,7 @@ use common::components::{
     SelectableEntity, Station,
 };
 use common::sector_ownership::SectorOwnership;
+use common::sector_upgrades::SectorUpgrades;
 use common::types::belt_area::BeltArea;
 use common::types::entity_id_map::SectorIdMap;
 use common::types::local_hex_position::LocalHexPosition;
@@ -14,6 +15,7 @@ use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::sector_position::SectorPosition;
 use common::types::sector_size::SectorSize;
 use common::{constants, geometry};
+use game_data::UpgradeEffect;
 use std::fmt::{Display, Formatter};
 
 /// Everything that's big enough to block a construction site.
@@ -26,6 +28,7 @@ pub struct ConstructionSitePositions<'w, 's> {
     sector_ids: Res<'w, SectorIdMap>,
     sectors: Query<'w, 's, &'static Sector>,
     ownership: SectorOwnership<'w, 's>,
+    upgrades: SectorUpgrades<'w, 's>,
     sectors_with_asteroids: Query<'w, 's, (), With<SectorWithAsteroids>>,
     sectors_with_celestials: Query<'w, 's, (), With<SectorWithCelestials>>,
     asteroid_belts: Query<'w, 's, &'static AsteroidBelt>,
@@ -116,6 +119,7 @@ impl ConstructionSitePositions<'_, '_> {
         if self
             .sectors_with_asteroids
             .contains((*sector_entity).into())
+            && !(self.upgrades).is_active(*sector_entity, UpgradeEffect::RemoveAsteroids)
         {
             return Err(ConstructionSitePositionError::Asteroids);
         }

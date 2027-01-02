@@ -1,0 +1,11 @@
+(
+    name: "Weapon Amplifier",
+    description: "Strengthens the weapons of all of your ships and stations in the sector.",
+    icon: "sprites/items/weapon_part.svg",
+    place: Everywhere,
+    effect: Damage,
+    bonuses: [20, 30, 35],
+    goods: [
+        (item: "weapon_part_item", base: 1, increase: 0.2),
+    ],
+)

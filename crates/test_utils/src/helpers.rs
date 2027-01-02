@@ -51,6 +51,7 @@ pub fn stationary_iron_asteroid(ore: u32, position: Vec2) -> SectorAsteroidBuild
         velocity: Vec2::ZERO,
         angular_velocity: 0.0,
         lifetime: SimulationTimestamp::from(1_000_000),
+        origin: None,
     });
     asteroids
 }

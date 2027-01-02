@@ -140,7 +140,7 @@ struct OverviewParams<'w, 's> {
     faction_ids: Res<'w, FactionIdMap>,
     factions: Query<'w, 's, &'static Faction>,
     generator_ids: Res<'w, GeneratorIdMap>,
-    inventories: Query<'w, 's, &'static Inventory>,
+    generators: Query<'w, 's, (&'static common::components::Generator, &'static Inventory)>,
     energy_demand: EnergyDemand<'w, 's>,
     #[allow(clippy::type_complexity)]
     sectors: Query<
@@ -182,10 +182,12 @@ impl OverviewParams<'_, '_> {
     fn energy_in(&self, entity: Entity, sector: &Sector, owner: Option<&Owner>) -> Option<f32> {
         owner?;
         let generator = self.generator_ids.get_entity(&sector.coordinate)?;
-        let inventory = self.inventories.get((*generator).into()).ok()?;
+        let (generator, inventory) = self.generators.get((*generator).into()).ok()?;
         let cells = inventory.get(&ENERGY_CELL_ITEM_ID).map_or(0, |x| x.current);
-        let storage = self.energy_demand.storage_for(entity.into()).max(1);
-        Some((cells as f32 / storage as f32).min(1.0))
+        let storage = self
+            .energy_demand
+            .storage_for(entity.into(), &generator.upgrades);
+        Some((cells as f32 / storage.max(1) as f32).min(1.0))
     }
 
     /// The star and its planets, and everything that could be mined.

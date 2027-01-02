@@ -1,5 +1,6 @@
 //! Messages about what somebody wants to happen. The names of all of them end with `Command`, no matter in which crate they are.
 
+mod change_generator_upgrades_command;
 mod change_modules_command;
 mod change_ship_orders_command;
 mod change_station_icon_command;
@@ -17,6 +18,9 @@ mod supply_generator_command;
 mod supply_workforce_command;
 mod tear_down_module_command;
 
+pub use change_generator_upgrades_command::{
+    ChangeGeneratorUpgradesCommand, GeneratorUpgradeChange,
+};
 pub use change_modules_command::ChangeModulesCommand;
 pub use change_ship_orders_command::{ChangeShipOrdersCommand, ShipOrderChange};
 pub use change_station_icon_command::ChangeStationIconCommand;

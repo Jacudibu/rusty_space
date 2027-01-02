@@ -1,0 +1,11 @@
+(
+    name: "Orbital Lock",
+    description: "Planets, stations, gates and everything else around the star stay exactly where they are right now. Good for keeping short routes short.",
+    icon: "sprites/planet.svg",
+    place: StarSystem,
+    effect: StopOrbits,
+    goods: [
+        (item: "engine_part_item", base: 2, increase: 0.1),
+        (item: "superconductor_item", base: 1),
+    ],
+)

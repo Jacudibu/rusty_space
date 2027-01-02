@@ -1,0 +1,11 @@
+(
+    name: "Shield Harmonics",
+    description: "Protects all of your ships and stations in the sector.",
+    icon: "sprites/signs/shield.svg",
+    place: Everywhere,
+    effect: DamageReduction,
+    bonuses: [20, 30, 35],
+    goods: [
+        (item: "shield_emitter_item", base: 1, increase: 0.2),
+    ],
+)

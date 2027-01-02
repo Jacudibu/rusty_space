@@ -1,6 +1,8 @@
 use bevy::math::Vec2;
 use bevy::prelude::{Commands, Entity, Query, Res, ResMut};
-use common::components::{Sector, SectorWithAsteroids};
+use common::components::{AsteroidOrigin, RespawningAsteroidData, Sector, SectorWithAsteroids};
+use common::constants;
+use common::sector_upgrades::SectorUpgrades;
 use common::shared_logic::{
     calculate_milliseconds_until_asteroid_leaves_hexagon, find_asteroid_exit,
 };
@@ -10,8 +12,10 @@ use common::types::map_layout::MapLayout;
 use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::sector_position::SectorPosition;
 use common::types::sector_size::SectorSize;
+use common::types::universe_seed::{RandomNumbersFor, UniverseSeed};
 use entity_spawners::spawn_asteroid::spawn_asteroid;
-use game_data::AsteroidManifest;
+use game_data::{AsteroidManifest, UpgradeEffect};
+use std::cmp::Reverse;
 
 #[allow(clippy::too_many_arguments)]
 pub fn respawn_asteroids(
@@ -22,6 +26,8 @@ pub fn respawn_asteroids(
     mut sectors_with_asteroids: Query<(Entity, &Sector, &mut SectorWithAsteroids)>,
     simulation_time: Res<SimulationTime>,
     map_layout: Res<MapLayout>,
+    upgrades: SectorUpgrades,
+    seed: Res<UniverseSeed>,
 ) {
     let now = simulation_time.now();
 
@@ -30,22 +36,19 @@ pub fn respawn_asteroids(
         .iter_mut()
         .sort_unstable_by_key::<&Sector, _>(|x| (x.coordinate.x, x.coordinate.y));
 
-    for (sector_entity, sector, mut asteroid_component) in sectors {
+    for (entity, sector, mut asteroid_component) in sectors {
         let edges = map_layout.edges_of(sector.size);
+        let is_deflected = upgrades.is_active(entity.into(), UpgradeEffect::RemoveAsteroids);
+        let additional_ore = upgrades.bonus(entity.into(), UpgradeEffect::OreInAsteroids);
+        let transmutation = upgrades.transmutation(entity.into());
+
         for ore_item_id in asteroid_component.asteroid_types().clone() {
-            while let Some(next) = asteroid_component.asteroid_respawns[&ore_item_id].peek() {
-                if now.has_not_passed(next.0.timestamp) {
-                    break;
-                }
-
-                let next = asteroid_component
-                    .asteroid_respawns
-                    .get_mut(&ore_item_id)
-                    .unwrap()
-                    .pop()
-                    .unwrap()
-                    .0;
-
+            let Some(queue) = asteroid_component.asteroid_respawns.get_mut(&ore_item_id) else {
+                continue;
+            };
+            while queue.peek().is_some_and(|x| now.has_passed(x.0.timestamp))
+                && let Some(Reverse(next)) = queue.pop()
+            {
                 let local_position = move_closer_to_center(
                     edges,
                     sector.size,
@@ -58,20 +61,52 @@ pub fn respawn_asteroids(
                         local_position,
                         next.velocity,
                     );
+                let leaves_at = next.timestamp + millis_until_asteroid_leaves_again;
+
+                if is_deflected {
+                    // It gets another chance at the time when it would have left the sector and come back. That way they don't
+                    // all show up at once if the deflector stops.
+                    let lifetime = millis_until_asteroid_leaves_again as f32 / 1000.0;
+                    let exit = local_position + next.velocity * lifetime;
+                    queue.push(Reverse(RespawningAsteroidData {
+                        local_respawn_position:
+                            calculate_local_asteroid_respawn_position_asteroid_left_sector(exit),
+                        timestamp: leaves_at + constants::ASTEROID_RESPAWN_TIME,
+                        ..next
+                    }));
+                    continue;
+                }
+
+                let id = next_ids.asteroid();
+                let mut kind = next.item_id;
+                if let Some((ore, percent)) = transmutation
+                    && ore != ore_item_id
+                    && let Some(asteroid) = asteroid_manifest.made_of(&ore)
+                    && seed.happens_to_asteroid(id, percent, RandomNumbersFor::Transmutation)
+                {
+                    kind = asteroid;
+                }
+                let ore = u64::from(next.ore_max) * u64::from(100 + additional_ore) / 100;
+                let ore = u32::try_from(ore).unwrap_or(u32::MAX);
 
                 spawn_asteroid(
                     &mut commands,
                     &mut asteroid_id_map,
-                    next_ids.asteroid(),
-                    next.item_id,
+                    id,
+                    kind,
                     &asteroid_manifest,
-                    SectorPosition::new(sector_entity.into(), local_position),
+                    SectorPosition::new(entity.into(), local_position),
                     next.velocity,
-                    next.ore_max,
-                    next.ore_max,
+                    ore,
+                    ore,
                     next.angular_velocity * std::f32::consts::PI * 1000.0,
                     next.angular_velocity,
-                    next.timestamp + millis_until_asteroid_leaves_again,
+                    leaves_at,
+                    Some(AsteroidOrigin {
+                        manifest_id: next.item_id,
+                        ore_item_id,
+                        ore_max: next.ore_max,
+                    }),
                 );
             }
         }

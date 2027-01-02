@@ -58,6 +58,8 @@ pub const ENERGY_CELLS_PER_MODULE_AND_MINUTE: u32 = 2;
 pub const DEFENSE_MODULES_PER_NORMAL_MODULE: u32 = 5;
 /// How long a generator keeps on running if nobody delivers any more energy cells.
 pub const GENERATOR_STORAGE_IN_MINUTES: u32 = 10;
+/// How many upgrades fit into a single generator.
+pub const MAX_GENERATOR_UPGRADES: u32 = 3;
 
 /// How much of each supply the workers of a single module use up, even if there's nothing to do.
 pub const SUPPLIES_PER_MODULE_AND_MINUTE: u32 = 1;

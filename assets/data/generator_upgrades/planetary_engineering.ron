@@ -1,0 +1,13 @@
+(
+    name: "Planetary Engineering",
+    description: "Buildings on planets are finished a lot faster.",
+    icon: "sprites/ship_modules/construction_tool.svg",
+    place: StarSystem,
+    effect: PlanetBuildPower,
+    bonuses: [100, 200, 300],
+    costs_increase_with: PlanetBuildings,
+    goods: [
+        (item: "steel_beam_item", base: 2, increase: 0.5),
+        (item: "tool_item", base: 1, increase: 0.1),
+    ],
+)

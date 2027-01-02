@@ -98,7 +98,8 @@ impl UniverseChecksum<'_, '_> {
             let id = self.generator_ids.get_id(&entity.into());
             let lasts_until = generator.cell_lasts_until.milliseconds();
             let inventory = hash_inventory(inventory);
-            add(hash(&("generator", id, lasts_until, inventory)));
+            let upgrades = &generator.upgrades;
+            add(hash(&("generator", id, lasts_until, inventory, upgrades)));
         }
         for (gate, inventory) in &self.closed_gates {
             add(hash(&("closed gate", gate.id(), hash_inventory(inventory))));

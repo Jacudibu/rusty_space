@@ -8,15 +8,13 @@ use crate::station_window::WARNING_COLOR;
 use bevy::prelude::Entity;
 use bevy_egui::egui::{self, Align, Layout, Response, Ui};
 use common::components::production_facility::{ProductionFacility, ProductionModule};
-use common::components::{ConstructionSiteStatus, DockingBay, Station, Sunlight, Wreck};
+use common::components::{ConstructionSiteStatus, DockingBay, Station, Wreck};
 use common::constants;
 use common::simulation_time::CurrentSimulationTimestamp;
 use common::types::entity_wrappers::StationEntity;
 use common::types::persistent_entity_id::ComponentWithPersistentId;
 use economy::{BuyOrders, SellOrders, TradeOrder};
-use game_data::{
-    Constructable, ConstructableModuleId, ProducerId, RecipeData, RecipeElement, RecipeId,
-};
+use game_data::{Constructable, ConstructableModuleId, RecipeData, RecipeElement, RecipeId};
 use player_input::Selection;
 use std::collections::BTreeSet;
 
@@ -81,7 +79,7 @@ pub fn draw_docking_bay(
     let inbound = docking_bay.inbound_ships().iter();
     let moving = inbound.chain(docking_bay.outbound_ships());
     let moving: Vec<_> = moving.map(Entity::from).collect();
-    let limit = docking_bay.simultaneous_inbound_and_outbound_capacity;
+    let limit = docking_bay.slots();
     let title = format!(
         "Docking or undocking right now ({} / {limit})",
         moving.len()
@@ -283,7 +281,7 @@ pub fn draw_production(
                     draw_recipe(ui, context, data)
                 });
             });
-            draw_runs(ui, context, item, (id, module), (recipe, data));
+            draw_runs(ui, context, item, module, (recipe, data));
         }
     }
 }
@@ -308,24 +306,22 @@ fn draw_runs(
     ui: &mut Ui,
     context: &DetailsContext,
     item: &SelectableComponentsItem,
-    (producer, module): (&ProducerId, &ProductionModule),
+    module: &ProductionModule,
     (id, recipe): (RecipeId, &RecipeData),
 ) {
     let now = context.simulation_time.now();
     let runs = module.running_recipes.iter();
     let runs = runs.filter(|x| x.recipe == id);
     let (finished, active): (Vec<_>, Vec<_>) = runs.partition(|x| now.has_passed(x.finished_at));
-    let next = active.iter().map(|x| now.remaining_time(x.finished_at));
-    let progress = next.clone().min().map_or(0.0, |remaining| {
-        // Happiness might have changed since it was started, but it's always close enough
-        let duration = (item.workforce).map_or(recipe.duration, |x| x.speed_up(recipe.duration));
-        let speed = (context.workforce_demand.producers).speed_of(producer, item.conditions.get());
-        let duration = Sunlight::duration_at(speed, duration).max(1);
-        1.0 - remaining.as_millis() as f32 / duration as f32
+    let next = active.iter().min_by_key(|x| x.finished_at.milliseconds());
+    let progress = next.map_or(0.0, |x| {
+        let duration = x.finished_at.milliseconds() - x.started_at.milliseconds();
+        let remaining = now.remaining_time(x.finished_at).as_millis();
+        1.0 - remaining as f32 / duration.max(1) as f32
     });
     draw_bar(ui, progress, STORAGE_COLOR);
-    if let Some(next) = next.min() {
-        let seconds = next.as_secs() + 1;
+    if let Some(next) = next {
+        let seconds = now.remaining_time(next.finished_at).as_secs() + 1;
         ui.label(format!("{} running, next in {seconds}", active.len()));
     }
     if !finished.is_empty() {

@@ -13,9 +13,9 @@ use bevy::input::touch::TouchPhase;
 use bevy::input::{ButtonState, InputPlugin};
 use bevy::mesh::{Mesh, Mesh2d};
 use bevy::prelude::{
-    App, AppExtStates, Children, Color, Component, Entity, Fixed, FixedUpdate, Gizmo, Handle,
-    MouseButton, Name, NextState, Projection, Quat, Query, Sprite, Text2d, Time, Transform, Vec2,
-    ViewVisibility, Visibility, Window, With, Without,
+    App, AppExtStates, ChildOf, Children, Color, Component, Entity, Fixed, FixedUpdate, Gizmo,
+    Handle, MouseButton, Name, NextState, Projection, Quat, Query, Sprite, Text2d, Time, Transform,
+    Vec2, ViewVisibility, Visibility, Window, With, Without,
 };
 use bevy::render::storage::ShaderBuffer;
 use bevy::shader::Shader;
@@ -26,9 +26,9 @@ use common::components::celestials::{GasGiant, Planet, Star};
 use common::components::task_kind::TaskKind;
 use common::components::{
     Asteroid, ClosedGate, ConstantOrbit, ConstructionSite, DespawningAsteroid, Faction, Gate,
-    GateConnection, Health, IconImage, IconPicture, IconSign, IsDocked, LocalPlayerFaction, Owner,
-    Retreat, Rotation, Sector, SelectableEntity, Ship, ShipIcon, SimulationScale, Station,
-    StationIcon, SubIcon,
+    GateConnection, Generator, GeneratorUpgrades, Health, IconImage, IconPicture, IconSign,
+    IsDocked, LocalPlayerFaction, Owner, Retreat, Rotation, Sector, SelectableEntity, Ship,
+    ShipIcon, SimulationScale, Station, StationIcon, SubIcon, UpgradeState,
 };
 use common::constants;
 use common::constants::NEUTRAL_COLOR;
@@ -51,13 +51,13 @@ use common::types::sector_size::SectorSize;
 use common::types::ship_tasks::{ExchangeWares, MoveToEntity, Repair};
 use economy::ExchangeWareData;
 use game_data::{
-    AMMUNITION_ITEM_ID, ConstructableModuleId, GunKind, IRON_ASTEROID_ID, IRON_ORE_ITEM_ID,
-    ItemManifest, RECYCLING_MODULE_T1_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID,
+    AMMUNITION_ITEM_ID, ConstructableModuleId, GeneratorUpgradeId, GunKind, IRON_ASTEROID_ID,
+    IRON_ORE_ITEM_ID, ItemManifest, RECYCLING_MODULE_T1_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID,
     SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, ShipSize,
 };
 use graphics::{
     GraphicsPlugin, PlanetMaterial, ShipDots, SpriteHandles, StarMaterial, TaskIconSprite,
-    color_of_gun, z_layers,
+    UpgradeIconSprite, color_of_gun, z_layers,
 };
 use hexx::Hex;
 use persistence::data::{
@@ -1161,6 +1161,50 @@ fn change_owner(app: &mut App, sector: Hex, owner: Option<PersistentFactionId>) 
         };
     }
     app.update();
+}
+
+/// There's one badge for each of them, and the ones that don't get any goods look different.
+#[test]
+fn generators_show_their_upgrades() {
+    const SLIPSTREAM: GeneratorUpgradeId = GeneratorUpgradeId::from_name("slipstream");
+    const OVERDRIVE: GeneratorUpgradeId = GeneratorUpgradeId::from_name("overdrive");
+    let (mut universe, faction) = create_test_app();
+    universe.sectors.add(LEFT_SECTOR).with_owner(faction);
+    let mut app = universe.build();
+    let generator = generator_of(&app, LEFT_SECTOR);
+
+    fn change(app: &mut App, generator: Entity, change: impl FnOnce(&mut GeneratorUpgrades)) {
+        let mut generator = app.world_mut().get_mut::<Generator>(generator).unwrap();
+        change(&mut generator.upgrades);
+        app.update();
+    }
+    /// From left to right.
+    fn badges_of(app: &mut App, generator: Entity) -> Vec<(GeneratorUpgradeId, bool)> {
+        let world = app.world_mut();
+        let mut badges = world.query::<(&UpgradeIconSprite, &Transform, &ChildOf)>();
+        let badges = badges.iter(world).filter(|x| x.2.parent() == generator);
+        let mut badges: Vec<_> = badges.collect();
+        badges.sort_by(|a, b| a.1.translation.x.total_cmp(&b.1.translation.x));
+        let badges = badges.into_iter().map(|x| x.0);
+        badges.map(|x| (x.upgrade, x.is_running)).collect()
+    }
+
+    app.update();
+    assert!(badges_of(&mut app, generator).is_empty());
+
+    change(&mut app, generator, |upgrades| {
+        upgrades.add(SLIPSTREAM, None);
+        upgrades.add(SLIPSTREAM, None);
+        upgrades.add(OVERDRIVE, None);
+        upgrades.installed[0].state = UpgradeState::Running;
+        upgrades.installed[1].state = UpgradeState::Stopped;
+    });
+    let expected = vec![(SLIPSTREAM, true), (SLIPSTREAM, true), (OVERDRIVE, false)];
+    assert_eq!(expected, badges_of(&mut app, generator));
+
+    change(&mut app, generator, |upgrades| upgrades.remove(&SLIPSTREAM));
+    let expected = vec![(SLIPSTREAM, true), (OVERDRIVE, false)];
+    assert_eq!(expected, badges_of(&mut app, generator));
 }
 
 fn generator_of(app: &App, sector: Hex) -> Entity {

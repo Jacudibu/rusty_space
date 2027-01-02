@@ -6,7 +6,8 @@ use bevy::prelude::{Component, Vec2};
 
 /// A component used to simulate a celestial body which permanently orbits the center of its sector in a fixed, circular shape.
 ///
-/// None of this ever changes. Where something is right now only depends on the current [SimulationTime].
+/// Where something is right now only depends on the current [SimulationTime]. None of this ever changes, unless the whole sector
+/// gets [locked](game_data::UpgradeEffect::StopOrbits).
 #[derive(Component, Copy, Clone, Debug, PartialEq)]
 pub struct ConstantOrbit {
     /// The distance to the center.
@@ -15,6 +16,8 @@ pub struct ConstantOrbit {
     start_angle: f64,
     /// Degrees per second.
     velocity: f32,
+    /// Stays at the start angle instead of moving.
+    is_locked: bool,
 }
 
 impl ConstantOrbit {
@@ -24,6 +27,7 @@ impl ConstantOrbit {
             radius,
             start_angle,
             velocity: Self::calculate_orbit_velocity(radius, center_mass),
+            is_locked: false,
         }
     }
 
@@ -59,14 +63,45 @@ impl ConstantOrbit {
         self.start_angle
     }
 
+    #[inline]
+    pub fn is_locked(&self) -> bool {
+        self.is_locked
+    }
+
+    /// Only meant to be used when loading a saved universe.
+    #[must_use]
+    pub fn with_lock(self, is_locked: bool) -> Self {
+        Self { is_locked, ..self }
+    }
+
+    /// Stops right where it is, or starts to move again from there.
+    pub fn set_locked(&mut self, is_locked: bool, now: &SimulationTime) {
+        if is_locked == self.is_locked {
+            return;
+        }
+        let angle = self.angle_at(now);
+        self.is_locked = is_locked;
+        self.start_angle = match is_locked {
+            true => angle,
+            false => (angle - self.distance_at(now)).rem_euclid(360.0),
+        };
+    }
+
+    /// How far it would have moved by now, in degrees.
+    fn distance_at(&self, time: &SimulationTime) -> f64 {
+        f64::from(self.velocity) * time.total().as_secs_f64()
+    }
+
     /// Returns the angle in degrees, going counterclockwise from 0 up to 360.
     ///
     /// This always starts from scratch, instead of adding a bit during every tick. Things only move by a tiny fraction
     /// of a degree per tick, and most of that would get lost when adding it to a much bigger number.
     #[inline]
     pub fn angle_at(&self, time: &SimulationTime) -> f64 {
-        let distance = f64::from(self.velocity) * time.total().as_secs_f64();
-        (self.start_angle + distance).rem_euclid(360.0)
+        if self.is_locked {
+            return self.start_angle;
+        }
+        (self.start_angle + self.distance_at(time)).rem_euclid(360.0)
     }
 }
 
@@ -126,6 +161,22 @@ mod test {
             assert!((ratio - 1.0).abs() < 0.001, "{ratio}");
             previous = angle;
         }
+    }
+
+    #[test]
+    fn locked_orbits_continue_from_the_same_place() {
+        let mut orbit = ConstantOrbit::new(200.0, 30.0, &sun());
+        let angle = orbit.angle_at(&after(1_000));
+        orbit.set_locked(true, &after(1_000));
+        assert_eq!(angle, orbit.angle_at(&after(1_000)));
+        assert_eq!(angle, orbit.angle_at(&after(5_000)));
+
+        orbit.set_locked(false, &after(5_000));
+        let distance = |a: f64, b: f64| (a - b + 180.0).rem_euclid(360.0) - 180.0;
+        assert!(distance(angle, orbit.angle_at(&after(5_000))).abs() < 0.000_001);
+        let moved = distance(orbit.angle_at(&after(5_010)), angle);
+        let expected = f64::from(orbit.velocity) * 10.0;
+        assert!((moved - expected).abs() < 0.000_001, "{moved}");
     }
 
     #[rstest]

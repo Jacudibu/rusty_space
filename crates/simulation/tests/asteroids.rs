@@ -37,6 +37,7 @@ fn create_universe(size: SectorSize, position: Vec2, velocity: Vec2) -> App {
         velocity,
         angular_velocity: 0.0,
         lifetime: SimulationTimestamp::from(200),
+        origin: None,
     });
 
     let mut universe = create_test_app();

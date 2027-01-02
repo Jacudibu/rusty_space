@@ -29,6 +29,7 @@ use common::components::{
 use common::constants::{BevyResult, NEUTRAL_COLOR};
 use common::events::StationWasPlacedEvent;
 use common::producers::{LocalConditions, LocalConditionsQuery};
+use common::sector_upgrades::SectorUpgrades;
 use common::states::ApplicationState;
 use common::stock_planner::StockPlanner;
 use common::types::entity_id_map::{FactionIdMap, SectorIdMap, StationIdMap};
@@ -265,6 +266,7 @@ struct WindowContext<'w, 's> {
     modules: ConstructableModules<'w>,
     stock_planner: StockPlanner<'w>,
     requirements: ModuleRequirements<'w, 's>,
+    upgrades: SectorUpgrades<'w, 's>,
     icons: Res<'w, UiIcons>,
     faction: Res<'w, LocalPlayerFaction>,
     faction_ids: Res<'w, FactionIdMap>,

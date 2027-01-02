@@ -214,7 +214,7 @@ impl MenuContent<'_, '_> {
             let supplies = self.possible_orders.supplies(generator, &ships);
             let names = match is_dormant {
                 true => ("Claim Sector", "Ships need to have energy cells on board"),
-                false => ("Supply Generator", "No energy cells, or no space for them"),
+                false => ("Supply Generator", "Nothing on board that's still needed"),
             };
             self.draw_exchanges(ui, names, &supplies, ships.len(), &mut choice);
         }

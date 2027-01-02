@@ -12,7 +12,10 @@ pub(crate) fn create_orbit(
     simulation_time: &SimulationTime,
 ) -> ConstantOrbit {
     match data {
-        Some(data) => ConstantOrbit::new(data.radius, data.start_angle, center_mass),
+        Some(data) => {
+            let orbit = ConstantOrbit::new(data.radius, data.start_angle, center_mass);
+            orbit.with_lock(data.is_locked)
+        }
         None => ConstantOrbit::starting_from(local_position, center_mass, simulation_time),
     }
 }

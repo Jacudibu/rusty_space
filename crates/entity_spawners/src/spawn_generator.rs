@@ -8,7 +8,7 @@ use common::types::sector_position::SectorPosition;
 use economy::{BuyOrders, Inventory};
 use persistence::data::GeneratorSaveData;
 
-/// How much it's able to store depends on all the stations inside the sector, so that needs to be
+/// How much it stores depends on all the stations inside the sector, so that needs to be
 /// [updated](common::energy_demand::EnergyDemand::update_storage) afterwards.
 pub(crate) fn spawn_generator(
     commands: &mut Commands,
@@ -22,12 +22,14 @@ pub(crate) fn spawn_generator(
         Generator {
             cell_lasts_until: data.cell_lasts_until,
             suppliers: data.suppliers.iter().copied().collect(),
+            upgrades: data.upgrades.clone(),
         },
         SelectableEntity::Generator,
         InSector::<Generator>::new(sector),
         SectorPosition::new(sector, data.local_position),
         SimulationScale::default(),
-        Inventory::new(0),
+        // Its orders decide how much of everything it takes
+        Inventory::new(u32::MAX),
         BuyOrders::default(),
     ));
 

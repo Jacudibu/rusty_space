@@ -1,0 +1,12 @@
+(
+    name: "Rich Veins",
+    description: "All asteroids that drift into the sector contain more ore.",
+    icon: "sprites/items/iron_ore.svg",
+    place: AsteroidField,
+    effect: OreInAsteroids,
+    bonuses: [25, 40, 50],
+    goods: [
+        (item: "machine_part_item", base: 4),
+        (item: "lab_supplies_item", base: 2),
+    ],
+)

@@ -19,6 +19,8 @@ pub const STATION_ICON: f32 = 0.1;
 pub const SHIP_ICON: f32 = 0.1;
 /// Relative to [SHIP] as well, but in front of all other ships.
 pub const TASK_ICON: f32 = 1.0;
+/// Relative to [GENERATOR], just like all the others.
+pub const UPGRADE_ICON: f32 = 0.1;
 /// Every icon on top of the same station or ship has a layer of its own.
 pub const DISTANCE_BETWEEN_ICONS: f32 = 0.01;
 

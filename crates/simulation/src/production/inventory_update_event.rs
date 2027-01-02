@@ -12,12 +12,14 @@ use common::components::{Sunlight, Workforce};
 use common::events::InventoryForProductionChangedEvent;
 use common::producers::{LocalConditions, LocalConditionsQuery, Producers};
 use common::sector_ownership::SectorOwnership;
+use common::sector_upgrades::SectorUpgrades;
 use common::session_data::{FleetId, ShipConfiguration, ShipConfigurationManifest};
 use common::simulation_time::{CurrentSimulationTimestamp, SimulationTime};
+use common::types::sector_position::SectorPosition;
 use economy::{BuyOrders, Inventory, SellOrders};
 use game_data::{
     ItemId, ItemManifest, Milliseconds, RecipeElement, RecipeManifest, ShipyardModuleId,
-    ShipyardModuleManifest,
+    ShipyardModuleManifest, UpgradeEffect,
 };
 use std::cmp::Reverse;
 use std::num::NonZeroU32;
@@ -49,6 +51,7 @@ pub fn handle_inventory_updates(
             Option<&mut SellOrders>,
             &Workforce,
             LocalConditionsQuery,
+            &SectorPosition,
         ),
         // Turrets don't produce anything, but they need more ammunition from time to time
         Or<(With<ProductionFacility>, With<Shipyard>, With<Guns>)>,
@@ -57,6 +60,7 @@ pub fn handle_inventory_updates(
     producers: Producers,
     shipyard_modules: Res<ShipyardModuleManifest>,
     ownership: SectorOwnership,
+    upgrades: SectorUpgrades,
 ) {
     let now = simulation_time.now();
     let mut already_updated = EntityHashSet::default();
@@ -75,11 +79,13 @@ pub fn handle_inventory_updates(
             sell_orders,
             workforce,
             conditions,
+            position,
         )) = query.get_mut(event.entity)
         else {
             continue;
         };
 
+        let speed = 100 + upgrades.bonus(position.sector, UpgradeEffect::ProductionSpeed);
         if let Some(mut production) = production {
             loop {
                 store_finished_yields(
@@ -100,6 +106,7 @@ pub fn handle_inventory_updates(
                         &producers,
                         workforce,
                         conditions.get(),
+                        speed,
                         now,
                         &mut production_start_event_writer,
                     );
@@ -119,6 +126,7 @@ pub fn handle_inventory_updates(
                 &item_manifest,
                 &shipyard_modules,
                 workforce,
+                speed,
                 now,
                 &mut production_start_event_writer,
             );
@@ -161,8 +169,8 @@ fn store_finished_yields(
 /// Starts as many production runs as there are idle modules and materials. If there isn't enough for everyone, the most
 /// advanced modules go first, since they get more out of it.
 ///
-/// How happy the workers are only makes a difference at the start, nobody gets faster or slower later on.
-/// Sunlight never changes.
+/// How happy the workers are and the additional speed from upgrades (in percent) only make a difference at the start, nobody gets
+/// faster or slower later on. Sunlight never changes.
 ///
 /// # Returns
 /// Whether anything has been started.
@@ -176,6 +184,7 @@ fn start_item_production(
     producers: &Producers,
     workforce: &Workforce,
     conditions: LocalConditions,
+    speed_of_sector: u32,
     now: CurrentSimulationTimestamp,
     production_start_event_writer: &mut MessageWriter<ProductionStartedEvent>,
 ) -> bool {
@@ -201,12 +210,12 @@ fn start_item_production(
 
             remove_materials(inventory, &recipe.input, item_manifest);
 
-            let finished_at = now.add_milliseconds(Sunlight::duration_at(
-                speed,
-                workforce.speed_up(recipe.duration),
-            ));
+            let duration = Sunlight::duration_at(speed, workforce.speed_up(recipe.duration));
+            let duration = Sunlight::duration_at(speed_of_sector, duration);
+            let finished_at = now.add_milliseconds(duration);
             module.running_recipes.push(RunningProductionQueueElement {
                 recipe: next_queue_element.recipe,
+                started_at: now.into(),
                 finished_at,
             });
 
@@ -239,6 +248,7 @@ fn start_ship_production(
     item_manifest: &ItemManifest,
     definitions: &ShipyardModuleManifest,
     workforce: &Workforce,
+    speed_of_sector: u32,
     now: CurrentSimulationTimestamp,
     production_start_event_writer: &mut MessageWriter<ProductionStartedEvent>,
 ) {
@@ -274,6 +284,7 @@ fn start_ship_production(
             item_manifest,
             definitions,
             workforce,
+            speed_of_sector,
             now,
             production_start_event_writer,
         );
@@ -327,6 +338,7 @@ pub(super) fn start_ship(
     item_manifest: &ItemManifest,
     definitions: &ShipyardModuleManifest,
     workforce: &Workforce,
+    speed_of_sector: u32,
     now: CurrentSimulationTimestamp,
     started_writer: &mut MessageWriter<ProductionStartedEvent>,
 ) {
@@ -335,7 +347,10 @@ pub(super) fn start_ship(
 
     let build_speed = build_speed(&module_id, definitions);
     let build_time = stats.build_time * 100 / Milliseconds::from(build_speed);
-    let finished_at = now.add_milliseconds(workforce.speed_up(build_time));
+    let finished_at = now.add_milliseconds(Sunlight::duration_at(
+        speed_of_sector,
+        workforce.speed_up(build_time),
+    ));
     module.active.push(OngoingShipConstructionOrder {
         ship_config: configuration.id,
         fleet,

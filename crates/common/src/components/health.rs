@@ -5,6 +5,22 @@ use crate::simulation_time::{CurrentSimulationTimestamp, SimulationTimestamp};
 use bevy::prelude::Component;
 use game_data::ShipSize;
 
+/// Everything around a shot that isn't about the gun or the target, both in percent.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct DamageModifiers {
+    /// How much more damage the gun deals.
+    pub bonus: u32,
+    /// How much less damage the target takes.
+    pub reduction: u32,
+}
+
+impl DamageModifiers {
+    /// Two of them, multiplied with each other.
+    fn percentages(&self) -> u64 {
+        u64::from(100 + self.bonus) * u64::from(100u32.saturating_sub(self.reduction))
+    }
+}
+
 /// How much damage something is still able to take. Everything with this component can be attacked.
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct Health {
@@ -152,13 +168,18 @@ impl Health {
     }
 
     /// The shield goes first. If a shot breaks it, what's left of the shot damages the hull.
-    pub fn take_hit(&mut self, gun: &GunStats, now: CurrentSimulationTimestamp) {
+    pub fn take_hit(
+        &mut self,
+        gun: &GunStats,
+        modifiers: DamageModifiers,
+        now: CurrentSimulationTimestamp,
+    ) {
         let size = combat::effectiveness_against_size(gun.kind, gun.size, self.size);
-        // Two percentages at once, so nothing gets rounded before the end
-        let damage = u64::from(gun.damage) * u64::from(size);
+        // All percentages at once, so nothing gets rounded before the end
+        let damage = u64::from(gun.damage) * u64::from(size) * modifiers.percentages();
         let against_shield = u64::from(combat::effectiveness_against_shield(gun.kind));
         let against_hull = u64::from(combat::effectiveness_against_hull(gun.kind));
-        const PERCENTAGES: u64 = 100 * 100;
+        const PERCENTAGES: u64 = 100 * 100 * 100 * 100;
 
         let shield = u64::from(self.shield(now));
         let absorbed = (damage * against_shield / PERCENTAGES).min(shield);
@@ -206,7 +227,7 @@ mod test {
     ) {
         let gun = GunStats::mock(kind, ShipSize::M, 100);
         let mut target = Health::mock(1000, shield, size);
-        target.take_hit(&gun, time(0).now());
+        target.take_hit(&gun, DamageModifiers::default(), time(0).now());
         assert_eq!(expected, (target.hull(), target.shield(time(0).now())));
     }
 
@@ -215,7 +236,7 @@ mod test {
         let gun = GunStats::mock(GunKind::Explosive, ShipSize::M, 1000);
         let mut target = Health::mock(1000, 1000, ShipSize::M);
         let hit_at = 5_000;
-        target.take_hit(&gun, time(hit_at).now());
+        target.take_hit(&gun, DamageModifiers::default(), time(hit_at).now());
 
         let start = hit_at + constants::SHIELD_RECHARGE_DELAY;
         let duration = constants::SHIELD_RECHARGE_DURATION;
@@ -233,6 +254,7 @@ mod test {
         // The next hit continues from there
         target.take_hit(
             &GunStats::mock(GunKind::Explosive, ShipSize::M, 100),
+            DamageModifiers::default(),
             time(start + duration / 2).now(),
         );
         assert_eq!(400, target.shield_after_last_hit());
@@ -253,16 +275,29 @@ mod test {
 
         // Whoever is already gone stays that way
         let gun = GunStats::mock(GunKind::Explosive, ShipSize::M, u32::MAX);
-        health.take_hit(&gun, time(0).now());
+        health.take_hit(&gun, DamageModifiers::default(), time(0).now());
         health.change_max_hull(1_000);
         assert!(health.is_destroyed());
+    }
+
+    #[rstest]
+    #[case::none(0, 0, 900)]
+    #[case::stronger(20, 0, 880)]
+    #[case::protected(0, 35, 935)]
+    #[case::both(50, 50, 925)]
+    #[case::invincible(50, 100, 1_000)]
+    fn modifiers_are_multiplied(#[case] bonus: u32, #[case] reduction: u32, #[case] hull: u32) {
+        let gun = GunStats::mock(GunKind::Explosive, ShipSize::M, 100);
+        let mut target = Health::mock(1_000, 0, ShipSize::M);
+        target.take_hit(&gun, DamageModifiers { bonus, reduction }, time(0).now());
+        assert_eq!(hull, target.hull());
     }
 
     #[test]
     fn nobody_has_less_than_nothing() {
         let mut target = Health::mock(10, 10, ShipSize::M);
         let gun = GunStats::mock(GunKind::Explosive, ShipSize::M, u32::MAX);
-        target.take_hit(&gun, time(0).now());
+        target.take_hit(&gun, DamageModifiers::default(), time(0).now());
         assert!(target.is_destroyed());
         assert_eq!(0, target.shield(time(0).now()));
     }

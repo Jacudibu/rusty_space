@@ -16,7 +16,7 @@ use common::types::persistent_entity_id::PersistentFactionId;
 use common::types::ship_tasks::ExchangeWares;
 use economy::{BuyOrders, ExchangeWareData, Inventory, SellOrders, TradeOrder};
 use game_data::{
-    ConstructableModuleId, DOCKING_MODULE_T0_ID, IRON_ORE_ITEM_ID as IRON,
+    ConstructableModuleId, DOCKING_MODULE_T0_ID, ENERGY_CELL_ITEM_ID, IRON_ORE_ITEM_ID as IRON,
     REFINED_METALS_ITEM_ID as METALS, REFINED_METALS_PRODUCTION_MODULE_T0_ID,
     REFINED_METALS_RECIPE_T0_ID, SHIPYARD_MODULE_T0_ID, STORAGE_MODULE_T0_ID, ShipyardModuleId,
     WAFER_ITEM_ID as WAFERS,
@@ -397,7 +397,8 @@ fn generators_need_less_energy(#[case] module: ConstructableModuleId) {
         0,
     );
     let generator = single::<Generator>(&mut app);
-    let capacity = |app: &App| get::<Inventory>(app, generator).capacity();
+    let capacity =
+        |app: &App| get::<BuyOrders>(app, generator).orders[&ENERGY_CELL_ITEM_ID].buy_up_to;
     let before = capacity(&app);
     tear_down(&mut app, station, module, 1);
     assert!(capacity(&app) < before);

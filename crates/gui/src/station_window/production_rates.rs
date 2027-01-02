@@ -11,10 +11,12 @@ pub struct ProductionRates {
 }
 
 impl ProductionRates {
+    /// The bonus is for everything inside the sector, in percent.
     pub fn new(
         data: &GameData,
         producers: &Producers,
         conditions: LocalConditions,
+        bonus: u32,
         modules: impl IntoIterator<Item = (ConstructableModuleId, u32)>,
     ) -> Self {
         let mut result = Self {
@@ -27,7 +29,8 @@ impl ProductionRates {
                 ConstructableModuleId::PlanetBuilding(id) => ProducerId::Building(id),
                 _ => continue,
             };
-            let speed = producers.speed_of(&producer, conditions) as f32 / 100.0;
+            let speed = producers.speed_of(&producer, conditions) * (100 + bonus);
+            let speed = speed as f32 / 10_000.0;
             let recipes = producers.recipes_of(&producer).iter();
             let recipes: Vec<_> = recipes.filter_map(|x| data.item_recipes.get(x)).collect();
             // They take turns

@@ -8,6 +8,8 @@ use std::collections::VecDeque;
 #[derive(Component)]
 pub struct InteractionQueue {
     maximum_simultaneous_interactions: u32,
+    /// What the [upgrades](crate::sector_upgrades::SectorUpgrades) of the sector add to that, in percent.
+    bonus: u32,
     /// Everyone whose turn it is right now, starting with whoever has been here for the longest time.
     interacting_ships: Vec<ShipEntity>,
     waiting_queue: VecDeque<ShipEntity>,
@@ -23,13 +25,34 @@ impl InteractionQueue {
     pub fn new(maximum_simultaneous_interactions: u32) -> Self {
         Self {
             maximum_simultaneous_interactions,
+            bonus: 0,
             interacting_ships: Default::default(),
             waiting_queue: Default::default(),
         }
     }
 
+    /// Includes what's added by upgrades.
     pub fn maximum_interactions(&self) -> u32 {
-        self.maximum_simultaneous_interactions
+        self.maximum_simultaneous_interactions * (100 + self.bonus) / 100
+    }
+
+    pub fn bonus(&self) -> u32 {
+        self.bonus
+    }
+
+    /// In percent. If there's more room now, this lets waiting ships know. Everyone whose turn it is gets to finish.
+    pub fn set_bonus(&mut self, bonus: u32, event_writer: &mut MessageWriter<SendSignalCommand>) {
+        self.bonus = bonus;
+        self.notify_next_ships(event_writer);
+    }
+
+    fn notify_next_ships(&mut self, event_writer: &mut MessageWriter<SendSignalCommand>) {
+        while self.has_capacity_for_more_ships()
+            && let Some(next) = self.waiting_queue.pop_front()
+        {
+            self.interacting_ships.push(next);
+            event_writer.write(SendSignalCommand { entity: next });
+        }
     }
 
     pub fn currently_interacting(&self) -> u32 {
@@ -88,12 +111,7 @@ impl InteractionQueue {
             self.interacting_ships.remove(position);
         }
 
-        if self.has_capacity_for_more_ships()
-            && let Some(next) = self.waiting_queue.pop_front()
-        {
-            self.interacting_ships.push(next);
-            event_writer.write(SendSignalCommand { entity: next });
-        }
+        self.notify_next_ships(event_writer);
     }
 
     /// Makes the entity leave the queue, or frees up its spot if it has already received the signal to proceed.
@@ -112,7 +130,7 @@ impl InteractionQueue {
     }
 
     fn has_capacity_for_more_ships(&self) -> bool {
-        self.currently_interacting() < self.maximum_simultaneous_interactions
+        self.currently_interacting() < self.maximum_interactions()
     }
 }
 

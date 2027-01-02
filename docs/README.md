@@ -51,7 +51,7 @@ Whoever doesn't want to start from almost nothing may choose more ships and some
 - A [workforce](design/workforce_and_crew/overview.md) in every station with production or shipyard modules. The happier they are, the faster they work
 - [Random maps](design/map.md#random-maps) with asteroids, stars, planets and gas giants. They consist of small clusters, all of them connected by gates
 - [Colonies](design/raw_resources/terrestrial_planets.md#colonies) on planets, with mines, farms, power plants and other buildings that don't exist in space
-- Ancient [generators](design/sector_claiming.md#generators) that need energy cells all the time. Whoever delivers them owns the sector, and all the stations inside
+- Ancient [generators](design/sector_claiming.md#generators) that need energy cells all the time. Whoever delivers them owns the sector, and all the stations inside. [Upgrades](design/sector_claiming.md#upgrades) get more out of it, as long as somebody delivers their goods
 - Closed [gates](design/map.md#gates) that open once somebody has delivered enough goods, and can't be closed again. The further away from the start they are, the more advanced goods they need. The map grows whenever one of them opens
 - [Cargo crates](design/map.md#cargo-crates) with everything that's been dropped, or that's left of a destroyed ship. Everyone may take it
 - [Wrecks](design/map.md#wrecks) of destroyed ships. Tractor beams tug them to a station that [recycles](design/stations.md#recycling) them
@@ -64,7 +64,7 @@ Whoever doesn't want to start from almost nothing may choose more ships and some
 ## What's next?
 🛠️ **Planned.** The economy comes first, the order of everything else isn't decided yet:
 
-- The rest of the [economy](design/items_and_progression.md) with 44 goods, one more tier of station modules, and [upgrades](design/sector_claiming.md#upgrades) for generators
+- The rest of the [economy](design/items_and_progression.md) with 44 goods, and one more tier of station modules
 - [Warfare](design/warfare.md), ships and [fleets](design/warfare.md#fleets) are already able to fight. Fleets also replace their losses. Up next are refits
 - More for [co-op](design/co_op.md). Friends are already able to join each other
 - [AI factions](design/factions.md#ai-factions) that use the same commands as players

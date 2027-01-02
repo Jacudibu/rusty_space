@@ -63,6 +63,7 @@ fn asteroids() -> SectorAsteroidBuilder {
             velocity: Vec2::new(0.5, 0.1),
             angular_velocity: 0.0001,
             lifetime: SimulationTimestamp::from(i as u64 * 10_000),
+            origin: None,
         });
     }
     asteroids

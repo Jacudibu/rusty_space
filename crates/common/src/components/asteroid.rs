@@ -3,6 +3,7 @@ use crate::simulation_time::SimulationTimestamp;
 use crate::types::persistent_entity_id::{ComponentWithPersistentId, PersistentAsteroidId};
 use bevy::prelude::{Component, FloatExt};
 use game_data::{AsteroidDataId, ItemId};
+use serde::{Deserialize, Serialize};
 
 /// Marker Component for Asteroids.
 /// Asteroids are rocks that idly float through space and can be mined for the precious resources they may carry.
@@ -19,6 +20,15 @@ pub struct Asteroid {
     /// When will this asteroid reach the edge of the sector and despawn?
     /// Those in an [AsteroidBelt](super::AsteroidBelt) never do.
     pub despawn_timestamp: SimulationTimestamp,
+    origin: AsteroidOrigin,
+}
+
+/// What an asteroid would be without any [upgrades](super::GeneratorUpgrades). That's what they are based on once it comes back.
+#[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq, Eq)]
+pub struct AsteroidOrigin {
+    pub manifest_id: AsteroidDataId,
+    pub ore_item_id: ItemId,
+    pub ore_max: u32,
 }
 
 /// Asteroids which were fully mined or have left their sector are still visible for a moment.
@@ -52,7 +62,32 @@ impl Asteroid {
             ore_max,
             ore_item_id,
             despawn_timestamp,
+            origin: AsteroidOrigin {
+                manifest_id,
+                ore_item_id,
+                ore_max,
+            },
         }
+    }
+
+    /// For asteroids that used to be something else before they entered the sector.
+    #[must_use]
+    pub fn with_origin(self, origin: AsteroidOrigin) -> Self {
+        Self { origin, ..self }
+    }
+
+    pub fn origin(&self) -> AsteroidOrigin {
+        self.origin
+    }
+
+    /// None if it's still the same.
+    pub fn changed_origin(&self) -> Option<AsteroidOrigin> {
+        let current = AsteroidOrigin {
+            manifest_id: self.manifest_id,
+            ore_item_id: self.ore_item_id,
+            ore_max: self.ore_max,
+        };
+        (self.origin != current).then_some(self.origin)
     }
 
     pub fn manifest_id(&self) -> AsteroidDataId {
