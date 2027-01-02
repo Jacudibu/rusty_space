@@ -37,7 +37,7 @@ Owners can add up to three upgrades to every generator, in order to get more out
 |---|---|---|---|---|
 | Asteroid Deflector | Removes all asteroids | Only one | Asteroid fields | Shield Emitters: 2 + 0.2 per station module<br>Superconductors: 1 + 0.1 per station module |
 | Rich Veins | More ore in every asteroid | +25 / 40 / 50 % | Asteroid fields | Machine Parts: 4<br>Lab Supplies: 2 |
-| Transmutation | Turns some of the asteroids into another ore | 25 / 50 / 75 % | Asteroid fields | Fusion Cores: 1 |
+| Transmutation | Turns some of the other asteroids into one of the ores in the sector | 25 / 50 / 75 % | Asteroid fields | Fusion Cores: 1 |
 | Orbital Lock | Nothing orbits around the star anymore: planets, stations, gates and the generator stay where they are | Only one | Solar systems | Engine Parts: 2 + 0.1 per station module<br>Superconductors: 1 |
 | Planetary Engineering | More build power on all planets | 2x / 3x / 4x | Solar systems | Steel Beams: 2 + 0.5 per planetary building<br>Tools: 1 + 0.1 per planetary building |
 | Overdrive | Faster production, on stations and planets | +25 / 40 / 50 % | Everywhere | Coolant: 2 + 0.5 per station module or planetary building<br>Control Units: 1 + 0.2 per station module or planetary building |
@@ -50,7 +50,7 @@ Owners can add up to three upgrades to every generator, in order to get more out
 All of these numbers are just a first guess, and get balanced later.
 
 - **Asteroid Deflector:** With that, it's possible to build stations in an asteroid field. But if it stops, asteroids come back, and destroy every station they hit. Players get a warning before they remove it. There's nothing left to mine either, so it can't be combined with Rich Veins or Transmutation.
-- **Transmutation:** Players choose a single ore for the whole sector, no matter how many of these upgrades it has.
+- **Transmutation:** Players choose one of the ores that already exist in the sector, and some of all the other asteroids turn into it. It's a single ore for the whole sector, no matter how many of these upgrades it has.
 - **Next to asteroids:** Ships are able to mine in every sector, no matter who owns it, and nobody is able to build next to [asteroids](raw_resources/asteroids.md#stations) without the Deflector. So upgrades are going to be the reason to own such a sector. Until then, all it does is to decide who opens its [gates](map.md#gates).
 
 💡 **Ideas** for more upgrades:
