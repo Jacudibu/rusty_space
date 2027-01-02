@@ -275,21 +275,65 @@ fn move_dots(
     state: Res<State<SimulationState>>,
     dots: Res<ShipDots>,
     mut materials: ResMut<Assets<DotMaterial>>,
+    mut progress: Local<f32>,
 ) {
+    // Nothing moves while the game is paused. Players might do that before they zoom out, so this can't wait until then.
+    if *state.get() == SimulationState::Running {
+        *progress = time.overstep_fraction();
+    }
+
     // That also tells Bevy to use the new buffer, in case it had to grow.
     if overview.is_visible()
         && let Some(mut material) = materials.get_mut(&dots.material)
     {
-        let progress = match state.get() {
-            SimulationState::Running => time.overstep_fraction(),
-            // Everything else doesn't move either
-            _ => material.settings.progress,
-        };
         material.settings = DotUniform {
-            progress,
+            progress: *progress,
             pixel_size: overview.pixel_size(),
             alpha: overview.visibility(),
             z: z_layers::OVERVIEW_SHIPS,
         };
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use bevy::prelude::World;
+    use std::time::Duration;
+
+    /// All other sprites stop right where they are as well.
+    #[test]
+    fn dots_stay_where_they_are_if_the_game_gets_paused_before_zooming_out() {
+        let mut world = World::new();
+        let mut time = Time::<Fixed>::from_seconds(1.0);
+        time.accumulate_overstep(Duration::from_millis(600));
+        world.insert_resource(time);
+        world.insert_resource(State::new(SimulationState::Running));
+        world.insert_resource(MapOverview::new(1.0));
+        let mut materials = Assets::<DotMaterial>::default();
+        let material = materials.add(DotMaterial {
+            settings: DotUniform::default(),
+            dots: Handle::default(),
+        });
+        world.insert_resource(materials);
+        world.insert_resource(ShipDots {
+            mesh: Handle::default(),
+            material: material.clone(),
+            buffer: Handle::default(),
+            capacity: 0,
+            dots: Vec::new(),
+        });
+        let move_dots = world.register_system(move_dots);
+        world.run_system(move_dots).unwrap();
+
+        world.insert_resource(State::new(SimulationState::Paused));
+        world
+            .resource_mut::<Time<Fixed>>()
+            .accumulate_overstep(Duration::from_millis(300));
+        world.insert_resource(MapOverview::new(10.0));
+        world.run_system(move_dots).unwrap();
+        let materials = world.resource::<Assets<DotMaterial>>();
+        let progress = materials.get(&material).unwrap().settings.progress;
+        assert!((progress - 0.6).abs() < 0.001, "{progress}");
     }
 }

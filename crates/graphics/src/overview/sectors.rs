@@ -167,7 +167,7 @@ fn create_material(color: Color) -> ColorMaterial {
     }
 }
 
-/// Only moves the hexagon. Everything else has to stay readable.
+/// Only moves the hexagon and its outline, which is visible on every zoom level. Everything else has to stay readable.
 #[allow(clippy::type_complexity)]
 fn shake_sectors(
     overview: Res<MapOverview>,
@@ -178,7 +178,7 @@ fn shake_sectors(
 ) {
     for (parent, mut transform) in &mut hexagons {
         let sector = parent.parent();
-        let strength = overview.visibility() * fights.strength(sector.into());
+        let strength = fights.strength(sector.into());
         let offset = match sectors.get(sector) {
             Ok(sector) if strength > 0.0 => {
                 let limit = MAX_RELATIVE_SHAKE * SECTOR_SIZE * sector.size.scale();

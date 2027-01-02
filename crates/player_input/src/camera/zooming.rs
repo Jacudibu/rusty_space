@@ -2,7 +2,7 @@ use crate::camera::camera_settings::CameraSettings;
 use crate::camera::main_camera::MainCamera;
 use crate::camera::panning::SmoothPanning;
 use bevy::input::ButtonInput;
-use bevy::input::mouse::MouseWheel;
+use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::math::{VectorSpace, ops};
 use bevy::prelude::{
     Component, KeyCode, MessageReader, Projection, Real, Res, Single, Time, Transform, Vec2,
@@ -15,6 +15,9 @@ const MIN_ZOOM: f32 = 0.25;
 
 /// How far can we zoom out?
 const MAX_ZOOM: f32 = 64.0;
+
+/// Touchpads measure their distance in pixels. That many of them have the same effect as a single step of the mouse wheel.
+const PIXELS_PER_STEP: f32 = 100.0;
 
 /// How swiftly should the zooming motion slow down?
 const ZOOM_SLOWDOWN: f32 = 10.0;
@@ -46,7 +49,11 @@ pub fn zoom_camera_with_scroll_wheel(
     mut zoom_factor: Single<&mut SmoothZooming, With<MainCamera>>,
 ) {
     for event in scroll_event.read() {
-        zoom_factor.zoom_out(-event.y * settings.zoom_speed_mouse);
+        let steps = match event.unit {
+            MouseScrollUnit::Line => event.y,
+            MouseScrollUnit::Pixel => event.y / PIXELS_PER_STEP,
+        };
+        zoom_factor.zoom_out(-steps * settings.zoom_speed_mouse);
     }
 }
 
@@ -133,8 +140,10 @@ impl SmoothZooming {
 #[cfg(test)]
 mod test {
     use super::*;
+    use bevy::ecs::message::Messages;
     use bevy::ecs::system::RunSystemOnce;
-    use bevy::prelude::{OrthographicProjection, Vec3, World};
+    use bevy::input::touch::TouchPhase;
+    use bevy::prelude::{Entity, OrthographicProjection, Vec3, World};
     use bevy::window::WindowResolution;
     use std::time::Duration;
 
@@ -154,6 +163,31 @@ mod test {
         assert_eq!(MAX_ZOOM, zooming.target);
         zooming.zoom_out(-100.0);
         assert_eq!(MIN_ZOOM, zooming.target);
+    }
+
+    #[test]
+    fn touchpads_do_not_jump_to_the_end() {
+        let mut world = World::new();
+        world.init_resource::<CameraSettings>();
+        world.init_resource::<Messages<MouseWheel>>();
+        let camera = (world.spawn((MainCamera, SmoothZooming::default()))).id();
+        let mut zoom_after = |unit: MouseScrollUnit, y: f32| {
+            world.entity_mut(camera).insert(SmoothZooming::default());
+            world.resource_mut::<Messages<MouseWheel>>().clear();
+            world.write_message(MouseWheel {
+                unit,
+                x: 0.0,
+                y,
+                window: Entity::PLACEHOLDER,
+                phase: TouchPhase::Moved,
+            });
+            (world.run_system_once(zoom_camera_with_scroll_wheel)).unwrap();
+            world.get::<SmoothZooming>(camera).unwrap().target
+        };
+        let wheel = zoom_after(MouseScrollUnit::Line, -1.0);
+        let touchpad = zoom_after(MouseScrollUnit::Pixel, -PIXELS_PER_STEP);
+        assert!(wheel > 1.0);
+        assert_eq!(wheel, touchpad);
     }
 
     #[test]

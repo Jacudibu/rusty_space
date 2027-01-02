@@ -24,23 +24,25 @@ impl Plugin for CombatGizmoPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<ShotWasFiredEvent>();
         app.init_resource::<VisibleShots>();
-        app.insert_gizmo_config(
-            CombatGizmos,
-            GizmoConfig {
-                line: GizmoLineConfig {
-                    width: 2.0,
-                    ..Default::default()
-                },
+        let config = GizmoConfig {
+            line: GizmoLineConfig {
+                width: 2.0,
                 ..Default::default()
             },
-        );
+            ..Default::default()
+        };
+        app.insert_gizmo_config(ShotGizmos, config.clone());
+        app.insert_gizmo_config(HealthGizmos, config);
         app.add_systems(
             Update,
-            (add_shots, draw_shots, draw_health)
-                .chain()
-                .run_if(in_state(ApplicationState::InGame))
+            (
+                add_shots,
+                draw_shots,
                 // There might be lots of ships with a health bar
-                .run_if(overview::details_are_visible),
+                draw_health.run_if(overview::details_are_visible),
+            )
+                .chain()
+                .run_if(in_state(ApplicationState::InGame)),
         );
         app.add_systems(
             OnExit(ApplicationState::InGame),
@@ -50,7 +52,10 @@ impl Plugin for CombatGizmoPlugin {
 }
 
 #[derive(Default, Reflect, GizmoConfigGroup)]
-pub(super) struct CombatGizmos;
+pub(super) struct HealthGizmos;
+
+#[derive(Default, Reflect, GizmoConfigGroup)]
+pub(super) struct ShotGizmos;
 
 /// How long the burst of a missile is visible, once it has hit something.
 const BURST_DURATION: f32 = 0.2;
@@ -149,7 +154,7 @@ fn position_of_turret(center: Vec2, radius: f32, index: usize, target: Vec2) -> 
     center + Vec2::from_angle(side * SPREAD).rotate(direction) * radius * 0.8
 }
 
-fn draw_shots(mut gizmos: Gizmos<CombatGizmos>, mut shots: ResMut<VisibleShots>, time: Res<Time>) {
+fn draw_shots(mut gizmos: Gizmos<ShotGizmos>, mut shots: ResMut<VisibleShots>, time: Res<Time>) {
     for shot in &mut shots.0 {
         let [r, g, b] = color_of_gun(shot.kind);
         let color = Color::srgb_u8(r, g, b);
@@ -191,7 +196,7 @@ fn draw_shots(mut gizmos: Gizmos<CombatGizmos>, mut shots: ResMut<VisibleShots>,
 /// The bar stays above the ship, no matter where it's facing.
 #[allow(clippy::type_complexity)]
 fn draw_health(
-    mut gizmos: Gizmos<CombatGizmos>,
+    mut gizmos: Gizmos<HealthGizmos>,
     everyone: Query<
         (Option<&Ship>, Has<OnPlanet>, &Health, &Transform),
         (

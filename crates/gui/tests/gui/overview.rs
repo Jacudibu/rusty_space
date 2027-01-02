@@ -105,3 +105,34 @@ fn clusters_share_a_single_name_from_far_away() {
     let center = positions[0].center();
     assert!(positions.iter().all(|x| x.center().distance(center) < 3.0));
 }
+
+#[test]
+fn names_do_not_cover_warnings() {
+    let mut app = create_app();
+    let generator = find_by_name(&mut app, GENERATOR);
+    give(&mut app, generator, ENERGY_CELL_ITEM_ID, 1000);
+    // The warning would be right between both of them
+    let neighbor = [Hex::new(0, 1), Hex::new(0, -1)].map(|x| {
+        let layout = app.world().resource::<MapLayout>();
+        Sector::new(x, x.into(), SectorSize::NORMAL, layout)
+    });
+    let above = neighbor
+        .into_iter()
+        .max_by(|a, b| a.world_pos.y.total_cmp(&b.world_pos.y));
+    app.world_mut()
+        .spawn((above.unwrap(), Name::new("Neighbor")));
+
+    zoom_out(&mut app, 17.0);
+    assert!(is_visible(&app, SECTOR));
+    assert!(is_visible(&app, "Neighbor"));
+
+    app.world_mut()
+        .resource_scope(|world, items: Mut<ItemManifest>| {
+            let mut inventory = world.get_mut::<Inventory>(generator).unwrap();
+            let cells = inventory.get(&ENERGY_CELL_ITEM_ID).unwrap().current;
+            inventory.remove_item(ENERGY_CELL_ITEM_ID, cells, &items);
+        });
+    app.update();
+    assert!(is_visible(&app, SECTOR));
+    assert!(!is_visible(&app, "Neighbor"));
+}

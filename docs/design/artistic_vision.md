@@ -58,7 +58,7 @@ Less than 25 % energy is red. From even further away, clusters have a warning si
 
 Every ship is a dot in the color of its faction. They are transparent, so that busy routes light up. Selected ships are larger and in front of all the others.
 
-Hexagons shake while there's a fight in their sector. The more damage is dealt, the stronger they do. Text always stands still.
+Hexagons shake while there's a fight in their sector, and so do their borders on every other zoom level. The more damage is dealt, the stronger they do. Text always stands still. Shots are still visible in front of the summaries, but not once there are only clusters left.
 
 Nothing can be selected with a click in there, because nobody could see what it would be.
 

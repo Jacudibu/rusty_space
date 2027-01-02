@@ -56,7 +56,8 @@ use game_data::{
     SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, ShipSize,
 };
 use graphics::{
-    GraphicsPlugin, PlanetMaterial, ShipDots, SpriteHandles, StarMaterial, TaskIconSprite, z_layers,
+    GraphicsPlugin, PlanetMaterial, ShipDots, SpriteHandles, StarMaterial, TaskIconSprite,
+    color_of_gun, z_layers,
 };
 use hexx::Hex;
 use persistence::data::{
@@ -793,6 +794,32 @@ fn fights_are_visible() {
     run_ticks(&mut app, 10);
     let points = points_of_combat(&mut app);
     assert!(!points.is_empty() && points.len() < shots);
+
+    // Shots are still visible in front of a summary, health bars would be way too small
+    let missiles_after_shot = |app: &mut App| {
+        app.world_mut().write_message(ShotWasFiredEvent {
+            shooter: TypedEntity::Ship(shooter.into()),
+            slot: 0,
+            kind: GunKind::Explosive,
+            size: ShipSize::S,
+            damage: 20,
+            hit_at,
+        });
+        run_ticks(app, 1);
+        let [r, g, b] = color_of_gun(GunKind::Explosive);
+        let missiles = drawn_points(app, Color::srgb_u8(r, g, b)).len();
+        assert_eq!(missiles, points_of_combat(app).len());
+        missiles
+    };
+    zoom_out(&mut app, 10.0);
+    assert!(missiles_after_shot(&mut app) > 0);
+    zoom_out(&mut app, 10.0);
+    assert_eq!(0, missiles_after_shot(&mut app));
+
+    // Nobody sees them later on either
+    run_ticks(&mut app, 10);
+    zoom_out(&mut app, -10.0);
+    assert!(points_of_combat(&mut app).is_empty());
 }
 
 #[test]
@@ -1732,7 +1759,7 @@ fn every_ship_is_a_dot_in_the_overview() {
 }
 
 #[test]
-fn fights_shake_their_sector_in_the_overview() {
+fn fights_shake_their_sector() {
     let mut app = create_app_with_everything();
     let shooter = single::<Station>(&mut app);
     let hit_at = *get::<SectorPosition>(&app, shooter);
@@ -1763,13 +1790,15 @@ fn fights_shake_their_sector_in_the_overview() {
 
     // Sectors aren't covered before that
     app.update();
-    let hit_at_close_range = shake(&mut app, 100);
-    assert_eq!([0.0, 0.0], hit_at_close_range);
+    let [left, close] = shake(&mut app, 20);
+    assert_eq!(0.0, left);
+    assert!(close > 0.0);
 
     zoom_out(&mut app, 10.0);
     let [left, small] = shake(&mut app, 20);
     assert_eq!(0.0, left);
-    assert!(small > 0.0);
+    // It's the same on the screen, and not in world space
+    assert!(small > close);
     let [left, large] = shake(&mut app, 100_000);
     assert_eq!(0.0, left);
     assert!(large > 1.5 * small, "{small}, {large}");

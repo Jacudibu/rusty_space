@@ -504,15 +504,20 @@ fn draw_clusters(
     for (name, cluster) in clusters {
         let center = (cluster.sum_of_positions / cluster.sectors as f32).to_pos2();
         let galley = brush.layout(name.to_string(), NAME_SIZE, TEXT_COLOR);
-        let area = Rect::from_center_size(center, galley.size());
+        let text = Rect::from_center_size(center, galley.size());
+        let warning = (cluster.low_energy > 0).then(|| {
+            let position = pos2(center.x, text.top() - WARNING_SIZE * 0.7);
+            Rect::from_center_size(position, Vec2::splat(WARNING_SIZE * 1.5))
+        });
+        let area = warning.map_or(text, |x| text.union(x));
         if !window.intersects(area) || occupied.iter().any(|x| x.intersects(area)) {
             continue;
         }
         brush.draw_text(center, galley);
         occupied.push(area);
-        if cluster.low_energy > 0 {
-            let position = pos2(center.x, area.top() - WARNING_SIZE * 0.7);
-            (brush.painter).circle_filled(position, WARNING_SIZE * 0.75, LOW_ENERGY_COLOR);
+        if let Some(warning) = warning {
+            let position = warning.center();
+            (brush.painter).circle_filled(position, warning.width() / 2.0, LOW_ENERGY_COLOR);
             let icon = icons.items[&ENERGY_CELL_ITEM_ID].with_color(Color::WHITE);
             icon.draw(&brush.painter, position, WARNING_SIZE);
         }

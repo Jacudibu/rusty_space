@@ -79,7 +79,7 @@ fn choose_visible_layers(
 }
 
 /// Lines are always in front of everything else, so they can't be covered. Those that are part of the details get thinner
-/// instead, until they are gone. All the others are still useful from far away.
+/// instead, until they are gone. Shots stay until there are only clusters left, and all the others are always useful.
 fn fade_lines(
     overview: Res<MapOverview>,
     mut configurations: ResMut<GizmoConfigStore>,
@@ -91,11 +91,17 @@ fn fade_lines(
     let details = gizmos::groups_with_details();
     for (id, configuration, _) in configurations.iter_mut() {
         let width = *(original_widths.entry(*id)).or_insert(configuration.line.width);
-        if details.contains(id) {
-            configuration.line.width = width * (1.0 - overview.visibility());
-            configuration.enabled = !overview.hides_details();
+        let hidden = if details.contains(id) {
+            overview.visibility()
         } else {
             configuration.render_layers = all_layers();
-        }
+            if *id == gizmos::group_of_shots() {
+                overview.visibility_of_clusters()
+            } else {
+                0.0
+            }
+        };
+        configuration.line.width = width * (1.0 - hidden);
+        configuration.enabled = hidden < 1.0;
     }
 }

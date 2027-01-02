@@ -23,10 +23,15 @@ pub(crate) fn groups_with_details() -> [TypeId; 5] {
     [
         TypeId::of::<colony_gizmos::ColonyGizmos>(),
         TypeId::of::<colony_gizmos::FoundingGizmos>(),
-        TypeId::of::<combat_gizmos::CombatGizmos>(),
+        TypeId::of::<combat_gizmos::HealthGizmos>(),
         TypeId::of::<orbit_gizmos::OrbitLineGizmos>(),
         TypeId::of::<tractor_beam_gizmos::TractorBeamGizmos>(),
     ]
+}
+
+/// Everyone should notice a fight, so these are still visible in front of the summary of a sector.
+pub(crate) fn group_of_shots() -> TypeId {
+    TypeId::of::<combat_gizmos::ShotGizmos>()
 }
 
 pub struct GizmoPlugin;
