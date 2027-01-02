@@ -13,11 +13,12 @@ const GOODS: [Column; 5] = [
     (60.0, Align::Max),
 ];
 const CARGO: [Column; 4] = [
-    (150.0, Align::Min),
+    (140.0, Align::Min),
+    (55.0, Align::Max),
     (65.0, Align::Max),
-    (70.0, Align::Max),
-    (65.0, Align::Max),
+    (50.0, Align::Max),
 ];
+pub const CARGO_WIDTH: f32 = 310.0;
 
 /// Everything a station has, buys or sells. Each item has a single row with everything there is to know about it.
 pub fn draw_goods(ui: &mut Ui, context: &DetailsContext, item: &SelectableComponentsItem) {

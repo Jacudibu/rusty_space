@@ -68,6 +68,10 @@ pub struct View {
     /// What we've been drawing before.
     last: Option<Section>,
     shows_workforce: bool,
+    shows_docking_queue: bool,
+    /// Tasks come and go, and their buttons shouldn't move away from the mouse every time.
+    /// So it only ever gets wider, until the player opens another section.
+    ship_section_width: Option<(Section, f32)>,
 }
 
 /// How much space there is for the columns. Only the height changes if it isn't enough.
@@ -82,6 +86,7 @@ const STATION_SIZE: WindowSize = WindowSize {
     right: 440.0,
     min_height: 480.0,
 };
+/// The right column usually is smaller than that, see [ship_section_width].
 const SHIP_SIZE: WindowSize = WindowSize {
     left: 270.0,
     right: 360.0,
@@ -105,7 +110,10 @@ pub fn draw_window<'a, 'w, 's>(
     /// There's a bar with buttons.
     const SPACE_AT_BOTTOM: f32 = 70.0;
     let size = match item.ship {
-        Some(_) => SHIP_SIZE,
+        Some(_) => WindowSize {
+            right: ship_section_width(egui, context, item, view),
+            ..SHIP_SIZE
+        },
         None => STATION_SIZE,
     };
     let screen = egui.content_rect();
@@ -165,6 +173,7 @@ pub fn draw_window<'a, 'w, 's>(
                             context,
                             section,
                             item,
+                            view,
                             selection,
                             player_commands,
                             windows,
@@ -196,6 +205,29 @@ fn draw_column(
             draw_content(ui);
         });
     });
+}
+
+/// There's no need to hide half of the map behind an empty window.
+fn ship_section_width(
+    egui: &Context,
+    context: &DetailsContext,
+    item: &SelectableComponentsItem,
+    view: &mut View,
+) -> f32 {
+    const MIN_WIDTH: f32 = 200.0;
+    let Some(section) = current_section(context, item, view) else {
+        return MIN_WIDTH;
+    };
+    let needed = match (section, item.task_queue) {
+        (Section::Cargo, _) => goods::CARGO_WIDTH,
+        (Section::Tasks, Some(tasks)) => tasks::width_of_tasks(egui, context, tasks),
+        _ => 270.0,
+    };
+    let before = view.ship_section_width.filter(|(x, _)| *x == section);
+    let before = before.map_or(MIN_WIDTH, |(_, width)| width);
+    let width = needed.clamp(before, SHIP_SIZE.right);
+    view.ship_section_width = Some((section, width));
+    width
 }
 
 fn current_section(
@@ -480,11 +512,13 @@ fn draw_health(ui: &mut Ui, context: &DetailsContext, item: &SelectableComponent
 }
 
 /// The right column.
+#[allow(clippy::too_many_arguments)]
 fn draw_section(
     ui: &mut Ui,
     context: &DetailsContext,
     section: Section,
     item: &SelectableComponentsItem,
+    view: &mut View,
     selection: &mut Selection,
     player_commands: &mut PlayerCommandWriter,
     windows: &mut OtherWindows,
@@ -510,7 +544,8 @@ fn draw_section(
         Section::Goods => goods::draw_goods(ui, context, item),
         Section::DockingBay => {
             if let Some(docking_bay) = item.docking_bay {
-                station::draw_docking_bay(ui, context, docking_bay, selection);
+                let shows_queue = &mut view.shows_docking_queue;
+                station::draw_docking_bay(ui, context, docking_bay, shows_queue, selection);
             }
         }
         Section::ShipConstruction => {

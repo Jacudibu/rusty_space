@@ -1,11 +1,25 @@
 use crate::selection::details::DetailsContext;
-use bevy_egui::egui::{Align, Label, Layout, Ui};
+use bevy_egui::egui::{Align, Color32, Context, Label, Layout, TextStyle, Ui};
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::types::persistent_entity_id::PersistentShipId;
 use economy::ExchangeWareData;
 use player_commands::{PlayerCommand, PlayerCommandWriter};
 use ship_ai::TaskKindExt;
+
+/// How much space is needed to read all of them.
+pub fn width_of_tasks(egui: &Context, context: &DetailsContext, task_queue: &TaskQueue) -> f32 {
+    /// The icon at the left, the button at the right, and some space in between.
+    const ICON_AND_BUTTON: f32 = 56.0;
+    let font = TextStyle::Body.resolve(&egui.global_style());
+    let widths = task_queue.iter().map(|task| {
+        let text = describe_task(context, &task.kind);
+        egui.fonts_mut(|fonts| fonts.layout_no_wrap(text, font.clone(), Color32::WHITE))
+            .size()
+            .x
+    });
+    widths.fold(0.0, f32::max).ceil() + ICON_AND_BUTTON
+}
 
 /// Lists everything a ship is about to do. Players may only cancel the tasks of their own ships.
 pub fn draw_tasks(
@@ -46,10 +60,13 @@ pub fn draw_tasks(
 }
 
 fn draw_task(ui: &mut Ui, context: &DetailsContext, task: &TaskKind) {
-    let items = &context.game_data.items;
-
     ui.add(context.icon_of(task));
-    let text = match task {
+    ui.add(Label::new(describe_task(context, task)).truncate());
+}
+
+fn describe_task(context: &DetailsContext, task: &TaskKind) -> String {
+    let items = &context.game_data.items;
+    match task {
         TaskKind::UseGate { data } => {
             format!("Using gate to {}", context.name_of(data.exit_sector))
         }
@@ -123,6 +140,5 @@ fn draw_task(ui: &mut Ui, context: &DetailsContext, task: &TaskKind) {
         TaskKind::Construct { data } => {
             format!("Constructing {}", context.name_of(data.target))
         }
-    };
-    ui.add(Label::new(text).truncate());
+    }
 }

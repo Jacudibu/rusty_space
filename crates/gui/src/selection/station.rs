@@ -37,44 +37,58 @@ pub fn draw_docking_bay(
     ui: &mut Ui,
     context: &DetailsContext,
     docking_bay: &DockingBay,
+    shows_queue: &mut bool,
     selection: &mut Selection,
 ) {
-    ui.label(format!(
-        "{} of {} slots in use",
-        docking_bay.inbound_ships().len() + docking_bay.outbound_ships().len(),
-        docking_bay.simultaneous_inbound_and_outbound_capacity,
+    draw_docking_queue(ui, context, docking_bay, shows_queue, selection);
+    ui.add_space(4.0);
+
+    let moving = docking_bay.inbound_ships().len() + docking_bay.outbound_ships().len();
+    let limit = docking_bay.simultaneous_inbound_and_outbound_capacity;
+    let value = Value::normal(format!("{moving} / {limit}"));
+    draw_labeled_value(ui, "Docking or undocking right now", &value).on_hover_text(format!(
+        "Only {limit} ships can dock or undock at the same time.\nAll others have to wait in the queue."
     ));
     let docked: Vec<_> = docking_bay.docked().iter().map(Entity::from).collect();
-    if docked.is_empty() {
-        ui.label("Nobody is docked");
-    }
+    let value = Value::normal(format!("{} / {}", docked.len(), docking_bay.capacity));
+    draw_labeled_value(ui, "Docked", &value);
     draw_entity_list(ui, context, docked, selection);
-
-    // Undocking has a higher priority, so these are the next ones
-    let [undocking, docking] = [
-        docking_bay.undock_queue().map(Entity::from).collect(),
-        docking_bay.dock_queue().map(Entity::from).collect(),
-    ];
-    draw_waiting_ships(ui, context, "Waiting to undock", undocking, selection);
-    draw_waiting_ships(ui, context, "Waiting to dock", docking, selection);
 }
 
 /// There might be a lot of them, and players also want to know what's below, so they have to expand it first.
-fn draw_waiting_ships(
+fn draw_docking_queue(
     ui: &mut Ui,
     context: &DetailsContext,
-    title: &str,
-    ships: Vec<Entity>,
+    docking_bay: &DockingBay,
+    is_open: &mut bool,
     selection: &mut Selection,
 ) {
-    if ships.is_empty() {
-        return;
-    }
-    egui::CollapsingHeader::new(format!("{title} ({})", ships.len()))
-        .id_salt(title)
+    // Undocking has a higher priority, so these are the next ones
+    let undocking: Vec<_> = docking_bay.undock_queue().map(Entity::from).collect();
+    let docking: Vec<_> = docking_bay.dock_queue().map(Entity::from).collect();
+    let title = match undocking.len() + docking.len() {
+        0 => "Queue (Empty)".to_string(),
+        waiting => format!("Queue ({waiting})"),
+    };
+    let header = egui::CollapsingHeader::new(title)
+        .id_salt("docking queue")
+        .open(Some(*is_open))
         .show(ui, |ui| {
-            draw_ordered_entity_list(ui, context, &ships, selection)
+            if undocking.is_empty() && docking.is_empty() {
+                ui.label("Nobody is waiting");
+            }
+            for (title, ships) in [("Undocking", undocking), ("Docking", docking)] {
+                if !ships.is_empty() {
+                    ui.label(format!("{title} ({})", ships.len()));
+                    ui.push_id(title, |ui| {
+                        draw_ordered_entity_list(ui, context, &ships, selection)
+                    });
+                }
+            }
         });
+    if header.header_response.clicked() {
+        *is_open = !*is_open;
+    }
 }
 
 /// Nobody should have to wonder why a station doesn't do anything.

@@ -1,6 +1,9 @@
 //! Ships and stations have two columns, and the left one decides what's visible in the right one.
 
 use super::*;
+use common::components::task_kind::TaskKind;
+use common::types::entity_wrappers::StationEntity;
+use common::types::ship_tasks::DockAtEntity;
 use economy::{
     BuyOrderData, BuyOrders, Inventory, PriceSetting, SellOrderData, SellOrders, TradeIntent,
     TradeOrder,
@@ -142,4 +145,45 @@ fn stations_tell_why_nothing_is_produced() {
     find_text(&app, "0 of 2 running");
     click(&mut app, "Production");
     assert!(is_visible(&app, "2 idle, missing: "));
+}
+
+/// The buttons for cancelling tasks are at the right side of the window.
+#[test]
+fn the_window_of_ships_is_as_wide_as_their_tasks() {
+    let mut app = create_app();
+    let sector = find_sector(&mut app, LEFT_SECTOR);
+    let ship = select(&mut app, "Our Ship");
+    enqueue(&mut app, ship, [move_to(sector, Vec2::ZERO).into()]);
+    run_ticks(&mut app, 5);
+    let button = |app: &App| find_text(app, "x").right();
+    let short = button(&app);
+
+    let station = find_by_name(&mut app, "Our Station");
+    let name = "Station with a very long name";
+    app.world_mut().entity_mut(station).insert(Name::new(name));
+    let task = TaskKind::DockAtEntity {
+        data: DockAtEntity {
+            target: StationEntity::from(station).into(),
+        },
+    };
+    enqueue(&mut app, ship, [task]);
+    run_ticks(&mut app, 5);
+    let long = button(&app);
+    assert!(long > short + 20.0, "{short} {long}");
+    // It would end with … if there wasn't enough space
+    let text = find_text(&app, &format!("Dock at {name}"));
+    assert!(text.right() < find_all(&app, "x")[1].left());
+
+    // Otherwise, the button might move away right before the player clicks on it
+    app.world_mut()
+        .get_mut::<TaskQueue>(ship)
+        .unwrap()
+        .queue
+        .pop_back();
+    run_ticks(&mut app, 5);
+    assert_eq!(long, button(&app));
+
+    click(&mut app, "Cargo");
+    click(&mut app, "Tasks");
+    assert_eq!(short, button(&app));
 }
