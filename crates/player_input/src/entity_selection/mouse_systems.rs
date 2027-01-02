@@ -53,7 +53,7 @@ pub(crate) fn process_mouse_clicks(
 
                 let below = selectables.below(cursor_world_pos);
                 let is_double_click = is_double_click(&time, &last_mouse_interaction);
-                let is_placing_station = construction_mode.get() == &ConstructionMode::On;
+                let is_placing_station = construction_mode.is_active();
                 let candidates = match is_double_click || is_placing_station {
                     true => Vec::new(),
                     false => below.iter().map(|(entity, _)| *entity).collect(),

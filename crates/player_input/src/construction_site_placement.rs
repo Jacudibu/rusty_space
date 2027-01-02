@@ -5,7 +5,7 @@ use bevy::input::ButtonInput;
 use bevy::prelude::{
     AppExtStates, Commands, IntoScheduleConfigs, KeyCode, Message, MessageWriter, MouseButton,
     NextState, OnEnter, OnExit, Query, Res, ResMut, Resource, State, States, SystemSet, Update,
-    Vec2, in_state,
+    Vec2, in_state, not,
 };
 use common::components::{
     ConstantOrbit, LocalPlayerFaction, NearbyStar, Sector, SectorWithCelestials, SelectableEntity,
@@ -31,8 +31,10 @@ impl Plugin for ConstructionSitePlacementPlugin {
     fn build(&self, app: &mut App) {
         app.insert_state(ConstructionMode::Off);
         app.add_message::<PlacedStation>();
-        app.add_systems(OnEnter(ConstructionMode::On), insert_target);
-        app.add_systems(OnExit(ConstructionMode::On), remove_target);
+        for mode in [ConstructionMode::On, ConstructionMode::EvilGate] {
+            app.add_systems(OnEnter(mode.clone()), insert_target);
+            app.add_systems(OnExit(mode), remove_target);
+        }
         app.add_systems(OnEnter(ApplicationState::Menu), stop_building);
         app.add_systems(
             Update,
@@ -40,11 +42,11 @@ impl Plugin for ConstructionSitePlacementPlugin {
                 toggle_construction_mode,
                 (
                     update_target.in_set(ConstructionSiteTargetSystems),
-                    place_station_on_mouse_click
+                    place_on_mouse_click
                         .after(update_target)
                         .in_set(ClickSystems::Map),
                 )
-                    .run_if(in_state(ConstructionMode::On)),
+                    .run_if(not(in_state(ConstructionMode::Off))),
             )
                 .run_if(in_state(ApplicationState::InGame)),
         );
@@ -59,26 +61,38 @@ pub struct ConstructionSiteTargetSystems;
 #[derive(States, Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ConstructionMode {
     Off,
+    /// The next click places a station.
     On,
+    /// The next click places an [EvilGate](common::components::EvilGate). There's no key to start this.
+    EvilGate,
 }
 
 impl ConstructionMode {
-    pub fn toggled(&self) -> Self {
-        match self {
-            Self::Off => Self::On,
-            Self::On => Self::Off,
+    /// Whether the next click on the map places something.
+    pub fn is_active(&self) -> bool {
+        self != &Self::Off
+    }
+
+    /// Starts to place this, unless that's what the player is already doing.
+    pub fn toggled(&self, mode: Self) -> Self {
+        match self == &mode {
+            true => Self::Off,
+            false => mode,
         }
     }
 }
 
-/// Toggles the [ConstructionMode] between [ConstructionMode::On] and [ConstructionMode::Off] when pressing a button.
+/// The same key cancels everything, no matter what the player wants to place.
 fn toggle_construction_mode(
     state: Res<State<ConstructionMode>>,
     mut next_state: ResMut<NextState<ConstructionMode>>,
     keys: Res<ButtonInput<KeyCode>>,
 ) {
     if keys.just_pressed(KeyCode::KeyV) {
-        next_state.set(state.toggled());
+        next_state.set(match state.is_active() {
+            true => ConstructionMode::Off,
+            false => ConstructionMode::On,
+        });
     }
 }
 
@@ -95,7 +109,7 @@ pub struct PlacedStation {
     pub command: SentCommand,
 }
 
-/// Where the next station would be placed right now. Only exists while the [ConstructionMode] is on.
+/// Where the next station would be placed right now. Only exists while the [ConstructionMode] is active.
 #[derive(Resource)]
 pub struct ConstructionSiteTarget {
     /// The global position. None if the mouse isn't pointing at anything.
@@ -158,12 +172,14 @@ fn remove_target(mut commands: Commands) {
 }
 
 /// Creates a new station when the player clicks the left mouse button. After that, it's time to decide what it consists of.
-fn place_station_on_mouse_click(
+/// There's nothing to decide about evil gates.
+fn place_on_mouse_click(
     mouse: Res<ButtonInput<MouseButton>>,
     caught_clicks: Res<CaughtClicks>,
     target: Res<ConstructionSiteTarget>,
     mut player_commands: PlayerCommandWriter,
     mut placed_stations: MessageWriter<PlacedStation>,
+    state: Res<State<ConstructionMode>>,
     mut next_state: ResMut<NextState<ConstructionMode>>,
 ) {
     if mouse.just_pressed(MouseButton::Left)
@@ -171,6 +187,12 @@ fn place_station_on_mouse_click(
         && target.is_valid()
         && let Some(position) = &target.sector_pos
     {
+        next_state.set(ConstructionMode::Off);
+        if state.get() == &ConstructionMode::EvilGate {
+            let position = position.clone();
+            player_commands.send(PlayerCommand::PlaceEvilGate { position });
+            return;
+        }
         let name = DEFAULT_NAME.to_string();
         let command = player_commands.send(PlayerCommand::PlaceStation {
             position: position.clone(),
@@ -181,7 +203,6 @@ fn place_station_on_mouse_click(
             name,
             command,
         });
-        next_state.set(ConstructionMode::Off);
     }
 }
 
@@ -194,6 +215,7 @@ fn update_target(
     orbiting_objects: Query<(&SectorPosition, &ConstantOrbit, &SelectableEntity)>,
     construction_site_positions: ConstructionSitePositions,
     faction: Res<LocalPlayerFaction>,
+    state: Res<State<ConstructionMode>>,
 ) {
     *target = ConstructionSiteTarget {
         world_pos: mouse_cursor.world_space,
@@ -231,7 +253,10 @@ fn update_target(
 
     let position = LocalHexPosition::new(sector.coordinate, local_target_pos);
     target.world_pos = Some(sector.world_pos + local_target_pos);
-    target.validity = construction_site_positions.validate(faction.faction_id, &position);
+    target.validity = match state.get() {
+        ConstructionMode::EvilGate => construction_site_positions.validate_evil_gate(&position),
+        _ => construction_site_positions.validate(faction.faction_id, &position),
+    };
     target.sector_pos = Some(position);
 }
 
@@ -430,6 +455,42 @@ mod test {
 
         press_v(&mut app);
         assert_eq!(1, click(&mut app).len());
+    }
+
+    #[test]
+    fn evil_gates_are_placed_in_neutral_sectors() {
+        let mut app = create_app();
+        let start = |app: &mut App| {
+            let mut mode = app
+                .world_mut()
+                .resource_mut::<NextState<ConstructionMode>>();
+            mode.set(ConstructionMode::EvilGate);
+            app.update();
+        };
+        start(&mut app);
+        point_at(&mut app, LEFT_SECTOR, Vec2::new(200.0, 50.0));
+        assert!(click(&mut app).is_empty());
+        assert_eq!(
+            Some(&ConstructionSitePositionError::SectorIsNotNeutral),
+            target(&app).problem()
+        );
+
+        // Asteroids don't matter
+        for sector in [NEUTRAL_SECTOR, NEUTRAL_ASTEROID_SECTOR] {
+            start(&mut app);
+            point_at(&mut app, sector, Vec2::new(200.0, 50.0));
+            let position = LocalHexPosition::new(sector, Vec2::new(200.0, 50.0));
+            let expected = PlayerCommand::PlaceEvilGate { position };
+            assert_eq!(vec![expected], click(&mut app));
+            let placed_stations = app.world().resource::<Messages<PlacedStation>>();
+            assert!(placed_stations.is_empty());
+            // One click is enough for a single gate
+            assert!(click(&mut app).is_empty());
+        }
+
+        start(&mut app);
+        press_v(&mut app);
+        assert!(click(&mut app).is_empty());
     }
 
     #[test]

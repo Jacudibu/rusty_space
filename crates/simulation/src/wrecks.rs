@@ -1,6 +1,7 @@
 //! Some destroyed ships leave a wreck behind, which stays in space until a station pulls it in and takes it apart, see
 //! docs/design/map.md. `production::recycling` is responsible for the latter.
 
+use crate::cargo_crates;
 use bevy::app::{App, Plugin};
 use bevy::ecs::entity::EntityHashSet;
 use bevy::ecs::system::SystemParam;
@@ -36,6 +37,7 @@ impl Plugin for WreckPlugin {
                 attach_to_stations,
             )
                 .chain()
+                .after(cargo_crates::despawn_empty_crates)
                 .run_if(in_state(SimulationState::Running))
                 .in_set(SimulationSystems::CargoCrates),
         );

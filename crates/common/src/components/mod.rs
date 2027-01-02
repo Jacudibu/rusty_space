@@ -9,6 +9,7 @@ pub mod constant_velocity;
 mod construction_site;
 mod docking_bay;
 mod engine;
+mod evil_gate;
 mod gate;
 mod gate_connection;
 mod generator;
@@ -41,7 +42,7 @@ mod wreck;
 
 pub use {
     asteroid::*, automatic_trade_orders::*, cargo_crate::*, closed_gate::*, colony::*,
-    constant_orbit::*, construction_site::*, docking_bay::*, engine::*, gate::*,
+    constant_orbit::*, construction_site::*, docking_bay::*, engine::*, evil_gate::*, gate::*,
     gate_connection::*, generator::*, guns::*, health::*, is_docked::*, owner::*,
     planet_surface::*, retreat::*, rotation::*, sector::*, selectable_entity::*, ship::*,
     ship_subcomponents::*, simulation_scale::*, station::*, station_extensions::*, station_icon::*,

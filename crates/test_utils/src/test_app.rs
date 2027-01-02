@@ -26,7 +26,7 @@ use game_data::{
 };
 use map_generation::CurrentMap;
 use persistence::data::{
-    CargoCrateSaveData, GatePairSaveData, InventorySaveData, SaveDataCollection,
+    CargoCrateSaveData, EvilGateSaveData, GatePairSaveData, InventorySaveData, SaveDataCollection,
     ShipBehaviorSaveData, UnexploredGateSaveData, WreckSaveData,
 };
 use save_games::SaveGamesPlugin;
@@ -56,6 +56,7 @@ pub struct TestApp {
     pub unexplored_gates: Vec<UnexploredGateSaveData>,
     pub stations: StationBuilder,
     pub ships: ShipBuilder,
+    pub evil_gates: Vec<EvilGateSaveData>,
     pub cargo_crates: Vec<CargoCrateSaveData>,
     pub wrecks: Vec<WreckSaveData>,
     setups: Vec<AppSetup>,
@@ -203,6 +204,9 @@ impl TestApp {
         self.app.insert_resource(self.gate_pairs.build());
         self.app.insert_resource(SaveDataCollection {
             data: self.unexplored_gates,
+        });
+        self.app.insert_resource(SaveDataCollection {
+            data: self.evil_gates,
         });
         self.app.insert_resource(self.stations.build());
         self.app.insert_resource(self.ships.build());

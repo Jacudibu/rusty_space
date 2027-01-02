@@ -268,7 +268,7 @@ fn update_waypoint_handles(
         planner.change_routes(&mut routes, &x.waypoints, x.change);
     }
     // Whoever is about to place a station needs the mouse for something else.
-    let is_placing_station = input.construction_mode.get() == &ConstructionMode::On;
+    let is_placing_station = input.construction_mode.is_active();
     let collect_handles = |routes: &Routes| match is_placing_station {
         true => Vec::new(),
         false => planner.collect_handles(routes),

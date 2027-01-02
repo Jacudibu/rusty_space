@@ -22,6 +22,7 @@ All windows of the game, drawn with [egui](https://github.com/emilk/egui).
 - `supply_and_demand`: What everything we own makes, uses, sells and wants. Only calculated while it's open, and once per tick.
   - `flows`: Collects these numbers for each building.
   - `view`: Adds them up for a sector, a cluster or the universe, and draws them.
+- `dev_tools`: A menu in the top right corner for everything that only exists to try something out.
 - `closed_gates`: Lists all gates that are still closed. Supplying and opening them works with the same buttons as in `selection/gate`.
 - `right_side`: Fleets, supply and demand, and closed gates are all at the right side of the screen. Only the one that was opened last stays open.
 - `overview`: The summaries of sectors and clusters when the camera is far away. They are behind all windows, and don't react to the mouse.

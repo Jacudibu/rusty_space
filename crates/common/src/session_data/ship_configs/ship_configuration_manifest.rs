@@ -1,3 +1,5 @@
+use crate::session_data::ship_configs::evil_ships::EVIL_SHIPS;
+use crate::session_data::ship_configs::ship_design::ShipDesign;
 use crate::session_data::ship_configs::ship_template::ShipTemplate;
 use crate::session_data::ship_configs::starting_templates::StartingTemplates;
 use crate::session_data::{ShipConfigId, ShipConfiguration, ShipTemplateId};
@@ -99,7 +101,23 @@ impl ShipConfigurationManifest {
         ship_modules: &ShipModuleManifest,
     ) {
         let templates = StartingTemplates::of(faction);
-        self.insert_starting_templates(templates, faction, ship_hulls, ship_modules);
+        self.insert_designs(templates.designs(), faction, ship_hulls, ship_modules);
+    }
+
+    /// Everything that might come out of an [EvilGate](crate::components::EvilGate).
+    ///
+    /// # Panics
+    /// If the data files don't contain what they consist of.
+    pub fn add_evil_ships(
+        &mut self,
+        faction: PersistentFactionId,
+        ship_hulls: &ShipHullManifest,
+        ship_modules: &ShipModuleManifest,
+    ) {
+        let designs = EVIL_SHIPS
+            .iter()
+            .map(|x| (x.config_id(faction), x.design()));
+        self.insert_designs(designs, faction, ship_hulls, ship_modules);
     }
 
     /// The starting templates of a single faction, but their ids are constants (`MOCK_...`). Only meant to be used by tests.
@@ -111,18 +129,18 @@ impl ShipConfigurationManifest {
     ) -> Self {
         let mut result = Self::default();
         let templates = StartingTemplates::MOCK;
-        result.insert_starting_templates(templates, faction, ship_hulls, ship_modules);
+        result.insert_designs(templates.designs(), faction, ship_hulls, ship_modules);
         result
     }
 
-    fn insert_starting_templates(
+    fn insert_designs(
         &mut self,
-        templates: StartingTemplates,
+        designs: impl IntoIterator<Item = (ShipConfigId, ShipDesign)>,
         faction: PersistentFactionId,
         ship_hulls: &ShipHullManifest,
         ship_modules: &ShipModuleManifest,
     ) {
-        for (id, design) in templates.designs() {
+        for (id, design) in designs {
             let name = design.name.clone();
             let configuration = ShipConfiguration::new(id, design, ship_hulls, ship_modules)
                 .unwrap_or_else(|error| panic!("{name}: {error}"));

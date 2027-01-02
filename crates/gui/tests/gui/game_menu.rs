@@ -20,10 +20,10 @@ fn is_open(app: &App) -> bool {
     is_visible(app, "Continue (Esc)")
 }
 
-/// Everything that's displayed in addition to the frame rate, the speed of the simulation, and the buttons at the bottom.
+/// Everything that's displayed in addition to the frame rate, the speed of the simulation, and the buttons at the edges of the screen.
 fn notices(app: &App) -> Vec<&str> {
     let mut result = visible_text(app)[2..].to_vec();
-    result.retain(|x| !button_bar::ALL.contains(x));
+    result.retain(|x| !button_bar::ALL.contains(x) && *x != crate::evil_gates::DEV_TOOLS);
     result
 }
 

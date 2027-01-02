@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 bevy = { workspace = true }
 hexx = { workspace = true }
+rand = { workspace = true }
 
 # internal dependencies
 common = { workspace = true }

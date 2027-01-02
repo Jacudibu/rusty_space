@@ -82,6 +82,7 @@ pub fn create_random_universe(world: &mut World, settings: &NewGameSettings) -> 
         sectors: vec![start.sector],
         gate_pairs: Vec::new(),
         unexplored_gates: start.unexplored_gates,
+        evil_gates: Vec::new(),
         stations,
         ships,
         cargo_crates: Vec::new(),

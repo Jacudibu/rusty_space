@@ -54,7 +54,7 @@ It's super important that players can automate things to some degree, otherwise 
 - When a [gate](map.md#gates) opens, another faction might suddenly show up. That could either be a crisis that players have to overcome, or a new trading partner.
 - Factions want to keep hostile units outside their sectors. Some might already get angry if somebody claims a sector right next to them (see [sector ownership](map.md#sector-ownership)).
 - [Favor](currency_favor.md) is a way to measure how much factions like each other.
-- We might need an evil faction later on, one that just attacks everybody. In X, it's the main resource sink. We already have two candidates: [space bugs](../notes.md#station-balancing) and an [AI with its own zerg swarm](workforce_and_crew/races.md#ai-zerg). The latter could be an interface like ours that lost its colony, but still tries to grow and prosper.
+- We might need an evil faction later on, one that just attacks everybody. In X, it's the main resource sink. We already have two candidates: [space bugs](../notes.md#station-balancing) and an [AI with its own zerg swarm](workforce_and_crew/races.md#ai-zerg). The latter could be an interface like ours that lost its colony, but still tries to grow and prosper. Until then, there are [Evil Gates](warfare.md#evil-gates) for testing.
 
 ## Open Questions
 - What can be automated, and what's always up to the player?

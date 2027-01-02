@@ -21,6 +21,7 @@ impl Plugin for BuildingPickerPlugin {
         app.init_resource::<BuildingPicker>();
         app.add_systems(OnExit(ApplicationState::InGame), cancel);
         app.add_systems(OnEnter(ConstructionMode::On), cancel);
+        app.add_systems(OnEnter(ConstructionMode::EvilGate), cancel);
         app.add_systems(
             Update,
             pick_building
@@ -165,7 +166,7 @@ fn pick_building(
         return;
     }
     // Whatever the player has started last is what they want to do
-    if construction_mode.get() == &ConstructionMode::On {
+    if construction_mode.is_active() {
         next_construction_mode.set(ConstructionMode::Off);
     }
 

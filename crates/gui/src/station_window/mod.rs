@@ -14,7 +14,7 @@ use bevy::color::Color;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{
     Commands, Entity, IntoScheduleConfigs, MessageReader, Name, OnEnter, OnExit, Query, Res,
-    ResMut, Resource, in_state,
+    ResMut, Resource, State, in_state, not,
 };
 use bevy_egui::egui::{self, Align, Align2, Color32, Layout, RichText, Ui};
 use bevy_egui::{EguiContexts, EguiPrimaryContextPass};
@@ -66,12 +66,13 @@ impl Plugin for StationWindowPlugin {
             .add_systems(OnExit(ApplicationState::InGame), reset)
             // There can only be one new station at a time
             .add_systems(OnEnter(ConstructionMode::On), close)
+            .add_systems(OnEnter(ConstructionMode::EvilGate), close)
             .add_systems(
                 EguiPrimaryContextPass,
                 (
                     open_new_stations,
                     find_new_stations,
-                    draw_placement_hint.run_if(in_state(ConstructionMode::On)),
+                    draw_placement_hint.run_if(not(in_state(ConstructionMode::Off))),
                     draw_station_window,
                     // Everything that has been closed or applied during this frame
                     send_changes,
@@ -437,14 +438,19 @@ impl Stations<'_, '_> {
 fn draw_placement_hint(
     mut egui: EguiContexts,
     target: Option<Res<ConstructionSiteTarget>>,
+    mode: Res<State<ConstructionMode>>,
 ) -> BevyResult {
-    egui::Window::new("New Station")
+    let title = match mode.get() {
+        ConstructionMode::EvilGate => "New Evil Gate",
+        _ => "New Station",
+    };
+    egui::Window::new(title)
         .anchor(Align2::CENTER_TOP, egui::vec2(0.0, HINT_DISTANCE))
         .title_bar(false)
         .resizable(false)
         .show(egui.ctx_mut()?, |ui| {
             ui.vertical_centered(|ui| {
-                ui.heading("New Station");
+                ui.heading(title);
                 ui.label("Click on the map to place it, press V to cancel.");
                 // It's always there, otherwise the window would change its size all the time
                 let target = target.as_ref().filter(|x| x.sector_pos.is_some());

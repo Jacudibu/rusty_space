@@ -2,14 +2,14 @@ use crate::requested_task::RequestedTask;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::{Message, MessageWriter, Res, ResMut, Resource};
 use common::commands::{GeneratorUpgradeChange, ShipOrderChange, TaskInsertionMode};
-use common::components::{LocalPlayerFaction, Owner, StationIcon};
+use common::components::{EvilGateSettings, LocalPlayerFaction, Owner, StationIcon};
 use common::session_data::ship_configs::ShipTemplateChange;
 use common::session_data::{FleetId, FleetOrder, FleetSupplies, ShipTemplateId};
 use common::types::local_hex_position::LocalHexPosition;
 use common::types::module_plan::ModuleChanges;
 use common::types::persistent_entity_id::{
-    PersistentCelestialId, PersistentFactionId, PersistentGateId, PersistentShipId,
-    PersistentStationId,
+    PersistentCelestialId, PersistentEvilGateId, PersistentFactionId, PersistentGateId,
+    PersistentShipId, PersistentStationId,
 };
 use common::types::ship_role::ShipRole;
 use common::types::task_id::TaskId;
@@ -179,6 +179,19 @@ pub enum PlayerCommand {
     /// The ship is gone afterwards, together with most of its cargo.
     DestroyShip {
         ship: PersistentShipId,
+    },
+    /// Creates an [EvilGate](common::components::EvilGate). That's only possible in sectors without an owner.
+    /// Everyone may use this and the next two, because they are only meant for development.
+    PlaceEvilGate {
+        position: LocalHexPosition,
+    },
+    ChangeEvilGate {
+        gate: PersistentEvilGateId,
+        settings: EvilGateSettings,
+    },
+    /// All evil ships in the sector of this gate attack somebody, no matter what they were doing before.
+    LaunchInvasion {
+        gate: PersistentEvilGateId,
     },
     SetPaused(bool),
 }

@@ -2,6 +2,7 @@
 
 mod command;
 mod construction_site_position;
+mod evil_gates;
 mod execution;
 mod free_planets;
 mod module_requirements;
@@ -60,6 +61,8 @@ impl Plugin for PlayerCommandsPlugin {
                 execution::execute_commands,
                 execution::place_stations,
                 execution::found_colonies,
+                evil_gates::place_evil_gates,
+                evil_gates::change_evil_gates,
             )
                 .chain()
                 .in_set(SimulationSystems::PlayerCommands)

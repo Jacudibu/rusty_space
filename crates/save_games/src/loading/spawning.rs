@@ -20,8 +20,8 @@ use common::stock_planner::StockPlanner;
 use common::types::auto_mine_state::AutoMineState;
 use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_id_map::{
-    AsteroidIdMap, CargoCrateIdMap, CelestialIdMap, ConstructionSiteIdMap, GateIdMap,
-    GeneratorIdMap, SectorIdMap, ShipIdMap, StationIdMap, WreckIdMap,
+    AsteroidIdMap, CargoCrateIdMap, CelestialIdMap, ConstructionSiteIdMap, EvilGateIdMap,
+    GateIdMap, GeneratorIdMap, SectorIdMap, ShipIdMap, StationIdMap, WreckIdMap,
 };
 use common::types::map_layout::MapLayout;
 use common::types::module_counts::ModuleCounts;
@@ -29,6 +29,7 @@ use common::types::persistent_entity_id::PersistentEntityId;
 use common::types::sector_position::SectorPosition;
 use economy::StockPlan;
 use entity_spawners::spawn_cargo_crate::spawn_cargo_crate;
+use entity_spawners::spawn_evil_gate::spawn_evil_gate;
 use entity_spawners::spawn_gates::{UnconnectedGate, connect_gates, spawn_gate};
 use entity_spawners::spawn_sector::spawn_sector;
 use entity_spawners::spawn_ship::{create_inventory, spawn_ship};
@@ -42,10 +43,10 @@ use game_data::{
 };
 use hexx::Hex;
 use persistence::data::{
-    ActiveShipyardOrderSaveData, AutoMineStateSaveData, CargoCrateSaveData, GatePairSaveData,
-    GateSaveData, ProductionModuleSaveData, ProductionSaveData, SaveDataCollection, SectorSaveData,
-    ShipBehaviorSaveData, ShipSaveData, ShipyardModuleSaveData, ShipyardSaveData, StationSaveData,
-    UnexploredGateSaveData, WreckSaveData,
+    ActiveShipyardOrderSaveData, AutoMineStateSaveData, CargoCrateSaveData, EvilGateSaveData,
+    GatePairSaveData, GateSaveData, ProductionModuleSaveData, ProductionSaveData,
+    SaveDataCollection, SectorSaveData, ShipBehaviorSaveData, ShipSaveData, ShipyardModuleSaveData,
+    ShipyardSaveData, StationSaveData, UnexploredGateSaveData, WreckSaveData,
 };
 use std::time::Duration;
 
@@ -258,6 +259,26 @@ pub(crate) fn spawn_unexplored_gate_from_save_data(
         leads_to_name: next.leads_to_name,
         leads_to_position: next.leads_to_position,
     });
+}
+
+pub(crate) fn spawn_evil_gate_from_save_data(
+    In(next): In<EvilGateSaveData>,
+    mut commands: Commands,
+    mut evil_gate_ids: ResMut<EvilGateIdMap>,
+    sector_id_map: Res<SectorIdMap>,
+    sectors_with_celestials: Query<&SectorWithCelestials>,
+    simulation_time: Res<SimulationTime>,
+) {
+    let sector = sector_id_map.id_to_entity()[&next.position.sector];
+    let celestials = sectors_with_celestials.get(sector.into()).ok();
+    spawn_evil_gate(
+        &mut commands,
+        &mut evil_gate_ids,
+        &next,
+        SectorPosition::new(sector, next.position.local_position),
+        celestials.map(|x| &x.center_mass),
+        &simulation_time,
+    );
 }
 
 pub(crate) fn spawn_cargo_crate_from_save_data(

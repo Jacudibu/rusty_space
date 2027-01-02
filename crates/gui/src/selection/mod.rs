@@ -10,6 +10,7 @@ mod colony;
 mod counts;
 pub mod details;
 pub mod entity_list;
+mod evil_gate;
 pub mod gate;
 mod generator;
 mod generator_upgrades;

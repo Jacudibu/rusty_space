@@ -37,7 +37,7 @@ impl Plugin for GatePlugin {
     }
 }
 
-fn change_suppliers(
+pub(crate) fn change_suppliers(
     mut messages: MessageReader<SupplyGateCommand>,
     mut closed_gates: Query<&mut ClosedGate>,
 ) {

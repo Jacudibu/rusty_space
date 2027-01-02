@@ -5,7 +5,7 @@ Blowing things up is fun, and a permanent reason to [produce something](running_
 
 Players are commanders. They design ships, send fleets, and keep them supplied. They tell hundreds of ships to clear out a sector, and don't have to aim or dodge with a single one of them.
 
-✅ **Implemented:** Ships are able to [fight](#combat) each other and to destroy [stations and colonies](#buildings), but only between factions that are at war. Right now, that's only the case in a [universe for testing](#first-test).
+✅ **Implemented:** Ships are able to [fight](#combat) each other and to destroy [stations and colonies](#buildings), but only between factions that are at war. Players are still at peace with each other. Right now, the only enemies are the ones that come out of [Evil Gates](#evil-gates), and those in a [universe for testing](#first-test).
 
 # Combat
 ✅ **Implemented** ([#29](https://github.com/Jacudibu/rusty_space/issues/29))
@@ -159,6 +159,20 @@ There's one module for each weapon: Beam, Kinetic and Missile Defense. All of th
 - **Power:** Turrets only fire for as long as their faction powers the generator, even those on planets. So starving the generator is a way to get past them.
 - **Ammunition:** Stations and colonies buy it on their own. Those that only have beams don't need any.
 - Nobody works in there, so there's no need for food or tools.
+
+# Evil Gates
+✅ **Implemented**, but only meant for development. That's not how enemies are supposed to show up in the end.
+
+Evil Gates give players somebody to fight against. "Dev tools" in the top right corner has a button to place them, but only in sectors that don't belong to anybody. Like stations, they need some distance to everything else, and orbit around the star if there is one. Neither asteroids nor the ones who claim the sector later on bother them.
+
+All of them belong to the Evil Faction, which shows up together with the first gate and is at war with everybody. A new ship comes out every 30 seconds, full of ammunition: fighters most of the time, sometimes a bomber or a frigate, and a destroyer once in a while. Nothing can damage the gate, and it can't be removed either.
+
+Everyone may change these in the details of a gate. That only affects new ships:
+
+- **Interval:** One second to one hour. The next ship also follows the new one.
+- **Defend their sector:** They guard the sector of their gate, and never leave it.
+- **Attack player sectors:** They join the raiders of their gate. These attack the closest station of their enemies, and continue with the next one once the sector is cleared. Without any stations, they visit sectors that belong to somebody.
+- **Launch invasion:** All evil ships in this sector leave at once, as a single fleet, and attack in the same way. It doesn't matter which gate they came from, or what they've been doing.
 
 # First Test
 ✅ **Implemented:** `cargo run -- --test-war` starts with 200 ships on each side in a single large sector, split into a fast and a slow fleet. `--test-war 1000` makes them larger. Behind it, each of them has a smaller sector with three shipyards that are full of materials and ammunition, but don't get any new ones, and with a colony that can be bombarded. All of them have defenses. The shipyards [replace](#fleet-plans) lost ships until they run out of materials.

@@ -411,6 +411,7 @@ impl SpriteHandles {
             SelectableEntity::Asteroid(id) => &self.asteroids[id],
             SelectableEntity::CargoCrate => &self.cargo_crate,
             SelectableEntity::Gate => &self.gate,
+            SelectableEntity::EvilGate => &self.gate,
             SelectableEntity::Generator => &self.generator,
             SelectableEntity::Celestial | SelectableEntity::Star => return None,
             SelectableEntity::Ship(id) => {

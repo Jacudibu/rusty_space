@@ -33,6 +33,7 @@ pub fn create(world: &World, settings: &Settings) -> UniverseSaveData {
         gate_pairs,
         // Nobody ever leaves this one, so there's no need to generate anything
         unexplored_gates: Vec::new(),
+        evil_gates: Vec::new(),
         stations,
         ships,
         cargo_crates: Vec::new(),

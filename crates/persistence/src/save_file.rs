@@ -10,7 +10,7 @@ use std::{fs, io};
 
 /// Needs to be increased whenever something within [crate::data] changes.
 /// There are no migrations yet, so files with any other version are rejected.
-pub const SAVE_FILE_VERSION: u32 = 55;
+pub const SAVE_FILE_VERSION: u32 = 56;
 
 const HEADER: &str = "rusty_space save file, version ";
 
@@ -156,6 +156,7 @@ mod test {
             sectors: Vec::new(),
             gate_pairs: Vec::new(),
             unexplored_gates: Vec::new(),
+            evil_gates: Vec::new(),
             stations: Vec::new(),
             ships: Vec::new(),
             cargo_crates: Vec::new(),

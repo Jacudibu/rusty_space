@@ -58,9 +58,10 @@ fn draw_button_bar(
                     ui.add(button).clicked()
                 };
 
-                let is_building = construction_mode.get() == &ConstructionMode::On;
+                let station = ConstructionMode::On;
+                let is_building = construction_mode.get() == &station;
                 if is_clicked("Build Station (V)", is_building) {
-                    next_construction_mode.set(construction_mode.toggled());
+                    next_construction_mode.set(construction_mode.toggled(station));
                 }
                 if is_clicked("Ship Templates (T)", ship_templates.is_open) {
                     ship_templates.is_open = !ship_templates.is_open;

@@ -45,6 +45,8 @@ pub enum RandomNumbersFor {
     Bombardments = 12,
     /// Which asteroids turn into something else because of an [upgrade](game_data::UpgradeEffect::TransmuteAsteroids).
     Transmutation = 13,
+    /// Which ships come out of an [EvilGate](crate::components::EvilGate), and where they wait.
+    EvilShips = 14,
 }
 
 impl UniverseSeed {

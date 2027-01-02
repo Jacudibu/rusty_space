@@ -152,6 +152,8 @@ pub mod colors {
         Color::LinearRgba(LinearRgba::new(1.0, 0.0, 0.0, 0.75));
     /// The color which should be used for orbit previews
     pub const ORBIT_PREVIEW_COLOR: Color = Color::linear_rgba(0.0, 0.0, 1.0, 0.75);
+    /// Everyone who comes out of an [EvilGate](crate::components::EvilGate), and the gate itself.
+    pub const EVIL_COLOR: Color = Color::Srgba(bevy::color::palettes::css::CRIMSON);
 }
 
 pub const ONE_SECOND_IN_MILLISECONDS: Milliseconds = 1000;

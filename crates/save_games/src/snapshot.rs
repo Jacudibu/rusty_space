@@ -14,8 +14,8 @@ use common::components::task_kind::TaskKind;
 use common::components::task_queue::{QueuedTask, TaskQueue};
 use common::components::{
     Asteroid, AsteroidBelt, AutomaticTradeOrders, CargoCrate, ClosedGate, ConstantOrbit,
-    ConstructionSite, DockingBay, Faction, FoundingDeadline, Gate, GateConnection, Generator, Guns,
-    Health, IsDocked, LocalPlayerFaction, OnPlanet, Owner, Player, PulledBy,
+    ConstructionSite, DockingBay, EvilGate, Faction, FoundingDeadline, Gate, GateConnection,
+    Generator, Guns, Health, IsDocked, LocalPlayerFaction, OnPlanet, Owner, Player, PulledBy,
     RespawningAsteroidData, Retreat, Rotation, Sector, SectorContents, SectorWithAsteroids,
     SectorWithCelestials, Ship, SimulationScale, Station, StationExtensions, StationIcon, TuggedBy,
     UnexploredGate, Workforce, Wreck,
@@ -62,6 +62,7 @@ fn collect(
     sectors: SectorParams,
     stations: StationParams,
     ships: ShipParams,
+    evil_gates: Query<(&EvilGate, &Owner, &SectorPosition, Entity)>,
     cargo_crates: Query<(&CargoCrate, &SectorPosition, &Inventory)>,
     wrecks: Query<WreckData>,
     positions: Positions,
@@ -75,6 +76,7 @@ fn collect(
         sectors: sector_data,
         gate_pairs: sectors.collect_gate_pairs(&positions),
         unexplored_gates: sectors.collect_unexplored_gates(&positions),
+        evil_gates: collect_evil_gates(evil_gates, &positions),
         stations: stations.collect(&positions, &ids),
         ships: ships.collect(&positions, &targets),
         cargo_crates: collect_cargo_crates(cargo_crates, &positions),
@@ -775,6 +777,26 @@ fn collect_sell_orders(orders: &SellOrders) -> SerializedSellOrder {
         .collect();
     orders.sort_by_key(|x| x.item_id);
     SerializedSellOrder { orders }
+}
+
+fn collect_evil_gates(
+    evil_gates: Query<(&EvilGate, &Owner, &SectorPosition, Entity)>,
+    positions: &Positions,
+) -> Vec<EvilGateSaveData> {
+    let evil_gates = evil_gates.iter();
+    let mut result: Vec<_> = evil_gates
+        .map(|(gate, owner, position, entity)| EvilGateSaveData {
+            id: gate.id(),
+            owner: owner.faction_id,
+            position: positions.convert(position),
+            orbit: positions.orbit(entity),
+            settings: gate.settings,
+            last_spawn: gate.last_spawn,
+            raiders: gate.raiders,
+        })
+        .collect();
+    result.sort_by_key(|x| x.id);
+    result
 }
 
 fn collect_cargo_crates(

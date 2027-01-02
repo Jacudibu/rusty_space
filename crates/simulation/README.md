@@ -22,6 +22,9 @@ This doesn't depend on tasks. `Attack` (ship_ai) only decides where a ship goes,
 ### gates
 Opens [gates](../../docs/design/map.md#gates) as soon as somebody wants that, and removes everything that isn't needed anymore. Goods on the other side are dropped. Ships which are still on their way or waiting in line notice that on their own.
 
+### evil_gates
+Lets ships out of [Evil Gates](../../docs/design/warfare.md#evil-gates). Which one it is and where it waits only depends on the seed of the universe and the id of the ship. Whom they attack is up to `invasions` (ship_ai).
+
 ### map_growth
 Creates the entire cluster of sectors behind a gate as soon as it opens, together with all gates in there. `map_generation` decides what it looks like.
 
