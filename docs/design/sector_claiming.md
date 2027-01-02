@@ -53,10 +53,6 @@ All of these numbers are just a first guess, and get balanced later.
 - **Transmutation:** Players choose one of the ores that already exist in the sector, and some of all the other asteroids turn into it. It's a single ore for the whole sector, no matter how many of these upgrades it has.
 - **Next to asteroids:** Ships are able to mine in every sector, no matter who owns it, and nobody is able to build next to [asteroids](raw_resources/asteroids.md#stations) without the Deflector. So upgrades are going to be the reason to own such a sector. Until then, all it does is to decide who opens its [gates](map.md#gates).
 
-💡 **Ideas** for more upgrades:
-- Solar panels make more energy cells
-- Modules need fewer energy cells
-
 Two other ways didn't work out:
 - If generators needed better goods because of better modules, nobody could switch to the next [tier](items_and_progression.md#tiers-of-station-modules). They'd need goods right away that they aren't able to make yet.
 - If more valuable sectors were more expensive to own, nobody would stay there. Players would just take the resources and leave. What makes a sector valuable also depends a lot on the situation.
