@@ -383,6 +383,26 @@ fn copper(app: &mut App) -> usize {
     asteroids.filter(|x| x.ore_item_id == COPPER).count()
 }
 
+/// Nobody has used any of them in the meantime.
+#[test]
+fn goods_are_still_there_if_an_upgrade_is_added_again() {
+    let mut universe = TestUniverse::star_system();
+    universe.add_and_fill(SLIPSTREAM, 1);
+    universe.change(GeneratorUpgradeChange::Remove {
+        upgrade: SLIPSTREAM,
+    });
+    let before = [ENGINE_PARTS, HYDROGEN].map(|x| universe.stored(x));
+    universe.run(5 * MINUTE);
+    assert!(universe.upgrades().goods_last_until.is_empty());
+
+    universe.add(SLIPSTREAM, None);
+    universe.run(5);
+    assert_eq!(UpgradeState::Running, universe.state_of(SLIPSTREAM));
+    // Just the first one of both
+    let after = [ENGINE_PARTS, HYDROGEN].map(|x| universe.stored(x));
+    assert_eq!(before.map(|x| x - 1), after);
+}
+
 #[test]
 fn transmutation_changes_other_asteroids() {
     let mut universe = TestUniverse::asteroid_field();

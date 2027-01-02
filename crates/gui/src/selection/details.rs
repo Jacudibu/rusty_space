@@ -32,7 +32,6 @@ use common::constants::BevyResult;
 use common::energy_demand::EnergyDemand;
 use common::producers::LocalConditionsQuery;
 use common::sector_ownership::SectorOwnership;
-use common::sector_upgrades::SectorUpgrades;
 use common::session_data::Fleets;
 use common::simulation_time::SimulationTime;
 use common::types::entity_id_map::FactionIdMap;
@@ -123,7 +122,6 @@ pub struct DetailsContext<'w, 's> {
     pub sectors: Query<'w, 's, &'static Sector>,
     pub sectors_with_asteroids: Query<'w, 's, (), With<SectorWithAsteroids>>,
     pub upgrade_rules: UpgradeRules<'w, 's>,
-    pub sector_upgrades: SectorUpgrades<'w, 's>,
     pub stations_in_sectors: Query<'w, 's, &'static SectorContents<Station>>,
     pub map: CurrentMap<'w>,
     pub wrecks: Query<

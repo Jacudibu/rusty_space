@@ -215,6 +215,7 @@ fn start_item_production(
             let finished_at = now.add_milliseconds(duration);
             module.running_recipes.push(RunningProductionQueueElement {
                 recipe: next_queue_element.recipe,
+                started_at: now.into(),
                 finished_at,
             });
 

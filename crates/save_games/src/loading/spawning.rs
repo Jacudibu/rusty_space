@@ -588,6 +588,7 @@ fn parse_production_module_save_data(
                 .iter()
                 .map(|x| RunningProductionQueueElement {
                     recipe: x.recipe,
+                    started_at: x.started_at,
                     finished_at: x.finished_at,
                 })
                 .collect(),

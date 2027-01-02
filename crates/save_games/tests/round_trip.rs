@@ -7,10 +7,11 @@ use bevy::prelude::{
 use common::commands::{OpenGateCommand, TaskInsertionMode};
 use common::components::celestials::Celestial;
 use common::components::production_facility::ProductionFacility;
+use common::components::ship_velocity::ShipVelocity;
 use common::components::{
-    Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, Gate, Generator, Health,
-    IconImage, IconSign, InSector, IsDocked, LocalPlayerFaction, Sector, Ship, ShipIcon, Station,
-    StationIcon, SubIcon, Wreck,
+    Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, Engine, Gate, Generator,
+    Health, IconImage, IconSign, InSector, IsDocked, LocalPlayerFaction, Sector, Ship, ShipIcon,
+    Station, StationIcon, SubIcon, Wreck,
 };
 use common::events::{ShipIsInTroubleEvent, Trouble};
 use common::session_data::ship_configs::{
@@ -1204,6 +1205,90 @@ fn create_universe_with_upgrades() -> App {
     app
 }
 
+/// A fleet is on its way, faster than its ships would be on their own.
+fn create_universe_with_fast_fleet() -> App {
+    let faction = PersistentFactionId::next();
+    let mut universe = create_test_app();
+    let goods = [
+        (ItemId::from_name("engine_part_item"), 50),
+        (HYDROGEN_ITEM_ID, 200),
+    ];
+    let upgrades = [("slipstream", None); 3];
+    add_sector(&mut universe, faction, 0, &upgrades, &goods).with_size(SectorSize::LARGEST);
+    let position = |x: f32, y: f32| LocalHexPosition::new(Hex::new(0, 0), Vec2::new(x, y));
+    for i in 0..3 {
+        universe.ships.add(
+            FIGHTER_SHIP_CONFIG_ID,
+            position(-800.0, i as f32 * 20.0),
+            0.0,
+            format!("Fighter {i}"),
+            ShipBehaviorSaveData::HoldPosition,
+            faction,
+        );
+    }
+
+    let mut app = universe.build();
+    app.insert_resource(LocalPlayerFaction {
+        faction_id: faction,
+    });
+    let world = app.world_mut();
+    let fleet = world.resource_scope(|world, mut fleets: Mut<Fleets>| {
+        let mut next_ids = world.resource_mut::<NextPersistentIds>();
+        let id = fleets.create(faction, "Fleet".to_string(), &mut next_ids);
+        let order = FleetOrder::Move(position(800.0, 0.0));
+        let fleet = fleets.get_mut(id).unwrap();
+        fleet.add_order(order, TaskInsertionMode::Append);
+        id
+    });
+    for i in 0..3 {
+        let ship = find_by_name(&mut app, &format!("Fighter {i}"));
+        app.world_mut().write_message(ChangeRoleCommand {
+            entity: ship.into(),
+            role: ShipRole::Fleet(fleet),
+            cancel_tasks: true,
+        });
+    }
+    app
+}
+
+/// Without a deflector, asteroids hit several stations at once. All of them drop something.
+fn create_universe_with_dangerous_asteroids() -> App {
+    let faction = PersistentFactionId::next();
+    let mut universe = create_test_app();
+    let rows = (0..6).map(|i| i as f32 * 100.0 - 250.0);
+    let mut asteroids = asteroids();
+    let template = asteroids.live_asteroids[0].clone();
+    asteroids.live_asteroids = (rows.clone())
+        .map(|y| AsteroidSaveData {
+            id: PersistentAsteroidId::next(),
+            position: Vec2::new(-100.0, y),
+            velocity: Vec2::new(5.0, 0.0),
+            lifetime: SimulationTimestamp::from(600_000),
+            ..template.clone()
+        })
+        .collect();
+    add_sector(&mut universe, faction, 0, &[], &[]).with_asteroids(asteroids);
+    for y in rows {
+        let position = LocalHexPosition::new(Hex::new(0, 0), Vec2::new(50.0, y));
+        (universe
+            .stations
+            .add(position, format!("Outpost {y}"), faction))
+        .with_basic_modules();
+    }
+
+    let mut app = universe.build();
+    app.insert_resource(LocalPlayerFaction {
+        faction_id: faction,
+    });
+    let world = app.world_mut();
+    let mut stations = world.query_filtered::<Entity, With<Station>>();
+    let stations: Vec<_> = stations.iter(world).collect();
+    for station in stations {
+        give(&mut app, station, IRON_ORE_ITEM_ID, 10);
+    }
+    app
+}
+
 /// Something always happens in multiple places at once, and there's always more than one way to do things.
 fn create_symmetric_universe() -> App {
     let mut universe = create_test_app();
@@ -1326,9 +1411,29 @@ fn shuffle_query_order(world: &mut World) {
 #[case::new_roles(create_universe_with_new_roles)]
 #[case::war(create_universe_at_war)]
 #[case::upgrades(create_universe_with_upgrades)]
+#[case::dangerous_asteroids(create_universe_with_dangerous_asteroids)]
 fn copies_of_a_universe_stay_the_same(#[case] create_universe: fn() -> App) {
     let mut original = create_universe();
     run_ticks(&mut original, 100);
+    assert_copies_stay_the_same(original);
+}
+
+/// Their bonus isn't part of the save file, but nobody slows down because of that.
+#[test]
+fn copies_of_a_fast_fleet_stay_the_same() {
+    let mut original = create_universe_with_fast_fleet();
+    run_until(&mut original, 200, "the fleet to be fast", |app| {
+        let ship = find_by_name(app, "Fighter 0");
+        let config = get::<Ship>(app, ship).config_id();
+        let manifest = app.world().resource::<ShipConfigurationManifest>();
+        let config = manifest.get_by_id(&config).unwrap();
+        let max_speed = Engine::from(&config.computed_stats.engine_with_load(0)).max_speed;
+        get::<ShipVelocity>(app, ship).forward > max_speed + 20.0
+    });
+    assert_copies_stay_the_same(original);
+}
+
+fn assert_copies_stay_the_same(mut original: App) {
     let snapshot = create_snapshot(original.world_mut());
 
     let mut copy = create_busy_universe();

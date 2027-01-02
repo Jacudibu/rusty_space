@@ -12,16 +12,15 @@ use bevy::prelude::{
 };
 use common::commands::{
     ChangeGeneratorUpgradesCommand, ChangeModulesCommand, ChangeShipOrdersCommand,
-    ChangeStationIconCommand, DestroyShipCommand, GeneratorUpgradeChange,
-    InsertTaskIntoQueueCommand, JettisonCargoCommand, OpenGateCommand, RemoveEmptyStationCommand,
-    RenameStationCommand, ShipOrderChange, SupplyFleetsCommand, SupplyGateCommand,
-    SupplyGeneratorCommand, SupplyWorkforceCommand,
+    ChangeStationIconCommand, DestroyShipCommand, InsertTaskIntoQueueCommand, JettisonCargoCommand,
+    OpenGateCommand, RemoveEmptyStationCommand, RenameStationCommand, ShipOrderChange,
+    SupplyFleetsCommand, SupplyGateCommand, SupplyGeneratorCommand, SupplyWorkforceCommand,
 };
 use common::components::production_facility::ProductionFacility;
 use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::{
-    ClosedGate, ConstantOrbit, ConstructionSite, Generator, IconError, InSector, OnPlanet, Owner,
+    ClosedGate, ConstantOrbit, ConstructionSite, IconError, InSector, OnPlanet, Owner,
     PlanetSurface, Retreat, SectorWithCelestials, SelectableEntity, Station, StationExtensions,
 };
 use common::constants::MAX_AMOUNT_OF_A_MODULE;
@@ -50,15 +49,14 @@ use common::types::persistent_entity_id::{
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::{DefaultShipRole, ShipRole};
 use common::types::trade_assignment::{SuppliedBuilding, TradeAssignment};
-use common::upgrade_rules::{UpgradeError, UpgradeRules};
 use common::workforce_demand::WorkforceDemand;
 use economy::{Inventory, TradeIntent};
 use entity_spawners::spawn_station::{
     ColonySpawnData, ConstructionSiteSpawnData, StationSpawnData, spawn_station,
 };
 use game_data::{
-    ConstructableModuleId, ConstructableModules, GeneratorUpgradeId, ItemId, ItemManifest,
-    PlanetBuildingError, SPACEPORT_ID, ShipHullManifest, ShipModuleManifest,
+    ConstructableModuleId, ConstructableModules, ItemId, ItemManifest, PlanetBuildingError,
+    SPACEPORT_ID, ShipHullManifest, ShipModuleManifest,
 };
 use hexx::Hex;
 use persistence::data::OrbitSaveData;
@@ -100,7 +98,6 @@ pub(crate) enum PlayerCommandError {
     TooManyModules,
     ModuleHasToStay(TearDownError),
     GeneratorsKeepTheirEnergyCells,
-    InvalidUpgrade(UpgradeError),
     GateIsAlreadyOpen,
     GateNeedsMoreGoods,
     GatesKeepTheirGoods,
@@ -144,7 +141,6 @@ impl Display for PlayerCommandError {
             Self::GeneratorsKeepTheirEnergyCells => {
                 write!(f, "Nobody is able to get anything out of a generator")
             }
-            Self::InvalidUpgrade(error) => write!(f, "The upgrade can't be added: {error}"),
             Self::GateIsAlreadyOpen => write!(f, "The gate is already open"),
             Self::GateNeedsMoreGoods => write!(f, "The gate still needs more goods"),
             Self::GatesKeepTheirGoods => {
@@ -206,8 +202,6 @@ pub(crate) struct Permissions<'w, 's> {
     closed_gates: Query<'w, 's, (&'static ClosedGate, &'static Inventory)>,
     ownership: SectorOwnership<'w, 's>,
     able_to_jettison: Query<'w, 's, (), IsAbleToJettison>,
-    generators: Query<'w, 's, (&'static Generator, &'static InSector<Generator>)>,
-    upgrade_rules: UpgradeRules<'w, 's>,
 }
 
 impl Permissions<'_, '_> {
@@ -267,21 +261,6 @@ impl Permissions<'_, '_> {
         let generator = self.generator(faction, sector)?;
         self.check_owner(faction, generator.into())?;
         Ok(generator)
-    }
-
-    fn check_upgrade(
-        &self,
-        generator: GeneratorEntity,
-        upgrade: &GeneratorUpgradeId,
-        ore: Option<ItemId>,
-    ) -> Result<(), PlayerCommandError> {
-        let Ok((generator, sector)) = self.generators.get(generator.into()) else {
-            return Ok(());
-        };
-        let (sector, upgrades) = (sector.sector(), &generator.upgrades);
-        let result = self.upgrade_rules.check(sector, upgrades, upgrade);
-        let result = result.and(self.upgrade_rules.check_ore(sector, upgrades, upgrade, ore));
-        result.map_err(PlayerCommandError::InvalidUpgrade)
     }
 
     /// Ships only work for our own buildings. Just like above, dormant generators are there for everyone.
@@ -794,17 +773,14 @@ pub(crate) fn execute_commands(
             }
             PlayerCommand::ChangeGeneratorUpgrades { sector, change } => permissions
                 .own_generator(faction, *sector)
-                .and_then(|generator| {
-                    if let GeneratorUpgradeChange::Add { upgrade, ore } = change {
-                        permissions.check_upgrade(generator, upgrade, *ore)?;
-                    }
+                .map(|generator| {
+                    // Whether there's space for it depends on all the changes before this one, so the simulation checks that
                     let command = ChangeGeneratorUpgradesCommand {
                         generator,
                         faction,
                         change: *change,
                     };
                     writers.change_generator_upgrades.write(command);
-                    Ok(())
                 }),
             PlayerCommand::SupplyGate { gate, is_enabled } => {
                 permissions.closed_gate(faction, *gate).map(|gate| {
@@ -1089,6 +1065,7 @@ mod test {
     use crate::{PlayerCommandsPlugin, RequestedTask};
     use bevy::prelude::Component;
     use bevy::prelude::{App, State, Vec2, With};
+    use common::commands::GeneratorUpgradeChange;
     use common::commands::TaskInsertionMode;
     use common::components::Guns;
     use common::components::celestials::{Celestial, GasGiant, Planet, Star};
@@ -1110,6 +1087,7 @@ mod test {
     use common::types::persistent_entity_id::ComponentWithPersistentId;
     use common::types::sector_size::SectorSize;
     use common::types::ship_role::ShipRole;
+    use game_data::GeneratorUpgradeId;
     use game_data::SPACEPORT_ID;
     use game_data::{
         COPPER_ORE_ITEM_ID, CRYSTAL_ORE_ITEM_ID, DOCKING_MODULE_T0_ID, IRON_ORE_ITEM_ID,
@@ -1889,6 +1867,29 @@ mod test {
         }
         run_ticks(&mut universe.app, 2);
         assert_eq!(expected, universe.upgrades(sector));
+    }
+
+    /// There's no space for the last one before the others are gone.
+    #[rstest]
+    #[case::full(LEFT_SECTOR, &[("slipstream", None); 3], "overdrive")]
+    #[case::incompatible(ASTEROID_SECTOR, &[("rich_veins", None)], "asteroid_deflector")]
+    fn upgrades_can_be_replaced_in_the_same_tick(
+        #[case] sector: Hex,
+        #[case] previous: &[(&str, Option<ItemId>)],
+        #[case] next: &str,
+    ) {
+        let mut universe = TestUniverse::new();
+        let faction = universe.owner;
+        for (name, ore) in previous {
+            universe.execute(faction, change_upgrades(sector, add_upgrade(name, *ore)));
+        }
+        for change in [remove_upgrade(previous[0].0), add_upgrade(next, None)] {
+            let command = change_upgrades(sector, change);
+            let world = universe.app.world_mut();
+            world.write_message(IssuedPlayerCommand { faction, command });
+        }
+        run_ticks(&mut universe.app, 2);
+        assert_eq!(previous.len() as u32, universe.upgrades(sector));
     }
 
     fn change_upgrades(sector: Hex, change: GeneratorUpgradeChange) -> PlayerCommand {

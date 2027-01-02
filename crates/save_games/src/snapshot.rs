@@ -699,6 +699,7 @@ fn collect_production(production: &ProductionFacility) -> ProductionSaveData {
             .iter()
             .map(|x| RunningProductionModuleQueueElementSaveData {
                 recipe: x.recipe,
+                started_at: x.started_at,
                 finished_at: x.finished_at,
             })
             .collect(),

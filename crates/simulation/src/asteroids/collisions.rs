@@ -13,12 +13,13 @@ pub fn destroy_stations_in_the_way(
         With<SectorWithAsteroids>,
     >,
     asteroids: Query<(&SectorPosition, &SimulationScale), With<Asteroid>>,
-    stations: Query<(&SectorPosition, &SelectableEntity), With<Station>>,
+    stations: Query<(&Station, &SectorPosition, &SelectableEntity)>,
     mut destroy_writer: MessageWriter<DestroyStationCommand>,
 ) {
+    let mut destroyed = Vec::new();
     for (asteroids_in_sector, stations_in_sector) in &sectors {
         for station in stations_in_sector.iter() {
-            let Ok((station_position, kind)) = stations.get(station.into()) else {
+            let Ok((component, station_position, kind)) = stations.get(station.into()) else {
                 continue;
             };
             let is_hit = |position: &SectorPosition, scale: &SimulationScale| {
@@ -28,8 +29,14 @@ pub fn destroy_stations_in_the_way(
             let mut asteroids =
                 (asteroids_in_sector.iter()).filter_map(|x| asteroids.get(x.into()).ok());
             if asteroids.any(|(position, scale)| is_hit(position, scale)) {
-                destroy_writer.write(DestroyStationCommand { station });
+                destroyed.push((component.id, station));
             }
         }
+    }
+
+    // Everything they drop receives a new id, which should be the same one on every machine
+    destroyed.sort_unstable_by_key(|(id, _)| *id);
+    for (_, station) in destroyed {
+        destroy_writer.write(DestroyStationCommand { station });
     }
 }

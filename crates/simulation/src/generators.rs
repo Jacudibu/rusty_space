@@ -5,7 +5,7 @@ use bevy::app::{App, Plugin};
 use bevy::ecs::entity::EntityHashSet;
 use bevy::prelude::{
     Commands, Entity, FixedUpdate, Has, IntoScheduleConfigs, MessageReader, MessageWriter, Query,
-    Res, With,
+    Res, With, warn,
 };
 use common::commands::{
     ChangeGeneratorUpgradesCommand, GeneratorUpgradeChange, SupplyGeneratorCommand,
@@ -99,11 +99,11 @@ fn change_upgrades(
         let sector = sector.sector();
         match message.change {
             GeneratorUpgradeChange::Add { upgrade, ore } => {
-                // Somebody might have added something else within this tick
                 let installed = &generator.upgrades;
                 let result = rules.check(sector, installed, &upgrade);
                 let result = result.and(rules.check_ore(sector, installed, &upgrade, ore));
-                if result.is_err() {
+                if let Err(error) = result {
+                    warn!("Unable to add an upgrade to a generator: {error}");
                     continue;
                 }
                 generator.upgrades.add(upgrade, ore);
@@ -257,6 +257,11 @@ fn run_upgrades(
     let now = simulation_time.now();
     for (mut generator, sector, mut inventory, mut buy_orders, has_owner) in &mut generators {
         if generator.upgrades.installed.is_empty() {
+            // Otherwise, adding one again would use up goods for the time in between
+            if !generator.upgrades.goods_last_until.is_empty() {
+                let goods_last_until = &mut generator.upgrades.goods_last_until;
+                goods_last_until.retain(|_, x| now.has_not_passed(*x));
+            }
             continue;
         }
         let sector = sector.sector();

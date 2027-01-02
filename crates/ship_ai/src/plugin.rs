@@ -41,7 +41,8 @@ impl Plugin for ShipAiPlugin {
         app.add_systems(
             FixedUpdate,
             (
-                (fleets::limit_speed, tractor_beams::adjust_engines)
+                // The slowest engine sets the limit, and bonuses aren't saved
+                (tractor_beams::adjust_engines, fleets::limit_speed)
                     .chain()
                     .after(SimulationSystems::Construction)
                     .before(SimulationSystems::TaskUpdate)

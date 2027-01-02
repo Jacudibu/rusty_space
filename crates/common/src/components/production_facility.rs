@@ -56,6 +56,9 @@ pub struct RunningProductionQueueElement {
     /// The [RecipeId] of the queued production run.
     pub recipe: RecipeId,
 
+    /// How long it takes depends on what the station was like at this point. Whatever happens later doesn't change that.
+    pub started_at: SimulationTimestamp,
+
     /// A [SimulationTimestamp] for when this run is finished.
     pub finished_at: SimulationTimestamp,
 }

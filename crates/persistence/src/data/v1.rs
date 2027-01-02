@@ -456,6 +456,7 @@ pub struct ProductionModuleQueueElementSaveData {
 #[derive(Serialize, Deserialize, Copy, Clone, Debug, PartialEq)]
 pub struct RunningProductionModuleQueueElementSaveData {
     pub recipe: RecipeId,
+    pub started_at: SimulationTimestamp,
     pub finished_at: SimulationTimestamp,
 }
 
