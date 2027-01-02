@@ -31,30 +31,30 @@ Owners can add up to three upgrades to every generator, in order to get more out
 - **Always optional:** As soon as one of its goods runs out, an upgrade stops working until there's more. All the others keep on running, unless they need the same good. Energy cells alone are still enough to own a sector, no matter which one it is.
 - **Storage:** Generators always have enough space to run for ten minutes, for energy cells and for all goods of their upgrades. Every good has its own limit, so none of them takes up the space of another one.
 - **Supplies:** The box for traders counts for these goods as well.
-- **Stacking:** Some upgrades can be added two or three times. Every one of them adds the same bonus again, needs the same amount of goods again, and takes up one of the three places.
+- **Stacking:** Some upgrades can be added two or three times. Every one of them needs the same amount of goods again, and takes up one of the three places. But most of them add a smaller bonus each time, so that it's worth it to mix them. The table shows the total for one, two and three of them.
 
-| Upgrade | What it does | Where | Stacks | Goods per minute |
+| Upgrade | What it does | One / two / three of them | Where | Goods per minute, for each of them |
 |---|---|---|---|---|
-| Asteroid Deflector | Removes all asteroids | Asteroid fields | No | Shield Emitters: 2 + 0.2 per station module<br>Superconductors: 1 + 0.1 per station module |
-| Rich Veins | +50 % ore in asteroids | Asteroid fields | Yes | Machine Parts: 4<br>Lab Supplies: 2 |
-| Transmutation | Turns 25 % of all asteroids into another ore, chosen by the player | Asteroid fields | Yes | Fusion Cores: 1 |
-| Orbital Lock | Nothing orbits around the star anymore | Solar systems | No | Engine Parts: 2 + 0.1 per station module<br>Superconductors: 1 |
-| Planetary Engineering | +100 % build power on all planets | Solar systems | Yes | Steel Beams: 2 + 0.5 per planetary building<br>Tools: 1 + 0.1 per planetary building |
-| Overdrive | +25 % production | Everywhere | Yes | Coolant: 2 + 0.5 per station module<br>Control Units: 1 + 0.2 per station module |
-| Deep Storage | The generator stores enough of everything for 100 minutes | Everywhere | No | Batteries: 1 + 0.1 per station module |
-| Shield Harmonics | Ships and stations of the owner take 20 % less damage | Everywhere | Yes | Shield Emitters: 1 + 0.2 per station module |
-| Weapon Amplifier | Ships and stations of the owner deal 20 % more damage | Everywhere | Yes | Weapon Parts: 1 + 0.2 per station module |
-| Slipstream | Ships of the owner are 50 % faster | Everywhere | Yes | Engine Parts: 1 + 0.1 per station module<br>Hydrogen: 4 + 0.2 per station module |
-| Docking Control | Twice as many ships can dock or undock at the same time, at every station | Everywhere | Yes | Circuits: 1 + 0.2 per station module |
+| Asteroid Deflector | Removes all asteroids | Only one | Asteroid fields | Shield Emitters: 2 + 0.2 per station module<br>Superconductors: 1 + 0.1 per station module |
+| Rich Veins | More ore in every asteroid | +25 / 40 / 50 % | Asteroid fields | Machine Parts: 4<br>Lab Supplies: 2 |
+| Transmutation | Turns some of the asteroids into another ore | 25 / 50 / 75 % | Asteroid fields | Fusion Cores: 1 |
+| Orbital Lock | Nothing orbits around the star anymore: planets, stations, gates and the generator stay where they are | Only one | Solar systems | Engine Parts: 2 + 0.1 per station module<br>Superconductors: 1 |
+| Planetary Engineering | More build power on all planets | 2x / 3x / 4x | Solar systems | Steel Beams: 2 + 0.5 per planetary building<br>Tools: 1 + 0.1 per planetary building |
+| Overdrive | Faster production, on stations and planets | +25 / 40 / 50 % | Everywhere | Coolant: 2 + 0.5 per station module or planetary building<br>Control Units: 1 + 0.2 per station module or planetary building |
+| Deep Storage | The generator stores enough of everything for 100 minutes | Only one | Everywhere | Batteries: 1 + 0.1 per station module |
+| Shield Harmonics | Ships and stations of the owner take less damage | -20 / 30 / 35 % | Everywhere | Shield Emitters: 1 + 0.2 per station module |
+| Weapon Amplifier | Ships and stations of the owner deal more damage | +20 / 30 / 35 % | Everywhere | Weapon Parts: 1 + 0.2 per station module |
+| Slipstream | Ships of the owner are faster | +25 / 40 / 50 % | Everywhere | Engine Parts: 1 + 0.1 per station module<br>Hydrogen: 4 + 0.2 per station module |
+| Docking Control | More ships can dock or undock at the same time, at every station and planet. That includes harvesters at [gas giants](raw_resources/gas_giants.md) | 2x / 3x / 4x | Everywhere | Circuits: 1 + 0.2 per station module |
 
 All of these numbers are just a first guess, and get balanced later.
 
 - **Asteroid Deflector:** With that, it's possible to build stations in an asteroid field. But if it stops, asteroids come back, and destroy every station they hit. Players get a warning before they remove it. There's nothing left to mine either, so it can't be combined with Rich Veins or Transmutation.
+- **Transmutation:** Players choose a single ore for the whole sector, no matter how many of these upgrades it has.
 - **Next to asteroids:** Ships are able to mine in every sector, no matter who owns it, and nobody is able to build next to [asteroids](raw_resources/asteroids.md#stations) without the Deflector. So upgrades are going to be the reason to own such a sector. Until then, all it does is to decide who opens its [gates](map.md#gates).
 
 💡 **Ideas** for more upgrades:
 - Solar panels make more energy cells
-- More ships can harvest a gas giant at the same time
 - Modules need fewer energy cells
 
 Two other ways didn't work out:
