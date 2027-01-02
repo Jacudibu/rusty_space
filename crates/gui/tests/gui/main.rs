@@ -101,6 +101,7 @@ mod overview;
 mod sections;
 mod selection_menu;
 mod ship_templates;
+mod supply_and_demand;
 mod workforce;
 
 /// Every update takes 100 milliseconds in here.

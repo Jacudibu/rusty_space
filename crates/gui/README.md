@@ -18,7 +18,10 @@ All windows of the game, drawn with [egui](https://github.com/emilk/egui).
   - `draft`: What the player wants to change, and what the station is going to look like afterwards. Nothing gets sent until they apply it. Never call these rules on your own, `ModulePlan` (common) knows all of them.
   - `module_table`: One row for each kind of module, and one column for each tier.
   - `overview`: Everything below that table. What's sold and bought, the build order, and what it takes to build all of it.
-  - `production_rates`: How much some modules produce and use up per minute.
+- `production_rates`: How much some modules produce and use up per minute. Used by `station_window` and `supply_and_demand`, so both of them always show the same numbers.
+- `supply_and_demand`: What everything we own makes, uses, sells and wants. Only calculated while it's open, and once per tick.
+  - `flows`: Collects these numbers for each building.
+  - `view`: Adds them up for a sector, a cluster or the universe, and draws them.
 - `overview`: The summaries of sectors and clusters when the camera is far away. They are behind all windows, and don't react to the mouse.
 - `sector_info`: The position of the mouse, and who owns that sector.
 - `main_menu`: The first thing players see, and everything they are able to do without a universe. Continues the latest save, no matter what its file is called.

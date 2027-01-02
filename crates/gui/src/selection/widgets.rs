@@ -2,8 +2,8 @@ use crate::icons::Icon;
 use crate::station_window::WARNING_COLOR;
 use bevy_egui::egui::text::{LayoutJob, TextWrapping};
 use bevy_egui::egui::{
-    Align, Align2, Color32, FontSelection, Galley, Layout, Painter, Rect, Response, Sense, Shape,
-    Stroke, TextStyle, Ui, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Align2, Color32, CursorIcon, FontSelection, Galley, Layout, Painter, Pos2, Rect,
+    Response, Sense, Shape, Stroke, TextStyle, Ui, WidgetInfo, WidgetType, pos2, vec2,
 };
 
 pub const HULL_COLOR: Color32 = Color32::from_rgb(0x57, 0xb0, 0x57);
@@ -15,7 +15,7 @@ const SECTION_PADDING: f32 = 8.0;
 /// Enough for an arrow or an icon at the right side.
 const MARKER_WIDTH: f32 = 16.0;
 const BAR_HEIGHT: f32 = 5.0;
-const ROW_HEIGHT: f32 = 22.0;
+pub const ROW_HEIGHT: f32 = 22.0;
 const ICON_SIZE: f32 = 16.0;
 
 /// The most important thing to know about a section, without having to open it.
@@ -100,13 +100,7 @@ pub fn draw_expandable_title(
     let color = visuals.text_color();
     let inner = rect.shrink2(vec2(SECTION_PADDING, 0.0));
     let center = pos2(inner.left() + 3.0, inner.center().y);
-    let corners = match is_open {
-        true => [vec2(-4.0, -3.0), vec2(4.0, -3.0), vec2(0.0, 4.0)],
-        false => [vec2(-3.0, -4.0), vec2(4.0, 0.0), vec2(-3.0, 4.0)],
-    };
-    let triangle = corners.map(|x| center + x).to_vec();
-    ui.painter()
-        .add(Shape::convex_polygon(triangle, color, Stroke::NONE));
+    paint_triangle(ui, center, is_open, color);
 
     let label_rect = inner.with_min_x(inner.left() + 14.0);
     let value_rect = inner.with_max_x(inner.right() - MARKER_WIDTH - 4.0);
@@ -119,6 +113,17 @@ pub fn draw_expandable_title(
     };
     icon.draw(ui.painter(), center, ICON_SIZE);
     response
+}
+
+/// It tells whether there's more to see below.
+pub fn paint_triangle(ui: &Ui, center: Pos2, is_open: bool, color: Color32) {
+    let corners = match is_open {
+        true => [vec2(-4.0, -3.0), vec2(4.0, -3.0), vec2(0.0, 4.0)],
+        false => [vec2(-3.0, -4.0), vec2(4.0, 0.0), vec2(-3.0, 4.0)],
+    };
+    let triangle = corners.map(|x| center + x).to_vec();
+    ui.painter()
+        .add(Shape::convex_polygon(triangle, color, Stroke::NONE));
 }
 
 fn allocate_button(ui: &mut Ui, label: &str, is_selected: bool) -> (Rect, Response) {
@@ -285,6 +290,9 @@ pub enum Cell<'a> {
     Text(String),
     Weak(String),
     Warning(String),
+    Colored(String, Color32),
+    /// Players have chosen this, so it might be too long. It starts a bit further to the right.
+    Name(&'a str, f32),
     Item(Icon, &'a str),
     Bar(f32),
 }
@@ -296,10 +304,44 @@ pub type Column = (f32, Align);
 pub fn draw_row<const N: usize>(ui: &mut Ui, columns: &[Column; N], cells: [Cell; N]) -> Response {
     let width = columns.iter().map(|(width, _)| width).sum();
     let (row, response) = ui.allocate_exact_size(vec2(width, ROW_HEIGHT), Sense::hover());
-    let visuals = ui.visuals();
-    let line = visuals.widgets.noninteractive.bg_stroke;
+    let line = ui.visuals().widgets.noninteractive.bg_stroke;
     ui.painter().hline(row.x_range(), row.bottom(), line);
+    paint_cells(ui, row, columns, cells, None);
+    response
+}
 
+/// Same as [draw_row], but it reacts to clicks. The label is for everyone who can't see it.
+pub fn draw_clickable_row<const N: usize>(
+    ui: &mut Ui,
+    columns: &[Column; N],
+    cells: [Cell; N],
+    (label, is_selected): (&str, bool),
+) -> Response {
+    let width = columns.iter().map(|(width, _)| width).sum();
+    let (row, response) = ui.allocate_exact_size(vec2(width, ROW_HEIGHT), Sense::click());
+    response.widget_info(|| {
+        WidgetInfo::selected(WidgetType::Button, ui.is_enabled(), is_selected, label)
+    });
+    let visuals = ui.visuals();
+    let radius = visuals.widgets.hovered.corner_radius;
+    let text_color = is_selected.then(|| visuals.strong_text_color());
+    if is_selected {
+        (ui.painter()).rect_filled(row, radius, visuals.selection.bg_fill);
+    } else if response.hovered() {
+        (ui.painter()).rect_filled(row, radius, visuals.widgets.hovered.weak_bg_fill);
+    }
+    paint_cells(ui, row, columns, cells, text_color);
+    response.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+fn paint_cells<const N: usize>(
+    ui: &Ui,
+    row: Rect,
+    columns: &[Column; N],
+    cells: [Cell; N],
+    text_color: Option<Color32>,
+) {
+    let text_color = text_color.unwrap_or(ui.visuals().text_color());
     let mut left = row.left();
     for ((width, align), cell) in columns.iter().zip(cells) {
         let cell_rect = Rect::from_min_size(pos2(left, row.top()), vec2(*width, row.height()));
@@ -307,14 +349,19 @@ pub fn draw_row<const N: usize>(ui: &mut Ui, columns: &[Column; N], cells: [Cell
         left += width;
         match cell {
             Cell::Title(text) => paint_text(ui, rect, *align, text, weak_color(ui)),
-            Cell::Text(text) => paint_text(ui, rect, *align, &text, visuals.text_color()),
+            Cell::Text(text) => paint_text(ui, rect, *align, &text, text_color),
             Cell::Weak(text) => paint_text(ui, rect, *align, &text, weak_color(ui)),
             Cell::Warning(text) => paint_text(ui, rect, *align, &text, WARNING_COLOR),
+            Cell::Colored(text, color) => paint_text(ui, rect, *align, &text, color),
+            Cell::Name(name, indent) => {
+                let rect = rect.with_min_x(rect.left() + indent);
+                paint_label_and_value(ui, rect, (name, text_color), ("", text_color));
+            }
             Cell::Item(icon, name) => {
                 let center = rect.left_center() + vec2(ICON_SIZE / 2.0, 0.0);
                 icon.draw(ui.painter(), center, ICON_SIZE);
                 let rect = rect.with_min_x(rect.left() + ICON_SIZE + 5.0);
-                paint_text(ui, rect, Align::Min, name, visuals.text_color());
+                paint_text(ui, rect, Align::Min, name, text_color);
             }
             Cell::Bar(progress) => {
                 let size = vec2(rect.width(), BAR_HEIGHT);
@@ -323,7 +370,6 @@ pub fn draw_row<const N: usize>(ui: &mut Ui, columns: &[Column; N], cells: [Cell
             }
         }
     }
-    response
 }
 
 /// The one of egui is hard to read on top of a button.
