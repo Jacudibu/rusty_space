@@ -1,6 +1,7 @@
 //! The list of everything that was below the mouse.
 
 use super::*;
+use bevy::prelude::ButtonInput;
 use player_input::{ContextMenu, OpenedSelectionMenu, SelectionMenu};
 
 const MOUSE: Vec2 = Vec2::new(800.0, 300.0);
@@ -81,7 +82,7 @@ fn stations_come_first() {
 fn a_click_selects_it(#[case] row: &str, #[case] expected: &[&str]) {
     let mut app = create_app_with_menu();
     // That's what the click on the map has already done
-    select(&mut app, "Our Ship");
+    select(&mut app, "Our Station");
     click_on_row(&mut app, row);
     assert_eq!(expected, selection(&mut app));
     assert!(!is_open(&app));
@@ -105,6 +106,29 @@ fn a_right_click_opens_the_orders_for_it() {
     assert_eq!(Vec2::new(position.x, position.y), menu.screen_position);
     assert!(is_visible(&app, "Dock"));
     assert_eq!(vec!["Our Ship"], selection(&mut app));
+}
+
+/// The player didn't ask for the menu, so it shouldn't be in their way.
+#[test]
+fn the_camera_still_moves() {
+    let mut app = create_app_with_menu();
+    let is_pressed = |app: &App, key| app.world().resource::<ButtonInput<KeyCode>>().pressed(key);
+    for (key, text) in [
+        (KeyCode::KeyW, "w"),
+        (KeyCode::KeyA, "a"),
+        (KeyCode::KeyS, "s"),
+        (KeyCode::KeyD, "d"),
+    ] {
+        let character = Key::Character(text.into());
+        change_key(&mut app, key, character.clone(), ButtonState::Pressed);
+        assert!(is_pressed(&app, key));
+        change_key(&mut app, key, character, ButtonState::Released);
+        assert!(!is_pressed(&app, key));
+    }
+    assert!(is_open(&app));
+
+    press_key(&mut app, KeyCode::KeyV, Key::Character("v".into()));
+    assert!(!is_visible(&app, "Click on the map to place it"));
 }
 
 #[test]

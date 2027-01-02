@@ -16,6 +16,7 @@ pub use camera_settings::CameraSettings;
 use common::states::{ApplicationState, MouseCursorOverUiState};
 pub use main_camera::MainCamera;
 pub use overview::MapOverview;
+pub use panning::PANNING_KEYS;
 
 /// Inserts the main camera and offers ways to control it.
 /// May be configured by editing [CameraSettings].
