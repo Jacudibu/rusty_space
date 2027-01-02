@@ -72,7 +72,7 @@ There's no need for energy cells in T0 modules. Most of the better ones can't wo
 | Rare Earths ✅ | Asteroids (rare) | Superconductors |
 | Lithium ✅ | Planets (hot, sometimes molten) | Batteries, Fusion Cores |
 | Oil ✅ | Planets (hot) | Polymers, Energy Cells |
-| Hydrogen ✅ | Gas Giants | Polymers, Wafers, Fusion Cores |
+| Hydrogen ✅ | Gas Giants | Polymers, Wafers, Fusion Cores, Generator upgrades |
 | Methane ✅ | Gas Giants | Graphite, Polymers, Ammunition |
 | Helium ✅ | Gas Giants (uncommon) | Coolant, Carbon Nanotubes |
 
@@ -109,7 +109,7 @@ Very bright stars are [rare](map.md#stars), which makes their sectors more valua
 | Water ✅ | Ice | Crops, Meals, Lab Supplies, Hydrogen (on planets) |
 | Graphite ✅ | Methane | Steel Beams, Graphene, Batteries |
 | Polymers ✅ | Methane, Hydrogen | Panels, Composites, Tools, Gadgets |
-| Steel Beams ✅ | Refined Metals, Graphite | Weapon Parts, T1 modules, Gates |
+| Steel Beams ✅ | Refined Metals, Graphite | Weapon Parts, T1 modules, Generator upgrades, Gates |
 | Panels ✅ | Silica, Polymers | T1 modules, Gates |
 | Machine Parts ✅ | Refined Metals, Copper Wire | Control Units, Engine Parts, Tools, T1 modules, Generator upgrades, Gates |
 | Wafers ✅ | Silica, Hydrogen | Circuits, S and M ships, Gates |
@@ -131,15 +131,15 @@ Very bright stars are [rare](map.md#stars), which makes their sectors more valua
 | Coolant ✅ | Ammonia, Helium, Energy Cells | Superconductors, Shield Emitters, Generator upgrades |
 | Graphene ✅ | Graphite, Energy Cells | Composites, Carbon Nanotubes |
 | Superalloys ✅ | Refined Metals, Cobalt Ore, Energy Cells | Engine Parts, T2 modules, Gates |
-| Circuits ✅ | Wafers, Copper Wire, Energy Cells | Control Units, Advanced Circuits, Shield Emitters, Weapon Parts, Gadgets, L ships |
+| Circuits ✅ | Wafers, Copper Wire, Energy Cells | Control Units, Advanced Circuits, Shield Emitters, Weapon Parts, Gadgets, L ships, Generator upgrades |
 | Composites ✅ | Graphene, Polymers, Energy Cells | T2 modules, L ships, Gates |
-| Control Units ✅ | Circuits, Machine Parts, Energy Cells | T2 modules, Gates |
-| Engine Parts ✅ | Machine Parts, Superalloys, Energy Cells | Ship modules, Defense modules, L and XL ships |
-| Shield Emitters ✅ | Circuits, Coolant, Energy Cells | Ship modules, L and XL ships |
-| Weapon Parts ✅ | Steel Beams, Circuits, Energy Cells | Ship modules, L and XL ships |
+| Control Units ✅ | Circuits, Machine Parts, Energy Cells | T2 modules, Generator upgrades, Gates |
+| Engine Parts ✅ | Machine Parts, Superalloys, Energy Cells | Ship modules, Defense modules, L and XL ships, Generator upgrades |
+| Shield Emitters ✅ | Circuits, Coolant, Energy Cells | Ship modules, L and XL ships, Generator upgrades |
+| Weapon Parts ✅ | Steel Beams, Circuits, Energy Cells | Ship modules, L and XL ships, Generator upgrades |
 | Ammunition ✅ | Refined Metals, Methane | Combat |
-| Tools ✅ | Machine Parts, Polymers | Workers |
-| Lab Supplies ✅ | Silica, Water | Workers |
+| Tools ✅ | Machine Parts, Polymers | Workers, Generator upgrades |
+| Lab Supplies ✅ | Silica, Water | Workers, Generator upgrades |
 | Gadgets ✅ | Circuits, Polymers, Energy Cells | Workers |
 
 ### Made in T2 Modules
@@ -151,8 +151,8 @@ These need weightlessness, so nobody can make them [on a planet](raw_resources/t
 | Advanced Circuits ✅ | Circuits, Carbon Nanotubes, Energy Cells | Smart Plating, XL ships |
 | Smart Plating ✅ | Advanced Circuits, Refined Metals, Carbon Nanotubes, Energy Cells | T3 modules, XL ships, Gates |
 | Superconductors ✅ | Rare Earths, Copper Wire, Coolant, Energy Cells | Fusion Cores, T3 modules, Generator upgrades, Gates |
-| Batteries ✅ | Lithium, Cobalt Ore, Graphite, Energy Cells | T3 modules, Gates |
-| Fusion Cores ✅ | Superconductors, Lithium, Hydrogen, Energy Cells | XL ships |
+| Batteries ✅ | Lithium, Cobalt Ore, Graphite, Energy Cells | T3 modules, Generator upgrades, Gates |
+| Fusion Cores ✅ | Superconductors, Lithium, Hydrogen, Energy Cells | XL ships, Generator upgrades |
 
 ## Production Chains
 ✅ **Implemented**

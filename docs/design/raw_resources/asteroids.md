@@ -29,7 +29,7 @@ There's no belt in the smallest sectors, because they only have two orbits, and 
 
 Nobody is able to build stations in an asteroid field, not even the owner of the sector. In a solar system, that only counts for the orbit of its [asteroid belt](#asteroid-belts). The ancient [generators](../sector_claiming.md#generators) are safe from them, but nothing we build is impact proof. So it's still possible to claim such a sector, and ships don't have to worry about it either. While planning a station, players see that before they claim anything, and so does everyone who has a look at the generator.
 
-That leaves empty sectors and solar systems to build something. The ore always has to be moved to another sector before anyone is able to refine it. Later on, [upgrades](../sector_claiming.md#upgrades) for its generator make up for that with a higher density of asteroids.
+That leaves empty sectors and solar systems to build something. The ore always has to be moved to another sector before anyone is able to refine it. 🛠️ **Planned:** [Upgrades](../sector_claiming.md#upgrades) for its generator make up for that with more ore in every asteroid, or get rid of them, so that there's space for stations after all.
 
 💡 **Idea:** Expensive protective plating could make it possible after all.
 
