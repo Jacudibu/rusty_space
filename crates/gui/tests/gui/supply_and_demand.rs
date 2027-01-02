@@ -1,7 +1,10 @@
 //! The window that adds up what all of our stations make and need.
 
 use crate::*;
+use bevy::ecs::system::SystemState;
 use common::components::Workforce;
+use common::types::local_hex_position::LocalHexPosition;
+use common::types::map_position::MapPosition;
 use economy::BuyOrders;
 use game_data::MEAL_ITEM_ID;
 use persistence::data::WorkforceSaveData;
@@ -38,6 +41,56 @@ fn create_universe() -> App {
     )
 }
 
+struct SectorOnMap {
+    coordinate: Hex,
+    name: String,
+    position: MapPosition,
+}
+
+/// Only sectors of generated maps belong to a cluster. This returns the name of the one around the left sector, that sector
+/// itself, another one in the same cluster, and one that's somewhere else.
+fn find_cluster() -> (String, [SectorOnMap; 3]) {
+    let mut app = create_app();
+    let mut map = SystemState::<CurrentMap>::new(app.world_mut());
+    let map = map.get(app.world()).unwrap();
+    let map = map.generator();
+    let cluster = map.name_of_cluster_with(LEFT_SECTOR).unwrap();
+    let is_inside = |x: &Hex| map.name_of_cluster_with(*x).as_ref() == Some(&cluster);
+    let (inside, outside): (Vec<_>, Vec<_>) = map
+        .sectors_within(1e4)
+        .filter(|x| *x != LEFT_SECTOR)
+        .partition(is_inside);
+    let sectors = [LEFT_SECTOR, inside[0], outside[0]].map(|coordinate| SectorOnMap {
+        coordinate,
+        name: map.name_of(coordinate),
+        position: map.position_of(coordinate),
+    });
+    (cluster, sectors)
+}
+
+/// Silica is made in the left sector. There's a factory for wafers in the same cluster, and another one somewhere else.
+fn create_universe_with_cluster(sectors: [SectorOnMap; 3]) -> App {
+    let [home, neighbor, far_away] = sectors;
+    create_app_with(
+        |station| add_production(station, "silica"),
+        |universe, player| {
+            (universe.sectors.last_mut().unwrap())
+                .with_name(home.name)
+                .with_position(home.position);
+            for (sector, name) in [(neighbor, "Near Factory"), (far_away, "Far Factory")] {
+                (universe.sectors.add(sector.coordinate))
+                    .with_name(sector.name)
+                    .with_position(sector.position)
+                    .with_owner(player)
+                    .with_energy_cells(100);
+                let position = LocalHexPosition::new(sector.coordinate, Vec2::new(0.0, 100.0));
+                let factory = universe.stations.add(position, name, player);
+                add_production(factory.with_basic_modules(), "wafers");
+            }
+        },
+    )
+}
+
 fn open(app: &mut App) {
     run_ticks(app, 5);
     click(app, OPEN);
@@ -64,7 +117,7 @@ fn is_above(app: &App, upper: &str, lower: &str) -> bool {
 
 /// Modules are half as fast again because their workers are happy, and nobody else's station counts.
 #[test]
-fn goods_are_added_up_for_every_scope() {
+fn goods_are_added_up_for_sectors_and_the_universe() {
     let mut app = create_universe();
     open(&mut app);
     // Starts with the sector in the middle of the screen
@@ -115,6 +168,32 @@ fn sectors_tell_whether_others_could_help() {
     assert_eq!([true, false], names(&app));
     click(&mut app, &left);
     assert_eq!([false, false], names(&app));
+}
+
+#[test]
+fn clusters_add_up_all_of_their_sectors_and_nothing_else() {
+    let (cluster, sectors) = find_cluster();
+    let mut app = create_universe_with_cluster(sectors);
+    open(&mut app);
+    click(&mut app, SILICA);
+    let rest = format!("Rest of {cluster}");
+    assert_row(&app, SILICA, &["180", "+180"]);
+    assert_row(&app, &rest, &["−20"]);
+    assert_row(&app, "Other Clusters", &["−20"]);
+
+    click(&mut app, &rest);
+    assert_row(&app, SILICA, &["180", "20", "+160"]);
+    assert_row(&app, "Our Station", &["+180"]);
+    assert_row(&app, "Near Factory", &["−20"]);
+    assert_row(&app, "Other Clusters", &["−20"]);
+    assert!(!is_visible(&app, "Far Factory"));
+    assert!(!is_visible(&app, "Rest of"));
+
+    click(&mut app, "Universe");
+    assert_row(&app, SILICA, &["180", "40", "+140"]);
+
+    click(&mut app, "Cluster");
+    assert_row(&app, SILICA, &["180", "20", "+160"]);
 }
 
 fn find_name_of_sector(app: &mut App, coordinate: Hex) -> String {
