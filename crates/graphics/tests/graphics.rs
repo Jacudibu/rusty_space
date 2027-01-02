@@ -554,6 +554,15 @@ fn ships_show_the_icon_of_their_template() {
     assert_eq!(Vec2::new(2.0, -4.0), position);
     let size = get::<Sprite>(&app, icon).custom_size;
     assert_eq!(Some(Vec2::splat(3.0)), size);
+
+    // Ships shrink while they are docking, but that must not move the icon into their hull
+    let mut ship_entity = app.world_mut().entity_mut(ship);
+    ship_entity.insert(SimulationScale::from(0.1));
+    run_ticks(&mut app, 3);
+    let hull = *get::<Transform>(&app, ship);
+    assert!(hull.scale.x < 0.25);
+    let icon = hull * *get::<Transform>(&app, icon);
+    assert_eq!(hull.translation.z + z_layers::SHIP_ICON, icon.translation.z);
 }
 
 /// Creates a ship that's waiting for orders, and a player who wants to see what it's up to.
