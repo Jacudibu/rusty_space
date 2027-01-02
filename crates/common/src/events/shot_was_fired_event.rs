@@ -14,6 +14,8 @@ pub struct ShotWasFiredEvent {
     pub slot: usize,
     pub kind: GunKind,
     pub size: ShipSize,
+    /// How strong the gun is, no matter how much of that has reached the hull.
+    pub damage: u32,
     /// The center of the target.
     pub hit_at: SectorPosition,
 }

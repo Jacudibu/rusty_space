@@ -38,6 +38,11 @@ impl SimulationTransform {
         self.after = placement;
     }
 
+    /// Where this was before and after the last tick.
+    pub fn before_and_after(&self) -> [Vec2; 2] {
+        [self.before.translation, self.after.translation]
+    }
+
     /// 0.0 is where this was before the last tick, 1.0 is where it is right now.
     fn interpolate(&self, overstep_fraction: f32) -> GlobalPlacement {
         let Self { before, after } = self;

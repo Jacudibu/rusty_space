@@ -1,4 +1,4 @@
-use crate::{SpriteHandles, z_layers};
+use crate::{SpriteHandles, overview, z_layers};
 use bevy::app::{App, Plugin, Update};
 use bevy::prelude::{
     AppGizmoBuilder, BevyError, Commands, Component, DespawnOnExit, GizmoConfig, GizmoConfigGroup,
@@ -54,6 +54,7 @@ fn spawn_preview(mut commands: Commands, sprites: Res<SpriteHandles>) {
         Name::new("Construction Site Preview"),
         ConstructionSitePreview {},
         DespawnOnExit(ConstructionMode::On),
+        overview::all_layers(),
         sprites
             .station
             .create_sprite(constants::colors::INVALID_PREVIEW_COLOR),

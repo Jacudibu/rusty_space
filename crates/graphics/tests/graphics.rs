@@ -1,13 +1,15 @@
 //! Everything that's spawned by the simulation should receive the right graphics, without the simulation knowing about it.
 
 use bevy::asset::{AssetApp, AssetPlugin, AssetServer, Assets};
+use bevy::camera::visibility::RenderLayers;
 use bevy::color::palettes::css;
 use bevy::color::{Alpha, LinearRgba};
 use bevy::gizmos::GizmoAsset;
 use bevy::gizmos::config::ErasedGizmoConfigGroup;
 use bevy::gizmos::gizmos::GizmoBuffer;
 use bevy::image::Image;
-use bevy::input::mouse::MouseButtonInput;
+use bevy::input::mouse::{MouseButtonInput, MouseScrollUnit, MouseWheel};
+use bevy::input::touch::TouchPhase;
 use bevy::input::{ButtonState, InputPlugin};
 use bevy::mesh::{Mesh, Mesh2d};
 use bevy::prelude::{
@@ -15,8 +17,9 @@ use bevy::prelude::{
     MouseButton, Name, NextState, Projection, Quat, Query, Sprite, Text2d, Time, Transform, Vec2,
     ViewVisibility, Visibility, Window, With, Without,
 };
+use bevy::render::storage::ShaderBuffer;
 use bevy::shader::Shader;
-use bevy::sprite_render::MeshMaterial2d;
+use bevy::sprite_render::{ColorMaterial, MeshMaterial2d};
 use bevy::time::TimeUpdateStrategy;
 use bevy::window::WindowResolution;
 use common::components::celestials::{GasGiant, Planet, Star};
@@ -53,7 +56,8 @@ use game_data::{
     SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, ShipSize,
 };
 use graphics::{
-    GraphicsPlugin, PlanetMaterial, SpriteHandles, StarMaterial, TaskIconSprite, z_layers,
+    GraphicsPlugin, PlanetMaterial, ShipDots, SpriteHandles, StarMaterial, TaskIconSprite,
+    color_of_gun, z_layers,
 };
 use hexx::Hex;
 use persistence::data::{
@@ -61,8 +65,8 @@ use persistence::data::{
 };
 use player_commands::CommandQueuePlugin;
 use player_input::{
-    ConstructionMode, EntityIsSelected, InSelectedFleet, MouseCursor, MouseSectorPosition,
-    PlayerInputPlugin, ShowTaskIcons,
+    ConstructionMode, EntityIsSelected, InSelectedFleet, MainCamera, MouseCursor,
+    MouseSectorPosition, PlayerInputPlugin, ShowTaskIcons,
 };
 use rstest::rstest;
 use std::path::PathBuf;
@@ -106,6 +110,9 @@ fn create_test_app() -> (TestApp, PersistentFactionId) {
             app.init_asset::<Mesh>();
             app.init_asset::<Shader>();
             app.init_asset::<GizmoAsset>();
+            app.init_asset::<ColorMaterial>();
+            app.init_asset::<ShaderBuffer>();
+            app.init_resource::<bevy::camera::ClearColor>();
             SpriteHandles::load(&asset_directory, app).unwrap();
             app.add_plugins(GraphicsPlugin);
 
@@ -753,6 +760,7 @@ fn fights_are_visible() {
         slot: 0,
         kind: GunKind::Beam,
         size: ShipSize::S,
+        damage: 20,
         hit_at,
     });
     let health = get::<Health>(&app, target).clone();
@@ -786,6 +794,32 @@ fn fights_are_visible() {
     run_ticks(&mut app, 10);
     let points = points_of_combat(&mut app);
     assert!(!points.is_empty() && points.len() < shots);
+
+    // Shots are still visible in front of a summary, health bars would be way too small
+    let missiles_after_shot = |app: &mut App| {
+        app.world_mut().write_message(ShotWasFiredEvent {
+            shooter: TypedEntity::Ship(shooter.into()),
+            slot: 0,
+            kind: GunKind::Explosive,
+            size: ShipSize::S,
+            damage: 20,
+            hit_at,
+        });
+        run_ticks(app, 1);
+        let [r, g, b] = color_of_gun(GunKind::Explosive);
+        let missiles = drawn_points(app, Color::srgb_u8(r, g, b)).len();
+        assert_eq!(missiles, points_of_combat(app).len());
+        missiles
+    };
+    zoom_out(&mut app, 10.0);
+    assert!(missiles_after_shot(&mut app) > 0);
+    zoom_out(&mut app, 10.0);
+    assert_eq!(0, missiles_after_shot(&mut app));
+
+    // Nobody sees them later on either
+    run_ticks(&mut app, 10);
+    zoom_out(&mut app, -10.0);
+    assert!(points_of_combat(&mut app).is_empty());
 }
 
 #[test]
@@ -806,6 +840,7 @@ fn shots_of_turrets_start_at_their_station() {
             slot,
             kind: GunKind::Beam,
             size: ShipSize::S,
+            damage: 20,
             hit_at,
         });
     }
@@ -1606,4 +1641,165 @@ fn new_stations_have_a_preview() {
     set_mode(&mut app, ConstructionMode::Off);
     let mut names = app.world_mut().query::<&Name>();
     assert!(names.iter(app.world()).all(|x| x.as_str() != NAME));
+}
+
+fn zoom_out(app: &mut App, steps: f32) {
+    let mut windows = app.world_mut().query::<&Window>();
+    if windows.iter(app.world()).next().is_none() {
+        app.world_mut().spawn(Window::default());
+    }
+    app.world_mut().write_message(MouseWheel {
+        unit: MouseScrollUnit::Line,
+        x: 0.0,
+        y: -steps,
+        window: Entity::PLACEHOLDER,
+        phase: TouchPhase::Moved,
+    });
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let mut before = 0.0;
+    loop {
+        app.update();
+        let camera = single::<MainCamera>(app);
+        let Projection::Orthographic(projection) = get::<Projection>(app, camera) else {
+            panic!("It's a 2D game");
+        };
+        if (projection.scale - before).abs() < 0.0001 && projection.scale != 1.0 {
+            return;
+        }
+        before = projection.scale;
+        assert!(Instant::now() < deadline);
+    }
+}
+
+/// The hexagon in front of a sector.
+fn cover_of(app: &mut App, sector: Hex) -> Entity {
+    let sector = find_sector(app, sector);
+    let mut children = get::<Children>(app, sector).iter();
+    *children
+        .find(|x| app.world().get::<Mesh2d>(**x).is_some())
+        .expect("It's covered")
+}
+
+#[test]
+fn only_the_overview_is_visible_from_far_away() {
+    let mut app = create_app_with_everything();
+    app.update();
+    let camera = single::<MainCamera>(&mut app);
+    let is_visible = |app: &App, entity: Entity| {
+        let layers = app.world().get::<RenderLayers>(entity);
+        let layers = layers.cloned().unwrap_or_default();
+        layers.intersects(get::<RenderLayers>(app, camera))
+    };
+    let station = single::<Station>(&mut app);
+    assert!(is_visible(&app, station));
+
+    zoom_out(&mut app, 10.0);
+    let cover = cover_of(&mut app, RIGHT_SECTOR);
+    assert!(!is_visible(&app, station));
+    assert!(is_visible(&app, cover));
+
+    zoom_out(&mut app, -9.0);
+    assert!(is_visible(&app, station));
+    assert!(!is_visible(&app, cover));
+}
+
+#[test]
+fn sectors_have_the_color_of_their_owner_in_the_overview() {
+    let mut app = create_app_with_everything();
+    zoom_out(&mut app, 20.0);
+    let color_of = |app: &mut App, sector| {
+        let cover = cover_of(app, sector);
+        let material = get::<MeshMaterial2d<ColorMaterial>>(app, cover).0.clone();
+        let materials = app.world().resource::<Assets<ColorMaterial>>();
+        materials.get(&material).unwrap().color
+    };
+    let owned = color_of(&mut app, LEFT_SECTOR);
+    assert_eq!(owned, color_of(&mut app, RIGHT_SECTOR));
+    assert_eq!(1.0, owned.alpha());
+
+    change_owner(&mut app, RIGHT_SECTOR, None);
+    app.update();
+    assert_eq!(owned, color_of(&mut app, LEFT_SECTOR));
+    assert_ne!(owned, color_of(&mut app, RIGHT_SECTOR));
+}
+
+#[test]
+fn every_ship_is_a_dot_in_the_overview() {
+    let mut app = create_app_with_everything();
+    let [transport, miner] = ["Transport", "Miner"].map(|x| find_by_name(&mut app, x));
+    let dots = |app: &App| {
+        let dots = app.world().resource::<ShipDots>().positions();
+        dots.collect::<Vec<_>>()
+    };
+    app.update();
+    assert!(dots(&app).is_empty());
+
+    zoom_out(&mut app, 10.0);
+    let mut expected = [transport, miner].map(|x| position_on_screen(&app, x));
+    let mut actual: Vec<_> = dots(&app).into_iter().map(|x| x.0).collect();
+    expected.sort_by(|a, b| a.x.total_cmp(&b.x));
+    actual.sort_by(|a, b| a.x.total_cmp(&b.x));
+    assert_eq!(expected.len(), actual.len());
+    for (expected, actual) in expected.into_iter().zip(actual) {
+        assert_close(expected, actual);
+    }
+
+    // Selected ships are in front of all the others
+    for (ship, other) in [(transport, miner), (miner, transport)] {
+        app.world_mut().entity_mut(ship).insert(EntityIsSelected {});
+        (app.world_mut().entity_mut(other)).remove::<EntityIsSelected>();
+        app.update();
+        let dots = dots(&app);
+        assert_eq!(
+            vec![false, true],
+            dots.iter().map(|x| x.1).collect::<Vec<_>>()
+        );
+        assert_close(position_on_screen(&app, ship), dots[1].0);
+    }
+}
+
+#[test]
+fn fights_shake_their_sector() {
+    let mut app = create_app_with_everything();
+    let shooter = single::<Station>(&mut app);
+    let hit_at = *get::<SectorPosition>(&app, shooter);
+    // Returns how far both sectors move while there's a fight in the right one
+    let shake = |app: &mut App, damage: u32| {
+        let mut distances = [0.0_f32; 2];
+        for _ in 0..30 {
+            app.world_mut().write_message(ShotWasFiredEvent {
+                shooter: TypedEntity::Station(shooter.into()),
+                slot: 0,
+                kind: GunKind::Beam,
+                size: ShipSize::S,
+                damage,
+                hit_at,
+            });
+            app.update();
+            for (sector, distance) in [LEFT_SECTOR, RIGHT_SECTOR].iter().zip(&mut distances) {
+                let cover = cover_of(app, *sector);
+                let offset = position_on_screen(app, cover).length();
+                *distance = distance.max(offset);
+                // The outline has to stay where the hexagon is
+                let outline = outline_and_transform_of(app, *sector).1;
+                assert_eq!(offset, outline.translation.truncate().length());
+            }
+        }
+        distances
+    };
+
+    // Sectors aren't covered before that
+    app.update();
+    let [left, close] = shake(&mut app, 20);
+    assert_eq!(0.0, left);
+    assert!(close > 0.0);
+
+    zoom_out(&mut app, 10.0);
+    let [left, small] = shake(&mut app, 20);
+    assert_eq!(0.0, left);
+    // It's the same on the screen, and not in world space
+    assert!(small > close);
+    let [left, large] = shake(&mut app, 100_000);
+    assert_eq!(0.0, left);
+    assert!(large > 1.5 * small, "{small}, {large}");
 }

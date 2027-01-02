@@ -7,6 +7,7 @@ mod construction_site_preview;
 mod faction_colors;
 mod gizmos;
 mod highlighted_corners;
+mod overview;
 mod planet_names;
 mod selection;
 mod ship_icons;
@@ -21,6 +22,7 @@ pub mod z_layers;
 pub use broken_images::BrokenImages;
 pub use celestials::{CelestialPlugin, PlanetMaterial, StarMaterial, color_of_star};
 pub use gizmos::color_of_gun;
+pub use overview::{DotMaterial, ShipDots};
 pub use sprite_handles::{SelectableSprite, SpriteHandles, TaskIcons};
 
 use bevy::app::{App, FixedLast, Plugin, Update};
@@ -41,6 +43,7 @@ impl Plugin for GraphicsPlugin {
             construction_site_preview::ConstructionSitePreviewPlugin,
             gizmos::GizmoPlugin,
             celestials::CelestialPlugin,
+            overview::OverviewPlugin,
         ));
 
         app.add_message::<StationModulesChangedEvent>();

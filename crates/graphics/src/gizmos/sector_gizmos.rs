@@ -1,3 +1,4 @@
+use crate::overview;
 use bevy::app::{App, Plugin};
 use bevy::ecs::entity::EntityHashSet;
 use bevy::gizmos::GizmoAsset;
@@ -30,7 +31,7 @@ impl Plugin for SectorGizmoPlugin {
 
 /// The border of the sector this is a child of, in the color of its owner.
 #[derive(Component)]
-struct SectorOutline;
+pub(crate) struct SectorOutline;
 
 /// Holds the individually colored AssetHandles for sector outlines, one per faction.
 #[derive(Resource)]
@@ -106,6 +107,7 @@ fn spawn_retained_sector_outlines(
                     sector.coordinate.x, sector.coordinate.y
                 )),
                 SectorOutline,
+                overview::all_layers(),
                 Gizmo {
                     handle: gizmos.get(owner),
                     ..Default::default()

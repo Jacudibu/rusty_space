@@ -46,6 +46,24 @@ The first icon is what the ship is going to do. Flying to a station and docking 
 
 If a ship has a job but can't find anything to do, such as a miner without a buyer, the first icon is whatever it would like to do, in red. The same goes for warships that are waiting for repairs or ammunition nobody has. Ships without a job aren't stuck, they are just waiting for orders.
 
+### Overview
+✅ **Implemented** ([#5](https://github.com/Jacudibu/rusty_space/issues/5))
+
+Zooming out turns the map into an overview. It's there to see what's going on everywhere at a glance, and to zoom back in somewhere else. Details and overview simply fade into each other. Tab is a shortcut for that: it zooms out to the summaries of all sectors, and back in on the sector below the mouse. The further away the camera is, the less there is to see:
+
+1. Sectors turn into a hexagon in the color of their owner, with a summary in front: their name, the star and its planets, ores, how many stations there are, how much energy is left in the generator, and fleets. Planets with a colony have a ring in the color of whoever owns it. Fleets are wherever most of their ships are.
+2. Once there isn't enough space for that anymore, only the names of entire clusters are left.
+
+Less than 25 % energy is red. From even further away, clusters have a warning sign if that's the case for one of our own sectors.
+
+Every ship is a dot in the color of its faction. They are transparent, so that busy routes light up. Selected ships are larger and in front of all the others.
+
+Hexagons shake while there's a fight in their sector, and so do their borders on every other zoom level. The more damage is dealt, the stronger they do. Text always stands still. Shots are still visible in front of the summaries, but not once there are only clusters left.
+
+Nothing can be selected with a click in there, because nobody could see what it would be.
+
+💡 **Idea:** A double click on a sector could zoom right into it.
+
 ### Planets and stars
 ✅ **Implemented** ([#38](https://github.com/Jacudibu/rusty_space/issues/38))
 

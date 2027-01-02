@@ -14,7 +14,9 @@ use bevy::prelude::{
     KeyCode, Message, MessageReader, MouseButton, Mut, Name, NextState, PostUpdate, Query, ResMut,
     Resource, State, Time, Transform, Vec2, Virtual, Window, With,
 };
+use bevy::render::storage::ShaderBuffer;
 use bevy::shader::Shader;
+use bevy::sprite_render::ColorMaterial;
 use bevy::time::{Fixed, TimeUpdateStrategy};
 use bevy::window::{WindowPlugin, WindowResolution};
 use bevy_egui::{EguiFullOutput, EguiInput, EguiPostUpdateSet, egui};
@@ -94,6 +96,7 @@ mod game_menu;
 mod main_menu;
 mod multiplayer_menu;
 mod new_game_menu;
+mod overview;
 mod selection_menu;
 mod ship_templates;
 mod workforce;
@@ -207,7 +210,10 @@ fn create_app_with(
             app.init_asset::<Image>()
                 .init_asset::<Mesh>()
                 .init_asset::<Shader>()
-                .init_asset::<GizmoAsset>();
+                .init_asset::<GizmoAsset>()
+                .init_asset::<ColorMaterial>()
+                .init_asset::<ShaderBuffer>()
+                .init_resource::<bevy::camera::ClearColor>();
             // Nobody is going to see them
             SpriteHandles::load_with_resolution(&asset_directory, app, 1.0).unwrap();
             app.add_plugins((GraphicsPlugin, PlayerInputPlugin, GuiPlugin));

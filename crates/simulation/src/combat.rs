@@ -219,6 +219,7 @@ fn fire_guns(
             slot: stats.slot,
             kind: stats.kind,
             size: stats.size,
+            damage: stats.damage,
             hit_at,
         });
     }

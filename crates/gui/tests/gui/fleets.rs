@@ -46,7 +46,7 @@ fn create_universe() -> (App, FleetId) {
     (app, fleet)
 }
 
-fn add_fleet(app: &mut App, name: &str) -> FleetId {
+pub fn add_fleet(app: &mut App, name: &str) -> FleetId {
     let owner = app.world().resource::<LocalPlayerFaction>().faction_id;
     app.world_mut()
         .resource_scope(|world, mut fleets: Mut<Fleets>| {
@@ -55,7 +55,7 @@ fn add_fleet(app: &mut App, name: &str) -> FleetId {
         })
 }
 
-fn join(app: &mut App, ship: Entity, fleet: FleetId) {
+pub fn join(app: &mut App, ship: Entity, fleet: FleetId) {
     let mut commands = app.world_mut().commands();
     let builder = BehaviorBuilder::Fleet {
         fleet,
