@@ -59,6 +59,8 @@ impl Selectables<'_, '_> {
     }
 
     /// Returns everything that's below the mouse. Starts with whatever is in front of everything else, and then with the closest one.
+    /// Every ship has its own layer, but they all start with the same whole number. Their clickable circles are larger than they
+    /// look, so the closest one still comes first.
     /// That's nothing at all in the overview, since nobody would know what they are clicking on.
     pub fn below(&self, cursor: Vec2) -> Vec<(Entity, &SelectableEntity)> {
         if self.overview.as_ref().is_some_and(|x| x.hides_details()) {
@@ -79,8 +81,9 @@ impl Selectables<'_, '_> {
             .collect();
         result.sort_by(|(_, a, _), (_, b, _)| {
             let distance = |x: &Vec3| x.truncate().distance_squared(cursor.truncate());
-            b.z.total_cmp(&a.z)
+            (b.z.floor().total_cmp(&a.z.floor()))
                 .then_with(|| distance(a).total_cmp(&distance(b)))
+                .then_with(|| b.z.total_cmp(&a.z))
         });
         result
             .into_iter()
@@ -120,6 +123,30 @@ mod test {
             below.map(|(entity, _)| entity).collect::<Vec<_>>()
         });
         assert_eq!(vec![in_front, close, far_away], result.unwrap());
+    }
+
+    #[test]
+    fn the_closest_ship_comes_first_no_matter_which_one_is_in_front() {
+        let mut world = World::new();
+        let mut spawn = |x: f32, z: f32| {
+            let transform = GlobalTransform::from_xyz(x, 0.0, z);
+            let visibility = InheritedVisibility::VISIBLE;
+            world
+                .spawn((SelectableEntity::Station, transform, visibility))
+                .id()
+        };
+        let in_front = spawn(5.0, 10.75);
+        let behind = spawn(1.0, 10.25);
+        let same_place_but_in_front = spawn(1.0, 10.5);
+
+        let result = world.run_system_once(|selectables: Selectables| {
+            let below = selectables.below(Vec2::ZERO).into_iter();
+            below.map(|(entity, _)| entity).collect::<Vec<_>>()
+        });
+        assert_eq!(
+            vec![same_place_but_in_front, behind, in_front],
+            result.unwrap()
+        );
     }
 
     #[rstest]

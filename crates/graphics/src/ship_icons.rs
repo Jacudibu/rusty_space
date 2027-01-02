@@ -30,7 +30,7 @@ pub fn add_icons_to_ships(
                     Color::WHITE
                 }
             };
-            let layer = z_layers::SHIP_ICON + index as f32 * z_layers::DISTANCE_BETWEEN_ICONS;
+            let layer = z_layers::SHIP_ICON + index as f32 * z_layers::DISTANCE_BETWEEN_SHIP_ICONS;
             commands.entity(entity).with_child((
                 Name::new(format!("{name} (Icon)")),
                 Sprite {
