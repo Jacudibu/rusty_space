@@ -9,7 +9,7 @@ mod colony;
 mod counts;
 pub mod details;
 pub mod entity_list;
-mod gate;
+pub mod gate;
 mod generator;
 mod generator_upgrades;
 mod goods;

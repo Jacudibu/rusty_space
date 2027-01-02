@@ -1,6 +1,7 @@
 use crate::selection::details::{DetailsContext, SelectableComponentsItem};
 use crate::selection::supply_box::draw_supply_box;
 use crate::station_window::WARNING_COLOR;
+use bevy::prelude::Entity;
 use bevy_egui::egui::{Button, Id, Ui};
 use common::components::{ClosedGate, Gate};
 use common::types::persistent_entity_id::ComponentWithPersistentId;
@@ -21,9 +22,9 @@ pub fn draw_gate(
         return;
     };
     ui.colored_label(WARNING_COLOR, "Closed, so nobody gets through");
-    if let Some(gate) = item.unexplored_gate {
+    if let Some(unexplored) = item.unexplored_gate {
         ui.label(describe_unexplored(
-            context.map.generator().kind_of(gate.leads_to),
+            context.map.generator().kind_of(unexplored.leads_to),
         ));
     }
 
@@ -37,28 +38,57 @@ pub fn draw_gate(
         ui.label("Only the owner of this sector is able to open it.");
         return;
     }
+    draw_supply_box_of_gate(ui, item.entity, gate, closed_gate, player_commands);
+    let is_ready = closed_gate.is_ready(inventory);
+    draw_open_button(ui, item.entity, gate, is_ready, player_commands);
+}
+
+pub fn draw_supply_box_of_gate(
+    ui: &mut Ui,
+    entity: Entity,
+    gate: &Gate,
+    closed_gate: &ClosedGate,
+    player_commands: &mut PlayerCommandWriter,
+) {
     let gate = gate.id();
     draw_supply_box(
         ui,
-        item.entity,
+        entity,
         &closed_gate.suppliers,
         player_commands,
         |is_enabled| PlayerCommand::SupplyGate { gate, is_enabled },
     );
+}
 
-    let id = Id::new(("opened gate", item.entity));
+pub fn draw_open_button(
+    ui: &mut Ui,
+    entity: Entity,
+    gate: &Gate,
+    is_ready: bool,
+    player_commands: &mut PlayerCommandWriter,
+) {
+    let id = Id::new(("opened gate", entity));
     let sent = ui.data(|x| x.get_temp::<SentCommand>(id));
     if sent.is_some_and(|x| player_commands.is_pending(x)) {
         ui.add_enabled(false, Button::new("Opening..."));
         return;
     }
     let button = ui
-        .add_enabled(closed_gate.is_ready(inventory), Button::new("Open Gate"))
+        .add_enabled(is_ready, Button::new("Open Gate"))
         .on_hover_text("There's no way to close it again")
         .on_disabled_hover_text("There are still some goods missing");
     if button.clicked() {
-        let command = player_commands.send(PlayerCommand::OpenGate { gate });
+        let command = player_commands.send(PlayerCommand::OpenGate { gate: gate.id() });
         ui.data_mut(|x| x.insert_temp(id, command));
+    }
+}
+
+/// Same as [describe_unexplored], for when there isn't enough space for an entire sentence.
+pub fn hint_about(kind: SectorKind) -> &'static str {
+    match kind {
+        SectorKind::Empty => "Dark and quiet",
+        SectorKind::AsteroidField => "Lots of rocks",
+        SectorKind::StarSystem => "Something bright",
     }
 }
 

@@ -4,14 +4,13 @@ mod flows;
 mod view;
 
 use crate::button_bar;
-use crate::fleets::FleetWindow;
 use crate::icons::UiIcons;
 use crate::station_window::draw_close_button;
 use crate::supply_and_demand::flows::{EconomyQuery, OurEconomy};
 use bevy::app::{App, Plugin, Update};
 use bevy::platform::collections::HashSet;
 use bevy::prelude::{
-    ButtonInput, Commands, DetectChanges, Entity, IntoScheduleConfigs, KeyCode, Local, OnExit, Res,
+    ButtonInput, Commands, DetectChanges, Entity, IntoScheduleConfigs, KeyCode, OnExit, Res,
     ResMut, Resource, Single, Transform, With, in_state,
 };
 use bevy_egui::egui::{self, Align, Align2, ComboBox, Layout, Ui, Vec2};
@@ -30,12 +29,7 @@ impl Plugin for SupplyAndDemandPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<SupplyAndDemandWindow>()
             .add_systems(OnExit(ApplicationState::InGame), reset)
-            .add_systems(
-                Update,
-                (toggle, show_only_one_window)
-                    .chain()
-                    .run_if(in_state(ApplicationState::InGame)),
-            )
+            .add_systems(Update, toggle.run_if(in_state(ApplicationState::InGame)))
             .add_systems(
                 EguiPrimaryContextPass,
                 draw_window.run_if(in_state(ApplicationState::InGame)),
@@ -103,22 +97,6 @@ fn toggle(keys: Res<ButtonInput<KeyCode>>, mut window: ResMut<SupplyAndDemandWin
     if keys.just_pressed(TOGGLE_KEY) {
         window.is_open = !window.is_open;
     }
-}
-
-/// The list of all fleets is at the same side of the screen, so the one that was opened first has to go.
-fn show_only_one_window(
-    mut window: ResMut<SupplyAndDemandWindow>,
-    mut fleets: ResMut<FleetWindow>,
-    mut was_open: Local<bool>,
-) {
-    if window.is_open && fleets.is_open {
-        if *was_open {
-            window.is_open = false;
-        } else {
-            fleets.is_open = false;
-        }
-    }
-    *was_open = window.is_open;
 }
 
 #[allow(clippy::too_many_arguments)]
