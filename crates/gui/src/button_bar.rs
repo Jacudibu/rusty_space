@@ -1,6 +1,7 @@
 use crate::fleets::FleetWindow;
 use crate::game_menu::GameMenu;
 use crate::ship_templates::ShipTemplateWindow;
+use crate::supply_and_demand::SupplyAndDemandWindow;
 use bevy::app::{App, Plugin};
 use bevy::prelude::{IntoScheduleConfigs, NextState, Res, ResMut, State, in_state};
 use bevy_egui::egui::{self, Align2, Button, Context, Id, Vec2};
@@ -36,6 +37,7 @@ fn draw_button_bar(
     mut next_construction_mode: ResMut<NextState<ConstructionMode>>,
     mut ship_templates: ResMut<ShipTemplateWindow>,
     mut fleets: ResMut<FleetWindow>,
+    mut supply_and_demand: ResMut<SupplyAndDemandWindow>,
     simulation_state: Res<State<SimulationState>>,
     mut game_menu: ResMut<GameMenu>,
     mut player_commands: PlayerCommandWriter,
@@ -63,6 +65,9 @@ fn draw_button_bar(
                 }
                 if is_clicked("Fleets (G)", fleets.is_open) {
                     fleets.is_open = !fleets.is_open;
+                }
+                if is_clicked("Supply and Demand (E)", supply_and_demand.is_open) {
+                    supply_and_demand.is_open = !supply_and_demand.is_open;
                 }
                 let is_paused = simulation_state.get() == &SimulationState::Paused;
                 if is_clicked("Pause (Space)", is_paused) {

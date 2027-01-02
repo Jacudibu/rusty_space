@@ -76,8 +76,8 @@ impl Plugin for OverviewPlugin {
 
 /// The name of the cluster every sector belongs to.
 #[derive(Resource, Default)]
-struct ClustersOnMap {
-    names: HashMap<Entity, String>,
+pub struct ClustersOnMap {
+    pub names: HashMap<Entity, String>,
 }
 
 /// Sectors never change their cluster, so this only needs to happen when somebody opens a gate.

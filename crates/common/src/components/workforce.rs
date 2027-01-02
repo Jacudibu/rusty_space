@@ -29,6 +29,11 @@ impl Workforce {
         duration * normal_speed / (normal_speed + Milliseconds::from(self.happiness))
     }
 
+    /// How fast everything is done with the current happiness, compared to unhappy workers.
+    pub fn speed(&self) -> f32 {
+        1.0 + self.happiness as f32 / Self::MAX_HAPPINESS as f32
+    }
+
     /// Whether the workers have what they want right now.
     pub fn is_supplied_with(&self, item: &ItemId) -> bool {
         self.supplied_until.contains_key(item)
@@ -62,6 +67,8 @@ mod test {
             ..Default::default()
         };
         assert_eq!(expected, workforce.speed_up(30_000));
+        let from_speed = (30_000.0 / workforce.speed()) as Milliseconds;
+        assert_eq!(expected, from_speed);
     }
 
     #[rstest]

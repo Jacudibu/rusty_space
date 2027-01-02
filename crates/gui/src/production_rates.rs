@@ -1,22 +1,38 @@
+use common::components::Workforce;
 use common::constants::MILLISECONDS_PER_MINUTE;
 use common::producers::{LocalConditions, Producers};
-use game_data::{ConstructableModuleId, GameData, ItemId, ProducerId, RecipeElement};
+use common::sector_upgrades::SectorUpgrades;
+use common::types::entity_wrappers::SectorEntity;
+use game_data::{
+    ConstructableModuleId, GameData, ItemId, ProducerId, RecipeElement, UpgradeEffect,
+};
 use std::collections::BTreeMap;
 
 /// How much of everything is produced and used up per minute, as long as nobody has to wait for anything.
-/// Doesn't include whatever the workers do or want.
+/// Doesn't include whatever the workers want.
 pub struct ProductionRates {
     made: BTreeMap<ItemId, f32>,
     used: BTreeMap<ItemId, f32>,
 }
 
+/// How much faster the generator of the sector and happy workers make all production and shipyard modules of a station.
+/// Nobody is happy if there are no workers yet.
+pub fn speed_of_station(
+    upgrades: &SectorUpgrades,
+    sector: SectorEntity,
+    workforce: Option<&Workforce>,
+) -> f32 {
+    let bonus = upgrades.bonus(sector, UpgradeEffect::ProductionSpeed);
+    (100 + bonus) as f32 / 100.0 * workforce.map_or(1.0, Workforce::speed)
+}
+
 impl ProductionRates {
-    /// The bonus is for everything inside the sector, in percent.
+    /// The speed is what's the same for all modules of the station, see [speed_of_station].
     pub fn new(
         data: &GameData,
         producers: &Producers,
         conditions: LocalConditions,
-        bonus: u32,
+        speed: f32,
         modules: impl IntoIterator<Item = (ConstructableModuleId, u32)>,
     ) -> Self {
         let mut result = Self {
@@ -29,8 +45,7 @@ impl ProductionRates {
                 ConstructableModuleId::PlanetBuilding(id) => ProducerId::Building(id),
                 _ => continue,
             };
-            let speed = producers.speed_of(&producer, conditions) * (100 + bonus);
-            let speed = speed as f32 / 10_000.0;
+            let speed = speed * producers.speed_of(&producer, conditions) as f32 / 100.0;
             let recipes = producers.recipes_of(&producer).iter();
             let recipes: Vec<_> = recipes.filter_map(|x| data.item_recipes.get(x)).collect();
             // They take turns
@@ -48,6 +63,14 @@ impl ProductionRates {
             }
         }
         result
+    }
+
+    pub fn iter_made(&self) -> impl Iterator<Item = (ItemId, f32)> {
+        self.made.iter().map(|(item, amount)| (*item, *amount))
+    }
+
+    pub fn iter_used(&self) -> impl Iterator<Item = (ItemId, f32)> {
+        self.used.iter().map(|(item, amount)| (*item, *amount))
     }
 
     pub fn made(&self, item: &ItemId) -> f32 {

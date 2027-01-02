@@ -4,7 +4,6 @@ mod building_table;
 mod draft;
 mod module_table;
 mod overview;
-mod production_rates;
 
 use crate::icon_editor::{IconEditor, IconKind, IconStyle, draw_station_icon};
 use crate::icons::UiIcons;
@@ -55,7 +54,7 @@ const HINT_DISTANCE: f32 = 40.0;
 pub const WARNING_COLOR: Color32 = Color32::ORANGE;
 
 /// There's going to be more of it.
-const INCREASE_COLOR: Color32 = Color32::from_rgb(0x7c, 0xc4, 0xff);
+pub const INCREASE_COLOR: Color32 = Color32::from_rgb(0x7c, 0xc4, 0xff);
 /// There's going to be less of it, or the station needs it.
 pub const DECREASE_COLOR: Color32 = Color32::from_rgb(0xff, 0xb0, 0x4d);
 
@@ -484,6 +483,7 @@ fn draw_station_window(
         sector: current.sector,
         planet: current.planet.as_ref().map(|x| x.entity),
         conditions: current.conditions,
+        workforce: current.workforce,
     };
 
     let egui = egui.ctx_mut()?;
@@ -510,7 +510,7 @@ fn draw_station_window(
                         module_table::draw_modules(ui, &plan_context, draft);
                     }
                     ui.separator();
-                    overview::draw_overview(ui, &plan_context, current.workforce, draft);
+                    overview::draw_overview(ui, &plan_context, draft);
                 });
             ui.separator();
             let decision = draw_footer(ui, &plan_context, &current, opened);

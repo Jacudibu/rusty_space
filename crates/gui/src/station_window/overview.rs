@@ -16,18 +16,12 @@ const COLUMN_DISTANCE: f32 = 20.0;
 const MAX_ROWS: usize = 100;
 
 /// What the station is going to be capable of once everything has been built, and what it takes to get there.
-/// Without a workforce, new workers get everything they want.
-pub fn draw_overview(
-    ui: &mut Ui,
-    context: &PlanContext,
-    workforce: Option<&Workforce>,
-    draft: &mut Draft,
-) {
+pub fn draw_overview(ui: &mut Ui, context: &PlanContext, draft: &mut Draft) {
     let plan = draft.plan(context);
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
             ui.set_width(COLUMN_WIDTH);
-            draw_balance(ui, context, workforce, draft, &plan);
+            draw_balance(ui, context, draft, &plan);
         });
         ui.add_space(COLUMN_DISTANCE);
         ui.vertical(|ui| {
@@ -42,17 +36,11 @@ pub fn draw_overview(
     });
 }
 
-fn draw_balance(
-    ui: &mut Ui,
-    context: &PlanContext,
-    workforce: Option<&Workforce>,
-    draft: &mut Draft,
-    plan: &ModulePlan,
-) {
+fn draw_balance(ui: &mut Ui, context: &PlanContext, draft: &mut Draft, plan: &ModulePlan) {
     let data = &context.context.game_data;
     let amounts = plan.amounts();
     ui.strong("Once everything is built, per minute")
-        .on_hover_text("Happy workers are faster than that");
+        .on_hover_text(describe_happiness(context));
 
     let has = |is_same_kind: fn(&ConstructableModuleId) -> bool| amounts.keys().any(is_same_kind);
     let is_station = context.planet.is_none();
@@ -107,7 +95,13 @@ fn draw_balance(
         });
     }
 
-    draw_other_demand(ui, context, workforce, &amounts, &balance);
+    draw_other_demand(ui, context, &amounts, &balance);
+}
+
+fn describe_happiness(context: &PlanContext) -> String {
+    let happiness = context.workforce.map_or(0, |x| x.happiness);
+    let percent = happiness * 100 / Workforce::MAX_HAPPINESS;
+    format!("As fast as the workers are right now, they are {percent} % happy")
 }
 
 /// The simplest module which is able to make enough on its own. If there is none, it takes several of the best ones.
@@ -148,11 +142,12 @@ fn find_producer(
 fn draw_other_demand(
     ui: &mut Ui,
     context: &PlanContext,
-    workforce: Option<&Workforce>,
     amounts: &BTreeMap<ConstructableModuleId, u32>,
     balance: &[(ItemId, f32)],
 ) {
     let conditions = context.conditions;
+    // New workers get everything they want
+    let workforce = context.workforce;
     let context = context.context;
     let modules = amounts
         .iter()

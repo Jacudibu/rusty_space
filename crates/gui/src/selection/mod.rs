@@ -22,7 +22,7 @@ mod station;
 mod supply_box;
 mod tasks;
 mod upgrade_window;
-mod widgets;
+pub mod widgets;
 mod workforce;
 
 /// Displays everything that's currently selected.

@@ -342,7 +342,11 @@ fn output_of(
     let total = modules
         .iter()
         .map(|(id, amount)| capacity(id).unwrap_or(0) as f32 * *amount as f32);
-    total.sum()
+    let total: f32 = total.sum();
+    match kind {
+        ModuleKind::Shipyard => total * context.speed(),
+        _ => total,
+    }
 }
 
 /// Everything the station doesn't have yet. Only adds an empty row, so players are able to start with any tier.

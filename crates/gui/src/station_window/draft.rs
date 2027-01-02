@@ -1,6 +1,6 @@
+use crate::production_rates::{ProductionRates, speed_of_station};
 use crate::station_window::WindowContext;
-use crate::station_window::production_rates::ProductionRates;
-use common::components::Climate;
+use common::components::{Climate, Workforce};
 use common::producers::LocalConditions;
 use common::types::entity_wrappers::{CelestialEntity, SectorEntity};
 use common::types::module_plan::{ModuleChanges, ModulePlan};
@@ -8,7 +8,7 @@ use common::types::persistent_entity_id::NextPersistentIds;
 use common::types::queued_module::{QueuedModule, QueuedModuleId};
 use game_data::{
     BuildingCosts, ConstructableModuleId, ModuleLine, PlanetBuildingError, PlanetBuildingId,
-    PlanetClimateId, UpgradeEffect,
+    PlanetClimateId,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -25,6 +25,8 @@ pub struct PlanContext<'a, 'w, 's> {
     /// None if this is a station in space.
     pub planet: Option<CelestialEntity>,
     pub conditions: LocalConditions,
+    /// None if it doesn't exist yet, and nobody is happy over there.
+    pub workforce: Option<&'a Workforce>,
 }
 
 /// What the player wants to change. Nobody else knows about it yet.
@@ -133,14 +135,18 @@ impl PlanContext<'_, '_, '_> {
     ) -> ProductionRates {
         let context = self.context;
         let producers = context.stock_planner.producers();
-        let bonus = (context.upgrades).bonus(self.sector, UpgradeEffect::ProductionSpeed);
         ProductionRates::new(
             &context.game_data,
             producers,
             self.conditions,
-            bonus,
+            self.speed(),
             modules,
         )
+    }
+
+    /// The bonus for everything that's built in there.
+    pub fn speed(&self) -> f32 {
+        speed_of_station(&self.context.upgrades, self.sector, self.workforce)
     }
 }
 
