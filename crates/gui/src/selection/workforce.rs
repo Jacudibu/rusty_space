@@ -64,7 +64,8 @@ pub fn draw_workforce(
 /// How they look like once they are as happy as they can be with what they get.
 fn mood_at(percent: u32) -> IconPicture {
     match percent {
-        0..=33 => IconPicture::Unhappy,
+        0 => IconPicture::Miserable,
+        1..=33 => IconPicture::Unhappy,
         34..=66 => IconPicture::Content,
         _ => IconPicture::Happy,
     }

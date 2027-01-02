@@ -981,6 +981,7 @@ fn all_images_are_loaded() {
         &sprites.pictures[&IconPicture::Attack],
         &sprites.pictures[&IconPicture::Repair],
         &sprites.pictures[&IconPicture::Assign],
+        &sprites.pictures[&IconPicture::Miserable],
         &sprites.pictures[&IconPicture::Unhappy],
         &sprites.pictures[&IconPicture::Content],
         &sprites.pictures[&IconPicture::Happy],

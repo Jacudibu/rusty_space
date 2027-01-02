@@ -355,8 +355,7 @@ fn ships_waiting_for_a_docking_bay_can_be_selected() {
 
     let title = "Queue (5)";
     assert!(find_text(&app, title).bottom() < find_row(&app, "Ship 0").top());
-    find_text(&app, "Docking or undocking right now");
-    find_text(&app, "0 / 1");
+    find_text(&app, "Docking or undocking right now (0 / 1)");
 
     click(&mut app, title);
     let docked = ["Ship 0", "Ship 3"];
@@ -378,6 +377,29 @@ fn ships_waiting_for_a_docking_bay_can_be_selected() {
     click(&mut app, title);
     click(&mut app, title);
     assert_eq!(docked, *visible_rows(&app));
+}
+
+#[test]
+fn ships_on_their_way_in_or_out_of_a_docking_bay_can_be_selected() {
+    let mut app = create_app_with_ships(3);
+    let ships = [0, 1, 2].map(|x| find_by_name(&mut app, &format!("Ship {x}")).into());
+    let mut bay = DockingBay::new(5, 2);
+    bay.restore_docked_ship(ships[1]);
+    bay.restore_queues([], [], [ships[2]], [ships[0]]);
+    let station = find_by_name(&mut app, "Our Station");
+    app.world_mut().entity_mut(station).insert(bay);
+    select(&mut app, "Our Station");
+    click(&mut app, DOCKING_BAY);
+    assert_eq!(["Ship 1"], *visible_rows(&app));
+
+    click(&mut app, "Docking or undocking right now (2 / 2)");
+    assert_eq!(["Ship 0", "Ship 2", "Ship 1"], *visible_rows(&app));
+    click(&mut app, "Docked (1 / 5)");
+    assert_eq!(["Ship 0", "Ship 2"], *visible_rows(&app));
+
+    let position = find_row(&app, "Ship 2").center();
+    click_at(&mut app, position);
+    assert_eq!(["Ship 2"], *selection(&mut app));
 }
 
 #[test]

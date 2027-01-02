@@ -131,9 +131,9 @@ pub fn draw_title(ui: &mut Ui, title: &str, draw_buttons: impl FnOnce(&mut Ui)) 
 }
 
 /// What it is at the left side, and how much there is at the right side.
-pub fn draw_labeled_value(ui: &mut Ui, label: &str, value: &Value) -> Response {
+pub fn draw_labeled_value(ui: &mut Ui, label: &str, value: &Value) {
     let size = vec2(ui.available_width(), ui.spacing().interact_size.y);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let visuals = ui.visuals();
     let color = match value.kind {
         ValueKind::Normal => visuals.text_color(),
@@ -142,7 +142,6 @@ pub fn draw_labeled_value(ui: &mut Ui, label: &str, value: &Value) -> Response {
     };
     paint_text(ui, rect, Align::Min, label, visuals.text_color());
     paint_text(ui, rect, Align::Max, &value.text, color);
-    response
 }
 
 /// Anything from 0 (empty) to 1 (full).

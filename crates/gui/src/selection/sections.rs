@@ -5,7 +5,7 @@ use crate::selection::details::{
     DetailsContext, OtherWindows, SelectableComponentsItem, draw_celestial, draw_interaction_queue,
     sector_of,
 };
-use crate::selection::station::{self, Construction, Recycling};
+use crate::selection::station::{self, Construction, DockingBayView, Recycling};
 use crate::selection::widgets::{
     HULL_COLOR, SHIELD_COLOR, STORAGE_COLOR, Value, draw_bar, draw_labeled_value,
     draw_section_button, draw_title, shorten,
@@ -68,7 +68,7 @@ pub struct View {
     /// What we've been drawing before.
     last: Option<Section>,
     shows_workforce: bool,
-    shows_docking_queue: bool,
+    docking_bay: DockingBayView,
     /// Tasks come and go, and their buttons shouldn't move away from the mouse every time.
     /// So it only ever gets wider, until the player opens another section.
     ship_section_width: Option<(Section, f32)>,
@@ -315,7 +315,12 @@ fn draw_header(
                     true => "Change Buildings",
                     false => "Change Modules",
                 };
-                let button = egui::Button::new(text).selected(is_open);
+                let icon = egui::Image::from(context.icons.repair);
+                let icon = icon.fit_to_exact_size(egui::vec2(20.0, 20.0));
+                let button = egui::Button::image_and_text(icon, RichText::new(text).size(16.0))
+                    .image_tint_follows_text_color(true)
+                    .min_size(egui::vec2(0.0, 32.0))
+                    .selected(is_open);
                 if ui.add(button).clicked() {
                     windows.station.toggle(station);
                 }
@@ -544,8 +549,8 @@ fn draw_section(
         Section::Goods => goods::draw_goods(ui, context, item),
         Section::DockingBay => {
             if let Some(docking_bay) = item.docking_bay {
-                let shows_queue = &mut view.shows_docking_queue;
-                station::draw_docking_bay(ui, context, docking_bay, shows_queue, selection);
+                let view = &mut view.docking_bay;
+                station::draw_docking_bay(ui, context, docking_bay, view, selection);
             }
         }
         Section::ShipConstruction => {
