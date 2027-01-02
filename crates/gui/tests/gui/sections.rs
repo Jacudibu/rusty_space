@@ -2,8 +2,10 @@
 
 use super::*;
 use common::components::task_kind::TaskKind;
+use common::types::behavior_builder::BehaviorBuilder;
 use common::types::entity_wrappers::StationEntity;
 use common::types::ship_tasks::DockAtEntity;
+use common::types::trade_assignment::TradeJob;
 use economy::{
     BuyOrderData, BuyOrders, Inventory, PriceSetting, SellOrderData, SellOrders, TradeIntent,
     TradeOrder,
@@ -13,6 +15,7 @@ use game_data::{WAFERS_PRODUCTION_MODULE_T0_ID, WAFERS_RECIPE_T0_ID};
 const GOODS: &str = "Goods";
 const DOCKING_BAY: &str = "Docking Bay";
 const MODULES: &str = "Modules";
+const ASSIGNED_SHIPS: &str = "Assigned Ships";
 
 /// The name of a section is always visible in the left column. It's also the title of the right one if it's open.
 fn is_open(app: &App, section: &str) -> bool {
@@ -186,4 +189,130 @@ fn the_window_of_ships_is_as_wide_as_their_tasks() {
     click(&mut app, "Cargo");
     click(&mut app, "Tasks");
     assert_eq!(short, button(&app));
+}
+
+/// Everyone with a job at our station or at the generator, and a few others.
+fn create_app_with_assigned_ships() -> App {
+    let mut app = create_app_with(
+        |_| {},
+        |universe, player| {
+            for name in [
+                "Supplier A",
+                "Supplier B",
+                "Seller A",
+                "Recycler A",
+                "Refueler",
+            ] {
+                universe.ships.add(
+                    MOCK_TRANSPORT_SHIP_CONFIG_ID,
+                    left(100.0, 200.0),
+                    0.0,
+                    name.to_string(),
+                    ShipBehaviorSaveData::HoldPosition,
+                    player,
+                );
+            }
+        },
+    );
+    let [ours, theirs] = ["Our Station", "Their Station"].map(|x| {
+        let station = find_by_name(&mut app, x);
+        get::<Station>(&app, station).id
+    });
+    let assign =
+        |job: TradeJob, building| ShipRole::AssignedTrade(job.assign_to(building).unwrap());
+    let recycle = |station| ShipRole::Recycle { station };
+    let station = SuppliedBuilding::Station(ours);
+    for (ship, role) in [
+        ("Supplier A", assign(TradeJob::Supplier, station)),
+        ("Supplier B", assign(TradeJob::Supplier, station)),
+        ("Seller A", assign(TradeJob::Seller, station)),
+        ("Recycler A", recycle(Some(ours))),
+        (
+            "Refueler",
+            assign(TradeJob::Supplier, SuppliedBuilding::Generator(LEFT_SECTOR)),
+        ),
+        ("Their Ship", recycle(Some(theirs))),
+        // Not assigned to anything
+        ("Our Ship", recycle(None)),
+    ] {
+        let ship = find_by_name(&mut app, ship);
+        BehaviorBuilder::from(role).build_and_replace_component(
+            app.world_mut().commands().entity(ship),
+            SimulationTimestamp::MAX,
+        );
+    }
+    app.world_mut().flush();
+    app
+}
+
+/// The rows also contain their entity, their speed and so on.
+fn visible_ships(app: &App) -> Vec<&str> {
+    let names = visible_text(app).into_iter();
+    let names = names.filter_map(|x| x.split_once(" (").map(|(name, _)| name));
+    names
+        .filter(|x| {
+            [
+                "Supplier ",
+                "Seller ",
+                "Recycler ",
+                "Refueler",
+                "Our Ship",
+                "Their Ship",
+            ]
+            .iter()
+            .any(|name| x.starts_with(name))
+        })
+        .collect()
+}
+
+#[test]
+fn stations_list_the_ships_that_are_assigned_to_them() {
+    let mut app = create_app_with_assigned_ships();
+    let station = select(&mut app, "Our Station");
+    let [docking_bay, assigned_ships] =
+        [DOCKING_BAY, ASSIGNED_SHIPS].map(|x| find_text(&app, x).top());
+    assert!(docking_bay < assigned_ships);
+
+    click(&mut app, ASSIGNED_SHIPS);
+    assert!(is_open(&app, ASSIGNED_SHIPS));
+    let expected = ["Supplier A", "Supplier B", "Seller A", "Recycler A"];
+    assert_eq!(expected, *visible_ships(&app));
+    for title in ["Supplier (2)", "Seller (1)", "Recycler (1)"] {
+        find_text(&app, title);
+    }
+    // Nobody has this job
+    assert!(!is_visible(&app, "Station Trader"));
+
+    let seller = find_by_name(&mut app, "Seller A");
+    let row = find_text(&app, &format!("Seller A ({seller})")).center();
+    click_at(&mut app, row);
+    assert!(app.world().get::<EntityIsSelected>(seller).is_some());
+    assert!(app.world().get::<EntityIsSelected>(station).is_none());
+}
+
+#[test]
+fn stations_tell_if_nobody_is_assigned_to_them() {
+    let mut app = create_app();
+    select(&mut app, "Our Station");
+    find_text(&app, "none");
+    click(&mut app, ASSIGNED_SHIPS);
+    find_text(&app, "Nobody is assigned to this building");
+}
+
+#[test]
+fn generators_list_the_ships_that_are_assigned_to_them() {
+    let mut app = create_app_with_assigned_ships();
+    select(&mut app, GENERATOR);
+    assert_eq!(["Refueler"], *visible_ships(&app));
+
+    // It gets out of the way if nobody wants to see it
+    click(&mut app, "Assigned Ships (1)");
+    run_ticks(&mut app, 10);
+    assert!(visible_ships(&app).is_empty());
+    click(&mut app, "Assigned Ships (1)");
+    run_ticks(&mut app, 10);
+
+    let ship = find_by_name(&mut app, "Refueler");
+    click(&mut app, &format!("Refueler ({ship})"));
+    assert!(app.world().get::<EntityIsSelected>(ship).is_some());
 }
