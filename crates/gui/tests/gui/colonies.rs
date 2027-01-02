@@ -127,14 +127,11 @@ fn new_colonies_tell_how_much_time_is_left() {
 fn details_of_planets_include_their_colony() {
     let mut app = create_universe();
     select_planet(&mut app, FINISHED_COLONY);
-    for text in [
-        "Colony of",
-        "Ores: Iron Ore",
-        "Docking Bay (0/20)",
-        "1x Spaceport",
-    ] {
+    for text in ["Colony of", "Ores: Iron Ore", "Surface: ", "0 / 20"] {
         assert!(is_visible(&app, text), "{text}");
     }
+    click(&mut app, "Buildings");
+    find_text(&app, "1x Spaceport");
     assert!(!is_visible(&app, "Under construction"));
     assert!(!is_visible(&app, "Found Colony"));
 }

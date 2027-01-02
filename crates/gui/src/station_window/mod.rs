@@ -8,6 +8,7 @@ mod production_rates;
 
 use crate::icon_editor::{IconEditor, IconKind, IconStyle, draw_station_icon};
 use crate::icons::UiIcons;
+pub use crate::station_window::building_table::format_duration;
 use crate::station_window::draft::{Draft, PlanContext};
 use bevy::app::{App, Plugin};
 use bevy::color::Color;

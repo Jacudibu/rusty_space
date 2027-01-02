@@ -64,7 +64,11 @@ pub enum IconPicture {
     Generator,
     Planet,
     Star,
+    Unhappy,
+    Content,
+    Happy,
     Unknown,
+    Miserable,
 }
 
 /// Simple shapes that are still recognizable if they are tiny.
@@ -91,7 +95,7 @@ pub enum IconSign {
 }
 
 impl IconPicture {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 24] = [
         Self::Fighter,
         Self::Freighter,
         Self::Miner,
@@ -111,6 +115,10 @@ impl IconPicture {
         Self::Generator,
         Self::Planet,
         Self::Star,
+        Self::Miserable,
+        Self::Unhappy,
+        Self::Content,
+        Self::Happy,
         Self::Unknown,
     ];
 
@@ -135,6 +143,10 @@ impl IconPicture {
             Self::Generator => "Generator",
             Self::Planet => "Planet",
             Self::Star => "Star",
+            Self::Miserable => "Miserable",
+            Self::Unhappy => "Unhappy",
+            Self::Content => "Content",
+            Self::Happy => "Happy",
             Self::Unknown => "Unknown",
         }
     }

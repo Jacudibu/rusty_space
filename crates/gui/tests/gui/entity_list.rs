@@ -8,6 +8,7 @@ use common::components::ship_velocity::ShipVelocity;
 
 /// More than what fits on the screen. It's 10,000 pixels high, because there is no window.
 const AMOUNT: usize = 1_500;
+const DOCKING_BAY: &str = "Docking Bay";
 
 /// There are additional ships called "Ship 0", "Ship 1" and so on.
 fn create_app_with_ships(amount: usize) -> App {
@@ -38,6 +39,7 @@ fn create_app_with_docked_ships() -> App {
         bay.restore_docked_ship(ship.into());
     }
     select(&mut app, "Our Station");
+    click(&mut app, DOCKING_BAY);
     app
 }
 
@@ -118,11 +120,9 @@ fn a_new_list_starts_at_the_top() {
     let position = find_row(&app, "Ship 10").center();
     scroll(&mut app, position, 1e6);
 
-    // There's enough to scroll in here as well
     click_at(&mut app, position);
     assert_eq!(1, selection(&mut app).len());
-    let selected = selection(&mut app).remove(0);
-    assert_eq!([selected.as_str()], *visible_rows(&app));
+    assert!(visible_rows(&app).is_empty());
 
     select_everything_called(&mut app, "Ship ");
     assert_eq!("Ship 0", visible_rows(&app)[0]);
@@ -147,14 +147,34 @@ fn a_click_selects_only_that_ship() {
 #[test]
 fn docked_ships_can_be_selected() {
     let mut app = create_app_with_docked_ships();
-    assert_eq!(
-        ["Our Station", "Our Ship", "Their Ship"],
-        *visible_rows(&app)
-    );
+    assert_eq!(["Our Ship", "Their Ship"], *visible_rows(&app));
 
     let position = find_row(&app, "Their Ship").center();
     click_at(&mut app, position);
     assert_eq!(["Their Ship"], *selection(&mut app));
+}
+
+#[test]
+fn a_long_list_of_docked_ships_stays_inside_of_the_window() {
+    let mut app = create_app_with_ships(AMOUNT);
+    let station = find_by_name(&mut app, "Our Station");
+    for index in 0..AMOUNT {
+        let ship = find_by_name(&mut app, &format!("Ship {index}"));
+        let mut bay = app.world_mut().get_mut::<DockingBay>(station).unwrap();
+        bay.restore_docked_ship(ship.into());
+    }
+    select(&mut app, "Our Station");
+    click(&mut app, DOCKING_BAY);
+    let rows = visible_rows(&app);
+    assert!((200..300).contains(&rows.len()), "{}", rows.len());
+    assert_eq!("Ship 0", rows[0]);
+
+    let button = find_all(&app, "Goods");
+    let position = find_row(&app, "Ship 10").center();
+    scroll(&mut app, position, 1e6);
+    let rows = visible_rows(&app);
+    assert_eq!(Some(&"Ship 1499"), rows.last());
+    assert_eq!(button, find_all(&app, "Goods"), "The left column stays");
 }
 
 /// Ships dock and undock all the time, and nobody is able to click on anything if the window jumps around.
@@ -162,14 +182,14 @@ fn docked_ships_can_be_selected() {
 fn the_window_keeps_its_width_without_docked_ships() {
     let mut app = create_app_with_docked_ships();
     let width_of_window = |app: &mut App| {
-        let y = find_row(app, "Our Station").center().y;
+        let y = find_text(app, "Our Station").center().y;
         let is_window = |x: &f32| {
             move_mouse(app, egui::pos2(*x, y));
             run_ticks(app, 2);
             let state = app.world().resource::<State<MouseCursorOverUiState>>();
             state.get() == &MouseCursorOverUiState::OverUI
         };
-        (0..500)
+        (0..1_000)
             .step_by(10)
             .map(|x| x as f32)
             .take_while(is_window)
@@ -183,7 +203,7 @@ fn the_window_keeps_its_width_without_docked_ships() {
     let bay = DockingBay::new(10, 1);
     app.world_mut().entity_mut(station).insert(bay);
     run_ticks(&mut app, 5);
-    assert_eq!(["Our Station"], *visible_rows(&app));
+    assert!(visible_rows(&app).is_empty());
     assert_eq!(width, width_of_window(&mut app));
 }
 
@@ -329,23 +349,64 @@ fn ships_waiting_for_a_docking_bay_can_be_selected() {
     let station = find_by_name(&mut app, "Our Station");
     app.world_mut().entity_mut(station).insert(bay);
     select(&mut app, "Our Station");
-    assert_eq!(["Our Station", "Ship 0", "Ship 3"], *visible_rows(&app));
+    find_text(&app, "2 / 2, 5 waiting");
+    click(&mut app, DOCKING_BAY);
+    assert_eq!(["Ship 0", "Ship 3"], *visible_rows(&app));
 
-    click(&mut app, "Waiting to undock (2)");
-    click(&mut app, "Waiting to dock (3)");
-    let docked = ["Our Station", "Ship 0", "Ship 3"];
+    let title = "Queue (5)";
+    assert!(find_text(&app, title).bottom() < find_row(&app, "Ship 0").top());
+    find_text(&app, "Docking or undocking right now (0 / 1)");
+
+    click(&mut app, title);
+    let docked = ["Ship 0", "Ship 3"];
     let waiting = ["Ship 3", "Ship 0", "Ship 4", "Ship 1", "Ship 2"];
-    assert_eq!([&docked[..], &waiting].concat(), visible_rows(&app));
+    assert_eq!([&waiting[..], &docked].concat(), visible_rows(&app));
+    assert!(find_text(&app, "Undocking (2)").top() < find_text(&app, "Docking (3)").top());
     assert!(!is_visible(&app, "First use of"));
 
     let position = find_row(&app, "Ship 1").center();
     click_at(&mut app, position);
     assert_eq!(["Ship 1"], *selection(&mut app));
+
+    // Everything that gets selected starts with a collapsed queue
+    let ship = find_by_name(&mut app, "Ship 1");
+    deselect(&mut app, ship);
+    select(&mut app, "Our Station");
+    click(&mut app, DOCKING_BAY);
+    assert_eq!(docked, *visible_rows(&app));
+    click(&mut app, title);
+    click(&mut app, title);
+    assert_eq!(docked, *visible_rows(&app));
 }
 
 #[test]
-fn queues_of_a_docking_bay_are_hidden_while_they_are_empty() {
-    let app = create_app_with_docked_ships();
-    assert!(is_visible(&app, "0 waiting"));
-    assert!(!is_visible(&app, "Waiting to"));
+fn ships_on_their_way_in_or_out_of_a_docking_bay_can_be_selected() {
+    let mut app = create_app_with_ships(3);
+    let ships = [0, 1, 2].map(|x| find_by_name(&mut app, &format!("Ship {x}")).into());
+    let mut bay = DockingBay::new(5, 2);
+    bay.restore_docked_ship(ships[1]);
+    bay.restore_queues([], [], [ships[2]], [ships[0]]);
+    let station = find_by_name(&mut app, "Our Station");
+    app.world_mut().entity_mut(station).insert(bay);
+    select(&mut app, "Our Station");
+    click(&mut app, DOCKING_BAY);
+    assert_eq!(["Ship 1"], *visible_rows(&app));
+
+    click(&mut app, "Docking or undocking right now (2 / 2)");
+    assert_eq!(["Ship 0", "Ship 2", "Ship 1"], *visible_rows(&app));
+    click(&mut app, "Docked (1 / 5)");
+    assert_eq!(["Ship 0", "Ship 2"], *visible_rows(&app));
+
+    let position = find_row(&app, "Ship 2").center();
+    click_at(&mut app, position);
+    assert_eq!(["Ship 2"], *selection(&mut app));
+}
+
+#[test]
+fn nobody_waits_for_an_empty_docking_bay() {
+    let mut app = create_app_with_docked_ships();
+    let position = find_text(&app, "Queue (Empty)").center();
+    assert!(!is_visible(&app, "aiting"));
+    click_at(&mut app, position);
+    find_text(&app, "Nobody is waiting");
 }

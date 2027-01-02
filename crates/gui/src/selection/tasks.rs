@@ -1,11 +1,25 @@
 use crate::selection::details::DetailsContext;
-use bevy_egui::egui::Ui;
+use bevy_egui::egui::{Align, Color32, Context, Label, Layout, TextStyle, Ui};
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::types::persistent_entity_id::PersistentShipId;
 use economy::ExchangeWareData;
 use player_commands::{PlayerCommand, PlayerCommandWriter};
 use ship_ai::TaskKindExt;
+
+/// How much space is needed to read all of them.
+pub fn width_of_tasks(egui: &Context, context: &DetailsContext, task_queue: &TaskQueue) -> f32 {
+    /// The icon at the left, the button at the right, and some space in between.
+    const ICON_AND_BUTTON: f32 = 56.0;
+    let font = TextStyle::Body.resolve(&egui.global_style());
+    let widths = task_queue.iter().map(|task| {
+        let text = describe_task(context, &task.kind);
+        egui.fonts_mut(|fonts| fonts.layout_no_wrap(text, font.clone(), Color32::WHITE))
+            .size()
+            .x
+    });
+    widths.fold(0.0, f32::max).ceil() + ICON_AND_BUTTON
+}
 
 /// Lists everything a ship is about to do. Players may only cancel the tasks of their own ships.
 pub fn draw_tasks(
@@ -16,11 +30,11 @@ pub fn draw_tasks(
     player_commands: &mut PlayerCommandWriter,
 ) {
     let mut cancelled_task = None;
-    ui.heading("Tasks");
-
     if task_queue.active_task().is_none() {
-        ui.add(context.icons.idle);
-        ui.label("Idle");
+        ui.horizontal(|ui| {
+            ui.add(context.icons.idle);
+            ui.label("Idle");
+        });
     }
 
     for (index, task) in task_queue.iter().enumerate() {
@@ -28,10 +42,15 @@ pub fn draw_tasks(
         let can_be_cancelled = !is_active || task.kind.can_task_be_cancelled_while_active();
 
         ui.horizontal(|ui| {
-            draw_task(ui, context, &task.kind);
-            if can_be_cancelled && our_ship.is_some() && ui.button("x").clicked() {
-                cancelled_task = Some(task.id);
-            }
+            // All buttons are at the same place, no matter how long the text is
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if can_be_cancelled && our_ship.is_some() && ui.button("x").clicked() {
+                    cancelled_task = Some(task.id);
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    draw_task(ui, context, &task.kind);
+                });
+            });
         });
     }
 
@@ -41,10 +60,13 @@ pub fn draw_tasks(
 }
 
 fn draw_task(ui: &mut Ui, context: &DetailsContext, task: &TaskKind) {
-    let items = &context.game_data.items;
-
     ui.add(context.icon_of(task));
-    ui.label(match task {
+    ui.add(Label::new(describe_task(context, task)).truncate());
+}
+
+fn describe_task(context: &DetailsContext, task: &TaskKind) -> String {
+    let items = &context.game_data.items;
+    match task {
         TaskKind::UseGate { data } => {
             format!("Using gate to {}", context.name_of(data.exit_sector))
         }
@@ -118,5 +140,5 @@ fn draw_task(ui: &mut Ui, context: &DetailsContext, task: &TaskKind) {
         TaskKind::Construct { data } => {
             format!("Constructing {}", context.name_of(data.target))
         }
-    });
+    }
 }

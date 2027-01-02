@@ -10,13 +10,16 @@ pub mod details;
 pub mod entity_list;
 mod gate;
 mod generator;
+mod goods;
 mod our_buildings;
 pub mod role;
+mod sections;
 mod selection_menu;
 mod shipyard;
 mod station;
 mod supply_box;
 mod tasks;
+mod widgets;
 mod workforce;
 
 /// Displays everything that's currently selected.
