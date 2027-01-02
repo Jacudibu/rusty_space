@@ -64,17 +64,17 @@ pub(crate) fn process_mouse_clicks(
                     candidates,
                 ));
 
-                if let Some((entity, entity_selectable)) = below.first().copied() {
-                    if is_double_click {
+                if is_double_click {
+                    if let Some((_, entity_selectable)) = below.first() {
                         process_double_click(
                             &mut selection,
                             &selectables,
                             &camera,
                             entity_selectable,
                         )?;
-                    } else {
-                        selection.add(entity);
                     }
+                } else if let Some(entity) = preferred_target(&below) {
+                    selection.add(entity);
                 }
             }
             ButtonState::Released => {
@@ -102,6 +102,15 @@ pub(crate) fn process_mouse_clicks(
     }
 
     Ok(())
+}
+
+/// Ships come and go, so they are often in front of the station or planet the player wanted to click on.
+/// Everything else is selected if it's in front.
+fn preferred_target(below: &[(Entity, &SelectableEntity)]) -> Option<Entity> {
+    let is_preferred =
+        |x: &SelectableEntity| matches!(x, SelectableEntity::Station | SelectableEntity::Celestial);
+    let preferred = below.iter().find(|(_, x)| is_preferred(x));
+    preferred.or(below.first()).map(|(entity, _)| *entity)
 }
 
 fn process_double_click(
@@ -242,25 +251,47 @@ mod test {
     use crate::entity_selection::mouse_interaction::LastMouseInteraction;
     use crate::test_helpers::*;
     use bevy::prelude::{Real, Time, Vec2};
+    use common::components::SelectableEntity;
     use common::states::MouseCursorOverUiState;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case::station(SelectableEntity::Station)]
+    #[case::planet(SelectableEntity::Celestial)]
+    fn a_click_prefers_stations_and_planets(#[case] selectable: SelectableEntity) {
+        let mut universe = Universe::new();
+        let ship = universe.ships[0];
+        let building = find_by_name(&mut universe.app, "Station");
+        let world = universe.app.world_mut();
+        world.entity_mut(building).insert(selectable);
+        universe.show(building, Vec2::ZERO, 5.0);
+        universe.show(ship, Vec2::ZERO, 10.0);
+
+        universe.point_at(LEFT_SECTOR, Vec2::ZERO);
+        universe.click(LEFT);
+        let selection = [ship, building].map(|x| universe.is_selected(x));
+        assert_eq!([false, true], selection);
+    }
 
     #[test]
-    fn a_click_selects_whatever_is_in_front() {
+    fn a_click_selects_whatever_is_in_front_of_everything_else() {
         let mut universe = Universe::new();
         let [ship, other_ship] = universe.ships;
-        let station = find_by_name(&mut universe.app, "Station");
-        universe.show(station, Vec2::ZERO, 5.0);
+        let gate = find_by_name(&mut universe.app, "Station");
+        let world = universe.app.world_mut();
+        world.entity_mut(gate).insert(SelectableEntity::Gate);
+        universe.show(gate, Vec2::ZERO, 5.0);
         universe.show(ship, Vec2::new(5.0, 0.0), 10.0);
         universe.show(other_ship, Vec2::new(100.0, 0.0), 10.0);
 
         universe.point_at(LEFT_SECTOR, Vec2::ZERO);
         universe.click(LEFT);
-        let selection = [ship, other_ship, station].map(|x| universe.is_selected(x));
+        let selection = [ship, other_ship, gate].map(|x| universe.is_selected(x));
         assert_eq!([true, false, false], selection);
 
         universe.point_at(LEFT_SECTOR, Vec2::new(-10.0, 0.0));
         universe.click(LEFT);
-        let selection = [ship, other_ship, station].map(|x| universe.is_selected(x));
+        let selection = [ship, other_ship, gate].map(|x| universe.is_selected(x));
         assert_eq!([false, false, true], selection);
     }
 

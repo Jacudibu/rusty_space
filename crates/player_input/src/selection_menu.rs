@@ -33,7 +33,7 @@ impl Plugin for SelectionMenuPlugin {
 }
 
 /// Lists everything that was below the mouse, so players are able to select whatever is hidden behind something else.
-/// Left clicks have already selected the one in front. Right clicks don't change the selection, and leave out everyone who'd listen to the order.
+/// Left clicks have already selected one of them. Right clicks don't change the selection, and leave out everyone who'd listen to the order.
 #[derive(Resource, Default)]
 pub struct SelectionMenu {
     opened: Option<OpenedSelectionMenu>,
@@ -181,8 +181,8 @@ mod test {
         universe.show(ship, OTHER_POSITION, 10.0);
         universe.release(LEFT);
         assert_eq!(Some(vec![ship, station]), entities(&universe));
-        assert!(universe.is_selected(ship));
-        assert!(!universe.is_selected(station));
+        assert!(!universe.is_selected(ship));
+        assert!(universe.is_selected(station));
         assert_eq!(POSITION, menu(&universe).opened().unwrap().screen_position);
     }
 
@@ -278,12 +278,13 @@ mod test {
     /// Hardly anyone is able to keep their hands completely still.
     #[test]
     fn a_tiny_movement_is_still_a_click() {
-        let (mut universe, station) = create_universe();
+        let (mut universe, _) = create_universe();
+        let ship = universe.ships[0];
         universe.press(LEFT);
         universe.point_at(LEFT_SECTOR, POSITION + Vec2::X * 2.0);
         universe.release(LEFT);
         assert!(entities(&universe).is_some());
-        assert!(!universe.is_selected(station));
+        assert!(!universe.is_selected(ship));
     }
 
     #[rstest]
