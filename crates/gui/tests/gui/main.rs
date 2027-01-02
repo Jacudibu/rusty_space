@@ -92,6 +92,7 @@ mod closed_gates;
 mod colonies;
 mod context_menu;
 mod entity_list;
+mod evil_gates;
 mod fleets;
 mod game_menu;
 mod generator_upgrades;
@@ -482,7 +483,12 @@ fn take_commands(app: &mut App) -> Vec<PlayerCommand> {
 fn nothing_is_displayed_without_a_reason() {
     let mut app = create_app();
     run_ticks(&mut app, 5);
-    let expected = [&[FRAME_RATE, "Sim: ..."], button_bar::ALL.as_slice()].concat();
+    let expected = [
+        &[FRAME_RATE, "Sim: ..."],
+        button_bar::ALL.as_slice(),
+        &[evil_gates::DEV_TOOLS],
+    ]
+    .concat();
     assert_eq!(expected, visible_text(&app));
 }
 

@@ -5820,6 +5820,7 @@ dependencies = [
  "map_generation",
  "persistence",
  "player_commands",
+ "rand",
  "rstest",
  "ship_ai",
  "test_utils",

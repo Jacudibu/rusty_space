@@ -105,6 +105,7 @@ fn sort_key(context: &DetailsContext, entity: Entity) -> Option<(u8, Option<Pers
         SelectableEntity::Asteroid(_) => 6,
         SelectableEntity::Wreck(_) => 7,
         SelectableEntity::CargoCrate => 8,
+        SelectableEntity::EvilGate => 9,
     };
     Some((kind, ship.map(|x| x.id())))
 }

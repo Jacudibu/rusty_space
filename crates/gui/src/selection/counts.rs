@@ -13,6 +13,7 @@ use player_input::EntityIsSelected;
 struct SelectableCount {
     pub asteroids: HashMap<AsteroidDataId, u32>,
     pub cargo_crates: u32,
+    pub evil_gates: u32,
     pub gates: u32,
     pub generators: u32,
     pub stations: u32,
@@ -30,6 +31,7 @@ impl SelectableCount {
         Self {
             asteroids: asteroid_manifest.iter().map(|(id, _)| (*id, 0)).collect(),
             cargo_crates: 0,
+            evil_gates: 0,
             gates: 0,
             generators: 0,
             ships: icons.ship_hulls.keys().map(|id| (*id, 0)).collect(),
@@ -44,6 +46,7 @@ impl SelectableCount {
         self.stations
             + self.ships.values().sum::<u32>()
             + self.gates
+            + self.evil_gates
             + self.generators
             + self.asteroids.values().sum::<u32>()
             + self.stars
@@ -60,6 +63,7 @@ impl SelectableCount {
         match selectable_entity {
             SelectableEntity::Asteroid(id) => *self.asteroids.get_mut(id).unwrap() += 1,
             SelectableEntity::CargoCrate => self.cargo_crates += 1,
+            SelectableEntity::EvilGate => self.evil_gates += 1,
             SelectableEntity::Gate => self.gates += 1,
             SelectableEntity::Generator => self.generators += 1,
             SelectableEntity::Celestial => self.planets += 1,
@@ -147,6 +151,10 @@ pub fn draw_selection_counts(
                 if counts.cargo_crates > 0 {
                     ui.add(images.cargo_crate);
                     ui.label(format!("x {}", counts.cargo_crates));
+                }
+                if counts.evil_gates > 0 {
+                    ui.add(images.evil_gate);
+                    ui.label(format!("x {}", counts.evil_gates));
                 }
             });
         });

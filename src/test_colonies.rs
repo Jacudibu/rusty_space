@@ -111,6 +111,7 @@ pub fn create(world: &World, settings: &Settings) -> UniverseSaveData {
         gate_pairs: Vec::new(),
         // There's nowhere else to go
         unexplored_gates: Vec::new(),
+        evil_gates: Vec::new(),
         stations,
         ships,
         cargo_crates: Vec::new(),

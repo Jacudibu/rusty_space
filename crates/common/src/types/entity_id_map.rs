@@ -1,12 +1,12 @@
 use crate::types::entity_wrappers::{
-    AsteroidEntity, CargoCrateEntity, CelestialEntity, ConstructionSiteEntity, FactionEntity,
-    GateEntity, GeneratorEntity, PlayerEntity, SectorEntity, ShipEntity, StationEntity,
-    TypedEntity, WreckEntity,
+    AsteroidEntity, CargoCrateEntity, CelestialEntity, ConstructionSiteEntity, EvilGateEntity,
+    FactionEntity, GateEntity, GeneratorEntity, PlayerEntity, SectorEntity, ShipEntity,
+    StationEntity, TypedEntity, WreckEntity,
 };
 use crate::types::persistent_entity_id::{
     PersistentAsteroidId, PersistentCargoCrateId, PersistentCelestialId,
-    PersistentConstructionSiteId, PersistentEntityId, PersistentFactionId, PersistentGateId,
-    PersistentPlayerId, PersistentShipId, PersistentStationId, PersistentWreckId,
+    PersistentConstructionSiteId, PersistentEntityId, PersistentEvilGateId, PersistentFactionId,
+    PersistentGateId, PersistentPlayerId, PersistentShipId, PersistentStationId, PersistentWreckId,
 };
 use bevy::ecs::system::SystemParam;
 use bevy::platform::collections::HashMap;
@@ -114,6 +114,9 @@ pub type WreckIdMap = EntityIdMap<PersistentWreckId, WreckEntity>;
 
 /// Maps [PersistentCargoCrateId]s with the [CargoCrateEntity]s they are representing.
 pub type CargoCrateIdMap = EntityIdMap<PersistentCargoCrateId, CargoCrateEntity>;
+
+/// Maps [PersistentEvilGateId]s with the [EvilGateEntity]s they are representing.
+pub type EvilGateIdMap = EntityIdMap<PersistentEvilGateId, EvilGateEntity>;
 
 /// Maps [PersistentGateId]s with the [GateEntity]s they are representing.
 pub type GateIdMap = EntityIdMap<PersistentGateId, GateEntity>;

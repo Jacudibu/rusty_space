@@ -55,7 +55,8 @@ Whoever doesn't want to start from almost nothing may choose more ships and some
 - Closed [gates](design/map.md#gates) that open once somebody has delivered enough goods, and can't be closed again. The further away from the start they are, the more advanced goods they need. The map grows whenever one of them opens
 - [Cargo crates](design/map.md#cargo-crates) with everything that's been dropped, or that's left of a destroyed ship. Everyone may take it
 - [Wrecks](design/map.md#wrecks) of destroyed ships. Tractor beams tug them to a station that [recycles](design/stations.md#recycling) them
-- [Combat](design/warfare.md#combat) between ships, with shields, ammunition and visible shots. Damaged ships retreat and get [repaired](design/warfare.md#repairs), and civilians flee. Stations and colonies can be [destroyed](design/warfare.md#buildings), but also [defend themselves](design/warfare.md#defenses). So far, that's only possible in a universe for testing, because there's no way to start a war
+- [Combat](design/warfare.md#combat) between ships, with shields, ammunition and visible shots. Damaged ships retreat and get [repaired](design/warfare.md#repairs), and civilians flee. Stations and colonies can be [destroyed](design/warfare.md#buildings), but also [defend themselves](design/warfare.md#defenses). So far, there's no way to start a war with other players
+- [Evil Gates](design/warfare.md#evil-gates) that send out enemies. They are only there for testing, and players have to place them on their own
 - An [overview](design/artistic_vision.md#overview) of the whole map for everyone who zooms out far enough
 - A window for [supply and demand](design/stations.md#supply-and-demand), which adds up what all stations inside a sector, a cluster or the universe make and need
 - A list of all closed [gates](design/map.md#list-of-closed-gates), to compare and supply them without having to look for each of them on the map

@@ -6,7 +6,7 @@ use bevy::prelude::{
 };
 use common::components::celestials::Celestial;
 use common::components::{
-    Asteroid, CargoCrate, ConstructionSite, Faction, Gate, GateConnection, Generator,
+    Asteroid, CargoCrate, ConstructionSite, EvilGate, Faction, Gate, GateConnection, Generator,
     LocalPlayerFaction, Player, Sector, Ship, Station, Wreck,
 };
 use common::session_data::{
@@ -37,6 +37,7 @@ pub fn load_universe(world: &mut World, data: UniverseSaveData) {
     insert_collection(world, data.sectors);
     insert_collection(world, data.gate_pairs);
     insert_collection(world, data.unexplored_gates);
+    insert_collection(world, data.evil_gates);
     insert_collection(world, data.stations);
     insert_collection(world, data.ships);
     insert_collection(world, data.cargo_crates);
@@ -58,6 +59,7 @@ pub(crate) fn unload_universe(
             With<CargoCrate>,
             With<Celestial>,
             With<ConstructionSite>,
+            With<EvilGate>,
             With<Faction>,
             With<Gate>,
             With<GateConnection>,

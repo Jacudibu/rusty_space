@@ -109,7 +109,7 @@ struct NewCrate {
 
 /// Crates stay as long as a ship is on its way to put something inside.
 #[allow(clippy::type_complexity)]
-fn despawn_empty_crates(
+pub(crate) fn despawn_empty_crates(
     mut commands: Commands,
     crates: Query<(Entity, &Inventory), (With<CargoCrate>, Changed<Inventory>)>,
     mut cargo_crate_id_map: ResMut<CargoCrateIdMap>,

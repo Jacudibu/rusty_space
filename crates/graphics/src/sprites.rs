@@ -27,7 +27,7 @@ fn z_layer(entity: &SelectableEntity, ship: Option<&Ship>) -> f32 {
     match entity {
         SelectableEntity::Asteroid(_) => z_layers::ASTEROID,
         SelectableEntity::CargoCrate => z_layers::CARGO_CRATE,
-        SelectableEntity::Gate => z_layers::GATE,
+        SelectableEntity::Gate | SelectableEntity::EvilGate => z_layers::GATE,
         SelectableEntity::Generator => z_layers::GENERATOR,
         SelectableEntity::Celestial | SelectableEntity::Star => z_layers::PLANET_AND_STARS,
         SelectableEntity::Ship(_) => ship.map_or(z_layers::SHIP, |x| z_layers::of_ship(x.id())),

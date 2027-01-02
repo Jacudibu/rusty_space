@@ -122,6 +122,8 @@ fn create_test_app() -> (TestApp, PersistentFactionId) {
             app.insert_state(MouseCursorOverUiState::NotOverUI);
             app.add_plugins(CommandQueuePlugin);
             app.insert_resource(LocalPlayerFaction { faction_id });
+            // Otherwise, the amount of ticks per update would depend on how long it took to load everything
+            app.insert_resource(Time::<Fixed>::from_hz(constants::TICKS_PER_SECOND));
         });
     (app, faction_id)
 }
@@ -230,6 +232,11 @@ fn everything_has_a_sprite() {
                 "sprites/cargo_crate.svg",
                 z_layers::CARGO_CRATE,
                 Color::WHITE,
+            ),
+            SelectableEntity::EvilGate => (
+                "sprites/gate.svg",
+                z_layers::GATE,
+                constants::colors::EVIL_COLOR,
             ),
             SelectableEntity::Gate => ("sprites/gate.svg", z_layers::GATE, Color::WHITE),
             SelectableEntity::Generator => {

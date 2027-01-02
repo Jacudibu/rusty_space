@@ -79,7 +79,9 @@ fn describe(state: &LoadingState) -> &'static str {
     match state {
         LoadingState::Initialize => "Creating the universe",
         LoadingState::Sectors => "Inflating bubbles",
-        LoadingState::Gates | LoadingState::UnexploredGates => "Connecting gates",
+        LoadingState::Gates | LoadingState::UnexploredGates | LoadingState::EvilGates => {
+            "Connecting gates"
+        }
         LoadingState::Stations => "Building stations",
         LoadingState::Ships => "Launching ships",
         LoadingState::CargoCrates | LoadingState::Wrecks => "Picking up what's left",

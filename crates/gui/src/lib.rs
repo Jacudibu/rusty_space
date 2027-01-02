@@ -4,6 +4,7 @@ mod background;
 mod button_bar;
 mod closed_gates;
 mod context_menu;
+mod dev_tools;
 mod fleets;
 mod game_menu;
 mod icon_editor;
@@ -48,6 +49,7 @@ impl Plugin for GuiPlugin {
             input::InputPlugin,
             right_side::RightSidePlugin,
             closed_gates::ClosedGatePlugin,
+            dev_tools::DevToolsPlugin,
             supply_and_demand::SupplyAndDemandPlugin,
         ));
         app.add_plugins((

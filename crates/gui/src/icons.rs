@@ -8,6 +8,7 @@ use bevy_egui::egui::{self, Color32, Painter, Pos2, Rect, Response, Ui, Widget, 
 use bevy_egui::{EguiContexts, EguiTextureHandle};
 use common::components::task_kind::TaskKind;
 use common::components::{IconImage, IconPicture, IconSign, SelectableEntity};
+use common::constants;
 use common::session_data::ShipConfigurationManifest;
 use economy::ExchangeWareData;
 use game_data::{
@@ -68,6 +69,7 @@ impl Plugin for IconPlugin {
 pub struct UiIcons {
     pub asteroids: HashMap<AsteroidDataId, Icon>,
     pub cargo_crate: Icon,
+    pub evil_gate: Icon,
     pub gate: Icon,
     pub generator: Icon,
     pub planet: Icon,
@@ -123,6 +125,7 @@ impl UiIcons {
             SelectableEntity::Asteroid(id) => self.asteroids[id],
             SelectableEntity::CargoCrate => self.cargo_crate,
             SelectableEntity::Gate => self.gate,
+            SelectableEntity::EvilGate => self.evil_gate,
             SelectableEntity::Generator => self.generator,
             SelectableEntity::Celestial => self.planet,
             SelectableEntity::Ship(id) => {
@@ -234,6 +237,7 @@ fn load_icons(
             .collect(),
         speed: icon(&sprites.speed),
         cargo_crate: icon(&sprites.cargo_crate.default),
+        evil_gate: icon(&sprites.gate.default).with_color(constants::colors::EVIL_COLOR),
         gate: icon(&sprites.gate.default),
         generator: icon(&sprites.generator.default),
         planet: icon(&sprites.pictures[&IconPicture::Planet]),

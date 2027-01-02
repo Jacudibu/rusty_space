@@ -3,8 +3,8 @@ use bevy::prelude::{Query, Res, With};
 use common::components::ship_velocity::ShipVelocity;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    CargoCrate, ClosedGate, ConstructionSite, Gate, Generator, Health, Rotation, Ship, Station,
-    Wreck,
+    CargoCrate, ClosedGate, ConstructionSite, EvilGate, Gate, Generator, Health, Rotation, Ship,
+    Station, Wreck,
 };
 use common::types::entity_id_map::GeneratorIdMap;
 use common::types::persistent_entity_id::{ComponentWithPersistentId, NextPersistentIds};
@@ -54,6 +54,7 @@ pub(crate) struct UniverseChecksum<'w, 's> {
         ),
     >,
     closed_gates: Query<'w, 's, (&'static Gate, &'static Inventory), With<ClosedGate>>,
+    evil_gates: Query<'w, 's, &'static EvilGate>,
     cargo_crates: Query<'w, 's, (&'static CargoCrate, &'static Inventory)>,
     wrecks: Query<'w, 's, (&'static Wreck, &'static SectorPosition, &'static Inventory)>,
 }
@@ -103,6 +104,11 @@ impl UniverseChecksum<'_, '_> {
         }
         for (gate, inventory) in &self.closed_gates {
             add(hash(&("closed gate", gate.id(), hash_inventory(inventory))));
+        }
+        for gate in &self.evil_gates {
+            let last_spawn = gate.last_spawn.milliseconds();
+            let state = (gate.settings, last_spawn, gate.raiders);
+            add(hash(&("evil gate", gate.id(), state)));
         }
         for (cargo_crate, inventory) in &self.cargo_crates {
             let inventory = hash_inventory(inventory);

@@ -14,6 +14,8 @@ Everyone may fly wherever they want, but goods can only be exchanged with statio
 
 New stations can only be placed in sectors of the same faction. They are empty at first, and `StationWasPlacedEvent` (common) tells everyone who wants to continue with that which id they've got. `ConstructionSitePositions` checks that together with everything else that might be in the way, and `ModuleRequirements` knows which modules only work close to a star. Players change all the modules of a station at once, and `ModulePlan` (common) knows what's going to happen because of that. If any of it isn't possible, nothing changes at all.
 
+Evil gates are the exception to all of these rules: they are only there for testing, so everyone may change them and launch an invasion, and they can only be placed in sectors that don't belong to anybody (`evil_gates`).
+
 There are no ticks whilst the game is paused, so commands have to wait until it continues. `SetPaused` is the only exception.
 
 #### Until it happens

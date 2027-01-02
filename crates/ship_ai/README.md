@@ -56,6 +56,9 @@ Ships decide one after another, sorted by their persistent id, and take everyone
 - Retreats still work the same way, but it's up to the fleet whether they are allowed (`FleetSupplies`). `resupply_fleets` (`retreats`) sends away everyone who's missing anything, no matter what's allowed. The fleet doesn't follow its orders until all of them are back (`Fleet::is_resupplying`).
 - `fleet_replacements` sends ships from the reserve or from other fleets wherever somebody is missing. That happens one tick before `simulation` starts to build whoever is still missing after that (`ships_for_fleets`).
 
+#### Invasions
+Ships of [Evil Gates](../../docs/design/warfare.md#evil-gates) that attack others are regular fleets. `invasions` gives them the orders which usually come from players: Once per second, every fleet with nothing left to do gets the closest station of an enemy as its next target. Fleets without ships are disbanded.
+
 #### Fighting
 `Attack` only takes care of the movement: The ship gets close enough for its weapons, and keeps facing its target. Shots are fired by `combat` (simulation), and that also happens when the ship is doing something completely different. With `pursue`, it follows its target into other sectors. That's the case for everything players have asked for.
 

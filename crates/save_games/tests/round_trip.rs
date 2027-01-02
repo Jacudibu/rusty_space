@@ -4,14 +4,14 @@ use bevy::app::AppExit;
 use bevy::prelude::{
     App, Component, Entity, Mut, Name, OnEnter, Resource, State, Vec2, With, World,
 };
-use common::commands::{OpenGateCommand, TaskInsertionMode};
+use common::commands::{LaunchInvasionCommand, OpenGateCommand, TaskInsertionMode};
 use common::components::celestials::Celestial;
 use common::components::production_facility::ProductionFacility;
 use common::components::ship_velocity::ShipVelocity;
 use common::components::{
-    Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, Engine, Gate, Generator,
-    Health, IconImage, IconSign, InSector, IsDocked, LocalPlayerFaction, Sector, Ship, ShipIcon,
-    Station, StationIcon, SubIcon, Wreck,
+    Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, Engine, EvilGate,
+    EvilGateBehavior, EvilGateSettings, Gate, Generator, Health, IconImage, IconSign, InSector,
+    IsDocked, LocalPlayerFaction, Sector, Ship, ShipIcon, Station, StationIcon, SubIcon, Wreck,
 };
 use common::events::{ShipIsInTroubleEvent, Trouble};
 use common::session_data::ship_configs::{
@@ -33,7 +33,8 @@ use common::types::map_settings::{
     BeltFrequency, GateFrequency, MapSettings, OreSettings, Percentage,
 };
 use common::types::persistent_entity_id::{
-    NextPersistentIds, PersistentAsteroidId, PersistentFactionId, PersistentGateId,
+    NextPersistentIds, PersistentAsteroidId, PersistentEvilGateId, PersistentFactionId,
+    PersistentGateId,
 };
 use common::types::sector_position::SectorPosition;
 use common::types::sector_size::SectorSize;
@@ -52,7 +53,7 @@ use game_data::{
     ORE_BAY_ID, ORE_MINING_LASER_ID, PlanetBuildingId, RECYCLING_MODULE_T1_ID,
     REFINED_METALS_ITEM_ID, REFINED_METALS_PRODUCTION_MODULE_T0_ID, REFINED_METALS_RECIPE_T0_ID,
     RecipeId, SHIP_HULL_MINER_ID, SHIPYARD_MODULE_T0_ID, SILICA_ITEM_ID, STORAGE_MODULE_T0_ID,
-    TOOL_ITEM_ID, WAFER_ITEM_ID,
+    ShipHullManifest, ShipModuleManifest, TOOL_ITEM_ID, WAFER_ITEM_ID,
 };
 use hexx::Hex;
 use persistence::data::*;
@@ -1205,6 +1206,70 @@ fn create_universe_with_upgrades() -> App {
     app
 }
 
+/// One gate for each behavior, and an invasion that's on its way to the only station.
+fn create_universe_with_evil_gates() -> App {
+    let [player, evil] = [(); 2].map(|_| PersistentFactionId::next());
+    let mut universe = create_test_app();
+    universe.sectors.add(LEFT_SECTOR);
+    universe
+        .sectors
+        .add(RIGHT_SECTOR)
+        .with_owner(player)
+        .with_energy_cells(100)
+        .with_generator_at(Vec2::new(0.0, 300.0));
+    let gate_pairs = &mut universe.gate_pairs;
+    gate_pairs.add(left(400.0, 0.0), right(-400.0, 0.0));
+    let stations = &mut universe.stations;
+    let station = stations.add(right(0.0, 0.0), "Station", player);
+    station.with_basic_modules();
+    for (y, spawn_interval, behavior) in [
+        (200.0, 1, EvilGateBehavior::Defend),
+        (-200.0, 2, EvilGateBehavior::Attack),
+    ] {
+        universe.evil_gates.push(EvilGateSaveData {
+            id: PersistentEvilGateId::next(),
+            owner: evil,
+            position: left(0.0, y),
+            orbit: None,
+            settings: EvilGateSettings {
+                spawn_interval,
+                behavior,
+            },
+            last_spawn: SimulationTimestamp::MIN,
+            raiders: None,
+        });
+    }
+
+    let mut app = universe.build();
+    app.insert_resource(LocalPlayerFaction { faction_id: player });
+    app.world_mut().resource_mut::<Wars>().start(player, evil);
+    app.world_mut()
+        .resource_scope(|world, mut templates: Mut<ShipConfigurationManifest>| {
+            let hulls = world.resource::<ShipHullManifest>();
+            templates.add_evil_ships(evil, hulls, world.resource::<ShipModuleManifest>());
+        });
+    run_ticks(&mut app, 100);
+    let mut gates = app.world_mut().query_filtered::<Entity, With<EvilGate>>();
+    let gate = gates.iter(app.world()).next().unwrap();
+    app.world_mut()
+        .write_message(LaunchInvasionCommand { gate });
+    app
+}
+
+#[test]
+fn evil_gates_are_restored() {
+    let mut app = create_universe_with_evil_gates();
+    for i in 0..20 {
+        run_ticks(&mut app, 1 + i * 7 % 30);
+        let expected = create_snapshot(app.world_mut());
+        assert_eq!(2, expected.evil_gates.len());
+        assert!(!expected.ships.is_empty());
+        assert!(expected.evil_gates.iter().any(|x| x.raiders.is_some()));
+        let actual = load(&mut app, expected.clone());
+        assert_equal(expected, actual, &format!("iteration {i}"));
+    }
+}
+
 /// A fleet is on its way, faster than its ships would be on their own.
 fn create_universe_with_fast_fleet() -> App {
     let faction = PersistentFactionId::next();
@@ -1411,6 +1476,7 @@ fn shuffle_query_order(world: &mut World) {
 #[case::new_roles(create_universe_with_new_roles)]
 #[case::war(create_universe_at_war)]
 #[case::upgrades(create_universe_with_upgrades)]
+#[case::evil_gates(create_universe_with_evil_gates)]
 #[case::dangerous_asteroids(create_universe_with_dangerous_asteroids)]
 fn copies_of_a_universe_stay_the_same(#[case] create_universe: fn() -> App) {
     let mut original = create_universe();
@@ -1578,7 +1644,7 @@ fn loading_speed_does_not_change_the_universe() {
     let (mut slow, slow_frames) = load_with_budget(Duration::ZERO, Duration::ZERO);
     let (mut fast, fast_frames) = load_with_budget(Duration::MAX, Duration::ZERO);
     assert!(slow_frames > entries, "{slow_frames}");
-    assert!(fast_frames <= 11, "{fast_frames}");
+    assert!(fast_frames <= 12, "{fast_frames}");
 
     let start = Instant::now();
     let step = Duration::from_millis(20);

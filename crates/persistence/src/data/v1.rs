@@ -1,5 +1,7 @@
 use bevy::prelude::{Resource, Vec2};
-use common::components::{AsteroidOrigin, GeneratorUpgrades, RecyclingStep, StationIcon};
+use common::components::{
+    AsteroidOrigin, EvilGateSettings, GeneratorUpgrades, RecyclingStep, StationIcon,
+};
 use common::session_data::ship_configs::{ShipDesign, Version};
 use common::session_data::{
     FleetId, Fleets, ShipConfigId, ShipConfigurationManifest, ShipTemplateId, Wars,
@@ -12,8 +14,8 @@ use common::types::map_position::MapPosition;
 use common::types::map_settings::MapSettings;
 use common::types::persistent_entity_id::{
     NextPersistentIds, PersistentAsteroidId, PersistentCargoCrateId, PersistentCelestialId,
-    PersistentConstructionSiteId, PersistentEntityId, PersistentFactionId, PersistentGateId,
-    PersistentPlayerId, PersistentShipId, PersistentStationId, PersistentWreckId,
+    PersistentConstructionSiteId, PersistentEntityId, PersistentEvilGateId, PersistentFactionId,
+    PersistentGateId, PersistentPlayerId, PersistentShipId, PersistentStationId, PersistentWreckId,
 };
 use common::types::queued_module::QueuedModule;
 use common::types::sector_size::SectorSize;
@@ -42,6 +44,7 @@ pub struct UniverseSaveData {
     pub sectors: Vec<SectorSaveData>,
     pub gate_pairs: Vec<GatePairSaveData>,
     pub unexplored_gates: Vec<UnexploredGateSaveData>,
+    pub evil_gates: Vec<EvilGateSaveData>,
     pub stations: Vec<StationSaveData>,
     pub ships: Vec<ShipSaveData>,
     pub cargo_crates: Vec<CargoCrateSaveData>,
@@ -316,6 +319,18 @@ pub struct GeneratorSaveData {
     pub upgrades: GeneratorUpgrades,
     /// Everything else that's stored in there, for its upgrades.
     pub goods: Vec<(ItemId, u32)>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct EvilGateSaveData {
+    pub id: PersistentEvilGateId,
+    pub owner: PersistentFactionId,
+    pub position: LocalHexPosition,
+    pub orbit: Option<OrbitSaveData>,
+    pub settings: EvilGateSettings,
+    pub last_spawn: SimulationTimestamp,
+    /// The ships which are attacking others right now, unless they were sent by an invasion.
+    pub raiders: Option<FleetId>,
 }
 
 /// Something that has been dropped by a ship.

@@ -1,6 +1,6 @@
 use crate::components::celestials::Celestial;
 use crate::components::{
-    Asteroid, CargoCrate, ConstructionSite, Faction, Gate, Player, Ship, Station, Wreck,
+    Asteroid, CargoCrate, ConstructionSite, EvilGate, Faction, Gate, Player, Ship, Station, Wreck,
 };
 use crate::session_data::{FleetId, ShipTemplateId};
 use crate::types::queued_module::{NEXT_QUEUED_MODULE_ID, QueuedModule, QueuedModuleId};
@@ -83,6 +83,10 @@ impl_typed_persistent_entity_id!(Asteroid, NEXT_ASTEROID_ID);
 pub type PersistentCargoCrateId = TypedPersistentEntityId<CargoCrate>;
 impl_traits!(PersistentCargoCrateId, CargoCrate);
 impl_typed_persistent_entity_id!(CargoCrate, NEXT_CARGO_CRATE_ID);
+
+/// Identifies an [EvilGate]. Ships can't do anything with those, so there's no [PersistentEntityId] for them.
+pub type PersistentEvilGateId = TypedPersistentEntityId<EvilGate>;
+impl_typed_persistent_entity_id!(EvilGate, NEXT_EVIL_GATE_ID);
 
 /// A [PersistentEntityId] for [Gate]s.
 pub type PersistentGateId = TypedPersistentEntityId<Gate>;
@@ -211,6 +215,7 @@ macro_rules! impl_next_persistent_ids {
 impl_next_persistent_ids!(
     (asteroid, PersistentAsteroidId, NEXT_ASTEROID_ID),
     (cargo_crate, PersistentCargoCrateId, NEXT_CARGO_CRATE_ID),
+    (evil_gate, PersistentEvilGateId, NEXT_EVIL_GATE_ID),
     (gate, PersistentGateId, NEXT_GATE_ID),
     (celestial, PersistentCelestialId, NEXT_PLANET_ID),
     (ship, PersistentShipId, NEXT_SHIP_ID),

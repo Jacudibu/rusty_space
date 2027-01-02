@@ -3,7 +3,7 @@ use bevy::app::{App, Plugin, Update};
 use bevy::prelude::{
     AppGizmoBuilder, BevyError, Commands, Component, DespawnOnExit, GizmoConfig, GizmoConfigGroup,
     GizmoLineConfig, GizmoLineStyle, Gizmos, IntoScheduleConfigs, Isometry2d, Name, OnEnter, Query,
-    Reflect, Res, Sprite, Transform, Visibility, With, in_state,
+    Reflect, Res, Sprite, State, Transform, Visibility, With, in_state, not,
 };
 use common::constants;
 use common::states::ApplicationState;
@@ -26,11 +26,12 @@ impl Plugin for ConstructionSitePreviewPlugin {
             },
         );
         app.add_systems(OnEnter(ConstructionMode::On), spawn_preview);
+        app.add_systems(OnEnter(ConstructionMode::EvilGate), spawn_preview);
         app.add_systems(
             Update,
             update_preview
                 .after(ConstructionSiteTargetSystems)
-                .run_if(in_state(ConstructionMode::On))
+                .run_if(not(in_state(ConstructionMode::Off)))
                 .run_if(in_state(ApplicationState::InGame)),
         );
     }
@@ -49,15 +50,21 @@ struct ConstructionSitePreviewGizmos;
 #[derive(Default, Reflect, GizmoConfigGroup)]
 struct DottedConstructionSitePreviewGizmos;
 
-fn spawn_preview(mut commands: Commands, sprites: Res<SpriteHandles>) {
+fn spawn_preview(
+    mut commands: Commands,
+    sprites: Res<SpriteHandles>,
+    mode: Res<State<ConstructionMode>>,
+) {
+    let sprite = match mode.get() {
+        ConstructionMode::EvilGate => &sprites.gate,
+        _ => &sprites.station,
+    };
     commands.spawn((
         Name::new("Construction Site Preview"),
         ConstructionSitePreview {},
-        DespawnOnExit(ConstructionMode::On),
+        DespawnOnExit(mode.get().clone()),
         overview::all_layers(),
-        sprites
-            .station
-            .create_sprite(constants::colors::INVALID_PREVIEW_COLOR),
+        sprite.create_sprite(constants::colors::INVALID_PREVIEW_COLOR),
     ));
 }
 

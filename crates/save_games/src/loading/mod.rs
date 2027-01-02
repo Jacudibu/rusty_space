@@ -1,8 +1,8 @@
 use self::references::PendingReferences;
 use self::spawning::{
-    CurrentStep, spawn_all, spawn_cargo_crate_from_save_data, spawn_gates_from_save_data,
-    spawn_sector_from_save_data, spawn_ship_from_save_data, spawn_station_from_save_data,
-    spawn_unexplored_gate_from_save_data, spawn_wreck_from_save_data,
+    CurrentStep, spawn_all, spawn_cargo_crate_from_save_data, spawn_evil_gate_from_save_data,
+    spawn_gates_from_save_data, spawn_sector_from_save_data, spawn_ship_from_save_data,
+    spawn_station_from_save_data, spawn_unexplored_gate_from_save_data, spawn_wreck_from_save_data,
 };
 use bevy::app::{App, Plugin, Update};
 use bevy::prelude::{
@@ -14,12 +14,13 @@ use common::commands::SendSignalCommand;
 use common::session_data::ShipConfigurationManifest;
 use common::states::ApplicationState;
 use common::types::entity_id_map::{
-    AsteroidIdMap, CargoCrateIdMap, CelestialIdMap, ConstructionSiteIdMap, FactionIdMap, GateIdMap,
-    GeneratorIdMap, PlayerIdMap, SectorIdMap, ShipIdMap, StationIdMap, WreckIdMap,
+    AsteroidIdMap, CargoCrateIdMap, CelestialIdMap, ConstructionSiteIdMap, EvilGateIdMap,
+    FactionIdMap, GateIdMap, GeneratorIdMap, PlayerIdMap, SectorIdMap, ShipIdMap, StationIdMap,
+    WreckIdMap,
 };
 use persistence::data::{
-    CargoCrateSaveData, GatePairSaveData, SaveDataCollection, SectorSaveData, ShipSaveData,
-    StationSaveData, UnexploredGateSaveData, WreckSaveData,
+    CargoCrateSaveData, EvilGateSaveData, GatePairSaveData, SaveDataCollection, SectorSaveData,
+    ShipSaveData, StationSaveData, UnexploredGateSaveData, WreckSaveData,
 };
 
 mod references;
@@ -37,6 +38,7 @@ pub enum LoadingState {
     Sectors,
     Gates,
     UnexploredGates,
+    EvilGates,
     Stations,
     Ships,
     CargoCrates,
@@ -52,7 +54,8 @@ impl LoadingState {
             LoadingState::Initialize => LoadingState::Sectors,
             LoadingState::Sectors => LoadingState::Gates,
             LoadingState::Gates => LoadingState::UnexploredGates,
-            LoadingState::UnexploredGates => LoadingState::Stations,
+            LoadingState::UnexploredGates => LoadingState::EvilGates,
+            LoadingState::EvilGates => LoadingState::Stations,
             LoadingState::Stations => LoadingState::Ships,
             LoadingState::Ships => LoadingState::CargoCrates,
             LoadingState::CargoCrates => LoadingState::Wrecks,
@@ -91,6 +94,7 @@ impl Plugin for LoadingPlugin {
                 spawn_all(spawn_gates_from_save_data).run_if(in_state(LoadingState::Gates)),
                 spawn_all(spawn_unexplored_gate_from_save_data)
                     .run_if(in_state(LoadingState::UnexploredGates)),
+                spawn_all(spawn_evil_gate_from_save_data).run_if(in_state(LoadingState::EvilGates)),
                 spawn_all(spawn_station_from_save_data).run_if(in_state(LoadingState::Stations)),
                 spawn_all(spawn_ship_from_save_data).run_if(in_state(LoadingState::Ships)),
                 spawn_all(spawn_cargo_crate_from_save_data)
@@ -140,6 +144,7 @@ fn init(
     sectors: Res<SaveDataCollection<SectorSaveData>>,
     gates: Res<SaveDataCollection<GatePairSaveData>>,
     unexplored_gates: Res<SaveDataCollection<UnexploredGateSaveData>>,
+    evil_gates: Res<SaveDataCollection<EvilGateSaveData>>,
     stations: Res<SaveDataCollection<StationSaveData>>,
     ships: Res<SaveDataCollection<ShipSaveData>>,
     cargo_crates: Res<SaveDataCollection<CargoCrateSaveData>>,
@@ -148,6 +153,7 @@ fn init(
     commands.insert_resource(SectorIdMap::default());
     commands.insert_resource(AsteroidIdMap::default());
     commands.insert_resource(CelestialIdMap::default());
+    commands.insert_resource(EvilGateIdMap::default());
     commands.insert_resource(GateIdMap::default());
     commands.insert_resource(GeneratorIdMap::default());
     commands.insert_resource(StationIdMap::default());
@@ -163,6 +169,7 @@ fn init(
         total: sectors.data.len()
             + gates.data.len()
             + unexplored_gates.data.len()
+            + evil_gates.data.len()
             + stations.data.len()
             + ships.data.len()
             + cargo_crates.data.len()
@@ -180,6 +187,7 @@ fn done(mut commands: Commands, mut next_state: ResMut<NextState<ApplicationStat
     commands.remove_resource::<SaveDataCollection<SectorSaveData>>();
     commands.remove_resource::<SaveDataCollection<GatePairSaveData>>();
     commands.remove_resource::<SaveDataCollection<UnexploredGateSaveData>>();
+    commands.remove_resource::<SaveDataCollection<EvilGateSaveData>>();
     commands.remove_resource::<SaveDataCollection<StationSaveData>>();
     commands.remove_resource::<SaveDataCollection<ShipSaveData>>();
     commands.remove_resource::<SaveDataCollection<CargoCrateSaveData>>();

@@ -8,7 +8,7 @@ use crate::selection::entity_list::{
 use crate::selection::our_buildings::OurBuildings;
 use crate::selection::sections::{self, View};
 use crate::selection::upgrade_window::UpgradeWindow;
-use crate::selection::{colony, gate, generator, station};
+use crate::selection::{colony, evil_gate, gate, generator, station};
 use crate::ship_templates::{ShipTemplateWindow, ShipTemplates};
 use crate::station_window::StationWindow;
 use bevy::ecs::query::QueryData;
@@ -23,10 +23,10 @@ use common::components::shipyard::Shipyard;
 use common::components::task_kind::TaskKind;
 use common::components::task_queue::TaskQueue;
 use common::components::{
-    Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, FoundingDeadline, Gate,
-    Generator, Guns, HasColony, Health, OnPlanet, Owner, PlanetSurface, PulledBy, Retreat, Sector,
-    SectorContents, SectorWithAsteroids, SelectableEntity, Ship, Station, StationExtensions,
-    Sunlight, UnexploredGate, Workforce, Wreck,
+    Asteroid, CargoCrate, ClosedGate, ConstructionSite, DockingBay, EvilGate, FoundingDeadline,
+    Gate, Generator, Guns, HasColony, Health, InSector, OnPlanet, Owner, PlanetSurface, PulledBy,
+    Retreat, Sector, SectorContents, SectorWithAsteroids, SelectableEntity, Ship, Station,
+    StationExtensions, Sunlight, UnexploredGate, Workforce, Wreck,
 };
 use common::constants::BevyResult;
 use common::energy_demand::EnergyDemand;
@@ -82,6 +82,7 @@ pub struct SelectableComponents {
     pub is_cargo_crate: Has<CargoCrate>,
     pub wreck: Option<&'static Wreck>,
     pub gate: Option<&'static Gate>,
+    pub evil_gate: Option<&'static EvilGate>,
     pub closed_gate: Option<&'static ClosedGate>,
     pub unexplored_gate: Option<&'static UnexploredGate>,
 }
@@ -123,6 +124,7 @@ pub struct DetailsContext<'w, 's> {
     pub sectors_with_asteroids: Query<'w, 's, (), With<SectorWithAsteroids>>,
     pub upgrade_rules: UpgradeRules<'w, 's>,
     pub stations_in_sectors: Query<'w, 's, &'static SectorContents<Station>>,
+    pub ships_in_sectors: Query<'w, 's, (&'static Owner, &'static InSector<Ship>)>,
     pub map: CurrentMap<'w>,
     pub wrecks: Query<
         'w,
@@ -287,6 +289,9 @@ fn draw_details(
     }
     if let Some(gate) = item.gate {
         gate::draw_gate(ui, context, item, gate, player_commands);
+    }
+    if let Some(evil_gate) = item.evil_gate {
+        evil_gate::draw_evil_gate(ui, context, item, evil_gate, player_commands);
     }
     if let Some(interaction_queue) = item.interaction_queue {
         draw_interaction_queue(ui, context, interaction_queue, selection);

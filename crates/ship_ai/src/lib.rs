@@ -2,6 +2,7 @@ mod behaviors;
 mod detours;
 mod fleet_replacements;
 mod fleets;
+mod invasions;
 mod jettison;
 mod plugin;
 mod retreats;

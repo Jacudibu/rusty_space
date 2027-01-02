@@ -43,8 +43,8 @@ use common::types::local_hex_position::LocalHexPosition;
 use common::types::module_counts::{ModuleCounts, TearDownError};
 use common::types::module_plan::{ModuleChanges, ModulePlan};
 use common::types::persistent_entity_id::{
-    NextPersistentIds, PersistentCelestialId, PersistentEntityId, PersistentFactionId,
-    PersistentGateId, PersistentShipId, PersistentStationId,
+    NextPersistentIds, PersistentCelestialId, PersistentEntityId, PersistentEvilGateId,
+    PersistentFactionId, PersistentGateId, PersistentShipId, PersistentStationId,
 };
 use common::types::sector_position::SectorPosition;
 use common::types::ship_role::{DefaultShipRole, ShipRole};
@@ -73,6 +73,8 @@ pub(crate) enum PlayerCommandError {
     StationDoesNotExist(PersistentStationId),
     TargetDoesNotExist(PersistentEntityId),
     FleetDoesNotExist(FleetId),
+    EvilGateDoesNotExist(PersistentEvilGateId),
+    InvalidSpawnInterval(u32),
     BelongsToSomeoneElse,
     NotAnEnemy(PersistentEntityId),
     InvalidRetreatLimit(u32),
@@ -112,6 +114,10 @@ impl Display for PlayerCommandError {
             Self::StationDoesNotExist(id) => write!(f, "{id:?} doesn't exist"),
             Self::TargetDoesNotExist(id) => write!(f, "{id:?} doesn't exist"),
             Self::FleetDoesNotExist(id) => write!(f, "{id:?} doesn't exist"),
+            Self::EvilGateDoesNotExist(id) => write!(f, "{id:?} doesn't exist"),
+            Self::InvalidSpawnInterval(seconds) => {
+                write!(f, "Ships can't arrive every {seconds} seconds")
+            }
             Self::BelongsToSomeoneElse => write!(f, "It belongs to someone else"),
             Self::NotAnEnemy(id) => write!(f, "{id:?} isn't an enemy"),
             Self::InvalidRetreatLimit(limit) => {
@@ -171,7 +177,7 @@ impl From<ShipDesignError> for PlayerCommandError {
     }
 }
 
-fn warn_about_ignored_command(message: &IssuedPlayerCommand, error: PlayerCommandError) {
+pub(crate) fn warn_about_ignored_command(message: &IssuedPlayerCommand, error: PlayerCommandError) {
     let IssuedPlayerCommand { faction, command } = message;
     warn!("Ignored a command of {faction:?}: {error} ({command:?})");
 }
@@ -813,6 +819,9 @@ pub(crate) fn execute_commands(
             // These have a system of their own
             PlayerCommand::PlaceStation { .. }
             | PlayerCommand::FoundColony { .. }
+            | PlayerCommand::PlaceEvilGate { .. }
+            | PlayerCommand::ChangeEvilGate { .. }
+            | PlayerCommand::LaunchInvasion { .. }
             | PlayerCommand::SetPaused(_) => Ok(()),
         };
 

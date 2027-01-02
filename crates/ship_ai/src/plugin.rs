@@ -4,12 +4,14 @@ use crate::task_cancellation::{AbortTasksCommand, CancelTaskCommand};
 use crate::utility::{stop_idle_ships, tractor_beams};
 use crate::waypoints::ChangeWaypointCommand;
 use crate::{
-    behaviors, fleet_replacements, fleets, jettison, retreats, roles, ship_destruction,
+    behaviors, fleet_replacements, fleets, invasions, jettison, retreats, roles, ship_destruction,
     task_cancellation, task_lifecycle,
 };
 use bevy::app::App;
 use bevy::prelude::{FixedUpdate, IntoScheduleConfigs, Plugin, in_state, on_message};
-use common::commands::{DestroyShipCommand, JettisonCargoCommand, SendSignalCommand};
+use common::commands::{
+    DestroyShipCommand, JettisonCargoCommand, LaunchInvasionCommand, SendSignalCommand,
+};
 use common::events::{
     CargoWasDroppedEvent, ShipBecameAWreckEvent, ShipIsInTroubleEvent, ShipWasBuiltEvent,
 };
@@ -33,6 +35,7 @@ impl Plugin for ShipAiPlugin {
         app.add_message::<ShipIsInTroubleEvent>();
         app.add_message::<ShipWasBuiltEvent>();
         app.add_message::<JettisonCargoCommand>();
+        app.add_message::<LaunchInvasionCommand>();
         app.add_message::<CargoWasDroppedEvent>();
         app.add_message::<ShipBecameAWreckEvent>();
 
@@ -57,7 +60,9 @@ impl Plugin for ShipAiPlugin {
                         .run_if(fleet_replacements::is_time_to_update),
                     // Their new behavior needs to be in place before any of the old ones come up with something else to do.
                     roles::choose_roles_of_new_ships.run_if(on_message::<ShipWasBuiltEvent>),
+                    invasions::launch_invasions.run_if(on_message::<LaunchInvasionCommand>),
                     roles::change_roles.run_if(on_message::<ChangeRoleCommand>),
+                    invasions::direct_fleets.run_if(fleet_replacements::is_time_to_update),
                     // Nobody gets any tasks from a fleet they've just left. If the fleet is gone, they change their role a tick later.
                     fleets::command_fleets,
                     behaviors::auto_construct::handle_idle_ships,
